@@ -701,6 +701,7 @@ its scope's default, the one pool of `pool` or the first of `pools`.
 | `arch` | the processor of every node, `amd64` or `arm64` (`cloud.shared.CpuArch`) | `arm64` |
 | `zones` | the zones its nodes sit in, one or more | `[zone-a, zone-b]` |
 | `taints` | `[{key, value?, effect: no_schedule \| prefer_no_schedule \| no_execute}]` (`cloud.infrastructure.Taint`, `cloud.shared.TaintEffect`) | `[{key: dedicated, value: batch, effect: no_schedule}]` |
+| `label_value` | the value of the provider's node-group label that selects its nodes, when it is not the pool's name (`cloud.infrastructure.NodePool.label_value`); the name when left out | `general` for a pool named `prod-general` |
 
 A workload of kind `service`, `agent` or `frontend` may declare `tolerations: [{key, value?,
 effect?}]` (`cloud.workloads.Workload.tolerations`, `cloud.workloads.Toleration`): the taints of
@@ -713,8 +714,9 @@ The checker refuses:
   autoscaled pool without `instance_families` or with `machine_type` or `desired_size`, a fixed
   pool without `machine_type` or `desired_size` or with `instance_families` or `limits`, sizes
   that are no whole numbers or break `min_size <= desired_size <= max_size`, `limits` of another
-  form, a taint of another form (`node_pool_form`, at the field); an `arch` outside the list is
-  `unknown_value`;
+  form, a taint of another form, a `label_value` that is no non-empty name or that selects
+  another pool too (its `label_value`, else its name) (`node_pool_form`, at the field); an
+  `arch` outside the list is `unknown_value`;
 - in a document that declares a node pool, a `placement.pool`, an entry of `placement.pools`
   (at `parts.<scope>.placement.pools[<i>]`) or a `node.pool` that names no `node_pool` part
   (`unknown_node_pool`); a document that declares none names pools freely;
@@ -728,17 +730,24 @@ The checker refuses:
 
 The pool's zones and the workload's spread are its failure domains (§ Journeys and single points
 of failure). The Kubernetes generator writes no object for a pool, with loss: the target makes its
-nodes and labels them `cloudspec/pool: <name>`, which the pool affinity of a scope or a workload
-selects. It writes a workload's tolerations as the pod's `tolerations`, each with operator
+nodes and labels them `cloudspec/pool: <label value>` (its `label_value`, else its name), which
+the pool affinity of a scope or a workload selects: the affinity names the label value. It writes a workload's tolerations as the pod's `tolerations`, each with operator
 `Equal` (a value) or `Exists` (none) and the effect `NoSchedule`, `PreferNoSchedule` or
 `NoExecute`; the coverage entry `parts.<part>.tolerations` names them.
+`translate kubernetes --pools <architecture>` (§ Rendered Kubernetes manifests) reads the
+`node_pool` parts of a `cloudspec-architecture/1` document, a whole architecture or one that
+holds only its pools, after the architecture check passes on it (a violation stops the run,
+exit 2): a value of the pool label `cloudspec/pool` or of a `--node-group-label <key>` names the
+pool whose `label_value`, else its name, it is; a value no pool declares is a loss naming the
+value, and no `node.pool` is written for it.
 `render html` draws a pool in the band of layer 2, "infrastructure" (§ Rendering by layer).
 `architectures/node-pools.yaml` declares an autoscaled pool, a tainted autoscaled pool of arm64
 nodes and a fixed pool of one zone (`fixtures/kubernetes/node-pools`).
 
 In `blocks/`, `cloud.infrastructure.NodePool` holds `zones` (one or more, renamed from `zone`,
 `docs/renames/2026-11-28-node-pools.json`), `autoscaled`, `instance_families`, `arch`, `limits`
-and `taints`; `machine_type` is optional, for a fixed pool. `ProvisionPoolNode` names the zone of
+and `taints`; `machine_type` is optional, for a fixed pool, and so is `label_value`, which
+`CreateNodePool` takes and `NodePoolCreated` carries. `ProvisionPoolNode` names the zone of
 the node it records, one of the pool's (`ZoneOutsidePool` otherwise).
 
 `cloud.infrastructure.Node` holds `name`, unique among the nodes of its cloud that are not `Gone`.
@@ -1030,7 +1039,8 @@ failure).
 ## Rendered Kubernetes manifests
 
 `cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
-[--namespace <name>] [--node-group-label <key>]...` reads a directory of rendered manifests, a
+[--namespace <name>] [--node-group-label <key>]... [--pools <architecture>]` reads a directory of
+rendered manifests, a
 Helm chart rendered with its values before (`helm template`, never by cloudspec or a test), and
 writes a `cloudspec-architecture/1` document named
 after the directory and its coverage report (`cloudspec-coverage/1`, step `translate kubernetes`,
@@ -1065,7 +1075,7 @@ gives the same bytes. Source and code: `crates/cloudspec/src/translate/kubernete
 | a Secret volume | `secret_files`: the whole Secret at the mount, or one key (`items` and `subPath`) as the file |
 | a `hostPath` volume | `volumes` (host directories) |
 | an `emptyDir` volume | `scratch`: `{path, size?, medium?}`, `sizeLimit` as `size`, `medium: Memory` as `memory`; read-only or a `subPath` is a loss |
-| `nodeSelector`, the one term of a required node affinity | `node.arch` from `kubernetes.io/arch`, `node.pool` from `cloudspec/pool` (the label `generate kubernetes` writes) or from a label named with `--node-group-label <key>` (a provider's node group); another node label (a provider's node group), a preferred affinity or a term of several choices is a loss |
+| `nodeSelector`, the one term of a required node affinity | `node.arch` from `kubernetes.io/arch`, `node.pool` from `cloudspec/pool` (the label `generate kubernetes` writes) or from a label named with `--node-group-label <key>` (a provider's node group); with `--pools <architecture>` the value names the `node_pool` part of that architecture whose `label_value` (else its name) it is, and a value no pool there declares is a loss naming the value; another node label (a provider's node group), a preferred affinity or a term of several choices is a loss |
 | `tolerations` | `tolerations`: `{key, value?, effect?}`, `Exists` without a value; no key, or `tolerationSeconds`, is a loss |
 | `hostNetwork: true` | `network: host`; the grant the binding needs (`grants.host_network`) is listed once in the coverage as `binding: grants.host_network`, with loss: no binding is written |
 | a StatefulSet's claim templates | `resources` volumes `per` the workload, with `access`, `size`, `sharing` and `mount` |

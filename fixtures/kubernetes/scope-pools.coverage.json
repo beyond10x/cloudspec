@@ -39,7 +39,7 @@
           "object": "parts.shop.placement",
           "status": "mapped",
           "to": "nodeAffinity cloudspec/pool In [<the pool of the workload>] on every pod of namespace shop",
-          "note": "required node affinity on the pool each workload runs on, one of general, arm: its node.pool, else the first of them whose arch its node.arch names, else general, the default; the target's nodes of pool <name> carry the label cloudspec/pool: <name>"
+          "note": "required node affinity on the pool each workload runs on, one of general, arm: its node.pool, else the first of them whose arch its node.arch names, else general, the default; the target's nodes of pool <name> carry the label cloudspec/pool: its label_value, else <name>"
         },
         {
           "object": "parts.customer",

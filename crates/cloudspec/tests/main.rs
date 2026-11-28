@@ -28,6 +28,7 @@ mod nodeaddr;
 mod nodes;
 mod packing;
 mod placement;
+mod pool_labels;
 mod pools;
 mod render;
 mod scope_pools;

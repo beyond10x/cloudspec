@@ -8,7 +8,9 @@
 //!   with `machine_type` or `desired_size`, a fixed pool without `machine_type` or `desired_size`
 //!   or with `instance_families` or `limits`, sizes that are no whole numbers or break
 //!   `min_size <= desired_size <= max_size`, `limits` that is no `{cpu?, memory?}` of whole
-//!   numbers of at least 1, or a taint that is no `{key, value?, effect}`;
+//!   numbers of at least 1, a taint that is no `{key, value?, effect}`, or a `label_value`
+//!   (`story:pool-label-value`) that is no non-empty name or that selects another pool too (its
+//!   `label_value`, else its name);
 //! - `unknown_node_pool`: in a document that declares a node pool, a `placement.pool`, an entry
 //!   of `placement.pools` or a `node.pool` that names no `node_pool` part;
 //! - `node_arch_unmet`: a workload whose `node.arch` is not the arch of its pool: the one it
@@ -48,6 +50,20 @@ fn pool<'a>(parts: &[(&'a str, &'a Value)], name: &str) -> Option<&'a Value> {
         .iter()
         .find(|(n, p)| *n == name && is_pool(p))
         .map(|(_, p)| *p)
+}
+
+/// The value of the node-group label that selects a pool part's nodes
+/// (`story:pool-label-value`): its `label_value`, else its name.
+pub fn label_of<'a>(name: &'a str, p: &'a Value) -> &'a str {
+    str_at(p, &["label_value"])
+        .filter(|x| !x.trim().is_empty())
+        .unwrap_or(name)
+}
+
+/// The label value that selects the nodes of the pool of a name: that of its node pool part, else
+/// the name itself (a document that declares no pool).
+pub fn label_value<'a>(parts: &[(&'a str, &'a Value)], name: &'a str) -> &'a str {
+    pool(parts, name).map_or(name, |p| label_of(name, p))
 }
 
 /// The pools a scope's placement allows, its default first: `[pool]`, the names of `pools`, or
@@ -192,7 +208,7 @@ fn whole(v: Option<&Value>) -> Option<Option<u64>> {
 pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)]) {
     let pp = format!("parts.{pn}");
     if is_pool(p) {
-        form(c, pn, &pp, p);
+        form(c, pn, &pp, p, parts);
         return;
     }
     let block = str_at(p, &["block"]);
@@ -303,7 +319,7 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
 }
 
 /// `node_pool_form` for each fault of a node pool's form.
-fn form(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
+fn form(c: &mut Checker, pn: &str, pp: &str, p: &Value, parts: &[(&str, &Value)]) {
     let mut faults: Vec<(String, String)> = Vec::new();
     let mut fault = |field: &str, why: &str| faults.push((field.to_owned(), why.to_owned()));
     match p.get("zones") {
@@ -417,6 +433,25 @@ fn form(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             }
         }
         Some(_) => fault("taints", "a list of {key, value?, effect}"),
+    }
+    if let Some(v) = p.get("label_value") {
+        match v.as_str().filter(|x| !x.trim().is_empty()) {
+            None => fault(
+                "label_value",
+                "the value of the node-group label that selects the pool's nodes, a non-empty name",
+            ),
+            Some(x) => {
+                let other = parts
+                    .iter()
+                    .find(|(n, q)| *n != pn && is_pool(q) && label_of(n, q) == x);
+                if let Some((n, _)) = other {
+                    fault(
+                        "label_value",
+                        &format!("{x} selects the nodes of pool {n} too: one label value selects one pool"),
+                    );
+                }
+            }
+        }
     }
     for (field, why) in faults {
         c.add(

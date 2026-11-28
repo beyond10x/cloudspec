@@ -212,6 +212,7 @@ blocks:
       min_size: {from: cloud.infrastructure.NodePool.min_size, note: "a whole number of nodes"}
       max_size: {from: cloud.infrastructure.NodePool.max_size, note: "a whole number of nodes"}
       desired_size: {from: cloud.infrastructure.NodePool.desired_size, note: "the nodes a fixed pool holds, a whole number"}
+      label_value: {from: cloud.infrastructure.NodePool.label_value, note: "the value of the provider's node-group label that selects the pool's nodes, a non-empty name, the pool's name when left out; two pools selected by one value are node_pool_form. generate kubernetes writes it in the pool affinity on cloudspec/pool, translate kubernetes --pools <architecture> maps a label value back to the pool"}
   artifact_store: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}}}
   container_registry: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}}}
   graph_store: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}}}

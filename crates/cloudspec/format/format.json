@@ -215,6 +215,10 @@
           "from": "cloud.infrastructure.NodePool.instance_families",
           "note": "the provider's instance families an autoscaled pool picks its machines from, a non-empty list of names"
         },
+        "label_value": {
+          "from": "cloud.infrastructure.NodePool.label_value",
+          "note": "the value of the provider's node-group label that selects the pool's nodes, a non-empty name, the pool's name when left out; two pools selected by one value are node_pool_form. generate kubernetes writes it in the pool affinity on cloudspec/pool, translate kubernetes --pools <architecture> maps a label value back to the pool"
+        },
         "limits": {
           "from": "cloud.infrastructure.NodePool.limits",
           "note": "{cpu?: <cores>, memory?: <GiB>}, at least one, each a whole number of at least 1 (cloud.infrastructure.PoolLimits); an autoscaled pool's ceiling"
