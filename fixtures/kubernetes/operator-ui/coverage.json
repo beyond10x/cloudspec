@@ -6,11 +6,11 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "agenticspec-deployment/1",
-        "digest": "sha256:e52692904c4c6cb897f7e9faa41a200e60f1f843379473967f05d97237340396"
+        "digest": "sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9"
       },
       "counts": {
         "mapped": 135,
-        "mapped_with_loss": 41,
+        "mapped_with_loss": 42,
         "refused": 0
       },
       "entries": [
@@ -29,6 +29,11 @@
           "object": "architecture.document.view",
           "status": "mapped_with_loss",
           "note": "an architecture field this translator does not read"
+        },
+        {
+          "object": "units.gateway.config",
+          "status": "mapped_with_loss",
+          "note": "not mapped: no field of workloads carries a unit's env or args; a secret an env value names is not referenced"
         },
         {
           "object": "ingress[0]",
@@ -992,19 +997,19 @@
           "object": "files.console.tar",
           "status": "mapped",
           "to": "parts.console.package.digest",
-          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them"
+          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them, or generate kubernetes with the files lowering writes them into ConfigMaps"
         },
         {
           "object": "files.control-plane-ui.tar",
           "status": "mapped",
           "to": "parts.control-plane-ui.package.digest",
-          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them"
+          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them, or generate kubernetes with the files lowering writes them into ConfigMaps"
         },
         {
           "object": "files.operator-ui.tar",
           "status": "mapped",
           "to": "parts.operator-ui.package.digest",
-          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them"
+          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them, or generate kubernetes with the files lowering writes them into ConfigMaps"
         }
       ]
     },
@@ -1013,7 +1018,7 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/1",
-        "digest": "sha256:1562d14b8b8ec73e6514162e61d28f8758fb8ad0fd92fea22f28a57f5b6ea774"
+        "digest": "sha256:1dc15a5acd9df8f00f5ec84c1bc213cac756706cb67e61a5958b49ae24e2737b"
       },
       "counts": {
         "mapped": 91,
@@ -1363,13 +1368,13 @@
           "object": "parts.operator-ui.package",
           "status": "mapped",
           "to": "containers[0].image",
-          "note": "the web_bundle package by digest sha256:d4f967e1f229cf15cabae815e8302f20a34349827b5586dc2266dd85ce6809ad: the image the image_build provider static-builds built from it (build kind static), named by the binding; no build runs"
+          "note": "the web_bundle package by digest sha256:6c4d036789da7ae83303d773e60b6b84aebea56e969c6ec689654fa88eb47202: the image the image_build provider static-builds built from it (build kind static), named by the binding; no build runs"
         },
         {
           "object": "parts.operator-ui",
           "status": "mapped_with_loss",
           "to": "Deployment workstation-operator-ui/operator-ui",
-          "note": "a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress"
+          "note": "lowering image: a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress"
         },
         {
           "object": "parts.operator-ui.isolation",
@@ -1443,13 +1448,13 @@
           "object": "parts.control-plane-ui.package",
           "status": "mapped",
           "to": "containers[0].image",
-          "note": "the web_bundle package by digest sha256:49579d3a5a420ac59651500ef8b70f19b0120e9581da3aa1aa3ca77536c60db7: the image the image_build provider static-builds built from it (build kind static), named by the binding; no build runs"
+          "note": "the web_bundle package by digest sha256:7270f834ff811c1b37b0ecbf9e330494d9f163fc92f38c4a81f934f56e5496c2: the image the image_build provider static-builds built from it (build kind static), named by the binding; no build runs"
         },
         {
           "object": "parts.control-plane-ui",
           "status": "mapped_with_loss",
           "to": "Deployment workstation-operator-ui/control-plane-ui",
-          "note": "a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress"
+          "note": "lowering image: a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress"
         },
         {
           "object": "parts.control-plane-ui.isolation",
@@ -1514,7 +1519,7 @@
           "object": "parts.console",
           "status": "mapped_with_loss",
           "to": "Deployment workstation-operator-ui/console",
-          "note": "a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress"
+          "note": "lowering image: a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress"
         },
         {
           "object": "parts.console.isolation",

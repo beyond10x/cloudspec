@@ -80,7 +80,10 @@
 //!
 //! A binding (`generate kubernetes --binding <file>`, layer 10): `{binding, architecture, roles:
 //! {<role>: {image, checks: {<step>: <check>}}}, needs: {<contract>: {<name>: {engine}}},
-//! image_build: {provider, images: {<part>: <name>@sha256:<digest>}}, target: {registry, images}}`;
+//! image_build: {provider, images: {<part>: <name>@sha256:<digest>}}, frontend: {lowering: files |
+//! image, root?, args?}, images: {static_server: <ref>@sha256:<digest>}, target: {registry,
+//! images}}` (`frontend` and `images`: a frontend's web bundle served as files by a static-file
+//! server, `src/generate/files.rs`);
 //! it names the runtime of a role, the engine of a need, the image an `image_build` provider built
 //! for a part, and the target's registry (`<host[:port]/prefix>`) and image store (`registry` or
 //! `local`, over a bundle's `target.images`) for one deployment, and changes nothing in the
@@ -195,6 +198,8 @@ fn render_cmd(args: &[String]) -> Result<ExitCode, String> {
             binding: binding.as_ref(),
         },
     );
+    page.check()
+        .map_err(|e| format!("render: the page model is refused: {e}"))?;
     if let Some(m) = flag(args, "--model") {
         let mut text = serde_json::to_string_pretty(&page).map_err(|e| e.to_string())?;
         text.push('\n');
@@ -396,12 +401,16 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         registry,
     )?;
     let binding = binding(&source, file, &arch)?;
+    let files = source
+        .get("files")
+        .filter(|_| yaml::str_at(&source, &["format"]) == Some(translate::FORMAT));
     let (manifests, step) = generate::generate(
         &arch,
         &yaml::sha256(text.as_bytes()),
         &pull,
         &net,
         binding.as_ref(),
+        files,
     )?;
     steps.push(step);
     cover::write(&out.join("coverage.json"), &steps)?;

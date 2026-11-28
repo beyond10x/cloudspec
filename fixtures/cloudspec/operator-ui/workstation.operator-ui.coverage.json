@@ -6,11 +6,11 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "agenticspec-deployment/1",
-        "digest": "sha256:e52692904c4c6cb897f7e9faa41a200e60f1f843379473967f05d97237340396"
+        "digest": "sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9"
       },
       "counts": {
         "mapped": 135,
-        "mapped_with_loss": 41,
+        "mapped_with_loss": 42,
         "refused": 0
       },
       "entries": [
@@ -29,6 +29,11 @@
           "object": "architecture.document.view",
           "status": "mapped_with_loss",
           "note": "an architecture field this translator does not read"
+        },
+        {
+          "object": "units.gateway.config",
+          "status": "mapped_with_loss",
+          "note": "not mapped: no field of workloads carries a unit's env or args; a secret an env value names is not referenced"
         },
         {
           "object": "ingress[0]",
@@ -992,19 +997,19 @@
           "object": "files.console.tar",
           "status": "mapped",
           "to": "parts.console.package.digest",
-          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them"
+          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them, or generate kubernetes with the files lowering writes them into ConfigMaps"
         },
         {
           "object": "files.control-plane-ui.tar",
           "status": "mapped",
           "to": "parts.control-plane-ui.package.digest",
-          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them"
+          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them, or generate kubernetes with the files lowering writes them into ConfigMaps"
         },
         {
           "object": "files.operator-ui.tar",
           "status": "mapped",
           "to": "parts.operator-ui.package.digest",
-          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them"
+          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them, or generate kubernetes with the files lowering writes them into ConfigMaps"
         }
       ]
     }

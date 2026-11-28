@@ -521,6 +521,75 @@
   ],
   "panels": [
     {
+      "title": "Links",
+      "columns": [
+        "from",
+        "to",
+        "protocol",
+        "carries",
+        "drawn"
+      ],
+      "rows": [
+        [
+          "customer",
+          "public",
+          "",
+          "https",
+          "yes"
+        ],
+        [
+          "public",
+          "api",
+          "",
+          "http/1",
+          "yes"
+        ],
+        [
+          "api",
+          "agent",
+          "",
+          "shop.assist/1",
+          "yes"
+        ],
+        [
+          "api",
+          "events",
+          "",
+          "stream.append",
+          "yes"
+        ],
+        [
+          "worker",
+          "events",
+          "",
+          "stream.read",
+          "yes"
+        ],
+        [
+          "api",
+          "cache",
+          "",
+          "key_value_store.put",
+          "yes"
+        ],
+        [
+          "agent",
+          "stt-engine",
+          "",
+          "speech_to_text/1",
+          "yes"
+        ],
+        [
+          "agent",
+          "stt-engine",
+          "",
+          "speech_to_text/1",
+          "yes"
+        ]
+      ],
+      "place": "below"
+    },
+    {
       "title": "Ports",
       "columns": [
         "part",
@@ -649,7 +718,8 @@
           "true",
           ""
         ]
-      ]
+      ],
+      "place": "below"
     },
     {
       "title": "Refusals",
@@ -675,7 +745,8 @@
           "api: public_channel port web on a part that is not on the border",
           "check result"
         ]
-      ]
+      ],
+      "place": "below"
     },
     {
       "title": "Coverage by layer",
@@ -799,7 +870,8 @@
           "",
           "a dependency on the cache: a link carrying key_value_store.put"
         ]
-      ]
+      ],
+      "place": "below"
     }
   ],
   "groups": [
@@ -833,5 +905,6 @@
       "colour": "#2f8a86",
       "icon": "wrench"
     }
-  ]
+  ],
+  "layout": "bands"
 }

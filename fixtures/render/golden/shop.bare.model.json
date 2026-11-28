@@ -487,6 +487,75 @@
   ],
   "panels": [
     {
+      "title": "Links",
+      "columns": [
+        "from",
+        "to",
+        "protocol",
+        "carries",
+        "drawn"
+      ],
+      "rows": [
+        [
+          "customer",
+          "public",
+          "",
+          "https",
+          "yes"
+        ],
+        [
+          "public",
+          "api",
+          "",
+          "http/1",
+          "yes"
+        ],
+        [
+          "api",
+          "agent",
+          "",
+          "shop.assist/1",
+          "yes"
+        ],
+        [
+          "api",
+          "events",
+          "",
+          "stream.append",
+          "yes"
+        ],
+        [
+          "worker",
+          "events",
+          "",
+          "stream.read",
+          "yes"
+        ],
+        [
+          "api",
+          "cache",
+          "",
+          "key_value_store.put",
+          "yes"
+        ],
+        [
+          "agent",
+          "stt-engine",
+          "",
+          "speech_to_text/1",
+          "yes"
+        ],
+        [
+          "agent",
+          "stt-engine",
+          "",
+          "speech_to_text/1",
+          "yes"
+        ]
+      ],
+      "place": "below"
+    },
+    {
       "title": "Ports",
       "columns": [
         "part",
@@ -615,7 +684,8 @@
           "true",
           ""
         ]
-      ]
+      ],
+      "place": "below"
     },
     {
       "title": "Refusals",
@@ -634,7 +704,8 @@
           "api: required use port orders on orders/1 has no link to a provider (drawn by the renderer: no check result given)",
           "renderer"
         ]
-      ]
+      ],
+      "place": "below"
     }
   ],
   "groups": [
@@ -663,5 +734,6 @@
       "colour": "#b23a48",
       "icon": "gateway"
     }
-  ]
+  ],
+  "layout": "bands"
 }

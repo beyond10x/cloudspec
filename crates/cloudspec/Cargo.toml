@@ -18,4 +18,4 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_norway = "0.9"
 sha2 = "0.11"
-agenticspec-render = { git = "https://github.com/beyond10x/agenticspec", rev = "cf83d9efc3138b5f345b86634b8fcb9110a58fc1" }
+agenticspec-render = { git = "https://github.com/beyond10x/agenticspec", rev = "277e0e518bed7039439bd8b1337ef47f0eb9ba6e" }

@@ -2,10 +2,16 @@
 //! when given, as agenticspec's render model (`agenticspec_render::page::Page`). This is the only
 //! module that knows cloudspec terms; the page is drawn from the model alone.
 //!
-//! - The top-level regions are bands, one per layer present, in layer order (`layers`): each
+//! - The top-level regions are bands, one per layer present, in layer order (`layers`), and the
+//!   page asks for `layout: bands`, so the renderer stacks them top to bottom in that order: each
 //!   node sits in the band of its block's layer: 1 for a contract of a pack, else from one table
 //!   (`layers::BLOCKS`); a part whose block is in no layer sits in a last band, "outside the
-//!   layers". The badge `layer` (`on: panel`) names each node's layer.
+//!   layers". The badge `layer` (`on: panel`) names each node's layer. A region's `in` is the
+//!   text of its heading only; the renderer finds a band by the region tree, not by `in`.
+//! - The panel "Links" lists every link as written (from, to, protocol, carries, and whether its
+//!   edge is drawn). The panels that list one row per item ("Links", "Links not drawn", "Ports",
+//!   "Refusals", "Coverage") are `place: below`, across the page under the graph; the summaries
+//!   ("Same on every card of a group", "Coverage by layer") stay beside it.
 //! - `scope` parts are regions, nested by `in`, inside the band of the workloads (layer 5), or of
 //!   layer 3 when no workload is drawn; a scope with `per` is one copy per instance of that part.
 //!   A workload whose `in` names a scope sits in that region; a part of another layer sits in
@@ -36,8 +42,9 @@
 //! - Links collapse by `from`, `to` and `carries` into one edge with a count; the renderer draws
 //!   it heavier. An end names the port (`node.port`) when every collapsed link names the same
 //!   declared port there, so no end names a port its node lacks. A link with an end that is no
-//!   node (a scope, or a name of no part) is no edge: the renderer would drop it silently, so it
-//!   is a row of the panel "Links not drawn".
+//!   node (a scope, or a name of no part) is no edge: the renderer refuses such an end
+//!   (`edge_end_unknown`, `Page::check`), so it is a row of the panel "Links not drawn" and no
+//!   page is refused.
 //! - The binding's `sessions` (`[{part, port, transport}]`) set each session port's `via` to its
 //!   transport.
 //! - A check result (`cloudspec check --json`: one object or an array of them, each with
@@ -51,8 +58,8 @@
 use std::collections::BTreeMap;
 
 use agenticspec_render::page::{
-    Badge, Colour, Direction, Edge, Group, Icon, Level, Mark, Node, On, Page, Panel, Port, Region,
-    Target, FORMAT,
+    Badge, Colour, Direction, Edge, Group, Icon, Layout, Level, Mark, Node, On, Page, Panel, Place,
+    Port, Region, Target, FORMAT,
 };
 use serde_json::Value as Json;
 use serde_norway::Value;
@@ -489,6 +496,7 @@ fn by_layer(layer_by_node: &BTreeMap<String, Option<u32>>, rows: &[Vec<String>])
             .map(String::from)
             .to_vec(),
         rows: out,
+        place: Place::Side,
     }
 }
 
@@ -644,8 +652,9 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
         Some(p) if declared(node, &p) => format!("{node}.{p}"),
         _ => node.to_string(),
     };
-    // The renderer drops an edge whose end is no node (a scope, a band, a name of nothing): such a
-    // link is listed in the panel "Links not drawn" instead, never an edge.
+    // The renderer refuses an edge whose end is no node (a scope, a band, a name of nothing) as
+    // `edge_end_unknown`: such a link is listed in the panel "Links not drawn" instead, never an
+    // edge.
     let is_node = |x: &str| nodes.iter().any(|n| n.id == x);
     let why = |x: &str| {
         if is_scope(x) {
@@ -679,6 +688,26 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
             ]);
         }
     }
+    // Every link as it is written, one row each, whether its edge is drawn or not: with many
+    // edges the table is the readable form of the links.
+    let link_rows: Vec<Vec<String>> = links
+        .iter()
+        .filter_map(|l| {
+            let (from, to) = (str_at(l, &["from"])?, str_at(l, &["to"])?);
+            Some(vec![
+                from.into(),
+                to.into(),
+                str_at(l, &["protocol"]).unwrap_or("").into(),
+                l.get("carries").map(short).unwrap_or_default(),
+                if is_node(from) && is_node(to) {
+                    "yes"
+                } else {
+                    "no"
+                }
+                .into(),
+            ])
+        })
+        .collect();
 
     let mut marks = Vec::new();
     let mut refusals: Vec<Vec<String>> = Vec::new();
@@ -752,6 +781,17 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                 .map(String::from)
                 .to_vec(),
             rows: common,
+            place: Place::Side,
+        });
+    }
+    if !link_rows.is_empty() {
+        panels.push(Panel {
+            title: "Links".into(),
+            columns: ["from", "to", "protocol", "carries", "drawn"]
+                .map(String::from)
+                .to_vec(),
+            rows: link_rows,
+            place: Place::Below,
         });
     }
     if !undrawn.is_empty() {
@@ -761,6 +801,7 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                 .map(String::from)
                 .to_vec(),
             rows: undrawn,
+            place: Place::Below,
         });
     }
     if !wports.is_empty() {
@@ -794,6 +835,7 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                     ]
                 })
                 .collect(),
+            place: Place::Below,
         });
     }
     if !refusals.is_empty() {
@@ -803,6 +845,7 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                 .map(String::from)
                 .to_vec(),
             rows: refusals,
+            place: Place::Below,
         });
     }
     if let Some(cov) = inputs.coverage {
@@ -837,6 +880,7 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                 .map(String::from)
                 .to_vec(),
             rows,
+            place: Place::Below,
         });
     }
 
@@ -855,5 +899,6 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
         edges,
         marks,
         panels,
+        layout: Layout::Bands,
     }
 }
