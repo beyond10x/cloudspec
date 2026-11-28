@@ -1,0 +1,113 @@
+# cloudspec: rules for agent sessions in this repository
+
+These add to `~/beyond10x/AGENTS.md` and do not loosen it.
+
+## What this repository is
+
+cloudspec is the specification level for infrastructure and cloud architectures: layered building
+blocks written in ESS, architecture documents composed from them, KPIs per block, simulation and
+search, ingestion of a live Kubernetes cluster into an architecture, and the ports a target must
+serve to realize one. It is to cloud architectures what agenticspec is to agent sessions, and it
+follows agenticspec's layout where that fits (`docs/boundary.md` § Layout).
+
+Status: planning. The plan is `.engineering/planning/` (`vision:cloudspec` and its epics). No
+specification and no code exist yet; none is written before the specification of what it
+implements.
+
+## Layout
+
+- `.engineering/`: the AEP planning store (`aep.project/5`, git store).
+- `docs/vision.md`: the capabilities, each with what exists today and what is missing.
+- `docs/boundary.md`: what moves here from weft, what stays in weft, what cloudspec takes from ESS
+  and substrate, and the coupling that blocks a clean cut.
+- `Taskfile.yml`: `task check` is the gate.
+
+### Planned: named here, not in the tree yet
+
+- `blocks/`: the building blocks, an ESS system `cloud`, one domain per block, one directory per
+  layer (`<n>-<layer>/<block>.yaml`). The proposed layers are in `docs/boundary.md` § Layers.
+- `architectures/`: architecture documents composed from blocks.
+- `profiles/`: load and behaviour profiles a simulation draws from.
+- `experiments/`: an architecture, a profile, faults, a horizon and the search over its open
+  choices.
+- `kpis/catalogue.yaml`: every KPI of every block: what it measures, its unit, its direction,
+  whether it is a gate, and the events it reads.
+- `studio/`: a second ESS system for what only the studio app has (drafts, sessions, evaluations).
+- `crates/`: the Rust workspace (simulator, ingestion, ports).
+
+## Rules for the specification
+
+- Every noun is declared in `blocks/` before code uses it.
+- A block names only blocks of its own or a lower layer. When a lower block needs to name a higher
+  one, turn the edge around: the higher block holds the identifier of the lower one. A layer check
+  in the gate refuses an upward reference, a cycle inside one layer and a domain outside a
+  numbered layer directory.
+- `blocks/0-foundation/shared.yaml` holds every entity identifier and the value types more than
+  one block uses. A new identifier goes there in the same change as the entity it identifies.
+- Actors live in one domain file only; components and bindings in `blocks/components.yaml` only.
+- One domain file has one owner at a time. A session that writes `blocks/<layer>/<name>.yaml`
+  edits no other domain file.
+- A block carries no product concept: no tenant, no account, no price, no management API. A
+  product built on cloudspec (weft) adds those in its own repository.
+- Isolation, secrets and identity default to deny: a guard refuses, never a silent fallback.
+- Every block, command and view that comes from weft names its source as
+  `weft@<commit>:<path>:<line>` in a comment, until the move is complete.
+- `ess specify validate --path blocks --strict-requires` is part of the gate.
+- Generated files are never edited by hand.
+
+## Documents
+
+- `docs/` holds design notes until a documentation site exists; then end-user pages go to `docs/`
+  and design notes to `design/`, as in agenticspec.
+- A claim about existing code cites `file:line` or a command's output. An unknown is written as
+  unknown.
+- Documents state the product in its own words. They quote no person and no session, and carry no
+  decision history; where a decision came from belongs in the commit message or the planning
+  store.
+
+## This repository is public
+
+No person's name, e-mail address, session name, private repository, host name, host path,
+employer or customer goes into a tracked file, a commit message, a fixture or a test. A fixture
+uses neutral names (`operator`, `tenant-a`, `shop`). An observation of a real cluster enters only
+in sanitized form (secret values never, names replaced) and only as a fixture that says so.
+
+## Commits and pull requests
+
+The repository is enrolled in the organization's Gates policy. Every commit and push is a bot
+commit through `b10x-gates`; the hooks (`b10x-gates install`) and the shared source gates refuse
+any other author.
+
+- Work on a branch, never on `main`. A change reaches `main` through a pull request.
+- Commit: `b10x-gates bot --repository beyond10x/cloudspec --policy <policy file> -- commit -F
+  <file>`, with the policy file the operator names. Every commit has a body.
+- Push: the same with `-- push …`. Pull requests and every other GitHub write:
+  `b10x-gates api --method POST --path /repos/beyond10x/cloudspec/pulls …`.
+- `cherry-pick` and `rebase` re-create commits under another author: use `merge` or a new bot
+  commit.
+- A tag, a release or any other publication waits for the owner's order.
+
+## Builds and tests
+
+- Every build and test runs through `slot`: `slot task check`. `cargo` is wrapped by the host's
+  shim already. A script that measures, profiles, probes, watches or waits runs without `slot`.
+- A job in the pool ends within 10 minutes; a longer one names its time with `slot --timeout`, at
+  most 30 minutes.
+- The test step of the gate ends within 120 s; no single test runs longer than 60 s, and the
+  runner kills it at 60 s. The step prints its ten slowest tests.
+- An expensive product (a synthesized conformance suite, a simulation result, a generated docs
+  page) is made once, never per test: a committed file with a digest of its sources, or one cached
+  fixture keyed by that digest under `target/`. Full regeneration runs in the `slow` lane and
+  compares bytes.
+- The test step makes no network request and no call to a real cluster or vendor API: it reads
+  recorded, sanitized observations.
+- One integration-test binary per crate (`tests/main.rs` with modules).
+- `rust-toolchain.toml` pins one rustc for the local gate and CI, once a crate exists.
+- Planned: the CI workflow's required job passes a pull request whose changed files are all
+  planning or prose (`.engineering/`, `*.md`) without building or testing, with one path list in
+  the workflow and a test case for each side of it. No workflow exists yet.
+
+## No Python
+
+No Python in anything committed: tools, tasks, gates, CI steps, generators, test helpers. Tools are
+POSIX sh or Rust.
