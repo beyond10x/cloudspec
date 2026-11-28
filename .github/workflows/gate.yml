@@ -2,7 +2,7 @@
 # rust toolchain of rust-toolchain.toml, cargo-nextest at nextest-version of .config/nextest.toml,
 # the ess release named in requires of blocks/ess-inputs.yaml and a pinned aep release.
 # A pull request that changes only planning or prose files (scripts/planning-only.sh) passes
-# without building (~/beyond10x/AGENTS.md "Planning-only pull requests skip the tests").
+# without building (rule "Planning-only pull requests skip the tests").
 name: Gate
 
 on:

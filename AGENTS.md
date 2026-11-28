@@ -1,6 +1,6 @@
 # cloudspec: rules for agent sessions in this repository
 
-These add to `~/beyond10x/AGENTS.md` and do not loosen it.
+These add to the shared beyond10x agent rules and do not loosen them.
 
 ## What this repository is
 
