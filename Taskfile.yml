@@ -5,14 +5,30 @@ tasks:
     cmds: [{task: check}]
 
   check:
-    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, validate the planning store, then each ESS specification that exists, the layer rule of blocks/ and the vendoring script, then test the Rust crates.
+    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, validate the planning store, then each ESS specification that exists, the layer rule of blocks/, the vendoring script and the digest of the architecture check's format table, then test the Rust crates.
     cmds:
       - task: check:ci-paths
       - task: check:plan
       - task: check:spec
       - task: check:layers
       - task: check:vendor
+      - task: check:format
       - task: check:rust
+
+  check:format:
+    desc: crates/cloudspec/format/format.json, what cloudspec check knows about the architecture format, was compiled from the current blocks/ and format/table.yaml (their digests in format/SHA256SUMS). No build; on a change run task format.
+    cmds:
+      - sh scripts/format.sh --check
+
+  format:
+    desc: Compile crates/cloudspec/format/table.yaml against blocks/ (ess specify compile) into format/format.json and write format/SHA256SUMS; refused when a field of the table cites nothing in blocks/. Review the diff.
+    cmds:
+      - sh scripts/format.sh
+
+  slow:format:
+    desc: The slow lane of format.json; compile the table against blocks/ into target/format/ and compare the bytes with the committed file.
+    cmds:
+      - sh scripts/format.sh --slow
 
   check:ci-paths:
     desc: Test scripts/planning-only.sh, the filter that lets a planning-only pull request skip the gate, on both sides.

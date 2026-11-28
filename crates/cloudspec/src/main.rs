@@ -7,7 +7,14 @@
 //! cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>
 //! cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
 //!     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
+//! cloudspec check [--json] <architecture>...
+//! cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>
 //! ```
+//!
+//! `check` (without `kubernetes`) is the architecture check (`src/arch/`). `translate`, `generate`
+//! and `render` run it on the architecture they write or read and exit 1 on a violation, with the
+//! check's report printed; a translation lists each violation as refused, by rule name. `format`
+//! compiles `format/table.yaml` against `blocks/` (`task format`).
 //!
 //! `render html` writes one self-contained page, drawn by agenticspec's renderer crate
 //! (`agenticspec-render`; `src/render/` maps the architecture onto its model): the scopes as
@@ -62,6 +69,7 @@
 //! same input gives the same bytes.
 
 mod accepts;
+mod arch;
 mod check;
 mod cover;
 mod generate;
@@ -81,7 +89,9 @@ const USAGE: &str = "usage:
       [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
   cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>
   cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
-      [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]";
+      [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
+  cloudspec check [--json] <architecture>...
+  cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -112,6 +122,8 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         ["translate", "agenticspec"] => translate_cmd(rest),
         ["generate", "kubernetes"] => generate_cmd(rest),
         ["check", "kubernetes"] => check_cmd(rest),
+        ["check", ..] => arch::cmd(&args[1..]),
+        ["format", ..] => arch::format::cmd(&args[1..]),
         ["render", "html"] => render_cmd(rest),
         _ => Err(USAGE.into()),
     }
@@ -127,7 +139,8 @@ fn render_cmd(args: &[String]) -> Result<ExitCode, String> {
     let out = PathBuf::from(need(args, "--out")?);
     let mut steps = Vec::new();
     let (arch, _, _) = architecture(&from, &mut steps)?;
-    if cover::report_refused(&steps) {
+    let valid = checked(&from, &arch, steps.last_mut())?;
+    if cover::report_refused(&steps) || !valid {
         return Ok(ExitCode::from(1));
     }
     let coverage = match flag(args, "--coverage") {
@@ -169,7 +182,8 @@ fn translate_cmd(args: &[String]) -> Result<ExitCode, String> {
             out.with_file_name(format!("{stem}.coverage.json"))
         });
     let (bundle, _) = yaml::load(Path::new(&from))?;
-    let (arch, step) = translate::translate(&bundle)?;
+    let (arch, mut step) = translate::translate(&bundle)?;
+    checked(&out.to_string_lossy(), &arch, Some(&mut step))?;
     let steps = [step];
     cover::write(&cov, &steps)?;
     if cover::report_refused(&steps) {
@@ -177,6 +191,21 @@ fn translate_cmd(args: &[String]) -> Result<ExitCode, String> {
     }
     std::fs::write(&out, yaml::to_string(&arch)?).map_err(|e| format!("{}: {e}", out.display()))?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// The architecture check on the architecture a command reads or writes. On a violation the
+/// check's report is printed and each violation becomes a refused entry of `step` (the
+/// translation that wrote the architecture), by rule name; false then.
+fn checked(file: &str, arch: &Value, step: Option<&mut cover::Step>) -> Result<bool, String> {
+    let report = arch::report(file, arch);
+    if report.valid {
+        return Ok(true);
+    }
+    arch::print_json(std::slice::from_ref(&report))?;
+    if let Some(s) = step {
+        arch::refuse(&report, s);
+    }
+    Ok(false)
 }
 
 /// An architecture from a file: as it is, or translated in memory from a bundle. The text is the
@@ -303,8 +332,11 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
     let mut steps = Vec::new();
     let (arch, text, _) = architecture(&from, &mut steps)?;
-    if steps.iter().any(|s| s.refused().next().is_some()) {
-        cover::write(&out.join("coverage.json"), &steps)?;
+    let valid = checked(&from, &arch, steps.last_mut())?;
+    if !valid || steps.iter().any(|s| s.refused().next().is_some()) {
+        if !steps.is_empty() {
+            cover::write(&out.join("coverage.json"), &steps)?;
+        }
         cover::report_refused(&steps);
         return Ok(ExitCode::from(1));
     }
