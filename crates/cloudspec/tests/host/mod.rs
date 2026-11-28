@@ -539,3 +539,60 @@ fn two_data_links_between_the_same_scopes_with_opposite_data_both_appear_in_cove
         );
     }
 }
+
+/// Scopes `ws` and `node`, a daemon in `ws`, and the top-level `parity` text.
+fn with_parity(name: &str, parity: &str) -> String {
+    arch(
+        name,
+        &format!(
+            "{}  node:\n    block: scope\nparity: {parity}\n",
+            daemon("    isolation: none\n    run_as: {user: deployer}\n")
+        ),
+    )
+}
+
+#[test]
+fn a_parity_names_two_declared_scopes_and_the_facts_that_must_match() {
+    for (name, p) in [
+        ("map", "{scopes: [ws, node], facts: [rustc_commit, rust_targets]}"),
+        ("list", "[{scopes: [ws, node], facts: [go_version]}, {scopes: [node, ws], facts: [node_version]}]"),
+    ] {
+        valid(&with_parity(&format!("host-parity-{name}"), p));
+    }
+}
+
+#[test]
+fn a_parity_naming_an_undeclared_scope_or_no_fact_is_refused_by_name() {
+    let f = with_parity(
+        "host-parity-unknown",
+        "{scopes: [ws, depot], facts: [rustc_commit]}",
+    );
+    refused(&f, "unknown_parity_scope", "depot", "parity.scopes[1]");
+    // A part that is no scope is no scope.
+    let f = with_parity(
+        "host-parity-part",
+        "[{scopes: [ws, poold], facts: [rustc_commit]}]",
+    );
+    refused(&f, "unknown_parity_scope", "poold", "parity[0].scopes[1]");
+    for (name, p) in [
+        ("no-facts", "{scopes: [ws, node], facts: []}"),
+        ("facts-absent", "{scopes: [ws, node]}"),
+        ("one-scope", "{scopes: [ws], facts: [rustc_commit]}"),
+        ("twice", "{scopes: [ws, ws], facts: [rustc_commit]}"),
+        ("key", "{scopes: [ws, node], facts: [rustc_commit], strict: true}"),
+        ("empty-fact", "{scopes: [ws, node], facts: ['']}"),
+    ] {
+        let f = with_parity(&format!("host-parity-bad-{name}"), p);
+        refused(&f, "parity_form", "host", "parity");
+    }
+}
+
+#[test]
+fn a_parity_is_mapped_with_loss_as_checked_by_the_runtime() {
+    let cov = coverage(&fixtures().join("kubernetes/host-services/coverage.json"));
+    let e = entry(&cov, G, "parity[0]");
+    assert_eq!(e["status"], "mapped_with_loss");
+    let note = e["note"].as_str().unwrap();
+    assert!(note.starts_with("checked by the runtime"), "{e}");
+    assert!(note.contains("rustc_commit, rust_targets"), "{e}");
+}

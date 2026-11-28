@@ -51,6 +51,18 @@ types:
     kind: enum
     variants: [Push, Pull, Both]
 
+  # New in cloudspec (story:scope-parity): a parity constraint between scopes of an architecture,
+  # design-time: work moves between them only when each named fact (a toolchain's commit, its
+  # targets, the version of another toolchain) has the same value in every one of them. Checking
+  # the facts at run time is the runtime's. At least two scopes and one fact.
+  - name: cloud.architecture.Parity
+    kind: struct
+    fields:
+      - name: scopes
+        type: List<cloud.shared.ScopeId>
+      - name: facts
+        type: List<String>
+
   # Section 3, `Formation` "a quota slice" and `Environment` "its own ... quotas": a list of
   # cloud.shared.ResourceAmount, one amount of one resource class (section 6). The shared type
   # carries no `amount >= 0`; the entities and the commands that set a slice hold it.
@@ -99,6 +111,9 @@ entities:
       # an error of its own would); the scheduler meets such a zone as one with no node.
       - name: zones
         type: List<cloud.shared.ZoneName>
+      # story:scope-parity: the parity constraints between the scopes its parts run in. Empty: none.
+      - name: parity
+        type: List<cloud.architecture.Parity>
       # cloudspec (C2): weft's `cluster_id` (the tenant cluster the formation deploys into) is
       # cut; tenant clusters are the multi-tenant example's.
     invariants:
@@ -476,6 +491,8 @@ errors:
   # weft@6798e7d:ess/4-applications/formations.yaml:578
   - name: cloud.architecture.EmptyFormation
     summary: The formation has no component, so no revision was recorded.
+  - name: cloud.architecture.ParityForm
+    summary: A parity names fewer than two scopes or no fact, and nothing was created.
 
 events:
   # weft@6798e7d:ess/4-applications/formations.yaml:582
@@ -633,6 +650,8 @@ commands:
       - {name: name, type: cloud.architecture.FormationName}
       # Section 10 line 456, the formation's zone rules (see Formation.zones). Empty: any zone.
       - {name: zones, type: List<cloud.shared.ZoneName>}
+      # story:scope-parity (see Formation.parity). Empty: none.
+      - {name: parity, type: List<cloud.architecture.Parity>}
     outcomes:
       - name: no-such-scope
         external: the scope does not exist or is closed
@@ -643,6 +662,16 @@ commands:
       - name: not-callers-scope
         when: scope_id != caller.scope_id
         error: cloud.architecture.NoSuchScope
+      - name: parity-form
+        when:
+          exists:
+            in: parity
+            as: x
+            that:
+              any:
+                - x.scopes.count < 2
+                - x.facts.count == 0
+        error: cloud.architecture.ParityForm
       - name: name-taken
         when_related:
           entity: cloud.architecture.Formation
@@ -661,6 +690,7 @@ commands:
           internal_domain: {generated: true}
           quota_slice: []
           zones: input.zones
+          parity: input.parity
         emits: [cloud.architecture.FormationCreated]
         payload:
           cloud.architecture.FormationCreated:

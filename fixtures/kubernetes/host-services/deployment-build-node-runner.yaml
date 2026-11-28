@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: runner
     cloudspec/source-format: cloudspec-architecture/1
-    cloudspec/source-digest: sha256:a267d65b7809a634cb0db5b30a84c082da267e38570594bdeec84a71e584426f
+    cloudspec/source-digest: sha256:283a9e8423fe325358a8b54d6ac07b0f7ebd32ced544c76c5147bd9f202f698a
     cloudspec/source-path: parts.runner
 spec:
   replicas: 1
@@ -24,7 +24,7 @@ spec:
       annotations:
         cloudspec/part: runner
         cloudspec/source-format: cloudspec-architecture/1
-        cloudspec/source-digest: sha256:a267d65b7809a634cb0db5b30a84c082da267e38570594bdeec84a71e584426f
+        cloudspec/source-digest: sha256:283a9e8423fe325358a8b54d6ac07b0f7ebd32ced544c76c5147bd9f202f698a
         cloudspec/source-path: parts.runner
     spec:
       automountServiceAccountToken: false

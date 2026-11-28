@@ -47,6 +47,7 @@
 //! (node-local data).
 //! A link with `data` (push, pull or both of the data set it carries) is mapped with loss: the
 //! reach between its ends is kept, the data set is moved by the runtime.
+//! A `parity` between scopes is mapped with loss: it is checked by the runtime.
 //!
 //! The network rules of the units (default deny, one allow rule per link and per addressed egress
 //! destination) are written by [`network`].
@@ -449,6 +450,20 @@ pub fn generate(
                 "faces outside, but serves no port: nothing exposed",
             );
         }
+    }
+    for (pp, x) in crate::arch::parities(arch) {
+        let list = |k: &str| -> String {
+            seq(x.get(k)).iter().filter_map(text).collect::<Vec<_>>().join(", ")
+        };
+        step.loss(
+            &pp,
+            None,
+            &format!(
+                "checked by the runtime: work moves between scopes {} only when {} match; Kubernetes has no constraint between namespaces",
+                list("scopes"),
+                list("facts")
+            ),
+        );
     }
     network::rules(arch, digest, net, &mut step, &mut out);
     out.sort_by(|a, b| a.file.cmp(&b.file));

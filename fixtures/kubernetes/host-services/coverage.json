@@ -6,11 +6,11 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/1",
-        "digest": "sha256:a267d65b7809a634cb0db5b30a84c082da267e38570594bdeec84a71e584426f"
+        "digest": "sha256:283a9e8423fe325358a8b54d6ac07b0f7ebd32ced544c76c5147bd9f202f698a"
       },
       "counts": {
         "mapped": 30,
-        "mapped_with_loss": 6,
+        "mapped_with_loss": 7,
         "refused": 0
       },
       "entries": [
@@ -167,6 +167,11 @@
           "status": "mapped_with_loss",
           "to": "Service runner",
           "note": "a data link (pull of products over ssh, queue to runner): Kubernetes moves no data set between workloads, the runtime does; reaches the target's served ports"
+        },
+        {
+          "object": "parity[0]",
+          "status": "mapped_with_loss",
+          "note": "checked by the runtime: work moves between scopes workstation, build-node only when rustc_commit, rust_targets match; Kubernetes has no constraint between namespaces"
         },
         {
           "object": "network_policy",

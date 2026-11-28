@@ -27,8 +27,10 @@
 //! `docs/layers.md` § Layout, since `blocks/` does not exist yet. Constructs used:
 //!
 //! - top level: `format`, `architecture` (the name), `summary`, `source`, `parts`, `links`,
-//!   `border`;
-//! - `parts`: a map from a name to `{block, ...fields}` with the blocks `scope` (layer 3),
+//!   `border`, `parity` (`{scopes, facts}` or a list of them: facts that must match between scopes,
+//!   checked by the runtime);
+//! - `parts`: a map from a name to `{block, ...fields}` with the blocks `scope` (layer 3; with
+//!   `placement` `{host}` or `{pool, lease: {max_hours}}`),
 //!   `workloads` (layer 5; `kind: service`, `replicas`, `image` as `name@sha256:<digest>`,
 //!   `claims` `{cpu_millis, memory_mib}`, `isolation`, `ports` (a number: served on every
 //!   address; `{port, bind: loopback | all, name, protocol}`: loopback only or every address, with
@@ -56,8 +58,9 @@
 //!   when declared; a principal is an `actors` part, any other keeps its source block;
 //! - containment: `in: <scope part>` on a workload, `per: <workload part>` on a volume (one copy
 //!   per instance);
-//! - `links`: `{from, to, carries, protocol, source}` (`protocol` when the source names a
-//!   transport); `border`: names of parts;
+//! - `links`: `{from, to, carries, protocol, data, source}` (`protocol` when the source names a
+//!   transport; `data: push | pull | both` when the link moves the data set it carries);
+//!   `border`: names of parts;| pull | both` when the link moves the data set it carries); `border`: names of parts;
 //! - `source` on the document and on every part and link: `{format, digest, path}`
 //!   (`story:source-field`).
 //!

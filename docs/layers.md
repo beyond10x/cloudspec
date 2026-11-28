@@ -533,6 +533,16 @@ part of a link's identity, so two links that differ only in it are both declared
 generator lists each data link in coverage, mapped with loss: the reach between the ends is kept,
 the data set is moved by the runtime.
 
+### Scope parity
+
+An architecture may declare `parity: {scopes: [a, b], facts: [<name>...]}`, or a list of them
+(`cloud.architecture.Parity` on `Formation`): work moves between the named scopes only when each
+fact (a compiler commit, its targets, the version of another toolchain) has the same value in all
+of them. The constraint is design-time; checking it at run time is the runtime's. The checker
+refuses a parity naming a name that is no scope part (`unknown_parity_scope`) and one with fewer
+than two distinct scopes, no fact or another form (`parity_form`). The Kubernetes generator maps
+it with loss: checked by the runtime.
+
 ## Layout
 
 The layout is the one orgspec and agenticspec share, so metaspec reads cloudspec as a pack with no

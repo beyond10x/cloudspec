@@ -1,6 +1,6 @@
 format: cloudspec-architecture/1
 architecture: host-services
-summary: Two placed scopes, a workstation host and a leased build node of a pool, each with one service mounting a host directory, a tree pushed to the build node and its products pulled back over ssh; the Kubernetes golden of the host constructs a cluster can hold, under fixtures/kubernetes/host-services.
+summary: Two placed scopes, a workstation host and a leased build node of a pool, each with one service mounting a host directory, a tree pushed to the build node and its products pulled back over ssh, and a toolchain parity between the two scopes; the Kubernetes golden of the host constructs a cluster can hold, under fixtures/kubernetes/host-services.
 parts:
   workstation:
     block: scope
@@ -51,3 +51,6 @@ links:
   carries: products
   protocol: ssh
   data: pull
+parity:
+- scopes: [workstation, build-node]
+  facts: [rustc_commit, rust_targets]

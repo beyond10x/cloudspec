@@ -22,7 +22,7 @@
 pub mod format;
 mod rules;
 
-pub use rules::socket;
+pub use rules::{parities, socket};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -34,7 +34,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 13] = [
+pub const RULES: [&str; 15] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -48,6 +48,8 @@ pub const RULES: [&str; 13] = [
     "host_path_relative",
     "socket_cross_scope",
     "data_protocol",
+    "unknown_parity_scope",
+    "parity_form",
 ];
 
 const DOCUMENT: &str = "cloudspec-architecture/1";
@@ -324,6 +326,7 @@ pub fn check(doc: &Value) -> Vec<Violation> {
             );
         }
     }
+    rules::parity(&mut c, name, doc, &parts);
     c.out
 }
 

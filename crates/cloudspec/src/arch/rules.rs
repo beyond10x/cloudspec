@@ -12,6 +12,8 @@
 //!   `protocol`;
 //! - `data_protocol`: a link with `data` (push, pull or both) on a protocol that moves no data
 //!   set, or on none (`story:data-links`);
+//! - `unknown_parity_scope`: a `parity` naming a scope no scope part declares, and `parity_form`:
+//!   a parity with fewer than two scopes, no fact, or another form (`story:scope-parity`);
 //! - `unknown_value` also for an `upgrade` that is neither `restart` nor `{reload: {signal}}`,
 //!   and for a `volumes` entry that is no `{host_path, mount, mode: ro | rw}`, and
 //!   for a served port with no single address (`tcp`, `port`, `unix`, `fifo`), a relative
@@ -226,6 +228,66 @@ pub(super) fn link(
                         b.unwrap_or("(none)"),
                         a.map_or("no scope".to_owned(), |s| format!("scope {s}"))
                     ),
+                );
+            }
+        }
+    }
+}
+
+/// The parities of a document with the path of each: one mapping (`parity`) or a list of them
+/// (`parity[<i>]`).
+pub fn parities(doc: &Value) -> Vec<(String, &Value)> {
+    match doc.get("parity") {
+        Some(Value::Sequence(xs)) => xs
+            .iter()
+            .enumerate()
+            .map(|(i, x)| (format!("parity[{i}]"), x))
+            .collect(),
+        Some(x) => vec![("parity".into(), x)],
+        None => Vec::new(),
+    }
+}
+
+/// Each parity: `{scopes: [<scope part>, ...] (at least two, distinct), facts: [<name>, ...]
+/// (at least one)}`. A scope that is no scope part is `unknown_parity_scope`; any other fault
+/// is `parity_form`.
+pub(super) fn parity(c: &mut Checker, arch: &str, doc: &Value, parts: &[(&str, &Value)]) {
+    let subject = if arch.is_empty() { "parity" } else { arch };
+    for (pp, x) in parities(doc) {
+        let keys: Vec<&str> = entries(Some(x)).iter().map(|(k, _)| *k).collect();
+        let scopes = x.get("scopes").and_then(Value::as_sequence);
+        let facts = x.get("facts").and_then(Value::as_sequence);
+        let mut faults = Vec::new();
+        if x.as_mapping().is_none() || keys.iter().any(|k| !matches!(*k, "scopes" | "facts")) {
+            faults.push("a parity is {scopes, facts} and nothing else".to_owned());
+        }
+        let names: Vec<Option<&str>> = scopes
+            .into_iter()
+            .flatten()
+            .map(|s| s.as_str().filter(|n| !n.is_empty()))
+            .collect();
+        let distinct: std::collections::BTreeSet<&str> = names.iter().flatten().copied().collect();
+        if names.len() < 2 || distinct.len() != names.len() {
+            faults.push("a parity names at least two distinct scopes".to_owned());
+        }
+        if facts.is_none_or(|f| f.is_empty() || !f.iter().all(|v| name(Some(v)))) {
+            faults.push("a parity names at least one fact, each a name".to_owned());
+        }
+        for why in faults {
+            c.add("parity_form", subject, &pp, format!("{pp}: {why}"));
+        }
+        for (j, n) in names.iter().enumerate() {
+            let Some(n) = n else { continue };
+            let scope = parts
+                .iter()
+                .any(|(pn, p)| pn == n && str_at(p, &["block"]) == Some("scope"));
+            if !scope {
+                let sp = format!("{pp}.scopes[{j}]");
+                c.add(
+                    "unknown_parity_scope",
+                    n,
+                    &sp,
+                    format!("{sp}: {n} is no scope part of the architecture"),
                 );
             }
         }
