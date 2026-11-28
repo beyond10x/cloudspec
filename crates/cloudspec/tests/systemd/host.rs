@@ -438,8 +438,8 @@ fn service_lines(unit: &str) -> Vec<&str> {
 
 #[test]
 fn the_hand_written_units_of_a_host_daemon_are_reproduced_from_a_neutral_fixture() {
-    let from = fx("cloudspec/host-pool.yaml");
-    let binding = fx("cloudspec/host-pool.binding.yaml");
+    let from = fx("architectures/host-pool.yaml");
+    let binding = fx("architectures/host-pool.binding.yaml");
     for scope in ["workstation", "build-node"] {
         let (code, err, out) = systemd(
             &from,
