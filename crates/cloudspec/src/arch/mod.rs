@@ -1,4 +1,4 @@
-//! The architecture check: `cloudspec check [--json] <architecture>...` over
+//! The architecture check: `cloudspec check [--json] [--strict] <architecture>...` over
 //! `cloudspec-architecture/1` documents (`docs/layers.md` § Layout). What it knows about the
 //! format comes from `format/format.json` (`format.rs`). Each rule is a gate:
 //!
@@ -21,8 +21,12 @@
 //!   check with a field its kind does not take, and `port_published_twice`: two ports of one
 //!   workload callers reach on one number, in `rules.rs`;
 //! - the rules on the constructs of a host and its scopes, and on a workload's environment,
-//!   arguments and secret files (`secret_file_relative`, `secret_file_path_twice`), in `rules.rs`;
-//! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`.
+//!   arguments and secret files (`secret_file_relative`, `secret_file_path_twice`), and on a
+//!   workload's spread (`spread_single_instance`), in `rules.rs`;
+//! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`;
+//! - `journey_broken`, the rules on a link's `on_failure` and `fallback`, and the findings
+//!   `single_point_of_failure` with each part's blast radius, in `journeys.rs`. A finding is a
+//!   warning (`gate: false`, in `warnings`), a violation with `--strict`.
 //!
 //! `subject` is the part, the link written `from->to:carries`, the name on the border, or the
 //! contract. Fields are checked one level deep: a part's or a link's own fields, not the members
@@ -32,10 +36,12 @@
 mod contracts;
 pub mod format;
 pub mod groups;
+pub mod journeys;
 mod rules;
 
 pub use rules::{
     deployer_prefix, deployer_words, instance_words, parities, published_port, scope_of, socket,
+    spread,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -48,7 +54,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 30] = [
+pub const RULES: [&str; 33] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -73,12 +79,15 @@ pub const RULES: [&str; 30] = [
     "instance_without_per",
     "secret_file_relative",
     "secret_file_path_twice",
+    "spread_single_instance",
     "contract_form",
     "contract_remote_unsupported",
     "unknown_contract",
     "contract_version",
     "guarantee_unknown",
     "guarantee_value",
+    "journey_broken",
+    "single_point_of_failure",
 ];
 
 const DOCUMENT: &str = "cloudspec-architecture/1";
@@ -92,6 +101,14 @@ pub struct Violation {
     /// The object path in the document (`parts.<part>.<field>`, `links[<i>]`, `border[<i>]`).
     #[serde(skip)]
     pub path: String,
+    /// A finding of `single_point_of_failure`: the journey, the part (its `subject`) and the
+    /// reason (`one_instance`, `one_failure_domain`, `exclusive_volume`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub journey: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -111,8 +128,16 @@ pub struct FileReport {
     pub error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub violations: Option<Vec<Violation>>,
+    /// The findings that do not gate (`gate: false`); with `--strict` they are violations and
+    /// this list is empty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<Violation>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kpis: Option<BTreeMap<&'static str, usize>>,
+    /// The journeys, what the check judged and each part's blast radius; only on a document that
+    /// declares `journeys`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resilience: Option<journeys::Resilience>,
 }
 
 impl FileReport {
@@ -126,8 +151,14 @@ impl FileReport {
             valid: false,
             error: Some(error),
             violations: None,
+            warnings: None,
             kpis: None,
+            resilience: None,
         }
+    }
+
+    pub fn warnings(&self) -> &[Violation] {
+        self.warnings.as_deref().unwrap_or(&[])
     }
 
     pub fn violations(&self) -> &[Violation] {
@@ -148,6 +179,31 @@ impl Checker<'_> {
             message,
             subject: subject.into(),
             path: path.into(),
+            journey: None,
+            part: None,
+            reason: None,
+        });
+    }
+
+    /// A finding that does not gate: one `single_point_of_failure` of a part on a journey.
+    fn warn(
+        &mut self,
+        rule: &'static str,
+        part: &str,
+        path: &str,
+        message: String,
+        journey: &str,
+        reason: &'static str,
+    ) {
+        self.out.push(Violation {
+            rule,
+            gate: false,
+            message,
+            subject: part.into(),
+            path: path.into(),
+            journey: Some(journey.into()),
+            part: Some(part.into()),
+            reason: Some(reason),
         });
     }
 
@@ -184,7 +240,7 @@ fn link_subject(l: &Value) -> String {
 /// The violations of one architecture document, in document order: the top level and the
 /// contracts it names (each `from` relative to `base`, the architecture file's directory), the
 /// parts, the links, the border.
-pub fn check(doc: &Value, base: &Path) -> Vec<Violation> {
+pub fn check(doc: &Value, base: &Path) -> (Vec<Violation>, Option<journeys::Resilience>) {
     let mut c = Checker {
         format: format::get(),
         out: Vec::new(),
@@ -349,6 +405,7 @@ pub fn check(doc: &Value, base: &Path) -> Vec<Violation> {
             );
         }
         rules::link(&mut c, &lp, &subject, l, &parts);
+        journeys::link(&mut c, &lp, &subject, l, &names);
         let key: Vec<String> = [
             "from",
             "to",
@@ -383,15 +440,24 @@ pub fn check(doc: &Value, base: &Path) -> Vec<Violation> {
         }
     }
     rules::parity(&mut c, name, doc, &parts);
-    c.out
+    let resilience = doc.get("journeys").map(|_| {
+        let valid = journeys::check(&mut c, name, doc, &parts);
+        journeys::judge(&mut c, &valid, &parts)
+    });
+    (c.out, resilience)
 }
 
-/// The report of one document already read.
+/// The report of one document already read; its warnings stay warnings.
 pub fn report(file: &str, doc: &Value) -> FileReport {
+    report_with(file, doc, false)
+}
+
+/// The report of one document already read. `strict`: every warning is a violation that gates.
+pub fn report_with(file: &str, doc: &Value, strict: bool) -> FileReport {
     if doc.as_mapping().is_none() {
         return FileReport::error(file, "the document is not a mapping".into());
     }
-    let violations = match str_at(doc, &["format"]) {
+    let (found, resilience) = match str_at(doc, &["format"]) {
         Some(DOCUMENT) => {
             let base = Path::new(file)
                 .parent()
@@ -399,7 +465,7 @@ pub fn report(file: &str, doc: &Value) -> FileReport {
                 .unwrap_or(Path::new("."));
             check(doc, base)
         }
-        Some(crate::contracts::FORMAT) => contract_document(doc),
+        Some(crate::contracts::FORMAT) => (contract_document(doc), None),
         other => {
             return FileReport::error(
                 file,
@@ -411,8 +477,16 @@ pub fn report(file: &str, doc: &Value) -> FileReport {
         }
     };
     let mut kpis: BTreeMap<&'static str, usize> = RULES.iter().map(|r| (*r, 0)).collect();
-    for v in &violations {
+    for v in &found {
         *kpis.entry(v.rule).or_default() += 1;
+    }
+    let (mut violations, mut warnings): (Vec<Violation>, Vec<Violation>) =
+        found.into_iter().partition(|v| v.gate);
+    if strict {
+        for mut w in warnings.drain(..) {
+            w.gate = true;
+            violations.push(w);
+        }
     }
     let architecture = str_at(doc, &["format"]) == Some(DOCUMENT);
     FileReport {
@@ -428,7 +502,9 @@ pub fn report(file: &str, doc: &Value) -> FileReport {
         valid: violations.is_empty(),
         error: None,
         violations: Some(violations),
+        warnings: Some(warnings),
         kpis: Some(kpis),
+        resilience,
     }
 }
 
@@ -446,15 +522,18 @@ fn contract_document(doc: &Value) -> Vec<Violation> {
                 message: format!("{}: {}", f.field, f.why),
                 subject: subject.into(),
                 path: f.field,
+                journey: None,
+                part: None,
+                reason: None,
             })
             .collect(),
     }
 }
 
 /// The report of one file: unreadable or not YAML gives `{file, valid: false, error}`.
-pub fn report_file(file: &str) -> FileReport {
+pub fn report_file(file: &str, strict: bool) -> FileReport {
     match crate::yaml::load(Path::new(file)) {
-        Ok((doc, _)) => report(file, &doc),
+        Ok((doc, _)) => report_with(file, &doc, strict),
         Err(e) => FileReport::error(file, e),
     }
 }
@@ -474,26 +553,42 @@ pub fn print_json(reports: &[FileReport]) -> Result<(), String> {
     Ok(())
 }
 
-/// `cloudspec check [--json] <architecture>...`: exit 0 when every file is valid, 1 otherwise.
+/// `cloudspec check [--json] [--strict] <architecture>...`: exit 0 when every file is valid, 1
+/// otherwise. A warning leaves a file valid; with `--strict` it is a violation.
 pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
     let json = args.iter().any(|a| a == "--json");
-    let files: Vec<&String> = args.iter().filter(|a| *a != "--json").collect();
+    let strict = args.iter().any(|a| a == "--strict");
+    let files: Vec<&String> = args
+        .iter()
+        .filter(|a| *a != "--json" && *a != "--strict")
+        .collect();
     if files.is_empty() {
         return Err(crate::USAGE.into());
     }
-    let reports: Vec<FileReport> = files.iter().map(|f| report_file(f)).collect();
+    let reports: Vec<FileReport> = files.iter().map(|f| report_file(f, strict)).collect();
     if json {
         print_json(&reports)?;
     } else {
         for r in &reports {
             match &r.error {
                 Some(e) => println!("{}: error: {e}", r.file),
-                None if r.valid => println!("{}: valid", r.file),
+                None if r.valid && r.warnings().is_empty() => println!("{}: valid", r.file),
+                None if r.valid => {
+                    let n = r.warnings().len();
+                    let s = if n == 1 { "" } else { "s" };
+                    println!("{}: valid, {n} warning{s}", r.file);
+                }
                 None => {
                     for v in r.violations() {
                         println!("{}: {} [{}]: {}", r.file, v.subject, v.rule, v.message);
                     }
                 }
+            }
+            for w in r.warnings() {
+                println!(
+                    "{}: {} [{}] warning: {}",
+                    r.file, w.subject, w.rule, w.message
+                );
             }
         }
     }

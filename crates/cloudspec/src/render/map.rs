@@ -10,8 +10,9 @@
 //!   text of its heading only; the renderer finds a band by the region tree, not by `in`.
 //! - The panel "Links" lists every link as written (from, to, protocol, carries, and whether its
 //!   edge is drawn). The panels that list one row per item ("Links", "Links not drawn", "Ports",
-//!   "Refusals", "Coverage") are `place: below`, across the page under the graph; the summaries
-//!   ("Same on every card of a group", "Coverage by layer") stay beside it.
+//!   "Refusals", "Warnings", "Blast radius", "Coverage") are `place: below`, across the page under
+//!   the graph; the summaries ("Same on every card of a group", "Coverage by layer") stay beside
+//!   it.
 //! - `scope` parts are regions, nested by `in`, inside the band of the workloads (layer 5), or of
 //!   layer 3 when no workload is drawn; a scope with `per` is one copy per instance of that part.
 //!   A workload whose `in` names a scope sits in that region; a part of another layer sits in
@@ -60,7 +61,10 @@
 //!   `violations` `{rule, gate, message, subject}`) marks the part its `subject` names, or the
 //!   port when the violation names one in `port`; a link subject `from->to:carries` marks `from`.
 //!   Without a check result the renderer marks each unresolved port as `use_unresolved`; with
-//!   one, only the check's refusals are drawn.
+//!   one, only the check's refusals are drawn. Its `warnings` (a `single_point_of_failure` of a
+//!   part on a journey) mark the part at level `info` and are rows of the panel "Warnings"; its
+//!   `resilience.blast_radius` is the panel "Blast radius", one row per part with the journeys
+//!   that fail when it fails, or `none`.
 //! - The coverage report's entries are listed by the part they produced (`to: parts.<name>...`),
 //!   and totalled per layer of that part by status (panel "Coverage by layer").
 
@@ -856,12 +860,59 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
 
     let mut marks = Vec::new();
     let mut refusals: Vec<Vec<String>> = Vec::new();
+    let mut warnings: Vec<Vec<String>> = Vec::new();
+    let mut radius: Vec<Vec<String>> = Vec::new();
     match inputs.check {
         Some(check) => {
             let files: Vec<&Json> = match check {
                 Json::Array(xs) => xs.iter().collect(),
                 other => vec![other],
             };
+            for w in files.iter().flat_map(|f| {
+                f.get("warnings")
+                    .and_then(Json::as_array)
+                    .into_iter()
+                    .flatten()
+            }) {
+                let node = js(w, "subject");
+                marks.push(Mark {
+                    target: Target {
+                        node: node.into(),
+                        port: None,
+                    },
+                    name: js(w, "rule").into(),
+                    level: Level::Info,
+                    detail: Some(js(w, "message").to_string()).filter(|d| !d.is_empty()),
+                });
+                warnings.push(vec![
+                    node.into(),
+                    js(w, "journey").into(),
+                    js(w, "rule").into(),
+                    js(w, "reason").into(),
+                    js(w, "message").into(),
+                ]);
+            }
+            for f in &files {
+                for (part, js) in f
+                    .pointer("/resilience/blast_radius")
+                    .and_then(Json::as_object)
+                    .into_iter()
+                    .flatten()
+                {
+                    let names: Vec<&str> = js
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Json::as_str)
+                        .collect();
+                    let cell = if names.is_empty() {
+                        "none".to_owned()
+                    } else {
+                        names.join(", ")
+                    };
+                    radius.push(vec![part.clone(), cell]);
+                }
+            }
             for v in files.iter().flat_map(|f| {
                 f.get("violations")
                     .and_then(Json::as_array)
@@ -992,6 +1043,26 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                 .map(String::from)
                 .to_vec(),
             rows: refusals,
+            place: Place::Below,
+        });
+    }
+    if !warnings.is_empty() {
+        panels.push(Panel {
+            title: "Warnings".into(),
+            columns: ["part", "journey", "rule", "reason", "message"]
+                .map(String::from)
+                .to_vec(),
+            rows: warnings,
+            place: Place::Below,
+        });
+    }
+    if !radius.is_empty() {
+        panels.push(Panel {
+            title: "Blast radius".into(),
+            columns: ["part", "journeys that fail with it"]
+                .map(String::from)
+                .to_vec(),
+            rows: radius,
             place: Place::Below,
         });
     }

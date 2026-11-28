@@ -45,7 +45,10 @@
 //!   part that is neither a scope nor a group (`story:subsystem-groups`);
 //! - `secret_file_relative`: a `secret_files` path that is not absolute, and
 //!   `secret_file_path_twice`: two secret files of one workload on one path
-//!   (`story:workload-config-env-args`).
+//!   (`story:workload-config-env-args`);
+//! - `spread_single_instance`: a required `spread` on a service, an agent or a frontend of one
+//!   instance; a spread that is no `{over: node | zone, required?: <bool>}` is `unknown_value`
+//!   (`story:workload-spread`).
 
 use serde_norway::Value;
 
@@ -89,6 +92,12 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
         && matches!(str_at(p, &["kind"]), Some("service" | "agent"))
     {
         fidelity(c, pn, &pp, p, &["limits"]);
+    }
+    if str_at(p, &["block"]) == Some("workloads")
+        && matches!(str_at(p, &["kind"]), Some("service" | "agent" | "frontend"))
+        && p.get("spread").is_some()
+    {
+        spread_rule(c, pn, &pp, p);
     }
     if str_at(p, &["block"]) == Some("workloads")
         && p.get("external").and_then(Value::as_bool) != Some(true)
@@ -135,6 +144,63 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
                 }
             }
         }
+    }
+}
+
+/// A workload's spread (`story:workload-spread`): the failure domain its instances are spread
+/// over and whether the spread is required.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Spread<'a> {
+    pub over: &'a str,
+    pub required: bool,
+}
+
+/// The spread of a part: `{over: node | zone, required?: <bool>}`; `None` when absent or of
+/// another form.
+pub fn spread(p: &Value) -> Option<Spread<'_>> {
+    let v = p.get("spread")?;
+    let ok = keys(v).is_some_and(|k| k.iter().all(|k| matches!(*k, "over" | "required")));
+    let over = str_at(v, &["over"]).filter(|o| matches!(*o, "node" | "zone"));
+    let required = match v.get("required") {
+        None => Some(false),
+        Some(r) => r.as_bool(),
+    };
+    match (ok, over, required) {
+        (true, Some(over), Some(required)) => Some(Spread { over, required }),
+        _ => None,
+    }
+}
+
+/// The instances a workload runs: its `replicas` (the `value` of a `{value, vary}`), else one.
+pub fn instances(p: &Value) -> u64 {
+    p.get("replicas")
+        .map(given)
+        .and_then(Value::as_u64)
+        .unwrap_or(1)
+}
+
+/// `unknown_value` for a spread of another form; `spread_single_instance` for a required spread
+/// on a workload of one instance.
+fn spread_rule(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
+    let sp = format!("{pp}.spread");
+    match spread(p) {
+        None => c.add(
+            "unknown_value",
+            pn,
+            &sp,
+            format!("{sp}: {{over: node | zone, required?: <bool>}} and nothing else"),
+        ),
+        Some(s) if s.required && instances(p) < 2 => c.add(
+            "spread_single_instance",
+            pn,
+            &sp,
+            format!(
+                "{sp}: a required spread over {} needs at least two instances; {pn} runs {}",
+                s.over,
+                instances(p)
+            ),
+        ),
+        Some(_) => {}
     }
 }
 

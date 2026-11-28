@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reviews
+  namespace: shop
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: reviews
+  annotations:
+    cloudspec/part: reviews
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:6f233837618e49b9ed44e594445427b75c278b3a03d306f68d152a0040a35a48
+    cloudspec/source-path: parts.reviews
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: reviews
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: reviews
+      annotations:
+        cloudspec/part: reviews
+        cloudspec/source-format: cloudspec-architecture/1
+        cloudspec/source-digest: sha256:6f233837618e49b9ed44e594445427b75c278b3a03d306f68d152a0040a35a48
+        cloudspec/source-path: parts.reviews
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: reviews
+        image: registry.example/reviews@sha256:0000000000000000000000000000000000000000000000000000000000000013
+        ports:
+        - containerPort: 8080
+        resources:
+          requests:
+            cpu: 100m
+            memory: 64Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi

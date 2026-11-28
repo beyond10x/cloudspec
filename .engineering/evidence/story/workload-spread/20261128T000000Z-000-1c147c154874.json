@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-28T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:workload-spread",
+  "kind": "story",
+  "revision": 3,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "slot task check on unit/spof f832364 (tree equal to integ/17): 297 tests passed"
+  }
+}
