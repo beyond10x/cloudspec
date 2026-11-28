@@ -6,7 +6,7 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "agenticspec-deployment/1",
-        "digest": "sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb"
+        "digest": "sha256:4490ebb47c1c35629d201f63b4ed9a40aebfa1b785338d4d0952ddf46b7c7381"
       },
       "counts": {
         "mapped": 47,
@@ -569,7 +569,7 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/1",
-        "digest": "sha256:db8712cc6be34cf89d812edefdb7703fafa5e172c842247dff749a6e65d25024"
+        "digest": "sha256:2979be8a733ef7bf0359e87a1dd462b264cb7ea0455f949c38471cb0b05f1534"
       },
       "counts": {
         "mapped": 28,

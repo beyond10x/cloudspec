@@ -441,12 +441,16 @@ caller's browser, not on a node of the architecture.
   input by digest, and `source` and `build` are provenance.
 
 From an agenticspec deployment bundle, a unit of `kind: service` with `code: {kind: static,
-archive, digest}` and a UI role (`operator-ui`, `control-plane-ui`; `translation/accepts.yaml`) is a
-frontend:
+archive, digest}` and a UI role (`operator-ui`, `control-plane-ui`, or `ui` for a UI of the
+consumer's own; `translation/accepts.yaml`) is a frontend:
 
 - `package: {kind: web_bundle, digest, archive}`: the unit's digest, its archive name as provenance;
-- `route: {port, bind, path: /, name, protocol}`: from its one ingress entry; a frontend served on
-  no port or on several is refused (`route_form`);
+- `route: {port, bind, path: /, name, protocol}`: from its one ingress entry. A UI that serves no
+  export of the ingress (another UI serves it) has no ingress entry; its route is the port the
+  bundle's binding gives it, `binding.document.ui.<key>.port`, with `bind` from there, else
+  loopback (agenticspec's default); `<key>` is the role's `ui.key` in the accepted list
+  (`operator`, `control-plane`, or the unit's own name for `ui`). A frontend served on no port or
+  on several is refused (`route_form`);
 - the unit's `upstream: {unit, port, path}` becomes `forward: [{path, to, port}]`, a route on the
   same endpoint at `path` forwarded to that unit's port, and the use port `{name, direction: out,
   kind: use, to, port, exposed_by: forward}`. The forward exposes its provider through the

@@ -386,7 +386,13 @@ fn the_accepted_list_names_the_kinds_and_roles_the_translator_decides_by() {
     )
     .unwrap();
     assert_eq!(list["format"].as_str(), Some("cloudspec-accepts/1"));
-    for role in ["agent-runtime", "model-route:<name>", "operator-ui"] {
+    for role in [
+        "agent-runtime",
+        "model-route:<name>",
+        "operator-ui",
+        "control-plane-ui",
+        "ui",
+    ] {
         assert!(list["roles"][role]["grants"].is_string(), "{role}");
     }
     let kinds = &list["translators"]["agenticspec"]["unit_kinds"];

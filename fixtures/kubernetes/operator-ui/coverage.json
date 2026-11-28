@@ -6,10 +6,10 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "agenticspec-deployment/1",
-        "digest": "sha256:e0e6abc21665863ab6bbf11f77d4ae679d87c234e30e90e8b9293a4e8ebaf476"
+        "digest": "sha256:e52692904c4c6cb897f7e9faa41a200e60f1f843379473967f05d97237340396"
       },
       "counts": {
-        "mapped": 106,
+        "mapped": 135,
         "mapped_with_loss": 41,
         "refused": 0
       },
@@ -100,6 +100,23 @@
           "note": "bound to loopback with no port: nothing served on the network, nothing written"
         },
         {
+          "object": "binding.document.ui.control-plane.port",
+          "status": "mapped",
+          "to": "parts.control-plane-ui.route",
+          "note": "the frontend's route: the port the binding gives UI control-plane, which serves no export of the ingress itself (export operator.ui); no bind declared: loopback, the default of an agenticspec binding"
+        },
+        {
+          "object": "binding.document.ui.console.port",
+          "status": "mapped",
+          "to": "parts.console.route",
+          "note": "the frontend's route: the port the binding gives UI console, which serves no export of the ingress itself (export operator.ui); no bind declared: loopback, the default of an agenticspec binding"
+        },
+        {
+          "object": "binding.document.ui",
+          "status": "mapped",
+          "note": "the UIs of the bundle: units with static code, read through units[]; the port of a UI that serves no export from ui.<key>.port"
+        },
+        {
           "object": "binding.document.parts.worker.network",
           "status": "mapped",
           "to": "parts.worker.network",
@@ -142,6 +159,12 @@
           "status": "mapped",
           "to": "parts.builds.image",
           "note": "the unit's code names the image with its digest"
+        },
+        {
+          "object": "binding.document.parts.builds.image",
+          "status": "mapped",
+          "to": "parts.builds.image",
+          "note": "the image the unit's part names: the image of this workload, the same as the unit's code.runtime"
         },
         {
           "object": "units.builds.claims",
@@ -215,6 +238,12 @@
           "status": "mapped",
           "to": "parts.gateway.image",
           "note": "the unit's code names the image with its digest"
+        },
+        {
+          "object": "binding.document.parts.gateway.image",
+          "status": "mapped",
+          "to": "parts.gateway.image",
+          "note": "the image the unit's part names: the image of this workload, the same as the unit's code.runtime"
         },
         {
           "object": "units.gateway.claims",
@@ -654,6 +683,134 @@
           "note": "the workload kind frontend; grants: the unit serves the operator's user interface, a static web bundle; a unit with static code and this role is a frontend workload"
         },
         {
+          "object": "units.control-plane-ui",
+          "status": "mapped",
+          "to": "parts.control-plane-ui",
+          "note": "a unit of kind service: a workload of kind frontend (static code with a UI role)"
+        },
+        {
+          "object": "units.control-plane-ui.code.digest",
+          "status": "mapped",
+          "to": "parts.control-plane-ui.package.digest",
+          "note": "the web bundle by digest, an artifact (layer 4)"
+        },
+        {
+          "object": "units.control-plane-ui.code.archive",
+          "status": "mapped",
+          "to": "parts.control-plane-ui.package.archive",
+          "note": "the archive's name in the bundle's files, kept as provenance"
+        },
+        {
+          "object": "units.control-plane-ui.claims",
+          "status": "mapped",
+          "to": "parts.control-plane-ui.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.control-plane-ui.isolation",
+          "status": "mapped",
+          "to": "parts.control-plane-ui.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.control-plane-ui.upstream",
+          "status": "mapped",
+          "to": "parts.control-plane-ui.forward[0]",
+          "note": "a route at /api/ on the frontend's route, forwarded to core port 8080, and the use port parts.control-plane-ui.ports[0] it exposes"
+        },
+        {
+          "object": "units.control-plane-ui.checks.alive",
+          "status": "mapped",
+          "to": "parts.control-plane-ui.checks.alive",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.control-plane-ui.checks.ready",
+          "status": "mapped",
+          "to": "parts.control-plane-ui.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.control-plane-ui.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.control-plane-ui.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.control-plane-ui.roles[0]",
+          "status": "mapped",
+          "to": "parts.control-plane-ui.kind",
+          "note": "the workload kind frontend; grants: the unit serves the control plane's user interface, a static web bundle; a unit with static code and this role is a frontend workload"
+        },
+        {
+          "object": "units.console",
+          "status": "mapped",
+          "to": "parts.console",
+          "note": "a unit of kind service: a workload of kind frontend (static code with a UI role)"
+        },
+        {
+          "object": "units.console.code.digest",
+          "status": "mapped",
+          "to": "parts.console.package.digest",
+          "note": "the web bundle by digest, an artifact (layer 4)"
+        },
+        {
+          "object": "units.console.code.archive",
+          "status": "mapped",
+          "to": "parts.console.package.archive",
+          "note": "the archive's name in the bundle's files, kept as provenance"
+        },
+        {
+          "object": "units.console.claims",
+          "status": "mapped",
+          "to": "parts.console.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.console.isolation",
+          "status": "mapped",
+          "to": "parts.console.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.console.upstream",
+          "status": "mapped",
+          "to": "parts.console.forward[0]",
+          "note": "a route at /api/ on the frontend's route, forwarded to core port 8080, and the use port parts.console.ports[0] it exposes"
+        },
+        {
+          "object": "units.console.checks.alive",
+          "status": "mapped",
+          "to": "parts.console.checks.alive",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.console.checks.ready",
+          "status": "mapped",
+          "to": "parts.console.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.console.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.console.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.console.roles[0]",
+          "status": "mapped",
+          "to": "parts.console.kind",
+          "note": "the workload kind frontend; grants: the unit serves a user interface of the consumer's own, a static archive it built; a unit with static code and this role is a frontend workload"
+        },
+        {
           "object": "architecture.document.links[0].over",
           "status": "mapped_with_loss",
           "note": "a link field this translator does not read"
@@ -832,6 +989,18 @@
           "note": "the agent document of the agent workload worker, delivered by digest"
         },
         {
+          "object": "files.console.tar",
+          "status": "mapped",
+          "to": "parts.console.package.digest",
+          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them"
+        },
+        {
+          "object": "files.control-plane-ui.tar",
+          "status": "mapped",
+          "to": "parts.control-plane-ui.package.digest",
+          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them"
+        },
+        {
           "object": "files.operator-ui.tar",
           "status": "mapped",
           "to": "parts.operator-ui.package.digest",
@@ -844,11 +1013,11 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/1",
-        "digest": "sha256:b62a40acf0b3e7226858b75a274cae0da3d33bcedac3c194d80d92dca8822697"
+        "digest": "sha256:1562d14b8b8ec73e6514162e61d28f8758fb8ad0fd92fea22f28a57f5b6ea774"
       },
       "counts": {
-        "mapped": 74,
-        "mapped_with_loss": 28,
+        "mapped": 90,
+        "mapped_with_loss": 36,
         "refused": 0
       },
       "entries": [
@@ -1187,7 +1356,7 @@
           "object": "parts.operator-ui.package",
           "status": "mapped",
           "to": "containers[0].image",
-          "note": "the web_bundle package by digest sha256:bc91b328a6f976c61d841dd4d3ed70afeba4111d646f8b1ec8185f0918dac5d0: the image the image_build provider static-builds built from it (build kind static), named by the binding; no build runs"
+          "note": "the web_bundle package by digest sha256:d4f967e1f229cf15cabae815e8302f20a34349827b5586dc2266dd85ce6809ad: the image the image_build provider static-builds built from it (build kind static), named by the binding; no build runs"
         },
         {
           "object": "parts.operator-ui",
@@ -1262,6 +1431,136 @@
           "status": "mapped",
           "to": "Ingress workstation-operator-ui/operator-ui spec.rules[0].http.paths[1]",
           "note": "the frontend's route: / to its own Service on the route port"
+        },
+        {
+          "object": "parts.control-plane-ui.package",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "the web_bundle package by digest sha256:49579d3a5a420ac59651500ef8b70f19b0120e9581da3aa1aa3ca77536c60db7: the image the image_build provider static-builds built from it (build kind static), named by the binding; no build runs"
+        },
+        {
+          "object": "parts.control-plane-ui",
+          "status": "mapped_with_loss",
+          "to": "Deployment workstation-operator-ui/control-plane-ui",
+          "note": "a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress"
+        },
+        {
+          "object": "parts.control-plane-ui.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.control-plane-ui.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.control-plane-ui.ports",
+          "status": "mapped",
+          "note": "no port served on every address: no containerPort, no Service; a port bound to loopback gets no containerPort and no Service"
+        },
+        {
+          "object": "parts.control-plane-ui.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.control-plane-ui.checks.alive",
+          "status": "mapped_with_loss",
+          "note": "probe not written: its port is bound to loopback and kubelet probes the pod IP"
+        },
+        {
+          "object": "parts.control-plane-ui.checks.ready",
+          "status": "mapped_with_loss",
+          "note": "probe not written: its port is bound to loopback and kubelet probes the pod IP"
+        },
+        {
+          "object": "parts.control-plane-ui.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.control-plane-ui.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.control-plane-ui.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.control-plane-ui.route",
+          "status": "mapped_with_loss",
+          "note": "bound to loopback: no Ingress, nothing reaches the frontend from outside the pod"
+        },
+        {
+          "object": "parts.console.package",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "the web_bundle package by digest sha256:879ecfbd367fa94f9f585c9065a74bde9b3415dbf0b36d8de8d8b8f483ad734e: the image the image_build provider static-builds built from it (build kind static), named by the binding; no build runs"
+        },
+        {
+          "object": "parts.console",
+          "status": "mapped_with_loss",
+          "to": "Deployment workstation-operator-ui/console",
+          "note": "a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress"
+        },
+        {
+          "object": "parts.console.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.console.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.console.ports",
+          "status": "mapped",
+          "note": "no port served on every address: no containerPort, no Service; a port bound to loopback gets no containerPort and no Service"
+        },
+        {
+          "object": "parts.console.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.console.checks.alive",
+          "status": "mapped_with_loss",
+          "note": "probe not written: its port is bound to loopback and kubelet probes the pod IP"
+        },
+        {
+          "object": "parts.console.checks.ready",
+          "status": "mapped_with_loss",
+          "note": "probe not written: its port is bound to loopback and kubelet probes the pod IP"
+        },
+        {
+          "object": "parts.console.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.console.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.console.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.console.route",
+          "status": "mapped_with_loss",
+          "note": "bound to loopback: no Ingress, nothing reaches the frontend from outside the pod"
         },
         {
           "object": "links[0]",

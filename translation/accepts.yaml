@@ -34,11 +34,18 @@ roles:
   operator-ui:
     kinds: [frontend]
     to: frontend
+    ui: {key: operator, export: operator.ui}
     grants: the unit serves the operator's user interface, a static web bundle; a unit with static code and this role is a frontend workload
   control-plane-ui:
     kinds: [frontend]
     to: frontend
+    ui: {key: control-plane, export: operator.ui}
     grants: the unit serves the control plane's user interface, a static web bundle; a unit with static code and this role is a frontend workload
+  ui:
+    kinds: [frontend]
+    to: frontend
+    ui: {key: <unit>}
+    grants: the unit serves a user interface of the consumer's own, a static archive it built; a unit with static code and this role is a frontend workload
 translators:
   agenticspec:
     format: agenticspec-deployment/1
@@ -89,7 +96,8 @@ translators:
       code_kind: a code kind not listed under code_kinds, or static code on a unit with no role whose `to` is frontend
       upstream_unknown: a frontend's `upstream` that names no unit of the bundle or no port
       package_digest_missing: a frontend whose static code names no sha256 digest
-      route_form: a frontend served on no port or on more than one
+      route_form: a frontend served on no port or on more than one; a UI unit that serves no export of the ingress is served on the port `binding.document.ui.<key>.port` gives it, `<key>` from its role's `ui.key`
+      unit_image_mismatch: a binding's `packing.units[].image` or `parts.<part>.image` of a core or service unit whose digest differs from the digest of the unit's code.runtime
       archive_digest_mismatch: a `files` entry whose digest differs from the digest of the unit that names its archive
       agent_digest_mismatch: the sha256 of an agent's content_base64 differs from its digest
       agent_runtime_unbound: an agent unit whose runtime role neither the bundle's runtimes nor the binding names
