@@ -31,14 +31,42 @@ fn fx(rel: &str) -> String {
     fixtures().join(rel).to_string_lossy().into_owned()
 }
 
-/// A fresh, empty directory under the target directory, one per test.
+/// The name of the running test: `NEXTEST_TEST_NAME` under cargo-nextest (one process per
+/// test), else the name of the thread libtest runs it on.
+fn test_name() -> String {
+    std::env::var("NEXTEST_TEST_NAME")
+        .ok()
+        .or_else(|| std::thread::current().name().map(String::from))
+        .unwrap_or_else(|| "main".into())
+        .replace("::", "-")
+}
+
+/// A fresh, empty directory under the target directory, below one directory per test, so no
+/// test removes a directory another test running beside it writes, whatever name both pass.
 fn scratch(name: &str) -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join("cloudspec-tests")
+        .join(test_name())
         .join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
+}
+
+#[test]
+fn a_scratch_directory_lies_in_a_directory_of_its_own_test() {
+    let dir = scratch("probe");
+    let parent = dir
+        .parent()
+        .unwrap()
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(
+        parent, "a_scratch_directory_lies_in_a_directory_of_its_own_test",
+        "two tests passing one name get two directories"
+    );
 }
 
 fn cloudspec(args: &[&str]) -> Output {
