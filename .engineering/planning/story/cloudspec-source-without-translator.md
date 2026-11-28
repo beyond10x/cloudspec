@@ -2,15 +2,16 @@
 format: aep.planning-md/3
 id: story:cloudspec-source-without-translator
 kind: story
-status: active
+status: implemented
 title: A cloudspec source becomes a revision and a plan without a translator
 relations:
 - decomposes: epic:translation
 - serves: vision:cloudspec
-revision: 3
+revision: 4
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-28T10:50:19Z", actor: "human:operator", revision: 2}
 - {from: "proposed", to: "active", at: "2026-11-28T10:50:19Z", actor: "human:operator", revision: 3}
+- {from: "active", to: "implemented", at: "2026-11-28T11:07:14Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 
