@@ -5,6 +5,10 @@ kinds:
   kind: Namespace
   cluster: true
   construct: scope
+- api_version: v1
+  kind: Pod
+  construct: workloads.service
+  shape: service
 - api_version: apps/v1
   kind: Deployment
   construct: workloads.service
@@ -46,6 +50,13 @@ kinds:
 - api_version: networking.k8s.io/v1
   kind: NetworkPolicy
   construct: links
+- api_version: policy/v1
+  kind: PodDisruptionBudget
+  ignored: how many pods of a workload a voluntary disruption (a drain, an upgrade) may take at once; the architecture has no disruption budget
+- api_version: storage.k8s.io/v1
+  kind: StorageClass
+  cluster: true
+  ignored: a class of the cluster's storage, a fact of the target; a claim's class is not kept either
 - api_version: apiextensions.k8s.io/v1
   kind: CustomResourceDefinition
   cluster: true

@@ -1,0 +1,30 @@
+format: cloudspec-architecture/1
+architecture: node-address
+summary: node-address.yaml with one rule broken, an endpoint of kind node_address before a workload that runs on its pod's own network, so no node address reaches it.
+parts:
+  calls:
+    block: scope
+  caller:
+    block: actors
+    kind: human
+    external: true
+  signalling-node:
+    block: endpoints
+    kind: node_address
+    protocol: udp
+    layer: l4
+  signalling:
+    block: workloads
+    kind: service
+    in: calls
+    replicas: 1
+    image: registry.example/signalling@sha256:0000000000000000000000000000000000000000000000000000000000000031
+    claims: {cpu_millis: 200, memory_mib: 128}
+    isolation: container
+    ports:
+    - {name: sip, udp: 5060}
+links:
+- {from: caller, to: signalling-node, carries: sip, protocol: udp}
+- {from: signalling-node, to: signalling, carries: sip, protocol: udp, to_port: sip}
+border:
+- signalling-node
