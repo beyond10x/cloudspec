@@ -1,0 +1,102 @@
+format: cloudspec-architecture/1
+architecture: host-daemon
+summary: A build-pool daemon on a workstation with a leased build node. The daemon is a host process run as the deploying user; it takes jobs from local clients on a unix socket, hands its jobs a jobserver FIFO, serves a status page on loopback, reads the checkouts at their own path, and pushes trees to the build node and pulls their products back over ssh. Work moves between the two scopes only while their toolchains match. Kubernetes holds none of its processes; generate kubernetes refuses each by name (fixtures/kubernetes/host-daemon).
+parts:
+  workstation:
+    block: scope
+    placement: {host: workstation}
+  build-node:
+    block: scope
+    placement: {pool: build, lease: {max_hours: 8}}
+  pool-daemon:
+    block: workloads
+    kind: process
+    shape: daemon
+    in: workstation
+    package: {kind: process}
+    command: [poold, serve]
+    claims:
+      cpu_millis: 500
+      memory_mib: 256
+    isolation: none
+    run_as: {user: deployer}
+    upgrade: {reload: {signal: HUP}}
+    ports:
+    - {name: jobs, unix: /run/poold/jobs.sock}
+    - {name: jobserver, fifo: /run/poold/jobserver.fifo}
+    - {name: web, tcp: 9090, bind: loopback, protocol: http}
+    volumes:
+    - {host_path: /srv/checkouts, mount: same, mode: rw}
+    checks:
+      ready: {kind: http, path: /status, port: 9090}
+  build-job:
+    block: workloads
+    kind: process
+    shape: job
+    in: workstation
+    package: {kind: process}
+    command: [make, all]
+    isolation: none
+    run_as: {user: deployer}
+    volumes:
+    - {host_path: /srv/checkouts, mount: same, mode: rw}
+  node-daemon:
+    block: workloads
+    kind: process
+    shape: daemon
+    in: build-node
+    package: {kind: process}
+    command: [poold, node]
+    claims:
+      cpu_millis: 32000
+      memory_mib: 65536
+    isolation: none
+    run_as: {user: builder}
+    ports:
+    - {name: ssh, tcp: 22, bind: all, protocol: ssh}
+    volumes:
+    - {host_path: /srv/pool/work, mount: same, mode: rw}
+  session:
+    block: actors
+    kind: agent
+    external: true
+    in: workstation
+  operator:
+    block: actors
+    kind: human
+    external: true
+    in: workstation
+links:
+- from: session
+  to: pool-daemon
+  carries: job
+  to_port: jobs
+- from: build-job
+  to: pool-daemon
+  carries: job-slot
+  to_port: jobserver
+- from: operator
+  to: pool-daemon
+  carries: view
+  protocol: http
+  to_port: web
+- from: pool-daemon
+  to: node-daemon
+  carries: job
+  protocol: ssh
+  to_port: ssh
+- from: pool-daemon
+  to: node-daemon
+  carries: tree
+  protocol: ssh
+  to_port: ssh
+  data: push
+- from: pool-daemon
+  to: node-daemon
+  carries: products
+  protocol: ssh
+  to_port: ssh
+  data: pull
+parity:
+  scopes: [workstation, build-node]
+  facts: [rustc_commit, rust_targets, go_version, node_version]

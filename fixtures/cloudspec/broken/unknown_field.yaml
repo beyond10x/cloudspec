@@ -1,10 +1,10 @@
 format: cloudspec-architecture/1
 architecture: minimal
-summary: minimal.yaml with one rule broken; fields no block declares, placement on a scope, run_as on a workload and shape on a service workload.
+summary: minimal.yaml with one rule broken; fields no block declares, region on a scope, run_as on a workload and shape on a service workload.
 parts:
   shop:
     block: scope
-    placement:
+    region:
       provider: example
   api:
     block: workloads

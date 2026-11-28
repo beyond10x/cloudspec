@@ -9,13 +9,20 @@ use serde_json::Value;
 
 use super::{cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T};
 
-const RULES: [&str; 8] = [
+const RULES: [&str; 15] = [
     "border_without_part",
+    "data_protocol",
+    "host_path_relative",
     "link_declared_twice",
+    "parity_form",
+    "placement_form",
+    "run_as_missing",
+    "socket_cross_scope",
     "unknown_block",
     "unknown_container",
     "unknown_field",
     "unknown_link_parts",
+    "unknown_parity_scope",
     "unknown_protocol",
     "unknown_value",
 ];
@@ -121,7 +128,11 @@ fn each_broken_architecture_is_refused_for_its_rule_alone() {
             let subject = v["subject"].as_str().unwrap();
             let link = matches!(
                 rule,
-                "unknown_link_parts" | "link_declared_twice" | "unknown_protocol"
+                "unknown_link_parts"
+                    | "link_declared_twice"
+                    | "unknown_protocol"
+                    | "socket_cross_scope"
+                    | "data_protocol"
             );
             if link {
                 let (ends, carries) = subject.split_once(':').unwrap();
@@ -148,7 +159,7 @@ fn an_unknown_field_is_named_with_its_path() {
     assert_eq!(
         got,
         [
-            ("shop", "parts.shop.placement"),
+            ("shop", "parts.shop.region"),
             ("api", "parts.api.run_as"),
             ("api", "parts.api.shape"),
         ]

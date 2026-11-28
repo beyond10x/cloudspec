@@ -7,6 +7,9 @@ workload_kinds:
   agent:
     shapes: [service, job, schedule]
     summary: an agent document by digest, run by the runtime bound to role agent-runtime; it stays an agent and never becomes a generic process
+  process:
+    shapes: [daemon]
+    summary: a program run on its scope's host as a host user (run_as), not in a container; under isolation none it names the user, and upgrade restart or reload on a signal says how a new version takes over. No inbound translator writes it yet; generate kubernetes refuses it (process_no_kubernetes_form)
   frontend:
     shapes: [service]
     summary: a static web bundle by digest (package web_bundle) served on one route, with out use ports reached from the browser; served by an image the binding's image_build provider built from the bundle
@@ -14,6 +17,7 @@ shapes:
   service: persistent replicas, restarted when they end
   job: runs its task to the end, one run per replica
   schedule: a job started on a calendar rule (cron)
+  daemon: one long-running process on the host its scope is placed on
 roles:
   agent-runtime:
     kinds: [agent]

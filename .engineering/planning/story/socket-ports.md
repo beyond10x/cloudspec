@@ -2,11 +2,15 @@
 format: aep.planning-md/3
 id: story:socket-ports
 kind: story
-status: draft
+status: active
 title: Unix socket and FIFO ports
 relations:
 - decomposes: epic:building-blocks
-revision: 2
+- serves: vision:cloudspec
+revision: 4
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T09:56:27Z", actor: "human:operator", revision: 3}
+- {from: "proposed", to: "active", at: "2026-11-28T09:56:27Z", actor: "human:operator", revision: 4}
 ---
 ## Epic
 

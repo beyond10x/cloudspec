@@ -1,0 +1,42 @@
+format: cloudspec-architecture/1
+architecture: minimal
+summary: minimal.yaml with one rule broken, a customer outside every scope linked to a unix socket port of the service.
+parts:
+  shop:
+    block: scope
+  api:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+    - {name: admin, unix: /run/api/admin.sock}
+  data:
+    block: resources
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  customer:
+    block: actors
+    kind: human
+    external: true
+links:
+- from: customer
+  to: api
+  carries: http
+  protocol: http
+- from: customer
+  to: api
+  carries: admin
+  to_port: admin
+border:
+- api

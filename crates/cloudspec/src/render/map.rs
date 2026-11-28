@@ -141,7 +141,10 @@ fn properties(p: &Value, border: bool) -> Vec<Badge> {
                 .filter(|x| x.get("direction").is_none())
                 .filter_map(|x| {
                     text(x).or_else(|| {
-                        let port = x.get("port").and_then(text)?;
+                        if let Some(k) = crate::arch::socket(x) {
+                            return Some(format!("{k} {}", str_at(x, &[k]).unwrap_or("")));
+                        }
+                        let port = x.get("port").or(x.get("tcp")).and_then(text)?;
                         Some(match str_at(x, &["bind"]) {
                             Some(b) => format!("{port} {b}"),
                             None => port,

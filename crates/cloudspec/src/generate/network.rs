@@ -241,7 +241,8 @@ fn is_external(p: &Value) -> bool {
     p.get("external").and_then(Value::as_bool) == Some(true)
 }
 
-/// The units of an architecture: deployed `workloads` parts in a scope, with their namespace.
+/// The units of an architecture: deployed `workloads` parts in a scope, with their namespace. A
+/// process workload runs on its host, not in a pod: it is no unit.
 fn units(arch: &Value) -> BTreeMap<&str, (&str, &Value)> {
     let parts = entries(arch.get("parts"));
     let scope = |x: &str| {
@@ -251,7 +252,11 @@ fn units(arch: &Value) -> BTreeMap<&str, (&str, &Value)> {
     };
     parts
         .iter()
-        .filter(|(_, p)| str_at(p, &["block"]) == Some("workloads") && !is_external(p))
+        .filter(|(_, p)| {
+            str_at(p, &["block"]) == Some("workloads")
+                && str_at(p, &["kind"]) != Some("process")
+                && !is_external(p)
+        })
         .filter_map(|(pn, p)| {
             let ns = str_at(p, &["in"])?;
             scope(ns).then_some((*pn, (ns, *p)))

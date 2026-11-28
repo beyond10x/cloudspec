@@ -2,11 +2,15 @@
 format: aep.planning-md/3
 id: story:host-path-volume
 kind: story
-status: draft
+status: active
 title: A host directory mounted at its own path
 relations:
 - decomposes: epic:building-blocks
-revision: 1
+- serves: vision:cloudspec
+revision: 3
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T09:56:27Z", actor: "human:operator", revision: 2}
+- {from: "proposed", to: "active", at: "2026-11-28T09:56:27Z", actor: "human:operator", revision: 3}
 ---
 ## Epic
 

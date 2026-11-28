@@ -282,6 +282,75 @@ types:
       - name: checks
         type: List<cloud.workloads.Check>
 
+  # New in cloudspec (story:workload-process-daemon): the host user a workload under isolation
+  # `None` runs as. `user` is a user name of the host, or `deployer`: the user who deploys,
+  # resolved by the runtime at placement (a daemon that runs as the owner of the checkouts it
+  # builds). Isolation `None` without it is refused (RunAsMissing).
+  - name: cloud.workloads.RunAs
+    kind: struct
+    fields:
+      - name: user
+        type: String
+
+  # New in cloudspec (story:workload-process-daemon): how a new version of a running workload
+  # takes over. `Restart` (the default): the runtime stops the process and starts the new one.
+  # `Reload`: the runtime sends `signal` and does not restart the process; the process may hand
+  # its open sockets and running work to the new binary.
+  - name: cloud.workloads.UpgradeKind
+    kind: enum
+    variants: [Restart, Reload]
+
+  # `signal` is the signal's name without the SIG prefix (`HUP`, `USR2`); only `Reload` has one.
+  - name: cloud.workloads.Upgrade
+    kind: struct
+    fields:
+      - name: kind
+        type: cloud.workloads.UpgradeKind
+      - name: signal
+        type: Optional<String>
+
+  # New in cloudspec (story:host-path-volume): a host directory mounted into a workload. `host_path`
+  # is absolute; `mount` is `same` (the directory at its own path, as every node holds the
+  # operating user's checkouts at one path) or an absolute path; `mode` read-only or read-write.
+  - name: cloud.workloads.MountMode
+    kind: enum
+    variants: [Ro, Rw]
+  - name: cloud.workloads.HostPathMount
+    kind: struct
+    fields:
+      - name: host_path
+        type: String
+      - name: mount
+        type: String
+      - name: mode
+        type: cloud.workloads.MountMode
+
+  # New in cloudspec (story:socket-ports): a port a workload serves. Exactly one address: `tcp`
+  # (or `port`, the form the translators write; a bare number in an architecture is the same), a
+  # `unix` socket path or a `fifo` path (both absolute). A link to a unix or fifo port names it in
+  # `to_port` and takes no protocol word: the protocol is the kind of the port. `bind` and
+  # `protocol` apply to a TCP port.
+  - name: cloud.workloads.PortBind
+    kind: enum
+    variants: [Loopback, All]
+  - name: cloud.workloads.ServedPort
+    kind: struct
+    fields:
+      - name: name
+        type: Optional<String>
+      - name: tcp
+        type: Optional<Integer>
+      - name: port
+        type: Optional<Integer>
+      - name: unix
+        type: Optional<String>
+      - name: fifo
+        type: Optional<String>
+      - name: bind
+        type: Optional<cloud.workloads.PortBind>
+      - name: protocol
+        type: Optional<String>
+
   # Sketch line 269: "never, on failure, always; with a backoff".
   # weft@6798e7d:ess/4-applications/workloads.yaml:254
   - name: cloud.workloads.RestartMode
@@ -447,6 +516,18 @@ entities:
       # lines 456-458).
       - name: isolation
         type: cloud.shared.IsolationLevel
+      # story:workload-process-daemon: the host user under isolation None (required then), and
+      # how a new version takes over (absent: restart).
+      - name: run_as
+        type: Optional<cloud.workloads.RunAs>
+      - name: upgrade
+        type: Optional<cloud.workloads.Upgrade>
+      # story:host-path-volume: host directories mounted into each instance.
+      - name: volumes
+        type: Optional<List<cloud.workloads.HostPathMount>>
+      # story:socket-ports: the ports each instance serves.
+      - name: ports
+        type: Optional<List<cloud.workloads.ServedPort>>
       # Axis 2, Shape (sketch lines 241-257).
       - name: shape
         type: cloud.workloads.ShapeKind
@@ -1162,6 +1243,11 @@ errors:
     summary: >-
       The command would run the workload under an isolation level weaker than its runtime's or its
       own minimum; a minimum is never weakened.
+  # story:workload-process-daemon: isolation None names the host user it runs as.
+  - name: cloud.workloads.RunAsMissing
+    summary: >-
+      The workload asks for isolation None and names no host user to run as (run_as), and nothing
+      was defined.
 
   # weft@6798e7d:ess/4-applications/workloads.yaml:1350
   - name: cloud.workloads.SpecKindNotRunnable
@@ -1769,6 +1855,10 @@ commands:
       - {name: artifact_digest, type: cloud.shared.ArtifactDigest}
       - {name: runtime_id, type: cloud.shared.RuntimeId}
       - {name: isolation, type: cloud.shared.IsolationLevel}
+      - {name: run_as, type: Optional<cloud.workloads.RunAs>}
+      - {name: upgrade, type: Optional<cloud.workloads.Upgrade>}
+      - {name: volumes, type: Optional<List<cloud.workloads.HostPathMount>>}
+      - {name: ports, type: Optional<List<cloud.workloads.ServedPort>>}
       - {name: shape, type: cloud.workloads.ShapeKind}
       - {name: settings, type: cloud.workloads.ShapeSettings}
       - {name: claims, type: List<cloud.workloads.ClaimRequest>}
@@ -1792,6 +1882,13 @@ commands:
             - shape == Box
             - package_kind: {none_of: [Image, Machine]}
         error: cloud.workloads.BoxPackageKind
+      # story:workload-process-daemon: no sandbox means a named host user; default deny.
+      - name: run-as-missing
+        when:
+          all:
+            - isolation == None
+            - not defined(run_as)
+        error: cloud.workloads.RunAsMissing
       # "No Main process": an empty list, or a list none of whose processes is Main. The read of
       # `processes.0` is implied by the quantifier (the first process is not Main either) and
       # changes no answer; it gives synthesis a first process to vary beside the runtime's kind
@@ -1916,7 +2013,10 @@ commands:
                   - minimum_isolation == UserKernel
                   - input.isolation != MicroVm
                   - input.isolation != UserKernel
-              - all: [minimum_isolation == Container, input.isolation == ProcessSandbox]
+              - all:
+                  - minimum_isolation == Container
+                  - input.isolation: {in: [ProcessSandbox, None]}
+              - all: [minimum_isolation == ProcessSandbox, input.isolation == None]
         error: cloud.workloads.IsolationBelowMinimum
       # The artifact is held by the artifacts domain (weft.artifacts); an external check answers
       # after every check on this domain's own records.
@@ -1953,6 +2053,10 @@ commands:
           artifact_digest: input.artifact_digest
           runtime_id: input.runtime_id
           isolation: input.isolation
+          run_as: input.run_as
+          upgrade: input.upgrade
+          volumes: input.volumes
+          ports: input.ports
           shape: input.shape
           settings: input.settings
           claims: input.claims

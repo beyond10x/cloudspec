@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 mod agents;
 mod arch;
 mod bundles;
+mod host;
 mod render;
 
 const BUNDLE: &str = "agenticspec/neutral/neutral.bundle.yaml";
@@ -382,6 +383,7 @@ fn every_generated_object_carries_its_source() {
         "kubernetes/jobs",
         "kubernetes/registry",
         "kubernetes/cluster-api",
+        "kubernetes/host-services",
     ] {
         for (name, bytes) in files(&fixtures().join(set)) {
             if !name.ends_with(".yaml") {

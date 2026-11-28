@@ -464,6 +464,87 @@ Service. A forward to a part that serves no such port on every address is refuse
 `image_build_unprovided`. An Ingress needs an ingress controller on the target; which one is the
 target's.
 
+## Hosts
+
+An architecture may run on hosts rather than in a cluster: a workstation, a build host, a leased
+machine. These constructs declare what such an architecture needs at design time; where it runs
+and the check of each constraint at run time are the runtime's (D7 A).
+`fixtures/cloudspec/host-daemon.yaml` uses each of them; `fixtures/cloudspec/host-services.yaml`
+holds those a cluster can carry, with its Kubernetes golden.
+
+### Process workloads
+
+A workload of kind `process` is a program run on its scope's host, not in a container
+(`PackageKind::Process`, `blocks/5-workloads/workloads.yaml`).
+
+| field | what | example |
+|---|---|---|
+| `shape` | `ShapeKind`; a host daemon is `daemon` | `daemon` |
+| `command` | the program and its arguments | `[poold, serve]` |
+| `isolation` | `IsolationLevel`; `none` is no sandbox, the process runs as a host user | `none` |
+| `run_as` | `{user: <name> \| deployer}`; `deployer` is the user who deploys, resolved by the runtime at placement | `{user: deployer}` |
+| `upgrade` | `restart` (the default), or `{reload: {signal}}`: the runtime sends the signal (its name without `SIG`) and does not restart the process, which may hand open sockets and running work to the new binary | `{reload: {signal: HUP}}` |
+
+The checker refuses isolation `none` on a process without `run_as: {user}` (`run_as_missing`) and
+an `upgrade` of another form (`unknown_value`). The Kubernetes generator refuses a process
+workload by name (`process_no_kubernetes_form`): a pod runs containers, not a host's programs.
+
+### Scope placement
+
+A scope part may carry `placement` (`cloud.scope.Placement`, `blocks/3-scope/scope.yaml`), the
+constraint on where it runs: `{host: <name>}`, a named host, or `{pool: <name>, lease:
+{max_hours}}`, a machine leased from a node pool, held at most `max_hours` (the lease is optional).
+The runtime decides the placement within it. The checker refuses a placement naming both a host
+and a pool or neither, a lease without a pool, and a lease of less than one whole hour
+(`placement_form`). The Kubernetes generator writes on every pod of the scope's namespace a
+`nodeSelector` on `kubernetes.io/hostname` for a host, mapped with loss (a host that is no node is
+never reached, and the namespace shares the cluster), and a required node affinity on the node
+label `cloudspec/pool` for a pool; the lease has no Kubernetes form (loss).
+
+### Host directories
+
+A workload of kind `service`, `agent` or `process` may mount host directories:
+`volumes: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]` (`cloud.workloads.HostPathMount`).
+`mount: same` mounts the directory at its own path, for a daemon that reads the operating user's
+checkouts at the same path on every node. The checker refuses a relative `host_path` or `mount`
+(`host_path_relative`) and an entry of another form (`unknown_value`). The Kubernetes generator
+writes a `hostPath` volume of type `Directory`, mapped with loss: node-local data, whatever the
+node the pod lands on holds.
+
+### Socket ports
+
+A served port (`cloud.workloads.ServedPort`) has one address: `{tcp: <n>}` (or `{port: <n>}`, the
+form the translators write; a bare number is the same on every address), `{unix: <path>}` or
+`{fifo: <path>}`, with an optional `name`; `bind` and `protocol` apply to TCP only. A unix socket
+or a FIFO is reached on its host's file system: a link to one names it in `to_port` and takes no
+`protocol` word, since the protocol is the kind of the port. The checker refuses a link to a unix
+or FIFO port from a part outside the target's scope (`socket_cross_scope`), and a port with no
+single address, a relative socket path or a `bind` on a socket (`unknown_value`). The Kubernetes
+generator refuses unix and FIFO ports by name (`socket_no_kubernetes_form`).
+
+### Data links
+
+`LinkProtocol` is a closed list: `http`, `grpc`, `tcp`, `udp`, `ssh` (and `a2a`, `schedule`, which
+the agenticspec translator writes; the format table lists them as `extra`). A link that moves a data
+set declares `data: push | pull | both` (`cloud.architecture.DataDirection`), seen from the caller,
+and names the data set in `carries`: a tree synced to a build node is `{from: daemon, to: node,
+carries: tree, protocol: ssh, data: push}`, its products copied back `{..., carries: products,
+data: pull}`. The checker refuses a protocol outside the list (`unknown_protocol`) and `data` on a
+protocol that moves no data set (`udp`, `a2a`, `schedule`) or on none (`data_protocol`); `data` is
+part of a link's identity, so two links that differ only in it are both declared. The Kubernetes
+generator lists each data link in coverage, mapped with loss: the reach between the ends is kept,
+the data set is moved by the runtime.
+
+### Scope parity
+
+An architecture may declare `parity: {scopes: [a, b], facts: [<name>...]}`, or a list of them
+(`cloud.architecture.Parity` on `Formation`): work moves between the named scopes only when each
+fact (a compiler commit, its targets, the version of another toolchain) has the same value in all
+of them. The constraint is design-time; checking it at run time is the runtime's. The checker
+refuses a parity naming a name that is no scope part (`unknown_parity_scope`) and one with fewer
+than two distinct scopes, no fact or another form (`parity_form`). The Kubernetes generator maps
+it with loss: checked by the runtime.
+
 ## Layout
 
 The layout is the one orgspec and agenticspec share, so metaspec reads cloudspec as a pack with no
