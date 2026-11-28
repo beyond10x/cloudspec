@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: search
+  namespace: shop
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: search
+  annotations:
+    cloudspec/part: search
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:56dc69fc4cb7fdd2c10bf842532e584d681eaef2ef5e61a31e682820776de0e7
+    cloudspec/source-path: parts.search
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: search
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: search
+      annotations:
+        cloudspec/part: search
+        cloudspec/source-format: cloudspec-architecture/1
+        cloudspec/source-digest: sha256:56dc69fc4cb7fdd2c10bf842532e584d681eaef2ef5e61a31e682820776de0e7
+        cloudspec/source-path: parts.search
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: search
+        image: registry.example/search@sha256:0000000000000000000000000000000000000000000000000000000000000032
+        ports:
+        - containerPort: 8080
+        resources:
+          requests:
+            cpu: 200m
+            memory: 256Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: cloudspec/pool
+                operator: In
+                values:
+                - arm
+      nodeSelector:
+        kubernetes.io/arch: arm64
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: search

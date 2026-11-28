@@ -1547,7 +1547,7 @@ commands:
               that: {all: [sc.per_instance == true, not defined(sc.placement)]}
         error: cloud.deployments.UnplacedPerScope
       - name: unknown-placement-pool
-        external: a scope of the source is placed on a pool, and no node pool that is not Deleted has that name
+        external: a scope of the source is placed on a pool, or allows pools, and no node pool that is not Deleted has that name, or one of those names
         error: cloud.deployments.UnknownPlacementPool
       - name: unknown-placement-host
         external: a scope of the source is placed on a host, and no node that is not Gone has that name

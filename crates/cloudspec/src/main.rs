@@ -3,7 +3,7 @@
 //! ```text
 //! cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
 //! cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
-//!     [--namespace <name>] [--node-group-label <key>]...
+//!     [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>]
 //! cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
 //!     [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
 //!     [--coverage <file>]
@@ -55,7 +55,7 @@
 //! - `provides: [{contract, port?, guarantees?}]` on a workload of kind `service`, `agent` or
 //!   `process`: a contract it serves; a need on that contract resolves to it;
 //! - `parts`: a map from a name to `{block, ...fields}` with the blocks `scope` (layer 3; with
-//!   `placement` `{host}` or `{pool, lease: {max_hours}}`),
+//!   `placement` `{host}`, `{pool, lease: {max_hours}}` or `{pools: [<pool>...], lease?}`),
 //!   `workloads` (layer 5; `kind: service` with `shape` `service`, `job`, `schedule` (with `calendar`)
 //!   or `daemon`, `replicas`, `image` as `name@sha256:<digest>`,
 //!   `claims` `{cpu_millis, memory_mib}`, `limits`, `isolation`, `ports` (a number: served on every
@@ -146,7 +146,7 @@ use serde_norway::{Mapping, Value};
 const USAGE: &str = "usage:
   cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
   cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
-      [--namespace <name>] [--node-group-label <key>]...
+      [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>]
   cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
       [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
       [--coverage <file>]
@@ -303,6 +303,12 @@ fn translate_kubernetes_cmd(args: &[String]) -> Result<ExitCode, String> {
         }
         opts.node_group_labels.push(w[1].clone());
     }
+    if let Some(file) = flag(args, "--pools") {
+        if file.is_empty() || file.starts_with("--") {
+            return Err(format!("--pools <architecture>\n{USAGE}"));
+        }
+        opts.pools = Some(label_values(&file)?);
+    }
     let (objs, digest) = translate::kubernetes::read(&from, &opts)?;
     let name = from
         .canonicalize()
@@ -312,6 +318,32 @@ fn translate_kubernetes_cmd(args: &[String]) -> Result<ExitCode, String> {
         .unwrap_or_else(|| "architecture".into());
     let (arch, step) = translate::kubernetes::translate(&name, &objs, &digest, &opts)?;
     write_translation(&out, &cov, &arch, step, true)
+}
+
+/// The node pools of the architecture `--pools` names, as (label value, pool name)
+/// (`story:pool-label-value`): each `node_pool` part, selected by its `label_value`, else its
+/// name. The architecture check runs on it first, and a violation is a usage error.
+fn label_values(file: &str) -> Result<Vec<(String, String)>, String> {
+    let (doc, _) = yaml::load(Path::new(file))?;
+    let report = arch::report(file, &doc);
+    if !report.valid {
+        let why: Vec<String> = report
+            .violations
+            .iter()
+            .flatten()
+            .map(|v| format!("{} ({})", v.message, v.rule))
+            .chain(report.error.clone())
+            .collect();
+        return Err(format!(
+            "--pools {file}: not a valid architecture: {}",
+            why.join("; ")
+        ));
+    }
+    Ok(yaml::entries(doc.get("parts"))
+        .into_iter()
+        .filter(|(_, p)| arch::pools::is_pool(p))
+        .map(|(n, p)| (arch::pools::label_of(n, p).to_owned(), n.to_owned()))
+        .collect())
 }
 
 fn translate_cmd(args: &[String]) -> Result<ExitCode, String> {

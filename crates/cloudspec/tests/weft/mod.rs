@@ -195,10 +195,9 @@ fn the_workstation_refuses_each_service_agent_network_rule_secret_and_volume_by_
         ),
         (
             "links[7]",
-            "weft_network_unsupported",
+            "weft_link_port_not_served",
             "worker->builds:claim",
         ),
-        ("border.operator", "weft_network_unsupported", "operator"),
         (
             "parts.gateway.secrets[0]",
             "weft_secret_unsupported",
@@ -231,6 +230,9 @@ fn the_workstation_refuses_each_service_agent_network_rule_secret_and_volume_by_
     for part in ["split", "model", "owner"] {
         assert_eq!(entry(&doc, &format!("parts.{part}"))["status"], "mapped");
     }
+    // weft (a280b18) puts a border part on the border; no service or agent serves a port, so
+    // every link stays refused.
+    assert_eq!(entry(&doc, "border.operator")["status"], "mapped");
     let links = doc["architecture"]["links"].as_array().unwrap().len();
     for i in 0..links {
         assert_eq!(entry(&doc, &format!("links[{i}]"))["status"], "refused");
@@ -286,27 +288,6 @@ fn every_row_of_the_weft_table_is_reached() {
     );
 }
 
-/// weft (a8157dd) records a data link with `AddLink`, whose port is 1 to 65535: the port its
-/// `to_port` names, else the port named after its protocol, else 22 for ssh and 80 for http. A
-/// data link over tcp with no such port has none, and is refused by name.
-#[test]
-fn a_data_link_whose_port_weft_cannot_name_is_refused() {
-    let arch = super::variant_of(
-        PROCESS,
-        "weft-link-port",
-        "carries: tree, protocol: ssh, data: push",
-        "carries: tree, protocol: tcp, data: push",
-    );
-    let (run, _, doc) = weft("weft-link-port-out", &["--from", &arch]);
-    assert_eq!(run.status.code(), Some(1));
-    let e = entry(&doc, "links[0]");
-    assert_eq!(
-        (e["status"].as_str(), e["rule"].as_str()),
-        (Some("refused"), Some("weft_data_link_port")),
-        "{e}"
-    );
-}
-
 /// weft runs a snippet as a Job, whose settings name no node: a snippet in a placed scope would
 /// run off its placement, so it is refused as a part and the placement still maps.
 #[test]
@@ -356,8 +337,54 @@ fn the_layers_document_names_exactly_the_refusals_of_the_weft_table() {
     );
 }
 
+/// The member table of `docs/layers.md` § 11 is `MEMBERS` of the weft table: each member, how
+/// weft's loss of it is refused (the member, or the part) and what is lost, in order.
 #[test]
-fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and_parity_by_name() {
+fn the_layers_document_names_exactly_the_member_decisions_of_the_weft_table() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/layers.md");
+    let doc = std::fs::read_to_string(&path).unwrap();
+    let section = doc
+        .split("\n## 11. Weft submission\n")
+        .nth(1)
+        .and_then(|s| s.split("\n## ").next())
+        .expect("docs/layers.md has § 11");
+    let named: Vec<(String, bool, String)> = section
+        .lines()
+        .filter_map(|l| {
+            let cells: Vec<&str> = l
+                .trim()
+                .strip_prefix('|')?
+                .strip_suffix('|')?
+                .split(" | ")
+                .collect();
+            match cells.as_slice() {
+                [field, how @ ("member" | "part"), lost] => Some((
+                    field.trim().trim_matches('`').to_owned(),
+                    *how == "part",
+                    lost.trim().to_owned(),
+                )),
+                _ => None,
+            }
+        })
+        .collect();
+    let members: Vec<(String, bool, String)> = runs::MEMBERS
+        .iter()
+        .map(|m| (m.field.to_owned(), m.part, m.lost.to_owned()))
+        .collect();
+    assert_eq!(
+        named, members,
+        "docs/layers.md § 11 against MEMBERS of src/generate/weft/runs.rs"
+    );
+}
+
+/// The host-daemon example as written: weft (a280b18) serves the pool daemon's sockets, FIFO and
+/// TCP port and carries each link to it on the port its `to_port` names; it refuses the job's
+/// shape, the parity, and the node daemon's `run_as: builder` (`NotServed` `run_as` at start),
+/// so the node daemon's ssh port serves nothing and the three links over it are refused, each
+/// note naming the refused part.
+#[test]
+fn the_host_daemon_maps_the_pool_daemon_and_refuses_the_node_daemon_its_links_the_job_and_the_parity(
+) {
     let from = fx("architectures/host-daemon.yaml");
     let (run, bytes, doc) = weft("weft-host-daemon", &["--from", &from]);
     assert_eq!(run.status.code(), Some(1));
@@ -369,44 +396,34 @@ fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and
     assert_digests(&doc, &bytes, &run);
     for (object, rule, name) in [
         (
-            "parts.pool-daemon",
-            "weft_process_field_unsupported",
-            "a socket port",
-        ),
-        (
             "parts.build-job",
             "weft_process_shape_unsupported",
             "shape job",
         ),
         (
-            "parts.pool-daemon.ports[0]",
-            "weft_socket_unsupported",
-            "unix ${runtime_dir}/poold/jobs.sock",
+            "parts.node-daemon",
+            "weft_run_as_not_deployer",
+            "NotServed run_as",
         ),
         (
-            "parts.pool-daemon.ports[1]",
-            "weft_socket_unsupported",
-            "fifo ${home}/.local/state/poold/jobserver.fifo",
-        ),
-        (
-            "parts.pool-daemon.ports[2]",
-            "weft_network_unsupported",
-            "port 9090",
+            "parts.node-daemon.run_as",
+            "weft_run_as_not_deployer",
+            "node-daemon as builder",
         ),
         (
             "links[3]",
-            "weft_network_unsupported",
-            "pool-daemon->node-daemon:job",
+            "weft_link_port_not_served",
+            "the part node-daemon is refused",
         ),
         (
-            "parts.pool-daemon.ports[0].activation",
-            "weft_socket_activation_unsupported",
-            "activation none",
+            "links[4]",
+            "weft_data_link_port",
+            "the part node-daemon is refused",
         ),
         (
-            "parts.pool-daemon.ports[0].unix",
-            "weft_deployer_path_unsupported",
-            "${runtime_dir}/poold/jobs.sock",
+            "links[5]",
+            "weft_data_link_port",
+            "the part node-daemon is refused",
         ),
         (
             "parity",
@@ -429,13 +446,11 @@ fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and
     for part in ["workstation", "build-node", "session", "operator"] {
         assert_eq!(entry(&doc, &format!("parts.{part}"))["status"], "mapped");
     }
-    // weft (b6642a6) applies a process part on its scope's placement: node-daemon maps on the
-    // leased pool (the lease with loss); pool-daemon is refused as a whole for its sockets.
-    // weft (a8157dd) takes host directories at their own path, writes ${home} and ${runtime_dir}
-    // of the node's deployer and records a data link (with loss: nothing moves data).
+    // weft (a8157dd) takes host directories at their own path and writes ${home} and
+    // ${runtime_dir} of the node's deployer; weft (a280b18) serves the sockets, the FIFO and the
+    // TCP ports and carries each link on the port its `to_port` names.
     for object in [
-        "parts.node-daemon",
-        "parts.node-daemon.run_as",
+        "parts.pool-daemon",
         "parts.pool-daemon.run_as",
         "parts.pool-daemon.environment",
         "parts.workstation.placement",
@@ -445,16 +460,22 @@ fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and
         "parts.node-daemon.volumes[0]",
         "parts.pool-daemon.volumes[0].host_path",
         "parts.pool-daemon.volumes[1].host_path",
+        "parts.pool-daemon.ports[0]",
+        "parts.pool-daemon.ports[1]",
+        "parts.pool-daemon.ports[2]",
+        "parts.pool-daemon.ports[0].activation",
+        "parts.pool-daemon.ports[0].unix",
+        "parts.pool-daemon.ports[1].fifo",
+        "links[0]",
+        "links[1]",
+        "links[2]",
     ] {
         assert_eq!(entry(&doc, object)["status"], "mapped", "{object}");
     }
-    for object in ["parts.build-node.placement.lease", "links[4]", "links[5]"] {
-        assert_eq!(
-            entry(&doc, object)["status"],
-            "mapped_with_loss",
-            "{object}"
-        );
-    }
+    assert_eq!(
+        entry(&doc, "parts.build-node.placement.lease")["status"],
+        "mapped_with_loss"
+    );
 }
 
 const PROCESS: &str = "weft/process.yaml";
@@ -488,7 +509,7 @@ fn a_process_architecture_gives_the_golden_submission_with_every_field_mapped() 
             assert_eq!(e["status"], "mapped_with_loss", "{e}");
             let note = e["note"].as_str().unwrap();
             assert!(
-                note.contains("data push") && note.contains("port 22"),
+                note.contains("data push") && note.contains("ssh, tcp 2222"),
                 "{note}"
             );
         } else {
@@ -550,10 +571,6 @@ fn a_process_architecture_gives_the_golden_submission_with_every_field_mapped() 
             "parts.poold.prestart[0]",
             "cloud.workloads.Workload.prestart",
         ),
-        (
-            "parts.poold.prestart[1]",
-            "cloud.workloads.Workload.prestart",
-        ),
         ("parts.poold.stop", "cloud.workloads.Workload.stop"),
         ("parts.poold.restart", "cloud.workloads.Workload.restart"),
     ] {
@@ -565,6 +582,142 @@ fn a_process_architecture_gives_the_golden_submission_with_every_field_mapped() 
     for name in ["POOLD_LOG", "POOLD_SLOTS", "POOLD_VERBOSE"] {
         assert!(note.contains(name), "{note}");
     }
+    // `story:weft-node-network`: weft (a280b18) serves a host process's TCP ports, unix sockets
+    // and FIFOs (writing `${home}` and `${runtime_dir}` of a path per node), carries each link
+    // by a served port, declares an egress `<host>:<port>` as a claim, takes an egress through a
+    // link as that link and puts a border part on the border.
+    let served = "cloud.workloads.Workload.ports: a ServedPort weft observes on the node";
+    for (object, to) in [
+        ("parts.poold.ports[0]", served),
+        ("parts.agentd.ports[0]", served),
+        ("parts.agentd.ports[1]", served),
+        (
+            "parts.agentd.ports[0].activation",
+            "cloud.workloads.ServedPort.activation None",
+        ),
+        ("parts.agentd.ports[0].unix", deployer),
+        ("parts.agentd.ports[1].fifo", deployer),
+        ("parts.poold.egress[0]", "cloud.claims.Claim class egress"),
+        (
+            "parts.agentd.egress[0]",
+            "cloud.architecture.Link the egress names",
+        ),
+        (
+            "links[1]",
+            "cloud.architecture.Link on the port that carries it",
+        ),
+        (
+            "border.poold",
+            "cloud.architecture.Formation border (AddToBorder)",
+        ),
+    ] {
+        assert_eq!(entry(&doc, object)["to"], to, "{object}");
+    }
+    let note = entry(&doc, "links[1]")["note"].as_str().unwrap();
+    assert!(note.contains("control, unix"), "{note}");
+}
+
+/// `story:weft-node-network`: weft (a280b18) refuses to the whole apply a link no served port
+/// carries (`422` `LinkPortNotServed`) and an egress naming a part without a link, or a link
+/// the architecture does not have (`EgressLinkMissing`), or a name that is no `<host>:<port>`
+/// (`EgressUnreadable`). Each is refused by name, so weft leaves it out, and the part that
+/// names an egress maps with loss.
+#[test]
+fn a_link_no_served_port_carries_and_an_egress_weft_cannot_read_are_refused_by_name() {
+    type Case<'a> = (&'a str, &'a str, &'a str, &'a [(&'a str, &'a str)], &'a str);
+    let cases: [Case; 8] = [
+        (
+            "data-link-protocol",
+            "links[0]",
+            "weft_data_link_port",
+            &[("protocol: ssh, data: push", "protocol: grpc, data: push")],
+            "poold serves no TCP port of protocol grpc",
+        ),
+        (
+            "data-link-port-refused",
+            "links[0]",
+            "weft_data_link_port",
+            &[(
+                "{name: ssh, tcp: 2222, bind: all, protocol: ssh}",
+                "{name: ssh, tcp: 2222, bind: all, protocol: ssh, published: 22}",
+            )],
+            "the port ssh of poold is refused",
+        ),
+        (
+            "data-link-target-refused",
+            "links[0]",
+            "weft_data_link_port",
+            &[("isolation: none", "isolation: container")],
+            "the part poold is refused",
+        ),
+        (
+            "link-to-port",
+            "links[1]",
+            "weft_link_port_not_served",
+            &[("to_port: control}", "to_port: missing}")],
+            "LinkPortNotServed",
+        ),
+        (
+            "link-target-refused",
+            "links[1]",
+            "weft_link_port_not_served",
+            &[(
+                "    command: ['${home}/.local/bin/agentd', serve]\n    isolation: none\n",
+                "    command: ['${home}/.local/bin/agentd', serve]\n    isolation: container\n",
+            )],
+            "LinkPortNotServed",
+        ),
+        (
+            "egress-link-missing",
+            "parts.agentd.egress[0]",
+            "weft_egress_link_missing",
+            &[(
+                "link: 'agentd -> poold carries tree'",
+                "link: 'agentd -> poold carries trees'",
+            )],
+            "EgressLinkMissing",
+        ),
+        (
+            "egress-to-without-link",
+            "parts.agentd.egress[0]",
+            "weft_egress_link_missing",
+            &[(
+                "carries: tree, link: 'agentd -> poold carries tree'}",
+                "carries: tree}",
+            )],
+            "EgressLinkMissing",
+        ),
+        (
+            "egress-unreadable",
+            "parts.poold.egress[0]",
+            "weft_egress_unreadable",
+            &[("{name: 'crates.io:443'}", "{name: crates.io}")],
+            "EgressUnreadable",
+        ),
+    ];
+    for (case, object, rule, edits, named) in cases {
+        let name = format!("weft-network-{case}");
+        let mut text = std::fs::read_to_string(fx(PROCESS)).unwrap();
+        for (from, to) in edits {
+            assert!(text.contains(from), "{case}: {from}");
+            text = text.replacen(from, to, 1);
+        }
+        let arch = scratch(&name).join("process.yaml");
+        std::fs::write(&arch, text).unwrap();
+        let (run, _, doc) = weft(&format!("{name}-out"), &["--from", arch.to_str().unwrap()]);
+        assert_eq!(run.status.code(), Some(1), "{case}");
+        let e = entry(&doc, object);
+        assert_eq!(
+            (e["status"].as_str(), e["rule"].as_str()),
+            (Some("refused"), Some(rule)),
+            "{case}"
+        );
+        let note = e["note"].as_str().unwrap();
+        assert!(note.contains(named), "{case}: {note}");
+        if let Some(part) = object.strip_suffix(".egress[0]") {
+            assert_eq!(entry(&doc, part)["status"], "mapped_with_loss", "{case}");
+        }
+    }
 }
 
 /// A process part weft would run otherwise than written is refused as a part, so weft's apply
@@ -572,22 +725,23 @@ fn a_process_architecture_gives_the_golden_submission_with_every_field_mapped() 
 /// under an isolation other than none (weft runs it with none), of a shape other than daemon
 /// (weft supervises it as a Daemon), without a command, with a variable from a secret (weft
 /// would pass the reference as its text), or with a word weft reads naming a placeholder it does
-/// not resolve as written. weft's apply route does not skip a refused sub-object, so a part
-/// carrying `limits`, `priority`, `environment_files`, `upgrade.reload.new_pid` or a socket
-/// port is refused as a whole, and so is one `per` a scope with no placement (weft answers 422
-/// `UnplacedPerScope` to the whole apply).
+/// not resolve as written. A part whose loss of a member changes what it does is refused as a
+/// whole: one reading a required environment file, one with a socket-activated port, and one
+/// `per` a scope with no placement (weft answers 422 `UnplacedPerScope` to the whole apply).
 #[test]
 fn a_process_weft_would_run_otherwise_than_written_is_refused_as_a_part_by_name() {
     /// A case: its name, the part, the text replacements of `fixtures/weft/process.yaml`, the
     /// rule of the part's refusal and a word of its note.
     type Case<'a> = (&'a str, &'a str, &'a [(&'a str, &'a str)], &'a str, &'a str);
-    const STOP: &str = "    stop: {grace: 30s, kill: mixed}\n";
+    const STOP: &str = "    stop: {grace: 10s, kill: group}\n";
     const FIELD: &str = "weft_process_field_unsupported";
-    let cases: [Case; 16] = [
+    // A unix port is reached only from its own scope: a case that moves agentd drops the link.
+    const SOCKET_LINK: &str = "- {from: sweeper, to: agentd, carries: status, to_port: control}\n";
+    let cases: [Case; 15] = [
         (
             "run-as",
             "poold",
-            &[("    isolation: none\n    run_as: {user: builder}\n", "")],
+            &[("    isolation: none\n    run_as: {user: deployer}\n", "")],
             "weft_run_as_missing",
             "without run_as",
         ),
@@ -622,56 +776,29 @@ fn a_process_weft_would_run_otherwise_than_written_is_refused_as_a_part_by_name(
         (
             "placeholder",
             "poold",
-            &[
-                ("{user: builder}", "{user: deployer}"),
-                ("[mkdir, -p, /srv/pool/work]", "[mkdir, -p, '${home}/work']"),
-            ],
+            &[("[mkdir, -p, /srv/pool/work]", "[mkdir, -p, '${home}/work']")],
             "weft_process_placeholder_unsupported",
             "${home}",
-        ),
-        (
-            "limits",
-            "poold",
-            &[(STOP, "    stop: {grace: 30s, kill: mixed}\n    limits: {open_files: 4096}\n")],
-            FIELD,
-            "limits",
-        ),
-        (
-            "priority",
-            "poold",
-            &[(STOP, "    stop: {grace: 30s, kill: mixed}\n    priority: {cpu: background}\n")],
-            FIELD,
-            "priority",
         ),
         (
             "environment-files",
             "poold",
             &[(
                 STOP,
-                "    stop: {grace: 30s, kill: mixed}\n    environment_files:\n    - {path: /etc/poold/env}\n",
+                "    stop: {grace: 10s, kill: group}\n    environment_files:\n    - {path: /etc/poold/env}\n",
             )],
             FIELD,
             "environment_files",
         ),
         (
-            "new-pid",
-            "poold",
+            "socket-activation",
+            "agentd",
             &[(
-                STOP,
-                "    stop: {grace: 30s, kill: mixed}\n    upgrade: {reload: {signal: HUP, new_pid: true}}\n",
+                "/agentd/control.sock', activation: none}",
+                "/agentd/control.sock', activation: socket}",
             )],
-            FIELD,
-            "new_pid",
-        ),
-        (
-            "socket",
-            "poold",
-            &[(
-                STOP,
-                "    stop: {grace: 30s, kill: mixed}\n    ports:\n    - {name: jobs, unix: /run/poold/jobs.sock}\n",
-            )],
-            FIELD,
-            "a socket port",
+            "weft_socket_activation_unsupported",
+            "SocketActivationUnsupported",
         ),
         (
             "per-unplaced",
@@ -696,7 +823,7 @@ fn a_process_weft_would_run_otherwise_than_written_is_refused_as_a_part_by_name(
             &[(
                 "    in: workstation\n    command: ['${home}",
                 "    command: ['${home}",
-            )],
+            ), (SOCKET_LINK, "")],
             "weft_deployer_unresolved",
             "no-deployer",
         ),
@@ -706,7 +833,7 @@ fn a_process_weft_would_run_otherwise_than_written_is_refused_as_a_part_by_name(
             &[(
                 "    in: workstation\n    command: ['${home}",
                 "    in: node\n    per: workstation\n    command: ['${home}",
-            )],
+            ), (SOCKET_LINK, "")],
             "weft_deployer_unresolved",
             "no-deployer",
         ),
@@ -719,6 +846,23 @@ fn a_process_weft_would_run_otherwise_than_written_is_refused_as_a_part_by_name(
             )],
             "weft_process_placeholder_unsupported",
             "${instance}",
+        ),
+        (
+            "run-as-named",
+            "poold",
+            &[("run_as: {user: deployer}", "run_as: {user: builder}")],
+            "weft_run_as_not_deployer",
+            "NotServed run_as",
+        ),
+        (
+            "privileged",
+            "poold",
+            &[(
+                "    - {command: [mkdir, -p, /srv/pool/work]}\n",
+                "    - {command: [mkdir, -p, /srv/pool/work]}\n    - {command: [chown, builder, /srv/pool/work], privileged: true}\n",
+            )],
+            "weft_privileged_prestart",
+            "NotServed prestart.privileged",
         ),
     ];
     for (case, part, edits, rule, named) in cases {
@@ -758,6 +902,180 @@ fn a_process_weft_would_run_otherwise_than_written_is_refused_as_a_part_by_name(
             String::from_utf8_lossy(&run.stderr).contains(&format!("refused: {object} [{rule}]")),
             "{case} not listed"
         );
+    }
+}
+
+/// `story:weft-member-refusals`: weft (a280b18) applies nothing the coverage refuses, members
+/// inside a mapped part included. A member whose loss leaves the part running as written but
+/// for that member is refused by name, and the part maps with loss, its note naming what weft
+/// runs it without; each member's note says what is lost.
+#[test]
+fn a_member_weft_drops_is_refused_and_its_part_maps_with_loss() {
+    /// A case: its name, the part, the text replacements of `fixtures/weft/process.yaml`, the
+    /// refused member, its rule and a word of its note.
+    type Case<'a> = (
+        &'a str,
+        &'a str,
+        &'a [(&'a str, &'a str)],
+        &'a str,
+        &'a str,
+        &'a str,
+    );
+    const STOP: &str = "    stop: {grace: 10s, kill: group}\n";
+    let cases: [Case; 8] = [
+        (
+            "stop-grace",
+            "poold",
+            &[(STOP, "    stop: {grace: 30s, kill: group}\n")],
+            "stop.grace",
+            "weft_stop_unsupported",
+            "weft stops it after its own 10 s",
+        ),
+        (
+            "stop-kill",
+            "poold",
+            &[(STOP, "    stop: {grace: 10s, kill: mixed}\n")],
+            "stop.kill",
+            "weft_stop_unsupported",
+            "kills the whole group",
+        ),
+        (
+            "limits",
+            "poold",
+            &[(STOP, "    stop: {grace: 10s, kill: group}\n    limits: {open_files: 4096}\n")],
+            "limits",
+            "weft_limits_unsupported",
+            "starts it without the ceilings",
+        ),
+        (
+            "priority",
+            "poold",
+            &[(STOP, "    stop: {grace: 10s, kill: group}\n    priority: {cpu: background}\n")],
+            "priority",
+            "weft_priority_unsupported",
+            "default CPU share",
+        ),
+        (
+            "new-pid",
+            "poold",
+            &[(
+                STOP,
+                "    stop: {grace: 10s, kill: group}\n    upgrade: {reload: {signal: HUP, new_pid: true}}\n",
+            )],
+            "upgrade.reload.new_pid",
+            "weft_new_pid_unsupported",
+            "restarts the process",
+        ),
+        (
+            "optional-environment-file",
+            "poold",
+            &[(
+                STOP,
+                "    stop: {grace: 10s, kill: group}\n    environment_files:\n    - {path: /etc/poold/env, optional: true}\n",
+            )],
+            "environment_files[0]",
+            "weft_environment_files_unsupported",
+            "as when the file is missing",
+        ),
+        (
+            "udp-port",
+            "poold",
+            &[(
+                "    - {name: ssh, tcp: 2222, bind: all, protocol: ssh}\n",
+                "    - {name: ssh, tcp: 2222, bind: all, protocol: ssh}\n    - {name: stats, udp: 8125}\n",
+            )],
+            "ports[1]",
+            "weft_network_unsupported",
+            "an inbound endpoint",
+        ),
+        (
+            "egress-unreadable",
+            "poold",
+            &[("{name: 'crates.io:443'}", "{name: crates.io}")],
+            "egress[0]",
+            "weft_egress_unreadable",
+            "EgressUnreadable",
+        ),
+    ];
+    for (case, part, edits, member, rule, named) in cases {
+        let name = format!("weft-member-{case}");
+        let mut text = std::fs::read_to_string(fx(PROCESS)).unwrap();
+        for (from, to) in edits {
+            assert!(text.contains(from), "{case}: {from}");
+            text = text.replacen(from, to, 1);
+        }
+        let arch = scratch(&name).join("process.yaml");
+        std::fs::write(&arch, text).unwrap();
+        let (run, _, doc) = weft(&format!("{name}-out"), &["--from", arch.to_str().unwrap()]);
+        assert_eq!(run.status.code(), Some(1), "{case}");
+        let object = format!("parts.{part}.{member}");
+        let e = entry(&doc, &object);
+        assert_eq!(
+            (e["status"].as_str(), e["rule"].as_str()),
+            (Some("refused"), Some(rule)),
+            "{case}"
+        );
+        let note = e["note"].as_str().unwrap();
+        assert!(note.contains(named), "{case}: {note}");
+        let p = entry(&doc, &format!("parts.{part}"));
+        assert_eq!(p["status"], "mapped_with_loss", "{case}: {p}");
+        let note = p["note"].as_str().unwrap();
+        assert!(
+            note.contains("weft runs it without") && note.contains(member),
+            "{case}: {note}"
+        );
+    }
+}
+
+/// `story:weft-daemon-user`: weft (a280b18, weft#41) refuses at start today, by name, a `run_as`
+/// other than the deployer (`NotServed` `run_as`) and a privileged prestart step (`NotServed`
+/// `prestart.privileged`). The node daemon of `architectures/host-pool.yaml` has both: weft
+/// refuses the part and each of the two members by name, while `generate systemd` keeps its unit
+/// (`User=`, `ExecStartPre=+`).
+#[test]
+fn a_named_host_user_or_a_privileged_prestart_is_refused_by_weft_and_kept_by_systemd() {
+    let from = fx("architectures/host-pool.yaml");
+    let binding = fx("architectures/host-pool.binding.yaml");
+    let (run, _, doc) = weft(
+        "weft-daemon-user",
+        &["--from", &from, "--binding", &binding],
+    );
+    assert_eq!(run.status.code(), Some(1));
+    for (object, rule, named) in [
+        (
+            "parts.node-daemon",
+            "weft_run_as_not_deployer",
+            "node-daemon",
+        ),
+        (
+            "parts.node-daemon.run_as",
+            "weft_run_as_not_deployer",
+            "node-daemon as builder",
+        ),
+        (
+            "parts.node-daemon.prestart[0]",
+            "weft_privileged_prestart",
+            "/usr/local/libexec/poold-prepare",
+        ),
+    ] {
+        let e = entry(&doc, object);
+        assert_eq!(
+            (e["status"].as_str(), e["rule"].as_str()),
+            (Some("refused"), Some(rule)),
+            "{object}"
+        );
+        let note = e["note"].as_str().unwrap();
+        assert!(note.contains(named), "{object}: {note}");
+    }
+    let unit = std::fs::read_to_string(fx(
+        "systemd/host-pool/build-node/system/node-daemon.service",
+    ))
+    .unwrap();
+    for line in [
+        "User=builder",
+        "ExecStartPre=+/usr/local/libexec/poold-prepare /srv/pool",
+    ] {
+        assert!(unit.lines().any(|l| l == line), "{line} in\n{unit}");
     }
 }
 

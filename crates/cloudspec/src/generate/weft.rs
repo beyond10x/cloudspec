@@ -5,20 +5,24 @@
 //! as JSON, and each digest is the sha256 of the canonical JSON of its member ([`canonical`]:
 //! keys sorted, no white space). The coverage says which parts weft runs today, by the table of
 //! [`runs`]: a workload of kind `snippet` (one bounded command) maps; a host process maps with
-//! its command, `run_as`, `prestart`, `stop`, `restart`, `per`, each host directory at its own
-//! path, each `${instance}` of its command or environment and each `${home}` or `${runtime_dir}`
-//! of its command, environment or host directories, unless weft would run it otherwise than
-//! written ([`process_row`]); a scope's placement maps (its lease with loss); a data link maps
-//! with loss (weft records it and moves no data); the text variables of an environment and the
-//! arguments of a service or an agent map. Every other workload kind (service, agent, ess_system,
-//! frontend), a port (TCP, contract, unix socket, FIFO), an egress destination, a link, an
-//! ingress on the border, an endpoint, a secret, a volume, a host directory of a service or an
-//! agent, a parity, the activation of a socket port, a path of the deploying user where weft does
-//! not write it, a variable from a secret, a secret file, a scratch directory and the other host
-//! settings of a process (limits, priority, environment files, `new_pid`, a prestart
-//! `${instance}`) is refused by name with the note "weft does not run this yet". The architecture check runs first and refuses as in every
-//! other command. As the Kubernetes generator does, the file is written and a refusal makes the
-//! exit code 1.
+//! its command, `run_as` deployer (the one host user weft takes today), each prestart
+//! step that is not privileged, `stop`, `restart`, `per`, each host directory at its own
+//! path, each TCP port, unix socket and FIFO weft serves, each egress as a claim or as the link it
+//! names, each `${instance}` of its command or environment and each `${home}` or `${runtime_dir}`
+//! of its command, environment, host directories or socket paths, unless weft would run it
+//! otherwise than written ([`process_row`]); a scope's placement maps (its lease with loss), a
+//! placement of several `pools` is refused by name (weft reads one pool of a scope); a link maps
+//! on the served port that carries it ([`carrier`]), a data link with loss (weft records it and
+//! moves no data); a border part maps; the text variables of an environment and the arguments of
+//! a service or an agent map. Every other workload kind (service, agent, ess_system, frontend), a
+//! port weft does not serve, a contract port, an egress weft cannot read, a link no served port
+//! carries, an endpoint, a secret, a volume, a host directory of a service or an agent, a parity,
+//! a socket activation, a path of the deploying user where weft does not write it, a variable
+//! from a secret, a secret file, a scratch directory and the other host settings of a process
+//! (limits, priority, environment files, `new_pid`, a prestart `${instance}`) is refused by name
+//! with the note "weft does not run this yet". The architecture check runs first and refuses as
+//! in every other command. As the Kubernetes generator does, the file is written and a refusal
+//! makes the exit code 1.
 //!
 //! A snippet part: `{block: workloads, kind: snippet, command: [<argv>...], environment?: {<name>:
 //! <value>}, shape?: job, in?: <scope part>, source?}` (`blocks/5-workloads/workloads.yaml`:
@@ -82,10 +86,13 @@ fn cover(step: &mut Step, row: usize, object: &str, name: &str) {
     }
 }
 
-/// What a workload asks of its host and network: each port (a TCP endpoint, a contract port, a
-/// unix socket or FIFO), egress destination and secret, refused by name, and each host directory:
-/// mapped on a process at its own path, else refused.
-fn host_and_network(step: &mut Step, pp: &str, p: &Value, process: bool) {
+/// What a workload asks of its host and network. On a process: each TCP port, unix socket and
+/// FIFO weft serves ([`served_form`]) maps, with `activation: none` and the `${home}` or
+/// `${runtime_dir}` of a path; each egress maps as a claim or as the link it names, or is refused
+/// as weft would answer it ([`egress_row`]). Every other port, a socket's `activation: socket`,
+/// each port and egress of a container workload and each secret is refused by name. Each host
+/// directory maps on a process at its own path, else is refused.
+fn host_and_network(step: &mut Step, pp: &str, p: &Value, process: bool, links: &[String]) {
     for (i, x) in seq(p.get("ports")).iter().enumerate() {
         let xp = format!("{pp}.ports[{i}]");
         let named = |what: &str| match str_at(x, &["name"]) {
@@ -94,17 +101,31 @@ fn host_and_network(step: &mut Step, pp: &str, p: &Value, process: bool) {
         };
         if let Some(k) = crate::arch::socket(x) {
             let path = x.get(k).and_then(text).unwrap_or_default();
-            cover(step, runs::SOCKET, &xp, &named(&format!("{k} {path}")));
+            let row = if process {
+                runs::SOCKET_SERVED
+            } else {
+                runs::SOCKET
+            };
+            cover(step, row, &xp, &named(&format!("{k} {path}")));
             if let Some(a) = x.get("activation").and_then(text) {
                 let o = format!("{xp}.activation");
-                cover(
-                    step,
-                    runs::SOCKET_ACTIVATION,
-                    &o,
-                    &named(&format!("activation {a}")),
-                );
+                let row = if process && a == "none" {
+                    runs::ACTIVATION_NONE
+                } else {
+                    runs::SOCKET_ACTIVATION
+                };
+                cover(step, row, &o, &named(&format!("activation {a}")));
             }
-            deployer_path(step, &format!("{xp}.{k}"), &path, false);
+            deployer_path(step, &format!("{xp}.{k}"), &path, process);
+        } else if process && served_form(x) {
+            let port = tcp_of(x).unwrap_or_default();
+            let mut what = format!("tcp {port}");
+            for k in ["bind", "protocol"] {
+                if let Some(v) = str_at(x, &[k]) {
+                    what.push_str(&format!(", {k} {v}"));
+                }
+            }
+            cover(step, runs::SERVED_PORT, &xp, &named(&what));
         } else if x.get("direction").is_some() {
             let dir = x.get("direction").and_then(text).unwrap_or_default();
             cover(
@@ -134,7 +155,12 @@ fn host_and_network(step: &mut Step, pp: &str, p: &Value, process: bool) {
     }
     for (i, x) in seq(p.get("egress")).iter().enumerate() {
         let to = yaml::dest(x).unwrap_or_default();
-        cover(step, runs::EGRESS, &format!("{pp}.egress[{i}]"), &to);
+        let row = if process {
+            egress_row(x, links)
+        } else {
+            runs::EGRESS
+        };
+        cover(step, row, &format!("{pp}.egress[{i}]"), &to);
     }
     for (i, x) in seq(p.get("secrets")).iter().enumerate() {
         let name = text(x).unwrap_or_default();
@@ -207,26 +233,49 @@ fn deployer_words(step: &mut Step, pp: &str, p: &Value, process: bool) {
 /// placement, a `${instance}` weft does not resolve and `upgrade.reload.new_pid` are refused by
 /// name.
 fn host_settings(step: &mut Step, pp: &str, pn: &str, p: &Value, parts: &[(&str, &Value)]) {
-    for (field, row) in [
-        ("limits", runs::LIMITS),
-        ("priority", runs::PRIORITY),
-        ("stop", runs::STOP),
-        ("restart", runs::RESTART),
-    ] {
+    for (field, row) in [("limits", runs::LIMITS), ("priority", runs::PRIORITY)] {
+        if p.get(field).is_some() {
+            let lost = runs::member(field).lost;
+            cover(
+                step,
+                row,
+                &format!("{pp}.{field}"),
+                &format!("{pn}; {lost}"),
+            );
+        }
+    }
+    for (field, row) in [("stop", runs::STOP), ("restart", runs::RESTART)] {
         if p.get(field).is_some() {
             cover(step, row, &format!("{pp}.{field}"), pn);
         }
     }
-    for (i, _) in seq(p.get("prestart")).iter().enumerate() {
-        cover(step, runs::PRESTART, &format!("{pp}.prestart[{i}]"), pn);
+    for (o, v, member) in unkept_stop(p) {
+        let lost = runs::member(member).lost;
+        cover(
+            step,
+            runs::STOP_UNKEPT,
+            &format!("{pp}.{o}"),
+            &format!("{pn}, {o} {v}; {lost}"),
+        );
+    }
+    for (i, s) in seq(p.get("prestart")).iter().enumerate() {
+        let o = format!("{pp}.prestart[{i}]");
+        if privileged(s) {
+            let words: Vec<String> = seq(s.get("command")).iter().filter_map(text).collect();
+            let name = format!("{pn}: {}", words.join(" "));
+            cover(step, runs::PRIVILEGED_PRESTART, &o, &name);
+        } else {
+            cover(step, runs::PRESTART, &o, pn);
+        }
     }
     for (i, f) in seq(p.get("environment_files")).iter().enumerate() {
         let path = str_at(f, &["path"]).unwrap_or("");
+        let lost = runs::member(environment_file(f)).lost;
         cover(
             step,
             runs::ENVIRONMENT_FILES,
             &format!("{pp}.environment_files[{i}]"),
-            path,
+            &format!("{path}; {lost}"),
         );
     }
     if let Some(s) = str_at(p, &["per"]) {
@@ -250,7 +299,7 @@ fn host_settings(step: &mut Step, pp: &str, pn: &str, p: &Value, parts: &[(&str,
             step,
             runs::NEW_PID,
             &format!("{pp}.upgrade.reload.new_pid"),
-            pn,
+            &format!("{pn}; {}", runs::member("upgrade.reload.new_pid").lost),
         );
     }
 }
@@ -292,56 +341,290 @@ fn unresolved_instance(object: &str) -> bool {
     object.contains(".prestart[") || object.contains(".environment_files[")
 }
 
-/// The fields of a process weft does not apply and would drop without skipping the part:
-/// `limits`, `priority`, `environment_files`, `upgrade.reload.new_pid` and a socket port.
+/// The fields of a process weft does not apply whose loss changes what the part does, by
+/// [`runs::MEMBERS`]: a required environment file. Each other such field (`limits`, `priority`,
+/// an optional environment file, `upgrade.reload.new_pid`) is refused as a member and the part
+/// maps with loss.
 fn dropped_fields(p: &Value) -> Vec<&'static str> {
     let mut out = Vec::new();
-    if p.get("limits").is_some() {
-        out.push("limits");
+    let fields = [
+        ("limits", p.get("limits").is_some()),
+        ("priority", p.get("priority").is_some()),
+        (
+            "upgrade.reload.new_pid",
+            yaml::at(p, &["upgrade", "reload", "new_pid"]).is_some(),
+        ),
+    ];
+    for (field, given) in fields {
+        if given && runs::member(field).part {
+            out.push(field);
+        }
     }
-    if p.get("priority").is_some() {
-        out.push("priority");
-    }
-    if !seq(p.get("environment_files")).is_empty() {
-        out.push("environment_files");
-    }
-    if yaml::at(p, &["upgrade", "reload", "new_pid"]).is_some() {
-        out.push("upgrade.reload.new_pid");
-    }
-    if seq(p.get("ports"))
-        .iter()
-        .any(|x| crate::arch::socket(x).is_some())
-    {
-        out.push("a socket port");
+    for f in seq(p.get("environment_files")) {
+        let field = environment_file(f);
+        if runs::member(field).part && !out.contains(&field) {
+            out.push(field);
+        }
     }
     out
 }
 
-/// The port weft's apply route records a data link with
-/// (weft@a8157dd:product/cloud/crates/weft-bin/src/cloudspec_apply.rs, `link_port`): the
-/// number (`port`, else `tcp`) of the port its `to_port` names on the target part; else of the
-/// port named after its protocol on the target, then on the caller; else 22 for `ssh` and 80 for
-/// `http`; else 0, which `AddLink` refuses.
-fn link_port(parts: &[(&str, &Value)], link: &Value) -> i64 {
-    let named = |end: &str, name: &str| {
-        let part = str_at(link, &[end])
-            .and_then(|key| parts.iter().find(|(n, _)| *n == key).map(|(_, p)| *p))?;
-        seq(part.get("ports"))
+/// The member of an `environment_files` entry in [`runs::MEMBERS`]: an optional file, whose loss
+/// starts the process as when the file is missing, or a required one.
+fn environment_file(f: &Value) -> &'static str {
+    if f.get("optional").and_then(Value::as_bool) == Some(true) {
+        "environment_files (optional)"
+    } else {
+        "environment_files (required)"
+    }
+}
+
+/// The TCP number of a `ports` entry as weft reads it (`port`, else `tcp`), absent for a socket
+/// and every other form (weft@a280b18:product/cloud/crates/weft-bin/src/cloudspec_apply.rs,
+/// `tcp_port`).
+fn tcp_of(x: &Value) -> Option<i64> {
+    x.get("port")
+        .or_else(|| x.get("tcp"))
+        .and_then(Value::as_i64)
+}
+
+/// Whether weft serves a `ports` entry of a host process as written
+/// (weft@a280b18:product/cloud/crates/weft-bin/src/cloudspec_apply.rs, `served_ports`): a unix
+/// socket or FIFO the process creates itself (no `activation: socket`), or a TCP port named by
+/// `port` or `tcp`, bound to `loopback` or `all`, with no `published` number. A bare number, a
+/// UDP port or range, `tcp_udp` and a contract port weft does not read.
+fn served_form(x: &Value) -> bool {
+    if x.get("direction").is_some() {
+        return false;
+    }
+    if crate::arch::socket(x).is_some() {
+        return str_at(x, &["activation"]) != Some("socket");
+    }
+    tcp_of(x).is_some()
+        && x.get("published").is_none()
+        && matches!(str_at(x, &["bind"]), None | Some("loopback" | "all"))
+}
+
+/// Whether a port of a process is activated by the service manager (`activation: socket`): the
+/// process expects the socket handed over, which weft does not do (its `422`
+/// `SocketActivationUnsupported`).
+fn socket_activated(p: &Value) -> bool {
+    seq(p.get("ports"))
+        .iter()
+        .any(|x| crate::arch::socket(x).is_some() && str_at(x, &["activation"]) == Some("socket"))
+}
+
+/// The name weft gives a link in refusals and in an egress's `link`: `<from> -> <to> carries
+/// <carries>` (weft@a280b18:product/cloud/crates/weft-bin/src/cloudspec_apply.rs, `link_name`).
+fn link_name(link: &Value) -> String {
+    let word = |f: &str| str_at(link, &[f]).unwrap_or_default();
+    format!(
+        "{} -> {} carries {}",
+        word("from"),
+        word("to"),
+        word("carries")
+    )
+}
+
+/// The row of an egress entry of a process as weft's apply route reads it
+/// (weft@a280b18:product/cloud/crates/weft-bin/src/cloudspec_apply.rs, `egress`): one whose
+/// `link` names a link of the architecture is that link; one naming another link, or a part
+/// (`to`) without a link, is weft's `EgressLinkMissing`; one whose `name` is `<host>:<port>` is
+/// an egress claim; any other is weft's `EgressUnreadable` (weft reads the `name` of a mapping
+/// only).
+fn egress_row(x: &Value, links: &[String]) -> usize {
+    match (str_at(x, &["link"]), x.get("to")) {
+        (Some(l), _) if links.iter().any(|n| n == l) => runs::EGRESS_LINK,
+        (Some(_), _) | (None, Some(_)) => runs::EGRESS_LINK_MISSING,
+        (None, None) => {
+            let readable = str_at(x, &["name"])
+                .and_then(|n| n.rsplit_once(':'))
+                .is_some_and(|(host, port)| !host.is_empty() && port.parse::<i64>().is_ok());
+            if readable {
+                runs::EGRESS_CLAIM
+            } else {
+                runs::EGRESS_UNREADABLE
+            }
+        }
+    }
+}
+
+/// The ports weft serves of the part `key`: each [`served_form`] port of a process part the
+/// coverage maps; none for a refused part, another kind or an actor
+/// (weft@a280b18:product/cloud/crates/weft-bin/src/cloudspec_apply.rs, `served`).
+fn served<'a>(parts: &[(&str, &'a Value)], key: &str) -> Vec<&'a Value> {
+    let Some((_, p)) = parts.iter().find(|(n, _)| *n == key) else {
+        return Vec::new();
+    };
+    let process = str_at(p, &["block"]) == Some("workloads")
+        && str_at(p, &["kind"]) == Some("process")
+        && p.get("external").and_then(Value::as_bool) != Some(true);
+    if !process
+        || matches!(
+            TABLE[process_row(&format!("parts.{key}"), p, parts).0].runs,
+            Runs::No(_)
+        )
+    {
+        return Vec::new();
+    }
+    seq(p.get("ports"))
+        .iter()
+        .filter(|x| served_form(x))
+        .collect()
+}
+
+/// The served port that carries `link`, as weft's apply route admits a link
+/// (weft@a280b18:product/cloud/crates/weft-bin/src/cloudspec_apply.rs, `carriers`): the port its
+/// `to_port` names on the target; otherwise the serving end's (the target, or the caller of a
+/// `data: pull` link) TCP port whose `protocol` is the link's, or its only TCP port when that one
+/// names no protocol. None is weft's `422` `LinkPortNotServed`.
+fn carrier<'a>(parts: &[(&str, &'a Value)], link: &Value) -> Option<&'a Value> {
+    let end = |f: &str| str_at(link, &[f]).unwrap_or_default();
+    if let Some(name) = str_at(link, &["to_port"]) {
+        return served(parts, end("to"))
+            .into_iter()
+            .find(|x| str_at(x, &["name"]) == Some(name));
+    }
+    let protocol = str_at(link, &["protocol"]);
+    let serving = if str_at(link, &["data"]) == Some("pull") {
+        end("from")
+    } else {
+        end("to")
+    };
+    let tcp: Vec<&Value> = served(parts, serving)
+        .into_iter()
+        .filter(|x| tcp_of(x).is_some())
+        .collect();
+    tcp.iter()
+        .find(|x| protocol.is_some() && str_at(x, &["protocol"]) == protocol)
+        .or(match tcp.as_slice() {
+            [only] if str_at(only, &["protocol"]).is_none() => Some(only),
+            _ => None,
+        })
+        .copied()
+}
+
+/// Why no served port carries `link`, for its note: the part that would serve it is refused, the
+/// port that would carry it is refused, or no such port is written.
+fn uncarried(parts: &[(&str, &Value)], link: &Value) -> String {
+    let end = |f: &str| str_at(link, &[f]).unwrap_or_default();
+    let refused = |key: &str| {
+        parts.iter().any(|(n, p)| {
+            *n == key
+                && str_at(p, &["kind"]) == Some("process")
+                && matches!(
+                    TABLE[process_row(&format!("parts.{key}"), p, parts).0].runs,
+                    Runs::No(_)
+                )
+        })
+    };
+    let process = |key: &str| {
+        parts.iter().any(|(n, p)| {
+            *n == key
+                && str_at(p, &["block"]) == Some("workloads")
+                && str_at(p, &["kind"]) == Some("process")
+        })
+    };
+    let none = |key: &str| format!("{key} serves no port on weft, being no host process");
+    let ports = |key: &str| {
+        parts
+            .iter()
+            .find(|(n, _)| *n == key)
+            .map(|(_, p)| seq(p.get("ports")))
+            .unwrap_or_default()
+    };
+    if let Some(name) = str_at(link, &["to_port"]) {
+        let to = end("to");
+        return match ports(to)
             .iter()
             .find(|x| str_at(x, &["name"]) == Some(name))
-            .and_then(|x| x.get("port").or_else(|| x.get("tcp")))
-            .and_then(Value::as_i64)
+        {
+            None => format!("{to} has no port {name}"),
+            Some(_) if !process(to) => none(to),
+            Some(_) if refused(to) => format!("the part {to} is refused"),
+            Some(_) => format!("the port {name} of {to} is refused"),
+        };
+    }
+    let serving = if str_at(link, &["data"]) == Some("pull") {
+        end("from")
+    } else {
+        end("to")
     };
-    let protocol = str_at(link, &["protocol"]).unwrap_or_default();
-    str_at(link, &["to_port"])
-        .and_then(|name| named("to", name))
-        .or_else(|| named("to", protocol))
-        .or_else(|| named("from", protocol))
-        .unwrap_or(match protocol {
-            "ssh" => 22,
-            "http" => 80,
-            _ => 0,
-        })
+    let protocol = str_at(link, &["protocol"]);
+    if !process(serving) {
+        return none(serving);
+    }
+    if refused(serving) {
+        return format!("the part {serving} is refused");
+    }
+    let written = ports(serving).iter().find(|x| {
+        crate::arch::socket(x).is_none()
+            && protocol.is_some()
+            && str_at(x, &["protocol"]) == protocol
+    });
+    match (written, protocol) {
+        (Some(x), _) => format!(
+            "the port {} of {serving} is refused",
+            str_at(x, &["name"]).unwrap_or_default()
+        ),
+        (None, Some(p)) => format!("{serving} serves no TCP port of protocol {p}"),
+        (None, None) => format!("{serving} serves no one TCP port without a protocol"),
+    }
+}
+
+/// How a carrier port is named in a link's note: `<name>, tcp <n>`, or `<name>, unix` or
+/// `<name>, fifo`.
+fn carrier_name(x: &Value) -> String {
+    let name = str_at(x, &["name"]).unwrap_or_default();
+    match (tcp_of(x), crate::arch::socket(x)) {
+        (Some(n), _) => format!("{name}, tcp {n}"),
+        (None, Some(k)) => format!("{name}, {k}"),
+        (None, None) => name.to_owned(),
+    }
+}
+
+/// The longest stop grace weft keeps, in seconds, and the one kill scope it keeps: a longer
+/// grace or another kill weft refuses at start today (`NotServed` `stop.grace`, `stop.kill`).
+const STOP_GRACE_MAX: u64 = 10;
+const STOP_KILL: &str = "group";
+
+/// The members of a process's `stop` weft does not keep: `(object, value, member of
+/// [`runs::MEMBERS`])` for a `grace` over [`STOP_GRACE_MAX`] and a `kill` other than
+/// [`STOP_KILL`].
+fn unkept_stop(p: &Value) -> Vec<(&'static str, String, &'static str)> {
+    let mut out = Vec::new();
+    if let Some(g) = yaml::at(p, &["stop", "grace"]).and_then(text) {
+        if seconds(&g).is_some_and(|s| s > STOP_GRACE_MAX) {
+            out.push(("stop.grace", g, "stop.grace (over 10 s)"));
+        }
+    }
+    if let Some(k) = yaml::at(p, &["stop", "kill"]).and_then(text) {
+        if k != STOP_KILL {
+            out.push(("stop.kill", k, "stop.kill (other than group)"));
+        }
+    }
+    out
+}
+
+/// The seconds of a duration `<n>s`, `<n>m` or `<n>h`.
+fn seconds(d: &str) -> Option<u64> {
+    let (n, scale) = match d.chars().last()? {
+        's' => (&d[..d.len() - 1], 1),
+        'm' => (&d[..d.len() - 1], 60),
+        'h' => (&d[..d.len() - 1], 3600),
+        _ => return None,
+    };
+    n.parse::<u64>().ok()?.checked_mul(scale)
+}
+
+/// The `run_as` user of the deploying user of a node, the one host user weft runs a process as
+/// today: it refuses any other at start (weft@a280b18, `NotServed` `run_as`).
+const DEPLOYER: &str = "deployer";
+
+/// Whether a prestart step is privileged (`privileged: true`), which weft refuses at start today
+/// (weft@a280b18, `NotServed` `prestart.privileged`).
+fn privileged(step: &Value) -> bool {
+    step.get("privileged").and_then(Value::as_bool) == Some(true)
 }
 
 /// Whether a process needs the deploying user of its node: it runs as `deployer`, or a word of
@@ -349,7 +632,7 @@ fn link_port(parts: &[(&str, &Value)], link: &Value) -> i64 {
 /// `${runtime_dir}` (weft@a8157dd:product/cloud/crates/weft-impl/src/placement.rs,
 /// `names_deployer`).
 fn needs_deployer(pp: &str, p: &Value) -> bool {
-    str_at(p, &["run_as", "user"]) == Some("deployer")
+    str_at(p, &["run_as", "user"]) == Some(DEPLOYER)
         || crate::arch::deployer_words(pp, p)
             .iter()
             .any(|(o, _)| deployer_written(o))
@@ -357,6 +640,11 @@ fn needs_deployer(pp: &str, p: &Value) -> bool {
             ["host_path", "mount"]
                 .iter()
                 .any(|k| str_at(x, &[k]).is_some_and(crate::arch::deployer_word))
+        })
+        || seq(p.get("ports")).iter().any(|x| {
+            crate::arch::socket(x)
+                .and_then(|k| str_at(x, &[k]))
+                .is_some_and(crate::arch::deployer_word)
         })
 }
 
@@ -409,7 +697,10 @@ fn unresolved_placeholder(pp: &str, p: &Value) -> bool {
 /// its text), `per` a scope with no placement (422 `UnplacedPerScope` for the whole apply), a
 /// host directory not at its own path (422 `MountNotSame` for the whole apply), a placeholder
 /// where weft does not resolve it ([`unresolved_placeholder`]), the deploying user on no known
-/// node (`CreateInstance` answers `no-deployer`, [`run_node_known`]), or a field weft drops
+/// node (`CreateInstance` answers `no-deployer`, [`run_node_known`]), a named host user other
+/// than the deployer or a privileged prestart step (weft refuses either at start today:
+/// `NotServed` `run_as`, `NotServed` `prestart.privileged`),
+/// a socket-activated port (`422` `SocketActivationUnsupported`), or a field weft drops
 /// ([`dropped_fields`]).
 fn process_row(pp: &str, p: &Value, parts: &[(&str, &Value)]) -> (usize, String) {
     let isolation = p
@@ -442,12 +733,41 @@ fn process_row(pp: &str, p: &Value, parts: &[(&str, &Value)]) -> (usize, String)
         runs::PROCESS_PLACEHOLDER
     } else if needs_deployer(pp, p) && !run_node_known(p, parts) {
         runs::DEPLOYER_UNRESOLVED
+    } else if user.is_some_and(|u| u != DEPLOYER) {
+        runs::RUN_AS_NOT_DEPLOYER
+    } else if seq(p.get("prestart")).iter().any(privileged) {
+        runs::PRIVILEGED_PRESTART
+    } else if socket_activated(p) {
+        runs::SOCKET_ACTIVATED
     } else if !dropped.is_empty() {
         return (runs::PROCESS_FIELDS, format!("; {}", dropped.join(", ")));
     } else {
         runs::PROCESS
     };
     (row, String::new())
+}
+
+/// A mapped process part (its entry at `at`) with a member the coverage refuses maps with loss:
+/// weft (a280b18:product/cloud/crates/weft-bin/src/cloudspec_apply.rs, `Refused::applied`)
+/// applies nothing the coverage refuses, so it runs the part without each such member, which
+/// the note names. A member whose loss would change what the part does refuses the part itself
+/// ([`process_row`], [`runs::MEMBERS`]).
+fn without_refused_members(step: &mut Step, at: usize, pp: &str) {
+    let inside = format!("{pp}.");
+    let lost: Vec<&str> = step.entries[at + 1..]
+        .iter()
+        .filter(|e| e.status == cover::Status::Refused)
+        .filter_map(|e| e.object.strip_prefix(&inside))
+        .collect();
+    if lost.is_empty() {
+        return;
+    }
+    let note = format!(
+        "{}; weft runs it without what the coverage refuses in it: {}",
+        step.entries[at].note,
+        lost.join(", ")
+    );
+    step.lose(at, &note);
 }
 
 /// The command and the host user of a process, mapped where given.
@@ -464,7 +784,11 @@ fn process_fields(step: &mut Step, pp: &str, pn: &str, p: &Value) {
     if let Some(u) = str_at(p, &["run_as", "user"]).filter(|u| !u.trim().is_empty()) {
         cover(
             step,
-            runs::RUN_AS,
+            if u == DEPLOYER {
+                runs::RUN_AS
+            } else {
+                runs::RUN_AS_NOT_DEPLOYER
+            },
             &format!("{pp}.run_as"),
             &format!("{pn} as {u}"),
         );
@@ -570,6 +894,7 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
     let mut step = Step::new("generate weft", crate::generate::FORMAT, digest);
     let parts = entries(arch.get("parts"));
     let external = |p: &Value| p.get("external").and_then(Value::as_bool) == Some(true);
+    let links: Vec<String> = seq(arch.get("links")).iter().map(link_name).collect();
     for (pn, p) in &parts {
         let pp = format!("parts.{pn}");
         if external(p) {
@@ -580,7 +905,17 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
         match (str_at(p, &["block"]), kind) {
             (Some("scope"), _) => {
                 cover(&mut step, runs::SCOPE, &pp, pn);
-                if let Some(pl) = p.get("placement") {
+                if let Some(pl) = p.get("placement").filter(|pl| pl.get("pools").is_some()) {
+                    // weft's reader takes `placement.pool` alone: the scope would reach it
+                    // unplaced.
+                    let pools = crate::arch::pools::allowed(pl).join(", ");
+                    cover(
+                        &mut step,
+                        runs::SCOPE_POOLS,
+                        &format!("{pp}.placement"),
+                        &format!("{pn} on pools {pools}"),
+                    );
+                } else if let Some(pl) = p.get("placement") {
                     let on = str_at(pl, &["host"])
                         .map(|h| format!("host {h}"))
                         .or_else(|| str_at(pl, &["pool"]).map(|x| format!("pool {x}")))
@@ -612,7 +947,7 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
                     &pp,
                     &format!("{pn}, workload kind {k}"),
                 );
-                host_and_network(&mut step, &pp, p, false);
+                host_and_network(&mut step, &pp, p, false, &links);
             }
             (Some("workloads"), Some(k @ ("service" | "agent" | "frontend" | "process"))) => {
                 let (row, more) = match k {
@@ -624,13 +959,14 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
                 let shape = str_at(p, &["shape"])
                     .map(|s| format!(", shape {s}"))
                     .unwrap_or_default();
+                let at = step.entries.len();
                 cover(
                     &mut step,
                     row,
                     &pp,
                     &format!("{pn}, workload kind {k}{shape}{more}"),
                 );
-                host_and_network(&mut step, &pp, p, k == "process");
+                host_and_network(&mut step, &pp, p, k == "process", &links);
                 deployer_words(&mut step, &pp, p, k == "process");
                 let env = if k == "process" {
                     process_fields(&mut step, &pp, pn, p);
@@ -641,6 +977,9 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
                 };
                 environment(&mut step, env, &pp, p);
                 config(&mut step, &pp, p);
+                if k == "process" {
+                    without_refused_members(&mut step, at, &pp);
+                }
             }
             (Some("resources"), Some("volume")) => cover(&mut step, runs::VOLUME, &pp, pn),
             (Some("endpoints"), _) => {
@@ -674,23 +1013,24 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
             str_at(l, &["to"]).unwrap_or(""),
             str_at(l, &["carries"]).unwrap_or("")
         );
-        match str_at(l, &["data"]) {
-            Some(d) => {
-                let port = link_port(&parts, l);
-                let row = if (1..=65535).contains(&port) {
-                    runs::DATA_LINK
-                } else {
-                    runs::DATA_LINK_PORT
-                };
-                cover(
-                    &mut step,
-                    row,
-                    &format!("links[{i}]"),
-                    &format!("{name}, data {d}, port {port}"),
-                )
-            }
-            None => cover(&mut step, runs::LINK, &format!("links[{i}]"), &name),
-        }
+        let data = str_at(l, &["data"])
+            .map(|d| format!(", data {d}"))
+            .unwrap_or_default();
+        let (row, by) = match (carrier(&parts, l), data.is_empty()) {
+            (Some(x), true) => (
+                runs::LINK_CARRIED,
+                format!(", carried by {}", carrier_name(x)),
+            ),
+            (Some(x), false) => (runs::DATA_LINK, format!(", carried by {}", carrier_name(x))),
+            (None, true) => (runs::LINK, format!("; {}", uncarried(&parts, l))),
+            (None, false) => (runs::DATA_LINK_PORT, format!("; {}", uncarried(&parts, l))),
+        };
+        cover(
+            &mut step,
+            row,
+            &format!("links[{i}]"),
+            &format!("{name}{data}{by}"),
+        );
     }
     for b in seq(arch.get("border")) {
         let name = text(b).unwrap_or_default();

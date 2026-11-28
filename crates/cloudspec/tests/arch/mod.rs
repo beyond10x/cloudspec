@@ -15,12 +15,13 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 52] = [
+const RULES: [&str; 60] = [
     "activation_form",
     "border_without_part",
     "check_form",
     "container_cycle",
     "contract_form",
+    "contract_not_accepted",
     "contract_remote_unsupported",
     "contract_version",
     "data_protocol",
@@ -29,6 +30,7 @@ const RULES: [&str; 52] = [
     "ess_package_path_form",
     "ess_package_ref_form",
     "ess_runtime_need_missing",
+    "frontend_use_not_public",
     "guarantee_unknown",
     "guarantee_value",
     "host_path_relative",
@@ -46,9 +48,14 @@ const RULES: [&str; 52] = [
     "node_pool_form",
     "node_pool_outside_scope",
     "node_taint_unmet",
+    "package_digest_missing",
     "parity_form",
     "placement_form",
+    "port_kind_direction",
+    "port_name_duplicate",
     "port_published_twice",
+    "port_transport_named",
+    "public_channel_off_edge",
     "run_as_missing",
     "scratch_path_form",
     "scratch_path_overlaps",
@@ -68,6 +75,7 @@ const RULES: [&str; 52] = [
     "unknown_parity_scope",
     "unknown_protocol",
     "unknown_value",
+    "use_unresolved",
 ];
 
 /// The YAML files under a directory, recursively, sorted.

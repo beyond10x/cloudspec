@@ -61,11 +61,6 @@ spec:
           mountPath: /run/relay
         - name: scratch-1
           mountPath: /tmp
-        envFrom:
-        - secretRef:
-            name: relay-ca
-        - secretRef:
-            name: relay-token
       volumes:
       - name: secret-file-0
         secret:

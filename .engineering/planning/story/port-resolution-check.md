@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:port-resolution-check
 kind: story
-status: draft
+status: active
 title: 'Port resolution: every use resolves to a provider, every session port has a channel, every needed contract is accepted, each refused by name'
 relations:
 - decomposes: epic:runtimes
@@ -21,7 +21,10 @@ scope:
   path: crates
 - confidence: inferred
   path: translation/accepts.yaml
-revision: 3
+revision: 5
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T20:40:51Z", actor: "human:operator", revision: 4}
+- {from: "proposed", to: "active", at: "2026-11-28T20:40:51Z", actor: "human:operator", revision: 5}
 ---
 ## Epic
 

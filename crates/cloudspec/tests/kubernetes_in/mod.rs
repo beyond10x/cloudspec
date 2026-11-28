@@ -451,6 +451,7 @@ const AGENT_ENV: &str =
     "a variable generate kubernetes writes for the agent's runtime: it comes back as declared";
 const NODE_POOL: &str = "a node pool of the target: plain manifests hold no object for it, only the label cloudspec/pool its nodes carry";
 const SCOPE_POOL: &str = "the pool of its scope's placement: generate kubernetes writes it as the node affinity of each pod, which reads back as the workload's own node.pool";
+const SCOPE_POOLS: &str = "the pool its scope's pools choose for it, the default or the first of the arch it names: generate kubernetes writes it as the node affinity of each pod, which reads back as the workload's own node.pool";
 const RANGE_NAME: &str = "a range of UDP ports has no Service port, so its name is in no object";
 const MIXED_LB: &str =
     "a load balancer of TCP and UDP ports: the endpoint's protocol is neither, so none is written";
@@ -467,7 +468,7 @@ const GAINED: [(&str, &str, &str); 1] = [(
 
 /// What one hand-written architecture does not give back, by its object path (a part, a link by
 /// index, a field of a part; for a variable the generator adds, its path in the translation).
-const LOST: [(&str, &str, &str); 45] = [
+const LOST: [(&str, &str, &str); 51] = [
     ("minimal", "parts.customer", ACTOR),
     ("minimal", "links[0]", FROM_OUTSIDE),
     ("refs", "parts.customer", ACTOR),
@@ -505,6 +506,12 @@ const LOST: [(&str, &str, &str); 45] = [
     ("node-pools", "parts.customer", ACTOR),
     ("node-pools", "links[0]", FROM_OUTSIDE),
     ("node-pools", "parts.ledger.node", SCOPE_POOL),
+    ("scope-pools", "parts.general", NODE_POOL),
+    ("scope-pools", "parts.arm", NODE_POOL),
+    ("scope-pools", "parts.customer", ACTOR),
+    ("scope-pools", "links[0]", FROM_OUTSIDE),
+    ("scope-pools", "parts.gateway.node", SCOPE_POOLS),
+    ("scope-pools", "parts.search.node", SCOPE_POOLS),
     ("workload-config", "parts.assistant.kind", AGENT_KIND),
     (
         "workload-config",
@@ -913,7 +920,7 @@ fn generate_then_translate_gives_back_the_parts_links_spread_limits_and_workload
         refused, REFUSED_BY_GENERATE,
         "the architectures generate refuses"
     );
-    assert_eq!(accepted.len(), 13, "{accepted:?}");
+    assert_eq!(accepted.len(), 14, "{accepted:?}");
     let listed: BTreeSet<(String, String)> = LOST
         .iter()
         .map(|(a, p, _)| ((*a).to_owned(), (*p).to_owned()))

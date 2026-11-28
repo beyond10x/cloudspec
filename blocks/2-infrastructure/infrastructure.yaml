@@ -151,6 +151,11 @@ entities:
         type: cloud.shared.CloudId
       - name: name
         type: String
+      # story:pool-label-value: the value of the provider's node-group label that selects the
+      # pool's nodes, when it is not the pool's name (a pool named `<cluster>-<group>` whose label
+      # carries `<group>`); absent, the name selects them.
+      - name: label_value
+        type: Optional<String>
       # The zones the pool's nodes sit in, one or more; each node sits in one of them.
       - name: zones
         type: List<cloud.shared.ZoneName>
@@ -442,6 +447,7 @@ events:
       - {name: node_pool_id, type: cloud.shared.NodePoolId}
       - {name: cloud_id, type: cloud.shared.CloudId}
       - {name: name, type: String}
+      - {name: label_value, type: Optional<String>}
       - {name: zones, type: List<cloud.shared.ZoneName>}
       - {name: autoscaled, type: Boolean}
       - {name: instance_families, type: List<String>}
@@ -710,6 +716,7 @@ commands:
       display: Create a node pool
     input:
       - {name: name, type: String}
+      - {name: label_value, type: Optional<String>}
       - {name: cloud_id, type: cloud.shared.CloudId}
       - {name: zones, type: List<cloud.shared.ZoneName>}
       - {name: autoscaled, type: Boolean}
@@ -746,6 +753,7 @@ commands:
         sets:
           cloud_id: input.cloud_id
           name: input.name
+          label_value: input.label_value
           zones: input.zones
           autoscaled: input.autoscaled
           instance_families: input.instance_families
@@ -763,6 +771,7 @@ commands:
             node_pool_id: {generated: true}
             cloud_id: input.cloud_id
             name: input.name
+            label_value: input.label_value
             zones: input.zones
             autoscaled: input.autoscaled
             instance_families: input.instance_families

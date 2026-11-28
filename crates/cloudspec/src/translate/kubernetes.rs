@@ -14,7 +14,10 @@
 //! field of the binding (a loss: no binding is written), or ignored with a reason; any other kind,
 //! a custom resource above all, is `foreign` and refused by name. The constructs:
 //!
-//! - a namespace (a Namespace object, or a namespace objects name) is a `scope` part;
+//! - a namespace (a Namespace object, or a namespace objects name) is a `scope` part; when each
+//!   of its workloads names a pool (`node.pool`, below), the scope allows those pools
+//!   (`placement.pools`, in the order the workloads first name them) and each workload keeps its
+//!   own;
 //! - a workload object is a `workloads` part of kind `service`, named after the object: a
 //!   Deployment or a StatefulSet of shape `service` (`replicas`), a DaemonSet of shape `daemon` (no
 //!   `replicas`), a Job of shape `job` (`replicas` its `parallelism`), a CronJob of shape `schedule`
@@ -31,7 +34,8 @@
 //!   `emptyDir` volumes as `scratch` (`sizeLimit` as `size`, `Memory` as `medium: memory`);
 //!   `nodeSelector` and the one term of a required node affinity on `kubernetes.io/arch` as
 //!   `node.arch` and on `cloudspec/pool` (the label `generate kubernetes` writes) as `node.pool`,
-//!   any other node label (a provider's node group) a loss; its tolerations as `tolerations`;
+//!   with `--pools` the pool whose `label_value` the value is (`story:pool-label-value`, a value
+//!   no pool declares a loss naming it), any other node label (a provider's node group) a loss; its tolerations as `tolerations`;
 //!   `hostNetwork: true` as `network: host`, the binding grant it needs listed once in the
 //!   coverage (`binding: grants.host_network`, with loss: no binding is written);
 //!   `automountServiceAccountToken: true` (on the pod, else on its ServiceAccount) as a need on
@@ -92,10 +96,12 @@ const ARCH_LABEL: &str = "kubernetes.io/arch";
 const POOL_LABEL: &str = "cloudspec/pool";
 
 /// What the command line adds to a run: the namespace of an object that names none (`default`
-/// when not given) and the node labels whose value is a pool (`--node-group-label`).
+/// when not given), the node labels whose value is a pool (`--node-group-label`), and the node
+/// pools of `--pools <architecture>` as (label value, pool name) (`story:pool-label-value`).
 pub struct Options {
     pub namespace: String,
     pub node_group_labels: Vec<String>,
+    pub pools: Option<Vec<(String, String)>>,
 }
 
 impl Default for Options {
@@ -103,6 +109,7 @@ impl Default for Options {
         Options {
             namespace: "default".into(),
             node_group_labels: Vec::new(),
+            pools: None,
         }
     }
 }
@@ -386,6 +393,8 @@ struct Tr<'a> {
     endpoints: Vec<(String, Mapping)>,
     /// The node labels whose value is a pool (`--node-group-label`).
     groups: Vec<String>,
+    /// The node pools of `--pools`, as (label value, pool name).
+    pools: Option<Vec<(String, String)>>,
     /// The namespace of the objects that name none.
     namespace: String,
 }
@@ -400,6 +409,7 @@ pub fn translate(
     let mut t = Tr {
         digest,
         groups: opts.node_group_labels.clone(),
+        pools: opts.pools.clone(),
         namespace: opts.namespace.clone(),
         step: Step::new(STEP, FORMAT, digest),
         taken: BTreeMap::new(),
@@ -934,6 +944,28 @@ impl<'a> Tr<'a> {
         }
         let mut node = Mapping::new();
         for (field, value, obj) in got {
+            let mut via = None;
+            let value = match (field, &self.pools) {
+                ("pool", Some(pools)) => match pools.iter().find(|(l, _)| *l == value) {
+                    Some((_, name)) => {
+                        via = Some(value);
+                        name.clone()
+                    }
+                    None => {
+                        let names: Vec<&str> = pools.iter().map(|(_, n)| n.as_str()).collect();
+                        self.step.loss(
+                            &obj,
+                            None,
+                            &format!(
+                                "pool label value {value}: no node pool of --pools declares it (label_value, else its name; pools: {}), so no pool is written",
+                                names.join(", ")
+                            ),
+                        );
+                        continue;
+                    }
+                },
+                _ => value,
+            };
             if field == "arch" && !["amd64", "arm64"].contains(&value.as_str()) {
                 self.step.loss(
                     &obj,
@@ -962,6 +994,8 @@ impl<'a> Tr<'a> {
                         &format!("{pp}.node.{field}"),
                         &if field == "arch" {
                             format!("the pods run only on nodes whose processor is {value}")
+                        } else if let Some(l) = &via {
+                            format!("the pods run only on the nodes of pool {value}: the node label carries its label value {l} (--pools)")
                         } else {
                             format!("the pods run only on the nodes of pool {value}: the node label names the pool ({POOL_LABEL}, or a label named with --node-group-label)")
                         },
@@ -2482,6 +2516,23 @@ impl<'a> Tr<'a> {
         }
     }
 
+    /// The pools of a namespace's workloads when each of them names one (`node.pool`): the
+    /// scope's `pools` (`story:scope-node-pools`), in the order the workloads first name them.
+    /// None when a workload names none, which a placement would put on the default.
+    fn scope_pools(&self, ns: &str) -> Option<Vec<String>> {
+        let mut out: Vec<String> = Vec::new();
+        for w in self.workloads.iter().filter(|w| w.ns == ns) {
+            let pool =
+                w.m.get("node")
+                    .and_then(|n| n.get("pool"))
+                    .and_then(Value::as_str)?;
+            if !out.iter().any(|x| x == pool) {
+                out.push(pool.to_owned());
+            }
+        }
+        (!out.is_empty()).then_some(out)
+    }
+
     fn finish(mut self, name: &str) -> (Value, Step) {
         self.node_addresses();
         for (sn, _) in &self.scopes {
@@ -2503,7 +2554,34 @@ impl<'a> Tr<'a> {
         }
         let mut parts = Mapping::new();
         for (sn, v) in &self.scopes {
-            parts.insert(s(sn), v.clone());
+            let Some(pools) = self.scope_pools(sn) else {
+                parts.insert(s(sn), v.clone());
+                continue;
+            };
+            let id = self
+                .taken
+                .get(sn)
+                .cloned()
+                .unwrap_or_else(|| format!("namespace {sn}"));
+            self.step.mapped(
+                &id,
+                &format!("parts.{sn}.placement.pools"),
+                &format!(
+                    "every workload of the namespace runs on a pool its node affinity names: the scope allows those pools, {}, in the order its workloads first name them, the first its default; each workload keeps its node.pool",
+                    pools.join(", ")
+                ),
+            );
+            let mut m = Mapping::new();
+            for (k, x) in v.as_mapping().into_iter().flatten() {
+                m.insert(k.clone(), x.clone());
+                if k.as_str() == Some("block") {
+                    m.insert(
+                        s("placement"),
+                        map([("pools", list(pools.iter().map(|x| s(x)).collect()))]),
+                    );
+                }
+            }
+            parts.insert(s(sn), Value::Mapping(m));
         }
         for w in &mut self.workloads {
             for p in &mut w.ports {

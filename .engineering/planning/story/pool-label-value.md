@@ -2,12 +2,16 @@
 format: aep.planning-md/3
 id: story:pool-label-value
 kind: story
-status: draft
+status: implemented
 title: A node pool declares the node-label value that selects it
 relations:
 - decomposes: epic:translation
 - serves: vision:cloudspec
-revision: 1
+revision: 4
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T20:40:50Z", actor: "human:operator", revision: 2}
+- {from: "proposed", to: "active", at: "2026-11-28T20:40:50Z", actor: "human:operator", revision: 3}
+- {from: "active", to: "implemented", at: "2026-11-28T20:40:50Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 
