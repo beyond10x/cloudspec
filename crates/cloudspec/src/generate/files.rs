@@ -419,10 +419,12 @@ pub fn untar(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, String> {
                     return Err(format!("the file {path} comes twice"));
                 }
             }
-            t => return Err(format!(
-                "the entry {name:?} is of type {:?}; only regular files and directories are served",
-                char::from(t)
-            )),
+            t => {
+                let t = char::from(t);
+                return Err(format!(
+                    "the entry {name:?} is of type {t:?}; only files and directories are served"
+                ));
+            }
         }
     }
     if at < bytes.len() {
