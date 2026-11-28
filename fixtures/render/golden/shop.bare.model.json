@@ -1,0 +1,529 @@
+{
+  "format": "agenticspec-render-model/1",
+  "title": "shop",
+  "summary": "A hand-written neutral architecture for the page renderer. An operator scope holds a tenant scope, which holds one sandbox per agent; a public endpoint on the border reaches the shop API, which calls the agent, publishes to a stream and needs a key-value store; the agent uses a speech engine over two parallel links; one use port has no link.",
+  "regions": [
+    {
+      "id": "operator",
+      "label": "operator",
+      "regions": [
+        {
+          "id": "tenant-a",
+          "label": "tenant-a",
+          "in": "operator",
+          "regions": [
+            {
+              "id": "sandbox",
+              "label": "sandbox",
+              "in": "tenant-a",
+              "per": "agent",
+              "regions": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "customer",
+      "label": "customer",
+      "group": "actor",
+      "badges": [
+        {
+          "name": "block",
+          "value": "actors"
+        },
+        {
+          "name": "kind",
+          "value": "human"
+        },
+        {
+          "name": "external",
+          "value": "never deployed"
+        },
+        {
+          "name": "border",
+          "value": "faces outside"
+        }
+      ]
+    },
+    {
+      "id": "public",
+      "label": "public",
+      "group": "edge",
+      "badges": [
+        {
+          "name": "block",
+          "value": "endpoints"
+        },
+        {
+          "name": "kind",
+          "value": "public"
+        },
+        {
+          "name": "protocol",
+          "value": "https"
+        },
+        {
+          "name": "border",
+          "value": "faces outside"
+        }
+      ]
+    },
+    {
+      "id": "api",
+      "label": "api",
+      "group": "workload",
+      "badges": [
+        {
+          "name": "block",
+          "value": "workloads"
+        },
+        {
+          "name": "kind",
+          "value": "service"
+        },
+        {
+          "name": "role",
+          "value": "gateway"
+        },
+        {
+          "name": "package",
+          "value": "shop-api"
+        },
+        {
+          "name": "replicas",
+          "value": "2"
+        },
+        {
+          "name": "scale",
+          "value": "min 2, max 6, signal cloud.requests_per_second"
+        }
+      ],
+      "region": "tenant-a"
+    },
+    {
+      "id": "agent",
+      "label": "agent",
+      "group": "workload",
+      "badges": [
+        {
+          "name": "block",
+          "value": "workloads"
+        },
+        {
+          "name": "kind",
+          "value": "agent"
+        },
+        {
+          "name": "role",
+          "value": "assistant"
+        },
+        {
+          "name": "package",
+          "value": "shop-agent"
+        },
+        {
+          "name": "replicas",
+          "value": "1 [vary 1, 4]"
+        }
+      ],
+      "region": "sandbox"
+    },
+    {
+      "id": "stt-engine",
+      "label": "stt-engine",
+      "group": "workload",
+      "badges": [
+        {
+          "name": "block",
+          "value": "workloads"
+        },
+        {
+          "name": "kind",
+          "value": "service"
+        },
+        {
+          "name": "role",
+          "value": "speech_to_text"
+        },
+        {
+          "name": "package",
+          "value": "stt"
+        },
+        {
+          "name": "replicas",
+          "value": "1"
+        }
+      ],
+      "region": "tenant-a"
+    },
+    {
+      "id": "worker",
+      "label": "worker",
+      "group": "workload",
+      "badges": [
+        {
+          "name": "block",
+          "value": "workloads"
+        },
+        {
+          "name": "kind",
+          "value": "service"
+        },
+        {
+          "name": "role",
+          "value": "fulfilment"
+        },
+        {
+          "name": "package",
+          "value": "shop-worker"
+        },
+        {
+          "name": "replicas",
+          "value": "1"
+        }
+      ],
+      "region": "tenant-a"
+    },
+    {
+      "id": "events",
+      "label": "events",
+      "group": "stream",
+      "badges": [
+        {
+          "name": "block",
+          "value": "stream"
+        },
+        {
+          "name": "contract",
+          "value": "stream"
+        },
+        {
+          "name": "floor",
+          "value": "order per_key, delivery at_least_once"
+        },
+        {
+          "name": "retention",
+          "value": "7d"
+        }
+      ],
+      "region": "tenant-a"
+    },
+    {
+      "id": "cache",
+      "label": "cache",
+      "group": "need",
+      "badges": [
+        {
+          "name": "block",
+          "value": "key_value_store"
+        },
+        {
+          "name": "contract",
+          "value": "key_value_store"
+        },
+        {
+          "name": "engines required",
+          "value": "valkey"
+        },
+        {
+          "name": "engines refused",
+          "value": "memcached"
+        },
+        {
+          "name": "floor",
+          "value": "durability zone, consistency strong"
+        }
+      ],
+      "region": "tenant-a"
+    }
+  ],
+  "ports": [
+    {
+      "node": "api",
+      "name": "web",
+      "kind": "public_channel",
+      "direction": "in"
+    },
+    {
+      "node": "api",
+      "name": "assist",
+      "kind": "use",
+      "direction": "out"
+    },
+    {
+      "node": "api",
+      "name": "orders",
+      "kind": "use",
+      "direction": "out"
+    },
+    {
+      "node": "api",
+      "name": "placed",
+      "kind": "publish",
+      "direction": "out"
+    },
+    {
+      "node": "api",
+      "name": "cache",
+      "kind": "need",
+      "direction": "out"
+    },
+    {
+      "node": "api",
+      "name": "api_key",
+      "kind": "secret",
+      "direction": "out"
+    },
+    {
+      "node": "api",
+      "name": "latency",
+      "kind": "metric",
+      "direction": "out"
+    },
+    {
+      "node": "agent",
+      "name": "assist",
+      "kind": "command",
+      "direction": "in"
+    },
+    {
+      "node": "agent",
+      "name": "call",
+      "kind": "session",
+      "direction": "in"
+    },
+    {
+      "node": "agent",
+      "name": "stt",
+      "kind": "use",
+      "direction": "out"
+    },
+    {
+      "node": "agent",
+      "name": "stt_backup",
+      "kind": "use",
+      "direction": "out"
+    },
+    {
+      "node": "stt-engine",
+      "name": "audio",
+      "kind": "session",
+      "direction": "in"
+    },
+    {
+      "node": "worker",
+      "name": "placed",
+      "kind": "event",
+      "direction": "in"
+    }
+  ],
+  "edges": [
+    {
+      "from": "customer",
+      "to": "public",
+      "label": "https",
+      "count": 1
+    },
+    {
+      "from": "public",
+      "to": "api",
+      "label": "http/1",
+      "count": 1
+    },
+    {
+      "from": "api",
+      "to": "agent",
+      "label": "shop.assist/1",
+      "count": 1
+    },
+    {
+      "from": "api",
+      "to": "events",
+      "label": "stream.append",
+      "count": 1
+    },
+    {
+      "from": "worker",
+      "to": "events",
+      "label": "stream.read",
+      "count": 1
+    },
+    {
+      "from": "api",
+      "to": "cache",
+      "label": "key_value_store.put",
+      "count": 1
+    },
+    {
+      "from": "agent",
+      "to": "stt-engine",
+      "label": "speech_to_text/1",
+      "count": 2
+    }
+  ],
+  "marks": [
+    {
+      "target": {
+        "node": "api",
+        "port": "orders"
+      },
+      "name": "use_unresolved",
+      "detail": "api: required use port orders on orders/1 has no link to a provider (drawn by the renderer: no check result given)"
+    }
+  ],
+  "panels": [
+    {
+      "title": "Ports",
+      "columns": [
+        "part",
+        "port",
+        "direction",
+        "kind",
+        "contract",
+        "required",
+        "transport"
+      ],
+      "rows": [
+        [
+          "api",
+          "web",
+          "in",
+          "public_channel",
+          "http/1",
+          "true",
+          ""
+        ],
+        [
+          "api",
+          "assist",
+          "out",
+          "use",
+          "shop.assist/1",
+          "true",
+          ""
+        ],
+        [
+          "api",
+          "orders",
+          "out",
+          "use",
+          "orders/1",
+          "true",
+          ""
+        ],
+        [
+          "api",
+          "placed",
+          "out",
+          "publish",
+          "shop.order_placed/1",
+          "true",
+          ""
+        ],
+        [
+          "api",
+          "cache",
+          "out",
+          "need",
+          "key_value_store/1",
+          "true",
+          ""
+        ],
+        [
+          "api",
+          "api_key",
+          "out",
+          "secret",
+          "payment_key",
+          "true",
+          ""
+        ],
+        [
+          "api",
+          "latency",
+          "out",
+          "metric",
+          "cloud.request_latency",
+          "false",
+          ""
+        ],
+        [
+          "agent",
+          "assist",
+          "in",
+          "command",
+          "shop.assist/1",
+          "true",
+          ""
+        ],
+        [
+          "agent",
+          "call",
+          "in",
+          "session",
+          "media_session/1",
+          "true",
+          ""
+        ],
+        [
+          "agent",
+          "stt",
+          "out",
+          "use",
+          "speech_to_text/1",
+          "true",
+          ""
+        ],
+        [
+          "agent",
+          "stt_backup",
+          "out",
+          "use",
+          "speech_to_text/1",
+          "false",
+          ""
+        ],
+        [
+          "stt-engine",
+          "audio",
+          "in",
+          "session",
+          "speech_to_text/1",
+          "true",
+          ""
+        ],
+        [
+          "worker",
+          "placed",
+          "in",
+          "event",
+          "shop.order_placed/1",
+          "true",
+          ""
+        ]
+      ]
+    },
+    {
+      "title": "Refusals",
+      "columns": [
+        "part",
+        "port",
+        "rule",
+        "message",
+        "from"
+      ],
+      "rows": [
+        [
+          "api",
+          "orders",
+          "use_unresolved",
+          "api: required use port orders on orders/1 has no link to a provider (drawn by the renderer: no check result given)",
+          "renderer"
+        ]
+      ]
+    }
+  ]
+}

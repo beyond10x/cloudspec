@@ -48,7 +48,7 @@ tasks:
         exit "$status"
 
   fixtures:
-    desc: Regenerate the golden outputs under fixtures/ (cloudspec/<case>, kubernetes/<case> for the bundles neutral, external, crossing and workload; kubernetes/refs) with the cloudspec binary; review the diff, the tests compare bytes.
+    desc: Regenerate the golden outputs under fixtures/ (cloudspec/<case>, kubernetes/<case> for the bundles neutral, external, crossing and workload; kubernetes/refs; render/golden, the page models of render/shop.yaml with and without its coverage, check result and binding, the pages under target/render) with the cloudspec binary; review the diff, the tests compare bytes.
     cmds:
       - cargo build -p cloudspec
       - rm -rf fixtures/cloudspec/neutral fixtures/kubernetes/neutral fixtures/kubernetes/refs
@@ -63,3 +63,6 @@ tasks:
           target/debug/cloudspec translate agenticspec --from "fixtures/agenticspec/$c/$c.bundle.yaml" --out "fixtures/cloudspec/$c/$c.yaml" || exit 1
           target/debug/cloudspec generate kubernetes --from "fixtures/agenticspec/$c/$c.bundle.yaml" --out "fixtures/kubernetes/$c" > /dev/null || exit 1
         done
+      - mkdir -p fixtures/render/golden target/render
+      - target/debug/cloudspec render html --from fixtures/render/shop.yaml --coverage fixtures/render/shop.coverage.json --check fixtures/render/shop.check.json --binding fixtures/render/shop.binding.yaml --out target/render/shop.html --model fixtures/render/golden/shop.model.json
+      - target/debug/cloudspec render html --from fixtures/render/shop.yaml --out target/render/shop.bare.html --model fixtures/render/golden/shop.bare.model.json

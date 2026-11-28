@@ -1,0 +1,5 @@
+binding: local
+architecture: shop
+sessions:
+- {part: agent, port: call, transport: [sip, rtp]}
+- {part: stt-engine, port: audio, transport: media_bridge}

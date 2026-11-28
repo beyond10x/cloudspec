@@ -1,0 +1,28 @@
+[
+  {
+    "file": "fixtures/render/shop.yaml",
+    "architecture": "shop",
+    "parts": 9,
+    "links": 8,
+    "valid": false,
+    "violations": [
+      {
+        "rule": "use_unresolved",
+        "gate": true,
+        "message": "api: required use port orders on orders/1 has no link to an in port of a provider",
+        "subject": "api",
+        "port": "orders"
+      },
+      {
+        "rule": "public_channel_off_edge",
+        "gate": true,
+        "message": "api: public_channel port web on a part that is not on the border",
+        "subject": "api"
+      }
+    ],
+    "kpis": {
+      "use_unresolved": 1,
+      "public_channel_off_edge": 1
+    }
+  }
+]
