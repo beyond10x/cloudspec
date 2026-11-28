@@ -10,6 +10,8 @@ use std::process::Output;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+mod render;
+
 const BUNDLE: &str = "agenticspec/neutral/neutral.bundle.yaml";
 const REFS: &str = "cloudspec/refs.yaml";
 

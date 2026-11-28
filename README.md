@@ -111,6 +111,21 @@ The check also runs alone:
 cargo run -p cloudspec -- check kubernetes --dir manifests --declared control-plane-server.yaml
 ```
 
+`render html` draws an architecture as one self-contained HTML page: scopes as regions, parts
+with their ports, links labelled with what they carry, and, when given, the refusals of a check
+result, the transports a binding picks for session ports and the coverage report. The page holds
+its stylesheet, script and SVG inline and loads nothing from the network:
+
+```console
+cargo run -p cloudspec -- render html --from fixtures/render/shop.yaml \
+  --coverage fixtures/render/shop.coverage.json --check fixtures/render/shop.check.json \
+  --binding fixtures/render/shop.binding.yaml --out shop.html
+```
+
+`--from` also takes a bundle, translated in memory; its coverage is then listed unless
+`--coverage` names a file. Without `--check`, the page marks each required `use` port that no
+link leaves from as `use_unresolved` itself.
+
 ## Develop
 
 ```console
