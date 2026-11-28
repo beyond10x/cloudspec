@@ -94,7 +94,8 @@
       "from": "cloud.architecture.Link.target_component_id"
     },
     "to_port": {
-      "note": "workload ports, docs/layers.md section 5: a port by its name, or a TCP port by the number callers name (published, else served); not in blocks/"
+      "from": "cloud.architecture.Link.to_port",
+      "note": "workload ports, docs/layers.md section 5: a port by its name, a unix socket or a FIFO among them, or a TCP port by the number callers name (published, else served); a name is Link.to_port, a number Link.port, and a link holds one of the two"
     }
   },
   "blocks": {
