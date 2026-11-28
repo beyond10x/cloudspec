@@ -224,9 +224,9 @@
     "steps": [
       {
         "counts": {
-          "mapped": 4,
+          "mapped": 13,
           "mapped_with_loss": 0,
-          "refused": 28
+          "refused": 25
         },
         "entries": [
           {
@@ -252,10 +252,10 @@
             "status": "refused"
           },
           {
-            "note": "weft does not run this yet: a program run on its scope's host (pool-daemon, workload kind process, shape daemon)",
+            "note": "a program run on its scope's host (pool-daemon, workload kind process, shape daemon)",
             "object": "parts.pool-daemon",
-            "rule": "weft_process_unsupported",
-            "status": "refused"
+            "status": "mapped",
+            "to": "cloud.workloads.Workload package_kind Process, shape Daemon, isolation None"
           },
           {
             "note": "weft does not run this yet: a unix socket or FIFO port on the host (jobs, unix ${runtime_dir}/poold/jobs.sock)",
@@ -324,15 +324,27 @@
             "status": "refused"
           },
           {
-            "note": "weft does not run this yet: the environment of a host process (pool-daemon)",
-            "object": "parts.pool-daemon.environment",
-            "rule": "weft_process_environment_unsupported",
-            "status": "refused"
+            "note": "the argv of a host process (4 words)",
+            "object": "parts.pool-daemon.command",
+            "status": "mapped",
+            "to": "cloud.workloads.Process.command"
           },
           {
-            "note": "weft does not run this yet: a program run on its scope's host (build-job, workload kind process, shape job)",
+            "note": "the host user a host process runs as (run_as) (pool-daemon as deployer)",
+            "object": "parts.pool-daemon.run_as",
+            "status": "mapped",
+            "to": "cloud.workloads.Workload.run_as"
+          },
+          {
+            "note": "the text variables of a host process's environment (POOLD_LOG, POOLD_SLOTS)",
+            "object": "parts.pool-daemon.environment",
+            "status": "mapped",
+            "to": "cloud.workloads.Process.environment"
+          },
+          {
+            "note": "weft does not run this yet: a host process of a shape other than daemon (weft supervises it as a Daemon) (build-job, workload kind process, shape job)",
             "object": "parts.build-job",
-            "rule": "weft_process_unsupported",
+            "rule": "weft_process_shape_unsupported",
             "status": "refused"
           },
           {
@@ -348,10 +360,22 @@
             "status": "refused"
           },
           {
-            "note": "weft does not run this yet: a program run on its scope's host (node-daemon, workload kind process, shape daemon)",
+            "note": "the argv of a host process (2 words)",
+            "object": "parts.build-job.command",
+            "status": "mapped",
+            "to": "cloud.workloads.Process.command"
+          },
+          {
+            "note": "the host user a host process runs as (run_as) (build-job as deployer)",
+            "object": "parts.build-job.run_as",
+            "status": "mapped",
+            "to": "cloud.workloads.Workload.run_as"
+          },
+          {
+            "note": "a program run on its scope's host (node-daemon, workload kind process, shape daemon)",
             "object": "parts.node-daemon",
-            "rule": "weft_process_unsupported",
-            "status": "refused"
+            "status": "mapped",
+            "to": "cloud.workloads.Workload package_kind Process, shape Daemon, isolation None"
           },
           {
             "note": "weft does not run this yet: an inbound endpoint (ssh, port 22)",
@@ -364,6 +388,18 @@
             "object": "parts.node-daemon.volumes[0]",
             "rule": "weft_host_path_unsupported",
             "status": "refused"
+          },
+          {
+            "note": "the argv of a host process (2 words)",
+            "object": "parts.node-daemon.command",
+            "status": "mapped",
+            "to": "cloud.workloads.Process.command"
+          },
+          {
+            "note": "the host user a host process runs as (run_as) (node-daemon as builder)",
+            "object": "parts.node-daemon.run_as",
+            "status": "mapped",
+            "to": "cloud.workloads.Workload.run_as"
           },
           {
             "note": "an external part: never deployed (session)",
