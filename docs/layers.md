@@ -1289,18 +1289,33 @@ format `cloudspec-weft-submission/1`:
   `FormationRevision` (layer 9) cannot name a source of layer 11, so the plan holds this link.
 - The coverage maps a workload of kind `snippet` (`{kind: snippet, command: [<argv>...],
   environment?, shape?}`, package kind `Snippet` of layer 5, in the format table of the
-  architecture check): one bounded command on the local placement. A scope and an external part
-  map with nothing to run.
+  architecture check): one bounded command on the local placement, in a scope with no
+  placement. A scope and an external part map with nothing to run.
 - The coverage maps a workload of kind `process` (§ Hosts): weft's apply route defines it as
   package kind `Process`, shape `Daemon`, isolation `None`. Its `command`, `run_as`, each
   `prestart` step (with `privileged`), `stop` and `restart` map; so does the `environment` of a
   process, a service or an agent, named by its text variables (a number or a Boolean is taken as
   its text), and the `args` of a service or an agent (weft's `Process.command` after the
-  program). weft's apply route skips a part whose own entry `parts.<name>` is refused, so a
-  process weft would run otherwise than written is refused as a part: without `run_as`
+  program).
+- A scope's `placement` maps: weft writes the placement of a process's scope into the
+  `node_selector` of its Daemon (`weft.placement/host` with the node of that name, or
+  `weft.placement/pool` with the pool of that name; one instance per node), a `lease` with loss
+  (weft runs on the pool's nodes and holds no lease). A process's `per` maps when its scope is
+  placed (`weft.placement/per-host`, `weft.placement/per-pool`), and so does each `${instance}`
+  of its `command` or `environment`: weft writes the name of the instance's scope node, which is
+  the node's identity until a node has a name. A host or a pool weft does not know is weft's
+  `422` at apply (`UnknownPlacementHost`, `UnknownPlacementPool`).
+- weft's apply route skips a part whose own entry `parts.<name>` is refused and no object inside
+  it, so a process weft would run otherwise than written is refused as a part: without `run_as`
   (`weft_run_as_missing`; weft's `DefineWorkload` would answer `422` `run-as-missing`), under an
-  isolation other than `none`, of a shape other than `daemon`, without a command, or with a
-  variable from a secret (weft would pass the reference as its text).
+  isolation other than `none`, of a shape other than `daemon`, without a command, with a
+  variable from a secret (weft would pass the reference as its text), `per` a scope with no
+  placement (`weft_per_unplaced`; weft would answer `422` `UnplacedPerScope` to the whole
+  apply), with a word weft reads naming `${home}` or `${runtime_dir}` or a `prestart` word naming
+  `${instance}` (`weft_process_placeholder_unsupported`), or carrying `limits`, `priority`,
+  `environment_files`, `upgrade.reload.new_pid` or a socket port, which weft would drop
+  (`weft_process_field_unsupported`, the note names each). The objects themselves are listed
+  under their own rules as well.
 - Every other construct is refused by name with the note "weft does not run this yet":
 
   | refusal | what |
@@ -1311,6 +1326,9 @@ format `cloudspec-weft-submission/1`:
   | `weft_process_isolation_unsupported` | a process under an `isolation` other than `none` |
   | `weft_process_shape_unsupported` | a process of a `shape` other than `daemon` |
   | `weft_process_command` | a process without a command (a non-empty list of strings) |
+  | `weft_per_unplaced` | a process `per` a scope with no placement |
+  | `weft_process_placeholder_unsupported` | a process with a word of its `command`, `prestart` or `environment` naming `${home}` or `${runtime_dir}`, or a `prestart` word naming `${instance}` |
+  | `weft_process_field_unsupported` | a process carrying `limits`, `priority`, `environment_files`, `upgrade.reload.new_pid` or a socket port |
   | `weft_network_unsupported` | a TCP port, a UDP port, a `tcp_udp` port or a range of UDP ports (named with its address), a contract port, an egress destination, a link, an ingress on the border, an `endpoints` part (named with its `layer` and whether it is `dedicated`) |
   | `weft_socket_unsupported` | a unix socket or FIFO port |
   | `weft_data_link_unsupported` | a link with `data` |
@@ -1318,19 +1336,18 @@ format `cloudspec-weft-submission/1`:
   | `weft_volume_unsupported` | a volume |
   | `weft_host_path_unsupported` | a host directory in `volumes` |
   | `weft_scratch_unsupported` | a scratch directory (§ Scratch directories) |
-  | `weft_placement_unsupported` | a scope's `placement` |
   | `weft_parity_unsupported` | each `parity` |
   | `weft_shape_unsupported` | a snippet of a shape other than `job` |
   | `weft_snippet_command` | a snippet without a command (a non-empty list of strings) |
   | `weft_snippet_environment` | a snippet environment that is not a map of scalars |
+  | `weft_snippet_placement_unsupported` | a snippet in a placed scope: weft runs a snippet's Job on any node |
   | `weft_block_unsupported` | a part of any other block (a contract, a non-external actor) |
   | `weft_socket_activation_unsupported` | the `activation` of a unix socket or FIFO port |
   | `weft_deployer_path_unsupported` | a path starting with `${runtime_dir}/` or `${home}/` (a socket path, a `host_path`, a `mount`), and a word of a `command` or `prestart` command, an `environment` value or an `environment_files` path naming one of them |
   | `weft_limits_unsupported` | the `limits` of a process |
   | `weft_priority_unsupported` | the `priority` of a process |
   | `weft_environment_files_unsupported` | each `environment_files` entry of a process |
-  | `weft_per_instance_unsupported` | `per` on a process |
-  | `weft_instance_unsupported` | each word naming `${instance}` |
+  | `weft_instance_unsupported` | each `prestart` word or `environment_files` path naming `${instance}` |
   | `weft_new_pid_unsupported` | `upgrade.reload.new_pid` |
   | `weft_host_network_unsupported` | the need `network: host` of a workload (§ Host network) |
 

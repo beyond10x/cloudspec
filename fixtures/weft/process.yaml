@@ -1,9 +1,13 @@
 format: cloudspec-architecture/1
 architecture: process
-summary: One host process with every field weft takes of one (its command, the host user it runs as, an environment of a text, a number and a Boolean, two prestart steps, its stop and its restart) in a scope with no placement. generate weft maps each (fixtures/weft/process.submission.json).
+summary: Host processes with every field weft takes of one. poold, on the nodes of a leased pool, has its command, the host user it runs as, an environment of a text, a number and a Boolean, two prestart steps, its stop and its restart. sweeper runs on a named host once per node of that pool and names the node by ${instance}. generate weft maps each, the lease with loss (fixtures/weft/process.submission.json).
 parts:
   node:
     block: scope
+    placement: {pool: build, lease: {max_hours: 8}}
+  workstation:
+    block: scope
+    placement: {host: workstation}
   poold:
     block: workloads
     kind: process
@@ -22,3 +26,14 @@ parts:
     - {command: [chown, builder, /srv/pool/work], privileged: true}
     stop: {grace: 30s, kill: mixed}
     restart: {policy: on_failure, delay: 5s, keep_down_on_exit: [2, 78]}
+  sweeper:
+    block: workloads
+    kind: process
+    shape: daemon
+    in: workstation
+    per: node
+    command: [poold, sweep, --node, '${instance}']
+    isolation: none
+    run_as: {user: builder}
+    environment:
+      POOLD_NODE: node-${instance}

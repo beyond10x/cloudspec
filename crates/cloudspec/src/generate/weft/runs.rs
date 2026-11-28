@@ -9,6 +9,8 @@ pub const NOT_YET: &str = "weft does not run this yet";
 pub enum Runs {
     Yes(&'static str),
     No(&'static str),
+    /// Mapped with loss: weft runs the object and drops what the row names.
+    Loss,
 }
 
 pub struct Row {
@@ -69,8 +71,13 @@ pub const PROCESS_SECRET: usize = 49;
 pub const PROCESS_PLACEHOLDER: usize = 50;
 pub const RUN_AS: usize = 51;
 pub const PROCESS_COMMAND: usize = 52;
+pub const LEASE: usize = 53;
+pub const PER_UNPLACED: usize = 54;
+pub const PROCESS_FIELDS: usize = 55;
+pub const INSTANCE_MAPPED: usize = 56;
+pub const SNIPPET_PLACED: usize = 57;
 
-pub const TABLE: [Row; 53] = [
+pub const TABLE: [Row; 58] = [
     Row {
         what: "one bounded command on the local placement, package kind snippet",
         runs: Runs::Yes("cloud.workloads.Workload package_kind Snippet"),
@@ -158,8 +165,10 @@ pub const TABLE: [Row; 53] = [
         runs: Runs::No("weft_host_path_unsupported"),
     },
     Row {
-        what: "a scope placed on a named host or a leased pool machine",
-        runs: Runs::No("weft_placement_unsupported"),
+        what: "a scope placed on a named host or on the nodes of a pool",
+        runs: Runs::Yes(
+            "cloud.workloads.DaemonSettings.node_selector weft.placement/host or weft.placement/pool",
+        ),
     },
     Row {
         what: "a parity of facts between scopes",
@@ -219,10 +228,12 @@ pub const TABLE: [Row; 53] = [
     },
     Row {
         what: "a host process per instance of a scope",
-        runs: Runs::No("weft_per_instance_unsupported"),
+        runs: Runs::Yes(
+            "cloud.workloads.DaemonSettings.node_selector weft.placement/per-host or weft.placement/per-pool",
+        ),
     },
     Row {
-        what: "the instance of a scope named in a word",
+        what: "the instance of a scope named in a prestart word or an environment file path",
         runs: Runs::No("weft_instance_unsupported"),
     },
     Row {
@@ -274,7 +285,7 @@ pub const TABLE: [Row; 53] = [
         runs: Runs::No("weft_secret_unsupported"),
     },
     Row {
-        what: "a host process whose command, prestart or environment names ${home}, ${runtime_dir} or ${instance} (weft does not resolve it as written)",
+        what: "a host process whose command, prestart or environment names ${home} or ${runtime_dir}, or whose prestart names ${instance} (weft does not resolve it as written)",
         runs: Runs::No("weft_process_placeholder_unsupported"),
     },
     Row {
@@ -284,5 +295,25 @@ pub const TABLE: [Row; 53] = [
     Row {
         what: "the argv of a host process",
         runs: Runs::Yes("cloud.workloads.Process.command"),
+    },
+    Row {
+        what: "the lease of a pool's machine: weft runs on the pool's nodes and holds no lease",
+        runs: Runs::Loss,
+    },
+    Row {
+        what: "a host process per a scope with no placement (weft answers 422 UnplacedPerScope)",
+        runs: Runs::No("weft_per_unplaced"),
+    },
+    Row {
+        what: "a host process carrying a field weft does not apply and would drop",
+        runs: Runs::No("weft_process_field_unsupported"),
+    },
+    Row {
+        what: "the instance of a scope named in a word of a host process's command or environment",
+        runs: Runs::Yes("cloud.workloads.Process ${instance}: the name of the instance's scope node"),
+    },
+    Row {
+        what: "a snippet in a placed scope (weft runs a snippet's Job on any node)",
+        runs: Runs::No("weft_snippet_placement_unsupported"),
     },
 ];
