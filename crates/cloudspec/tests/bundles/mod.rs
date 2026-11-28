@@ -2,7 +2,7 @@
 //! each translates and generates with its binding under `fixtures/cloudspec/`; a static UI unit is
 //! a frontend served by the image an `image_build` provider built; a scheduled unit carries its
 //! cron rule; and an image resolves through the registry the target declares
-//! (`fixtures/cloudspec/registry.yaml`, hand-written).
+//! (`architectures/registry.yaml`, hand-written).
 
 use std::path::Path;
 
@@ -23,8 +23,8 @@ const SPLIT: &str = "agenticspec/split/workstation.split.yaml";
 const UI: &str = "agenticspec/operator-ui/workstation.operator-ui.yaml";
 const JOBS: &str = "agenticspec/jobs/scheduled-loops.jobs.yaml";
 const AGENT: &str = "agenticspec/agent/agent.bundle.yaml";
-const REGISTRY_ARCH: &str = "cloudspec/registry.yaml";
-const REGISTRY_BINDING: &str = "cloudspec/registry.binding.yaml";
+const REGISTRY_ARCH: &str = "architectures/registry.yaml";
+const REGISTRY_BINDING: &str = "architectures/registry.binding.yaml";
 const UI_DIGEST: &str = "sha256:6c4d036789da7ae83303d773e60b6b84aebea56e969c6ec689654fa88eb47202";
 const BUILT: &str = "registry.example/operator-ui@sha256:0000000000000000000000000000000000000000000000000000000000000003";
 const NS: &str = "workstation-operator-ui";

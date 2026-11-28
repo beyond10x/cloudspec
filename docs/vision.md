@@ -209,5 +209,6 @@ with no work on either side.
 - Exists: the layout in orgspec (`blocks/`, `kpis/catalogue.yaml`, `organizations/`,
   `organizations/broken/`, `orgspec check --json`) and in agenticspec (`blocks/`, `kpis/`,
   `architectures/`).
-- Missing: every one of these paths in cloudspec (`story:blocks-skeleton`, `story:kpis-catalogue`,
-  `story:checker-json`).
+- Exists in cloudspec: `blocks/`, `architectures/<name>.yaml` and
+  `architectures/broken/<rule_id>.yaml` (one per rule of the check), `cloudspec check --json`.
+- Missing: `kpis/catalogue.yaml` in cloudspec (`story:kpis-catalogue`).

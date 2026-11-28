@@ -36,9 +36,9 @@ const SETS: [(&str, &str); 20] = [
     ),
     ("web-bundle", "cloudspec/web-bundle/web-bundle.yaml"),
     ("refs", REFS),
-    ("registry", "cloudspec/registry.yaml"),
-    ("cluster-api", "cloudspec/cluster-api.yaml"),
-    ("host-services", "cloudspec/host-services.yaml"),
+    ("registry", "architectures/registry.yaml"),
+    ("cluster-api", "architectures/cluster-api.yaml"),
+    ("host-services", "architectures/host-services.yaml"),
     ("neutral", "cloudspec/neutral/control-plane-server.yaml"),
     (
         "operator-ui",
@@ -47,7 +47,7 @@ const SETS: [(&str, &str); 20] = [
 ];
 
 /// The sets that are the output of a refused generate (coverage only), with their source.
-const REFUSED_SETS: [(&str, &str); 1] = [("host-daemon", "cloudspec/host-daemon.yaml")];
+const REFUSED_SETS: [(&str, &str); 1] = [("host-daemon", "architectures/host-daemon.yaml")];
 
 const OPERATOR_UI: &str = "agenticspec/operator-ui/workstation.operator-ui.yaml";
 
@@ -138,7 +138,7 @@ fn every_complete_golden_set_checks_valid_against_its_declared_source() {
 #[test]
 fn the_directory_a_refused_generate_left_is_refused_naming_each_refused_entry() {
     for (name, from) in [
-        ("refused-host-daemon", "cloudspec/host-daemon.yaml"),
+        ("refused-host-daemon", "architectures/host-daemon.yaml"),
         ("refused-bundle", REFUSED),
     ] {
         let out = scratch(name).join("out");
@@ -202,7 +202,7 @@ fn the_directory_a_refused_generate_left_is_refused_naming_each_refused_entry() 
 #[test]
 fn a_refused_generate_of_process_workloads_misses_each_workload_object() {
     let out = scratch("refused-process").join("out");
-    let from = fx("cloudspec/host-daemon.yaml");
+    let from = fx("architectures/host-daemon.yaml");
     let run = cloudspec(&[
         "generate",
         "kubernetes",

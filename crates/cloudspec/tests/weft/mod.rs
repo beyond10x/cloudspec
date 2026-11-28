@@ -287,7 +287,7 @@ fn every_row_of_the_weft_table_is_reached() {
 
 #[test]
 fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and_parity_by_name() {
-    let from = fx("cloudspec/host-daemon.yaml");
+    let from = fx("architectures/host-daemon.yaml");
     let (run, bytes, doc) = weft("weft-host-daemon", &["--from", &from]);
     assert_eq!(run.status.code(), Some(1));
     let golden = std::fs::read(fx("weft/host-daemon.submission.json")).unwrap();
