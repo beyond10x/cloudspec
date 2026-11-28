@@ -1281,18 +1281,25 @@ parts:
   group's region, or at the top of the band that holds the scope regions (§ Rendering by layer).
   A workload whose `in` names a group is drawn in that region; a part of another layer stays in
   its band and names its scope and its nearest group in the badges `scope` and `group`. A group
-  with no group above it is top-level; the page draws it collapsed once the renderer has
-  collapsed regions (one card per group, the links between groups summed into one edge with
-  their count, a click opens it). The renderer pinned in `crates/cloudspec/Cargo.toml` (277e0e5)
-  has no such field: every region is built by one function, `region` in
-  `crates/cloudspec/src/render/map.rs`, that already receives whether it is collapsed, so the
-  re-pin adds the field there and nothing else.
-- Until then two panels make the summed edges readable. "Groups" (below the graph): each group
-  with the part it sits in, whether it is top-level, the number of the other parts inside it at
-  any depth, and its summary. "Links between groups" (beside the graph): the links counted as the
-  collapsed page draws them, `from`, `to` and `links`; an end is the top-level group its part
-  sits in, or the part when it sits in no group. A link inside one top-level group, between two
-  parts in no group, or with an end that is a scope or no part is not counted.
+  with no group above it is top-level, and its region is `collapsed: true` in the page model
+  (`region` and `open_empty` in `crates/cloudspec/src/render/map.rs`): the page as served draws
+  it as one card with its label and the number of nodes inside it, nested regions included;
+  edges between two collapsed groups, or between one and a node outside it, are merged into one
+  edge per pair of visible ends, which reads `×<n>` when it stands for more than one. Selecting
+  the card (click, Enter or Space) opens the group in place: its nodes and its inner groups, each
+  edge on its own; a `close` control on its frame closes it. Every collapsed region of the page
+  is a top-level group, so one group is open at a time, and opening another closes it. An inner
+  group is not collapsed: it is drawn open inside its top-level group.
+- A top-level group that holds no node is not collapsed: it holds no workload at any depth, and
+  a part of another layer sits in the band of its layer, not in the group's region. The renderer
+  refuses a collapsed region with no node (`region_collapsed_empty`, `Page::check`, which
+  `render html` runs before it writes).
+- Two panels name what the collapsed cards sum. "Groups" (below the graph): each group with the
+  part it sits in, whether it is top-level, the number of the other parts inside it at any depth,
+  and its summary. "Links between groups" (beside the graph): the links counted as the collapsed
+  page draws them, `from`, `to` and `links`; an end is the top-level group its part sits in, or
+  the part when it sits in no group. A link inside one top-level group, between two parts in no
+  group, or with an end that is a scope or no part is not counted.
 - `architectures/groups.yaml` is a neutral example of 40 parts in 6 groups, with a group in a
   scope, a scope in a group and a group in a group; `architectures/groups-host.yaml` is one of
   process workloads for `generate systemd`; `architectures/broken/container_cycle.yaml` is the
@@ -1391,9 +1398,9 @@ per layer present, in layer order (1 contracts, 2 infrastructure for a node pool
 4 resources, 5 workloads, 6 platform, 7 edge, 8 service instances, 10 binding with `--binding`,
 13 actors), and a last band "outside the layers" for an external part that keeps a block of its
 source. The page model sets `layout: bands`, so agenticspec's renderer (`agenticspec-render` at
-277e0e5) draws each band across the page and stacks the bands top to bottom in that order; what
+5a7b113) draws each band across the page and stacks the bands top to bottom in that order; what
 a band holds is laid out inside it, and an edge between two bands runs through the gaps between
-them. A node sits in the
+them, on lanes the edges between bands share. A node sits in the
 band of its block's layer: layer 1 for a contract of a pack (`contracts/<pack>/`), else from one
 table of block and `blocks/` directory (`crates/cloudspec/src/render/layers.rs`); the badge
 `layer` names it in the model. Scope and group regions nest inside the workload band (inside a
@@ -1410,6 +1417,16 @@ layer`); a top-level scope reads `in` its band's name. Each region names what ho
 the renderer heads a region that names neither `in` nor `per` with its own label a second time.
 A region's `in` is the text of that heading only: the renderer finds the band of a node by the
 region tree (the node's `region` and the regions nested in each band), not by `in`.
+
+A row of cards is at most 2400 px wide (the renderer's `page::WRAP_WIDTH`). The cards of a band's
+row, and the cards a region's frame holds (a scope, an open group), that side by side would be
+wider go into as many rows as keep each within it, shared out evenly, in the order the one row
+had them; a row that fits is drawn in one. So a band of many nodes opens at a readable zoom: a
+band of 24 workloads is three rows of eight, the page 1696 × 482 px, which opens at 0.71 in the
+renderer's reference view of 1200 × 638 px; at 277e0e5 the 24 cards were one row (test
+`render::a_band_of_many_workloads_wraps_into_rows_and_opens_readable`, which asserts at least
+two rows, each within the wrap width, and a zoom of at least 0.45). The model carries no row:
+wrapping is the renderer's layout of the page.
 
 A card shows what tells the parts of a group apart: `kind`, `replicas`, served ports, `provides`,
 the contracts of a workload's `needs`, the contract of a need, `external`, `border`. A card badge
