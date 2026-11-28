@@ -8,7 +8,7 @@ relations:
 - decomposes: epic:translation
 - serves: vision:cloudspec
 - depends_on: story:architecture-format-constructs
-revision: 3
+revision: 4
 ---
 ## Epic
 
@@ -48,3 +48,10 @@ Known custom-resource kinds map through `story:kubernetes-kinds-table`; only unk
 (`story:l4-media-endpoints`); the ordered release steps above are `release_hooks`
 (`story:service-shapes-and-release-hooks`). Every kind the stack uses gets a primitive or a story
 (owner, 2026-11-28).
+
+## First gap of the production-stack consumer (2026-11-28, at 0425a69)
+
+- The consumer's own rule forbids new mapping logic in its interim translator (a shell and awk script), so every new Kubernetes field it needs is blocked until `cloudspec translate kubernetes` reads manifests itself. Its gap id arrives with its next change.
+- Input: a directory of rendered manifests, plus a site file of host classes and instance hosts (the shape of `story:kubernetes-links-table` L3, `--links <file>`). Output: `cloudspec-architecture/1` and `cloudspec-coverage/1`.
+- Built first, before the kinds and links tables are complete: Deployment, StatefulSet, DaemonSet, Job, CronJob, containers, probes, Service, Ingress, ConfigMap and Secret by name, PVC, resources and limits, ServiceAccount, NetworkPolicy, and `spread` read back from a required or preferred podAntiAffinity on the host name or a topologySpreadConstraint on the zone.
+- Round trip: `generate kubernetes` of an architecture, then `translate kubernetes` of the output, gives back the same parts, links, `spread`, `limits`, `environment`, `args` and `secret_files` for every hand-written architecture the generator accepts; a test holds it.
