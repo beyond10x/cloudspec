@@ -1,0 +1,2 @@
+beyond10x/agenticspec 033f7f9f9a05e40289b02f7908d71892f037f46f
+agenticspec deploy bundle architectures/workstation.yaml with the binding the bundle carries (binding.document): bundles/bindings/split.yaml with parts.chat.env.ALLOWED_HOSTS {served_names: host_port}

@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: worker
     cloudspec/source-format: agenticspec-deployment/1
-    cloudspec/source-digest: sha256:c822d594fdc8ab28e465fe8fb08224e4e46da2218143a451b49c667a5f6c7d44
+    cloudspec/source-digest: sha256:b4e71874c473dd9bb763480c209241a27bc7f62ed7da976f4d0e0614562d56f0
     cloudspec/source-path: units.worker
 spec:
   clusterIP: None

@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: control-plane-ui
     cloudspec/source-format: agenticspec-deployment/1
-    cloudspec/source-digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+    cloudspec/source-digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
     cloudspec/source-path: units.control-plane-ui
 spec:
   replicas: 1
@@ -24,10 +24,10 @@ spec:
       annotations:
         cloudspec/part: control-plane-ui
         cloudspec/source-format: agenticspec-deployment/1
-        cloudspec/source-digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+        cloudspec/source-digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
         cloudspec/source-path: units.control-plane-ui
         cloudspec/package-kind: web_bundle
-        cloudspec/package-digest: sha256:7270f834ff811c1b37b0ecbf9e330494d9f163fc92f38c4a81f934f56e5496c2
+        cloudspec/package-digest: sha256:db63cfc358051a0f2b372a79b817b49bc8b3279f1f9f66733ff84519abdb9757
         cloudspec/package-archive: control-plane-ui.tar
         cloudspec/image-build-provider: static-builds
     spec:

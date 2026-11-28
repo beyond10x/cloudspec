@@ -3,14 +3,14 @@ architecture: workstation
 summary: One workstation, one owner, an operator agent acting for the owner, coding agents, a shared build pool.
 source:
   format: agenticspec-deployment/1
-  digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+  digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
   path: architecture.document
 parts:
   workstation-operator-ui:
     block: scope
     source:
       format: agenticspec-deployment/1
-      digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+      digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: binding.name
   builds:
     block: workloads
@@ -33,7 +33,7 @@ parts:
     egress: []
     source:
       format: agenticspec-deployment/1
-      digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+      digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: units.builds
   gateway:
     block: workloads
@@ -75,7 +75,7 @@ parts:
       route: frontier
     source:
       format: agenticspec-deployment/1
-      digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+      digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: units.gateway
   model:
     block: model
@@ -84,7 +84,7 @@ parts:
       address: models.example:443
     source:
       format: agenticspec-deployment/1
-      digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+      digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: architecture.document.parts.model
   operator:
     block: workloads
@@ -120,7 +120,7 @@ parts:
       link: operator -> owner carries question over chat
     source:
       format: agenticspec-deployment/1
-      digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+      digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: units.operator
   owner:
     block: actors
@@ -130,7 +130,7 @@ parts:
       name: owner
     source:
       format: agenticspec-deployment/1
-      digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+      digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: architecture.document.parts.owner
   tree:
     block: resources
@@ -142,7 +142,7 @@ parts:
     mount: /workspace
     source:
       format: agenticspec-deployment/1
-      digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+      digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: architecture.document.parts.tree
   worker:
     block: workloads
@@ -174,7 +174,7 @@ parts:
       unresolved: true
     source:
       format: agenticspec-deployment/1
-      digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+      digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: units.worker
   core:
     block: workloads
@@ -207,7 +207,7 @@ parts:
     egress: []
     source:
       format: agenticspec-deployment/1
-      digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+      digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: units.core
   operator-ui:
     block: workloads
@@ -216,7 +216,7 @@ parts:
     replicas: 1
     package:
       kind: web_bundle
-      digest: sha256:6c4d036789da7ae83303d773e60b6b84aebea56e969c6ec689654fa88eb47202
+      digest: sha256:cb944f6b19359b7f896e358a36d7c55ae8c72dc0da8166b02d0c2f9831fb4746
       archive: operator-ui.tar
     claims:
       cpu_millis: 500
@@ -252,7 +252,7 @@ parts:
     egress: []
     source:
       format: agenticspec-deployment/1
-      digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+      digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: units.operator-ui
   control-plane-ui:
     block: workloads
@@ -261,7 +261,7 @@ parts:
     replicas: 1
     package:
       kind: web_bundle
-      digest: sha256:7270f834ff811c1b37b0ecbf9e330494d9f163fc92f38c4a81f934f56e5496c2
+      digest: sha256:db63cfc358051a0f2b372a79b817b49bc8b3279f1f9f66733ff84519abdb9757
       archive: control-plane-ui.tar
     claims:
       cpu_millis: 500
@@ -297,7 +297,7 @@ parts:
     egress: []
     source:
       format: agenticspec-deployment/1
-      digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+      digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: units.control-plane-ui
   console:
     block: workloads
@@ -342,7 +342,7 @@ parts:
     egress: []
     source:
       format: agenticspec-deployment/1
-      digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+      digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: units.console
 links:
 - from: owner
@@ -350,14 +350,14 @@ links:
   carries: prompt
   source:
     format: agenticspec-deployment/1
-    digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+    digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
     path: architecture.document.links[0]
 - from: operator
   to: owner
   carries: question
   source:
     format: agenticspec-deployment/1
-    digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+    digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
     path: architecture.document.links[1]
 - from: worker
   to: operator
@@ -365,7 +365,7 @@ links:
   protocol: a2a
   source:
     format: agenticspec-deployment/1
-    digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+    digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
     path: architecture.document.links[2]
 - from: operator
   to: worker
@@ -373,7 +373,7 @@ links:
   protocol: a2a
   source:
     format: agenticspec-deployment/1
-    digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+    digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
     path: architecture.document.links[3]
 - from: operator
   to: gateway
@@ -381,7 +381,7 @@ links:
   protocol: http
   source:
     format: agenticspec-deployment/1
-    digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+    digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
     path: architecture.document.links[4]
 - from: worker
   to: gateway
@@ -389,14 +389,14 @@ links:
   protocol: http
   source:
     format: agenticspec-deployment/1
-    digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+    digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
     path: architecture.document.links[5]
 - from: gateway
   to: model
   carries: model_call
   source:
     format: agenticspec-deployment/1
-    digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+    digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
     path: architecture.document.links[6]
 - from: worker
   to: builds
@@ -404,7 +404,7 @@ links:
   protocol: http
   source:
     format: agenticspec-deployment/1
-    digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+    digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
     path: architecture.document.links[7]
 border:
 - operator
