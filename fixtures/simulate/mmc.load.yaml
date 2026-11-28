@@ -1,0 +1,8 @@
+format: cloudspec-load/1
+load: mmc
+summary: The M/M/c case at the default run length (no run given). Poisson arrivals of 1500 requests per second at one part of four servers, each serving in an exponential time of mean 2 ms, a utilisation of 0.75; no request fails.
+journeys:
+  request: {rate: 1500, shape: poisson}
+parts:
+  server:
+    service: {time_ms: {exponential: 2}, concurrency: 4, error_rate: 0}

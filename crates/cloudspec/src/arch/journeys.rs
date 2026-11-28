@@ -6,7 +6,9 @@
 //!   (`fail`, `retry`, `fallback`, `queue`) are enum fields of the format table; `fallback` names
 //!   the part a link with `on_failure: fallback` falls back to. A fallback without that
 //!   `on_failure`, or that `on_failure` without a fallback, is `unknown_value`; a fallback naming
-//!   no part is `unknown_link_parts` ([`link`]).
+//!   no part is `unknown_link_parts` ([`link`]). `retry: {attempts, backoff_ms?}` is the policy of
+//!   a link that calls again (`on_failure: retry` or `queue`); another form, or a policy on
+//!   another link, is `unknown_value`.
 //! - `journeys: [{name, from, path: [<link>...]}]`: a path a user takes, from an actor (`from`)
 //!   over links, each named `from->to` or `from->to:carries`, to the parts it reaches.
 //!   `journey_broken`: a journey of another form, a name used twice, a `from` that is no actor,
@@ -111,6 +113,50 @@ pub(super) fn link(c: &mut Checker, lp: &str, subject: &str, l: &Value, names: &
             Some(_) => {}
         },
         (false, None) => {}
+    }
+    retry(c, lp, subject, l);
+}
+
+/// `retry: {attempts, backoff_ms?}`, the policy of a link with `on_failure: retry` or `queue`:
+/// the calls in all, a whole number of at least 2, and the wait before each call again in
+/// milliseconds, a number of at least 0 (default 0). Another form, or a policy on a link that
+/// does not call again, is `unknown_value`.
+fn retry(c: &mut Checker, lp: &str, subject: &str, l: &Value) {
+    let Some(p) = l.get("retry") else { return };
+    let path = format!("{lp}.retry");
+    let calls_again = matches!(str_at(l, &["on_failure"]), Some("retry" | "queue"));
+    let attempts = p.get("attempts").and_then(Value::as_u64);
+    let backoff = p
+        .get("backoff_ms")
+        .map(|b| b.as_f64().filter(|x| x.is_finite() && *x >= 0.0));
+    let known = entries(Some(p))
+        .iter()
+        .all(|(k, _)| matches!(*k, "attempts" | "backoff_ms"));
+    let why = if !calls_again {
+        Some("a retry policy goes with on_failure: retry or queue".to_owned())
+    } else if !p.is_mapping()
+        || !known
+        || !attempts.is_some_and(|a| a >= 2)
+        || backoff == Some(None)
+    {
+        Some(
+            "{attempts: <calls in all, at least 2>, backoff_ms?: <milliseconds, at least 0>}"
+                .to_owned(),
+        )
+    } else {
+        None
+    };
+    if let Some(why) = why {
+        c.add("unknown_value", subject, &path, format!("{path}: {why}"));
+    }
+}
+
+/// The one link a reference of a journey's path names, as the check requires; `None` for none or
+/// more than one.
+pub fn link_named<'a>(links: &'a [Value], r: &str) -> Option<&'a Value> {
+    match named(links, r).as_slice() {
+        [l] => Some(l),
+        _ => None,
     }
 }
 

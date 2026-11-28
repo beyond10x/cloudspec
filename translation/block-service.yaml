@@ -1,0 +1,22 @@
+format: cloudspec-block-service/1
+summary: The default service figures per block kind, the figures of a part that names none, for the load model of cloudspec simulate. A figure is time_ms (the service time in milliseconds, one distribution of fixed, exponential or lognormal {median, p99}), concurrency (the requests one instance serves at once) and error_rate (the share of requests that fail); the format table's service section cites each field. A block with kinds gives its figures per kind. The numbers are orders of magnitude, no measurement of a product; a part overrides them under service in the architecture, and a load profile per part.
+blocks:
+  workloads:
+    kinds:
+      service: {time_ms: {lognormal: {median: 5, p99: 50}}, concurrency: 32, error_rate: 0.001}
+      agent: {time_ms: {lognormal: {median: 2000, p99: 20000}}, concurrency: 4, error_rate: 0.01}
+      process: {time_ms: {lognormal: {median: 5, p99: 50}}, concurrency: 16, error_rate: 0.001}
+      frontend: {time_ms: {lognormal: {median: 2, p99: 20}}, concurrency: 128, error_rate: 0.0005}
+  endpoints: {time_ms: {fixed: 1}, concurrency: 1024, error_rate: 0.0001}
+  key_value_store: {time_ms: {lognormal: {median: 1, p99: 10}}, concurrency: 256, error_rate: 0.0001}
+  record_store: {time_ms: {lognormal: {median: 4, p99: 40}}, concurrency: 64, error_rate: 0.0005}
+  graph_store: {time_ms: {lognormal: {median: 10, p99: 100}}, concurrency: 32, error_rate: 0.0005}
+  semantic_store: {time_ms: {lognormal: {median: 15, p99: 150}}, concurrency: 32, error_rate: 0.0005}
+  artifact_store: {time_ms: {lognormal: {median: 20, p99: 200}}, concurrency: 64, error_rate: 0.0005}
+  container_registry: {time_ms: {lognormal: {median: 50, p99: 500}}, concurrency: 32, error_rate: 0.0005}
+  queue: {time_ms: {lognormal: {median: 2, p99: 20}}, concurrency: 128, error_rate: 0.0001}
+  pubsub: {time_ms: {lognormal: {median: 2, p99: 20}}, concurrency: 128, error_rate: 0.0001}
+  stream: {time_ms: {lognormal: {median: 3, p99: 30}}, concurrency: 128, error_rate: 0.0001}
+  model_endpoint: {time_ms: {lognormal: {median: 800, p99: 8000}}, concurrency: 8, error_rate: 0.005}
+  sip_registrar: {time_ms: {exponential: 3}, concurrency: 256, error_rate: 0.001}
+  sip_outbound_proxy: {time_ms: {exponential: 5}, concurrency: 256, error_rate: 0.001}

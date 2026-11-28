@@ -1,6 +1,8 @@
 //! The architecture check (`cloudspec check [--json]`): every architecture under
 //! `architectures/` and every translator output is valid, each
-//! `architectures/broken/<rule>.yaml` is refused for its rule alone and every rule has one, no
+//! `architectures/broken/<rule>.yaml` is refused for its rule alone and every rule has one (a rule
+//! of the load profile by `architectures/broken/<rule>.load.yaml`, checked with
+//! `architectures/journeys.yaml`), a load profile beside an architecture checks valid with it, no
 //! hand-written architecture is left under `fixtures/cloudspec/`, a file that is not YAML gives
 //! an error object, and `generate`, `render` and `translate` refuse an architecture the check
 //! refuses.
@@ -13,7 +15,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 42] = [
+const RULES: [&str; 48] = [
     "activation_form",
     "border_without_part",
     "check_form",
@@ -30,6 +32,11 @@ const RULES: [&str; 42] = [
     "instance_without_per",
     "journey_broken",
     "link_declared_twice",
+    "load_form",
+    "load_rate_not_positive",
+    "load_unknown_field",
+    "load_unknown_journey",
+    "load_unknown_part",
     "node_address_without_host_network",
     "node_arch_unmet",
     "node_pool_form",
@@ -44,6 +51,7 @@ const RULES: [&str; 42] = [
     "scratch_path_twice",
     "secret_file_path_twice",
     "secret_file_relative",
+    "service_form",
     "single_point_of_failure",
     "socket_cross_scope",
     "spread_single_instance",
@@ -126,11 +134,23 @@ fn name_of(p: &Path) -> String {
     p.file_name().unwrap().to_string_lossy().into_owned()
 }
 
+/// The suffixes of the files that lie beside an architecture and are none (`docs/layers.md`
+/// § Layout): a binding, a contract document, a load profile.
+const BESIDE_SUFFIXES: [&str; 3] = [".binding.yaml", ".contract.yaml", ".load.yaml"];
+
+/// A file name of an architecture: `.yaml` without a suffix of [`BESIDE_SUFFIXES`].
+fn is_architecture(name: &str) -> bool {
+    name.ends_with(".yaml") && !BESIDE_SUFFIXES.iter().any(|s| name.ends_with(s))
+}
+
+/// The architecture every broken load profile is checked with: it declares journeys.
+const LOAD_BASE: &str = "architectures/journeys.yaml";
+
 /// Every `contracts[].from` of the architectures in `dir`, resolved against `dir`.
 fn contracts_named(dir: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for p in files_in(dir) {
-        if name_of(&p).ends_with(".contract.yaml") || name_of(&p).ends_with(".binding.yaml") {
+        if !is_architecture(&name_of(&p)) {
             continue;
         }
         let doc = yaml_file(&p);
@@ -148,6 +168,7 @@ fn every_architecture_in_the_architectures_directory_is_valid() {
     let dir = architectures();
     let all = files_in(&dir);
     let mut files = Vec::new();
+    let mut profiles = Vec::new();
     let named: Vec<PathBuf> = contracts_named(&dir)
         .into_iter()
         .chain(contracts_named(&dir.join("broken")))
@@ -163,6 +184,18 @@ fn every_architecture_in_the_architectures_directory_is_valid() {
                 dir.join(format!("{stem}.yaml")).is_file(),
                 "{name}: a binding lies beside its architecture {stem}.yaml"
             );
+        } else if let Some(stem) = name.strip_suffix(".load.yaml") {
+            let arch = dir.join(format!("{stem}.yaml"));
+            assert!(
+                arch.is_file(),
+                "{name}: a load profile lies beside its architecture {stem}.yaml"
+            );
+            let doc = yaml_file(p);
+            assert_eq!(doc["format"].as_str(), Some("cloudspec-load/1"), "{name}");
+            profiles.push((
+                p.to_string_lossy().into_owned(),
+                arch.to_string_lossy().into_owned(),
+            ));
         } else if name.ends_with(".contract.yaml") {
             let doc = yaml_file(p);
             assert_eq!(
@@ -194,6 +227,18 @@ fn every_architecture_in_the_architectures_directory_is_valid() {
     }
     assert_eq!(code, Some(0));
     assert_eq!(reports.len(), files.len());
+    assert!(
+        !profiles.is_empty(),
+        "a load profile beside an architecture"
+    );
+    for (profile, arch) in &profiles {
+        let (code, reports) = check_with(&["--load", profile], std::slice::from_ref(arch));
+        let r = &reports[0];
+        assert_eq!(r["valid"], true, "{profile}: {r:#}");
+        assert_eq!(r["load"], profile.as_str(), "{r:#}");
+        assert_eq!(r["violations"].as_array().unwrap().len(), 0, "{r:#}");
+        assert_eq!(code, Some(0), "{profile}");
+    }
 }
 
 #[test]
@@ -298,28 +343,63 @@ fn each_broken_architecture_is_refused_for_its_rule_alone() {
     want.sort();
     let dir = architectures().join("broken");
     let names: Vec<String> = files_in(&dir).iter().map(|p| name_of(p)).collect();
-    let mut paths = Vec::new();
+    // Each broken file by the rule it is named for: an architecture `<rule>.yaml`, or a load
+    // profile `<rule>.load.yaml` (true), checked with LOAD_BASE.
+    let mut broken: Vec<(String, PathBuf, bool)> = Vec::new();
     for name in &names {
         if let Some(stem) = name.strip_suffix(".contract.yaml") {
             assert!(
                 names.contains(&format!("{stem}.yaml")),
                 "{name}: a contract document lies beside the broken architecture naming it"
             );
+        } else if let Some(stem) = name.strip_suffix(".load.yaml") {
+            broken.push((stem.to_owned(), dir.join(name), true));
         } else {
-            assert!(name.ends_with(".yaml"), "{name}: only YAML in broken/");
-            paths.push(dir.join(name));
+            let stem = name.strip_suffix(".yaml");
+            assert!(stem.is_some(), "{name}: only YAML in broken/");
+            broken.push((stem.unwrap().to_owned(), dir.join(name), false));
         }
     }
-    let stems: Vec<String> = paths
-        .iter()
-        .map(|p| p.file_stem().unwrap().to_string_lossy().into_owned())
-        .collect();
+    broken.sort();
+    let stems: Vec<String> = broken.iter().map(|(s, _, _)| s.clone()).collect();
     assert_eq!(
         stems, want,
-        "one broken architecture per rule of the check, or the rule in COVERED_ELSEWHERE"
+        "one broken architecture or load profile per rule of the check, or the rule in \
+         COVERED_ELSEWHERE"
     );
-    for (p, rule) in paths.iter().zip(&want) {
+    // What LOAD_BASE counts alone (its warnings): a broken profile adds its rule alone to it.
+    let (_, base) = check(&[fx(LOAD_BASE)]);
+    let base = &base[0];
+    for (rule, p, profile) in &broken {
         let rule = rule.as_str();
+        if *profile {
+            assert!(
+                rule.starts_with("load_"),
+                "{rule}: a rule of the load profile"
+            );
+            let flags = ["--load", p.to_str().unwrap()];
+            let (code, reports) = check_with(&flags, &[fx(LOAD_BASE)]);
+            let r = &reports[0];
+            assert_eq!(code, Some(1), "{rule}: {r:#}");
+            assert_eq!(r["valid"], false, "{rule}");
+            assert_eq!(r["warnings"], base["warnings"], "{rule}: no warning added");
+            let rules = rules_of(r);
+            assert!(
+                !rules.is_empty() && rules.iter().all(|x| *x == rule),
+                "{rule}: {r:#}"
+            );
+            for (k, n) in r["kpis"].as_object().unwrap() {
+                let added = if k == rule { rules.len() } else { 0 };
+                let want = base["kpis"][k].as_u64().unwrap() as usize + added;
+                assert_eq!(n, want, "{rule}: kpis.{k}");
+            }
+            for v in r["violations"].as_array().unwrap() {
+                assert_eq!(v["gate"], true);
+                let subject = v["subject"].as_str().unwrap();
+                assert!(!subject.is_empty() && !subject.contains("->"), "{subject}");
+            }
+            continue;
+        }
         let file = [p.to_string_lossy().into_owned()];
         let (code, reports) = if WARNINGS.contains(&rule) {
             // A warning rule: valid with warnings of that rule alone, refused with --strict.

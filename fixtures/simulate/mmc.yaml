@@ -1,0 +1,25 @@
+format: cloudspec-architecture/1
+architecture: mmc
+summary: One server a customer calls, the M/M/c case of cloudspec simulate. With mmc.load.yaml (Poisson arrivals, an exponential service time, four servers) its mean wait has a closed form.
+parts:
+  shop:
+    block: scope
+  customer:
+    block: actors
+    kind: human
+    external: true
+  server:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/server@sha256:2222222222222222222222222222222222222222222222222222222222222222
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+links:
+- {from: customer, to: server, carries: http, protocol: http}
+border:
+- server
+journeys:
+- {name: request, from: customer, path: [customer->server]}

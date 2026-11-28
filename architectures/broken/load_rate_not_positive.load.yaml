@@ -1,0 +1,11 @@
+format: cloudspec-load/1
+load: load_rate_not_positive
+summary: Checked with architectures/journeys.yaml. Valid but for a journey of rate 0 and a step of a negative rate (load_rate_not_positive).
+run: {length_s: 300, warm_up_s: 30}
+journeys:
+  browse: {rate: 0, shape: poisson}
+  checkout:
+    rate: 2
+    shape:
+      steps:
+      - {at_s: 100, rate: -4}

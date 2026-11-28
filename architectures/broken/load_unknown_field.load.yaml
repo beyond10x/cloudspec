@@ -1,0 +1,6 @@
+format: cloudspec-load/1
+load: load_unknown_field
+summary: Checked with architectures/journeys.yaml. Valid but for a field a journey's load does not declare (load_unknown_field).
+run: {length_s: 300, warm_up_s: 30}
+journeys:
+  browse: {rate: 10, shape: poisson, burst: 3}

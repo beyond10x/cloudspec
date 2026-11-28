@@ -1,0 +1,304 @@
+format: cloudspec-architecture/1
+architecture: mid-size
+summary: A synthetic architecture of 30 parts and 3 journeys for the speed of cloudspec simulate. A gateway on the border, three chains of eight services behind it, each ending at a store, a key-value store, a record store and a queue. With mid-size.load.yaml at the default run length.
+parts:
+  shop:
+    block: scope
+  customer:
+    block: actors
+    kind: human
+    external: true
+  gateway:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/gateway@sha256:0000000000000000000000000000000000000000000000000000000000000001
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  b1:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/b1@sha256:0000000000000000000000000000000000000000000000000000000000000002
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  b2:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/b2@sha256:0000000000000000000000000000000000000000000000000000000000000003
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  b3:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/b3@sha256:0000000000000000000000000000000000000000000000000000000000000004
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  b4:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/b4@sha256:0000000000000000000000000000000000000000000000000000000000000005
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  b5:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/b5@sha256:0000000000000000000000000000000000000000000000000000000000000006
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  b6:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/b6@sha256:0000000000000000000000000000000000000000000000000000000000000007
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  b7:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/b7@sha256:0000000000000000000000000000000000000000000000000000000000000008
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  b8:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/b8@sha256:0000000000000000000000000000000000000000000000000000000000000009
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  c1:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/c1@sha256:0000000000000000000000000000000000000000000000000000000000000010
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  c2:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/c2@sha256:0000000000000000000000000000000000000000000000000000000000000011
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  c3:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/c3@sha256:0000000000000000000000000000000000000000000000000000000000000012
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  c4:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/c4@sha256:0000000000000000000000000000000000000000000000000000000000000013
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  c5:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/c5@sha256:0000000000000000000000000000000000000000000000000000000000000014
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  c6:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/c6@sha256:0000000000000000000000000000000000000000000000000000000000000015
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  c7:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/c7@sha256:0000000000000000000000000000000000000000000000000000000000000016
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  c8:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/c8@sha256:0000000000000000000000000000000000000000000000000000000000000017
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  a1:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/a1@sha256:0000000000000000000000000000000000000000000000000000000000000018
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  a2:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/a2@sha256:0000000000000000000000000000000000000000000000000000000000000019
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  a3:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/a3@sha256:0000000000000000000000000000000000000000000000000000000000000020
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  a4:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/a4@sha256:0000000000000000000000000000000000000000000000000000000000000021
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  a5:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/a5@sha256:0000000000000000000000000000000000000000000000000000000000000022
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  a6:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/a6@sha256:0000000000000000000000000000000000000000000000000000000000000023
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  a7:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/a7@sha256:0000000000000000000000000000000000000000000000000000000000000024
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  a8:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/a8@sha256:0000000000000000000000000000000000000000000000000000000000000025
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  cache:
+    block: key_value_store
+    in: shop
+  orders-db:
+    block: record_store
+    in: shop
+  events:
+    block: queue
+    in: shop
+links:
+- {from: customer, to: gateway, carries: http, protocol: http}
+- {from: gateway, to: b1, carries: http, protocol: http, on_failure: retry}
+- {from: b1, to: b2, carries: http, protocol: http, on_failure: retry}
+- {from: b2, to: b3, carries: http, protocol: http, on_failure: retry}
+- {from: b3, to: b4, carries: http, protocol: http, on_failure: retry}
+- {from: b4, to: b5, carries: http, protocol: http, on_failure: retry}
+- {from: b5, to: b6, carries: http, protocol: http, on_failure: retry}
+- {from: b6, to: b7, carries: http, protocol: http, on_failure: retry}
+- {from: b7, to: b8, carries: http, protocol: http, on_failure: retry}
+- {from: gateway, to: c1, carries: http, protocol: http, on_failure: retry}
+- {from: c1, to: c2, carries: http, protocol: http, on_failure: retry}
+- {from: c2, to: c3, carries: http, protocol: http, on_failure: retry}
+- {from: c3, to: c4, carries: http, protocol: http, on_failure: retry}
+- {from: c4, to: c5, carries: http, protocol: http, on_failure: retry}
+- {from: c5, to: c6, carries: http, protocol: http, on_failure: retry}
+- {from: c6, to: c7, carries: http, protocol: http, on_failure: retry}
+- {from: c7, to: c8, carries: http, protocol: http, on_failure: retry}
+- {from: gateway, to: a1, carries: http, protocol: http, on_failure: retry}
+- {from: a1, to: a2, carries: http, protocol: http, on_failure: retry}
+- {from: a2, to: a3, carries: http, protocol: http, on_failure: retry}
+- {from: a3, to: a4, carries: http, protocol: http, on_failure: retry}
+- {from: a4, to: a5, carries: http, protocol: http, on_failure: retry}
+- {from: a5, to: a6, carries: http, protocol: http, on_failure: retry}
+- {from: a6, to: a7, carries: http, protocol: http, on_failure: retry}
+- {from: a7, to: a8, carries: http, protocol: http, on_failure: retry}
+- {from: b8, to: cache, carries: key_value_store.get}
+- {from: c8, to: orders-db, carries: record_store.put}
+- {from: a8, to: events, carries: queue.enqueue}
+border:
+- gateway
+journeys:
+- {name: browse, from: customer, path: [customer->gateway, gateway->b1, b1->b2, b2->b3, b3->b4, b4->b5, b5->b6, b6->b7, b7->b8, b8->cache]}
+- {name: checkout, from: customer, path: [customer->gateway, gateway->c1, c1->c2, c2->c3, c3->c4, c4->c5, c5->c6, c6->c7, c7->c8, c8->orders-db]}
+- {name: account, from: customer, path: [customer->gateway, gateway->a1, a1->a2, a2->a3, a3->a4, a4->a5, a5->a6, a6->a7, a7->a8, a8->events]}
