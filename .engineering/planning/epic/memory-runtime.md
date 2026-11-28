@@ -7,7 +7,7 @@ title: 'In-memory runtime: any cloudspec architecture in one process, determinis
 relations:
 - serves: vision:cloudspec
 - depends_on: epic:building-blocks
-revision: 1
+revision: 2
 ---
 ## Order
 
@@ -20,7 +20,7 @@ A runtime that runs any cloudspec architecture in one process, deterministic und
 `vision:cloudspec` objective 8.
 
 - Every component as a behavioural model: a queue with capacity and throughput, an endpoint with
-  latency and failure rate, a store, a job, an agent unit.
+  latency and failure rate, a store, a job, an agent workload.
 - Every port served in memory: machines, exec, edge, objects, secrets (the port model of
   `epic:realization`).
 - It is (1) the engine of simulations, load tests and hill-climb search

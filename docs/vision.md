@@ -4,10 +4,12 @@ Status: draft, 2026-11-28. Citations as in [`boundary.md`](boundary.md) (`weft:`
 `substrate:`, `agenticspec:`, `platform-ports:`). "Exists" names a file or a command that does it
 today, in any repository; "Missing" is what cloudspec has to add.
 
-cloudspec is the specification level for infrastructure and cloud architectures, as agenticspec
-is for agent sessions, and their intermediate representation: cloudspec is to infrastructure what
-codespec is to code. Every source translates into a cloudspec specification, every target is
-generated out of one (§ 12), and an in-memory runtime runs any of them in one process (§ 13).
+cloudspec is the specification level for infrastructure and cloud architectures, and their
+intermediate representation: cloudspec is to infrastructure what codespec is to code. Every
+source translates into a cloudspec specification, every target is generated out of one (§ 12),
+and an in-memory runtime runs any of them in one process (§ 13). A source is a deployment
+artifact (a Docker Compose file, a Helm chart, Kubernetes manifests, an ESS system, an agenticspec
+deployment bundle), and cloudspec knows it only as such.
 
 weft is the runtime that realizes a cloudspec specification on a placement through ports and
 adapters. The enterprise multi-tenant cloud, where operators run the cloud and tenants deploy their
@@ -149,9 +151,11 @@ serves the node layer on a host. Files for other orchestrators come from the gen
 cloudspec is the intermediate representation: inbound translators read a source into a cloudspec
 specification, outbound generators write a target from one.
 
-- Inbound: Helm chart, Kubernetes manifests, a live cluster, Docker Compose,
-  `agenticspec-deployment/1`, an ESS system. Outbound: Kubernetes manifests, Helm, Nomad job,
-  Amazon ECS task definitions, Docker Compose, systemd units, Terraform, `memory`, weft.
+- Inbound: Helm chart, Kubernetes manifests, a live cluster, Docker Compose, an ESS system,
+  `agenticspec-deployment/1`. Each lands in the same format, cloudspec's own, with its
+  provenance (source format, digest, object path) on every object.
+- Outbound: Kubernetes manifests, Helm, Nomad job, Amazon ECS task definitions, Docker Compose,
+  systemd units, Terraform, `memory`, weft.
 - Every translation is deterministic, keyed by source digest and translator version, writes a
   coverage report (mapped, mapped with loss, refused), keeps what it cannot express verbatim as a
   `foreign` element listed as a refusal, and grants nothing the source does not declare.
@@ -163,15 +167,14 @@ specification, outbound generators write a target from one.
 - Exists: weft's translator model with coverage reports (`weft:docs/domain-sketch.md:354-366`,
   `weft:ess/6-delivery/deployments.yaml`), specified, not built. ESS's path for Kubernetes only:
   `infra-observation/1` to `infra-ir/1`, projected back with `ess generate project kubernetes`
-  (`ess:examples/k3d-dev-cluster/README.md:3`, `:13`, `:137`). agenticspec's design of its
-  deployment bundle (`boundary.md` § Agents).
+  (`ess:examples/k3d-dev-cluster/README.md:3`, `:13`, `:137`).
 - Missing: the architecture format (§ 4), every translator and generator, the equivalence check.
 
 ## 13. In-memory runtime
 
 One process runs any cloudspec architecture, deterministic under a seed: each component a
 behavioural model (a queue with capacity and throughput, an endpoint with latency and failure rate,
-a store, a job, an agent unit), each port served in memory (machines, exec, edge, objects,
+a store, a job, an agent workload), each port served in memory (machines, exec, edge, objects,
 secrets). It is the engine of § 5 and § 7, the reference runtime of the equivalence check (§ 12),
 the live backend of the studio (§ 9) and the `memory` target.
 
@@ -182,9 +185,11 @@ the live backend of the studio (§ 9) and the `memory` target.
 
 ## 14. Agents as workloads
 
-An agenticspec architecture or a single agent (a job, a scheduled job, a persistent service) is a
-workload kind a cloudspec architecture can contain; agenticspec draws it (`boundary.md` § Agents).
+An agent (a job, a scheduled job, a persistent service) is a workload kind of cloudspec's own.
+Any source that declares agents is translated into it; which runtime serves it is a binding
+(`boundary.md` § Agents). How an agent is drawn is not cloudspec's concern.
 
-- Exists: agenticspec's architectures and renderer (`agenticspec:architectures/`,
-  `agenticspec sim render`); weft's `Agent` package kind (`weft:ess/4-applications/workloads.yaml:35`).
-- Missing: the agent workload in the blocks, the inbound translator of agenticspec's bundle.
+- Exists: weft's `Agent` package kind (`weft:ess/4-applications/workloads.yaml:35`) and its
+  `agent` source kind (`weft:ess/6-delivery/deployments.yaml:26-35`).
+- Missing: the agent workload kind in the blocks; inbound translators that map a source's agents
+  to it.

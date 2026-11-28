@@ -1,4 +1,4 @@
-# Boundary: cloudspec, weft, ESS, substrate and agenticspec
+# Boundary: cloudspec, weft, ESS and substrate
 
 Status: draft, 2026-11-28. Nothing has moved yet.
 
@@ -19,8 +19,10 @@ Status: draft, 2026-11-28. Nothing has moved yet.
   layers (tenancy, access, catalog of products, metering and prices, CI/CD pipelines, consoles) are
   the example's, not weft's core. In the table below, "stays" means weft's runtime and "example"
   means this example.
-- **agenticspec** owns agent architectures and their deployment bundle; a cloudspec architecture
-  contains them as workloads, and agenticspec draws them (§ Agents).
+- **Sources** are deployment artifacts: a Docker Compose file, a Helm chart, Kubernetes manifests,
+  an ESS system, an agenticspec deployment bundle. cloudspec reads each through an inbound
+  translator and knows it only as such (§ Translation). An agent is a workload kind of
+  cloudspec's own (§ Agents).
 
 Sources, and how they are cited:
 
@@ -31,8 +33,7 @@ Sources, and how they are cited:
 - ESS: the `ess 0.99.2` binary (command outputs), and the ESS repository at `6b5808195`
   (`0.97.1-9`), written `ess:<path>:<line>`.
 - substrate: the repository at `224e1e5ffd`, written `substrate:<path>:<line>`.
-- agenticspec: `main` on 2026-11-28, written `agenticspec:<path>`; its deployment design
-  `design/deployment.md` on branch `design/ingress` at `7d489f0`, written `agenticspec-deployment:<section>`.
+- agenticspec: `main` on 2026-11-28, written `agenticspec:<path>` (prior art only).
 - codespec: `README.md` on `main` on 2026-11-28, written `codespec:<path>`.
 
 ## Summary
@@ -325,8 +326,10 @@ source --inbound translator--> cloudspec --outbound generator--> target
 ```
 
 - Inbound translators (source to cloudspec): Helm chart, Kubernetes manifests, a live cluster
-  (through ESS's `ess import kubernetes`, § ESS), Docker Compose, `agenticspec-deployment/1`
-  (agenticspec's deployment bundle), an ESS system.
+  (through ESS's `ess import kubernetes`, § ESS), Docker Compose, an ESS system, an agenticspec
+  deployment bundle (`agenticspec-deployment/1`). Each is a deployment artifact; the format it
+  lands in is cloudspec's own and the same for every source, and provenance (source format,
+  digest, object path) is kept on every object.
 - Outbound generators (cloudspec to target): Kubernetes manifests, Helm, Nomad job, Amazon ECS task
   definitions, Docker Compose, systemd units, Terraform, `memory` (the in-memory runtime), and weft,
   which runs the specification itself.
@@ -350,9 +353,9 @@ source --inbound translator--> cloudspec --outbound generator--> target
 
 One process runs any cloudspec architecture, deterministic under a seed: every component as a
 behavioural model (a queue with capacity and throughput, an endpoint with latency and failure
-rate, a store, a job, an agent unit), every port served in memory (machines, exec, edge, objects,
-secrets). It is the engine of simulation, load tests and search; the reference runtime of the
-equivalence check; the studio's live backend; and the `memory` target among the generators.
+rate, a store, a job, an agent workload), every port served in memory (machines, exec, edge,
+objects, secrets). It is the engine of simulation, load tests and search; the reference runtime
+of the equivalence check; the studio's live backend; and the `memory` target among the generators.
 
 Prior art in weft: `weft-sim simulate` runs an experiment's setup, traffic, faults and controllers
 on the interpreted model with the invariants checked after every step
@@ -362,35 +365,28 @@ process, and the test decides when controllers and bindings act
 
 ## Agents
 
-- An agenticspec architecture (`agenticspec-architecture/1`, `agenticspec:architectures/`) or a
-  single agent is a workload kind a cloudspec architecture can contain. An architecture arrives
-  as agenticspec's deployment bundle: the architecture, its contract, its binding and its packing
-  into units of kinds `core`, `agent`, `service`, `job`, `scheduled`, `store`, `model`, `external`
-  (`agenticspec-deployment:K3`).
-- The inbound translator maps each unit to one component: `agent` to an agent workload with shape
-  service and the unit's replicas, `job` to a job, `scheduled` to a schedule of a job, `service`
-  and `core` to a service, `model` to a model package, `store` to a managed service or a volume,
-  `external` to an egress destination (`agenticspec-deployment:K7`).
-- A single agent is a workload whose package is an agent document with a runtime, in one of three
-  shapes: a job (runs a task to its end), a schedule of such a job, or a persistent service.
-- Rendering of such a workload is delegated to agenticspec: its renderer draws the architecture
-  (`agenticspec sim render`, a self-contained page, `agenticspec:README.md` § Use); a console of a
-  runtime frames that page and adds live state per part.
-- Packing, admission, the contract and agent behaviour are agenticspec's; cloudspec keeps no
-  agentic semantics, and agenticspec keeps no target-specific code (`agenticspec-deployment:K9`).
+- `agent` is a workload kind of cloudspec's own: its package is an agent document with a runtime,
+  both by digest, with a task, model routes and bounds, in one of three shapes: a job (runs a task
+  to its end), a schedule of such a job, or a persistent service.
+- Any source that declares an agent is translated into this kind by its inbound translator, as a
+  Compose service becomes a service; an agenticspec deployment bundle is one such source, weft's
+  `agent` source kind (`weft:ess/6-delivery/deployments.yaml:26-35`) another. An architecture
+  written by hand uses the kind directly.
+- Which runtime serves an agent workload is a binding of the role `agent-runtime`, like any other
+  runtime role.
+- cloudspec keeps no agentic semantics and says nothing about how an agent is drawn. A product
+  that shows one may embed another tool's rendering; that is the product's concern.
 
-## Layout against agenticspec
+## Layout
 
-| agenticspec | cloudspec | note |
+| directory | holds | note |
 |---|---|---|
-| `blocks/` (ESS system `agentic`, layers 0-10) | `blocks/` (ESS system `cloud`, layers 0-9) | same form |
-| `architectures/` (`agenticspec-architecture/1`) | `architectures/` | weft's architecture is the first one |
-| `profiles/` | `profiles/` | load and behaviour profiles per block |
-| `experiments/` | `experiments/` | |
-| `kpis/catalogue.yaml` (`agenticspec-kpis/1`) | `kpis/catalogue.yaml` | per block |
-| `studio/` (ESS system `studio`) | `studio/` | |
-| `ui/`, `ux/`, `website/` | later | with the studio |
-| `spec/` (the session IR and the CLI) | not yet | added with the first CLI |
-| `ladder/` | none | agenticspec's ladder grades agentic practice; no counterpart is planned |
-| `design/` (design notes), `docs/` (end-user pages) | `docs/` for both until a site exists | deviation: no site yet; notes move to `design/` with the first site page |
-| `research/` | none yet | |
+| `blocks/` | the ESS system `cloud`, layers 0-9 | |
+| `architectures/` | architecture documents | weft's architecture is the first one |
+| `profiles/` | load and behaviour profiles per block | |
+| `experiments/` | an architecture, a profile, faults, a horizon and the search | |
+| `kpis/catalogue.yaml` | every KPI, per block | |
+| `studio/` | the studio's own ESS system | |
+| `ui/`, `website/` | later | with the studio |
+| a CLI crate | not yet | added with the first CLI |
+| `docs/` | design notes and end-user pages until a site exists | notes move to `design/` with the first site page |

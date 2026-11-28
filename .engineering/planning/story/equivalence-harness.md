@@ -9,7 +9,7 @@ relations:
 - serves: vision:cloudspec
 - depends_on: story:translate-in-helm
 - depends_on: story:generate-out-kubernetes
-revision: 1
+revision: 2
 ---
 ## Epic
 
@@ -26,8 +26,8 @@ in-memory runtime (`epic:memory-runtime`).
     within tolerances stated per KPI in `kpis/catalogue.yaml`;
   - structure: the same entry points, links, grants and claims, compared as sets after both are
     read back into cloudspec (the target through its inbound translator).
-- agenticspec's K16 puts the equality test for its bundles here (agenticspec `design/deployment.md`,
-  branch `design/ingress` at `a47e0c9`).
+- The same harness for every pair of inbound translator and outbound generator, whatever the
+  source format.
 
 ## Scope
 

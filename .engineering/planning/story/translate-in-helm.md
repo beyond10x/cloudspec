@@ -8,11 +8,12 @@ relations:
 - decomposes: epic:translation
 - serves: vision:cloudspec
 - depends_on: story:architecture-format-constructs
-revision: 1
+revision: 2
 ---
 ## Epic
 
-Decomposes `epic:translation`, first inbound translator besides agenticspec's bundle.
+Decomposes `epic:translation`: one inbound translator; `story:translate-in-agenticspec` is another,
+shaped the same way.
 
 ## Context
 

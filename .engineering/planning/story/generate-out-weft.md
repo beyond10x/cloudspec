@@ -7,8 +7,9 @@ title: 'Outbound generator: the input weft runs, from a cloudspec architecture'
 relations:
 - decomposes: epic:translation
 - serves: vision:cloudspec
-- depends_on: story:translate-in-agenticspec
-revision: 1
+- depends_on: story:translate-in-helm
+- depends_on: story:agent-workload-kind
+revision: 2
 ---
 ## Epic
 
@@ -30,6 +31,7 @@ the generator writes what weft takes as input and weft's realization does the re
 
 ## Acceptance
 
-From one agenticspec fixture's architecture the generator writes a weft formation document equal to
-a committed golden file, every component carrying its source; when weft reads cloudspec's format,
-the generator's output becomes the architecture unchanged and this story's golden file is replaced.
+From the Helm fixture's architecture and from the example architecture with an agent workload, the
+generator writes weft formation documents equal to committed golden files, every component
+carrying its source; when weft reads cloudspec's format, the generator's output becomes the
+architecture unchanged and this story's golden files are replaced.

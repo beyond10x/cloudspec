@@ -5,17 +5,18 @@ kind: vision
 status: draft
 title: 'cloudspec: cloud and infrastructure architectures as specifications'
 summary: Layered building blocks, architectures, KPIs, simulation and search, ingestion, ports to a target
-revision: 2
+revision: 3
 ---
 ## Vision
 
-cloudspec is the specification level for infrastructure and cloud architectures, as agenticspec is
-for agent sessions, and their intermediate representation, as codespec is for code: layered
-building blocks written in ESS, architecture documents composed from them, KPIs on every block and
-component, translation of every source into cloudspec and generation of every target out of it, an
-in-memory runtime, simulation and search, ingestion of a live Kubernetes cluster into an
-architecture, and the ports a runtime must serve to realize one. An agenticspec architecture or a
-single agent is a workload kind an architecture can contain; agenticspec renders it.
+cloudspec is the specification level for infrastructure and cloud architectures, and their
+intermediate representation, as codespec is for code: layered building blocks written in ESS,
+architecture documents composed from them, KPIs on every block and component, translation of every
+source into cloudspec and generation of every target out of it, an in-memory runtime, simulation
+and search, ingestion of a live Kubernetes cluster into an architecture, and the ports a runtime
+must serve to realize one. An agent is a workload kind of cloudspec's own. A source is a deployment
+artifact read by an inbound translator: a Docker Compose file, a Helm chart, Kubernetes manifests,
+an ESS system, an agenticspec deployment bundle; cloudspec knows each only as such.
 
 weft is the runtime that realizes a cloudspec specification on a placement through ports and
 adapters; the enterprise multi-tenant cloud is one example specification weft runs, and its product
@@ -26,7 +27,9 @@ about 02:08 CET: "weft is the runtime for a cloudspec. In weft there is one use 
 example: the enterprise multi-tenant cloud." About 02:14 CET (decision D5): cloudspec is the lowest
 common point, the intermediate representation; every source translates into it, every target is
 generated out of it. About 02:17 CET: "what must not be missing is an in-memory runtime, which is
-also the thing we typically would use for the simulations."
+also the thing we typically would use for the simulations." About 02:35 CET: "cloudspec should only
+know agenticspec as a sort of deployment artifact, in the same way as a Docker Compose is a
+deployment artifact."
 
 ## Objectives
 

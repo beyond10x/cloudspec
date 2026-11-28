@@ -3,34 +3,39 @@ format: aep.planning-md/3
 id: story:accepted-kinds-and-roles
 kind: story
 status: draft
-title: A published list of accepted unit kinds and roles with refusal names, scope as the target boundary (C4)
+title: A published list of accepted workload kinds, shapes and roles, per source with refusal names; scope as the target boundary
 relations:
 - decomposes: epic:translation
 - serves: vision:cloudspec
-- depends_on: story:translate-in-agenticspec
-revision: 1
+- depends_on: story:translate-in-helm
+revision: 3
 ---
 ## Epic
 
-Decomposes `epic:translation`; agenticspec request C4 (agenticspec `design/deployment.md`, branch
-`design/ingress` at `a47e0c9`, § Requests to cloudspec; K16: agenticspec keeps a copy,
-`bundles/cloudspec-accepts.yaml`).
+Decomposes `epic:translation`: the vocabulary cloudspec publishes, the same for every source.
 
 ## Context
 
-- C4: a published list of the unit kinds and roles cloudspec's translator accepts, with the refusal
-  name of each one it does not, and `scope` (`docs/boundary.md` D1 A) as the target boundary: one
-  deployment's units, names and state in one scope.
-- agenticspec's admission refuses a bundle with a kind or role outside the list (`unit_not_hosted`,
-  K14, K16).
+- One published list: the workload kinds and shapes cloudspec accepts (among them `agent`,
+  `story:agent-workload-kind`), the roles a workload may ask for (for example "start jobs in the
+  scope"), and per registered inbound translator the source object kinds it maps, with the refusal
+  name of each one it does not.
+- `scope` (`docs/boundary.md` D1 A) is the target boundary: one deployment's workloads, names and
+  state in one scope.
+- A tool that writes a source (a Compose file, a chart, a deployment bundle) may read the list to
+  refuse early; cloudspec keeps no copy of any tool's list.
+- An agenticspec deployment design asked for such a list; it is the format's own and serves every
+  source.
 
 ## Scope
 
-- `translation/accepts.yaml` (proposed path): unit kinds, roles, refusal names, the format version
-  it belongs to; generated from the translator's registration, never written by hand
-- a check in `task check` that the file equals the translator's registration
+- `translation/accepts.yaml` (proposed path): workload kinds, shapes, roles, per translator the
+  source kinds and refusal names, the format version it belongs to; generated from the format and
+  the translators' registrations, never written by hand
+- a check in `task check` that the file equals the format and the registrations
 
 ## Acceptance
 
-`task check` fails when the accepted list and the translator's registration differ, and a fixture
-bundle with a unit kind outside the list is refused with the refusal name the list gives.
+`task check` fails when the accepted list and the format or a translator's registration differ,
+and a Helm fixture with a source kind outside the list is refused with the refusal name the list
+gives.

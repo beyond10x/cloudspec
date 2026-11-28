@@ -24,7 +24,7 @@ vision in [`docs/vision.md`](docs/vision.md), and what moves here from other rep
 - Describe an architecture from building blocks in layers, with the actors that use it.
 - Check an architecture against the blocks before anything is built.
 - Translate a source into an architecture: a Helm chart, Kubernetes manifests, a live cluster, a
-  Docker Compose file, an agenticspec deployment bundle, an ESS system. Generate a target from one:
+  Docker Compose file, an ESS system, an agenticspec deployment bundle. Generate a target from one:
   Kubernetes manifests, Helm, a Nomad job, Amazon ECS task definitions, Compose, systemd units,
   Terraform, or weft, which runs it. Each translation is deterministic, reports what it mapped,
   mapped with loss or refused, and counts only when source and target pass the same check.
@@ -37,8 +37,8 @@ vision in [`docs/vision.md`](docs/vision.md), and what moves here from other rep
   workload and job, databases, hosted and managed services, and what lies outside the cluster.
 - Remodel an existing environment: change the derived architecture and get the changes to apply.
 - From one architecture and a configuration, name the ports a runtime must serve.
-- Hold agents as workloads: an agenticspec architecture or a single agent (a job, a scheduled job,
-  a persistent service) is a workload kind of an architecture; agenticspec draws it.
+- Hold agents as workloads: `agent` is a workload kind of cloudspec's own (a job, a scheduled
+  job, a persistent service), whatever source declared it.
 - A studio to explore architectures, run evaluations and search.
 
 ## What it is not
@@ -58,7 +58,6 @@ vision in [`docs/vision.md`](docs/vision.md), and what moves here from other rep
 | cloudspec | building blocks, architecture documents, KPIs, translation in and out, the in-memory runtime, simulation and search, ingestion, ports |
 | [weft](https://github.com/beyond10x/weft) | the runtime that realizes a cloudspec specification on a placement through ports and adapters; its first example specification is the enterprise multi-tenant cloud, whose tenancy, access, catalog, metering and consoles are the example's, not weft's core |
 | [substrate](https://github.com/beyond10x/substrate) | a runtime on one node (confined processes and workspaces) that weft's node-layer adapters use |
-| [agenticspec](https://github.com/beyond10x/agenticspec) | the same approach for agent sessions; its architectures and deployment bundles are workloads a cloudspec architecture contains, and it renders them |
 | [codespec](https://github.com/beyond10x/codespec) | the same intermediate-representation approach for code: source to `cir/1` to source, checked by running both |
 
 ## Develop
