@@ -203,6 +203,10 @@ types:
   - name: cloud.shared.ComponentId
     kind: newtype
     of: Uuid
+  # cloudspec: the identifier of cloud.architecture.ComponentWorkload.
+  - name: cloud.shared.ComponentWorkloadId
+    kind: newtype
+    of: Uuid
   # weft@6798e7d:ess/0-foundation/shared.yaml:218
   - name: cloud.shared.ConfigMountId
     kind: newtype

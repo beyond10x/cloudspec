@@ -101,7 +101,9 @@ actors:
     may:
       - cloud.architecture.AddComponent
       - cloud.architecture.AddLink
+      - cloud.architecture.AddRoute
       - cloud.architecture.AddToBorder
+      - cloud.architecture.AssignWorkload
       - cloud.architecture.ChangeConfig
       - cloud.architecture.ChangeConfigOverride
       - cloud.architecture.ChangeScale
@@ -116,6 +118,7 @@ actors:
       - cloud.architecture.RemoveConfigOverride
       - cloud.architecture.RemoveFromBorder
       - cloud.architecture.RemoveLink
+      - cloud.architecture.RemoveRoute
       - cloud.architecture.RemoveScale
       - cloud.architecture.RetireEnvironment
       - cloud.architecture.RetireFormation
@@ -134,9 +137,7 @@ actors:
       - cloud.deployments.TranslateSource
       - cloud.deployments.WithdrawDeploymentSource
       - cloud.edge.AddEndpoint
-      - cloud.architecture.AddRoute
       - cloud.edge.RemoveEndpoint
-      - cloud.architecture.RemoveRoute
       - cloud.identity.CreateExchangePolicy
       - cloud.identity.WithdrawExchangePolicy
       - cloud.limits.ChangeConcurrency

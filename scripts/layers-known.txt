@@ -1,12 +1,3 @@
-cloud.claims cloud.architecture cloud.claims.ComponentHolder
-cloud.identity cloud.architecture cloud.identity.CreateExchangePolicy
-cloud.identity cloud.architecture cloud.identity.ExchangePolicies
-cloud.identity cloud.architecture cloud.identity.ExchangePolicy
-cloud.identity cloud.architecture cloud.identity.ExchangePolicyCreated
-cloud.identity cloud.architecture cloud.identity.ExchangeToken
-cloud.identity cloud.architecture cloud.identity.IdentityDocument
-cloud.identity cloud.architecture cloud.identity.IdentityDocuments
-cloud.identity cloud.architecture cloud.identity.IssueIdentityDocument
 cloud.limits cloud.architecture cloud.limits.AdmitWork
 cloud.limits cloud.architecture cloud.limits.Concurrencies
 cloud.limits cloud.architecture cloud.limits.Concurrency
@@ -28,8 +19,3 @@ cloud.observability cloud.architecture cloud.observability.TelemetryPolicySet
 cloud.secrets cloud.architecture cloud.secrets.CreateSecret
 cloud.secrets cloud.architecture cloud.secrets.Secret
 cloud.secrets cloud.architecture cloud.secrets.Secrets
-cloud.workloads cloud.architecture cloud.workloads.DefineWorkload
-cloud.workloads cloud.architecture cloud.workloads.Workload
-cloud.workloads cloud.architecture cloud.workloads.WorkloadDefined
-cloud.workloads cloud.architecture cloud.workloads.WorkloadDetail
-cloud.workloads cloud.architecture cloud.workloads.WorkloadList
