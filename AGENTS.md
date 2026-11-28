@@ -59,19 +59,30 @@ new code is written before the specification of what it implements.
   roles, and per inbound translator the source kinds it maps with the refusal name of each one it
   does not (`story:accepted-kinds-and-roles`). It is compiled into the CLI; a translator decides
   by it alone.
+- `architectures/` (`cloudspec-architecture/1`): the hand-written architectures, composed
+  documents (`parts`, `links`, `border`, containment by `in` or `per`), one per file,
+  `architectures/<name>.yaml` (`minimal.yaml` is the valid example the broken ones are made
+  from). metaspec reads a pack by this layout, so a change of a path here is a change for
+  metaspec too. The `--binding` file of one beside it as `<name>.binding.yaml`; a contract document one
+  names by a relative `from` beside it as `<contract>.contract.yaml`. `architectures/broken/`:
+  `<rule>.yaml`, one architecture per rule of the architecture check, refused for that rule
+  alone, with a contract document it names beside it as `<rule>.contract.yaml`. A reader of the
+  architectures takes `architectures/*.yaml` without `*.binding.yaml` and `*.contract.yaml`. A
+  test fails when a rule has no broken file or a hand-written architecture lies under
+  `fixtures/cloudspec/`. Layout and fields: `docs/layers.md` § Layout.
 - `fixtures/`: `agenticspec/` (input bundles with `SHA256SUMS`; a bundle copied from agenticspec
-  has a `SOURCE` file with the repository and commit), `cloudspec/` (architectures; `minimal.yaml`
-  and `broken/<rule>.yaml`, one architecture per rule of the architecture check, refused for that
-  rule alone, with a contract document it names beside it as `<rule>.contract.yaml`;
-  `hosted-contract/`, an architecture naming a contract document from a sibling file; and the
-  `--binding` files `<name>.binding.yaml`: the runtime of role
+  has a `SOURCE` file with the repository and commit), `cloudspec/` (the architectures
+  `translate agenticspec` wrote, `<case>/<stem>.yaml` with `<stem>.coverage.json`, and the
+  `--binding` files of the bundles, `<name>.binding.yaml`: the runtime of role
   `agent-runtime`, an `image_build` provider with its built images, the target's registry),
   `kubernetes/` (golden manifests; `broken/<case>/`, the files that, laid over `refs/`, make one
   refusal of the check),
   `weft/` (architectures and golden weft submissions; `every.yaml` reaches each row of the table),
-  `systemd/` (golden units: `host-daemon/<scope>/` and `host-pool/<scope>/`, the latter with
-  `cloudspec/host-pool.binding.yaml`, one directory per scope, and `snippet/`).
-  `task fixtures` regenerates the golden files.
+  `render/` (architectures, check results and coverage the page is drawn from, and golden page
+  models), `systemd/` (golden units: `host-daemon/<scope>/` and `host-pool/<scope>/`, the latter
+  with `architectures/host-pool.binding.yaml`, one directory per scope, and `snippet/`). The
+  architectures of `weft/` and `render/` are inputs of the tests and golden files of that one
+  generator and stay beside them. `task fixtures` regenerates the golden files.
 
 ### Planned: named here, not in the tree yet
 
@@ -81,9 +92,6 @@ path or a field below is a change for metaspec too.
 - `kpis/catalogue.yaml` (`cloudspec-kpis/1`): one row per KPI with `id`, `block`, `measures` (the
   measure kind), `over`, `unit`, `summary`, `how`, `direction`, `gate` (bool), `reads` (events of
   the blocks), `status`.
-- `architectures/` (`cloudspec-architecture/1`): composed documents: `parts` (a map from a name to
-  `{block, ...fields}`), `links` (`{from, to, carries, ...fields}`), `border` (names of parts),
-  containment by `in` or `per`, a value a search may change as `{value, vary}`.
 - `profiles/`: load and behaviour profiles a simulation draws from.
 - `experiments/`: an architecture, a profile, faults, a horizon and the search over its open
   choices.

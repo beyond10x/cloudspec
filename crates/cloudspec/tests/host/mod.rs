@@ -219,7 +219,7 @@ fn a_placement_of_another_form_is_refused_as_placement_form() {
 
 #[test]
 fn a_host_placement_is_a_node_selector_with_loss_and_a_pool_a_node_affinity() {
-    let from = fx("cloudspec/host-services.yaml");
+    let from = fx("architectures/host-services.yaml");
     let out = scratch("host-services").join("out");
     ok(&[
         "generate",
@@ -655,7 +655,7 @@ fn a_parity_is_mapped_with_loss_as_checked_by_the_runtime() {
 
 #[test]
 fn the_build_pool_daemon_is_valid_and_kubernetes_refuses_its_processes_by_name() {
-    let from = fx("cloudspec/host-daemon.yaml");
+    let from = fx("architectures/host-daemon.yaml");
     valid(&from);
     let (code, cov, written, out) = generate(&from, "host-daemon");
     assert_eq!(code, Some(1));

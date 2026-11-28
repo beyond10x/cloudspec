@@ -2,7 +2,7 @@ format: cloudspec-architecture/1
 architecture: minimal
 summary: minimal.yaml with one rule broken, a provides on major 2 of a contract whose need and document are major 1.
 contracts:
-- {name: job_queue, from: ../hosted-contract/job_queue.contract.yaml}
+- {name: job_queue, from: ../job_queue.contract.yaml}
 parts:
   shop:
     block: scope
