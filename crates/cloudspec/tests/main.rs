@@ -34,6 +34,7 @@ mod scratchdirs;
 mod simulate;
 mod spread;
 mod systemd;
+mod unitfiles;
 mod volumes;
 mod weft;
 mod workloads;
@@ -193,7 +194,7 @@ fn entry<'a>(cov: &'a Value, step: &str, object: &str) -> &'a Value {
 /// The bundles with golden outputs: the case directory, the bundle file and the stem of the
 /// translated architecture under `fixtures/cloudspec/<case>/`. `neutral` is the older bundle
 /// format (no `external`, no `mount`, no `bind`).
-const CASES: [(&str, &str, &str); 8] = [
+const CASES: [(&str, &str, &str); 9] = [
     ("neutral", BUNDLE, "control-plane-server"),
     (
         "external",
@@ -222,6 +223,11 @@ const CASES: [(&str, &str, &str); 8] = [
         "agenticspec/shared-volume/shared-volume.bundle.yaml",
         "shared-volume",
     ),
+    (
+        "unit-files",
+        "agenticspec/unit-files/unit-files.bundle.yaml",
+        "unit-files",
+    ),
 ];
 const EXTERNAL: &str = "agenticspec/external/external.bundle.yaml";
 const CROSSING: &str = "agenticspec/crossing/crossing.bundle.yaml";
@@ -245,7 +251,7 @@ fn input_fixtures_match_their_sha256sums() {
             n += 1;
         }
     }
-    assert_eq!(n, 16);
+    assert_eq!(n, 17);
 }
 
 #[test]

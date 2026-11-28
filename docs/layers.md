@@ -806,7 +806,12 @@ absolute (`secret_file_relative`), and two secret files of one workload on one p
 agenticspec translator maps a unit's `config.env` onto `environment` (`{secret: <name>}` as it
 is) and `config.args` onto `args`, each variable and the arguments listed as mapped; a name or a
 value of another form is refused (`unit_config_form`), a frontend's `config` is a loss (code in
-the caller's browser has neither), and another member of `config` is listed as not read.
+the caller's browser has neither), and another member of `config` is listed as not read. A unit's
+`config.secret_files` (agenticspec d34ea91: `[{path, secret, key?}]`) maps onto `secret_files`
+field by field (`secret`, `key` and `path` keep their names), each entry listed as mapped with the
+Secret and key the cluster must hold; a value that is no list, or an entry with another key or
+without `secret` or `path`, is refused (`unit_config_form`). `fixtures/agenticspec/unit-files/`
+has one unit with both forms.
 
 | target | `environment`: text | `environment`: secret | `args` | `secret_files` |
 |---|---|---|---|---|
@@ -897,6 +902,12 @@ The checker refuses, each with its file under `architectures/broken/`:
 
 A path relative to the deploying user on a workload that does not run as the deploying user is
 `deployer_path_without_deployer`, as for the other paths of § Paths of the deploying user.
+
+The agenticspec translator maps a unit's `scratch` (agenticspec d34ea91: `[{mount, size?}]`, a
+writable directory of each instance) onto the workload's `scratch` field by field: `mount` to
+`path`, `size` to `size`. agenticspec names no medium, so none is written (`disk`). A value that is
+no list, or an entry with another key, without `mount` or with a `size` that is no whole number
+with `Ki`, `Mi`, `Gi` or `Ti`, is refused (`unit_scratch_form`).
 
 | target | `scratch` entry |
 |---|---|
