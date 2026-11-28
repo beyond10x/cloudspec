@@ -2,9 +2,15 @@
 format: aep.planning-md/3
 id: story:documentation-site
 kind: story
-status: draft
+status: implemented
 title: A documentation site built from the repository
-revision: 1
+relations:
+- serves: vision:cloudspec
+revision: 4
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T22:03:31Z", actor: "human:operator", revision: 2, decided_on: {"recorded":{"test_result":1}}}
+- {from: "proposed", to: "active", at: "2026-11-28T22:03:31Z", actor: "human:operator", revision: 3, decided_on: {"recorded":{"test_result":1}}}
+- {from: "active", to: "implemented", at: "2026-11-28T22:03:31Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Outcome
 
