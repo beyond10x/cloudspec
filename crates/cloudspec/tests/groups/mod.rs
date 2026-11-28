@@ -405,7 +405,13 @@ fn generate_systemd_and_weft_ignore_groups() {
         .iter()
         .find(|e| e["object"] == "parts.cleanup")
         .expect("the snippet in a group is covered");
-    assert_eq!(cleanup["status"], "mapped", "{cleanup}");
+    // Its innermost scope is workstation, placed on a host: weft runs a snippet's Job on any
+    // node, so the snippet is refused for that placement, not for its group.
+    assert_eq!(
+        (cleanup["status"].as_str(), cleanup["rule"].as_str()),
+        (Some("refused"), Some("weft_snippet_placement_unsupported")),
+        "{cleanup}"
+    );
     assert_eq!(doc["architecture"]["parts"]["cleanup"]["in"], "workstation");
 }
 

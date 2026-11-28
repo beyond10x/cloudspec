@@ -224,9 +224,9 @@
     "steps": [
       {
         "counts": {
-          "mapped": 13,
-          "mapped_with_loss": 0,
-          "refused": 25
+          "mapped": 14,
+          "mapped_with_loss": 1,
+          "refused": 24
         },
         "entries": [
           {
@@ -235,10 +235,10 @@
             "status": "mapped"
           },
           {
-            "note": "weft does not run this yet: a scope placed on a named host or a leased pool machine (workstation on host workstation)",
+            "note": "a scope placed on a named host or on the nodes of a pool (workstation on host workstation)",
             "object": "parts.workstation.placement",
-            "rule": "weft_placement_unsupported",
-            "status": "refused"
+            "status": "mapped",
+            "to": "cloud.workloads.DaemonSettings.node_selector weft.placement/host or weft.placement/pool"
           },
           {
             "note": "a scope: the containment of its parts, nothing runs of it (build-node)",
@@ -246,16 +246,21 @@
             "status": "mapped"
           },
           {
-            "note": "weft does not run this yet: a scope placed on a named host or a leased pool machine (build-node on pool build)",
+            "note": "a scope placed on a named host or on the nodes of a pool (build-node on pool build)",
             "object": "parts.build-node.placement",
-            "rule": "weft_placement_unsupported",
-            "status": "refused"
+            "status": "mapped",
+            "to": "cloud.workloads.DaemonSettings.node_selector weft.placement/host or weft.placement/pool"
           },
           {
-            "note": "a program run on its scope's host (pool-daemon, workload kind process, shape daemon)",
+            "note": "the lease of a pool's machine: weft runs on the pool's nodes and holds no lease (build-node, at most 8 h)",
+            "object": "parts.build-node.placement.lease",
+            "status": "mapped_with_loss"
+          },
+          {
+            "note": "weft does not run this yet: a host process carrying a field weft does not apply and would drop (pool-daemon, workload kind process, shape daemon; a socket port)",
             "object": "parts.pool-daemon",
-            "status": "mapped",
-            "to": "cloud.workloads.Workload package_kind Process, shape Daemon, isolation None"
+            "rule": "weft_process_field_unsupported",
+            "status": "refused"
           },
           {
             "note": "weft does not run this yet: a unix socket or FIFO port on the host (jobs, unix ${runtime_dir}/poold/jobs.sock)",

@@ -1,0 +1,83 @@
+type: ess-scenario/6
+domain: cloud.deployments
+scenario: deployments-plan-of-a-source-whose-placements-name-a-live-pool-and-node-is-made
+summary: A cloudspec source whose scopes are placed on a live node pool and a live node by name, the per scope among them, is planned.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop}
+      state: Open
+  - instance: environment
+    entity: cloud.architecture.Environment
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000f2
+      fields:
+        formation_id: 00000000-0000-4000-8000-0000000000f1
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        name: prod
+        quota_slice: []
+        origin: Manual
+        protected: false
+      state: Active
+  - instance: pool
+    entity: cloud.infrastructure.NodePool
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000e1
+      fields:
+        cloud_id: 00000000-0000-4000-8000-0000000000c1
+        name: builders
+        zones: [zone-a]
+        autoscaled: false
+        instance_families: []
+        arch: Amd64
+        taints: []
+        machine_type: m-large
+        image: base-image
+        min_size: 0
+        max_size: 4
+        desired_size: 2
+      state: Active
+  - instance: node
+    entity: cloud.infrastructure.Node
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000d1
+      fields:
+        cloud_id: 00000000-0000-4000-8000-0000000000c1
+        name: desk-1
+        zone: zone-a
+        role: Worker
+        join_token_expires_at: 2026-11-28T08:00:00Z
+        join_token_used: true
+      state: Ready
+  - instance: source
+    entity: cloud.deployments.DeploymentSource
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000f3
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        formation_id: 00000000-0000-4000-8000-0000000000f1
+        kind: Cloudspec
+        format_version: cloudspec-weft-submission/1
+        source_digest: sha256:00
+        helm_values: []
+        architecture_digest: sha256:01
+        binding_digest: sha256:02
+        scopes:
+          - {name: build-node, placement: {pool: builders}, per_instance: true}
+          - {name: workstation, placement: {host: desk-1}, per_instance: false}
+          - {name: shared, per_instance: false}
+        submitted_by: 00000000-0000-4000-8000-0000000000b9
+        submitted_at: 2026-11-28T08:00:00Z
+      state: Submitted
+timeline:
+  - at: 2026-11-28T09:00:00Z
+    command: cloud.deployments.PlanFromSource
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      source_id: {$instance: source}
+      scope_id: {$instance: scope}
+      environment_id: {$instance: environment}
+    outcome: planned

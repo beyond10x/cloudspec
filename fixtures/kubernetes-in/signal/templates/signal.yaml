@@ -1,0 +1,100 @@
+---
+# Source: signal/templates/signal.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: voice
+---
+# Source: signal/templates/signal.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sip
+  namespace: voice
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sip
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: sip
+    spec:
+      automountServiceAccountToken: false
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+      - name: sip
+        image: registry.example/sip@sha256:a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7
+        ports:
+        - containerPort: 5060
+          protocol: UDP
+        resources:
+          requests:
+            cpu: 100m
+            memory: 64Mi
+---
+# Source: signal/templates/signal.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mixer
+  namespace: voice
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mixer
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mixer
+    spec:
+      automountServiceAccountToken: false
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+      - name: mixer
+        image: registry.example/mixer@sha256:b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8
+        ports:
+        - containerPort: 7000
+          protocol: UDP
+        resources:
+          requests:
+            cpu: 100m
+            memory: 64Mi
+---
+# Source: signal/templates/signal.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: mixer
+  namespace: voice
+spec:
+  selector:
+    app.kubernetes.io/name: mixer
+  ports:
+  - name: control
+    port: 7000
+    protocol: UDP
+---
+# Source: signal/templates/signal.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mixer
+  namespace: voice
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mixer
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: sip
+    ports:
+    - protocol: UDP
+      port: 7000

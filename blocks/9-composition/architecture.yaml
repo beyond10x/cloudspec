@@ -307,9 +307,12 @@ entities:
   # OPEN: whether a link may cross formations (or accounts, through an `Export` below).
   # Taken: no; both components are of the link's formation.
   # weft@6798e7d:ess/4-applications/formations.yaml:261
+  # story:link-to-port-in-blocks: a link names the target's port either by its number (`port`) or
+  # by the name of a port the target serves (`to_port`), never both: a unix socket or a FIFO has a
+  # name and no number. `protocol` is optional, absent on such a link.
   - name: cloud.architecture.Link
     naming:
-      summary: An allowed call from a caller component to a target component of the same formation, on one protocol and port.
+      summary: An allowed call from a caller component to a target component of the same formation, to one port by number or by name.
     identity:
       name: link_id
       type: cloud.shared.LinkId
@@ -321,9 +324,13 @@ entities:
       - name: target_component_id
         type: cloud.shared.ComponentId
       - name: protocol
-        type: cloud.architecture.LinkProtocol
+        type: Optional<cloud.architecture.LinkProtocol>
       - name: port
-        type: cloud.edge.Port
+        type: Optional<cloud.edge.Port>
+      # The name of a port the target serves (cloud.workloads.ServedPort), a unix socket or a FIFO
+      # among them; absent on a link that names the port by number.
+      - name: to_port
+        type: Optional<String>
       # story:data-links: absent on a link that moves no data set.
       - name: data
         type: Optional<cloud.architecture.DataDirection>
@@ -339,6 +346,12 @@ entities:
       - {name: caller, kind: references, target: cloud.architecture.Component, cardinality: one, via: caller_component_id}
       - {name: target, kind: references, target: cloud.architecture.Component, cardinality: one, via: target_component_id}
       - {name: fallback, kind: references, target: cloud.architecture.Component, cardinality: one, via: fallback_component_id}
+    # story:link-to-port-in-blocks: exactly one of a numeric port and a named port (AddLink
+    # port-form).
+    invariants:
+      - any:
+          - all: [defined(port), not defined(to_port)]
+          - all: [not defined(port), defined(to_port)]
     lifecycle:
       initial: Declared
       states: [Declared]
@@ -591,6 +604,9 @@ errors:
   # weft@6798e7d:ess/4-applications/formations.yaml:526
   - name: cloud.architecture.LinkExists
     summary: The formation already allows this call on this protocol and port, and nothing was created.
+  # story:link-to-port-in-blocks: a link names one port, by number or by name.
+  - name: cloud.architecture.LinkPortForm
+    summary: The link names neither a numeric port nor a port by name, or both, and nothing was created.
   # weft@6798e7d:ess/4-applications/formations.yaml:530
   - name: cloud.architecture.RoutesRemain
     summary: A route still names this component or endpoint, and nothing changed.
@@ -724,8 +740,9 @@ events:
       - {name: formation_id, type: cloud.shared.FormationId}
       - {name: caller_component_id, type: cloud.shared.ComponentId}
       - {name: target_component_id, type: cloud.shared.ComponentId}
-      - {name: protocol, type: cloud.architecture.LinkProtocol}
-      - {name: port, type: cloud.edge.Port}
+      - {name: protocol, type: Optional<cloud.architecture.LinkProtocol>}
+      - {name: port, type: Optional<cloud.edge.Port>}
+      - {name: to_port, type: Optional<String>}
   # weft@6798e7d:ess/4-applications/formations.yaml:638
   - name: cloud.architecture.LinkRemoved
     fields:
@@ -1529,8 +1546,10 @@ commands:
       - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: caller_component_id, type: cloud.shared.ComponentId}
       - {name: target_component_id, type: cloud.shared.ComponentId}
-      - {name: protocol, type: cloud.architecture.LinkProtocol}
-      - {name: port, type: cloud.edge.Port}
+      # story:link-to-port-in-blocks: one of `port` and `to_port` (see Link).
+      - {name: protocol, type: Optional<cloud.architecture.LinkProtocol>}
+      - {name: port, type: Optional<cloud.edge.Port>}
+      - {name: to_port, type: Optional<String>}
       - {name: data, type: Optional<cloud.architecture.DataDirection>}
       # story:journeys-single-point-of-failure (see Link.criticality).
       - {name: criticality, type: Optional<cloud.architecture.LinkCriticality>}
@@ -1542,6 +1561,13 @@ commands:
       - name: not-callers-scope
         when: scope_id != caller.scope_id
         error: cloud.architecture.NoSuchFormation
+      # story:link-to-port-in-blocks: exactly one of a numeric port and a named port.
+      - name: port-form
+        when:
+          any:
+            - all: [not defined(port), not defined(to_port)]
+            - all: [defined(port), defined(to_port)]
+        error: cloud.architecture.LinkPortForm
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
         error: cloud.architecture.NoSuchFormation
@@ -1565,6 +1591,9 @@ commands:
       - name: foreign-target
         when_related: {via: input.target_component_id, predicate: formation_id != input.formation_id}
         error: cloud.architecture.NoSuchComponent
+      # story:link-to-port-in-blocks: the same port by number or by name, and the same protocol
+      # and data, each present on both or absent on both. ESS 0.99.2 reads `==` over an absent
+      # Optional as Unknown, so each comparison stands behind `defined` on both sides.
       - name: exists
         when_related:
           entity: cloud.architecture.Link
@@ -1572,9 +1601,15 @@ commands:
             all:
               - caller_component_id == input.caller_component_id
               - target_component_id == input.target_component_id
-              - protocol == input.protocol
-              - port == input.port
-              - data == input.data
+              - any:
+                  - all: [defined(port), defined(input.port), port == input.port]
+                  - all: [defined(to_port), defined(input.to_port), to_port == input.to_port]
+              - any:
+                  - all: [defined(protocol), defined(input.protocol), protocol == input.protocol]
+                  - all: [not defined(protocol), not defined(input.protocol)]
+              - any:
+                  - all: [defined(data), defined(input.data), data == input.data]
+                  - all: [not defined(data), not defined(input.data)]
           exists: true
         error: cloud.architecture.LinkExists
       - name: added
@@ -1586,6 +1621,7 @@ commands:
           target_component_id: input.target_component_id
           protocol: input.protocol
           port: input.port
+          to_port: input.to_port
           data: input.data
           criticality: input.criticality
           on_failure: input.on_failure
@@ -1599,6 +1635,7 @@ commands:
             target_component_id: input.target_component_id
             protocol: input.protocol
             port: input.port
+            to_port: input.to_port
 
   # Section 3, `Link`: "Components without a link cannot reach each other": removing the link
   # takes the reach away.
@@ -2670,8 +2707,9 @@ views:
       - name: target_name
         type: Optional<cloud.shared.ComponentName>
         field: {related: {via: target_component_id, field: name}}
-      - {name: protocol, type: cloud.architecture.LinkProtocol}
-      - {name: port, type: cloud.edge.Port}
+      - {name: protocol, type: Optional<cloud.architecture.LinkProtocol>}
+      - {name: port, type: Optional<cloud.edge.Port>}
+      - {name: to_port, type: Optional<String>}
 
   # Reachability of a component, inside (section 3, `Link` and `InternalName`): every component that
   # may call it, on which protocol and port. No row, no reach.
@@ -2688,8 +2726,9 @@ views:
       - name: caller_name
         type: Optional<cloud.shared.ComponentName>
         field: {related: {via: caller_component_id, field: name}}
-      - {name: protocol, type: cloud.architecture.LinkProtocol}
-      - {name: port, type: cloud.edge.Port}
+      - {name: protocol, type: Optional<cloud.architecture.LinkProtocol>}
+      - {name: port, type: Optional<cloud.edge.Port>}
+      - {name: to_port, type: Optional<String>}
   # cloudspec (layer rule): moved here from cloud.edge with cloud.architecture.Route.
   # Topology: the border's routes, with the endpoint's host and the component's name (section 3,
   # `Border`). The border's components are FormationComponents rows with `on_border`.

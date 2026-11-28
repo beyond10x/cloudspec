@@ -1,0 +1,4 @@
+binding: node-address-a
+architecture: node-address
+grants:
+  host_network: [signalling, media]

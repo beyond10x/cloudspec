@@ -1,0 +1,78 @@
+format: cloudspec-architecture/1
+architecture: prod
+source:
+  format: kubernetes-manifests
+  digest: sha256:24dc7dcdd1d34e6a2ab6666c36452ac4aebeb79346cfef5c311e275a89f12f42
+  path: .
+parts:
+  default:
+    block: scope
+    source:
+      format: kubernetes-manifests
+      digest: sha256:24dc7dcdd1d34e6a2ab6666c36452ac4aebeb79346cfef5c311e275a89f12f42
+      path: namespace default
+  relay:
+    block: workloads
+    kind: service
+    in: default
+    replicas: 2
+    image: registry.example/relay@sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    ports:
+    - 7400
+    checks:
+      alive:
+        kind: tcp
+        port: 7400
+    spread:
+      over: node
+      required: true
+    source:
+      format: kubernetes-manifests
+      digest: sha256:24dc7dcdd1d34e6a2ab6666c36452ac4aebeb79346cfef5c311e275a89f12f42
+      path: Deployment default/relay
+  cache:
+    block: workloads
+    kind: service
+    in: default
+    replicas: 2
+    image: registry.example/cache@sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    spread:
+      over: node
+      required: false
+    source:
+      format: kubernetes-manifests
+      digest: sha256:24dc7dcdd1d34e6a2ab6666c36452ac4aebeb79346cfef5c311e275a89f12f42
+      path: Deployment default/cache
+  debug:
+    block: workloads
+    kind: service
+    in: default
+    replicas: 1
+    image: registry.example/debug@sha256:f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6
+    claims:
+      cpu_millis: 50
+      memory_mib: 32
+    source:
+      format: kubernetes-manifests
+      digest: sha256:24dc7dcdd1d34e6a2ab6666c36452ac4aebeb79346cfef5c311e275a89f12f42
+      path: Pod default/debug
+  cache-cache:
+    block: resources
+    kind: volume
+    in: default
+    access: read_write_many
+    size: 1Gi
+    sharing: shared_read_write
+    mount: /var/lib/cache
+    source:
+      format: kubernetes-manifests
+      digest: sha256:24dc7dcdd1d34e6a2ab6666c36452ac4aebeb79346cfef5c311e275a89f12f42
+      path: PersistentVolumeClaim default/cache
+links: []
+border: []

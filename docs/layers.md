@@ -736,6 +736,12 @@ In `blocks/`, `cloud.infrastructure.NodePool` holds `zones` (one or more, rename
 and `taints`; `machine_type` is optional, for a fixed pool. `ProvisionPoolNode` names the zone of
 the node it records, one of the pool's (`ZoneOutsidePool` otherwise).
 
+`cloud.infrastructure.Node` holds `name`, unique among the nodes of its cloud that are not `Gone`.
+Both commands that make a node take it: `ProvisionPoolNode` (a node of a pool) and `ProvisionNode`
+(a host registered by hand); each refuses a name a live node of the same cloud holds
+(`name-taken`, `NodeNameTaken`). ESS has no uniqueness across rows other than such a guard. A
+scope's `placement: {host: <name>}` and `${instance}` resolve to this name (§ Scope placement).
+
 ### Checks
 
 `checks: {<name>: <check>}` on a workload (`cloud.workloads.Process.checks`,
@@ -967,6 +973,28 @@ has no Kubernetes form, as before (`block_unmapped`). The systemd generator refu
 (`block_no_systemd_form`); the weft submission refuses it (`weft_network_unsupported`), named
 with its layer and whether it is dedicated.
 
+### Endpoints at a node's address
+
+An endpoint of `kind: node_address` (`layer: l4`, `story:node-address-endpoint`) puts a workload
+on the host network on the border: callers reach it at the address of the node it runs on, on
+the ports its pods bind there, with no load balancer between. Its links lead to that workload:
+
+```yaml
+signalling-node: {block: endpoints, kind: node_address, protocol: udp, layer: l4}
+```
+
+The check refuses one whose link leads to a part that is no workload with `network: host`, or
+that no link leaves (`node_address_without_host_network`), and a `layer` other than `l4` or
+`dedicated: true` on it (`unknown_value`). A journey enters through it like through any border
+part; the single point of failure rule judges the workload behind it on its nodes: one instance
+is a finding that says the failure of its node fails the journey, and instances on the host
+network that serve a port count as apart over nodes. `generate kubernetes` writes no object for
+it and maps it, its border entry and its links (the host port is the pod's own); it names the
+endpoint on the workload's objects in the annotation `cloudspec/node-address`. `translate
+kubernetes` reads such an endpoint back from that annotation, and from a pod on the host network
+that serves a port no Service fronts (a UDP range above all), as `<workload>-node`.
+`architectures/node-address.yaml` holds the journey caller, endpoint, signalling, media.
+
 ### Host network
 
 A workload of kind `service`, `agent` or `frontend` may need `network: host`
@@ -996,22 +1024,29 @@ failure).
 
 ## Rendered Kubernetes manifests
 
-`cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]`
-reads a directory of rendered manifests, a Helm chart rendered with its values before (`helm
-template`, never by cloudspec or a test), and writes a `cloudspec-architecture/1` document named
+`cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
+[--namespace <name>] [--node-group-label <key>]...` reads a directory of rendered manifests, a
+Helm chart rendered with its values before (`helm template`, never by cloudspec or a test), and
+writes a `cloudspec-architecture/1` document named
 after the directory and its coverage report (`cloudspec-coverage/1`, step `translate kubernetes`,
 source format `kubernetes-manifests`), beside the architecture as `<stem>.coverage.json` unless
 `--coverage` names another path. Every `.yaml` and `.yml` file under the directory is read, each
 document and each item of a `List`; the source digest is the sha256 of the lines `<sha256 of the
 file>  <path>` of the files, as `sha256sum` prints them. An object with no namespace is in
-namespace `default`. A refused object stops the run with exit 1 and no architecture; the same
-input gives the same bytes. Source and code: `crates/cloudspec/src/translate/kubernetes.rs`.
+namespace `default`, or the one `--namespace` names. A mapping key given twice keeps its last
+value, as the cluster's API server keeps it, and is listed as a loss (`<object>: <path of the
+key>`); an object given again with the same text is read once, with another text the second is
+refused (`declared_twice`). A field set to null, a probe above all, is absent. A refused object
+is left out: the architecture is written without it when the check passes, the coverage lists
+the refusal, and the run exits 1 (`story:translate-kubernetes-round-3`, N17). The same input
+gives the same bytes. Source and code: `crates/cloudspec/src/translate/kubernetes.rs`.
 
 | Kubernetes | architecture |
 |---|---|
 | Namespace, or a namespace objects name | a `scope` part |
 | Deployment, StatefulSet | a `workloads` part of kind `service`, named after the object, with `replicas` |
 | DaemonSet | the same of shape `daemon`, no `replicas` |
+| Pod (a bare pod, no controller) | the same of one instance, with loss: nothing replaces it when it fails |
 | Job | the same of shape `job`, `replicas` its `parallelism` |
 | CronJob | the same of shape `schedule`, its `schedule` as `calendar` |
 | the first container | `image` by digest, else a need `{contract: container_registry, image, tag}`, with loss; a second container is a loss |
@@ -1025,16 +1060,18 @@ input gives the same bytes. Source and code: `crates/cloudspec/src/translate/kub
 | a Secret volume | `secret_files`: the whole Secret at the mount, or one key (`items` and `subPath`) as the file |
 | a `hostPath` volume | `volumes` (host directories) |
 | an `emptyDir` volume | `scratch`: `{path, size?, medium?}`, `sizeLimit` as `size`, `medium: Memory` as `memory`; read-only or a `subPath` is a loss |
-| `nodeSelector`, the one term of a required node affinity | `node.arch` from `kubernetes.io/arch`, `node.pool` from `cloudspec/pool` (the label `generate kubernetes` writes); another node label (a provider's node group), a preferred affinity or a term of several choices is a loss |
+| `nodeSelector`, the one term of a required node affinity | `node.arch` from `kubernetes.io/arch`, `node.pool` from `cloudspec/pool` (the label `generate kubernetes` writes) or from a label named with `--node-group-label <key>` (a provider's node group); another node label (a provider's node group), a preferred affinity or a term of several choices is a loss |
 | `tolerations` | `tolerations`: `{key, value?, effect?}`, `Exists` without a value; no key, or `tolerationSeconds`, is a loss |
 | `hostNetwork: true` | `network: host`; the grant the binding needs (`grants.host_network`) is listed once in the coverage as `binding: grants.host_network`, with loss: no binding is written |
 | a StatefulSet's claim templates | `resources` volumes `per` the workload, with `access`, `size`, `sharing` and `mount` |
-| PersistentVolumeClaim | a `resources` volume in its scope, its `mount` where workloads mount it (which workload mounts it is a loss) |
+| PersistentVolumeClaim | a `resources` volume in its scope, its `mount` where workloads mount it (which workload mounts it is a loss); named `<workload>-<claim>` when the workload that mounts it has its name |
 | `automountServiceAccountToken: true` (the pod's, else its ServiceAccount's) | a need `{contract: cluster_api}`; not declared, a loss |
 | pod anti-affinity on `kubernetes.io/hostname` against the workload's own pods | `spread: {over: node}`, `required: true` for the required form |
 | a topology spread constraint on `topology.kubernetes.io/zone` against its own pods | `spread: {over: zone}`, `required: true` for `DoNotSchedule` |
+| a topology spread constraint on `kubernetes.io/hostname` against its own pods | `spread: {over: node}`, `required: true` for `DoNotSchedule`, preferred for `ScheduleAnyway` |
 | Ingress, a `NodePort` Service | the workloads behind it on the `border`; the hosts and paths are a loss |
 | a `LoadBalancer` Service | an endpoint `{block: endpoints, kind: public, protocol, layer: l4, dedicated: true}` named after the Service (`<name>-endpoint` when a workload has the name) on the `border`, linked to each workload it selects; `protocol` `tcp` or `udp` when every port has it, none for both |
+| a pod on the host network serving a port no Service fronts, or naming endpoints in `cloudspec/node-address` | an endpoint `{block: endpoints, kind: node_address, protocol, layer: l4}` named `<workload>-node` (or as the annotation names it) on the `border`, linked to the workload |
 | NetworkPolicy | one link `{from, to}` per pair of workloads its rules allow, whatever the number of rules; an `ipBlock` egress as an `egress` entry `<cidr>[:<port>]`; the cluster's resolver is no link |
 | ConfigMap, Secret, ServiceAccount | listed with the workloads that read them; a Secret's values are never read, a ConfigMap mounted as files is a loss |
 
@@ -1050,7 +1087,9 @@ between the same two workloads, every field of a link but its ends, the pool of 
 placement (it comes back as each workload's `node.pool`), the name of a UDP range, the protocol
 of a load balancer of TCP and UDP ports, a frontend (a service of its static image, its route a
 served port), and an agent, which comes back as a service of its runtime image with the
-variables the generator wrote for it.
+variables the generator wrote for it. It also names each part a translation adds, with the
+reason: on `l4-media.yaml`, the endpoint `media-node`, since media serves a UDP range on the host
+network that no Service fronts and the architecture puts media on the border with no endpoint.
 
 ### The kinds table
 
@@ -1093,7 +1132,7 @@ A workload of kind `process` is a program run on its scope's host, not in a cont
 | `prestart` | `[{command, privileged?}]`: commands run in order before the process; `privileged` runs one with the host's full rights (`cloud.workloads.PrestartStep`) | `[{command: [setup], privileged: true}]` |
 | `restart` | `{policy: always \| on_failure \| never, delay?, keep_down_on_exit?: [<code>...]}` (`cloud.workloads.ProcessRestart`) | `{policy: always, delay: 10s}` |
 | `environment_files` | `[{path, optional?}]`: files of variable assignments read at start; an optional file may be missing (`cloud.workloads.EnvironmentFile`) | `[{path: /etc/poold/env, optional: true}]` |
-| `per` | a scope part: one process per instance of that scope, run in the scope of `in`; `${instance}` in `command`, an `environment` value or an `environment_files` path is the name of the instance | `per: build-node` |
+| `per` | a scope part: one process per instance of that scope, run in the scope of `in`; `${instance}` in `command`, an `environment` value or an `environment_files` path is the name of the instance, the node name (`cloud.infrastructure.Node.name`, § Scope placement) | `per: build-node` |
 
 A duration (`grace`, `delay`) is a whole number and a unit: `<n>s`, `<n>m` or `<n>h`. The new
 fields of `blocks/` live in `cloud.workloads.Workload` (`limits`, `process_priority`, `stop`,
@@ -1122,6 +1161,12 @@ and a pool or neither, a lease without a pool, and a lease of less than one whol
 `nodeSelector` on `kubernetes.io/hostname` for a host, mapped with loss (a host that is no node is
 never reached, and the namespace shares the cluster), and a required node affinity on the node
 label `cloudspec/pool` for a pool; the lease has no Kubernetes form (loss).
+
+A runtime resolves `host: <name>` to the node of that name (`cloud.infrastructure.Node.name`, one
+that is not `Gone`), `pool: <name>` to the node pool of that name (`cloud.infrastructure.NodePool.name`,
+one that is not `Deleted`), and `${instance}` of a `per` part to the name of the node the instance
+runs on. `cloud.deployments.PlanFromSource` refuses a source whose placements name no such node or
+pool, or whose `per` part names a scope without a placement, before a plan exists (§ 11).
 
 ### Host directories
 
@@ -1158,6 +1203,11 @@ apply to TCP only. A unix socket or a FIFO is reached on its host's file system:
 or FIFO port from a part outside the target's scope (`socket_cross_scope`), and a port with no
 single address, a relative socket path or a `bind` on a socket (`unknown_value`). The Kubernetes
 generator refuses unix and FIFO ports by name (`socket_no_kubernetes_form`).
+
+In `blocks/`, `cloud.architecture.Link` holds a `to_port` that names a port in `to_port` and a
+numeric one in `port`; both and `protocol` are optional. A link names exactly one of `port` and
+`to_port` (an invariant of the entity; `AddLink` refuses another form as `port-form`,
+`LinkPortForm`), so a link to a unix or FIFO port carries no port number.
 
 A unix or FIFO port may declare `activation` (`cloud.workloads.SocketActivation`): `none`, the
 default, when the process creates the path itself, or `socket`, when the service manager creates
@@ -1289,7 +1339,10 @@ format `cloudspec-weft-submission/1`:
   cloudspec-weft-submission/1`, the digest, and the submission's `digests` as
   `architecture_digest` and `binding_digest`. The DeploymentSource records both. Its
   `translator_id` is Optional: a Cloudspec source names no translator and is never translated.
-  Four outcomes check this, each before any row is read:
+  It also names `scopes`, the scope parts of the architecture as `{name, placement?,
+  per_instance}` (`cloud.deployments.SourceScope`: the part's `placement`, § Scope placement, and
+  whether a part of the architecture runs `per` instance of it), which the DeploymentSource
+  records for PlanFromSource. Five outcomes check this, each before any row is read:
 
   | outcome | refuses |
   |---|---|
@@ -1297,6 +1350,7 @@ format `cloudspec-weft-submission/1`:
   | `translator-not-allowed` | a Cloudspec source with a translator (`TranslatorNotAllowed`) |
   | `digests-required` | a Cloudspec source without both digests (`DigestsRequired`) |
   | `digests-not-cloudspec` | a source of any other kind with either digest (`DigestsOnlyForCloudspec`) |
+  | `scopes-not-cloudspec` | a source of any other kind with scope parts (`ScopesOnlyForCloudspec`) |
 
 - `cloud.deployments.PlanFromSource {source_id, scope_id, environment_id}` plans a Cloudspec
   source for an environment with no translation. The implementation copies the submitted
@@ -1312,24 +1366,47 @@ format `cloudspec-weft-submission/1`:
   | `source-not-cloudspec` | `SourceNotCloudspec`: the source is of another kind (it is translated first) |
   | `source-withdrawn` | `SourceIsWithdrawn`: the source was withdrawn |
   | `environment-foreign` | `NotFound`: the environment belongs to another formation |
+  | `unplaced-per-scope` | `UnplacedPerScope`: a part runs `per` instance of a scope of the source that has no placement |
+  | `unknown-placement-pool` | `UnknownPlacementPool`: a scope is placed on a pool no node pool that is not `Deleted` is named |
+  | `unknown-placement-host` | `UnknownPlacementHost`: a scope is placed on a host no node that is not `Gone` is named |
   | `planned` | the Plan, with `source_id` set and `translation_id` absent |
+
+  `unplaced-per-scope` is a guard on the source's `scopes`. The pool and the host are `external:`
+  in `blocks/`: ESS 0.99.2 refuses a walk over node pools or nodes inside the walk over `scopes`
+  (ESS-COMMAND-005), so the implementation looks the names up (§ Scope placement). Neither the
+  plan nor its environment names a cloud, so a pool or a node of any cloud answers.
 
 - `Plan.source_id` is the trace from a plan to its source and to the source's two digests.
   `FormationRevision` (layer 9) cannot name a source of layer 11, so the plan holds this link.
 - The coverage maps a workload of kind `snippet` (`{kind: snippet, command: [<argv>...],
   environment?, shape?}`, package kind `Snippet` of layer 5, in the format table of the
-  architecture check): one bounded command on the local placement. A scope and an external part
-  map with nothing to run.
+  architecture check): one bounded command on the local placement, in a scope with no
+  placement. A scope and an external part map with nothing to run.
 - The coverage maps a workload of kind `process` (§ Hosts): weft's apply route defines it as
   package kind `Process`, shape `Daemon`, isolation `None`. Its `command`, `run_as`, each
   `prestart` step (with `privileged`), `stop` and `restart` map; so does the `environment` of a
   process, a service or an agent, named by its text variables (a number or a Boolean is taken as
   its text), and the `args` of a service or an agent (weft's `Process.command` after the
-  program). weft's apply route skips a part whose own entry `parts.<name>` is refused, so a
-  process weft would run otherwise than written is refused as a part: without `run_as`
+  program).
+- A scope's `placement` maps: weft writes the placement of a process's scope into the
+  `node_selector` of its Daemon (`weft.placement/host` with the node of that name, or
+  `weft.placement/pool` with the pool of that name; one instance per node), a `lease` with loss
+  (weft runs on the pool's nodes and holds no lease). A process's `per` maps when its scope is
+  placed (`weft.placement/per-host`, `weft.placement/per-pool`), and so does each `${instance}`
+  of its `command` or `environment`: weft writes the name of the instance's scope node, which is
+  the node's identity until a node has a name. A host or a pool weft does not know is weft's
+  `422` at apply (`UnknownPlacementHost`, `UnknownPlacementPool`).
+- weft's apply route skips a part whose own entry `parts.<name>` is refused and no object inside
+  it, so a process weft would run otherwise than written is refused as a part: without `run_as`
   (`weft_run_as_missing`; weft's `DefineWorkload` would answer `422` `run-as-missing`), under an
-  isolation other than `none`, of a shape other than `daemon`, without a command, or with a
-  variable from a secret (weft would pass the reference as its text).
+  isolation other than `none`, of a shape other than `daemon`, without a command, with a
+  variable from a secret (weft would pass the reference as its text), `per` a scope with no
+  placement (`weft_per_unplaced`; weft would answer `422` `UnplacedPerScope` to the whole
+  apply), with a word weft reads naming `${home}` or `${runtime_dir}` or a `prestart` word naming
+  `${instance}` (`weft_process_placeholder_unsupported`), or carrying `limits`, `priority`,
+  `environment_files`, `upgrade.reload.new_pid` or a socket port, which weft would drop
+  (`weft_process_field_unsupported`, the note names each). The objects themselves are listed
+  under their own rules as well.
 - Every other construct is refused by name with the note "weft does not run this yet":
 
   | refusal | what |
@@ -1340,6 +1417,9 @@ format `cloudspec-weft-submission/1`:
   | `weft_process_isolation_unsupported` | a process under an `isolation` other than `none` |
   | `weft_process_shape_unsupported` | a process of a `shape` other than `daemon` |
   | `weft_process_command` | a process without a command (a non-empty list of strings) |
+  | `weft_per_unplaced` | a process `per` a scope with no placement |
+  | `weft_process_placeholder_unsupported` | a process with a word of its `command`, `prestart` or `environment` naming `${home}` or `${runtime_dir}`, or a `prestart` word naming `${instance}` |
+  | `weft_process_field_unsupported` | a process carrying `limits`, `priority`, `environment_files`, `upgrade.reload.new_pid` or a socket port |
   | `weft_network_unsupported` | a TCP port, a UDP port, a `tcp_udp` port or a range of UDP ports (named with its address), a contract port, an egress destination, a link, an ingress on the border, an `endpoints` part (named with its `layer` and whether it is `dedicated`) |
   | `weft_socket_unsupported` | a unix socket or FIFO port |
   | `weft_data_link_unsupported` | a link with `data` |
@@ -1347,19 +1427,18 @@ format `cloudspec-weft-submission/1`:
   | `weft_volume_unsupported` | a volume |
   | `weft_host_path_unsupported` | a host directory in `volumes` |
   | `weft_scratch_unsupported` | a scratch directory (§ Scratch directories) |
-  | `weft_placement_unsupported` | a scope's `placement` |
   | `weft_parity_unsupported` | each `parity` |
   | `weft_shape_unsupported` | a snippet of a shape other than `job` |
   | `weft_snippet_command` | a snippet without a command (a non-empty list of strings) |
   | `weft_snippet_environment` | a snippet environment that is not a map of scalars |
+  | `weft_snippet_placement_unsupported` | a snippet in a placed scope: weft runs a snippet's Job on any node |
   | `weft_block_unsupported` | a part of any other block (a contract, a non-external actor) |
   | `weft_socket_activation_unsupported` | the `activation` of a unix socket or FIFO port |
   | `weft_deployer_path_unsupported` | a path starting with `${runtime_dir}/` or `${home}/` (a socket path, a `host_path`, a `mount`), and a word of a `command` or `prestart` command, an `environment` value or an `environment_files` path naming one of them |
   | `weft_limits_unsupported` | the `limits` of a process |
   | `weft_priority_unsupported` | the `priority` of a process |
   | `weft_environment_files_unsupported` | each `environment_files` entry of a process |
-  | `weft_per_instance_unsupported` | `per` on a process |
-  | `weft_instance_unsupported` | each word naming `${instance}` |
+  | `weft_instance_unsupported` | each `prestart` word or `environment_files` path naming `${instance}` |
   | `weft_new_pid_unsupported` | `upgrade.reload.new_pid` |
   | `weft_host_network_unsupported` | the need `network: host` of a workload (§ Host network) |
 

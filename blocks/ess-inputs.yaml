@@ -25,3 +25,16 @@ specification:
 scenarios:
   - scenarios/scheduling-instance-of-other-scope.yaml
   - scenarios/scheduling-identity-not-instances.yaml
+  - scenarios/wall-clock/infrastructure-node-name-taken.yaml
+  - scenarios/wall-clock/infrastructure-node-name-in-another-cloud.yaml
+  - scenarios/wall-clock/infrastructure-pool-node-name-taken.yaml
+  - scenarios/deployments-plan-unknown-placement-pool.yaml
+  - scenarios/deployments-plan-unknown-placement-host.yaml
+  - scenarios/deployments-plan-unplaced-per-scope.yaml
+  - scenarios/deployments-plan-placements-resolve.yaml
+  - scenarios/architecture-link-to-named-port.yaml
+  - scenarios/architecture-link-without-port.yaml
+  - scenarios/architecture-link-with-port-and-to-port.yaml
+  - scenarios/architecture-link-to-port-exists.yaml
+  - scenarios/architecture-link-port-exists.yaml
+  - scenarios/architecture-link-to-other-port.yaml

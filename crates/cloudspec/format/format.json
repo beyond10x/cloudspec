@@ -94,7 +94,8 @@
       "from": "cloud.architecture.Link.target_component_id"
     },
     "to_port": {
-      "note": "workload ports, docs/layers.md section 5: a port by its name, or a TCP port by the number callers name (published, else served); not in blocks/"
+      "from": "cloud.architecture.Link.to_port",
+      "note": "workload ports, docs/layers.md section 5: a port by its name, a unix socket or a FIFO among them, or a TCP port by the number callers name (published, else served); a name is Link.to_port, a number Link.port, and a link holds one of the two"
     }
   },
   "blocks": {
@@ -127,7 +128,7 @@
           "note": "true: a load balancer of its own, which generate kubernetes writes as a Service of type LoadBalancer before the one workload the endpoint's links reach (dedicated_endpoint_unmapped otherwise); false, the default; another value is unknown_value; not in blocks/"
         },
         "kind": {
-          "note": "public or internal; not in blocks/"
+          "note": "public, internal, or node_address (layer l4: callers reach the host-network workload its links lead to at the address of the node that runs it, node_address_without_host_network otherwise; generate kubernetes writes no object for it); not in blocks/"
         },
         "layer": {
           "note": "l4 (a listener of a transport, udp or tcp, that forwards its packets) or l7 (the default, a listener of an application protocol); another value is unknown_value; not in blocks/"
