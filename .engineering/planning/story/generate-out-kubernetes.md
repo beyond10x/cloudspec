@@ -9,7 +9,7 @@ relations:
 - serves: vision:cloudspec
 - depends_on: story:translate-in-helm
 - depends_on: story:agent-workload-kind
-revision: 3
+revision: 4
 ---
 ## Epic
 
@@ -49,3 +49,7 @@ Secret and egress references (a consumer's requirement R68, relayed 2026-11-28):
     "no reference").
 - One broken manifest set per case under `fixtures/`, each refused for that case alone; the
   refusal output of each holds no byte of the refused value.
+
+Scopes as namespaces (the owner, 2026-11-28 about 03:49 CET, relayed): each scope (layer 3) of the
+architecture becomes one namespace and every part lands in its scope's namespace; from an
+architecture with three scopes the generator writes three namespaces.
