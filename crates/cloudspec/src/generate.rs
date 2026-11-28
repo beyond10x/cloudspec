@@ -6,6 +6,11 @@
 //! in the namespace of the scope it is `in`; a Service only for the ports it serves on every
 //! address (a port bound to loopback gets none). An external part is never deployed. Every object
 //! carries its source (format, digest, object path) as annotations.
+//!
+//! The network rules of the units (default deny, one allow rule per link and per addressed egress
+//! destination) are written by [`network`].
+
+pub mod network;
 
 use std::collections::BTreeMap;
 
@@ -116,7 +121,12 @@ fn serves(p: &Value) -> bool {
     served(p).is_some_and(|(all, _)| !all.is_empty())
 }
 
-pub fn generate(arch: &Value, digest: &str, pull: &Pull) -> Result<(Vec<Manifest>, Step), String> {
+pub fn generate(
+    arch: &Value,
+    digest: &str,
+    pull: &Pull,
+    net: &network::Target,
+) -> Result<(Vec<Manifest>, Step), String> {
     if str_at(arch, &["format"]) != Some(FORMAT) {
         return Err(format!("the input is not {FORMAT}"));
     }
@@ -206,6 +216,12 @@ pub fn generate(arch: &Value, digest: &str, pull: &Pull) -> Result<(Vec<Manifest
                 &format!("Service {to}"),
                 "reaches the target's served ports",
             );
+        } else if network::between_units(arch, l) {
+            step.loss(
+                &format!("links[{i}]"),
+                None,
+                "the target serves no port: no Service; its network rule allows the whole unit",
+            );
         } else {
             step.loss(
                 &format!("links[{i}]"),
@@ -226,6 +242,7 @@ pub fn generate(arch: &Value, digest: &str, pull: &Pull) -> Result<(Vec<Manifest
             );
         }
     }
+    network::rules(arch, digest, net, &mut step, &mut out);
     out.sort_by(|a, b| a.file.cmp(&b.file));
     Ok((out, step))
 }

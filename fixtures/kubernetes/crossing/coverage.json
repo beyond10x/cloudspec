@@ -248,8 +248,8 @@
         "digest": "sha256:32083538b13ac0f69dd8ce510b2da77d2883e7a88bcd39ab8e22ab395b1dd004"
       },
       "counts": {
-        "mapped": 21,
-        "mapped_with_loss": 1,
+        "mapped": 28,
+        "mapped_with_loss": 2,
         "refused": 0
       },
       "entries": [
@@ -377,6 +377,52 @@
           "status": "mapped",
           "to": "Service front",
           "note": ""
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.pair.network",
+          "status": "mapped",
+          "to": "NetworkPolicy pair/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.front.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy pair/allow-front ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "parts.index.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy pair/allow-index ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 7000"
+        },
+        {
+          "object": "links[0].network",
+          "status": "mapped",
+          "to": "NetworkPolicy pair/allow-front ingress[0]",
+          "note": "from outside the cluster: allowed by the target's declared ingress"
+        },
+        {
+          "object": "links[1].network",
+          "status": "mapped",
+          "to": "NetworkPolicy pair/allow-index ingress[1], NetworkPolicy pair/allow-front egress[0]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "parts.front.egress[0]",
+          "status": "mapped_with_loss",
+          "note": "address is a host name: a NetworkPolicy holds no host name; no rule written"
+        },
+        {
+          "object": "parts.front.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy pair/allow-front egress[1]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
         }
       ]
     }

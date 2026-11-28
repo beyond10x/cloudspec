@@ -1,0 +1,92 @@
+format: agenticspec-deployment/1
+generator: agenticspec 0.5.0
+architecture:
+  name: relay
+  document:
+    format: agenticspec-architecture/1
+    architecture: relay
+    summary: A web unit that calls an api unit; the api hands jobs to a worker unit that serves no port, writes to an archive at an address and reports to a named destination with no address.
+    parts:
+      web: {block: runtime}
+      api: {block: runtime}
+      worker: {block: runtime}
+      archive: {block: store}
+    links:
+    - {from: web, to: api, carries: request}
+    - {from: api, to: worker, carries: job}
+    - {from: api, to: archive, carries: write}
+    border: [web]
+binding:
+  name: relay
+  document:
+    format: agenticspec-binding/1
+    binding: relay
+    architecture: relay
+    target: {isolation: container, network_policy: enforced}
+packing:
+  strategy: units
+  document:
+    units:
+    - {name: web, kind: service, parts: [web], replicas: 1}
+    - {name: api, kind: service, parts: [api], replicas: 1}
+    - {name: worker, kind: service, parts: [worker], replicas: 1}
+external:
+- {part: archive, kind: store, reach: {address: "198.51.100.7:5432"}}
+units:
+- name: web
+  kind: service
+  parts: [web]
+  replicas: 1
+  code: {runtime: "sha256:6666666666666666666666666666666666666666666666666666666666666666"}
+  claims: {accelerators: 0, cpu_millis: 100, memory_mib: 64, volumes: []}
+  isolation: none
+  checks:
+    ready: {kind: http, path: /ready, port: 8080}
+  egress: []
+  secrets: []
+  roles: []
+- name: api
+  kind: service
+  parts: [api]
+  replicas: 1
+  code: {runtime: "sha256:7777777777777777777777777777777777777777777777777777777777777777"}
+  claims: {accelerators: 0, cpu_millis: 200, memory_mib: 128, volumes: []}
+  isolation: none
+  network: isolated
+  checks:
+    ready: {kind: http, path: /ready, port: 9000}
+  egress:
+  - {name: worker, link: api -> worker carries job, to: worker, carries: job, unit: worker, transport: grpc}
+  - {name: archive, link: api -> archive carries write, to: archive, carries: write, named: true, address: "198.51.100.7:5432"}
+  - {name: audit, named: true, unresolved: true}
+  secrets: []
+  roles: []
+- name: worker
+  kind: service
+  parts: [worker]
+  replicas: 1
+  code: {runtime: "sha256:8888888888888888888888888888888888888888888888888888888888888888"}
+  claims: {accelerators: 0, cpu_millis: 500, memory_mib: 256, volumes: []}
+  isolation: none
+  checks:
+    alive: {kind: exec, command: [worker, --alive]}
+  egress: []
+  secrets: []
+  roles: []
+ingress:
+- {unit: web, part: web, port: 8080, bind: all}
+- {unit: api, part: api, port: 9000, bind: all}
+requirements: []
+nested: {}
+agents: {}
+runtimes:
+  sha256:6666666666666666666666666666666666666666666666666666666666666666:
+    image: registry.example/web
+    name: web
+  sha256:7777777777777777777777777777777777777777777777777777777777777777:
+    image: registry.example/api
+    name: api
+  sha256:8888888888888888888888888888888888888888888888888888888888888888:
+    image: registry.example/worker
+    name: worker
+digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4

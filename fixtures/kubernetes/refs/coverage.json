@@ -9,8 +9,8 @@
         "digest": "sha256:7bfae8ed85d32469379c3e66afbf8945d112b407dfbd19b12486dd3877fab88e"
       },
       "counts": {
-        "mapped": 13,
-        "mapped_with_loss": 1,
+        "mapped": 17,
+        "mapped_with_loss": 2,
         "refused": 0
       },
       "entries": [
@@ -94,6 +94,34 @@
           "status": "mapped",
           "to": "Service api",
           "note": ""
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.shop.network",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.api.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-api ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "links[0].network",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-api ingress[0]",
+          "note": "from outside the cluster: allowed by the target's declared ingress"
+        },
+        {
+          "object": "parts.api.egress[0]",
+          "status": "mapped_with_loss",
+          "note": "address is a host name: a NetworkPolicy holds no host name; no rule written"
         }
       ]
     }

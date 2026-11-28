@@ -25,8 +25,10 @@
 //!   `claims` `{cpu_millis, memory_mib}`, `isolation`, `ports` (a number: served on every
 //!   address; `{port, bind: loopback}`: loopback only), `checks` `{<name>: {kind: http, path,
 //!   port} | {kind: exec, command, port}}`, `secrets` by name, `egress` as a name or `{name, to,
-//!   carries, link}`), `resources` (layer 4; `kind: volume`, `access`, `size`, `sharing`,
-//!   `mount`) and `actors` (layer 13; `kind`, `external`);
+//!   carries, link, named, unresolved, address}` (`address`: a CIDR, an IP, host:port or
+//!   `{namespace, labels}`), `network: isolated` when the workload requires network isolation),
+//!   `resources` (layer 4; `kind: volume`, `access`, `size`, `sharing`, `mount`) and `actors`
+//!   (layer 13; `kind`, `external`);
 //! - an external part: `external: true`, never deployed, with `reach` `{address}` or `{name}`
 //!   when declared; a principal is an `actors` part, any other keeps its source block;
 //! - containment: `in: <scope part>` on a workload, `per: <workload part>` on a volume (one copy
@@ -260,7 +262,8 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         }
     }
     let pull = pull(image_pull.as_deref(), images.as_deref(), tags)?;
-    let (manifests, step) = generate::generate(&arch, &yaml::sha256(text.as_bytes()), &pull)?;
+    let net = generate::network::target(&yaml::load(Path::new(&from))?.0)?;
+    let (manifests, step) = generate::generate(&arch, &yaml::sha256(text.as_bytes()), &pull, &net)?;
     steps.push(step);
     cover::write(&out.join("coverage.json"), &steps)?;
     if cover::report_refused(&steps) {

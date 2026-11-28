@@ -220,8 +220,8 @@
         "digest": "sha256:281bdebd236fd77778a903f4374d088563e37441856add2d04276527a9122b40"
       },
       "counts": {
-        "mapped": 10,
-        "mapped_with_loss": 5,
+        "mapped": 12,
+        "mapped_with_loss": 6,
         "refused": 0
       },
       "entries": [
@@ -304,6 +304,22 @@
           "object": "border.control-plane-server",
           "status": "mapped_with_loss",
           "note": "faces outside, but serves no port: nothing exposed"
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.cluster.network",
+          "status": "mapped",
+          "to": "NetworkPolicy cluster/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "links[0].network",
+          "status": "mapped_with_loss",
+          "note": "from outside the cluster: the target declares no ingress; no rule written, the default deny blocks it"
         }
       ]
     }

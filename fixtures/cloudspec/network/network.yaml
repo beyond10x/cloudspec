@@ -1,0 +1,127 @@
+format: cloudspec-architecture/1
+architecture: relay
+summary: A web unit that calls an api unit; the api hands jobs to a worker unit that serves no port, writes to an archive at an address and reports to a named destination with no address.
+source:
+  format: agenticspec-deployment/1
+  digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4
+  path: architecture.document
+parts:
+  relay:
+    block: scope
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4
+      path: binding.name
+  web:
+    block: workloads
+    kind: service
+    in: relay
+    replicas: 1
+    image: registry.example/web@sha256:6666666666666666666666666666666666666666666666666666666666666666
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: none
+    ports:
+    - 8080
+    checks:
+      ready:
+        kind: http
+        path: /ready
+        port: 8080
+    secrets: []
+    egress: []
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4
+      path: units.web
+  api:
+    block: workloads
+    kind: service
+    in: relay
+    replicas: 1
+    image: registry.example/api@sha256:7777777777777777777777777777777777777777777777777777777777777777
+    claims:
+      cpu_millis: 200
+      memory_mib: 128
+    isolation: none
+    network: isolated
+    ports:
+    - 9000
+    checks:
+      ready:
+        kind: http
+        path: /ready
+        port: 9000
+    secrets: []
+    egress:
+    - name: archive
+      to: archive
+      carries: write
+      link: api -> archive carries write
+      named: true
+      address: 198.51.100.7:5432
+    - name: audit
+      named: true
+      unresolved: true
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4
+      path: units.api
+  worker:
+    block: workloads
+    kind: service
+    in: relay
+    replicas: 1
+    image: registry.example/worker@sha256:8888888888888888888888888888888888888888888888888888888888888888
+    claims:
+      cpu_millis: 500
+      memory_mib: 256
+    isolation: none
+    checks:
+      alive:
+        kind: exec
+        command:
+        - worker
+        - --alive
+    secrets: []
+    egress: []
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4
+      path: units.worker
+  archive:
+    block: store
+    kind: store
+    external: true
+    reach:
+      address: 198.51.100.7:5432
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4
+      path: architecture.document.parts.archive
+links:
+- from: web
+  to: api
+  carries: request
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4
+    path: architecture.document.links[0]
+- from: api
+  to: worker
+  carries: job
+  protocol: grpc
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4
+    path: architecture.document.links[1]
+- from: api
+  to: archive
+  carries: write
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4
+    path: architecture.document.links[2]
+border:
+- web

@@ -1,0 +1,579 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate agenticspec",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "agenticspec-deployment/1",
+        "digest": "sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4"
+      },
+      "counts": {
+        "mapped": 53,
+        "mapped_with_loss": 1,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "binding.name",
+          "status": "mapped",
+          "to": "parts.relay",
+          "note": "the bundle declares no scope; its one scope (one namespace) takes the binding's name"
+        },
+        {
+          "object": "ingress[0]",
+          "status": "mapped",
+          "to": "parts.web.ports",
+          "note": "served on every address: a Service port"
+        },
+        {
+          "object": "ingress[1]",
+          "status": "mapped",
+          "to": "parts.api.ports",
+          "note": "served on every address: a Service port"
+        },
+        {
+          "object": "units.api.network",
+          "status": "mapped",
+          "to": "parts.api.network",
+          "note": "requires network isolation: its unit does"
+        },
+        {
+          "object": "units.web",
+          "status": "mapped",
+          "to": "parts.web",
+          "note": "a unit of kind service: a workload of kind service"
+        },
+        {
+          "object": "units.web.code.runtime",
+          "status": "mapped",
+          "to": "parts.web.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime"
+        },
+        {
+          "object": "units.web.claims",
+          "status": "mapped",
+          "to": "parts.web.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.web.isolation",
+          "status": "mapped",
+          "to": "parts.web.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.web.checks.ready",
+          "status": "mapped",
+          "to": "parts.web.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.web.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.web.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.web.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "architecture.document.parts.web",
+          "status": "mapped",
+          "to": "parts.web",
+          "note": "the part its unit is named after: a workload"
+        },
+        {
+          "object": "units.api",
+          "status": "mapped",
+          "to": "parts.api",
+          "note": "a unit of kind service: a workload of kind service"
+        },
+        {
+          "object": "units.api.code.runtime",
+          "status": "mapped",
+          "to": "parts.api.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime"
+        },
+        {
+          "object": "units.api.claims",
+          "status": "mapped",
+          "to": "parts.api.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.api.isolation",
+          "status": "mapped",
+          "to": "parts.api.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.api.checks.ready",
+          "status": "mapped",
+          "to": "parts.api.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.api.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.api.egress[1]",
+          "status": "mapped",
+          "to": "parts.api.egress",
+          "note": "a destination by name, with its address; carries and link kept as provenance"
+        },
+        {
+          "object": "units.api.egress[2]",
+          "status": "mapped",
+          "to": "parts.api.egress",
+          "note": "a destination by name; carries and link kept as provenance"
+        },
+        {
+          "object": "units.api.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "architecture.document.parts.api",
+          "status": "mapped",
+          "to": "parts.api",
+          "note": "the part its unit is named after: a workload"
+        },
+        {
+          "object": "units.worker",
+          "status": "mapped",
+          "to": "parts.worker",
+          "note": "a unit of kind service: a workload of kind service"
+        },
+        {
+          "object": "units.worker.code.runtime",
+          "status": "mapped",
+          "to": "parts.worker.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime"
+        },
+        {
+          "object": "units.worker.claims",
+          "status": "mapped",
+          "to": "parts.worker.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.worker.isolation",
+          "status": "mapped",
+          "to": "parts.worker.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.worker.checks.alive",
+          "status": "mapped",
+          "to": "parts.worker.checks.alive",
+          "note": "the check names no port"
+        },
+        {
+          "object": "units.worker.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.worker.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.worker.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "architecture.document.parts.worker",
+          "status": "mapped",
+          "to": "parts.worker",
+          "note": "the part its unit is named after: a workload"
+        },
+        {
+          "object": "architecture.document.parts.archive",
+          "status": "mapped",
+          "to": "parts.archive",
+          "note": "an external dependency: never deployed, keeps its block"
+        },
+        {
+          "object": "external[0]",
+          "status": "mapped",
+          "to": "parts.archive.reach",
+          "note": "reached at an address"
+        },
+        {
+          "object": "architecture.document.links[0]",
+          "status": "mapped",
+          "to": "links[0]",
+          "note": ""
+        },
+        {
+          "object": "units.api.egress[0]",
+          "status": "mapped",
+          "to": "links[1].protocol",
+          "note": "a link between two units: the transport is the link's protocol; no egress"
+        },
+        {
+          "object": "architecture.document.links[1]",
+          "status": "mapped",
+          "to": "links[1]",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.links[2]",
+          "status": "mapped",
+          "to": "links[2]",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.border",
+          "status": "mapped",
+          "to": "border",
+          "note": ""
+        },
+        {
+          "object": "architecture.name",
+          "status": "mapped",
+          "to": "architecture",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.summary",
+          "status": "mapped",
+          "to": "summary",
+          "note": ""
+        },
+        {
+          "object": "packing",
+          "status": "mapped",
+          "note": "units and external parts, read through units[], external and the parts"
+        },
+        {
+          "object": "binding.document.target.isolation",
+          "status": "mapped",
+          "note": "what the target gives; each unit's isolation (what its parts need) is checked against it"
+        },
+        {
+          "object": "binding.document.target.network_policy",
+          "status": "mapped",
+          "note": "whether the target enforces network rules: a target fact, not in the architecture; read by generate kubernetes"
+        },
+        {
+          "object": "binding.document.claims",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.parts",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.packing",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "runtimes.sha256:6666666666666666666666666666666666666666666666666666666666666666",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "runtimes.sha256:7777777777777777777777777777777777777777777777777777777777777777",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "runtimes.sha256:8888888888888888888888888888888888888888888888888888888888888888",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "contract",
+          "status": "mapped_with_loss",
+          "note": "ports, protocols and invariants of the contract have no construct in this slice"
+        },
+        {
+          "object": "requirements",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "nested",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "agents",
+          "status": "mapped",
+          "note": "none declared"
+        }
+      ]
+    },
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:fd8c5c65779136eb40b93989d28141910de6385c4ef28406fceddbc15c4a820c"
+      },
+      "counts": {
+        "mapped": 39,
+        "mapped_with_loss": 4,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "parts.relay",
+          "status": "mapped",
+          "to": "Namespace relay",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.web",
+          "status": "mapped",
+          "to": "Deployment relay/web",
+          "note": "a service"
+        },
+        {
+          "object": "parts.web.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.web.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.web.ports",
+          "status": "mapped",
+          "to": "containerPort and Service web",
+          "note": ""
+        },
+        {
+          "object": "parts.web.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.web.checks.ready",
+          "status": "mapped",
+          "to": "readinessProbe",
+          "note": ""
+        },
+        {
+          "object": "parts.web.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.web.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.api",
+          "status": "mapped",
+          "to": "Deployment relay/api",
+          "note": "a service"
+        },
+        {
+          "object": "parts.api.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.api.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.api.ports",
+          "status": "mapped",
+          "to": "containerPort and Service api",
+          "note": ""
+        },
+        {
+          "object": "parts.api.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.api.checks.ready",
+          "status": "mapped",
+          "to": "readinessProbe",
+          "note": ""
+        },
+        {
+          "object": "parts.api.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.api.egress",
+          "status": "mapped",
+          "to": "egress.cloudspec/destinations",
+          "note": "by destination, on the pod template"
+        },
+        {
+          "object": "parts.worker",
+          "status": "mapped",
+          "to": "Deployment relay/worker",
+          "note": "a service"
+        },
+        {
+          "object": "parts.worker.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.worker.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.worker.ports",
+          "status": "mapped",
+          "note": "no port served on every address: no containerPort, no Service"
+        },
+        {
+          "object": "parts.worker.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.worker.checks.alive",
+          "status": "mapped",
+          "to": "livenessProbe",
+          "note": "exec: runs in the container"
+        },
+        {
+          "object": "parts.worker.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.worker.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.archive",
+          "status": "mapped",
+          "note": "an external dependency: never deployed, no object written"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "to": "Service api",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[1]",
+          "status": "mapped_with_loss",
+          "note": "the target serves no port: no Service; its network rule allows the whole unit"
+        },
+        {
+          "object": "links[2]",
+          "status": "mapped_with_loss",
+          "note": "the target serves no port: no Service, the link has no Kubernetes form"
+        },
+        {
+          "object": "border.web",
+          "status": "mapped",
+          "to": "Service web",
+          "note": ""
+        },
+        {
+          "object": "binding.document.target.network_policy",
+          "status": "mapped",
+          "note": "the target enforces network rules"
+        },
+        {
+          "object": "parts.relay.network",
+          "status": "mapped",
+          "to": "NetworkPolicy relay/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.api.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy relay/allow-api ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 9000"
+        },
+        {
+          "object": "parts.web.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy relay/allow-web ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "links[0].network",
+          "status": "mapped",
+          "to": "NetworkPolicy relay/allow-api ingress[1], NetworkPolicy relay/allow-web egress[0]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "links[1].network",
+          "status": "mapped_with_loss",
+          "to": "NetworkPolicy relay/allow-worker ingress[0], NetworkPolicy relay/allow-api egress[0]",
+          "note": "no served port: the rule allows the whole unit, every port"
+        },
+        {
+          "object": "links[2].network",
+          "status": "mapped",
+          "note": "to a part that is no unit: no rule from the link; an egress entry of the source decides"
+        },
+        {
+          "object": "parts.api.egress[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy relay/allow-api egress[1]",
+          "note": "an address: ipBlock 198.51.100.7/32, TCP port 5432"
+        },
+        {
+          "object": "parts.api.egress[1]",
+          "status": "mapped_with_loss",
+          "note": "destination has no address: no rule written"
+        },
+        {
+          "object": "parts.api.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy relay/allow-api egress[2]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
+        },
+        {
+          "object": "parts.api.network",
+          "status": "mapped",
+          "note": "requires network isolation: the default deny and the allow rules give it"
+        },
+        {
+          "object": "parts.web.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy relay/allow-web egress[1]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
+        }
+      ]
+    }
+  ]
+}

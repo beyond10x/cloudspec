@@ -60,7 +60,7 @@ tasks:
         exit "$status"
 
   fixtures:
-    desc: Regenerate the golden outputs under fixtures/ (cloudspec/<case>, kubernetes/<case> for the bundles neutral, external, crossing and workload; kubernetes/refs; render/golden, the page models of render/shop.yaml with and without its coverage, check result and binding, the pages under target/render) with the cloudspec binary; review the diff, the tests compare bytes.
+    desc: Regenerate the golden outputs under fixtures/ (cloudspec/<case>, kubernetes/<case> for the bundles neutral, external, crossing, workload and network; kubernetes/refs; render/golden, the page models of render/shop.yaml with and without its coverage, check result and binding, the pages under target/render) with the cloudspec binary; review the diff, the tests compare bytes.
     cmds:
       - cargo build -p cloudspec
       - rm -rf fixtures/cloudspec/neutral fixtures/kubernetes/neutral fixtures/kubernetes/refs
@@ -69,7 +69,7 @@ tasks:
       - target/debug/cloudspec generate kubernetes --from fixtures/agenticspec/neutral/neutral.bundle.yaml --out fixtures/kubernetes/neutral
       - target/debug/cloudspec generate kubernetes --from fixtures/cloudspec/refs.yaml --out fixtures/kubernetes/refs
       - |
-        for c in external crossing workload; do
+        for c in external crossing workload network; do
           rm -rf "fixtures/cloudspec/$c" "fixtures/kubernetes/$c"
           mkdir -p "fixtures/cloudspec/$c"
           target/debug/cloudspec translate agenticspec --from "fixtures/agenticspec/$c/$c.bundle.yaml" --out "fixtures/cloudspec/$c/$c.yaml" || exit 1
