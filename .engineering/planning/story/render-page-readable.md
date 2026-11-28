@@ -2,13 +2,16 @@
 format: aep.planning-md/3
 id: story:render-page-readable
 kind: story
-status: draft
+status: active
 title: A readable page for a large architecture
 relations:
 - decomposes: epic:studio
 - serves: vision:cloudspec
 - depends_on: story:render-by-layer
-revision: 1
+revision: 3
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T13:23:50Z", actor: "human:operator", revision: 2}
+- {from: "proposed", to: "active", at: "2026-11-28T13:23:50Z", actor: "human:operator", revision: 3}
 ---
 ## Epic
 
