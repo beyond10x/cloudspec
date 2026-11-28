@@ -8,14 +8,15 @@
 //! - `load_unknown_part`: a part the architecture does not declare;
 //! - `load_rate_not_positive`: a rate of a journey or of a step that is 0 or below;
 //! - `load_form`: every other fault of form: a `format` other than `cloudspec-load/1`, a missing
-//!   or malformed `run`, `journeys`, rate, shape or payload, steps out of order or past the run,
-//!   a warm-up not shorter than the run, an override on a part whose block takes no service
-//!   figures;
+//!   or malformed `journeys`, rate, shape or payload, a malformed `run`, steps out of order or
+//!   past the run, a warm-up not shorter than the run, an override on a part whose block takes no
+//!   service figures;
 //! - `service_form`: an override of a part's service figures of another form (`service.rs`).
 //!
 //! The subject is the journey or the part, else the profile's name (`load`); the path and the
-//! message start with `load.` and the path in the profile (`mod.rs`, `check`). The model that runs
-//! the profile comes with `cloudspec simulate` (`story:simulate-load-model`).
+//! message start with `load.` and the path in the profile (`mod.rs`, `check`). `run` is optional:
+//! without it the run is [`DEFAULT_LENGTH_S`] long with a warm-up of [`DEFAULT_WARM_UP_S`]. The
+//! model that runs the profile is `cloudspec simulate` (`src/simulate.rs`).
 
 use std::collections::BTreeSet;
 
@@ -30,6 +31,10 @@ pub const UNKNOWN_FIELD: &str = "load_unknown_field";
 pub const UNKNOWN_JOURNEY: &str = "load_unknown_journey";
 pub const UNKNOWN_PART: &str = "load_unknown_part";
 pub const RATE: &str = "load_rate_not_positive";
+
+/// The run of a profile without `run`, in seconds: its length and its warm-up.
+pub const DEFAULT_LENGTH_S: f64 = 300.0;
+pub const DEFAULT_WARM_UP_S: f64 = 30.0;
 
 const SHAPE: &str = "constant, poisson or {steps: [{at_s, rate}...]}";
 
@@ -91,9 +96,12 @@ pub(super) fn check(c: &mut Checker, p: &Value, arch: &Value) {
 }
 
 /// `run: {length_s, warm_up_s}`: the run length, a number of seconds above 0, and the warm-up,
-/// from 0 up to the run length. The run length when it is valid.
+/// from 0 up to the run length; without `run`, the default run. The run length when it is valid.
 fn run(c: &mut Checker, name: &str, v: Option<&Value>) -> Option<f64> {
-    let Some(v) = v.filter(|v| v.is_mapping()) else {
+    let Some(v) = v else {
+        return Some(DEFAULT_LENGTH_S);
+    };
+    if !v.is_mapping() {
         c.add(
             FORM,
             name,
@@ -101,7 +109,7 @@ fn run(c: &mut Checker, name: &str, v: Option<&Value>) -> Option<f64> {
             "run: {length_s, warm_up_s}, the run length and the warm-up in seconds".into(),
         );
         return None;
-    };
+    }
     fields(c, name, "run", v, &["length_s", "warm_up_s"], "run");
     let length = v.get("length_s").and_then(number).filter(|l| *l > 0.0);
     if length.is_none() {

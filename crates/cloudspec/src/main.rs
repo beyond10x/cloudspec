@@ -14,6 +14,7 @@
 //!     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
 //! cloudspec check [--json] [--strict] [--load <profile>] <architecture-or-contract>...
 //! cloudspec check --json [--strict] --batch <architecture-or-contract>...
+//! cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>
 //! cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>
 //! ```
 //!
@@ -25,6 +26,11 @@
 //! one answer `{"results": [...]}`, one entry per path in argument order, each the object `check
 //! --json <path>` prints for that path alone; exit 1 when an entry is not valid; exit 2 and no
 //! answer without a path, without `--json` or with an unknown flag (`arch::cmd`).
+//!
+//! `simulate` runs the load model of an architecture under a load profile and a seed
+//! (`src/simulate.rs`): one line of JSON, the KPIs overall, per part and per journey; a refused
+//! architecture or profile answers `{"error": ...}` with exit 1, a usage error exits 2 with no
+//! answer.
 //!
 //! `render html` writes one self-contained page, drawn by agenticspec's renderer crate
 //! (`agenticspec-render`; `src/render/` maps the architecture onto its model): one band per
@@ -121,6 +127,7 @@ mod contracts;
 mod cover;
 mod generate;
 mod render;
+mod simulate;
 mod translate;
 mod yaml;
 
@@ -144,6 +151,7 @@ const USAGE: &str = "usage:
       [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
   cloudspec check [--json] [--strict] [--load <profile>] <architecture-or-contract>...
   cloudspec check --json [--strict] --batch <architecture-or-contract>...
+  cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>
   cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>";
 
 fn main() -> ExitCode {
@@ -181,6 +189,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         ["check", ..] => arch::cmd(&args[1..]),
         ["format", ..] => arch::format::cmd(&args[1..]),
         ["render", "html"] => render_cmd(rest),
+        ["simulate", ..] => simulate::cmd(&args[1..]),
         _ => Err(USAGE.into()),
     }
 }

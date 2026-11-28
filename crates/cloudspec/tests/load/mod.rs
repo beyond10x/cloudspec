@@ -107,8 +107,16 @@ type Case = (
 
 #[test]
 fn a_profile_refuses_each_fault_of_its_form_by_rule() {
-    let cases: [Case; 9] = [
+    let cases: [Case; 10] = [
         ("constant", &[("shape: poisson", "shape: constant")], None),
+        (
+            "default-run",
+            &[
+                ("run: {length_s: 600, warm_up_s: 60}\n", ""),
+                ("{at_s: 400, rate: 8}", "{at_s: 250, rate: 8}"),
+            ],
+            None,
+        ),
         (
             "steps-unordered",
             &[("{at_s: 400, rate: 8}", "{at_s: 100, rate: 8}")],
@@ -441,8 +449,8 @@ fn the_kpi_catalogue_holds_the_six_simulate_kpis_in_metaspec_rows() {
         assert_eq!(r["gate"].as_bool(), Some(false), "{id}.gate");
         assert_eq!(
             r["status"].as_str(),
-            Some("planned"),
-            "{id}: computed by the planned load model"
+            Some("simulated"),
+            "{id}: computed by cloudspec simulate"
         );
     }
 }

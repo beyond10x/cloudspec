@@ -152,6 +152,19 @@ with no answer, on a usage error:
 cargo run -p cloudspec -- check --json --batch architectures/minimal.yaml architectures/groups.yaml
 ```
 
+`simulate` runs an architecture under a load profile (`<name>.load.yaml`: the rate and shape of
+each journey's requests, and service figures per part) as a seeded discrete-event model. Each
+part is a queue with replicas times concurrency servers; each request walks its journey's links,
+and a failed call follows the link's `on_failure` (fail, retry, fallback). It prints one line of
+JSON: throughput, the 50th, 95th and 99th percentile of latency, failure rate and saturation,
+for the architecture (`kpis`), per part and per journey. The same seed gives the same bytes. An
+architecture or profile the check refuses gives `{"error": ...}` and exit 1:
+
+```console
+cargo run -p cloudspec -- simulate --load architectures/journeys.load.yaml --seed 1 \
+  architectures/journeys.yaml
+```
+
 `render html` draws an architecture as one self-contained HTML page, with the renderer of
 agenticspec (crate `agenticspec-render`): one band per layer (`docs/layers.md` § Rendering by
 layer), scopes as regions inside the workload band, parts with their ports, links labelled with

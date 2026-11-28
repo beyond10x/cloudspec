@@ -28,6 +28,7 @@ link:
     enum: cloud.architecture.FailureHandling
     note: what the caller does when the target fails; fallback goes with fallback, the part it calls instead, and stops the blast radius
   fallback: {from: cloud.architecture.Link.fallback_component_id, note: "the part a link with on_failure fallback calls instead; another use is unknown_value, a name of no part unknown_link_parts"}
+  retry: {note: "{attempts, backoff_ms?}: the policy of a link with on_failure retry or queue, the calls in all (at least 2, default 3) and the wait before each call again in milliseconds (default 0); another form or another link is unknown_value; read by cloudspec simulate; not in blocks/"}
 service:
   time_ms: {note: "the service time of one request in milliseconds, one distribution: {fixed: <ms>}, {exponential: <mean ms>} or {lognormal: {median: <ms>, p99: <ms>}}, each above 0 and p99 above median; another form is service_form. A figure of the load model under service of a part, in a load profile and in translation/block-service.yaml; not in blocks/"}
   concurrency: {note: "the requests one instance serves at once, a whole number of at least 1; with replicas the servers of the part's queue in the load model; another value is service_form; not in blocks/"}

@@ -1,6 +1,6 @@
 format: cloudspec-load/1
 load: evening
-summary: An evening on the shop of journeys.yaml. Browsing arrives as a Poisson stream of 40 requests per second; checkout starts at 2 per second and rises in two steps to 8. The ledger answers slower here than its block's default and the figures payments carries in the architecture.
+summary: An evening on the shop of journeys.yaml. Browsing arrives as a Poisson stream of 40 requests per second; checkout starts at 2 per second and rises in two steps to 8. The ledger answers slower here than its block's default, and search, one request at a time per instance, runs at about two thirds of its capacity, the busiest part.
 run: {length_s: 600, warm_up_s: 60}
 journeys:
   browse:
@@ -17,3 +17,5 @@ journeys:
 parts:
   ledger:
     service: {time_ms: {lognormal: {median: 30, p99: 250}}, concurrency: 4}
+  search:
+    service: {time_ms: {lognormal: {median: 40, p99: 200}}, concurrency: 1}

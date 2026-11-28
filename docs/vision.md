@@ -110,9 +110,11 @@ Drive an architecture with a load profile (requests per second over a day, burst
   The inputs of a request-level model, checked by `cloudspec check --load`: the load profile
   `cloudspec-load/1` (arrivals per journey, run length, payloads), service figures per part and
   their defaults per block kind in `translation/block-service.yaml` (`layers.md` § Load profiles
-  and service figures).
-- Missing: the request-level model per block (queueing, saturation, retries) that runs a profile,
-  `cloudspec simulate` (`epic:load-model`); the link from a simulated KPI to the same KPI observed.
+  and service figures). The request-level model that runs a profile, `cloudspec simulate`: a
+  seeded discrete-event run, each part a queue, a failed call following its link's `on_failure`
+  (`layers.md` § Simulate).
+- Missing: faults in a load run (a node lost, a zone down, a slow disk), many runs in one call for
+  a search (`epic:load-model`); the link from a simulated KPI to the same KPI observed.
 
 ## 8. Remodel an existing environment
 

@@ -61,7 +61,14 @@ new code is written before the specification of what it implements.
   answer `{"results": [...]}`, each entry byte for byte the object `check --json <path>` prints
   for that path alone (a test compares them), exit 1 when an entry is not valid, exit 2 and no
   answer on a usage error. metaspec's pack manifest, not this repository, declares the batch and
-  its `limit`. What it knows
+  its `limit`. `simulate --load <profile> --seed <n> [--json] [--detail] <architecture>` runs
+  the seeded load model (`src/simulate.rs`, `story:simulate-load-model`, `docs/layers.md`
+  § Simulate) and prints one line `{"kpis", "per_part", "per_journey"}` with the six
+  `cloud.*` KPIs: no timing, no path, the same bytes for the same seed. Exit 1 and `{"error"}`
+  when the check refuses the architecture or the profile, exit 2 and no answer on a usage error.
+  metaspec accepted these keys and exit codes; do not change them. `--detail` (mean wait and
+  service per part) is outside that answer. It reads `translation/block-service.yaml` once per
+  run. What it knows
   about the format is `crates/cloudspec/format/table.yaml`, compiled against `blocks/` into
   `format/format.json` by `task format`; `task check:format` fails when `blocks/` or the table
   changed since, so a change of `blocks/` runs `task format` in the same change.
@@ -80,13 +87,15 @@ new code is written before the specification of what it implements.
 - `kpis/catalogue.yaml` (`cloudspec-kpis/1`): one row per KPI with `id`, `block`, `measures` (the
   measure kind), `over`, `unit`, `summary`, `how`, `direction`, `gate` (bool), `reads` (events of
   the blocks), `status`, in a list `kpis`; metaspec reads it through its manifest's `kpis.path`.
+  The `cloud.*` rows are `status: simulated`: `cloudspec simulate` computes them.
 - `architectures/` (`cloudspec-architecture/1`): the hand-written architectures, composed
   documents (`parts`, `links`, `border`, containment by `in` or `per`), one per file,
   `architectures/<name>.yaml` (`minimal.yaml` is the valid example the broken ones are made
   from). metaspec reads a pack by this layout, so a change of a path here is a change for
   metaspec too. The `--binding` file of one beside it as `<name>.binding.yaml`; a contract document one
   names by a relative `from` beside it as `<contract>.contract.yaml`; a load profile
-  (`cloudspec-load/1`, `cloudspec check --load`) beside it as `<name>.load.yaml`.
+  (`cloudspec-load/1`, `cloudspec check --load`, `cloudspec simulate`) beside it as
+  `<name>.load.yaml`; without `run` a profile runs 300 s with a warm-up of 30 s.
   `architectures/broken/`: `<rule>.yaml`, one architecture per rule of the architecture check,
   refused for that rule alone, with a contract document it names beside it as
   `<rule>.contract.yaml`; a rule of the load profile has `<rule>.load.yaml` instead, checked with
@@ -108,7 +117,9 @@ new code is written before the specification of what it implements.
   `render/` (architectures, check results and coverage the page is drawn from, and golden page
   models), `systemd/` (golden units: `host-daemon/<scope>/` and `host-pool/<scope>/` with
   `<scope>.coverage.json` beside, the latter
-  with `architectures/host-pool.binding.yaml`, one directory per scope, and `snippet/`). The
+  with `architectures/host-pool.binding.yaml`, one directory per scope, and `snippet/`),
+  `simulate/` (architectures with `<name>.load.yaml` beside: `mmc` the M/M/c known answer,
+  `failures` the `on_failure` cases, `mid-size` the 30-part speed measurement). The
   architectures of `weft/` and `render/` are inputs of the tests and golden files of that one
   generator and stay beside them. `task fixtures` regenerates the golden files.
 

@@ -88,7 +88,7 @@ links:
 - {from: customer, to: gateway, carries: http, protocol: http}
 - {from: gateway, to: search, carries: http, protocol: http, criticality: required}
 - {from: search, to: reviews, carries: http, protocol: http, criticality: optional}
-- {from: gateway, to: cart, carries: http, protocol: http, on_failure: retry}
+- {from: gateway, to: cart, carries: http, protocol: http, on_failure: retry, retry: {attempts: 3, backoff_ms: 20}}
 - {from: cart, to: orders, carries: http, protocol: http, on_failure: queue}
 - {from: orders, to: payments, carries: http, protocol: http, on_failure: fallback, fallback: ledger}
 - {from: orders, to: ledger, carries: http, protocol: http, criticality: degraded, on_failure: fail}

@@ -1425,6 +1425,10 @@ journeys:
   it ends), and a first link whose target is not on the border.
 - `on_failure: fallback` without `fallback`, and `fallback` with another `on_failure`, are
   `unknown_value`; a `fallback` naming no part is `unknown_link_parts`.
+- A link with `on_failure: retry` or `queue` may say how often and after what wait its caller
+  calls again, `retry: {attempts, backoff_ms?}` (`attempts` a whole number of at least 2,
+  `backoff_ms` a number of at least 0; read by `cloudspec simulate`, § Simulate). Another form,
+  and `retry` on another link, are `unknown_value`.
 - **Blast radius** of a journey: walking its path from the actor, each part a `required` link
   reaches, up to the first link that is `degraded` or `optional` or falls back. The caller of
   such a link survives the failure of its target, and so of every part past it.
@@ -1485,9 +1489,9 @@ the check finds the signalling workload of one instance and nothing on the two m
 
 ## Load profiles and service figures
 
-The load model of `cloudspec simulate` (planned, `epic:load-model`) reads two inputs beside the
-architecture: what each part takes to answer one request, its **service figures**, and what
-arrives, a **load profile**. `cloudspec check` checks both forms; nothing here runs a model.
+The load model of `cloudspec simulate` (§ Simulate) reads two inputs beside the architecture:
+what each part takes to answer one request, its **service figures**, and what arrives, a **load
+profile**. `cloudspec check` checks both forms.
 
 ### Service figures
 
@@ -1551,8 +1555,9 @@ parts:
     service: {time_ms: {lognormal: {median: 30, p99: 250}}, concurrency: 4}
 ```
 
-- `run`: the run length `length_s`, a number of seconds above 0, and the warm-up `warm_up_s`,
-  from 0 up to the run length; the KPIs count only what arrives after the warm-up.
+- `run` (optional): the run length `length_s`, a number of seconds above 0, and the warm-up
+  `warm_up_s`, from 0 up to the run length; the KPIs count only what arrives after the warm-up.
+  Without `run` the default run: 300 s with a warm-up of 30 s.
 - `journeys`: per journey of the architecture (§ Journeys and single points of failure), at least
   one, its arrivals:
   - `rate`: requests per second, above 0;
@@ -1588,12 +1593,94 @@ false, error}`; `--load` without a value is a usage error (exit 2).
 
 ### KPIs
 
-`kpis/catalogue.yaml` (`cloudspec-kpis/1`, § Layout) holds the KPIs the load model computes, each
-`gate: false` and `status: planned` until `cloudspec simulate` computes them:
-`cloud.throughput_rps` (direction `higher`), `cloud.latency_p50_ms`, `cloud.latency_p95_ms`,
-`cloud.latency_p99_ms`, `cloud.failure_rate` and `cloud.saturation` (the busiest part's
-utilisation), each `lower`. They are measured over the architecture, per journey and per part
-(`cloud.saturation` over the architecture and per part).
+`kpis/catalogue.yaml` (`cloudspec-kpis/1`, § Layout) holds the KPIs `cloudspec simulate` computes,
+each `gate: false` and `status: simulated`: `cloud.throughput_rps` (direction `higher`),
+`cloud.latency_p50_ms`, `cloud.latency_p95_ms`, `cloud.latency_p99_ms`, `cloud.failure_rate` and
+`cloud.saturation` (utilisation), each `lower`. Each is answered over the architecture, per
+journey and per part.
+
+### Simulate
+
+`cloudspec simulate --load <profile> --seed <n> [--json] <architecture>` runs the load model of
+the architecture under the profile and prints one answer, one line of JSON on stdout:
+
+```json
+{"kpis": {"cloud.failure_rate": 0.002076, "cloud.latency_p50_ms": 72.437716, "...": 0},
+ "per_journey": {"browse": {"...": 0}, "checkout": {"...": 0}},
+ "per_part": {"gateway": {"...": 0}, "search": {"cloud.saturation": 0.683759, "...": 0}}}
+```
+
+- The architecture is the last argument; `--json` is the only form and may be left out. The
+  answer holds no timing and no path, and is the same bytes for the same architecture, profile
+  and seed: the run is one thread.
+- Exit 0 with an answer. A file that cannot be read, a document that is no architecture, and an
+  architecture or a profile `cloudspec check --load` refuses answer `{"error": "<text>"}` with
+  exit 1; the text names each violation with its rule. A usage error (no `--load`, no whole
+  number after `--seed`, no architecture or more than one, an unknown flag) prints nothing on
+  stdout and exits 2.
+- `per_part` holds every part a journey calls, its links' targets and fallbacks; an actor is no
+  queue. `per_journey` holds every journey the profile names.
+- `--detail` adds `detail.per_part`, `{calls, mean_wait_ms, mean_service_ms}` per part, outside
+  the answer of the contract; the known-answer test reads it.
+
+The model, a seeded discrete-event run:
+
+- Requests of a journey arrive by its rate and shape from the start to the end of the run and
+  walk the journey's links in order; each link is a call of its target.
+- Each part is one queue, first come first served, with `replicas x concurrency` servers and the
+  part's service time (§ Service figures: the default of its block kind, then its own `service`,
+  then the profile's, field by field). A part over capacity queues without bound. A server is
+  held for the part's own service time, not while the request goes on to the next part. A part
+  with no figures (an external part of a foreign block) answers at once, with any number of
+  servers, and never fails.
+- A call fails with the part's `error_rate`, drawn when its service ends. Then the link's
+  `on_failure`:
+  - `retry`: the same part again after the link's `retry.backoff_ms`, up to `retry.attempts`
+    calls in all (default 3 calls, no wait); `queue` does the same, a queue delivering again;
+  - `fallback`: the part `fallback` names, once; when it answers the request goes on along the
+    path;
+  - `fail`, or a call that still fails: a `required` link (the default) fails the request; a
+    `degraded` or `optional` one ends it as answered, and no part past it is called.
+- Failure domains are not simulated; the check judges them (§ Journeys and single points of
+  failure).
+- What counts: the requests that arrive between the warm-up and the end of the run, each followed
+  to its end. Throughput: answered requests (answered calls, for a part) per second of that
+  window. Latency: the nearest-rank percentile of the time from arrival to answer of the answered
+  requests; for a part, of every call, wait and service. Failure rate: the failed share of the
+  requests (of the calls, for a part). Saturation: a part's busy server time in the window over
+  its capacity; for a journey the largest of the parts it calls, for the architecture of all
+  parts. Numbers are rounded to 6 decimals.
+
+`retry: {attempts, backoff_ms?}` is a field of a link with `on_failure: retry` or `queue`
+(format table, not in `blocks/`): `attempts` a whole number of at least 2, `backoff_ms` a number of
+at least 0. Another form, or the field on another link, is `unknown_value`.
+
+Known answers and figures, each a test (`crates/cloudspec/tests/simulate/`):
+
+- M/M/c: `fixtures/simulate/mmc.yaml` with `mmc.load.yaml` (Poisson arrivals of 1500 per second,
+  an exponential service of mean 2 ms, 4 servers, utilisation 0.75, the default run) waits a mean
+  within 5 % of the Erlang C mean wait, 1.0189 ms; over seeds 1 to 20 the error stayed within
+  -2.5 % and +3.3 %.
+- Another seed: on `architectures/journeys.yaml` with `journeys.load.yaml`, two seeds agree
+  within 10 % on throughput and the 50th and 95th percentile, within 15 % on the 99th, and within
+  0.02 on a share; over seeds 1 to 20 the 99th percentile spread 12.4 %, the others at most 7.1 %.
+- Doubling the replicas of the busiest part of that pair (search) lowers the architecture's
+  95th percentile and its saturation.
+- `fixtures/simulate/failures.yaml` with `failures.load.yaml`: of calls that fail half the time,
+  a failing link loses half the requests, three attempts an eighth, a fallback and an optional
+  link none.
+
+Speed, `fixtures/simulate/mid-size.yaml` (30 parts, 3 journeys of 10 links, about 32 requests per
+second) with `mid-size.load.yaml` at the default run, 30 runs of the whole command each (process
+start, reading, the check and the run), on the shared host without `slot`, load average 11:
+
+| binary | min | median | p90 | max |
+|---|---|---|---|---|
+| release | 14.6 ms | 16.0 ms | 16.7 ms | 22.0 ms |
+| dev profile (`opt-level = 1`) | 18.3 ms | 19.6 ms | 24.0 ms | 26.5 ms |
+
+`cloudspec check --load` on the same pair takes 3.8 ms (median, release), so the run itself takes
+about 12 ms.
 
 ## Rendering by layer
 
@@ -1675,7 +1762,8 @@ work on either side (`vision.md` § 15).
   - `border`: the names of the parts that face outside (the ingresses and the external
     dependencies);
   - `journeys`: the paths users take, `[{name, from: <actor>, path: [<link>...]}]`, and on a link
-    `criticality`, `on_failure` and `fallback` (§ Journeys and single points of failure);
+    `criticality`, `on_failure`, `fallback` and `retry` (§ Journeys and single points of
+    failure);
   - `service` on a part: its service figures for the load model (§ Load profiles and service
     figures);
   - containment: `in: <part>` places a part inside another (a component in a zone, a scope, a
@@ -1691,15 +1779,17 @@ work on either side (`vision.md` § 15).
     `<name>.yaml` (a runtime, a registry, an `image_build` provider, systemd settings);
   - `<contract>.contract.yaml`, format `cloudspec-contract/1`: a contract document an
     architecture there names by a relative `from`;
-  - `<name>.load.yaml`, format `cloudspec-load/1`: a load profile `cloudspec check --load` reads
-    with `<name>.yaml` (§ Load profiles and service figures).
+  - `<name>.load.yaml`, format `cloudspec-load/1`: a load profile `cloudspec check --load` and
+    `cloudspec simulate` read with `<name>.yaml` (§ Load profiles and service figures).
 
   An architecture `translate` writes is no hand-written one: it stays under `fixtures/cloudspec/`
   with its coverage, and the bindings of the bundles stay beside them; the rendered manifests
   `translate kubernetes` reads lie under `fixtures/kubernetes-in/<case>/`, written by hand,
   synthetic, and its architecture under `fixtures/cloudspec/kubernetes-<case>/`. The architectures under
   `fixtures/weft/` and `fixtures/render/` are inputs of the tests and golden files of that one
-  generator and stay there.
+  generator and stay there. The pairs under `fixtures/simulate/` (an architecture and its
+  `<name>.load.yaml`) are the inputs of the known answers and the speed measurement of
+  `cloudspec simulate` (§ Simulate).
 - `architectures/broken/<rule_id>.yaml`: one architecture per rule, valid except for that rule and
   refused for it alone; a contract document it names lies beside it as
   `<rule_id>.contract.yaml`. The file of a rule whose findings are warnings

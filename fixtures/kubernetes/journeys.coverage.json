@@ -6,7 +6,7 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/1",
-        "digest": "sha256:bd4609b56a9a3dbc4d9d4378d31c240fae51fb03a38d3888c4370d2f0ac3b893"
+        "digest": "sha256:4a0c7a06c8f90b377f26f5a0337ebac2430a96d81b5388ac710450f07d148106"
       },
       "counts": {
         "mapped": 92,

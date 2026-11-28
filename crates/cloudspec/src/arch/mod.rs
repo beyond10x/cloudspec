@@ -51,9 +51,11 @@ pub mod pools;
 mod rules;
 mod service;
 
+pub use journeys::link_named;
+pub use load::{DEFAULT_LENGTH_S, DEFAULT_WARM_UP_S};
 pub use rules::{
-    dedicated, deployer_prefix, deployer_words, instance_words, node, parities, published_port,
-    scope_of, socket, spread, udp_port, udp_range, L4_ADDRESS,
+    dedicated, deployer_prefix, deployer_words, instance_words, instances, node, parities,
+    published_port, scope_of, socket, spread, udp_port, udp_range, L4_ADDRESS,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -521,7 +523,12 @@ pub fn report_with(file: &str, doc: &Value, strict: bool) -> FileReport {
 
 /// [`report_with`], and an architecture checked against the load profile `load` (its file and
 /// document) when one is given; the report names the profile.
-fn report_load(file: &str, doc: &Value, strict: bool, load: Option<(&str, &Value)>) -> FileReport {
+pub fn report_load(
+    file: &str,
+    doc: &Value,
+    strict: bool,
+    load: Option<(&str, &Value)>,
+) -> FileReport {
     let mut r = report_of(file, doc, strict, load.map(|(_, p)| p));
     r.load = load.map(|(f, _)| f.into());
     r

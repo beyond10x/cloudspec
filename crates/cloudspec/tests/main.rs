@@ -29,6 +29,7 @@ mod packing;
 mod pools;
 mod render;
 mod scratchdirs;
+mod simulate;
 mod spread;
 mod systemd;
 mod weft;
