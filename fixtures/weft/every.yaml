@@ -43,6 +43,8 @@ parts:
     ports:
     - 8080
     - {name: store, direction: out, kind: use, contract: store-api/1}
+    volumes:
+    - {host_path: /srv/api, mount: same, mode: ro}
     egress:
     - name: payments
     secrets:
@@ -116,6 +118,22 @@ parts:
     isolation: none
     run_as: {user: builder}
     limits: {open_files: 4096}
+  moved:
+    block: workloads
+    kind: process
+    in: shop
+    command: [poold, check]
+    isolation: none
+    run_as: {user: builder}
+    volumes:
+    - {host_path: /srv/moved, mount: /data, mode: rw}
+  homed:
+    block: workloads
+    kind: process
+    in: shop
+    command: [poold, check]
+    isolation: none
+    run_as: {user: deployer}
   plain:
     block: workloads
     kind: process
@@ -172,6 +190,11 @@ links:
   carries: tree
   protocol: ssh
   data: push
+- from: daemon
+  to: api
+  carries: rows
+  protocol: tcp
+  data: pull
 border:
 - api
 - payments

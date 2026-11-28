@@ -76,8 +76,13 @@ pub const PER_UNPLACED: usize = 54;
 pub const PROCESS_FIELDS: usize = 55;
 pub const INSTANCE_MAPPED: usize = 56;
 pub const SNIPPET_PLACED: usize = 57;
+pub const HOST_PATH_MAPPED: usize = 58;
+pub const MOUNT_NOT_SAME: usize = 59;
+pub const DEPLOYER_PATH_MAPPED: usize = 60;
+pub const DEPLOYER_UNRESOLVED: usize = 61;
+pub const DATA_LINK_PORT: usize = 62;
 
-pub const TABLE: [Row; 58] = [
+pub const TABLE: [Row; 63] = [
     Row {
         what: "one bounded command on the local placement, package kind snippet",
         runs: Runs::Yes("cloud.workloads.Workload package_kind Snippet"),
@@ -141,8 +146,8 @@ pub const TABLE: [Row; 58] = [
         runs: Runs::No("weft_network_unsupported"),
     },
     Row {
-        what: "a data set moved over a link",
-        runs: Runs::No("weft_data_link_unsupported"),
+        what: "a data set moved over a link: weft records the link and moves no data",
+        runs: Runs::Loss,
     },
     Row {
         what: "an ingress on the border",
@@ -161,7 +166,7 @@ pub const TABLE: [Row; 58] = [
         runs: Runs::No("weft_volume_unsupported"),
     },
     Row {
-        what: "a host directory mounted into a workload",
+        what: "a host directory mounted into a container workload (service, agent)",
         runs: Runs::No("weft_host_path_unsupported"),
     },
     Row {
@@ -195,7 +200,7 @@ pub const TABLE: [Row; 58] = [
         runs: Runs::No("weft_socket_activation_unsupported"),
     },
     Row {
-        what: "a path in the deploying user's runtime directory or home",
+        what: "a path in the deploying user's runtime directory or home where weft does not write it (a socket path, a prestart word, an environment file path)",
         runs: Runs::No("weft_deployer_path_unsupported"),
     },
     Row {
@@ -285,7 +290,7 @@ pub const TABLE: [Row; 58] = [
         runs: Runs::No("weft_secret_unsupported"),
     },
     Row {
-        what: "a host process whose command, prestart or environment names ${home} or ${runtime_dir}, or whose prestart names ${instance} (weft does not resolve it as written)",
+        what: "a host process whose prestart names ${home}, ${runtime_dir} or ${instance}, or whose host directory names ${instance} (weft does not resolve it there)",
         runs: Runs::No("weft_process_placeholder_unsupported"),
     },
     Row {
@@ -315,5 +320,27 @@ pub const TABLE: [Row; 58] = [
     Row {
         what: "a snippet in a placed scope (weft runs a snippet's Job on any node)",
         runs: Runs::No("weft_snippet_placement_unsupported"),
+    },
+    Row {
+        what: "a host directory a host process sees at its own path (mount same)",
+        runs: Runs::Yes("cloud.workloads.Workload.volumes"),
+    },
+    Row {
+        what: "a host process with a host directory mounted elsewhere than at its own path (weft answers 422 MountNotSame)",
+        runs: Runs::No("weft_mount_not_same"),
+    },
+    Row {
+        what: "a word or path of a host process naming ${home} or ${runtime_dir}, written per node at instance creation",
+        runs: Runs::Yes(
+            "cloud.workloads.Workload.run_as deployer: the home or runtime directory of the node's deploying user",
+        ),
+    },
+    Row {
+        what: "a host process that needs the deploying user (run_as deployer, ${home} or ${runtime_dir}) on no one known node: an unplaced scope, or per a scope while its own scope is on no host (weft answers no-deployer)",
+        runs: Runs::No("weft_deployer_unresolved"),
+    },
+    Row {
+        what: "a data link whose port weft cannot name (AddLink takes 1 to 65535)",
+        runs: Runs::No("weft_data_link_port"),
     },
 ];

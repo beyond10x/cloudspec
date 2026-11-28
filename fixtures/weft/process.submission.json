@@ -2,7 +2,40 @@
   "architecture": {
     "architecture": "process",
     "format": "cloudspec-architecture/1",
+    "links": [
+      {
+        "carries": "tree",
+        "data": "push",
+        "from": "agentd",
+        "protocol": "ssh",
+        "to": "poold"
+      }
+    ],
     "parts": {
+      "agentd": {
+        "block": "workloads",
+        "command": [
+          "${home}/.local/bin/agentd",
+          "serve"
+        ],
+        "environment": {
+          "AGENTD_SOCKET": "${runtime_dir}/agentd.sock"
+        },
+        "in": "workstation",
+        "isolation": "none",
+        "kind": "process",
+        "run_as": {
+          "user": "deployer"
+        },
+        "shape": "daemon",
+        "volumes": [
+          {
+            "host_path": "${home}/work",
+            "mode": "rw",
+            "mount": "same"
+          }
+        ]
+      },
       "node": {
         "block": "scope",
         "placement": {
@@ -63,7 +96,14 @@
         "stop": {
           "grace": "30s",
           "kill": "mixed"
-        }
+        },
+        "volumes": [
+          {
+            "host_path": "/srv/pool/work",
+            "mode": "rw",
+            "mount": "same"
+          }
+        ]
       },
       "sweeper": {
         "block": "workloads",
@@ -92,7 +132,7 @@
         }
       }
     },
-    "summary": "Host processes with every field weft takes of one. poold, on the nodes of a leased pool, has its command, the host user it runs as, an environment of a text, a number and a Boolean, two prestart steps, its stop and its restart. sweeper runs on a named host once per node of that pool and names the node by ${instance}. generate weft maps each, the lease with loss (fixtures/weft/process.submission.json)."
+    "summary": "Host processes with every field weft takes of one. poold, on the nodes of a leased pool, has its command, the host user it runs as, an environment of a text, a number and a Boolean, two prestart steps, its stop, its restart and a host directory at its own path. sweeper runs on a named host once per node of that pool and names the node by ${instance}. agentd runs on that host as its deploying user, with ${home} and ${runtime_dir} in its command, environment and host directory, and pushes a tree to poold over ssh. generate weft maps each, the lease and the data link with loss (fixtures/weft/process.submission.json)."
   },
   "binding": null,
   "coverage": {
@@ -100,8 +140,8 @@
     "steps": [
       {
         "counts": {
-          "mapped": 19,
-          "mapped_with_loss": 1,
+          "mapped": 28,
+          "mapped_with_loss": 2,
           "refused": 0
         },
         "entries": [
@@ -137,6 +177,12 @@
             "object": "parts.poold",
             "status": "mapped",
             "to": "cloud.workloads.Workload package_kind Process, shape Daemon, isolation None"
+          },
+          {
+            "note": "a host directory a host process sees at its own path (mount same) (/srv/pool/work)",
+            "object": "parts.poold.volumes[0]",
+            "status": "mapped",
+            "to": "cloud.workloads.Workload.volumes"
           },
           {
             "note": "the argv of a host process (4 words)",
@@ -221,10 +267,63 @@
             "object": "parts.sweeper.environment",
             "status": "mapped",
             "to": "cloud.workloads.Process.environment"
+          },
+          {
+            "note": "a program run on its scope's host (agentd, workload kind process, shape daemon)",
+            "object": "parts.agentd",
+            "status": "mapped",
+            "to": "cloud.workloads.Workload package_kind Process, shape Daemon, isolation None"
+          },
+          {
+            "note": "a host directory a host process sees at its own path (mount same) (${home}/work)",
+            "object": "parts.agentd.volumes[0]",
+            "status": "mapped",
+            "to": "cloud.workloads.Workload.volumes"
+          },
+          {
+            "note": "a word or path of a host process naming ${home} or ${runtime_dir}, written per node at instance creation (${home}/work)",
+            "object": "parts.agentd.volumes[0].host_path",
+            "status": "mapped",
+            "to": "cloud.workloads.Workload.run_as deployer: the home or runtime directory of the node's deploying user"
+          },
+          {
+            "note": "a word or path of a host process naming ${home} or ${runtime_dir}, written per node at instance creation (${home}/.local/bin/agentd)",
+            "object": "parts.agentd.command[0]",
+            "status": "mapped",
+            "to": "cloud.workloads.Workload.run_as deployer: the home or runtime directory of the node's deploying user"
+          },
+          {
+            "note": "a word or path of a host process naming ${home} or ${runtime_dir}, written per node at instance creation (${runtime_dir}/agentd.sock)",
+            "object": "parts.agentd.environment.AGENTD_SOCKET",
+            "status": "mapped",
+            "to": "cloud.workloads.Workload.run_as deployer: the home or runtime directory of the node's deploying user"
+          },
+          {
+            "note": "the argv of a host process (2 words)",
+            "object": "parts.agentd.command",
+            "status": "mapped",
+            "to": "cloud.workloads.Process.command"
+          },
+          {
+            "note": "the host user a host process runs as (run_as) (agentd as deployer)",
+            "object": "parts.agentd.run_as",
+            "status": "mapped",
+            "to": "cloud.workloads.Workload.run_as"
+          },
+          {
+            "note": "the text variables of a host process's environment (AGENTD_SOCKET)",
+            "object": "parts.agentd.environment",
+            "status": "mapped",
+            "to": "cloud.workloads.Process.environment"
+          },
+          {
+            "note": "a data set moved over a link: weft records the link and moves no data (agentd->poold:tree, data push, port 22)",
+            "object": "links[0]",
+            "status": "mapped_with_loss"
           }
         ],
         "source": {
-          "digest": "sha256:c788d845ca259c7b6565d3f4d4d0d304fd426cb162581fdf0f90fa1c699d9d9d",
+          "digest": "sha256:e32d2982684df6c4d4543afc164d0577e85d4bc3b2f0d88cf81943ea27ff8c14",
           "format": "cloudspec-architecture/1"
         },
         "status": "mapped_with_loss",
@@ -233,7 +332,7 @@
     ]
   },
   "digests": {
-    "architecture": "sha256:c788d845ca259c7b6565d3f4d4d0d304fd426cb162581fdf0f90fa1c699d9d9d",
+    "architecture": "sha256:e32d2982684df6c4d4543afc164d0577e85d4bc3b2f0d88cf81943ea27ff8c14",
     "binding": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
   },
   "format": "cloudspec-weft-submission/1"

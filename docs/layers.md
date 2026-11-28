@@ -1396,17 +1396,29 @@ format `cloudspec-weft-submission/1`:
   of its `command` or `environment`: weft writes the name of the instance's scope node, which is
   the node's identity until a node has a name. A host or a pool weft does not know is weft's
   `422` at apply (`UnknownPlacementHost`, `UnknownPlacementPool`).
+- A process's host directories map when each is seen at its own path (`mount: same`, isolation
+  `None` sees the host without a mount), and so does each `${home}` or `${runtime_dir}` of its
+  `command`, its `environment` values, a `host_path` or a `mount`: weft writes the home and the
+  runtime directory of the deploying user its node reports when it creates the instance, and the
+  user itself for `run_as: deployer`. A link with `data` maps with loss: weft records it
+  (`AddLink`, with the port its `to_port` names, else the port named after its protocol, else 22
+  for `ssh` and 80 for `http`) and moves no data; one with no such port is refused
+  (`weft_data_link_port`). weft records every link with `data`, refused or not.
 - weft's apply route skips a part whose own entry `parts.<name>` is refused and no object inside
   it, so a process weft would run otherwise than written is refused as a part: without `run_as`
   (`weft_run_as_missing`; weft's `DefineWorkload` would answer `422` `run-as-missing`), under an
   isolation other than `none`, of a shape other than `daemon`, without a command, with a
   variable from a secret (weft would pass the reference as its text), `per` a scope with no
   placement (`weft_per_unplaced`; weft would answer `422` `UnplacedPerScope` to the whole
-  apply), with a word weft reads naming `${home}` or `${runtime_dir}` or a `prestart` word naming
-  `${instance}` (`weft_process_placeholder_unsupported`), or carrying `limits`, `priority`,
-  `environment_files`, `upgrade.reload.new_pid` or a socket port, which weft would drop
-  (`weft_process_field_unsupported`, the note names each). The objects themselves are listed
-  under their own rules as well.
+  apply), with a host directory elsewhere than at its own path (`weft_mount_not_same`; `422`
+  `MountNotSame` to the whole apply), with a placeholder where weft does not resolve it (a
+  `prestart` word naming `${home}`, `${runtime_dir}` or `${instance}`, or a host directory
+  naming `${instance}`: `weft_process_placeholder_unsupported`), needing the deploying user on
+  no one known node (in a scope with no placement, or `per` a scope while its own scope is on no
+  host: `weft_deployer_unresolved`; weft's `CreateInstance` would answer `no-deployer`), or
+  carrying `limits`, `priority`, `environment_files`, `upgrade.reload.new_pid` or a socket port,
+  which weft would drop (`weft_process_field_unsupported`, the note names each). The objects
+  themselves are listed under their own rules as well.
 - Every other construct is refused by name with the note "weft does not run this yet":
 
   | refusal | what |
@@ -1418,14 +1430,16 @@ format `cloudspec-weft-submission/1`:
   | `weft_process_shape_unsupported` | a process of a `shape` other than `daemon` |
   | `weft_process_command` | a process without a command (a non-empty list of strings) |
   | `weft_per_unplaced` | a process `per` a scope with no placement |
-  | `weft_process_placeholder_unsupported` | a process with a word of its `command`, `prestart` or `environment` naming `${home}` or `${runtime_dir}`, or a `prestart` word naming `${instance}` |
+  | `weft_process_placeholder_unsupported` | a process with a `prestart` word naming `${home}`, `${runtime_dir}` or `${instance}`, or a host directory naming `${instance}` |
+  | `weft_mount_not_same` | a process with a host directory whose `mount` is not `same` |
+  | `weft_deployer_unresolved` | a process that needs the deploying user (`run_as: deployer`, `${home}`, `${runtime_dir}`) in a scope with no placement, or `per` a scope while its own scope is on no host |
+  | `weft_data_link_port` | a link with `data` whose port weft cannot name |
   | `weft_process_field_unsupported` | a process carrying `limits`, `priority`, `environment_files`, `upgrade.reload.new_pid` or a socket port |
   | `weft_network_unsupported` | a TCP port, a UDP port, a `tcp_udp` port or a range of UDP ports (named with its address), a contract port, an egress destination, a link, an ingress on the border, an `endpoints` part (named with its `layer` and whether it is `dedicated`) |
   | `weft_socket_unsupported` | a unix socket or FIFO port |
-  | `weft_data_link_unsupported` | a link with `data` |
   | `weft_secret_unsupported` | a secret, a variable of an `environment` from a secret (and the process that names one, as a part), a secret file |
   | `weft_volume_unsupported` | a volume |
-  | `weft_host_path_unsupported` | a host directory in `volumes` |
+  | `weft_host_path_unsupported` | a host directory in the `volumes` of a service or an agent |
   | `weft_scratch_unsupported` | a scratch directory (§ Scratch directories) |
   | `weft_parity_unsupported` | each `parity` |
   | `weft_shape_unsupported` | a snippet of a shape other than `job` |
@@ -1434,7 +1448,7 @@ format `cloudspec-weft-submission/1`:
   | `weft_snippet_placement_unsupported` | a snippet in a placed scope: weft runs a snippet's Job on any node |
   | `weft_block_unsupported` | a part of any other block (a contract, a non-external actor) |
   | `weft_socket_activation_unsupported` | the `activation` of a unix socket or FIFO port |
-  | `weft_deployer_path_unsupported` | a path starting with `${runtime_dir}/` or `${home}/` (a socket path, a `host_path`, a `mount`), and a word of a `command` or `prestart` command, an `environment` value or an `environment_files` path naming one of them |
+  | `weft_deployer_path_unsupported` | a path starting with `${runtime_dir}/` or `${home}/` where weft does not write the deploying user: a socket path, a word of a `prestart` command, an `environment_files` path, a path of a service or an agent |
   | `weft_limits_unsupported` | the `limits` of a process |
   | `weft_priority_unsupported` | the `priority` of a process |
   | `weft_environment_files_unsupported` | each `environment_files` entry of a process |

@@ -5,16 +5,18 @@
 //! as JSON, and each digest is the sha256 of the canonical JSON of its member ([`canonical`]:
 //! keys sorted, no white space). The coverage says which parts weft runs today, by the table of
 //! [`runs`]: a workload of kind `snippet` (one bounded command) maps; a host process maps with
-//! its command, `run_as`, `prestart`, `stop`, `restart`, `per` and each `${instance}` of its
-//! command or environment, unless weft would run it otherwise than written ([`process_row`]);
-//! a scope's placement maps (its lease with loss); the text variables of an environment and the
+//! its command, `run_as`, `prestart`, `stop`, `restart`, `per`, each host directory at its own
+//! path, each `${instance}` of its command or environment and each `${home}` or `${runtime_dir}`
+//! of its command, environment or host directories, unless weft would run it otherwise than
+//! written ([`process_row`]); a scope's placement maps (its lease with loss); a data link maps
+//! with loss (weft records it and moves no data); the text variables of an environment and the
 //! arguments of a service or an agent map. Every other workload kind (service, agent,
-//! frontend), a port (TCP, contract, unix socket, FIFO), an egress destination, a link and a
-//! data link, an ingress on the border, an endpoint, a secret, a volume, a host directory, a
-//! parity, the activation of a socket port, a path of the deploying user, a variable from a
-//! secret, a secret file, a scratch directory and the other host settings of a process (limits,
-//! priority, environment files, `new_pid`, a prestart `${instance}`) is refused by name with the
-//! note "weft does not run this yet". The architecture check runs first and refuses as in every
+//! frontend), a port (TCP, contract, unix socket, FIFO), an egress destination, a link, an
+//! ingress on the border, an endpoint, a secret, a volume, a host directory of a service or an
+//! agent, a parity, the activation of a socket port, a path of the deploying user where weft does
+//! not write it, a variable from a secret, a secret file, a scratch directory and the other host
+//! settings of a process (limits, priority, environment files, `new_pid`, a prestart
+//! `${instance}`) is refused by name with the note "weft does not run this yet". The architecture check runs first and refuses as in every
 //! other command. As the Kubernetes generator does, the file is written and a refusal makes the
 //! exit code 1.
 //!
@@ -81,8 +83,9 @@ fn cover(step: &mut Step, row: usize, object: &str, name: &str) {
 }
 
 /// What a workload asks of its host and network: each port (a TCP endpoint, a contract port, a
-/// unix socket or FIFO), egress destination, secret and host directory, refused by name.
-fn host_and_network(step: &mut Step, pp: &str, p: &Value) {
+/// unix socket or FIFO), egress destination and secret, refused by name, and each host directory:
+/// mapped on a process at its own path, else refused.
+fn host_and_network(step: &mut Step, pp: &str, p: &Value, process: bool) {
     for (i, x) in seq(p.get("ports")).iter().enumerate() {
         let xp = format!("{pp}.ports[{i}]");
         let named = |what: &str| match str_at(x, &["name"]) {
@@ -101,7 +104,7 @@ fn host_and_network(step: &mut Step, pp: &str, p: &Value) {
                     &named(&format!("activation {a}")),
                 );
             }
-            deployer_path(step, &format!("{xp}.{k}"), &path);
+            deployer_path(step, &format!("{xp}.{k}"), &path, false);
         } else if x.get("direction").is_some() {
             let dir = x.get("direction").and_then(text).unwrap_or_default();
             cover(
@@ -139,26 +142,61 @@ fn host_and_network(step: &mut Step, pp: &str, p: &Value) {
     }
     for (i, x) in seq(p.get("volumes")).iter().enumerate() {
         let path = x.get("host_path").and_then(text).unwrap_or_default();
-        cover(step, runs::HOST_PATH, &format!("{pp}.volumes[{i}]"), &path);
+        let row = match (process, same_mount(x)) {
+            (true, true) => runs::HOST_PATH_MAPPED,
+            (true, false) => runs::MOUNT_NOT_SAME,
+            (false, _) => runs::HOST_PATH,
+        };
+        cover(step, row, &format!("{pp}.volumes[{i}]"), &path);
         for k in ["host_path", "mount"] {
             let v = x.get(k).and_then(text).unwrap_or_default();
-            deployer_path(step, &format!("{pp}.volumes[{i}].{k}"), &v);
+            deployer_path(step, &format!("{pp}.volumes[{i}].{k}"), &v, process);
         }
     }
 }
 
-/// A path relative to the deploying user (`${runtime_dir}/`, `${home}/`), refused by name.
-fn deployer_path(step: &mut Step, object: &str, path: &str) {
+/// Whether a `volumes` entry is seen at its own path (`mount: same`), the one form weft's apply
+/// route takes on a process (weft@a8157dd:product/cloud/crates/weft-bin/src/cloudspec_apply.rs,
+/// `mounts`: any other `mount` is its 422 `MountNotSame` for the whole apply).
+fn same_mount(volume: &Value) -> bool {
+    str_at(volume, &["mount"]) == Some("same")
+}
+
+/// A path relative to the deploying user (`${runtime_dir}/`, `${home}/`): mapped where weft
+/// writes the node's deploying user into it (a host path or a mount of a process, `written`),
+/// else refused by name.
+fn deployer_path(step: &mut Step, object: &str, path: &str, written: bool) {
     if crate::arch::deployer_prefix(path).is_some() {
-        cover(step, runs::DEPLOYER_PATH, object, path);
+        let row = if written {
+            runs::DEPLOYER_PATH_MAPPED
+        } else {
+            runs::DEPLOYER_PATH
+        };
+        cover(step, row, object, path);
     }
 }
 
-/// Each word of a `command` and value of an `environment` naming a placeholder of the deploying
-/// user (`${runtime_dir}`, `${home}`), refused by name.
-fn deployer_words(step: &mut Step, pp: &str, p: &Value) {
+/// Whether weft writes `${home}` and `${runtime_dir}` of the node's deploying user into the word
+/// at `object`: a word of the command or a value of the environment of a process
+/// (weft@a8157dd:product/cloud/crates/weft-impl/src/placement.rs, `with_deployer`). A prestart
+/// word and an environment file path it leaves as written.
+fn deployer_written(object: &str) -> bool {
+    object.contains(".command[") && !object.contains(".prestart[")
+        || object.contains(".environment.")
+}
+
+/// Each word of a `command`, a `prestart` command, an `environment` value and an
+/// `environment_files` path naming a placeholder of the deploying user (`${runtime_dir}`,
+/// `${home}`): mapped on a process where weft writes it ([`deployer_written`]), else refused by
+/// name.
+fn deployer_words(step: &mut Step, pp: &str, p: &Value, process: bool) {
     for (o, v) in crate::arch::deployer_words(pp, p) {
-        cover(step, runs::DEPLOYER_PATH, &o, v);
+        let row = if process && deployer_written(&o) {
+            runs::DEPLOYER_PATH_MAPPED
+        } else {
+            runs::DEPLOYER_PATH
+        };
+        cover(step, row, &o, v);
     }
 }
 
@@ -279,16 +317,99 @@ fn dropped_fields(p: &Value) -> Vec<&'static str> {
     out
 }
 
+/// The port weft's apply route records a data link with
+/// (weft@a8157dd:product/cloud/crates/weft-bin/src/cloudspec_apply.rs, `link_port`): the
+/// number (`port`, else `tcp`) of the port its `to_port` names on the target part; else of the
+/// port named after its protocol on the target, then on the caller; else 22 for `ssh` and 80 for
+/// `http`; else 0, which `AddLink` refuses.
+fn link_port(parts: &[(&str, &Value)], link: &Value) -> i64 {
+    let named = |end: &str, name: &str| {
+        let part = str_at(link, &[end])
+            .and_then(|key| parts.iter().find(|(n, _)| *n == key).map(|(_, p)| *p))?;
+        seq(part.get("ports"))
+            .iter()
+            .find(|x| str_at(x, &["name"]) == Some(name))
+            .and_then(|x| x.get("port").or_else(|| x.get("tcp")))
+            .and_then(Value::as_i64)
+    };
+    let protocol = str_at(link, &["protocol"]).unwrap_or_default();
+    str_at(link, &["to_port"])
+        .and_then(|name| named("to", name))
+        .or_else(|| named("to", protocol))
+        .or_else(|| named("from", protocol))
+        .unwrap_or(match protocol {
+            "ssh" => 22,
+            "http" => 80,
+            _ => 0,
+        })
+}
+
+/// Whether a process needs the deploying user of its node: it runs as `deployer`, or a word of
+/// its command, a value of its environment, a host path or a mount names `${home}` or
+/// `${runtime_dir}` (weft@a8157dd:product/cloud/crates/weft-impl/src/placement.rs,
+/// `names_deployer`).
+fn needs_deployer(pp: &str, p: &Value) -> bool {
+    str_at(p, &["run_as", "user"]) == Some("deployer")
+        || crate::arch::deployer_words(pp, p)
+            .iter()
+            .any(|(o, _)| deployer_written(o))
+        || seq(p.get("volumes")).iter().any(|x| {
+            ["host_path", "mount"]
+                .iter()
+                .any(|k| str_at(x, &[k]).is_some_and(crate::arch::deployer_word))
+        })
+}
+
+/// Whether weft knows the one node a process's instance runs on before it is placed, the node
+/// whose deploying user it writes in: its own scope placed, and for a process `per` another
+/// scope its own scope placed on a host
+/// (weft@a8157dd:product/cloud/crates/weft-impl/src/placement.rs, `Placed::run_node`).
+fn run_node_known(p: &Value, parts: &[(&str, &Value)]) -> bool {
+    let Some(own) = str_at(p, &["in"]) else {
+        return false;
+    };
+    if !placed(parts, own) {
+        return false;
+    }
+    p.get("per").is_none()
+        || parts.iter().any(|(n, x)| {
+            *n == own
+                && yaml::at(x, &["placement", "host"])
+                    .and_then(Value::as_str)
+                    .is_some()
+        })
+}
+
+/// Whether a placeholder of a process lies where weft does not resolve it: `${home}`,
+/// `${runtime_dir}` or `${instance}` in a prestart word, or `${instance}` in a host path or a
+/// mount (weft writes the deploying user into commands, environment values and host
+/// directories, the scope node's name into commands and environment values only).
+fn unresolved_placeholder(pp: &str, p: &Value) -> bool {
+    crate::arch::deployer_words(pp, p)
+        .iter()
+        .any(|(o, _)| o.contains(".prestart["))
+        || crate::arch::instance_words(pp, p)
+            .iter()
+            .any(|(o, _)| o.contains(".prestart["))
+        || seq(p.get("volumes")).iter().any(|x| {
+            ["host_path", "mount"]
+                .iter()
+                .any(|k| str_at(x, &[k]).is_some_and(|v| v.contains(crate::arch::INSTANCE)))
+        })
+}
+
 /// The row of a process part, and what the note adds to its name. weft's apply route defines
 /// a workload for each process part whose own entry is not refused, as package kind Process,
-/// shape Daemon, isolation None, with its `command`, `environment`, `run_as`, `prestart`, `stop`
-/// and `restart`, and the placement of its scope and its `per` scope in the node_selector
-/// (weft@b6642a6:product/cloud/crates/weft-bin/src/cloudspec_apply.rs). It skips no refused
-/// object inside a part, so a part weft would run otherwise than written is refused as a whole:
-/// an isolation other than none, no `run_as` (`DefineWorkload` answers 422 `run-as-missing`), a
-/// shape other than daemon, no command, a variable from a secret (passed as its text), `per` a
-/// scope with no placement (422 `UnplacedPerScope` for the whole apply), a word weft reads naming
-/// `${home}` or `${runtime_dir}` or a prestart word naming `${instance}`, or a field weft drops
+/// shape Daemon, isolation None, with its `command`, `environment`, `run_as`, `prestart`,
+/// `stop`, `restart` and `volumes`, and the placement of its scope and its `per` scope in the
+/// node_selector (weft@a8157dd:product/cloud/crates/weft-bin/src/cloudspec_apply.rs). It skips
+/// no refused object inside a part, so a part weft would run otherwise than written is refused
+/// as a whole: an isolation other than none, no `run_as` (`DefineWorkload` answers 422
+/// `run-as-missing`), a shape other than daemon, no command, a variable from a secret (passed as
+/// its text), `per` a scope with no placement (422 `UnplacedPerScope` for the whole apply), a
+/// host directory not at its own path (422 `MountNotSame` for the whole apply), a placeholder
+/// where weft does not resolve it ([`unresolved_placeholder`]), the deploying user on no known
+/// node (`CreateInstance` answers `no-deployer`, [`run_node_known`]), or a field weft drops
 /// ([`dropped_fields`]).
 fn process_row(pp: &str, p: &Value, parts: &[(&str, &Value)]) -> (usize, String) {
     let isolation = p
@@ -301,12 +422,7 @@ fn process_row(pp: &str, p: &Value, parts: &[(&str, &Value)]) -> (usize, String)
         .iter()
         .any(|(_, v)| matches!(v, Some(crate::config::Var::Secret { .. })));
     let unplaced = str_at(p, &["per"]).is_some_and(|s| !placed(parts, s));
-    let placeholder = crate::arch::deployer_words(pp, p)
-        .into_iter()
-        .any(|(o, _)| !o.contains(".environment_files["))
-        || crate::arch::instance_words(pp, p)
-            .into_iter()
-            .any(|(o, _)| o.contains(".prestart["));
+    let elsewhere = seq(p.get("volumes")).iter().any(|x| !same_mount(x));
     let dropped = dropped_fields(p);
     let row = if isolation.as_deref().is_some_and(|i| i != "none") {
         runs::PROCESS_ISOLATION
@@ -320,8 +436,12 @@ fn process_row(pp: &str, p: &Value, parts: &[(&str, &Value)]) -> (usize, String)
         runs::PROCESS_SECRET
     } else if unplaced {
         runs::PER_UNPLACED
-    } else if placeholder {
+    } else if elsewhere {
+        runs::MOUNT_NOT_SAME
+    } else if unresolved_placeholder(pp, p) {
         runs::PROCESS_PLACEHOLDER
+    } else if needs_deployer(pp, p) && !run_node_known(p, parts) {
+        runs::DEPLOYER_UNRESOLVED
     } else if !dropped.is_empty() {
         return (runs::PROCESS_FIELDS, format!("; {}", dropped.join(", ")));
     } else {
@@ -397,7 +517,7 @@ fn snippet(step: &mut Step, pp: &str, pn: &str, p: &Value, parts: &[(&str, &Valu
         _ => runs::SNIPPET,
     };
     cover(step, row, pp, pn);
-    deployer_words(step, pp, p);
+    deployer_words(step, pp, p, false);
     let command = seq(p.get("command"));
     if command.is_empty() || command.iter().any(|a| a.as_str().is_none()) {
         cover(step, runs::COMMAND_MISSING, &format!("{pp}.command"), pn);
@@ -501,8 +621,8 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
                     &pp,
                     &format!("{pn}, workload kind {k}{shape}{more}"),
                 );
-                host_and_network(&mut step, &pp, p);
-                deployer_words(&mut step, &pp, p);
+                host_and_network(&mut step, &pp, p, k == "process");
+                deployer_words(&mut step, &pp, p, k == "process");
                 let env = if k == "process" {
                     process_fields(&mut step, &pp, pn, p);
                     host_settings(&mut step, &pp, pn, p, &parts);
@@ -546,12 +666,20 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
             str_at(l, &["carries"]).unwrap_or("")
         );
         match str_at(l, &["data"]) {
-            Some(d) => cover(
-                &mut step,
-                runs::DATA_LINK,
-                &format!("links[{i}]"),
-                &format!("{name}, data {d}"),
-            ),
+            Some(d) => {
+                let port = link_port(&parts, l);
+                let row = if (1..=65535).contains(&port) {
+                    runs::DATA_LINK
+                } else {
+                    runs::DATA_LINK_PORT
+                };
+                cover(
+                    &mut step,
+                    row,
+                    &format!("links[{i}]"),
+                    &format!("{name}, data {d}, port {port}"),
+                )
+            }
             None => cover(&mut step, runs::LINK, &format!("links[{i}]"), &name),
         }
     }
