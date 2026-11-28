@@ -246,7 +246,8 @@
               "from": "cloud.workloads.Workload.package_kind"
             },
             "ports": {
-              "note": "workload ports, docs/layers.md section 5; not in blocks/"
+              "from": "cloud.workloads.Workload.ports",
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>} or {name, fifo: <path>} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"
             },
             "replicas": {
               "from": "cloud.workloads.Service.replicas"
@@ -369,7 +370,8 @@
               "note": "kind process: a program run on the host"
             },
             "ports": {
-              "note": "workload ports, docs/layers.md section 5; not in blocks/"
+              "from": "cloud.workloads.Workload.ports",
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>} or {name, fifo: <path>} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"
             },
             "run_as": {
               "from": "cloud.workloads.Workload.run_as",
@@ -444,7 +446,8 @@
               "note": "an image by digest, or kind build_context (cloud.workloads.BuildContext) built by an image_build provider"
             },
             "ports": {
-              "note": "workload ports, docs/layers.md section 5; not in blocks/"
+              "from": "cloud.workloads.Workload.ports",
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>} or {name, fifo: <path>} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"
             },
             "replicas": {
               "from": "cloud.workloads.Service.replicas"

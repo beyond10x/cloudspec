@@ -22,6 +22,8 @@
 pub mod format;
 mod rules;
 
+pub use rules::socket;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::ExitCode;
@@ -32,7 +34,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 11] = [
+pub const RULES: [&str; 12] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -44,6 +46,7 @@ pub const RULES: [&str; 11] = [
     "run_as_missing",
     "placement_form",
     "host_path_relative",
+    "socket_cross_scope",
 ];
 
 const DOCUMENT: &str = "cloudspec-architecture/1";
@@ -294,6 +297,7 @@ pub fn check(doc: &Value) -> Vec<Violation> {
                 format!("{lp}: {} names no part", missing.join(" and ")),
             );
         }
+        rules::link(&mut c, &lp, &subject, l, &parts);
         let key: Vec<String> = ["from", "to", "carries", "protocol", "from_port", "to_port"]
             .into_iter()
             .map(|k| l.get(k).and_then(text).unwrap_or_default())

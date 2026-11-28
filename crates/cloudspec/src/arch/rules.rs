@@ -7,8 +7,13 @@
 //!   lease: {max_hours: <n >= 1>}}` (lease optional) (`story:scope-placement`);
 //! - `host_path_relative`: a workload `volumes` entry whose `host_path` is not absolute, or whose
 //!   `mount` is neither `same` nor absolute (`story:host-path-volume`);
+//! - `socket_cross_scope`: a link whose `to_port` names a `unix` or `fifo` port of its target,
+//!   from a part outside the target's scope (`story:socket-ports`); such a link needs no
+//!   `protocol`;
 //! - `unknown_value` also for an `upgrade` that is neither `restart` nor `{reload: {signal}}`,
-//!   and for a `volumes` entry that is no `{host_path, mount, mode: ro | rw}`.
+//!   and for a `volumes` entry that is no `{host_path, mount, mode: ro | rw}`, and
+//!   for a served port with no single address (`tcp`, `port`, `unix`, `fifo`), a relative
+//!   socket path, or a `bind` on a socket.
 
 use serde_norway::Value;
 
@@ -37,6 +42,7 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value) {
         if let Some(v) = p.get("volumes") {
             volumes(c, pn, &pp, v);
         }
+        ports(c, pn, &pp, p);
     }
     if str_at(p, &["block"]) == Some("scope") {
         if let Some(v) = p.get("placement") {
@@ -122,6 +128,85 @@ fn volumes(c: &mut Checker, pn: &str, pp: &str, v: &Value) {
                 &vp,
                 format!("{vp}: host_path is an absolute path, and mount is same or an absolute path"),
             );
+        }
+    }
+}
+
+/// The address keys of a served port; exactly one per port.
+const ADDRESS: [&str; 4] = ["tcp", "port", "unix", "fifo"];
+
+/// The socket kind of a served port: `unix` or `fifo`, else `None` (a TCP port or a contract
+/// port).
+pub fn socket(x: &Value) -> Option<&'static str> {
+    ["unix", "fifo"].into_iter().find(|k| x.get(k).is_some())
+}
+
+/// Served ports: a number, or a mapping with exactly one address; a unix or fifo path is
+/// absolute. A contract port (with `direction`) is not a served port and is left alone.
+fn ports(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
+    for (i, x) in crate::yaml::seq(p.get("ports")).iter().enumerate() {
+        if x.as_mapping().is_none() || x.get("direction").is_some() {
+            continue;
+        }
+        let xp = format!("{pp}.ports[{i}]");
+        let given: Vec<&str> = ADDRESS.into_iter().filter(|k| x.get(k).is_some()).collect();
+        let fault = match (given.as_slice(), socket(x)) {
+            ([_], Some(k)) if !absolute(x.get(k)) => Some(format!("a {k} port is an absolute path")),
+            ([_], Some(k)) if x.get("bind").is_some() => {
+                Some(format!("a {k} port has no bind: it is reached on its host's file system"))
+            }
+            ([_], _) => None,
+            _ => Some("a port names one of tcp, unix and fifo (or port, the TCP form)".into()),
+        };
+        if let Some(why) = fault {
+            c.add("unknown_value", pn, &xp, format!("{xp}: {why}"));
+        }
+    }
+}
+
+/// The scope part a part is in, following `in`; `None` outside every scope.
+fn scope_of<'a>(parts: &[(&'a str, &'a Value)], name: &'a str) -> Option<&'a str> {
+    let mut at = name;
+    for _ in 0..=parts.len() {
+        let (_, p) = parts.iter().find(|(n, _)| *n == at)?;
+        if str_at(p, &["block"]) == Some("scope") {
+            return Some(at);
+        }
+        at = str_at(p, &["in"])?;
+    }
+    None
+}
+
+/// The rules on one link: a link to a unix or fifo port comes from a part in the target's scope.
+pub(super) fn link(
+    c: &mut Checker,
+    lp: &str,
+    subject: &str,
+    l: &Value,
+    parts: &[(&str, &Value)],
+) {
+    let (Some(from), Some(to)) = (str_at(l, &["from"]), str_at(l, &["to"])) else {
+        return;
+    };
+    let target = parts.iter().find(|(n, _)| *n == to).map(|(_, p)| *p);
+    if let (Some(t), Some(port)) = (target, str_at(l, &["to_port"])) {
+        let served = crate::yaml::seq(t.get("ports"))
+            .iter()
+            .find(|x| str_at(x, &["name"]) == Some(port));
+        if let Some(kind) = served.and_then(socket) {
+            let (a, b) = (scope_of(parts, from), scope_of(parts, to));
+            if a.is_none() || a != b {
+                c.add(
+                    "socket_cross_scope",
+                    subject,
+                    &format!("{lp}.to_port"),
+                    format!(
+                        "{lp}.to_port: {port} is a {kind} port of {to} in scope {}; {from} is in {}: a {kind} port is reached only from its own scope",
+                        b.unwrap_or("(none)"),
+                        a.map_or("no scope".to_owned(), |s| format!("scope {s}"))
+                    ),
+                );
+            }
         }
     }
 }

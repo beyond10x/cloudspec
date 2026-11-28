@@ -509,6 +509,17 @@ checkouts at the same path on every node. The checker refuses a relative `host_p
 writes a `hostPath` volume of type `Directory`, mapped with loss: node-local data, whatever the
 node the pod lands on holds.
 
+### Socket ports
+
+A served port (`cloud.workloads.ServedPort`) has one address: `{tcp: <n>}` (or `{port: <n>}`, the
+form the translators write; a bare number is the same on every address), `{unix: <path>}` or
+`{fifo: <path>}`, with an optional `name`; `bind` and `protocol` apply to TCP only. A unix socket
+or a FIFO is reached on its host's file system: a link to one names it in `to_port` and takes no
+`protocol` word, since the protocol is the kind of the port. The checker refuses a link to a unix
+or FIFO port from a part outside the target's scope (`socket_cross_scope`), and a port with no
+single address, a relative socket path or a `bind` on a socket (`unknown_value`). The Kubernetes
+generator refuses unix and FIFO ports by name (`socket_no_kubernetes_form`).
+
 ## Layout
 
 The layout is the one orgspec and agenticspec share, so metaspec reads cloudspec as a pack with no

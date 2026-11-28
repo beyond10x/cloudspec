@@ -71,9 +71,9 @@ fn refused(file: &str, rule: &str, subject: &str, path: &str) {
     );
 }
 
-/// `generate kubernetes` on one file: the exit code, the coverage report and the names of the
-/// files written.
-fn generate(file: &str, name: &str) -> (Option<i32>, Value, Vec<String>) {
+/// `generate kubernetes` on one file: the exit code, the coverage report, the names of the files
+/// written and the output directory.
+fn generate(file: &str, name: &str) -> (Option<i32>, Value, Vec<String>, std::path::PathBuf) {
     let out = scratch(name).join("out");
     let run = cloudspec(&[
         "generate",
@@ -84,7 +84,8 @@ fn generate(file: &str, name: &str) -> (Option<i32>, Value, Vec<String>) {
         out.to_str().unwrap(),
     ]);
     let cov = coverage(&out.join("coverage.json"));
-    (run.status.code(), cov, files(&out).into_keys().collect())
+    let names = files(&out).into_keys().collect();
+    (run.status.code(), cov, names, out)
 }
 
 fn status_rule(e: &Value) -> (&str, Option<&str>) {
@@ -152,7 +153,7 @@ fn generate_kubernetes_refuses_a_process_workload_by_name_and_writes_no_manifest
         "host-generate-process",
         &daemon("    isolation: none\n    run_as: {user: deployer}\n    upgrade: {reload: {signal: HUP}}\n"),
     );
-    let (code, cov, written) = generate(&f, "host-generate-process-out");
+    let (code, cov, written, _) = generate(&f, "host-generate-process-out");
     assert_eq!(code, Some(1));
     assert_eq!(written, ["coverage.json"], "no manifest on a refusal");
     let e = entry(&cov, G, "parts.poold");
@@ -317,4 +318,136 @@ fn a_host_directory_is_a_host_path_volume_mapped_with_loss() {
         let note = e["note"].as_str().unwrap();
         assert!(note.starts_with("node-local data") && note.contains(at), "{e}");
     }
+}
+
+/// A daemon in `ws` serving a unix socket `jobs`, a fifo `slots` and TCP 7411 on loopback; a
+/// second scope `node` with a process `remote`; a client `cli` placed by `client_in` (a YAML
+/// line, or empty for no scope), and the links `links`.
+fn sockets(name: &str, client_in: &str, links: &str) -> String {
+    arch(
+        name,
+        &format!(
+            "{}  node:
+    block: scope
+  remote:
+    block: workloads
+    kind: process
+    shape: daemon
+    in: node
+    command: [remote]
+    isolation: process_sandbox
+  cli:
+    block: actors
+    kind: agent
+    external: true
+{client_in}links:
+{links}",
+            daemon(
+                "    isolation: none
+    run_as: {user: deployer}
+    ports:
+    - {name: jobs, unix: /run/poold/jobs.sock}
+    - {name: slots, fifo: /run/poold/slots.fifo}
+    - {name: web, tcp: 7411, bind: loopback, protocol: http}
+"
+            )
+        ),
+    )
+}
+
+#[test]
+fn a_link_to_a_unix_or_fifo_port_from_its_own_scope_needs_no_protocol() {
+    let f = sockets(
+        "host-socket-same-scope",
+        "    in: ws\n",
+        "- {from: cli, to: poold, carries: job, to_port: jobs}
+- {from: cli, to: poold, carries: slot, to_port: slots}
+- {from: cli, to: poold, carries: view, protocol: http, to_port: web}
+",
+    );
+    valid(&f);
+}
+
+#[test]
+fn a_link_to_a_unix_or_fifo_port_from_another_scope_is_refused_as_socket_cross_scope() {
+    for (name, client_in, link, subject) in [
+        (
+            "other-scope",
+            "",
+            "- {from: remote, to: poold, carries: job, to_port: jobs}\n",
+            "remote->poold:job",
+        ),
+        (
+            "no-scope",
+            "",
+            "- {from: cli, to: poold, carries: slot, to_port: slots}\n",
+            "cli->poold:slot",
+        ),
+    ] {
+        let f = sockets(&format!("host-socket-{name}"), client_in, link);
+        refused(&f, "socket_cross_scope", subject, "links[0].to_port");
+    }
+    // A TCP port on loopback is not a socket port: this rule does not apply to it.
+    valid(&sockets(
+        "host-socket-tcp",
+        "",
+        "- {from: remote, to: poold, carries: view, protocol: http, to_port: web}\n",
+    ));
+}
+
+#[test]
+fn a_served_port_names_one_address_and_a_socket_an_absolute_path_without_bind() {
+    for (name, port) in [
+        ("two", "{name: x, tcp: 1, unix: /run/x.sock}"),
+        ("relative", "{name: x, unix: run/x.sock}"),
+        ("bind", "{name: x, fifo: /run/x.fifo, bind: all}"),
+        ("none", "{name: x, bind: all}"),
+    ] {
+        let f = arch(
+            &format!("host-port-{name}"),
+            &daemon(&format!(
+                "    isolation: none\n    run_as: {{user: deployer}}\n    ports:\n    - {port}\n"
+            )),
+        );
+        refused(&f, "unknown_value", "poold", "parts.poold.ports[0]");
+    }
+}
+
+/// A service in `ws` serving `ports` (a YAML flow list).
+fn service(name: &str, ports: &str) -> String {
+    arch(
+        name,
+        &format!(
+            "  api:
+    block: workloads
+    kind: service
+    in: ws
+    replicas: 1
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    isolation: container
+    ports: {ports}
+"
+        ),
+    )
+}
+
+#[test]
+fn generate_kubernetes_refuses_unix_and_fifo_ports_by_name_and_maps_the_tcp_form() {
+    let f = service(
+        "host-generate-sockets",
+        "[{name: jobs, unix: /run/api/jobs.sock}, {name: slots, fifo: /run/api/slots.fifo}, {tcp: 8080}]",
+    );
+    let (code, cov, written, _) = generate(&f, "host-generate-sockets-out");
+    assert_eq!(code, Some(1));
+    assert_eq!(written, ["coverage.json"]);
+    for i in [0, 1] {
+        let e = entry(&cov, G, &format!("parts.api.ports[{i}]"));
+        assert_eq!(status_rule(e), ("refused", Some("socket_no_kubernetes_form")));
+    }
+    let f = service("host-generate-tcp", "[{tcp: 8080, name: api}]");
+    let (code, _, written, out) = generate(&f, "host-generate-tcp-out");
+    assert_eq!(code, Some(0));
+    assert!(written.contains(&"service-ws-api.yaml".to_owned()), "{written:?}");
+    let d = std::fs::read_to_string(out.join("deployment-ws-api.yaml")).unwrap();
+    assert!(d.contains("containerPort: 8080"), "{d}");
 }

@@ -39,7 +39,7 @@ blocks:
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
           scale: {from: cloud.workloads.Service.scale_rule}
-          ports: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
+          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>} or {name, fifo: <path>} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
           network: {note: "network isolation of a workload; not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
           role: {note: "roles of runtimes, layer 10; not in blocks/"}
@@ -61,7 +61,7 @@ blocks:
           checks: {from: cloud.workloads.Process.checks}
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
-          ports: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
+          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>} or {name, fifo: <path>} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
           network: {note: "network isolation of a workload; not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
           role: {note: "roles of runtimes, layer 10; not in blocks/"}
@@ -84,7 +84,7 @@ blocks:
           checks: {from: cloud.workloads.Process.checks}
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
-          ports: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
+          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>} or {name, fifo: <path>} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
       frontend:
         fields:

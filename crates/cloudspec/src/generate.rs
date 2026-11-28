@@ -195,13 +195,23 @@ fn serving(p: &Value) -> Vec<&Value> {
         .collect()
 }
 
-/// A workload's served ports: those on every address and those on loopback only; `None` when an
-/// entry is neither a number nor `{port, bind}`.
+/// The TCP port of a served entry: `port`, or `tcp` (`story:socket-ports`).
+fn tcp(x: &Value) -> Option<u64> {
+    at(x, &["port"]).or(at(x, &["tcp"])).and_then(Value::as_u64)
+}
+
+/// A workload's served TCP ports: those on every address and those on loopback only; `None` when
+/// an entry is neither a number, `{port, bind}`, `{tcp, bind?}` (no bind: every address) nor a
+/// unix or fifo port (skipped: it has no TCP address; [`workload`] refuses it).
 fn served(p: &Value) -> Option<(Vec<u64>, Vec<u64>)> {
     let (mut all, mut lo) = (Vec::new(), Vec::new());
     for x in serving(p) {
-        let port = at(x, &["port"]).and_then(Value::as_u64);
-        match (x.as_u64(), port, str_at(x, &["bind"])) {
+        if crate::arch::socket(x).is_some() {
+            continue;
+        }
+        let port = tcp(x);
+        let bind = str_at(x, &["bind"]).or(x.get("tcp").map(|_| "all"));
+        match (x.as_u64(), port, bind) {
             (Some(v), _, _) | (None, Some(v), Some("all")) => all.push(v),
             (None, Some(v), Some("loopback")) => lo.push(v),
             _ => return None,
@@ -218,7 +228,7 @@ fn service_ports(p: &Value, ports: &[u64]) -> Vec<Value> {
     let own = |port: u64, k: &str| {
         serving(p)
             .into_iter()
-            .filter(|x| at(x, &["port"]).and_then(Value::as_u64) == Some(port))
+            .filter(|x| tcp(x) == Some(port))
             .find_map(|x| str_at(x, &[k]))
     };
     let mut used = std::collections::BTreeSet::new();
@@ -594,11 +604,21 @@ fn workload(
         container.insert(s("imagePullPolicy"), s(policy));
     }
 
+    for (i, x) in seq(p.get("ports")).iter().enumerate() {
+        if let Some(k) = crate::arch::socket(x) {
+            let path = str_at(x, &[k]).unwrap_or("");
+            step.refuse(
+                &format!("{pp}.ports[{i}]"),
+                "socket_no_kubernetes_form",
+                &format!("a {k} port ({path}) is reached through its host's file system; a pod's containers share no file system with a client in another pod, and a Service carries TCP, UDP and SCTP only"),
+            );
+        }
+    }
     let Some((ports, loopback)) = served(p) else {
         step.refuse(
             &format!("{pp}.ports"),
             "port_form",
-            "a port is a number or `{port, bind}` with bind loopback or all",
+            "a port is a number, `{port, bind}` with bind loopback or all, `{tcp, bind?}`, `{unix}` or `{fifo}`",
         );
         return;
     };

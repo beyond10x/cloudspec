@@ -325,6 +325,32 @@ types:
       - name: mode
         type: cloud.workloads.MountMode
 
+  # New in cloudspec (story:socket-ports): a port a workload serves. Exactly one address: `tcp`
+  # (or `port`, the form the translators write; a bare number in an architecture is the same), a
+  # `unix` socket path or a `fifo` path (both absolute). A link to a unix or fifo port names it in
+  # `to_port` and takes no protocol word: the protocol is the kind of the port. `bind` and
+  # `protocol` apply to a TCP port.
+  - name: cloud.workloads.PortBind
+    kind: enum
+    variants: [Loopback, All]
+  - name: cloud.workloads.ServedPort
+    kind: struct
+    fields:
+      - name: name
+        type: Optional<String>
+      - name: tcp
+        type: Optional<Integer>
+      - name: port
+        type: Optional<Integer>
+      - name: unix
+        type: Optional<String>
+      - name: fifo
+        type: Optional<String>
+      - name: bind
+        type: Optional<cloud.workloads.PortBind>
+      - name: protocol
+        type: Optional<String>
+
   # Sketch line 269: "never, on failure, always; with a backoff".
   # weft@6798e7d:ess/4-applications/workloads.yaml:254
   - name: cloud.workloads.RestartMode
@@ -499,6 +525,9 @@ entities:
       # story:host-path-volume: host directories mounted into each instance.
       - name: volumes
         type: Optional<List<cloud.workloads.HostPathMount>>
+      # story:socket-ports: the ports each instance serves.
+      - name: ports
+        type: Optional<List<cloud.workloads.ServedPort>>
       # Axis 2, Shape (sketch lines 241-257).
       - name: shape
         type: cloud.workloads.ShapeKind
@@ -1829,6 +1858,7 @@ commands:
       - {name: run_as, type: Optional<cloud.workloads.RunAs>}
       - {name: upgrade, type: Optional<cloud.workloads.Upgrade>}
       - {name: volumes, type: Optional<List<cloud.workloads.HostPathMount>>}
+      - {name: ports, type: Optional<List<cloud.workloads.ServedPort>>}
       - {name: shape, type: cloud.workloads.ShapeKind}
       - {name: settings, type: cloud.workloads.ShapeSettings}
       - {name: claims, type: List<cloud.workloads.ClaimRequest>}
@@ -2026,6 +2056,7 @@ commands:
           run_as: input.run_as
           upgrade: input.upgrade
           volumes: input.volumes
+          ports: input.ports
           shape: input.shape
           settings: input.settings
           claims: input.claims
