@@ -1,0 +1,14 @@
+format: cloudspec-contract/1
+contract: artifact_store
+version: 1
+summary: An artifact store addressed by digest. Content is never revised; a get returns bytes whose digest is the address; provenance is required.
+operations:
+- {name: put, summary: "store content once, addressed by its digest", refusals: [provenance_missing]}
+- {name: get, summary: "read content by id or digest"}
+- {name: list, summary: "list artifacts by class or provenance"}
+refusals: [provenance_missing]
+guarantees:
+  durability: [none, instance, zone, region]
+kpis:
+- {id: artifact_store.get_latency_p99, event: get, measure: latency_p99, unit: ms}
+- {id: artifact_store.digest_mismatches, event: get, measure: count, unit: mismatches}

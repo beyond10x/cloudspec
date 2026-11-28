@@ -10,7 +10,7 @@
 //! cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>
 //! cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
 //!     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
-//! cloudspec check [--json] <architecture>...
+//! cloudspec check [--json] <architecture-or-contract>...
 //! cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>
 //! ```
 //!
@@ -29,9 +29,12 @@
 //! The architecture is written in the `cloudspec-architecture/1` document form of
 //! `docs/layers.md` § Layout, since `blocks/` does not exist yet. Constructs used:
 //!
-//! - top level: `format`, `architecture` (the name), `summary`, `source`, `parts`, `links`,
-//!   `border`, `parity` (`{scopes, facts}` or a list of them: facts that must match between scopes,
-//!   checked by the runtime);
+//! - top level: `format`, `architecture` (the name), `summary`, `source`, `contracts`
+//!   (`[{name, version?, from}]`, contract documents outside the packs, `from` relative to the
+//!   architecture file; `src/contracts.rs`), `parts`, `links`, `border`, `parity` (`{scopes,
+//!   facts}` or a list of them: facts that must match between scopes, checked by the runtime);
+//! - `provides: [{contract, port?, guarantees?}]` on a workload of kind `service`, `agent` or
+//!   `process`: a contract it serves; a need on that contract resolves to it;
 //! - `parts`: a map from a name to `{block, ...fields}` with the blocks `scope` (layer 3; with
 //!   `placement` `{host}` or `{pool, lease: {max_hours}}`),
 //!   `workloads` (layer 5; `kind: service`, `replicas`, `image` as `name@sha256:<digest>`,
@@ -87,6 +90,7 @@
 mod accepts;
 mod arch;
 mod check;
+mod contracts;
 mod cover;
 mod generate;
 mod render;
@@ -109,7 +113,7 @@ const USAGE: &str = "usage:
   cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>
   cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
       [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
-  cloudspec check [--json] <architecture>...
+  cloudspec check [--json] <architecture-or-contract>...
   cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>";
 
 fn main() -> ExitCode {

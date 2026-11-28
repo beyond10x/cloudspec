@@ -1,0 +1,19 @@
+format: cloudspec-contract/1
+contract: record_store
+version: 1
+summary: A relational record store. Revisions per key strictly increase; a query reads one consistent revision per key.
+operations:
+- {name: put, summary: "write a new revision of a record", refusals: [revision_conflict]}
+- {name: get, summary: "read a record by key"}
+- {name: query, summary: "read records by a predicate over fields, with order and limit"}
+- {name: delete, summary: "write a tombstone"}
+- {name: expire, summary: "end a record at its expiry"}
+refusals: [revision_conflict]
+guarantees:
+  durability: [none, instance, zone, region]
+  consistency: [eventual, strong]
+kpis:
+- {id: record_store.put_latency_p99, event: put, measure: latency_p99, unit: ms}
+- {id: record_store.get_latency_p99, event: get, measure: latency_p99, unit: ms}
+- {id: record_store.query_latency_p99, event: query, measure: latency_p99, unit: ms}
+- {id: record_store.revision_conflicts, event: put, measure: count, unit: conflicts}

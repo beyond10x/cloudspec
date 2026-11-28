@@ -1,0 +1,16 @@
+format: cloudspec-contract/1
+contract: sip_registrar
+version: 1
+summary: A SIP registrar over the protocol sip. A register is authenticated (default deny); a lookup returns unexpired contacts only.
+operations:
+- {name: register, summary: "register a contact for an address of record with an expiry", refusals: [challenge_failed]}
+- {name: refresh, summary: "refresh a registration"}
+- {name: unregister, summary: "remove a registration"}
+- {name: lookup, summary: "the unexpired contacts of an address"}
+- {name: expire, summary: "end a binding at its expiry"}
+refusals: [challenge_failed]
+guarantees:
+  durability: [none, instance, zone, region]
+kpis:
+- {id: sip_registrar.registration_failure_rate, event: register, measure: ratio, unit: failures_per_register}
+- {id: sip_registrar.lookup_latency_p99, event: lookup, measure: latency_p99, unit: ms}
