@@ -344,9 +344,10 @@ An architecture uses contracts through three fields:
 
 - `contracts` (top level): `[{name, version?, from}]`, the contracts outside the packs it uses.
   `from` is a path relative to the architecture file. `cloudspec check` reads the document and
-  checks its form; the hosting repository's ESS domain is referenced, not resolved, and no `ess`
-  runs. The form `<repository>@<revision>:<path>` is reserved and refused until a resolution
-  without a fetch exists. A pack contract is never named here.
+  checks its form, and the operations it names against the hosting repository's ESS domain
+  (§ Hosted contracts against their domain); no `ess` runs. The form
+  `<repository>@<revision>:<path>` is resolved against a local clone with `--repositories
+  <dir>`, never fetched, and refused without it. A pack contract is never named here.
 - `provides`, on a workload of kind `service`, `agent` or `process` (the kinds that serve a
   port; a `frontend` serves files, a `snippet` runs to its end): `[{contract, port?, guarantees?:
   {<setting>: <value>}}]`. `contract` is `<name>` or `<name>/<major>`; `port` names one of the
@@ -368,7 +369,8 @@ object.
 | rule | refused |
 |---|---|
 | `contract_form` | a `contracts` entry that is no `{name, version?, from}`, names a contract twice or a pack contract, has an absolute `from`, a document that cannot be read, is not YAML or fails the form above (the field named), or a document of another contract than the entry's `name` |
-| `contract_remote_unsupported` | a `from` in the reserved form `<repository>@<revision>:<path>` |
+| `contract_remote_unsupported` | a `from` in the form `<repository>@<revision>:<path>` without `--repositories` |
+| `contract_clone_missing`, `contract_revision_missing`, `contract_domain_missing`, `contract_operation_missing` | a hosted contract that cannot be read from its clone or whose operations its domain lacks (§ Hosted contracts against their domain) |
 | `unknown_contract` | a need or a `provides` on a contract that is neither in a pack nor named in `contracts` |
 | `contract_version` | a major (in a need, a `provides` or a `contracts` entry's `version`) other than the document's; so a `provides` whose major differs from a need's is refused |
 | `guarantee_unknown` | a setting of a `provides` entry's `guarantees` or of a floor that the contract does not declare |
@@ -378,8 +380,37 @@ Given a contract document, `cloudspec check` checks its form alone and reports `
 place of `architecture`. The architecture `architectures/hosted-contract.yaml` names a hosted
 contract from a sibling file, one part provides it on a port and one needs it.
 
-Unknown: how a hosted contract's operations are verified against the hosting repository's ESS
-domain; nothing checks today that the named commands, events and views exist there.
+### Hosted contracts against their domain
+
+`cloudspec check --repositories <dir>` (also with `--batch`) resolves a `from` of the form
+`<repository>@<revision>:<path>` against the local clone `<dir>/<repository>`
+(`crates/cloudspec/src/arch/remote.rs`). `<repository>` is the name of one directory, `<revision>`
+anything `git rev-parse` takes for a commit (a full or short hash, a tag, a branch), `<path>` a
+path from the repository's root. The document is read with git at that commit (`git rev-parse`,
+`git cat-file`); git never fetches here: lazy fetching is off and every transport protocol is
+refused. Without `--repositories` the form stays `contract_remote_unsupported`.
+
+A contract whose operations are by reference (`{system, domain, commands?, events?, views?}`)
+is then held to its ESS domain. The domain is read the way the ESS documents are written, with no
+`ess` run and no compile: every `ess-inputs.yaml` of the repository (`git ls-tree` at the
+revision; for a contract given by a relative `from`, `git ls-files` in the working tree of the git
+repository holding the document), the files its `specification` lists, the one with `system:
+<system>`, and in that specification the file with `domain: <system>.<domain>`. Each command,
+event and view the contract names must be one of the `name`s of that file's `commands`, `events`
+or `views` (written `<system>.<domain>.<Name>` there, `<Name>` in the contract). A relative
+`from` is held to its domain only when its repository has the system: a document copied from
+another repository names a system that is not in this one, as `architectures/hosted-contract.yaml`
+does; such a contract is checked for its form alone.
+
+| rule | refused | it names |
+|---|---|---|
+| `contract_clone_missing` | a remote `from` with `--repositories` whose `<dir>/<repository>` is no git repository of its own | the contract, the repository and the directory |
+| `contract_revision_missing` | a remote `from` whose clone has no commit by that revision | the contract, the repository, the directory and the revision |
+| `contract_domain_missing` | no ESS specification of the repository at the revision declares the system, or several do, or its specification has no file of the domain (for a relative `from`, only once the system is found) | the contract, the system or domain, and the revision |
+| `contract_operation_missing` | a command, event or view the contract names that the domain does not declare | the contract, the operation, the domain, its file and the revision (`<repository>@<revision> (commit <hash>)`, or the working tree) |
+
+A remote `from` whose repository is no name of one directory, whose revision starts with `-`,
+or whose path is absolute or not in the tree at the revision, is `contract_form`.
 
 ## 2-13
 
@@ -2188,7 +2219,10 @@ work on either side (`vision.md` § 15).
   `<rule_id>.load.yaml`, checked with `architectures/journeys.yaml` and refused for that rule
   alone beside what that architecture counts by itself. A rule that reads a binding has its
   binding beside its file, `<rule_id>.binding.yaml`: the architecture is valid without
-  `--binding` and refused for that rule alone with it (§ 5 Bindings in the check). A test fails
+  `--binding` and refused for that rule alone with it (§ 5 Bindings in the check). A rule that reads a
+  clone (`contract_clone_missing`, `contract_revision_missing`) is checked with `--repositories`
+  and the clones a test builds from `fixtures/repositories/` (§ Hosted contracts against their
+  domain). A test fails
   when a rule of the check has
   no file here, unless the test lists the rule as covered elsewhere with the reason.
 - `translation/block-service.yaml`, format `cloudspec-block-service/1`: the default service
@@ -2196,7 +2230,7 @@ work on either side (`vision.md` § 15).
 - `contracts/<pack>/<contract>.yaml`, format `cloudspec-contract/1`: the contract packs
   (§ Contract documents and packs), compiled into the CLI.
 - The checker: `cloudspec check --json [--strict] [--load <profile>] [--binding <file>]
-  [--known <file>] <architecture>...` prints a
+  [--known <file>] [--repositories <dir>] <architecture>...` prints a
   JSON array, one object per file: `file`, `architecture`, `parts`, `links`, `valid`, `violations` (each `{rule,
   gate, message, subject}`; `subject` is a part name, or a link written `from->to:carries`; a
   rule on a workload port adds `port`, the port's name, § 5 Workload ports),
@@ -2211,8 +2245,8 @@ work on either side (`vision.md` § 15).
   counts. The rules are in `crates/cloudspec/src/arch/mod.rs`; one broken architecture per rule
   is under `architectures/broken/`, and `architectures/minimal.yaml` is the valid example they
   are made from.
-- The batch form of the checker: `cloudspec check --json [--strict] [--known <file>] --batch
-  [--binding-beside] <path-1> ... <path-n>` checks n documents in one run (stdin unread, no network). It prints one JSON object,
+- The batch form of the checker: `cloudspec check --json [--strict] [--known <file>]
+  [--repositories <dir>] --batch [--binding-beside] <path-1> ... <path-n>` checks n documents in one run (stdin unread, no network). It prints one JSON object,
   `{"results": [...]}`, with exactly one entry per path, in argument order; each entry is, byte
   for byte, the object `cloudspec check --json [--strict] <path>` prints for that path alone (the
   single answer's element `/0`; with `--binding-beside`, the run with `--binding

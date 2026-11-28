@@ -15,16 +15,20 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 63] = [
+const RULES: [&str; 67] = [
     "activation_form",
     "binding_unknown_part",
     "border_without_part",
     "certificate_missing",
     "check_form",
     "container_cycle",
+    "contract_clone_missing",
+    "contract_domain_missing",
     "contract_form",
     "contract_not_accepted",
+    "contract_operation_missing",
     "contract_remote_unsupported",
+    "contract_revision_missing",
     "contract_version",
     "data_protocol",
     "deployer_path_without_deployer",
@@ -112,6 +116,10 @@ const BINDING_RULES: [&str; 3] = [
     "certificate_missing",
     "session_without_channel",
 ];
+
+/// The rules that read a clone (`--repositories`): their broken architecture is checked with the
+/// repositories `remote::repositories` builds from `fixtures/repositories/`.
+const REPOSITORY_RULES: [&str; 2] = ["contract_clone_missing", "contract_revision_missing"];
 
 /// `cloudspec check --json` with the given flags on the files.
 fn check_with(flags: &[&str], files: &[String]) -> (Option<i32>, Vec<Value>) {
@@ -448,7 +456,10 @@ fn each_broken_architecture_is_refused_for_its_rule_alone() {
             continue;
         }
         let file = [p.to_string_lossy().into_owned()];
-        let (code, reports) = if BINDING_RULES.contains(&rule) {
+        let (code, reports) = if REPOSITORY_RULES.contains(&rule) {
+            let repos = super::remote::repositories(&scratch(rule));
+            check_with(&["--repositories", repos.to_str().unwrap()], &file)
+        } else if BINDING_RULES.contains(&rule) {
             // A rule of the binding: valid without --binding, which says the rules did not
             // run; refused with the binding beside it.
             let (code, reports) = check(&file);

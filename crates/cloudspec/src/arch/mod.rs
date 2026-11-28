@@ -31,7 +31,10 @@
 //!   (`ess_runtime_need_missing`), in `ess.rs`;
 //! - the rules on node pools (`node_pool_form`, `unknown_node_pool`, `node_arch_unmet`,
 //!   `node_taint_unmet`), in `pools.rs`;
-//! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`;
+//! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`, and on a hosted
+//!   contract read from its clone (`--repositories <dir>`) and held to its ESS domain
+//!   (`contract_clone_missing`, `contract_revision_missing`, `contract_domain_missing`,
+//!   `contract_operation_missing`), in `remote.rs`;
 //! - the rules on a workload's ports (`port_kind_direction`, `port_name_duplicate`,
 //!   `port_transport_named`, `frontend_use_not_public`, `use_unresolved`,
 //!   `public_channel_off_edge`, `contract_not_accepted`, each naming the port in `port`) and on a
@@ -67,6 +70,7 @@ mod known;
 mod load;
 pub mod pools;
 mod ports;
+mod remote;
 mod rules;
 mod service;
 
@@ -88,7 +92,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 63] = [
+pub const RULES: [&str; 67] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -137,6 +141,10 @@ pub const RULES: [&str; 63] = [
     "ess_runtime_need_missing",
     "contract_form",
     "contract_remote_unsupported",
+    "contract_clone_missing",
+    "contract_revision_missing",
+    "contract_domain_missing",
+    "contract_operation_missing",
     "unknown_contract",
     "contract_version",
     "guarantee_unknown",
@@ -349,6 +357,8 @@ fn link_subject(l: &Value) -> String {
 pub struct With<'a> {
     pub load: Option<&'a Value>,
     pub binding: Option<&'a Value>,
+    /// `--repositories`: the directory of the local clones a remote contract is read from.
+    pub repositories: Option<&'a Path>,
 }
 
 /// The violations of one architecture document, in document order: the top level and the
@@ -360,7 +370,7 @@ pub fn check(
     base: &Path,
     with: With,
 ) -> (Vec<Violation>, Option<journeys::Resilience>) {
-    let (mut found, resilience) = check_document(doc, base);
+    let (mut found, resilience) = check_document(doc, base, with.repositories);
     if let Some(b) = with.binding {
         let mut c = Checker {
             format: format::get(),
@@ -390,7 +400,11 @@ pub fn check(
     (found, resilience)
 }
 
-fn check_document(doc: &Value, base: &Path) -> (Vec<Violation>, Option<journeys::Resilience>) {
+fn check_document(
+    doc: &Value,
+    base: &Path,
+    repositories: Option<&Path>,
+) -> (Vec<Violation>, Option<journeys::Resilience>) {
     let mut c = Checker {
         format: format::get(),
         out: Vec::new(),
@@ -407,7 +421,7 @@ fn check_document(doc: &Value, base: &Path) -> (Vec<Violation>, Option<journeys:
             );
         }
     }
-    let named = contracts::named(&mut c, name, doc, base);
+    let named = contracts::named(&mut c, name, doc, base, repositories);
     let parts = entries(doc.get("parts"));
     let names: BTreeSet<&str> = parts.iter().map(|(n, _)| *n).collect();
 
@@ -623,7 +637,7 @@ pub fn report_load(
     strict: bool,
     load: Option<(&str, &Value)>,
 ) -> FileReport {
-    report_against(file, doc, strict, load, None)
+    report_against(file, doc, strict, load, None, None)
 }
 
 /// [`report_load`], and an architecture checked against the binding `binding` (its file and
@@ -635,10 +649,12 @@ pub fn report_against(
     strict: bool,
     load: Option<(&str, &Value)>,
     binding: Option<(&str, &Value)>,
+    repositories: Option<&Path>,
 ) -> FileReport {
     let with = With {
         load: load.map(|(_, p)| p),
         binding: binding.map(|(_, b)| b),
+        repositories,
     };
     let mut r = report_of(file, doc, strict, with);
     r.load = load.map(|(f, _)| f.into());
@@ -749,7 +765,13 @@ fn read_input(path: &str, mapping: bool) -> Result<Value, String> {
 /// the load profile `load` and the binding `binding` (each its file and what reading it gave),
 /// when given: one that cannot be read or is not YAML gives the error object too, its error
 /// naming that file.
-fn report_file(file: &str, strict: bool, load: Option<Read>, binding: Option<Read>) -> FileReport {
+fn report_file(
+    file: &str,
+    strict: bool,
+    load: Option<Read>,
+    binding: Option<Read>,
+    repositories: Option<&Path>,
+) -> FileReport {
     let fail = |e: &String| {
         let mut r = FileReport::error(file, e.clone());
         r.load = load.map(|(f, _)| f.into());
@@ -767,7 +789,7 @@ fn report_file(file: &str, strict: bool, load: Option<Read>, binding: Option<Rea
         None => None,
     };
     match crate::yaml::load(Path::new(file)) {
-        Ok((doc, _)) => report_against(file, &doc, strict, profile, bound),
+        Ok((doc, _)) => report_against(file, &doc, strict, profile, bound, repositories),
         Err(e) => FileReport::error(file, e),
     }
 }
@@ -799,11 +821,13 @@ struct Flags<'a> {
     binding: Option<&'a str>,
     /// `--known`: the list of accepted violations (`known.rs`).
     known: Option<&'a str>,
+    /// `--repositories`: the directory of local clones (`remote.rs`).
+    repositories: Option<&'a str>,
     files: Vec<&'a str>,
 }
 
 /// The flags that take a value.
-const VALUED: [&str; 3] = ["--load", "--binding", "--known"];
+const VALUED: [&str; 4] = ["--load", "--binding", "--known", "--repositories"];
 
 fn flags(args: &[String]) -> Result<Flags<'_>, String> {
     let mut f = Flags {
@@ -814,6 +838,7 @@ fn flags(args: &[String]) -> Result<Flags<'_>, String> {
         load: None,
         binding: None,
         known: None,
+        repositories: None,
         files: Vec::new(),
     };
     let batch = args.iter().any(|a| a == "--batch");
@@ -832,7 +857,8 @@ fn flags(args: &[String]) -> Result<Flags<'_>, String> {
                 match a {
                     "--load" => f.load = Some(v),
                     "--binding" => f.binding = Some(v),
-                    _ => f.known = Some(v),
+                    "--known" => f.known = Some(v),
+                    _ => f.repositories = Some(v),
                 }
                 i += 1;
             }
@@ -901,7 +927,13 @@ fn batch(f: &Flags) -> Result<ExitCode, String> {
         .map(|file| {
             let path = if f.beside { beside(file) } else { None };
             let read = path.as_deref().map(|p| (p, read_input(p, true)));
-            report_file(file, f.strict, None, read.as_ref().map(|(p, r)| (*p, r)))
+            report_file(
+                file,
+                f.strict,
+                None,
+                read.as_ref().map(|(p, r)| (*p, r)),
+                f.repositories.map(Path::new),
+            )
         })
         .collect();
     if let Some(list) = &list {
@@ -950,6 +982,7 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
                 f.strict,
                 profile.as_ref().map(|(p, r)| (*p, r)),
                 binding.as_ref().map(|(p, r)| (*p, r)),
+                f.repositories.map(Path::new),
             )
         })
         .collect();

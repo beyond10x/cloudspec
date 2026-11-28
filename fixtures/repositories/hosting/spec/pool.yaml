@@ -1,0 +1,35 @@
+domain: hosting.pool
+
+summary: >-
+  A queue of jobs: a caller submits a job and may cancel it; the pool reports each job queued and
+  ended. The contract job_queue of this repository names these operations.
+
+entities:
+  - name: hosting.pool.Job
+    identity:
+      name: job_id
+      type: String
+    fields:
+      - {name: command, type: String}
+
+events:
+  - name: hosting.pool.JobQueued
+    fields:
+      - {name: job_id, type: String}
+  - name: hosting.pool.JobEnded
+    fields:
+      - {name: job_id, type: String}
+
+commands:
+  - name: hosting.pool.SubmitJob
+    input:
+      - {name: command, type: String}
+  - name: hosting.pool.CancelJob
+    input:
+      - {name: job_id, type: String}
+
+views:
+  - name: hosting.pool.JobStatus
+    source: hosting.pool.Job
+    fields:
+      - {name: job_id, type: String}

@@ -3,7 +3,9 @@
 //! - `contract_form`: a `contracts` entry that is not `{name, version?, from}`, names a contract
 //!   twice or one of a pack, or whose document cannot be read or fails the form of
 //!   `cloudspec-contract/1` (the field named), or is another contract than its name;
-//! - `contract_remote_unsupported`: a `from` in the reserved form `<repository>@<revision>:<path>`;
+//! - `contract_remote_unsupported`: a `from` of the form `<repository>@<revision>:<path>` without
+//!   `--repositories`; with it the document is read from the clone, and its operations are held
+//!   to the ESS domain of its repository (`remote.rs`, which names the rules it adds);
 //! - `unknown_contract`: a need (a `needs` entry or a port of kind `need`) or a `provides` on a
 //!   contract that is neither built in (a pack) nor named by the architecture;
 //! - `contract_version`: a major (`<contract>/<major>` in a need or a `provides`, or a
@@ -19,7 +21,7 @@ use std::path::Path;
 
 use serde_norway::Value;
 
-use super::Checker;
+use super::{remote, Checker};
 use crate::contracts::{self, Contract};
 use crate::yaml::{entries, seq, str_at, text};
 
@@ -46,7 +48,13 @@ fn lookup<'a>(named: &'a Named, name: &str) -> Lookup<'a> {
 
 /// The top-level `contracts`: each document loaded relative to `base`, the architecture file's
 /// directory.
-pub(super) fn named(c: &mut Checker, arch: &str, doc: &Value, base: &Path) -> Named {
+pub(super) fn named(
+    c: &mut Checker,
+    arch: &str,
+    doc: &Value,
+    base: &Path,
+    repositories: Option<&Path>,
+) -> Named {
     let mut out = Named::new();
     let Some(v) = doc.get("contracts") else {
         return out;
@@ -120,35 +128,49 @@ pub(super) fn named(c: &mut Checker, arch: &str, doc: &Value, base: &Path) -> Na
             );
             continue;
         };
-        if contracts::remote(from) {
-            c.add(
-                "contract_remote_unsupported",
-                name,
-                &fp,
-                format!("{fp}: {from} is the reserved form <repository>@<revision>:<path>; only a path relative to the architecture file is resolved"),
-            );
-            continue;
-        }
-        if from.starts_with('/') {
-            c.add(
-                "contract_form",
-                name,
-                &fp,
-                format!("{fp}: {from} is absolute; a path relative to the architecture file"),
-            );
-            continue;
-        }
-        let read = std::fs::read_to_string(base.join(from))
-            .map_err(|e| format!("{from} cannot be read ({})", e.kind()))
-            .and_then(|t| {
-                serde_norway::from_str::<Value>(&t).map_err(|e| format!("{from} is not YAML: {e}"))
-            });
-        let k = match read.map(|d| contracts::form(&d)) {
+        let (text, clone) = if contracts::remote(from) {
+            let Some(dir) = repositories else {
+                c.add(
+                    "contract_remote_unsupported",
+                    name,
+                    &fp,
+                    format!("{fp}: {from} is the form <repository>@<revision>:<path>, resolved only against local clones (--repositories <dir>); without them only a path relative to the architecture file is resolved"),
+                );
+                continue;
+            };
+            match remote::resolve(dir, from) {
+                Ok((t, tree)) => (Ok(t), Some(tree)),
+                Err((rule, why)) => {
+                    c.add(rule, name, &fp, format!("{fp}: {why}"));
+                    continue;
+                }
+            }
+        } else {
+            if from.starts_with('/') {
+                c.add(
+                    "contract_form",
+                    name,
+                    &fp,
+                    format!("{fp}: {from} is absolute; a path relative to the architecture file"),
+                );
+                continue;
+            }
+            let read = std::fs::read_to_string(base.join(from))
+                .map_err(|e| format!("{from} cannot be read ({})", e.kind()));
+            (read, None)
+        };
+        let read = text.and_then(|t| {
+            serde_norway::from_str::<Value>(&t).map_err(|e| format!("{from} is not YAML: {e}"))
+        });
+        let document = match read {
+            Ok(d) => d,
             Err(why) => {
                 c.add("contract_form", name, &fp, format!("{fp}: {why}"));
                 continue;
             }
-            Ok(Err(faults)) => {
+        };
+        let k = match contracts::form(&document) {
+            Err(faults) => {
                 for f in faults {
                     c.add(
                         "contract_form",
@@ -159,7 +181,7 @@ pub(super) fn named(c: &mut Checker, arch: &str, doc: &Value, base: &Path) -> Na
                 }
                 continue;
             }
-            Ok(Ok(k)) => k,
+            Ok(k) => k,
         };
         if k.name != name {
             c.add(
@@ -191,6 +213,16 @@ pub(super) fn named(c: &mut Checker, arch: &str, doc: &Value, base: &Path) -> Na
                     ),
                 ),
                 Some(_) => {}
+            }
+        }
+        // The operations by reference against the domain of the contract's repository: the clone
+        // at its revision, or the working tree of the repository holding a local document.
+        if document.get("operations").is_some_and(Value::is_mapping) {
+            let tree = clone.or_else(|| remote::work_tree(&base.join(from)));
+            if let Some(tree) = tree {
+                for (rule, why) in remote::verify(&document, &tree) {
+                    c.add(rule, name, &fp, format!("{fp}: {from}: {why}"));
+                }
             }
         }
         out.insert(name.to_owned(), Some(k));

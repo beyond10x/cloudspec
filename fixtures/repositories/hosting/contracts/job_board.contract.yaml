@@ -1,0 +1,16 @@
+format: cloudspec-contract/1
+contract: job_board
+version: 1
+summary: A board of jobs that names a command the domain pool does not declare, PauseQueue, beside the ones it does.
+operations:
+  system: hosting
+  domain: pool
+  commands: [SubmitJob, PauseQueue]
+  events: [JobQueued, JobEnded]
+  views: [JobStatus]
+refusals: [job_unknown, queue_full]
+guarantees:
+  order: [none, fifo]
+kpis:
+- {id: job_board.queue_depth, event: JobQueued, measure: gauge, unit: jobs}
+- {id: job_board.run_time, event: JobEnded, measure: duration, unit: s}

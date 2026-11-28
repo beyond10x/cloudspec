@@ -1,0 +1,9 @@
+format: ess/37
+system: hosting
+version: v1
+
+summary: >-
+  A neutral system that hosts a contract: one domain, pool, that queues jobs.
+
+domains:
+  - hosting.pool

@@ -55,10 +55,11 @@ new code is written before the specification of what it implements.
   of one scope and the coverage report beside them the same way, `docs/layers.md` § systemd units) and `check kubernetes` (R68 of
   `story:generate-out-kubernetes`). The constructs it uses are listed in its `src/main.rs`.
   `check [--json] [--strict] [--load <profile>] [--binding <file>] [--known <file>]
-  <architecture>...` is the architecture check
+  [--repositories <dir>] <architecture>...` is the architecture check
   (`src/arch/`, `docs/layers.md` § Layout); `translate`, `generate` and `render` run it and refuse
   on a violation. `check --json
-  [--strict] [--known <file>] --batch [--binding-beside] <path>...` checks many documents in one run for metaspec's search: one
+  [--strict] [--known <file>] [--repositories <dir>] --batch [--binding-beside] <path>...` checks
+  many documents in one run for metaspec's search: one
   answer `{"results": [...]}`, each entry byte for byte the object `check --json <path>` prints
   for that path alone (a test compares them), exit 1 when an entry is not valid, exit 2 and no
   answer on a usage error. metaspec's pack manifest, not this repository, declares the batch and
@@ -125,7 +126,9 @@ new code is written before the specification of what it implements.
   `<scope>.coverage.json` beside, the latter
   with `architectures/host-pool.binding.yaml`, one directory per scope, and `snippet/`),
   `simulate/` (architectures with `<name>.load.yaml` beside: `mmc` the M/M/c known answer,
-  `failures` the `on_failure` cases, `mid-size` the 30-part speed measurement). The
+  `failures` the `on_failure` cases, `mid-size` the 30-part speed measurement). `repositories/hosting/`: the tree of a
+  hosting repository (an ESS system and contract documents) that a test turns into a git
+  repository of its own for `check --repositories`; no git repository is committed. The
   architectures of `weft/` and `render/` are inputs of the tests and golden files of that one
   generator and stay beside them. `task fixtures` regenerates the golden files.
 

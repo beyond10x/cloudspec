@@ -34,6 +34,7 @@ mod placement;
 mod pool_labels;
 mod pools;
 mod ports;
+mod remote;
 mod render;
 mod scope_pools;
 mod scratchdirs;

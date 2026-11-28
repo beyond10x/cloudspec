@@ -1,0 +1,10 @@
+format: cloudspec-contract/1
+contract: edge_endpoints
+version: 1
+summary: The endpoints of the edge as a contract of the system cloud; its operations name RequestCertificate, which the domain cloud.edge declares, and OpenEverything, which it does not.
+operations:
+  system: cloud
+  domain: edge
+  commands: [AddEndpoint, RequestCertificate, OpenEverything]
+  events: [EndpointAdded]
+  views: [Endpoints]
