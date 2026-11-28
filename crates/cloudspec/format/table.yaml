@@ -1,23 +1,29 @@
 format: cloudspec-format-table/1
 summary: The fields of a cloudspec-architecture/1 document that cloudspec check knows, by block and kind. Each field names where blocks/ declares it (from), or says in note that blocks/ does not declare it yet; an enum field names its type in blocks/, and extra lists values the CLI accepts that the type lacks. task format compiles this table and blocks/ into format.json.
-document: [format, architecture, summary, source, parts, links, border]
+document: [format, architecture, summary, source, parts, links, border, parity]
 part: [block, in, per, external, reach, source]
 external: [kind]
 link:
   from: {from: cloud.architecture.Link.caller_component_id}
   to: {from: cloud.architecture.Link.target_component_id}
-  carries: {note: "a protocol or a contract operation; blocks/ has no protocol block (layer 0) and no contract (layer 1) yet"}
+  carries: {note: "a protocol, a contract operation, or the data set a link with data moves; blocks/ has no protocol block (layer 0) and no contract (layer 1) yet"}
   protocol:
     from: cloud.architecture.Link.protocol
     enum: cloud.architecture.LinkProtocol
     extra: [a2a, schedule]
     note: a2a and schedule are transports the agenticspec translator writes as a link protocol (schedule, a clock of one unit starting a scheduled unit); LinkProtocol lacks them
+  data:
+    from: cloud.architecture.Link.data
+    enum: cloud.architecture.DataDirection
+    note: push, pull or both, of the data set the link carries; only on a protocol that moves data (data_protocol)
   from_port: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
   to_port: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
   source: {note: "story:source-field; not in blocks/"}
 blocks:
   scope:
     from: cloud.scope.Scope
+    fields:
+      placement: {from: cloud.scope.Scope.placement, note: "{host: <name>} or {pool: <name>, lease: {max_hours}}; placement_form otherwise"}
   workloads:
     from: cloud.workloads.Workload
     kinds:
@@ -27,16 +33,17 @@ blocks:
           image: {from: cloud.workloads.Workload.artifact_digest}
           package: {from: cloud.workloads.Workload.package_kind, note: "an image by digest, or kind build_context (cloud.workloads.BuildContext) built by an image_build provider"}
           claims: {from: cloud.workloads.Workload.claims}
+          volumes: {from: cloud.workloads.Workload.volumes, note: "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]"}
           isolation:
             from: cloud.workloads.Workload.isolation
             enum: cloud.shared.IsolationLevel
-            extra: [none, process, vm]
-            note: none, process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
+            extra: [process, vm]
+            note: process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
           checks: {from: cloud.workloads.Process.checks}
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
           scale: {from: cloud.workloads.Service.scale_rule}
-          ports: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
+          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>} or {name, fifo: <path>} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
           network: {note: "network isolation of a workload; not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
           role: {note: "roles of runtimes, layer 10; not in blocks/"}
@@ -49,18 +56,40 @@ blocks:
           replicas: {from: cloud.workloads.Service.replicas}
           package: {from: cloud.workloads.Workload.package_kind}
           claims: {from: cloud.workloads.Workload.claims}
+          volumes: {from: cloud.workloads.Workload.volumes, note: "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]"}
           isolation:
             from: cloud.workloads.Workload.isolation
             enum: cloud.shared.IsolationLevel
-            extra: [none, process, vm]
-            note: none, process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
+            extra: [process, vm]
+            note: process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
           checks: {from: cloud.workloads.Process.checks}
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
-          ports: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
+          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>} or {name, fifo: <path>} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
           network: {note: "network isolation of a workload; not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
           role: {note: "roles of runtimes, layer 10; not in blocks/"}
+      process:
+        fields:
+          shape:
+            from: cloud.workloads.Workload.shape
+            enum: cloud.workloads.ShapeKind
+          package: {from: cloud.workloads.Workload.package_kind, note: "kind process: a program run on the host"}
+          command: {from: cloud.workloads.Process.command}
+          claims: {from: cloud.workloads.Workload.claims}
+          volumes: {from: cloud.workloads.Workload.volumes, note: "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]"}
+          isolation:
+            from: cloud.workloads.Workload.isolation
+            enum: cloud.shared.IsolationLevel
+            extra: [process, vm]
+            note: process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
+          run_as: {from: cloud.workloads.Workload.run_as, note: "{user: <name> | deployer}; required under isolation none (run_as_missing)"}
+          upgrade: {from: cloud.workloads.Workload.upgrade, note: "restart, or {reload: {signal}}"}
+          checks: {from: cloud.workloads.Process.checks}
+          secrets: {from: cloud.secrets.Secret.name}
+          egress: {from: cloud.claims.Claim.egress_allow}
+          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>} or {name, fifo: <path>} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
+          needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
       frontend:
         fields:
           package: {from: cloud.workloads.WebBundle, note: "kind web_bundle, the built bundle by digest"}
@@ -71,8 +100,8 @@ blocks:
           isolation:
             from: cloud.workloads.Workload.isolation
             enum: cloud.shared.IsolationLevel
-            extra: [none, process, vm]
-            note: none, process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
+            extra: [process, vm]
+            note: process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
           checks: {from: cloud.workloads.Process.checks}
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}

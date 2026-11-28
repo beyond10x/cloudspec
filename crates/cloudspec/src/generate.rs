@@ -1,11 +1,13 @@
 //! Outbound generator: `cloudspec-architecture/1` to plain Kubernetes manifests, one file per
 //! object, never applied.
 //!
-//! A `scope` part becomes a Namespace. A `workloads` part of kind `service` becomes a StatefulSet
-//! when a `resources` volume is `per` it (one volumeClaimTemplate per volume), else a Deployment,
-//! in the namespace of the scope it is `in`; a Service only for the ports it serves on every
-//! address (a port bound to loopback gets none). An external part is never deployed. Every object
-//! carries its source (format, digest, object path) as annotations.
+//! A `scope` part becomes a Namespace; its `placement` constrains every pod in it: a host is a
+//! `nodeSelector` on `kubernetes.io/hostname`, with loss, a pool a required node affinity on
+//! `cloudspec/pool`, and a lease has no form (loss). A `workloads` part of kind `service` becomes
+//! a StatefulSet when a `resources` volume is `per` it (one volumeClaimTemplate per volume), else
+//! a Deployment, in the namespace of the scope it is `in`; a Service only for the ports it serves
+//! on every address (a port bound to loopback gets none). An external part is never deployed.
+//! Every object carries its source (format, digest, object path) as annotations.
 //!
 //! A `workloads` part of kind `agent` is lowered with loss to a container of its runtime image:
 //! a Deployment or StatefulSet for shape `service`, a Job for `job`, a CronJob for `schedule`.
@@ -37,6 +39,15 @@
 //! Every pod spec carries `automountServiceAccountToken: false`: a workload gets no cluster API
 //! credential unless its part declares a need `{contract: cluster_api}`; then the value is `true`.
 //! The coverage report names which was written, per workload.
+//!
+//! A `workloads` part of kind `process` (a program on its scope's host, run as a host user) has no
+//! Kubernetes form and is refused by name (`process_no_kubernetes_form`).
+//! A workload's `volumes` (host directories) are `hostPath` volumes of type `Directory`,
+//! mounted at their own path for `mount: same`, read-only for `mode: ro`, mapped with loss
+//! (node-local data).
+//! A link with `data` (push, pull or both of the data set it carries) is mapped with loss: the
+//! reach between its ends is kept, the data set is moved by the runtime.
+//! A `parity` between scopes is mapped with loss: it is checked by the runtime.
 //!
 //! The network rules of the units (default deny, one allow rule per link and per addressed egress
 //! destination) are written by [`network`].
@@ -187,13 +198,23 @@ fn serving(p: &Value) -> Vec<&Value> {
         .collect()
 }
 
-/// A workload's served ports: those on every address and those on loopback only; `None` when an
-/// entry is neither a number nor `{port, bind}`.
+/// The TCP port of a served entry: `port`, or `tcp` (`story:socket-ports`).
+fn tcp(x: &Value) -> Option<u64> {
+    at(x, &["port"]).or(at(x, &["tcp"])).and_then(Value::as_u64)
+}
+
+/// A workload's served TCP ports: those on every address and those on loopback only; `None` when
+/// an entry is neither a number, `{port, bind}`, `{tcp, bind?}` (no bind: every address) nor a
+/// unix or fifo port (skipped: it has no TCP address; [`workload`] refuses it).
 fn served(p: &Value) -> Option<(Vec<u64>, Vec<u64>)> {
     let (mut all, mut lo) = (Vec::new(), Vec::new());
     for x in serving(p) {
-        let port = at(x, &["port"]).and_then(Value::as_u64);
-        match (x.as_u64(), port, str_at(x, &["bind"])) {
+        if crate::arch::socket(x).is_some() {
+            continue;
+        }
+        let port = tcp(x);
+        let bind = str_at(x, &["bind"]).or(x.get("tcp").map(|_| "all"));
+        match (x.as_u64(), port, bind) {
             (Some(v), _, _) | (None, Some(v), Some("all")) => all.push(v),
             (None, Some(v), Some("loopback")) => lo.push(v),
             _ => return None,
@@ -210,7 +231,7 @@ fn service_ports(p: &Value, ports: &[u64]) -> Vec<Value> {
     let own = |port: u64, k: &str| {
         serving(p)
             .into_iter()
-            .filter(|x| at(x, &["port"]).and_then(Value::as_u64) == Some(port))
+            .filter(|x| tcp(x) == Some(port))
             .find_map(|x| str_at(x, &[k]))
     };
     let mut used = std::collections::BTreeSet::new();
@@ -248,9 +269,10 @@ fn service_ports(p: &Value, ports: &[u64]) -> Vec<Value> {
 }
 
 /// Whether a workload serves a port on every address through a Service: a job or a schedule has
-/// none.
+/// none, and a process workload (refused) has no Service.
 fn serves(p: &Value) -> bool {
-    !matches!(str_at(p, &["shape"]), Some("job" | "schedule"))
+    str_at(p, &["kind"]) != Some("process")
+        && !matches!(str_at(p, &["shape"]), Some("job" | "schedule"))
         && served(p).is_some_and(|(all, _)| !all.is_empty())
 }
 
@@ -332,6 +354,9 @@ pub fn generate(
                     ]),
                 });
                 step.mapped(&pp, &format!("Namespace {pn}"), "one namespace per scope");
+                if let Some(v) = p.get("placement") {
+                    placement_coverage(&mut step, pn, v);
+                }
             }
             Some("workloads") => {
                 let ns = str_at(p, &["in"]).unwrap_or("");
@@ -348,8 +373,12 @@ pub fn generate(
                     .map(|(vn, v)| (*vn, *v))
                     .collect();
                 needs(&mut step, pn, p, binding);
+                let placement = parts
+                    .iter()
+                    .find(|(x, _)| *x == ns)
+                    .and_then(|(_, sp)| sp.get("placement"));
                 workload(
-                    &mut step, &mut out, pn, p, ns, &vols, &prov, digest, pull, binding,
+                    &mut step, &mut out, pn, p, ns, &vols, &prov, digest, pull, binding, placement,
                 );
                 if str_at(p, &["kind"]) == Some("frontend") {
                     ingress(&mut step, &mut out, &parts, pn, p, ns, &prov);
@@ -380,24 +409,35 @@ pub fn generate(
 
     for (i, l) in seq(arch.get("links")).iter().enumerate() {
         let to = str_at(l, &["to"]).unwrap_or("");
-        if parts.iter().any(|(pn, p)| *pn == to && serves(p)) {
-            step.mapped(
-                &format!("links[{i}]"),
-                &format!("Service {to}"),
-                "reaches the target's served ports",
-            );
+        let obj = format!("links[{i}]");
+        let service = format!("Service {to}");
+        let (reach, note) = if parts.iter().any(|(pn, p)| *pn == to && serves(p)) {
+            (Some(service.as_str()), "reaches the target's served ports")
         } else if network::between_units(arch, l) {
-            step.loss(
-                &format!("links[{i}]"),
+            (
                 None,
                 "the target serves no port: no Service; its network rule allows the whole unit",
-            );
+            )
         } else {
-            step.loss(
-                &format!("links[{i}]"),
+            (
                 None,
                 "the target serves no port: no Service, the link has no Kubernetes form",
+            )
+        };
+        // A data link moves a data set; Kubernetes keeps only the reach between the two ends.
+        if let Some(d) = str_at(l, &["data"]) {
+            let carries = str_at(l, &["carries"]).unwrap_or("");
+            let protocol = str_at(l, &["protocol"]).unwrap_or("");
+            let from = str_at(l, &["from"]).unwrap_or("");
+            step.loss(
+                &obj,
+                reach,
+                &format!("a data link ({d} of {carries} over {protocol}, {from} to {to}): Kubernetes moves no data set between workloads, the runtime does; {note}"),
             );
+        } else if let Some(r) = reach {
+            step.mapped(&obj, r, note);
+        } else {
+            step.loss(&obj, None, note);
         }
     }
     for x in seq(arch.get("border")) {
@@ -411,6 +451,24 @@ pub fn generate(
                 "faces outside, but serves no port: nothing exposed",
             );
         }
+    }
+    for (pp, x) in crate::arch::parities(arch) {
+        let list = |k: &str| -> String {
+            seq(x.get(k))
+                .iter()
+                .filter_map(text)
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        step.loss(
+            &pp,
+            None,
+            &format!(
+                "checked by the runtime: work moves between scopes {} only when {} match; Kubernetes has no constraint between namespaces",
+                list("scopes"),
+                list("facts")
+            ),
+        );
     }
     network::rules(arch, digest, net, &mut step, &mut out);
     out.sort_by(|a, b| a.file.cmp(&b.file));
@@ -429,12 +487,21 @@ fn workload(
     digest: &str,
     pull: &Pull,
     binding: Option<&Value>,
+    placement: Option<&Value>,
 ) {
     let pp = format!("parts.{pn}");
     let (agent, frontend) = match str_at(p, &["kind"]) {
         Some("service") => (false, false),
         Some("agent") => (true, false),
         Some("frontend") => (false, true),
+        Some("process") => {
+            step.refuse(
+                &pp,
+                "process_no_kubernetes_form",
+                &format!("process workload {pn} runs on its scope's host as a host user (isolation, run_as, upgrade); Kubernetes runs containers in pods and has no form for a host process"),
+            );
+            return;
+        }
         _ => {
             step.refuse(
                 &pp,
@@ -570,11 +637,21 @@ fn workload(
         container.insert(s("imagePullPolicy"), s(policy));
     }
 
+    for (i, x) in seq(p.get("ports")).iter().enumerate() {
+        if let Some(k) = crate::arch::socket(x) {
+            let path = str_at(x, &[k]).unwrap_or("");
+            step.refuse(
+                &format!("{pp}.ports[{i}]"),
+                "socket_no_kubernetes_form",
+                &format!("a {k} port ({path}) is reached through its host's file system; a pod's containers share no file system with a client in another pod, and a Service carries TCP, UDP and SCTP only"),
+            );
+        }
+    }
     let Some((ports, loopback)) = served(p) else {
         step.refuse(
             &format!("{pp}.ports"),
             "port_form",
-            "a port is a number or `{port, bind}` with bind loopback or all",
+            "a port is a number, `{port, bind}` with bind loopback or all, `{tcp, bind?}`, `{unix}` or `{fifo}`",
         );
         return;
     };
@@ -761,9 +838,38 @@ fn workload(
             "a claim per instance, mounted at the volume's mount",
         );
     }
+    let mut pod_volumes = Vec::new();
+    // Host directories (the check refused any other form): a hostPath volume each, with loss.
+    for (i, x) in seq(p.get("volumes")).iter().enumerate() {
+        let host = str_at(x, &["host_path"]).unwrap_or("");
+        let at_path = match str_at(x, &["mount"]) {
+            Some("same") | None => host,
+            Some(m) => m,
+        };
+        let ro = str_at(x, &["mode"]) == Some("ro");
+        let name = format!("host-path-{i}");
+        let mut mount = Mapping::new();
+        mount.insert(s("name"), s(&name));
+        mount.insert(s("mountPath"), s(at_path));
+        if ro {
+            mount.insert(s("readOnly"), Value::Bool(true));
+        }
+        mounts.push(Value::Mapping(mount));
+        pod_volumes.push(map([
+            ("name", s(&name)),
+            (
+                "hostPath",
+                map([("path", s(host)), ("type", s("Directory"))]),
+            ),
+        ]));
+        step.loss(
+            &format!("{pp}.volumes[{i}]"),
+            Some(&format!("volumes.{name} (hostPath)")),
+            &format!("node-local data: the directory {host} of whichever node the pod lands on, mounted at {at_path} {}; another node holds other data or none", if ro { "read-only" } else { "read-write" }),
+        );
+    }
     // The agent document: a ConfigMap of the document by digest, mounted read-only, its path and
     // digest in the environment of the runtime.
-    let mut pod_volumes = Vec::new();
     let mut agent_digest = None;
     if let Some((d, bytes)) = &document {
         let cm = format!("{pn}-agent");
@@ -935,6 +1041,7 @@ fn workload(
         pod.insert(s("restartPolicy"), s("Never"));
     }
     pod.insert(s("containers"), list(vec![Value::Mapping(container)]));
+    place(&mut pod, placement);
     if !pod_volumes.is_empty() {
         pod.insert(s("volumes"), list(pod_volumes));
     }
@@ -1466,6 +1573,68 @@ fn needs(step: &mut Step, pn: &str, p: &Value, binding: Option<&Value>) {
             None => format!("{contract} {field} {name}: unbound, no binding names an engine (needs.{contract}.{name}.engine); no object written"),
         };
         step.loss(&obj, None, &note);
+    }
+}
+
+/// The node label a pool placement selects on: the target's nodes of pool `<name>` carry
+/// `cloudspec/pool: <name>`.
+const POOL_LABEL: &str = "cloudspec/pool";
+/// The node label a host placement selects on.
+const HOST_LABEL: &str = "kubernetes.io/hostname";
+
+/// The coverage of a scope's placement (the architecture check has refused any other form): a
+/// host is a node selector, with loss; a pool is a node affinity; a lease has no form.
+fn placement_coverage(step: &mut Step, pn: &str, v: &Value) {
+    let obj = format!("parts.{pn}.placement");
+    if let Some(h) = str_at(v, &["host"]) {
+        step.loss(
+            &obj,
+            Some(&format!("nodeSelector {HOST_LABEL}: {h} on every pod of namespace {pn}")),
+            &format!("host {h} is matched against the node label {HOST_LABEL}: a host that is no node of the cluster is never reached, and the scope shares the cluster's nodes and control plane with every other namespace"),
+        );
+    }
+    if let Some(pool) = str_at(v, &["pool"]) {
+        step.mapped(
+            &obj,
+            &format!("nodeAffinity {POOL_LABEL} In [{pool}] on every pod of namespace {pn}"),
+            &format!("required node affinity: the target's nodes of pool {pool} carry the label {POOL_LABEL}: {pool}"),
+        );
+        if let Some(l) = v.get("lease") {
+            let hours = at(l, &["max_hours"]).and_then(text).unwrap_or_default();
+            step.loss(
+                &format!("{obj}.lease"),
+                None,
+                &format!("a lease of at most {hours} h has no Kubernetes form: a node has no lease end; the runtime that leases the pool's machines ends them"),
+            );
+        }
+    }
+}
+
+/// The scheduling constraint of a pod in a placed scope: `nodeSelector` for a host, a required
+/// `nodeAffinity` for a pool.
+fn place(pod: &mut Mapping, placement: Option<&Value>) {
+    let Some(v) = placement else { return };
+    if let Some(h) = str_at(v, &["host"]) {
+        pod.insert(s("nodeSelector"), map([(HOST_LABEL, s(h))]));
+    } else if let Some(pool) = str_at(v, &["pool"]) {
+        let term = map([(
+            "matchExpressions",
+            list(vec![map([
+                ("key", s(POOL_LABEL)),
+                ("operator", s("In")),
+                ("values", list(vec![s(pool)])),
+            ])]),
+        )]);
+        pod.insert(
+            s("affinity"),
+            map([(
+                "nodeAffinity",
+                map([(
+                    "requiredDuringSchedulingIgnoredDuringExecution",
+                    map([("nodeSelectorTerms", list(vec![term]))]),
+                )]),
+            )]),
+        );
     }
 }
 

@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: build-node
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: build-node
+  annotations:
+    cloudspec/part: build-node
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:283a9e8423fe325358a8b54d6ac07b0f7ebd32ced544c76c5147bd9f202f698a
+    cloudspec/source-path: parts.build-node

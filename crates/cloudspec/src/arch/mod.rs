@@ -7,18 +7,22 @@
 //! - `unknown_link_parts`: a link's `from` or `to` names no part;
 //! - `unknown_container`: `in` or `per` names no part;
 //! - `border_without_part`: a name on the border is no part;
-//! - `link_declared_twice`: two links with the same `from`, `to`, `carries`, `protocol`,
+//! - `link_declared_twice`: two links with the same `from`, `to`, `carries`, `protocol`, `data`,
 //!   `from_port` and `to_port`;
 //! - `unknown_field`: a field no block of the part's block and kind declares, named with its path
 //!   (`parts.<part>.<field>`), or an unknown top-level or link field;
 //! - `unknown_protocol`: a link `protocol` outside `LinkProtocol` (`blocks/9-composition/`);
 //! - `unknown_value`: an enum field with a value outside its list, or a `kind` the part's block
-//!   does not have.
+//!   does not have;
+//! - the rules on the constructs of a host and its scopes, in `rules.rs`.
 //!
 //! `subject` is the part, the link written `from->to:carries`, or the name on the border. Fields
 //! are checked one level deep: a part's or a link's own fields, not the members of their values.
 
 pub mod format;
+mod rules;
+
+pub use rules::{parities, socket};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -30,7 +34,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 8] = [
+pub const RULES: [&str; 15] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -39,6 +43,13 @@ pub const RULES: [&str; 8] = [
     "unknown_field",
     "unknown_protocol",
     "unknown_value",
+    "run_as_missing",
+    "placement_form",
+    "host_path_relative",
+    "socket_cross_scope",
+    "data_protocol",
+    "unknown_parity_scope",
+    "parity_form",
 ];
 
 const DOCUMENT: &str = "cloudspec-architecture/1";
@@ -232,6 +243,7 @@ pub fn check(doc: &Value) -> Vec<Violation> {
                 Some(None) => {}
             }
         }
+        rules::part(&mut c, pn, p);
         for k in ["in", "per"] {
             if let Some(v) = p.get(k) {
                 let target = text(v).unwrap_or_default();
@@ -288,16 +300,25 @@ pub fn check(doc: &Value) -> Vec<Violation> {
                 format!("{lp}: {} names no part", missing.join(" and ")),
             );
         }
-        let key: Vec<String> = ["from", "to", "carries", "protocol", "from_port", "to_port"]
-            .into_iter()
-            .map(|k| l.get(k).and_then(text).unwrap_or_default())
-            .collect();
+        rules::link(&mut c, &lp, &subject, l, &parts);
+        let key: Vec<String> = [
+            "from",
+            "to",
+            "carries",
+            "protocol",
+            "data",
+            "from_port",
+            "to_port",
+        ]
+        .into_iter()
+        .map(|k| l.get(k).and_then(text).unwrap_or_default())
+        .collect();
         if !seen.insert(key) {
             c.add(
                 "link_declared_twice",
                 &subject,
                 &lp,
-                format!("{lp}: the same link (from, to, carries, protocol and ports) is declared before"),
+                format!("{lp}: the same link (from, to, carries, protocol, data and ports) is declared before"),
             );
         }
     }
@@ -313,6 +334,7 @@ pub fn check(doc: &Value) -> Vec<Violation> {
             );
         }
     }
+    rules::parity(&mut c, name, doc, &parts);
     c.out
 }
 

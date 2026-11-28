@@ -27,12 +27,16 @@
 //! `docs/layers.md` § Layout, since `blocks/` does not exist yet. Constructs used:
 //!
 //! - top level: `format`, `architecture` (the name), `summary`, `source`, `parts`, `links`,
-//!   `border`;
-//! - `parts`: a map from a name to `{block, ...fields}` with the blocks `scope` (layer 3),
+//!   `border`, `parity` (`{scopes, facts}` or a list of them: facts that must match between scopes,
+//!   checked by the runtime);
+//! - `parts`: a map from a name to `{block, ...fields}` with the blocks `scope` (layer 3; with
+//!   `placement` `{host}` or `{pool, lease: {max_hours}}`),
 //!   `workloads` (layer 5; `kind: service`, `replicas`, `image` as `name@sha256:<digest>`,
 //!   `claims` `{cpu_millis, memory_mib}`, `isolation`, `ports` (a number: served on every
 //!   address; `{port, bind: loopback | all, name, protocol}`: loopback only or every address, with
-//!   the Service port's name and protocol when the source names them), `checks` `{<name>: {kind: http, path,
+//!   the Service port's name and protocol when the source names them; `{tcp, bind?}`, the same with
+//!   no bind on every address; `{name, unix: <path>}` and `{name, fifo: <path>}`, a socket on the
+//!   host, linked by `to_port` from its own scope only), `checks` `{<name>: {kind: http, path,
 //!   port} | {kind: exec, command, port}}`, `secrets` by name, `egress` as a name or `{name, to,
 //!   carries, link, named, unresolved, address}` (`address`: a CIDR, an IP, host:port or
 //!   `{namespace, labels}`), `network: isolated` when the workload requires network isolation,
@@ -45,14 +49,18 @@
 //!   port, exposed_by}` in place of `image` and served `ports`; a `service` with `package` `{kind:
 //!   build_context, archive, build}` in place of `image`, or with a need `{contract:
 //!   container_registry, image, digest, tag}` in place of `image` (docs/layers.md § Container
-//!   registry, § Image build, § 5 Frontends); `resources` (layer 4; `kind: volume`, `access`, `size`, `sharing`, `mount`) and `actors`
+//!   registry, § Image build, § 5 Frontends); `workloads` of `kind: process` (a program on its
+//!   scope's host; `shape`, `command`, `isolation`, `run_as` `{user: <name> | deployer}`, required
+//!   under isolation `none`, and `upgrade` `restart | {reload: {signal}}`; docs/layers.md § Hosts);
+//!   `resources` (layer 4; `kind: volume`, `access`, `size`, `sharing`, `mount`) and `actors`
 //!   (layer 13; `kind`, `external`);
 //! - an external part: `external: true`, never deployed, with `reach` `{address}` or `{name}`
 //!   when declared; a principal is an `actors` part, any other keeps its source block;
 //! - containment: `in: <scope part>` on a workload, `per: <workload part>` on a volume (one copy
 //!   per instance);
-//! - `links`: `{from, to, carries, protocol, source}` (`protocol` when the source names a
-//!   transport); `border`: names of parts;
+//! - `links`: `{from, to, carries, protocol, data, source}` (`protocol` when the source names a
+//!   transport; `data: push | pull | both` when the link moves the data set it carries);
+//!   `border`: names of parts;
 //! - `source` on the document and on every part and link: `{format, digest, path}`
 //!   (`story:source-field`).
 //!

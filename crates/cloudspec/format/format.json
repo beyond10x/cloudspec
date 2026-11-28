@@ -8,7 +8,8 @@
     "source",
     "parts",
     "links",
-    "border"
+    "border",
+    "parity"
   ],
   "part": [
     "block",
@@ -23,7 +24,17 @@
   ],
   "link": {
     "carries": {
-      "note": "a protocol or a contract operation; blocks/ has no protocol block (layer 0) and no contract (layer 1) yet"
+      "note": "a protocol, a contract operation, or the data set a link with data moves; blocks/ has no protocol block (layer 0) and no contract (layer 1) yet"
+    },
+    "data": {
+      "from": "cloud.architecture.Link.data",
+      "enum": "cloud.architecture.DataDirection",
+      "note": "push, pull or both, of the data set the link carries; only on a protocol that moves data (data_protocol)",
+      "values": [
+        "push",
+        "pull",
+        "both"
+      ]
     },
     "from": {
       "from": "cloud.architecture.Link.caller_component_id"
@@ -44,6 +55,7 @@
         "grpc",
         "tcp",
         "udp",
+        "ssh",
         "a2a",
         "schedule"
       ]
@@ -164,7 +176,13 @@
       }
     },
     "scope": {
-      "from": "cloud.scope.Scope"
+      "from": "cloud.scope.Scope",
+      "fields": {
+        "placement": {
+          "from": "cloud.scope.Scope.placement",
+          "note": "{host: <name>} or {pool: <name>, lease: {max_hours}}; placement_form otherwise"
+        }
+      }
     },
     "semantic_store": {
       "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
@@ -216,17 +234,16 @@
               "from": "cloud.workloads.Workload.isolation",
               "enum": "cloud.shared.IsolationLevel",
               "extra": [
-                "none",
                 "process",
                 "vm"
               ],
-              "note": "none, process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks",
+              "note": "process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks",
               "values": [
+                "none",
                 "process_sandbox",
                 "container",
                 "user_kernel",
                 "micro_vm",
-                "none",
                 "process",
                 "vm"
               ]
@@ -241,7 +258,8 @@
               "from": "cloud.workloads.Workload.package_kind"
             },
             "ports": {
-              "note": "workload ports, docs/layers.md section 5; not in blocks/"
+              "from": "cloud.workloads.Workload.ports",
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>} or {name, fifo: <path>} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"
             },
             "replicas": {
               "from": "cloud.workloads.Service.replicas"
@@ -264,6 +282,10 @@
                 "daemon",
                 "schedule"
               ]
+            },
+            "volumes": {
+              "from": "cloud.workloads.Workload.volumes",
+              "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]"
             }
           }
         },
@@ -285,17 +307,16 @@
               "from": "cloud.workloads.Workload.isolation",
               "enum": "cloud.shared.IsolationLevel",
               "extra": [
-                "none",
                 "process",
                 "vm"
               ],
-              "note": "none, process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks",
+              "note": "process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks",
               "values": [
+                "none",
                 "process_sandbox",
                 "container",
                 "user_kernel",
                 "micro_vm",
-                "none",
                 "process",
                 "vm"
               ]
@@ -321,6 +342,79 @@
             }
           }
         },
+        "process": {
+          "fields": {
+            "checks": {
+              "from": "cloud.workloads.Process.checks"
+            },
+            "claims": {
+              "from": "cloud.workloads.Workload.claims"
+            },
+            "command": {
+              "from": "cloud.workloads.Process.command"
+            },
+            "egress": {
+              "from": "cloud.claims.Claim.egress_allow"
+            },
+            "isolation": {
+              "from": "cloud.workloads.Workload.isolation",
+              "enum": "cloud.shared.IsolationLevel",
+              "extra": [
+                "process",
+                "vm"
+              ],
+              "note": "process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks",
+              "values": [
+                "none",
+                "process_sandbox",
+                "container",
+                "user_kernel",
+                "micro_vm",
+                "process",
+                "vm"
+              ]
+            },
+            "needs": {
+              "note": "contract needs, block contract_need of layer 1; not in blocks/"
+            },
+            "package": {
+              "from": "cloud.workloads.Workload.package_kind",
+              "note": "kind process: a program run on the host"
+            },
+            "ports": {
+              "from": "cloud.workloads.Workload.ports",
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>} or {name, fifo: <path>} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"
+            },
+            "run_as": {
+              "from": "cloud.workloads.Workload.run_as",
+              "note": "{user: <name> | deployer}; required under isolation none (run_as_missing)"
+            },
+            "secrets": {
+              "from": "cloud.secrets.Secret.name"
+            },
+            "shape": {
+              "from": "cloud.workloads.Workload.shape",
+              "enum": "cloud.workloads.ShapeKind",
+              "values": [
+                "invocation",
+                "job",
+                "service",
+                "box",
+                "session",
+                "daemon",
+                "schedule"
+              ]
+            },
+            "upgrade": {
+              "from": "cloud.workloads.Workload.upgrade",
+              "note": "restart, or {reload: {signal}}"
+            },
+            "volumes": {
+              "from": "cloud.workloads.Workload.volumes",
+              "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]"
+            }
+          }
+        },
         "service": {
           "fields": {
             "checks": {
@@ -339,17 +433,16 @@
               "from": "cloud.workloads.Workload.isolation",
               "enum": "cloud.shared.IsolationLevel",
               "extra": [
-                "none",
                 "process",
                 "vm"
               ],
-              "note": "none, process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks",
+              "note": "process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks",
               "values": [
+                "none",
                 "process_sandbox",
                 "container",
                 "user_kernel",
                 "micro_vm",
-                "none",
                 "process",
                 "vm"
               ]
@@ -365,7 +458,8 @@
               "note": "an image by digest, or kind build_context (cloud.workloads.BuildContext) built by an image_build provider"
             },
             "ports": {
-              "note": "workload ports, docs/layers.md section 5; not in blocks/"
+              "from": "cloud.workloads.Workload.ports",
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>} or {name, fifo: <path>} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"
             },
             "replicas": {
               "from": "cloud.workloads.Service.replicas"
@@ -378,6 +472,10 @@
             },
             "secrets": {
               "from": "cloud.secrets.Secret.name"
+            },
+            "volumes": {
+              "from": "cloud.workloads.Workload.volumes",
+              "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]"
             }
           }
         }
