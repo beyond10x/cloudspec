@@ -419,7 +419,7 @@ pub const TABLE: [Row; 82] = [
         runs: Runs::No("weft_scope_pools_unsupported"),
     },
     Row {
-        what: "the open-file ceiling of a host process (limits.open_files): substrate's start takes none (weft refuses it at start today: NotServed limits.open_files)",
+        what: "the open-file ceiling of a host process (limits.open_files; weft refuses it at start today: NotServed limits.open_files)",
         runs: Runs::No("weft_open_files_unsupported"),
     },
     Row {

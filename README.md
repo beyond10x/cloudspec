@@ -62,7 +62,6 @@ moved from weft. The first code is `crates/cloudspec-sim/` and a first slice of
 | [ESS](https://github.com/beyond10x/ess) | the specification language and toolchain cloudspec is written in; also reads a live Kubernetes cluster into `infra-ir` (`ess import kubernetes`) |
 | cloudspec | building blocks, architecture documents, KPIs, translation in and out, the in-memory runtime, simulation and search, ingestion, ports |
 | [weft](https://github.com/beyond10x/weft) | the runtime that realizes a cloudspec specification on a placement through ports and adapters; its first example specification is the enterprise multi-tenant cloud, whose tenancy, access, catalog, metering and consoles are the example's, not weft's core |
-| [substrate](https://github.com/beyond10x/substrate) | a runtime on one node (confined processes and workspaces) that weft's node-layer adapters use |
 | [codespec](https://github.com/beyond10x/codespec) | the same intermediate-representation approach for code: source to `cir/1` to source, checked by running both |
 
 ## To try

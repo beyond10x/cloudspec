@@ -5,7 +5,7 @@ kind: vision
 status: draft
 title: 'cloudspec: cloud and infrastructure architectures as specifications'
 summary: Layered building blocks, architectures, KPIs, simulation and search, ingestion, ports to a target
-revision: 3
+revision: 4
 ---
 ## Vision
 
@@ -42,7 +42,7 @@ deployment artifact."
 4. Ingestion and remodelling: a live Kubernetes cluster becomes an architecture, which can be
    changed and projected back as changes a target applies (`docs/vision.md` 6, 8).
 5. Realization: an architecture and a configuration name the ports a runtime must serve; weft's
-   adapters realize it on a placement, substrate serves the node layer (`docs/vision.md` 10).
+   adapters realize it on a placement, a runtime serves the node layer (`docs/vision.md` 10).
 6. Studio: architectures are explored, evaluated and searched in one app (`docs/vision.md` 9).
 7. Translation: every source translates into cloudspec and every target is generated out of it,
    and a translation counts only when source and target pass the same check (`docs/vision.md` 12,
