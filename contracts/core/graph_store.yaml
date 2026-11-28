@@ -1,0 +1,14 @@
+format: cloudspec-contract/1
+contract: graph_store
+version: 1
+summary: A graph store. An assert is visible to the next match of the same caller; a traversal stops at its depth bound.
+operations:
+- {name: assert, summary: "assert a fact"}
+- {name: retract, summary: "retract a fact"}
+- {name: match, summary: "match a pattern"}
+- {name: traverse, summary: "traverse a path with a depth bound"}
+guarantees:
+  consistency: [eventual, strong]
+kpis:
+- {id: graph_store.match_latency_p99, event: match, measure: latency_p99, unit: ms}
+- {id: graph_store.traverse_latency_p99, event: traverse, measure: latency_p99, unit: ms}

@@ -29,6 +29,9 @@ new code is written before the specification of what it implements.
 - `blocks/`: one ESS system `cloud`: `blocks/system.yaml`, `blocks/ess-inputs.yaml`,
   `blocks/components.yaml`, one domain per block in `blocks/<N>-<layer>/<block>.yaml`. The layers
   are in `docs/layers.md`.
+- `contracts/<pack>/<contract>.yaml` (`cloudspec-contract/1`): the contract packs (`core`, the
+  layer 1 contracts; `ci`), compiled into the CLI by `crates/cloudspec/build.rs`; the built-in
+  contracts the architecture check reads (`docs/layers.md` § Contract documents and packs).
 - `scripts/check-layers.sh`: the layer check; it fails on any violation. `scripts/test-layers.sh`
   runs it on `blocks/` and on `scripts/fixtures/layers/`.
 - `docs/renames/`: one JSON list per change that renames or moves items of `blocks/`
@@ -59,7 +62,9 @@ new code is written before the specification of what it implements.
 - `fixtures/`: `agenticspec/` (input bundles with `SHA256SUMS`; a bundle copied from agenticspec
   has a `SOURCE` file with the repository and commit), `cloudspec/` (architectures; `minimal.yaml`
   and `broken/<rule>.yaml`, one architecture per rule of the architecture check, refused for that
-  rule alone; and the `--binding` files `<name>.binding.yaml`: the runtime of role
+  rule alone, with a contract document it names beside it as `<rule>.contract.yaml`;
+  `hosted-contract/`, an architecture naming a contract document from a sibling file; and the
+  `--binding` files `<name>.binding.yaml`: the runtime of role
   `agent-runtime`, an `image_build` provider with its built images, the target's registry),
   `kubernetes/` (golden manifests; `broken/<case>/`, one manifest set per refusal of the check),
   `weft/` (architectures and golden weft submissions; `every.yaml` reaches each row of the table),

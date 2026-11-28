@@ -6,6 +6,7 @@
     "architecture",
     "summary",
     "source",
+    "contracts",
     "parts",
     "links",
     "border",
@@ -261,6 +262,9 @@
               "from": "cloud.workloads.Workload.ports",
               "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"
             },
+            "provides": {
+              "note": "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"
+            },
             "replicas": {
               "from": "cloud.workloads.Service.replicas"
             },
@@ -389,6 +393,9 @@
               "from": "cloud.workloads.Workload.ports",
               "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"
             },
+            "provides": {
+              "note": "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"
+            },
             "run_as": {
               "from": "cloud.workloads.Workload.run_as",
               "note": "{user: <name> | deployer}; required under isolation none (run_as_missing)"
@@ -464,6 +471,9 @@
             "ports": {
               "from": "cloud.workloads.Workload.ports",
               "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"
+            },
+            "provides": {
+              "note": "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"
             },
             "replicas": {
               "from": "cloud.workloads.Service.replicas"

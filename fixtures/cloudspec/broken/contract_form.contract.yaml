@@ -1,0 +1,14 @@
+format: cloudspec-contract/1
+contract: job_queue
+version: 1
+summary: A queue of jobs, with three faults of form.
+owner: example
+operations:
+  system: example
+  domain: pool
+  commands: [SubmitJob]
+  events: [JobQueued]
+guarantees:
+  order: fifo
+kpis:
+- {id: job_queue.run_time, event: JobEnded, measure: duration, unit: s}

@@ -1,0 +1,13 @@
+format: cloudspec-contract/1
+contract: artifact_cache
+version: 1
+summary: A cache of build artifacts addressed by digest. A fetch returns bytes whose digest is the address, or a miss.
+operations:
+- {name: fetch, summary: "read an artifact by digest; a miss when absent"}
+- {name: store, summary: "store an artifact under its digest", refusals: [digest_mismatch]}
+refusals: [digest_mismatch]
+guarantees:
+  addressing: [content_addressed]
+kpis:
+- {id: artifact_cache.hit_rate, event: fetch, measure: ratio, unit: hits_per_fetch}
+- {id: artifact_cache.bytes, event: fetch, measure: sum, unit: bytes}

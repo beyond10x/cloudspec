@@ -100,23 +100,40 @@ pub struct Traffic {
     /// The last tick it runs at.
     #[serde(default)]
     pub until: Option<Value>,
-    /// A `<system>.cluster.TrafficPattern` (`FanIn`, `Pipeline`, `AllToAll`, `FanOut`,
-    /// `RequestResponse`, `RingAllReduce`) over the links of `formation`.
+    /// A traffic pattern of the spec (`TrafficPattern`: `FanIn`, `Pipeline`, `AllToAll`,
+    /// `FanOut`, `RequestResponse`, `RingAllReduce`) over the links of `formation`.
     #[serde(default)]
     pub pattern: Option<String>,
     /// The formation whose links carry the traffic (`${var}`); with `pattern` and `rate` the
     /// simulator counts the topology links each message crosses (KPI `link-crossings`).
     #[serde(default)]
     pub formation: Option<Value>,
-    /// The account that owns the formation's cluster (reads its topology views).
+    /// The account that owns the formation's cluster: short for `scope: {account_id: ...}`.
     #[serde(default)]
     pub account: Option<Value>,
+    /// Values of the parameters the topology views take, by parameter name (`{cloud_id:
+    /// "${cloud}"}`): the scope whose topologies the traffic crosses.
+    #[serde(default)]
+    pub scope: BTreeMap<String, Value>,
     /// Messages per tick on each formation link (a number or `${var}`).
     #[serde(default)]
     pub rate: Option<Value>,
     /// The model input the traffic turns into, sent once per run of this traffic.
     #[serde(default)]
     pub step: Option<Step>,
+}
+
+impl Traffic {
+    /// `scope`, with `account` as `account_id` where the scope does not give one.
+    pub fn scope(&self) -> BTreeMap<String, Value> {
+        let mut scope = self.scope.clone();
+        if let Some(a) = &self.account {
+            scope
+                .entry("account_id".to_owned())
+                .or_insert_with(|| a.clone());
+        }
+        scope
+    }
 }
 
 fn one() -> usize {
@@ -151,8 +168,8 @@ pub struct Fault {
     /// any more. The control plane still sends to them: it does not know.
     #[serde(default)]
     pub silence: Vec<Value>,
-    /// The actor that goes silent with the nodes; `<system>.actors.NodeAgent` of the loaded spec
-    /// when not given.
+    /// The actor that goes silent with the nodes; when not given, the actor named `NodeAgent` in
+    /// whichever domain of the loaded spec declares it (none is an error).
     #[serde(default)]
     pub silent_actor: Option<String>,
 }

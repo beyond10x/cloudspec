@@ -13,7 +13,7 @@ metadata:
     cloudspec/source-path: units.control-plane-server
 spec:
   replicas: 1
-  serviceName: control-plane-server
+  serviceName: control-plane-server-headless
   selector:
     matchLabels:
       app.kubernetes.io/name: control-plane-server

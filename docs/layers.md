@@ -264,7 +264,8 @@ store; this engine no, that one yes"). Translation never turns it into an engine
 serves it is configuration of the runtime: a binding. A runtime may hold several engines per
 contract. In tests the in-memory runtime binds it to memory.
 
-A **contract need** is declared by a part and names one contract of this layer. It carries:
+A **contract need** is declared by a part and names one contract of this layer: a contract of a
+pack, or one the architecture names (§ Contract documents and packs). It carries:
 
 | field | what | example |
 |---|---|---|
@@ -280,7 +281,8 @@ A **contract need** is declared by a part and names one contract of this layer. 
   `instance`, `zone`, `region`; consistency `eventual`, `strong`; delivery `at_most_once`,
   `at_least_once`; order `none`, `per_key`, `total`; a retention by its duration), so a floor is
   met when the bound value is the same or later in that order. A floor that names a guarantee its
-  contract does not declare, or a value outside the contract's list, is refused by name.
+  contract does not declare, or a value outside the contract's list, is refused by name
+  (`guarantee_unknown`, `guarantee_value`; § Contract documents and packs).
 - An engine named both required and refused is refused by name.
 - In an architecture (layer 9) a need is a part whose block is a contract, with `engines` and
   `floor` as fields; the parts that use it link to it with the contract's operations
@@ -305,6 +307,77 @@ A **contract need** is declared by a part and names one contract of this layer. 
   contract by default, with no binding file; an explicit binding overrides the default for the
   needs it names. The in-memory provider models every guarantee value its contract declares, so a
   floor never refuses it; a need that refuses the engine `memory` is refused, not bound elsewhere.
+
+### Contract documents and packs
+
+A contract is written down as a **contract document**, format `cloudspec-contract/1`. cloudspec's
+own contracts are grouped in **packs**: a pack is a directory `contracts/<pack>/` holding one
+document per contract, `<contract>.yaml`. The packs are compiled into the CLI (`build.rs` of
+`crates/cloudspec`); they are the built-in contracts, the one list the architecture check reads.
+
+| pack | contracts |
+|---|---|
+| `core` | the contracts of this layer: `record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `cluster_api` |
+| `ci` | `job_runner` (one job, a command over a source tree, its exit code passed unchanged), `compile_cache` (compiler outputs by key), `artifact_cache` (build artifacts by digest); a runner farm, a hosted CI service or a local daemon plays them, as a binding |
+
+A repository may also host a contract of its own, its API for example, as a document in its own
+tree whose operations are an ESS domain of that repository; an architecture names it in
+`contracts`.
+
+| field | what | example |
+|---|---|---|
+| `format` | `cloudspec-contract/1` | |
+| `contract` | the name, snake case, unique across the packs; a pack document is named after it | `job_runner` |
+| `version` | `<major>[.<minor>[.<patch>]]` | `1` |
+| `summary` | one or two sentences | |
+| `operations` | by reference, `{system, domain, commands?, events?, views?}`: an ESS domain of the hosting repository and at least one of its commands, events or views, named, never copied; or inline, `[{name, summary, refusals?, events?}]` (an operation and the events it emits), while no ESS domain exists, as in the packs | `{system: example, domain: pool, commands: [SubmitJob], events: [JobQueued]}` |
+| `refusals` | the refusal names, optional | `[job_unknown]` |
+| `guarantees` | a map from a setting to its values, weakest first (the order a floor is met in), optional | `{order: [none, fifo]}` |
+| `kpis` | `[{id, event, measure, unit}]`, optional; `event` is an event the document declares (by reference: one of `events` when it lists any; inline: an operation or one of its events) | `{id: job_runner.queue_wait, event: started, measure: duration, unit: s}` |
+
+A guarantee that holds without a choice is a list of one value (`exit_code: [passed_unchanged]`).
+A setting whose value is no member of a list (a duration, a limit) is not a guarantee of the
+document; its summary or an operation says it.
+
+An architecture uses contracts through three fields:
+
+- `contracts` (top level): `[{name, version?, from}]`, the contracts outside the packs it uses.
+  `from` is a path relative to the architecture file. `cloudspec check` reads the document and
+  checks its form; the hosting repository's ESS domain is referenced, not resolved, and no `ess`
+  runs. The form `<repository>@<revision>:<path>` is reserved and refused until a resolution
+  without a fetch exists. A pack contract is never named here.
+- `provides`, on a workload of kind `service`, `agent` or `process` (the kinds that serve a
+  port; a `frontend` serves files, a `snippet` runs to its end): `[{contract, port?, guarantees?:
+  {<setting>: <value>}}]`. `contract` is `<name>` or `<name>/<major>`; `port` names one of the
+  part's ports; each guarantee is one value of the contract's list.
+- a need: a `needs` entry `{contract, floor?, ...}` of a workload, or a port of kind `need`
+  (§ 5 Workload ports), names a pack contract or one in `contracts`, as `<name>` or
+  `<name>/<major>`; its `floor` names settings of the contract's `guarantees`.
+
+A need resolves to a part of the architecture that provides its contract: the only one, or of
+several the one the needing part links to. Otherwise it is left to the binding (§ Contract needs).
+The coverage of `generate kubernetes` lists a resolved need as mapped, `to:
+parts.<provider>.provides[<i>]`, with the providing part and its port named; any other need is
+listed as before, bound or unbound by the binding. A `provides` entry is mapped and writes no
+object.
+
+`cloudspec check` refuses, each by name:
+
+| rule | refused |
+|---|---|
+| `contract_form` | a `contracts` entry that is no `{name, version?, from}`, names a contract twice or a pack contract, has an absolute `from`, a document that cannot be read, is not YAML or fails the form above (the field named), or a document of another contract than the entry's `name` |
+| `contract_remote_unsupported` | a `from` in the reserved form `<repository>@<revision>:<path>` |
+| `unknown_contract` | a need or a `provides` on a contract that is neither in a pack nor named in `contracts` |
+| `contract_version` | a major (in a need, a `provides` or a `contracts` entry's `version`) other than the document's; so a `provides` whose major differs from a need's is refused |
+| `guarantee_unknown` | a setting of a `provides` entry's `guarantees` or of a floor that the contract does not declare |
+| `guarantee_value` | a value of such a setting outside the contract's list |
+
+Given a contract document, `cloudspec check` checks its form alone and reports `contract` in
+place of `architecture`. The fixture `fixtures/cloudspec/hosted-contract/` names a hosted contract
+from a sibling file, one part provides it on a port and one needs it.
+
+Unknown: how a hosted contract's operations are verified against the hosting repository's ESS
+domain; nothing checks today that the named commands, events and views exist there.
 
 ## 2-13
 
@@ -638,7 +711,36 @@ format `cloudspec-weft-submission/1`:
   and a final newline; the command prints the sha256 of the file's bytes.
 - weft takes it by digest: the bytes are uploaded by weft's own route, then
   `cloud.deployments.SubmitDeploymentSource` names `kind: Cloudspec`, `format_version:
-  cloudspec-weft-submission/1` and the digest.
+  cloudspec-weft-submission/1`, the digest, and the submission's `digests` as
+  `architecture_digest` and `binding_digest`. The DeploymentSource records both. Its
+  `translator_id` is Optional: a Cloudspec source names no translator and is never translated.
+  Four outcomes check this, each before any row is read:
+
+  | outcome | refuses |
+  |---|---|
+  | `translator-required` | a source of any other kind without a translator (`TranslatorRequired`) |
+  | `translator-not-allowed` | a Cloudspec source with a translator (`TranslatorNotAllowed`) |
+  | `digests-required` | a Cloudspec source without both digests (`DigestsRequired`) |
+  | `digests-not-cloudspec` | a source of any other kind with either digest (`DigestsOnlyForCloudspec`) |
+
+- `cloud.deployments.PlanFromSource {source_id, scope_id, environment_id}` plans a Cloudspec
+  source for an environment with no translation. The implementation copies the submitted
+  architecture into a new revision of the source's formation and mints the revision's id. The plan
+  names the revision and the source, with no translation. Its outcomes:
+
+  | outcome | answer |
+  |---|---|
+  | `not-callers-scope` | `NotFound`: `scope_id` is not the caller's scope |
+  | `no-such-source` | `NotFound`: no such source |
+  | `no-such-environment` | `NotFound`: no such environment |
+  | `source-of-other-scope` | `NotFound`: the source belongs to another scope |
+  | `source-not-cloudspec` | `SourceNotCloudspec`: the source is of another kind (it is translated first) |
+  | `source-withdrawn` | `SourceIsWithdrawn`: the source was withdrawn |
+  | `environment-foreign` | `NotFound`: the environment belongs to another formation |
+  | `planned` | the Plan, with `source_id` set and `translation_id` absent |
+
+- `Plan.source_id` is the trace from a plan to its source and to the source's two digests.
+  `FormationRevision` (layer 9) cannot name a source of layer 11, so the plan holds this link.
 - The coverage maps a workload of kind `snippet` (`{kind: snippet, command: [<argv>...],
   environment?, shape?}`, package kind `Snippet` of layer 5, in the format table of the
   architecture check): one bounded command on the local placement. A scope and an external part
@@ -693,6 +795,8 @@ work on either side (`vision.md` § 15).
     the ports' contract with its major version (§ 5 Workload ports);
   - a part whose `block` is a contract is a contract need, with the fields `engines`
     (`{required, refused}`) and `floor` (§ Contract needs);
+  - `contracts`: the contracts outside the packs it names, `[{name, version?, from}]`, and on a
+    workload `provides: [{contract, port?, guarantees?}]` (§ Contract documents and packs);
   - `border`: the names of the parts that face outside (the ingresses and the external
     dependencies);
   - containment: `in: <part>` places a part inside another (a component in a zone, a scope or a
@@ -700,6 +804,8 @@ work on either side (`vision.md` § 15).
   - a value a search may change is written `{value, vary}`.
 - `architectures/broken/<rule_id>.yaml`: one architecture per rule, valid except for that rule and
   refused for it alone.
+- `contracts/<pack>/<contract>.yaml`, format `cloudspec-contract/1`: the contract packs
+  (§ Contract documents and packs), compiled into the CLI.
 - The checker: `cloudspec check --json <architecture>...` prints a JSON array, one object per
   file: `file`, `architecture`, `parts`, `links`, `valid`, `violations` (each `{rule, gate,
   message, subject}`; `subject` is a part name, or a link written `from->to:carries`), and `kpis`,

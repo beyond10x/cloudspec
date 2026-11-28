@@ -1,0 +1,41 @@
+format: cloudspec-architecture/1
+architecture: minimal
+summary: minimal.yaml with one rule broken, a named contract whose document fails the form of cloudspec-contract/1 (an undeclared field, a guarantee that is no list, a KPI on an undeclared event).
+contracts:
+- {name: job_queue, from: contract_form.contract.yaml}
+parts:
+  shop:
+    block: scope
+  api:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+    needs:
+    - contract: job_queue
+  data:
+    block: resources
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  customer:
+    block: actors
+    kind: human
+    external: true
+links:
+- from: customer
+  to: api
+  carries: http
+  protocol: http
+border:
+- api

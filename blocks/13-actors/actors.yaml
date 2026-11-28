@@ -133,6 +133,7 @@ actors:
       - cloud.claims.ReleaseClaim
       - cloud.deployments.CreatePlan
       - cloud.deployments.DiscardPlan
+      - cloud.deployments.PlanFromSource
       - cloud.deployments.SubmitDeploymentSource
       - cloud.deployments.TranslateSource
       - cloud.deployments.WithdrawDeploymentSource

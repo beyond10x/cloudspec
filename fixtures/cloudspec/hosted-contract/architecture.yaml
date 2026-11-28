@@ -1,0 +1,36 @@
+format: cloudspec-architecture/1
+architecture: hosted-contract
+summary: A hand-written architecture that names a hosted contract from a sibling file. The queue provides job_queue on its port jobs; the worker needs it, resolved to the queue, and needs compile_cache of the pack ci, left to the binding.
+contracts:
+- {name: job_queue, version: 1, from: job_queue.contract.yaml}
+parts:
+  ci:
+    block: scope
+  queue:
+    block: workloads
+    kind: service
+    in: ci
+    replicas: 1
+    image: registry.example/job-queue@sha256:4444444444444444444444444444444444444444444444444444444444444444
+    isolation: container
+    ports:
+    - {name: jobs, tcp: 7000}
+    provides:
+    - contract: job_queue/1
+      port: jobs
+      guarantees: {order: fifo}
+  worker:
+    block: workloads
+    kind: service
+    in: ci
+    replicas: 1
+    image: registry.example/worker@sha256:5555555555555555555555555555555555555555555555555555555555555555
+    isolation: container
+    needs:
+    - contract: job_queue/1
+      floor: {order: fifo}
+    - contract: compile_cache
+      name: build-cache
+links:
+- {from: worker, to: queue, carries: job_queue.SubmitJob, protocol: http, to_port: jobs}
+border: []

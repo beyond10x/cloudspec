@@ -1,0 +1,22 @@
+domain: demo.actors
+
+summary: The operator who builds the topology, the formation and its instances.
+
+naming:
+  wire: actors
+  display: Actors
+
+actors:
+  - name: demo.actors.Operator
+    naming:
+      wire: operator
+      display: Operator
+    may:
+      - demo.infrastructure.RegisterNode
+      - demo.topology.CreateTopology
+      - demo.topology.AddTopologyGroup
+      - demo.topology.DeclareTopologyLink
+      - demo.architecture.AddComponent
+      - demo.architecture.AddLink
+      - demo.workloads.CreateWorkload
+      - demo.workloads.StartInstance

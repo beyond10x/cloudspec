@@ -1,0 +1,183 @@
+domain: demo.topology
+
+summary: >-
+  A topology of a cloud, its groups of node pools and the declared links between groups, with
+  the views of blocks/: Topologies by cloud_id, TopologyGroups and TopologyLinks by topology_id.
+
+naming:
+  wire: topology
+  display: Topology
+
+types:
+  - name: demo.topology.TopologyKind
+    kind: enum
+    variants: [Star, Ring, Mesh, Tree, Line, Custom]
+  - name: demo.topology.GroupRole
+    kind: enum
+    variants: [Hub, Spoke, Root, Child, Member]
+
+entities:
+  - name: demo.topology.Topology
+    identity:
+      name: topology_id
+      type: demo.shared.TopologyId
+    fields:
+      - name: cloud_id
+        type: demo.shared.CloudId
+      - name: kind
+        type: demo.topology.TopologyKind
+    lifecycle:
+      initial: Active
+      states:
+        - Active
+      terminal: [Active]
+      transitions: []
+
+  - name: demo.topology.TopologyGroup
+    identity:
+      name: topology_group_id
+      type: demo.shared.TopologyGroupId
+    fields:
+      - name: topology_id
+        type: demo.shared.TopologyId
+      - name: name
+        type: String
+      - name: node_pools
+        type: List<demo.shared.NodePoolId>
+      - name: role
+        type: demo.topology.GroupRole
+    lifecycle:
+      initial: Active
+      states:
+        - Active
+      terminal: [Active]
+      transitions: []
+
+  - name: demo.topology.TopologyLink
+    identity:
+      name: topology_link_id
+      type: demo.shared.TopologyLinkId
+    fields:
+      - name: topology_id
+        type: demo.shared.TopologyId
+      - name: from_group_id
+        type: demo.shared.TopologyGroupId
+      - name: to_group_id
+        type: demo.shared.TopologyGroupId
+      - name: crossable
+        type: Boolean
+    lifecycle:
+      initial: Declared
+      states:
+        - Declared
+      terminal: [Declared]
+      transitions: []
+
+commands:
+  - name: demo.topology.CreateTopology
+    input:
+      - {name: cloud_id, type: demo.shared.CloudId}
+      - {name: kind, type: demo.topology.TopologyKind}
+    outcomes:
+      - name: created
+        creates: demo.topology.Topology
+        instance: topology_id
+        sets:
+          cloud_id: input.cloud_id
+          kind: input.kind
+        emits: [demo.topology.TopologyCreated]
+        payload:
+          demo.topology.TopologyCreated:
+            topology_id: {generated: true}
+
+  - name: demo.topology.AddTopologyGroup
+    input:
+      - {name: topology_id, type: demo.shared.TopologyId}
+      - {name: name, type: String}
+      - {name: node_pools, type: List<demo.shared.NodePoolId>}
+      - {name: role, type: demo.topology.GroupRole}
+    outcomes:
+      - name: added
+        creates: demo.topology.TopologyGroup
+        instance: topology_group_id
+        sets:
+          topology_id: input.topology_id
+          name: input.name
+          node_pools: input.node_pools
+          role: input.role
+        emits: [demo.topology.TopologyGroupAdded]
+        payload:
+          demo.topology.TopologyGroupAdded:
+            topology_group_id: {generated: true}
+
+  - name: demo.topology.DeclareTopologyLink
+    input:
+      - {name: topology_id, type: demo.shared.TopologyId}
+      - {name: from_group_id, type: demo.shared.TopologyGroupId}
+      - {name: to_group_id, type: demo.shared.TopologyGroupId}
+      - {name: crossable, type: Boolean}
+    outcomes:
+      - name: declared
+        creates: demo.topology.TopologyLink
+        instance: topology_link_id
+        sets:
+          topology_id: input.topology_id
+          from_group_id: input.from_group_id
+          to_group_id: input.to_group_id
+          crossable: input.crossable
+        emits: [demo.topology.TopologyLinkDeclared]
+        payload:
+          demo.topology.TopologyLinkDeclared:
+            topology_link_id: {generated: true}
+
+events:
+  - name: demo.topology.TopologyCreated
+    fields:
+      - {name: topology_id, type: demo.shared.TopologyId}
+  - name: demo.topology.TopologyGroupAdded
+    fields:
+      - {name: topology_group_id, type: demo.shared.TopologyGroupId}
+  - name: demo.topology.TopologyLinkDeclared
+    fields:
+      - {name: topology_link_id, type: demo.shared.TopologyLinkId}
+
+views:
+  - name: demo.topology.Topologies
+    source: demo.topology.Topology
+    consistency: read_your_writes
+    params:
+      - {name: cloud_id, type: demo.shared.CloudId}
+    filter: cloud_id == param.cloud_id
+    fields:
+      - {name: topology_id, type: demo.shared.TopologyId}
+      - {name: cloud_id, type: demo.shared.CloudId}
+      - {name: kind, type: demo.topology.TopologyKind}
+      - {name: state, type: demo.topology.Topology.State}
+
+  - name: demo.topology.TopologyGroups
+    source: demo.topology.TopologyGroup
+    consistency: read_your_writes
+    params:
+      - {name: topology_id, type: demo.shared.TopologyId}
+    filter: topology_id == param.topology_id
+    fields:
+      - {name: topology_group_id, type: demo.shared.TopologyGroupId}
+      - {name: topology_id, type: demo.shared.TopologyId}
+      - {name: name, type: String}
+      - {name: node_pools, type: List<demo.shared.NodePoolId>}
+      - {name: role, type: demo.topology.GroupRole}
+      - {name: state, type: demo.topology.TopologyGroup.State}
+
+  - name: demo.topology.TopologyLinks
+    source: demo.topology.TopologyLink
+    consistency: read_your_writes
+    params:
+      - {name: topology_id, type: demo.shared.TopologyId}
+    filter: topology_id == param.topology_id
+    fields:
+      - {name: topology_link_id, type: demo.shared.TopologyLinkId}
+      - {name: topology_id, type: demo.shared.TopologyId}
+      - {name: from_group_id, type: demo.shared.TopologyGroupId}
+      - {name: to_group_id, type: demo.shared.TopologyGroupId}
+      - {name: crossable, type: Boolean}
+      - {name: state, type: demo.topology.TopologyLink.State}

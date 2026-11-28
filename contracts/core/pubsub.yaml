@@ -1,0 +1,15 @@
+format: cloudspec-contract/1
+contract: pubsub
+version: 1
+summary: Pub/sub hands each message to every subscriber of its topic, never to one of competing consumers.
+operations:
+- {name: publish, summary: "publish a message to a topic"}
+- {name: subscribe, summary: "subscribe to a topic"}
+- {name: unsubscribe, summary: "end a subscription"}
+guarantees:
+  delivery: [at_most_once, at_least_once]
+  order: [none, per_key]
+  subscription_durability: [none, instance, zone, region]
+kpis:
+- {id: pubsub.fan_out_latency_p99, event: publish, measure: latency_p99, unit: ms}
+- {id: pubsub.subscriber_lag, event: publish, measure: gauge, unit: messages}

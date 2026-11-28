@@ -1,0 +1,51 @@
+domain: demo.infrastructure
+
+summary: Nodes in node pools (the view Nodes of blocks/, without parameters).
+
+naming:
+  wire: infrastructure
+  display: Infrastructure
+
+entities:
+  - name: demo.infrastructure.Node
+    identity:
+      name: node_id
+      type: demo.shared.NodeId
+    fields:
+      - name: node_pool_id
+        type: demo.shared.NodePoolId
+    lifecycle:
+      initial: Ready
+      states:
+        - Ready
+      terminal: [Ready]
+      transitions: []
+
+commands:
+  - name: demo.infrastructure.RegisterNode
+    input:
+      - {name: node_pool_id, type: demo.shared.NodePoolId}
+    outcomes:
+      - name: registered
+        creates: demo.infrastructure.Node
+        instance: node_id
+        sets:
+          node_pool_id: input.node_pool_id
+        emits: [demo.infrastructure.NodeRegistered]
+        payload:
+          demo.infrastructure.NodeRegistered:
+            node_id: {generated: true}
+
+events:
+  - name: demo.infrastructure.NodeRegistered
+    fields:
+      - {name: node_id, type: demo.shared.NodeId}
+
+views:
+  - name: demo.infrastructure.Nodes
+    source: demo.infrastructure.Node
+    consistency: read_your_writes
+    fields:
+      - {name: node_id, type: demo.shared.NodeId}
+      - {name: node_pool_id, type: demo.shared.NodePoolId}
+      - {name: state, type: demo.infrastructure.Node.State}
