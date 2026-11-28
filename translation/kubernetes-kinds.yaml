@@ -1,0 +1,66 @@
+format: cloudspec-kubernetes-kinds/1
+summary: What translate kubernetes makes of each apiVersion and kind of a rendered manifest. A row maps the kind to a construct of the architecture format (a path of crates/cloudspec/format/table.yaml, with the shape of a workload), to a field of the binding (binding), or to nothing, ignored with the reason (only for a kind with no meaning in an architecture). cluster is true for a kind with no namespace. A kind not listed is foreign and refused by name. The file is compiled into the CLI and read once per run; every ignored row is listed in the coverage report.
+kinds:
+- api_version: v1
+  kind: Namespace
+  cluster: true
+  construct: scope
+- api_version: apps/v1
+  kind: Deployment
+  construct: workloads.service
+  shape: service
+- api_version: apps/v1
+  kind: StatefulSet
+  construct: workloads.service
+  shape: service
+- api_version: apps/v1
+  kind: DaemonSet
+  construct: workloads.service
+  shape: daemon
+- api_version: batch/v1
+  kind: Job
+  construct: workloads.service
+  shape: job
+- api_version: batch/v1
+  kind: CronJob
+  construct: workloads.service
+  shape: schedule
+- api_version: v1
+  kind: Service
+  construct: workloads.service.ports
+- api_version: networking.k8s.io/v1
+  kind: Ingress
+  construct: border
+- api_version: v1
+  kind: ConfigMap
+  construct: workloads.service.environment
+- api_version: v1
+  kind: Secret
+  construct: workloads.service.secrets
+- api_version: v1
+  kind: PersistentVolumeClaim
+  construct: resources.volume
+- api_version: v1
+  kind: ServiceAccount
+  construct: workloads.service.needs
+- api_version: networking.k8s.io/v1
+  kind: NetworkPolicy
+  construct: links
+- api_version: apiextensions.k8s.io/v1
+  kind: CustomResourceDefinition
+  cluster: true
+  ignored: defines a kind of the cluster's API; it runs nothing
+- api_version: rbac.authorization.k8s.io/v1
+  kind: Role
+  ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api)
+- api_version: rbac.authorization.k8s.io/v1
+  kind: RoleBinding
+  ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api)
+- api_version: rbac.authorization.k8s.io/v1
+  kind: ClusterRole
+  cluster: true
+  ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api)
+- api_version: rbac.authorization.k8s.io/v1
+  kind: ClusterRoleBinding
+  cluster: true
+  ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api)

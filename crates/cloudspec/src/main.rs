@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
+//! cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
 //! cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
 //!     [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
 //!     [--coverage <file>]
@@ -38,7 +39,8 @@
 //!   `process`: a contract it serves; a need on that contract resolves to it;
 //! - `parts`: a map from a name to `{block, ...fields}` with the blocks `scope` (layer 3; with
 //!   `placement` `{host}` or `{pool, lease: {max_hours}}`),
-//!   `workloads` (layer 5; `kind: service`, `replicas`, `image` as `name@sha256:<digest>`,
+//!   `workloads` (layer 5; `kind: service` with `shape` `service`, `job`, `schedule` (with `calendar`)
+//!   or `daemon`, `replicas`, `image` as `name@sha256:<digest>`,
 //!   `claims` `{cpu_millis, memory_mib}`, `limits`, `isolation`, `ports` (a number: served on every
 //!   address; `{port, bind: loopback | all, name, protocol}`: loopback only or every address, with
 //!   the Service port's name and protocol when the source names them; `{tcp, bind?}`, the same with
@@ -125,6 +127,7 @@ use serde_norway::{Mapping, Value};
 
 const USAGE: &str = "usage:
   cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
+  cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
   cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
       [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
       [--coverage <file>]
@@ -164,6 +167,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     let rest = args.get(2..).unwrap_or(&[]);
     match words.as_slice() {
         ["translate", "agenticspec"] => translate_cmd(rest),
+        ["translate", "kubernetes"] => translate_kubernetes_cmd(rest),
         ["generate", "kubernetes"] => generate_cmd(rest),
         ["generate", "weft"] => generate::weft::run(rest),
         ["generate", "systemd"] => systemd_cmd(rest),
@@ -217,10 +221,10 @@ fn render_cmd(args: &[String]) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn translate_cmd(args: &[String]) -> Result<ExitCode, String> {
-    let from = need(args, "--from")?;
-    let out = PathBuf::from(need(args, "--out")?);
-    let cov = flag(args, "--coverage")
+/// The coverage report of a translation: `--coverage`, else `<stem>.coverage.json` beside the
+/// architecture.
+fn translation_coverage(args: &[String], out: &Path) -> PathBuf {
+    flag(args, "--coverage")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
             let stem = out
@@ -228,17 +232,51 @@ fn translate_cmd(args: &[String]) -> Result<ExitCode, String> {
                 .and_then(|s| s.to_str())
                 .unwrap_or("architecture");
             out.with_file_name(format!("{stem}.coverage.json"))
-        });
-    let (bundle, _) = yaml::load(Path::new(&from))?;
-    let (arch, mut step) = translate::translate(&bundle)?;
-    checked(&out.to_string_lossy(), &arch, Some(&mut step))?;
+        })
+}
+
+/// Check a translated architecture, write its coverage, and the architecture unless an object
+/// was refused.
+fn write_translation(
+    out: &Path,
+    cov: &Path,
+    arch: &Value,
+    mut step: cover::Step,
+) -> Result<ExitCode, String> {
+    checked(&out.to_string_lossy(), arch, Some(&mut step))?;
     let steps = [step];
-    cover::write(&cov, &steps)?;
+    cover::write(cov, &steps)?;
     if cover::report_refused(&steps) {
         return Ok(ExitCode::from(1));
     }
-    std::fs::write(&out, yaml::to_string(&arch)?).map_err(|e| format!("{}: {e}", out.display()))?;
+    std::fs::write(out, yaml::to_string(arch)?).map_err(|e| format!("{}: {e}", out.display()))?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// `translate kubernetes`: the rendered manifests of a directory; the architecture is named after
+/// the directory.
+fn translate_kubernetes_cmd(args: &[String]) -> Result<ExitCode, String> {
+    let from = PathBuf::from(need(args, "--from")?);
+    let out = PathBuf::from(need(args, "--out")?);
+    let cov = translation_coverage(args, &out);
+    let (objs, digest) = translate::kubernetes::read(&from)?;
+    let name = from
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", from.display()))?
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "architecture".into());
+    let (arch, step) = translate::kubernetes::translate(&name, &objs, &digest)?;
+    write_translation(&out, &cov, &arch, step)
+}
+
+fn translate_cmd(args: &[String]) -> Result<ExitCode, String> {
+    let from = need(args, "--from")?;
+    let out = PathBuf::from(need(args, "--out")?);
+    let cov = translation_coverage(args, &out);
+    let (bundle, _) = yaml::load(Path::new(&from))?;
+    let (arch, step) = translate::translate(&bundle)?;
+    write_translation(&out, &cov, &arch, step)
 }
 
 /// The architecture check on the architecture a command reads or writes. On a violation the

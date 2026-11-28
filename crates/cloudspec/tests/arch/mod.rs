@@ -395,7 +395,7 @@ fn an_unknown_field_is_named_with_its_path() {
         [
             ("shop", "parts.shop.region"),
             ("api", "parts.api.run_as"),
-            ("api", "parts.api.shape"),
+            ("api", "parts.api.upgrade"),
         ]
     );
 }

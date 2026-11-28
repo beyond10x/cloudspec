@@ -8,7 +8,8 @@
 //! `tolerations` are the pod's ([`tolerate`]). A `node_pool` part writes no object (loss). A
 //! `workloads` part of kind `service` becomes
 //! a StatefulSet when a `resources` volume is `per` it (one volumeClaimTemplate per volume), else
-//! a Deployment, in the namespace of the scope it is `in`; a Service only for the ports it serves
+//! a Deployment (of shape `job`, `schedule` or `daemon` a Job, a CronJob or a DaemonSet, which has
+//! no `replicas`), in the namespace of the scope it is `in`; a Service only for the ports it serves
 //! on every address (a port bound to loopback gets none); a port's Service port is its
 //! `published` number when it has one, its `targetPort` and containerPort the number it is served
 //! on, and a frontend's `forward` names the published number. A StatefulSet is also governed by a
@@ -819,21 +820,22 @@ fn workload(
             return;
         }
     };
-    let shape = if agent {
-        str_at(p, &["shape"]).unwrap_or("service")
-    } else {
+    let shape = if frontend {
         "service"
+    } else {
+        str_at(p, &["shape"]).unwrap_or("service")
     };
     let kind = match shape {
         "service" if vols.is_empty() => "Deployment",
         "service" => "StatefulSet",
         "job" => "Job",
         "schedule" => "CronJob",
+        "daemon" if !agent => "DaemonSet",
         _ => {
             step.refuse(
                 &format!("{pp}.shape"),
                 "shape_unknown",
-                "shapes of an agent workload: service, job, schedule",
+                "shapes of an agent workload: service, job, schedule; of a service also daemon",
             );
             return;
         }
@@ -935,12 +937,21 @@ fn workload(
         step.mapped(
             &pp,
             &format!("{kind} {ns}/{pn}"),
-            if vols.is_empty() {
-                "a service"
-            } else {
-                "a service with a volume per instance"
+            match shape {
+                "job" => "a service of shape job: runs to its end",
+                "schedule" => "a service of shape schedule: a job started on its calendar",
+                "daemon" => "a service of shape daemon: one pod on each node",
+                _ if vols.is_empty() => "a service",
+                _ => "a service with a volume per instance",
             },
         );
+        if kind == "DaemonSet" && p.get("replicas").is_some() {
+            step.loss(
+                &format!("{pp}.replicas"),
+                None,
+                "a DaemonSet runs one pod on each node: replicas is not written",
+            );
+        }
     }
 
     let need = str_at(p, &["isolation"]).unwrap_or("none");
@@ -1103,7 +1114,7 @@ fn workload(
                 &format!("containerPort, Service {pn} and Service {headless}"),
                 &format!("Service {pn} (ClusterIP) carries the ingress; Service {headless} (clusterIP: None) is the governing Service of the StatefulSet{lo_note}"),
             );
-        } else if shape == "service" {
+        } else if matches!(shape, "service" | "daemon") {
             step.mapped(
                 &format!("{pp}.ports"),
                 &format!("containerPort and Service {pn}"),
@@ -1567,6 +1578,10 @@ fn workload(
                 spec.insert(s("schedule"), s(calendar.unwrap_or("")));
                 spec.insert(s("jobTemplate"), map([("spec", job)]));
             }
+        }
+        "DaemonSet" => {
+            spec.insert(s("selector"), map([("matchLabels", selector.clone())]));
+            spec.insert(s("template"), template);
         }
         _ => {
             spec.insert(s("replicas"), replicas);

@@ -1,0 +1,33 @@
+---
+# Source: shop/templates/log-agent.yaml
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: log-agent
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: log-agent
+    app.kubernetes.io/instance: shop
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: log-agent
+      app.kubernetes.io/instance: shop
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: log-agent
+        app.kubernetes.io/instance: shop
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: log-agent
+        image: registry.example/log-agent@sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5
+        args: [--format, json]
+        resources:
+          requests:
+            cpu: 50m
+            memory: 32Mi
+          limits:
+            cpu: 200m
+            memory: 64Mi
