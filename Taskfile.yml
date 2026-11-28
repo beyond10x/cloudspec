@@ -5,12 +5,13 @@ tasks:
     cmds: [{task: check}]
 
   check:
-    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, validate the planning store, then each ESS specification that exists, the layer rule of blocks/, the vendoring script and the digest of the architecture check's format table, then test the Rust crates.
+    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, validate the planning store, then each ESS specification that exists (no warning), the layer rule of blocks/, the rename lists of docs/renames/, the vendoring script and the digest of the architecture check's format table, then test the Rust crates.
     cmds:
       - task: check:ci-paths
       - task: check:plan
       - task: check:spec
       - task: check:layers
+      - task: check:renames
       - task: check:vendor
       - task: check:format
       - task: check:rust
@@ -41,14 +42,29 @@ tasks:
       - aep plan artifact validate
 
   check:spec:
-    desc: Validate blocks/ (system cloud) and studio/ (system studio) with ess specify validate --strict-requires; a directory without ess-inputs.yaml is reported and skipped.
+    desc: Validate blocks/ (system cloud) and studio/ (system studio) with ess specify validate --strict-requires; an error or a warning fails; a directory without ess-inputs.yaml is reported and skipped.
     cmds:
-      - for d in blocks studio; do if [ -f "$d/ess-inputs.yaml" ]; then ess specify validate --path "$d" --strict-requires || exit 1; else echo "$d/ess-inputs.yaml absent, no specification to validate"; fi; done
+      - |
+        mkdir -p target
+        for d in blocks studio; do
+          if [ -f "$d/ess-inputs.yaml" ]; then
+            ess specify validate --path "$d" --strict-requires > target/check-spec.log 2>&1 || { cat target/check-spec.log; exit 1; }
+            cat target/check-spec.log
+            if grep -q '^warning' target/check-spec.log; then echo "check:spec: $d has a warning"; exit 1; fi
+          else
+            echo "$d/ess-inputs.yaml absent, no specification to validate"
+          fi
+        done
 
   check:layers:
-    desc: Refuse an upward reference, a cycle inside a layer and a domain outside a numbered layer directory in blocks/, and prove each refusal on scripts/fixtures/layers/.
+    desc: Refuse any upward reference, cycle inside a layer or domain outside a numbered layer directory in blocks/ (no list of accepted violations), and prove each refusal on scripts/fixtures/layers/.
     cmds:
       - sh scripts/test-layers.sh
+
+  check:renames:
+    desc: Every list under docs/renames/ is sorted by old, each old qualified name is gone from the compiled blocks/ and each new one exists; prove the refusals on scripts/fixtures/renames/broken.json.
+    cmds:
+      - sh scripts/test-renames.sh
 
   check:vendor:
     desc: Vendor blocks/ as system demo into target/, validate it, and prove that scripts/vendor.sh --check refuses a changed output.

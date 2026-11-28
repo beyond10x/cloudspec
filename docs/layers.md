@@ -35,9 +35,9 @@ plays a contract on a placement. A part that uses a contract holds a **contract 
 | 4 | resources | `resources` (volumes, snapshots, filesystems, buckets), `artifacts` | 0-4 | `epic:building-blocks` |
 | 5 | workloads | `workloads` (with the kind `agent` and the workload ports), `claims` | 0-5 | `epic:building-blocks`, `story:agent-workload-kind`, `story:workload-ports` |
 | 6 | platform | `scheduling`, `identity`, `secrets`, `observability`, `limits` | 0-6 | `epic:building-blocks` |
-| 7 | edge | `edge` (endpoints, routes, entry-point certificates) | 0-7 | `epic:building-blocks`; certificate port C4: `epic:realization` |
+| 7 | edge | `edge` (endpoints, entry-point certificates) | 0-7 | `epic:building-blocks`; certificate port C4: `epic:realization` |
 | 8 | services | `services` (engines, offerings, service instances, service bindings, backups, restores) | 0-8 | `epic:building-blocks`, `epic:service-contracts` |
-| 9 | composition | `architecture` (architecture, revision, environment, component, link, config, scale setting) | 0-9 | `epic:simulation-and-search` (format and check), `epic:translation` (constructs) |
+| 9 | composition | `architecture` (architecture, revision, environment, component, link, config, scale setting, route, component workload) | 0-9 | `epic:simulation-and-search` (format and check), `epic:translation` (constructs) |
 | 10 | runtimes | `runtime`, `binding` (role or contract to runtime or service, admission) | 0-10 | `epic:runtimes` |
 | 11 | translation | `deployments` (translator, source, translation, coverage entry, plan, release, drift) | 0-11 | `epic:translation`, `epic:ingestion` |
 | 12 | evaluation | `kpi`, `experiment` | 0-12 | `epic:kpis`, `epic:simulation-and-search` |
@@ -49,7 +49,7 @@ Outside the blocks: the in-memory runtime (`epic:memory-runtime`), the port mode
 Where the blocks of layers 2-13 come from in weft: `boundary.md` § Domains. Against weft's layers
 (`weft:docs/layers.md:51-60`): protocols and contracts are new at the bottom; `shared` sits in
 layer 0 beside the protocols; tenancy is replaced by `scope`; endpoints and routes leave
-`formations` for `edge`; the
+`formations` for `edge`, and routes then move up into the composition (layer rule, 2026-11-28); the
 composition (`architecture`) sits above everything it composes, as orgspec's `design` and
 agenticspec's `architecture` do; runtimes and bindings get their own layer, because a binding names
 both a component of the composition and a runtime.
@@ -319,13 +319,18 @@ A **contract need** is declared by a part and names one contract of this layer. 
   workload declares its ports (§ 5 Workload ports).
 - **6 platform**: placing instances on nodes and scaling (`scheduling`), workload identity,
   secrets, logs, metrics and alerts, and the limits a workload or an endpoint consumes.
-- **7 edge**: endpoints and routes, each on a listener of a protocol block, and the certificates of
-  public entry points. An ingress of an architecture is an endpoint on its border.
+- **7 edge**: endpoints of a scope, each on a listener of a protocol block, and the certificates
+  of public entry points. An ingress of an architecture is an endpoint on its border; the route
+  from an endpoint to a component is the composition's.
 - **8 services**: managed services by name. An offering or a service instance names the
   contracts it fulfils, the guarantees it meets per contract and its engine; a service binding
   gives a workload access to it.
 - **9 composition**: the architecture as data; the block behind the composed documents of
-  `architectures/` (§ Layout). A part whose block is a contract is a contract need.
+  `architectures/` (§ Layout). A part whose block is a contract is a contract need. It owns the
+  records that tie lower blocks to its parts: the routes of its border and the workload that
+  realizes a component in a revision and environment. Below it, a block names a formation,
+  environment or component by its workload-identity path (`cloud.shared.WorkloadIdentity`),
+  never by a record of the composition.
 - **10 runtimes**: the runtimes, the roles and workload ports each serves, and the engines it can
   bind per contract (`epic:runtimes`); per deployment, the binding of each role, workload port and
   contract need to a runtime, service or engine, and of each session port to a transport;

@@ -1,8 +1,7 @@
 #!/bin/sh
-# Run scripts/check-layers.sh on blocks/ with its known list, then on each fixture under
-# scripts/fixtures/layers/: `valid` must pass, every other directory is broken for the rule it is
-# named after and must fail with a line that starts with that rule. `stale.txt` is a known list
-# with an edge the valid tree does not have, so the valid tree must fail with `stale:`.
+# Run scripts/check-layers.sh on blocks/, which must carry no violation, then on each fixture
+# under scripts/fixtures/layers/: `valid` must pass, every other directory is broken for the rule
+# it is named after and must fail with a line that starts with that rule.
 set -eu
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -12,7 +11,7 @@ out="$root/target/test-layers"
 mkdir -p "$out"
 failed=0
 
-sh "$check" --known "$root/scripts/layers-known.txt" "$root/blocks"
+sh "$check" "$root/blocks"
 
 expect_fail() {
   name="$1"
@@ -39,7 +38,6 @@ for d in "$fixtures"/*/; do
   [ "$rule" = valid ] && continue
   expect_fail "$rule" "$d"
 done
-expect_fail stale --known "$fixtures/stale.txt" "$fixtures/valid"
 
 [ "$failed" = 0 ] || exit 1
 echo "test-layers: blocks pass; every fixture answers as it must"
