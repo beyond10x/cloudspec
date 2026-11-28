@@ -370,6 +370,35 @@ The checker reports each as a violation with `rule` set to the refusal name and 
 (§ Layout). Admission lists each in `Refused(missing[])`, beside the refusals of § Contract needs.
 An optional port is never refused by these rules; it is listed as unbound.
 
+### Frontends
+
+A consumer's owner decided on 2026-11-28 (relayed) that an app is a frontend plus a service. A
+frontend is a workload of kind `frontend`. Its package is a static web bundle that runs in the
+caller's browser, not on a node of the architecture.
+
+| field | what | example |
+|---|---|---|
+| `package.kind` | `web_bundle` | `web_bundle` |
+| `package.source` | where the bundle is built from: `repository` and `commit` | `{repository: <url>, commit: <sha>}` |
+| `package.build` | `command` and `output` (the directory holding the built files) | `{command: "npm run build", output: dist}` |
+| `package.digest` | the digest of the built bundle, an artifact of layer 4 | `sha256:…` |
+| `route` | the endpoint and path prefix it is served on (layer 7) | `{endpoint: web, path: /}` |
+| `ports` | out ports only: `use` of a service's contract, of `http` (a request session) or `websocket` (a text session), and `use` of a platform contract (for example authentication) | `{name: api, direction: out, kind: use, contract: app-api/1}` |
+
+- A frontend has no in port: the `route` is the only way in. It has no `need`, `secret`, `usage`
+  or `metric` port either, because code in a browser holds no secret and reaches no managed
+  service directly.
+- Serving it is the edge's job (layer 7). The route serves the bundle's files by digest, and the
+  binding (layer 10) picks what serves them: an edge server, an object store behind the edge, or a
+  CDN.
+- A `use` port of a frontend is reached from the browser. Its provider's in port must therefore be
+  exposed through a `public_channel` on the border. The checker refuses a frontend `use` whose
+  provider port is reached by no public endpoint (`frontend_use_not_public`), beside
+  `use_unresolved`.
+- The Kubernetes generator lowers a frontend to the edge serving its files (a route to a static
+  server holding the bundle by digest). The build step is not run by cloudspec: the bundle is an
+  input by digest, and `source` and `build` are provenance.
+
 ## Layout
 
 The layout is the one orgspec and agenticspec share, so metaspec reads cloudspec as a pack with no
