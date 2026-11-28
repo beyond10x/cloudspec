@@ -602,7 +602,7 @@ fn home_and_runtime_dir_are_specifiers_in_every_word_of_command_and_in_environme
         )
     );
 
-    // Kubernetes and weft refuse each by name.
+    // Kubernetes refuses each by name; weft maps each.
     let dir = scratch("systemd-placeholders-others");
     let k8s = dir.join("k8s");
     let run = cloudspec(&[
@@ -625,30 +625,32 @@ fn home_and_runtime_dir_are_specifiers_in_every_word_of_command_and_in_environme
     ]);
     assert_eq!(run.status.code(), Some(1));
     let weft: Value = serde_json::from_slice(&std::fs::read(&weft).unwrap()).unwrap();
-    for (cov, step, rule) in [
-        (
-            coverage(&beside(&k8s)),
-            "generate kubernetes",
-            "deployer_path_no_kubernetes_form",
-        ),
-        (
-            weft["coverage"].clone(),
-            "generate weft",
-            "weft_deployer_path_unsupported",
-        ),
+    let k8s = coverage(&beside(&k8s));
+    let to = "cloud.workloads.Workload.run_as deployer: \
+              the home or runtime directory of the node's deploying user";
+    for object in [
+        "parts.d.command[0]",
+        "parts.d.command[2]",
+        "parts.d.environment.PATH",
     ] {
-        for object in [
-            "parts.d.command[0]",
-            "parts.d.command[2]",
-            "parts.d.environment.PATH",
-        ] {
-            let e = entry(&cov, step, object);
-            assert_eq!(
-                (&e["status"], &e["rule"]),
-                (&"refused".into(), &rule.into())
-            );
-        }
+        let e = entry(&k8s, "generate kubernetes", object);
+        assert_eq!(
+            (&e["status"], &e["rule"]),
+            (
+                &"refused".into(),
+                &"deployer_path_no_kubernetes_form".into()
+            )
+        );
+        let e = entry(&weft["coverage"], "generate weft", object);
+        assert_eq!((&e["status"], &e["to"]), (&"mapped".into(), &to.into()));
     }
+    // weft writes the node's deploying user into each word, but scope `ws` is placed nowhere,
+    // so no node is known and the part is refused as a whole.
+    let e = entry(&weft["coverage"], "generate weft", "parts.d");
+    assert_eq!(
+        (&e["status"], &e["rule"]),
+        (&"refused".into(), &"weft_deployer_unresolved".into())
+    );
 }
 
 #[test]

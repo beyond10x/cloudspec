@@ -286,6 +286,27 @@ fn every_row_of_the_weft_table_is_reached() {
     );
 }
 
+/// weft (a8157dd) records a data link with `AddLink`, whose port is 1 to 65535: the port its
+/// `to_port` names, else the port named after its protocol, else 22 for ssh and 80 for http. A
+/// data link over tcp with no such port has none, and is refused by name.
+#[test]
+fn a_data_link_whose_port_weft_cannot_name_is_refused() {
+    let arch = super::variant_of(
+        PROCESS,
+        "weft-link-port",
+        "carries: tree, protocol: ssh, data: push",
+        "carries: tree, protocol: tcp, data: push",
+    );
+    let (run, _, doc) = weft("weft-link-port-out", &["--from", &arch]);
+    assert_eq!(run.status.code(), Some(1));
+    let e = entry(&doc, "links[0]");
+    assert_eq!(
+        (e["status"].as_str(), e["rule"].as_str()),
+        (Some("refused"), Some("weft_data_link_port")),
+        "{e}"
+    );
+}
+
 /// weft runs a snippet as a Job, whose settings name no node: a snippet in a placed scope would
 /// run off its placement, so it is refused as a part and the placement still maps.
 #[test]
@@ -373,27 +394,10 @@ fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and
             "port 9090",
         ),
         (
-            "parts.pool-daemon.volumes[0]",
-            "weft_host_path_unsupported",
-            "${home}/checkouts",
-        ),
-        (
-            "parts.pool-daemon.volumes[1]",
-            "weft_host_path_unsupported",
-            "${home}/.local/state/poold",
-        ),
-        (
-            "parts.node-daemon.volumes[0]",
-            "weft_host_path_unsupported",
-            "/srv/pool/work",
-        ),
-        (
             "links[3]",
             "weft_network_unsupported",
             "pool-daemon->node-daemon:job",
         ),
-        ("links[4]", "weft_data_link_unsupported", "data push"),
-        ("links[5]", "weft_data_link_unsupported", "data pull"),
         (
             "parts.pool-daemon.ports[0].activation",
             "weft_socket_activation_unsupported",
@@ -403,11 +407,6 @@ fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and
             "parts.pool-daemon.ports[0].unix",
             "weft_deployer_path_unsupported",
             "${runtime_dir}/poold/jobs.sock",
-        ),
-        (
-            "parts.pool-daemon.volumes[0].host_path",
-            "weft_deployer_path_unsupported",
-            "${home}/checkouts",
         ),
         (
             "parity",
@@ -432,6 +431,8 @@ fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and
     }
     // weft (b6642a6) applies a process part on its scope's placement: node-daemon maps on the
     // leased pool (the lease with loss); pool-daemon is refused as a whole for its sockets.
+    // weft (a8157dd) takes host directories at their own path, writes ${home} and ${runtime_dir}
+    // of the node's deployer and records a data link (with loss: nothing moves data).
     for object in [
         "parts.node-daemon",
         "parts.node-daemon.run_as",
@@ -439,13 +440,21 @@ fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and
         "parts.pool-daemon.environment",
         "parts.workstation.placement",
         "parts.build-node.placement",
+        "parts.pool-daemon.volumes[0]",
+        "parts.pool-daemon.volumes[1]",
+        "parts.node-daemon.volumes[0]",
+        "parts.pool-daemon.volumes[0].host_path",
+        "parts.pool-daemon.volumes[1].host_path",
     ] {
         assert_eq!(entry(&doc, object)["status"], "mapped", "{object}");
     }
-    assert_eq!(
-        entry(&doc, "parts.build-node.placement.lease")["status"],
-        "mapped_with_loss"
-    );
+    for object in ["parts.build-node.placement.lease", "links[4]", "links[5]"] {
+        assert_eq!(
+            entry(&doc, object)["status"],
+            "mapped_with_loss",
+            "{object}"
+        );
+    }
 }
 
 const PROCESS: &str = "weft/process.yaml";
@@ -475,9 +484,36 @@ fn a_process_architecture_gives_the_golden_submission_with_every_field_mapped() 
             assert_eq!(e["status"], "mapped_with_loss", "{e}");
             let note = e["note"].as_str().unwrap();
             assert!(note.contains("8 h"), "{note}");
+        } else if e["object"] == "links[0]" {
+            assert_eq!(e["status"], "mapped_with_loss", "{e}");
+            let note = e["note"].as_str().unwrap();
+            assert!(
+                note.contains("data push") && note.contains("port 22"),
+                "{note}"
+            );
         } else {
             assert_eq!(e["status"], "mapped", "{e}");
         }
+    }
+    // `story:weft-host-paths`: weft (a8157dd) takes a host directory at its own path and writes
+    // `${home}` and `${runtime_dir}` of the node's deployer into the command, the environment and
+    // the host path at instance creation.
+    let deployer = "cloud.workloads.Workload.run_as deployer: the home or runtime directory of the node's deploying user";
+    for (object, to) in [
+        ("parts.poold.volumes[0]", "cloud.workloads.Workload.volumes"),
+        (
+            "parts.agentd.volumes[0]",
+            "cloud.workloads.Workload.volumes",
+        ),
+        ("parts.agentd.volumes[0].host_path", deployer),
+        ("parts.agentd.command[0]", deployer),
+        ("parts.agentd.environment.AGENTD_SOCKET", deployer),
+        (
+            "parts.agentd",
+            "cloud.workloads.Workload package_kind Process, shape Daemon, isolation None",
+        ),
+    ] {
+        assert_eq!(entry(&doc, object)["to"], to, "{object}");
     }
     // `story:weft-placement-and-part-refusals`: weft (b6642a6) writes a placed scope and a
     // part's `per` into the Daemon's node_selector and `${instance}` of a command or an
@@ -547,7 +583,7 @@ fn a_process_weft_would_run_otherwise_than_written_is_refused_as_a_part_by_name(
     type Case<'a> = (&'a str, &'a str, &'a [(&'a str, &'a str)], &'a str, &'a str);
     const STOP: &str = "    stop: {grace: 30s, kill: mixed}\n";
     const FIELD: &str = "weft_process_field_unsupported";
-    let cases: [Case; 12] = [
+    let cases: [Case; 16] = [
         (
             "run-as",
             "poold",
@@ -643,6 +679,46 @@ fn a_process_weft_would_run_otherwise_than_written_is_refused_as_a_part_by_name(
             &[("    placement: {pool: build, lease: {max_hours: 8}}\n", "")],
             "weft_per_unplaced",
             "UnplacedPerScope",
+        ),
+        (
+            "mount",
+            "poold",
+            &[(
+                "{host_path: /srv/pool/work, mount: same, mode: rw}",
+                "{host_path: /srv/pool/work, mount: /data, mode: rw}",
+            )],
+            "weft_mount_not_same",
+            "MountNotSame",
+        ),
+        (
+            "deployer-unplaced",
+            "agentd",
+            &[(
+                "    in: workstation\n    command: ['${home}",
+                "    command: ['${home}",
+            )],
+            "weft_deployer_unresolved",
+            "no-deployer",
+        ),
+        (
+            "deployer-per-pool",
+            "agentd",
+            &[(
+                "    in: workstation\n    command: ['${home}",
+                "    in: node\n    per: workstation\n    command: ['${home}",
+            )],
+            "weft_deployer_unresolved",
+            "no-deployer",
+        ),
+        (
+            "instance-host-path",
+            "sweeper",
+            &[(
+                "      POOLD_NODE: node-${instance}\n",
+                "      POOLD_NODE: node-${instance}\n    volumes:\n    - {host_path: '/srv/sweep/${instance}', mount: same, mode: rw}\n",
+            )],
+            "weft_process_placeholder_unsupported",
+            "${instance}",
         ),
     ];
     for (case, part, edits, rule, named) in cases {

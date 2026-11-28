@@ -224,9 +224,9 @@
     "steps": [
       {
         "counts": {
-          "mapped": 14,
-          "mapped_with_loss": 1,
-          "refused": 24
+          "mapped": 21,
+          "mapped_with_loss": 3,
+          "refused": 15
         },
         "entries": [
           {
@@ -275,7 +275,7 @@
             "status": "refused"
           },
           {
-            "note": "weft does not run this yet: a path in the deploying user's runtime directory or home (${runtime_dir}/poold/jobs.sock)",
+            "note": "weft does not run this yet: a path in the deploying user's runtime directory or home where weft does not write it (a socket path, a prestart word, an environment file path) (${runtime_dir}/poold/jobs.sock)",
             "object": "parts.pool-daemon.ports[0].unix",
             "rule": "weft_deployer_path_unsupported",
             "status": "refused"
@@ -293,7 +293,7 @@
             "status": "refused"
           },
           {
-            "note": "weft does not run this yet: a path in the deploying user's runtime directory or home (${home}/.local/state/poold/jobserver.fifo)",
+            "note": "weft does not run this yet: a path in the deploying user's runtime directory or home where weft does not write it (a socket path, a prestart word, an environment file path) (${home}/.local/state/poold/jobserver.fifo)",
             "object": "parts.pool-daemon.ports[1].fifo",
             "rule": "weft_deployer_path_unsupported",
             "status": "refused"
@@ -305,28 +305,28 @@
             "status": "refused"
           },
           {
-            "note": "weft does not run this yet: a host directory mounted into a workload (${home}/checkouts)",
+            "note": "a host directory a host process sees at its own path (mount same) (${home}/checkouts)",
             "object": "parts.pool-daemon.volumes[0]",
-            "rule": "weft_host_path_unsupported",
-            "status": "refused"
+            "status": "mapped",
+            "to": "cloud.workloads.Workload.volumes"
           },
           {
-            "note": "weft does not run this yet: a path in the deploying user's runtime directory or home (${home}/checkouts)",
+            "note": "a word or path of a host process naming ${home} or ${runtime_dir}, written per node at instance creation (${home}/checkouts)",
             "object": "parts.pool-daemon.volumes[0].host_path",
-            "rule": "weft_deployer_path_unsupported",
-            "status": "refused"
+            "status": "mapped",
+            "to": "cloud.workloads.Workload.run_as deployer: the home or runtime directory of the node's deploying user"
           },
           {
-            "note": "weft does not run this yet: a host directory mounted into a workload (${home}/.local/state/poold)",
+            "note": "a host directory a host process sees at its own path (mount same) (${home}/.local/state/poold)",
             "object": "parts.pool-daemon.volumes[1]",
-            "rule": "weft_host_path_unsupported",
-            "status": "refused"
+            "status": "mapped",
+            "to": "cloud.workloads.Workload.volumes"
           },
           {
-            "note": "weft does not run this yet: a path in the deploying user's runtime directory or home (${home}/.local/state/poold)",
+            "note": "a word or path of a host process naming ${home} or ${runtime_dir}, written per node at instance creation (${home}/.local/state/poold)",
             "object": "parts.pool-daemon.volumes[1].host_path",
-            "rule": "weft_deployer_path_unsupported",
-            "status": "refused"
+            "status": "mapped",
+            "to": "cloud.workloads.Workload.run_as deployer: the home or runtime directory of the node's deploying user"
           },
           {
             "note": "the argv of a host process (4 words)",
@@ -353,16 +353,16 @@
             "status": "refused"
           },
           {
-            "note": "weft does not run this yet: a host directory mounted into a workload (${home}/checkouts)",
+            "note": "a host directory a host process sees at its own path (mount same) (${home}/checkouts)",
             "object": "parts.build-job.volumes[0]",
-            "rule": "weft_host_path_unsupported",
-            "status": "refused"
+            "status": "mapped",
+            "to": "cloud.workloads.Workload.volumes"
           },
           {
-            "note": "weft does not run this yet: a path in the deploying user's runtime directory or home (${home}/checkouts)",
+            "note": "a word or path of a host process naming ${home} or ${runtime_dir}, written per node at instance creation (${home}/checkouts)",
             "object": "parts.build-job.volumes[0].host_path",
-            "rule": "weft_deployer_path_unsupported",
-            "status": "refused"
+            "status": "mapped",
+            "to": "cloud.workloads.Workload.run_as deployer: the home or runtime directory of the node's deploying user"
           },
           {
             "note": "the argv of a host process (2 words)",
@@ -389,10 +389,10 @@
             "status": "refused"
           },
           {
-            "note": "weft does not run this yet: a host directory mounted into a workload (/srv/pool/work)",
+            "note": "a host directory a host process sees at its own path (mount same) (/srv/pool/work)",
             "object": "parts.node-daemon.volumes[0]",
-            "rule": "weft_host_path_unsupported",
-            "status": "refused"
+            "status": "mapped",
+            "to": "cloud.workloads.Workload.volumes"
           },
           {
             "note": "the argv of a host process (2 words)",
@@ -441,16 +441,14 @@
             "status": "refused"
           },
           {
-            "note": "weft does not run this yet: a data set moved over a link (pool-daemon->node-daemon:tree, data push)",
+            "note": "a data set moved over a link: weft records the link and moves no data (pool-daemon->node-daemon:tree, data push, port 22)",
             "object": "links[4]",
-            "rule": "weft_data_link_unsupported",
-            "status": "refused"
+            "status": "mapped_with_loss"
           },
           {
-            "note": "weft does not run this yet: a data set moved over a link (pool-daemon->node-daemon:products, data pull)",
+            "note": "a data set moved over a link: weft records the link and moves no data (pool-daemon->node-daemon:products, data pull, port 22)",
             "object": "links[5]",
-            "rule": "weft_data_link_unsupported",
-            "status": "refused"
+            "status": "mapped_with_loss"
           },
           {
             "note": "weft does not run this yet: a parity of facts between scopes (workstation, build-node)",
