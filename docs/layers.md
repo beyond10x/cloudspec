@@ -27,7 +27,7 @@ plays a contract on a placement.
 
 | # | layer | blocks | may depend on | epic |
 |---|---|---|---|---|
-| 0 | protocols | `shared`, `tcp`, `udp`, `http`, `grpc`, `websocket`, `sip` | layer 0 only | `epic:protocols` |
+| 0 | protocols | `shared`, `tcp`, `udp`, `http`, `grpc`, `websocket`, `sip`, `rtp`, `media_bridge`, `media_session` | layer 0 only | `epic:protocols` |
 | 1 | contracts | `record_store`, `key_value_store`, `artifact_store`, `semantic_store`, `graph_store`, `queue`, `sip_registrar`, `sip_outbound_proxy` | 0-1 | `epic:service-contracts` |
 | 2 | infrastructure | `infrastructure` (placement, zones, node pools, nodes, priority classes), `inventory`, `topology` | 0-2 | `epic:building-blocks`; placements: `epic:realization` |
 | 3 | scope | `scope` (D1 A) | 0-3 | `epic:building-blocks` |
@@ -73,9 +73,30 @@ Each protocol block also declares its **listener**: an ingress open on an addres
 one protocol and one security option, and the events of opening, closing and refusing it. The edge
 (layer 7) and the contracts (layer 1) name listeners; a protocol names nothing above it.
 
-Order inside the layer, no cycle: `shared`; `tcp`, `udp`; `http`, `websocket`, `sip`; `grpc`.
+### Media sessions
+
+The owner, 2026-11-28 about 03:10 CET (relayed by the host operator): media-session ingresses are
+transports beside HTTP and WebSocket: SIP with RTP, and a WebSocket audio bridge, where a
+telephony platform opens a WebSocket to a workload and streams one call leg.
+
+- `rtp`: media over `udp`: payload type and codec, timing, sequence, the control channel (RTCP);
+  security options none or SRTP. Negotiated by a `sip` dialog (session description).
+- `media_bridge`: a media session carried over one `websocket`: session start with call metadata
+  (caller, callee, call id, codec and rate), audio frames in both directions, control messages
+  (hang-up, transfer, hold, digits), session end with a reason.
+- `media_session`: the abstract ingress a workload declares, "I accept a media session with
+  control commands": audio directions, codecs accepted, the control commands it handles, the
+  metadata it needs. It names no transport. The binding (layer 10) maps it onto a supported
+  transport: `sip` + `rtp`, or `media_bridge`; a binding to a transport that lacks a control
+  command or codec the workload needs is refused at admission, naming what is missing.
+- KPIs: setup time p99, sessions refused by class, one-way latency, jitter, packet or frame loss,
+  sessions ended by reason.
+
+Order inside the layer, no cycle: `shared`; `tcp`, `udp`; `http`, `websocket`, `sip`, `rtp`;
+`grpc`, `media_bridge`, `media_session`.
 First stories: `story:blocks-skeleton` (`shared`, `tcp`, `udp`, and `artifact_store` of layer 1),
-`story:protocol-http`, `story:protocol-sip`; `grpc` and `websocket` follow in `epic:protocols`.
+`story:protocol-http`, `story:protocol-sip`, `story:protocol-media-session`; `grpc` and
+`websocket` follow in `epic:protocols`.
 
 ## 1. Contracts of managed services
 
