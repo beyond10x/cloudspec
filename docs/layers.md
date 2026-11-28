@@ -706,7 +706,8 @@ checker refuses another form (`unknown_value`). The Kubernetes generator writes 
 claims as both. `open_files` has no form in a pod spec: mapped with loss. The systemd generator
 refuses a service or an agent as before (`container_no_systemd_form`, `agent_no_systemd_form`) and
 writes the limits of a process (§ systemd units); the weft submission refuses a service or an
-agent as before and lists the limits of a process alone (`weft_limits_unsupported`).
+agent as before and maps the limits of a process (weft writes `cpu.max` and `memory.max` into its
+cgroup), refusing `open_files` by name (`weft_open_files_unsupported`, § 11).
 
 ### Spread
 
@@ -847,9 +848,10 @@ scope's `placement: {host: <name>}` and `${instance}` resolve to this name (§ S
 A check with no `port` probes the workload's one served port. The checker refuses another kind
 (`unknown_value`, at `checks.<name>.kind`) and a field its kind does not take, such as a `path`
 on a `tcp` check (`check_form`). The systemd generator runs no probe and lists every check with
-loss, a `tcp` check as a TCP connect to its port. The weft submission carries the checks in the
-architecture as they are and lists none of them (the table of § 11 has no row for a check). The
-agenticspec translator accepts the check kinds of `translation/accepts.yaml`.
+loss, a `tcp` check as a TCP connect to its port. The weft submission maps a `ready` check of kind
+`exec` of a process, which the node runs, and refuses every other check of a process by name
+(`weft_check_unsupported`, § 11). The agenticspec translator accepts the check kinds of
+`translation/accepts.yaml`.
 
 ### Published ports
 
@@ -1357,7 +1359,9 @@ fact (a compiler commit, its targets, the version of another toolchain) has the 
 of them. The constraint is design-time; checking it at run time is the runtime's. The checker
 refuses a parity naming a name that is no scope part (`unknown_parity_scope`) and one with fewer
 than two distinct scopes, no fact or another form (`parity_form`). The Kubernetes generator maps
-it with loss: checked by the runtime.
+it with loss: checked by the runtime. The weft submission maps it: weft places a process of a named
+scope, not `per` another scope, only on nodes whose named facts equal those of the other scopes'
+nodes (§ 11).
 
 ### systemd units
 
@@ -1511,6 +1515,20 @@ format `cloudspec-weft-submission/1`:
   map; so does the `environment` of a process, a service or an agent, named by its text
   variables (a number or a Boolean is taken as its text), and the `args` of a service or an agent
   (weft's `Process.command` after the program).
+- A process's single rules map as weft (53f0b29) runs them on the node: `limits` (weft writes
+  `cpu_millis` and `memory_mib` into the process's cgroup as `cpu.max` and `memory.max` right
+  after the start), `priority` (`cpu.weight`: 20, 100 or 200), each `environment_files` entry
+  (the node reads the files before each start, in order, a later file winning; a missing
+  required file fails the start; `` and `` of a path are written per node),
+  `upgrade` (`restart`, or a reload: a second release sends the signal and the process keeps its
+  process ID) and a `ready` check of kind `exec` (the node runs its command; the instance is
+  Ready when it passes). `limits.open_files` is refused as a member
+  (`weft_open_files_unsupported`; weft refuses it at start today, `NotServed`
+  `limits.open_files`), and so is every other check (`weft_check_unsupported`: the node runs no
+  `alive` or `startup` check and no check of another kind). A `parity` maps: weft places a
+  process of a named scope, not `per` another scope, only on nodes whose named facts equal those
+  of the other scopes' nodes; a node that reports no such fact does not match (`ParityMismatch`
+  at placement).
 - A scope's `placement` maps: weft writes the placement of a process's scope into the
   `node_selector` of its Daemon (`weft.placement/host` with the node of that name, or
   `weft.placement/pool` with the pool of that name; one instance per node), a `lease` with loss
@@ -1560,8 +1578,10 @@ format `cloudspec-weft-submission/1`:
   a named host user other than `deployer` (`weft_run_as_not_deployer`) or with a privileged
   `prestart` step (`weft_privileged_prestart`): weft refuses either at start today (`NotServed`
   `run_as`, `NotServed` `prestart.privileged`), with a socket-activated port
-  (`weft_socket_activation_unsupported`), or reading a required environment file
-  (`weft_process_field_unsupported`, the note names it). The objects themselves are listed
+  (`weft_socket_activation_unsupported`), reloading to a new process ID (`new_pid: true`; weft
+  would answer `422` `ReloadNewPidUnsupported` to the whole apply) or reading a required
+  environment file whose path names `` (`weft_process_field_unsupported`, the note
+  names it). The objects themselves are listed
   under their own rules as well.
 - weft applies nothing the coverage refuses, members inside a mapped part included. A member
   whose loss leaves the part running as written but for that member is refused by name, its
@@ -1571,13 +1591,13 @@ format `cloudspec-weft-submission/1`:
 
   | member | refused as | what is lost |
   |---|---|---|
-  | `limits` | member | weft starts it without the ceilings |
-  | `priority` | member | it runs at the node's default CPU share |
-  | `upgrade.reload.new_pid` | member | no reload in place: weft restarts the process to change it |
+  | `limits.open_files` | member | weft starts it without the open-file ceiling: it runs with the node's default |
+  | `upgrade.reload.new_pid (true)` | part | the hand-over to a successor process: the node keeps following the first process ID |
   | `stop.grace (over 10 s)` | member | weft stops it after its own 10 s |
   | `stop.kill (other than group)` | member | weft kills the whole group |
-  | `environment_files (optional)` | member | the variables of the file: it starts as when the file is missing |
-  | `environment_files (required)` | part | variables the command reads from the file |
+  | `checks (not ready, or of a kind other than exec)` | member | the check: the node never runs it |
+  | `environment_files (optional, path naming ${instance})` | member | the variables of the file: it starts as when the file is missing |
+  | `environment_files (required, path naming ${instance})` | part | variables the command reads from the file |
   | `ports (not served)` | member | weft does not observe the port; the process still binds it |
   | `egress (unreadable, or naming no link)` | member | the egress claim; nothing enforces egress under isolation none |
   | `ports (activation: socket)` | part | the socket handed over at start |
@@ -1606,7 +1626,7 @@ format `cloudspec-weft-submission/1`:
   | `weft_data_link_port` | a link with `data` no served port carries, as above: weft has no port per protocol; the note says why (the part or the port that would carry it is refused, or none is written) |
   | `weft_egress_link_missing` | an egress of a process naming a part without a link, or a link the architecture does not have |
   | `weft_egress_unreadable` | an egress of a process whose name is no `<host>:<port>` and that names no link |
-  | `weft_process_field_unsupported` | a process carrying `limits`, `priority`, `environment_files` or `upgrade.reload.new_pid` |
+  | `weft_process_field_unsupported` | a process reloading to a new process ID (`upgrade.reload.new_pid: true`) or reading a required environment file whose path names `${instance}` |
   | `weft_network_unsupported` | a port weft does not serve (a bare number, a UDP port, a `tcp_udp` port or a range of UDP ports, named with its address; a `published` TCP port; a port of a service or an agent), a contract port, an egress of a service or an agent, an `endpoints` part (named with its `layer` and whether it is `dedicated`) |
   | `weft_socket_unsupported` | a unix socket or FIFO port of a service or an agent |
   | `weft_ess_system_unsupported` | a workload of kind `ess_system` (§ ESS systems) |
@@ -1615,19 +1635,17 @@ format `cloudspec-weft-submission/1`:
   | `weft_volume_unsupported` | a volume |
   | `weft_host_path_unsupported` | a host directory in the `volumes` of a service or an agent |
   | `weft_scratch_unsupported` | a scratch directory (§ Scratch directories) |
-  | `weft_parity_unsupported` | each `parity` |
   | `weft_shape_unsupported` | a snippet of a shape other than `job` |
   | `weft_snippet_command` | a snippet without a command (a non-empty list of strings) |
   | `weft_snippet_environment` | a snippet environment that is not a map of scalars |
   | `weft_snippet_placement_unsupported` | a snippet in a placed scope: weft runs a snippet's Job on any node |
   | `weft_block_unsupported` | a part of any other block (a contract, a non-external actor) |
   | `weft_socket_activation_unsupported` | `activation: socket` of a unix socket or FIFO port, and the process that has one; any `activation` of a service or an agent |
-  | `weft_deployer_path_unsupported` | a path starting with `${runtime_dir}/` or `${home}/` where weft does not write the deploying user: a word of a `prestart` command, an `environment_files` path, a path of a service or an agent |
-  | `weft_limits_unsupported` | the `limits` of a process |
-  | `weft_priority_unsupported` | the `priority` of a process |
-  | `weft_environment_files_unsupported` | each `environment_files` entry of a process |
-  | `weft_instance_unsupported` | each `prestart` word or `environment_files` path naming `${instance}` |
-  | `weft_new_pid_unsupported` | `upgrade.reload.new_pid` |
+  | `weft_deployer_path_unsupported` | a path starting with `${runtime_dir}/` or `${home}/` where weft does not write the deploying user: a word of a `prestart` command, a path of a service or an agent |
+  | `weft_open_files_unsupported` | `limits.open_files` of a process (weft: `NotServed` `limits.open_files`) |
+  | `weft_check_unsupported` | a check of a process the node does not run: one not named `ready`, or of a kind other than `exec` |
+  | `weft_instance_unsupported` | each `prestart` word or `environment_files` path naming `${instance}`, and that environment file |
+  | `weft_new_pid_unsupported` | `upgrade.reload.new_pid: true` (weft: `422` `ReloadNewPidUnsupported`) |
   | `weft_stop_unsupported` | a `stop` `grace` over 10 s or a `kill` other than `group` of a process, as the member `stop.grace` or `stop.kill` (weft: `NotServed` `stop.grace`, `stop.kill`) |
   | `weft_host_network_unsupported` | the need `network: host` of a workload (§ Host network) |
 

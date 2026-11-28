@@ -95,8 +95,13 @@ pub const DATA_LINK_PORT: usize = 73;
 pub const STOP_UNKEPT: usize = 74;
 pub const ESS_SYSTEM: usize = 75;
 pub const SCOPE_POOLS: usize = 76;
+pub const OPEN_FILES: usize = 77;
+pub const UPGRADE: usize = 78;
+pub const CHECK_READY: usize = 79;
+pub const CHECK_UNRUN: usize = 80;
+pub const ENVIRONMENT_FILE_INSTANCE: usize = 81;
 
-pub const TABLE: [Row; 77] = [
+pub const TABLE: [Row; 82] = [
     Row {
         what: "one bounded command on the local placement, package kind snippet",
         runs: Runs::Yes("cloud.workloads.Workload package_kind Snippet"),
@@ -190,8 +195,8 @@ pub const TABLE: [Row; 77] = [
         ),
     },
     Row {
-        what: "a parity of facts between scopes",
-        runs: Runs::No("weft_parity_unsupported"),
+        what: "a parity of facts between scopes: weft places a process of a named scope, not per another scope, only on nodes whose named facts equal those of the other scopes' nodes (a mismatch is ParityMismatch at placement)",
+        runs: Runs::Yes("cloud.workloads.DaemonSettings.node_selector weft.parity/<n>"),
     },
     Row {
         what: "a snippet shape other than job",
@@ -214,7 +219,7 @@ pub const TABLE: [Row; 77] = [
         runs: Runs::No("weft_socket_activation_unsupported"),
     },
     Row {
-        what: "a path in the deploying user's runtime directory or home where weft does not write it (a prestart word, an environment file path, a path of a container workload)",
+        what: "a path in the deploying user's runtime directory or home where weft does not write it (a prestart word, a path of a container workload)",
         runs: Runs::No("weft_deployer_path_unsupported"),
     },
     Row {
@@ -222,12 +227,12 @@ pub const TABLE: [Row; 77] = [
         runs: Runs::Yes("cloud.workloads.Process.environment"),
     },
     Row {
-        what: "ceilings of a host process (limits)",
-        runs: Runs::No("weft_limits_unsupported"),
+        what: "ceilings of a host process (limits): weft writes cpu_millis and memory_mib into its cgroup right after the start",
+        runs: Runs::Yes("cloud.workloads.Workload.limits: cpu.max and memory.max of its cgroup"),
     },
     Row {
         what: "the CPU share of a host process (priority)",
-        runs: Runs::No("weft_priority_unsupported"),
+        runs: Runs::Yes("cloud.workloads.Workload.process_priority: cpu.weight of its cgroup"),
     },
     Row {
         what: "the stop of a host process (grace, kill)",
@@ -242,8 +247,8 @@ pub const TABLE: [Row; 77] = [
         runs: Runs::Yes("cloud.workloads.Workload.restart"),
     },
     Row {
-        what: "a file of the host read into a process's environment",
-        runs: Runs::No("weft_environment_files_unsupported"),
+        what: "a file of the host read into a process's environment: the node reads it before each start, in order, a missing required file failing the start",
+        runs: Runs::Yes("cloud.workloads.Workload.environment_files"),
     },
     Row {
         what: "a host process per instance of a scope",
@@ -256,7 +261,7 @@ pub const TABLE: [Row; 77] = [
         runs: Runs::No("weft_instance_unsupported"),
     },
     Row {
-        what: "the process ID a reloaded host process continues under",
+        what: "a reload to a new process ID (new_pid: true): the node signals the process and keeps its process ID (weft answers 422 ReloadNewPidUnsupported)",
         runs: Runs::No("weft_new_pid_unsupported"),
     },
     Row {
@@ -324,7 +329,7 @@ pub const TABLE: [Row; 77] = [
         runs: Runs::No("weft_per_unplaced"),
     },
     Row {
-        what: "a host process carrying a field weft does not apply whose loss changes what it does (a required environment file)",
+        what: "a host process carrying a field weft does not apply whose loss changes what it does (a reload to a new process ID, a required environment file weft does not read at its path)",
         runs: Runs::No("weft_process_field_unsupported"),
     },
     Row {
@@ -413,6 +418,26 @@ pub const TABLE: [Row; 77] = [
         what: "a scope that allows several node pools (placement.pools): weft reads one pool of a scope",
         runs: Runs::No("weft_scope_pools_unsupported"),
     },
+    Row {
+        what: "the open-file ceiling of a host process (limits.open_files): substrate's start takes none (weft refuses it at start today: NotServed limits.open_files)",
+        runs: Runs::No("weft_open_files_unsupported"),
+    },
+    Row {
+        what: "the upgrade of a host process: restart, or a reload by its signal that keeps its process ID",
+        runs: Runs::Yes("cloud.workloads.Workload.upgrade"),
+    },
+    Row {
+        what: "a ready check of kind exec of a host process: the node runs its command",
+        runs: Runs::Yes("cloud.workloads.Process.checks: a Ready check of kind Command the node runs"),
+    },
+    Row {
+        what: "a check of a host process the node does not run: one not named ready, or of a kind other than exec",
+        runs: Runs::No("weft_check_unsupported"),
+    },
+    Row {
+        what: "an environment file whose path names ${instance}: weft does not write the instance there",
+        runs: Runs::No("weft_instance_unsupported"),
+    },
 ];
 
 /// What weft does without one member of a host process the coverage refuses: weft (a280b18)
@@ -430,19 +455,14 @@ pub struct Member {
 /// The decision for each member weft does not apply, held to the table of `docs/layers.md` § 11.
 pub const MEMBERS: [Member; 15] = [
     Member {
-        field: "limits",
+        field: "limits.open_files",
         part: false,
-        lost: "weft starts it without the ceilings",
+        lost: "weft starts it without the open-file ceiling: it runs with the node's default",
     },
     Member {
-        field: "priority",
-        part: false,
-        lost: "it runs at the node's default CPU share",
-    },
-    Member {
-        field: "upgrade.reload.new_pid",
-        part: false,
-        lost: "no reload in place: weft restarts the process to change it",
+        field: "upgrade.reload.new_pid (true)",
+        part: true,
+        lost: "the hand-over to a successor process: the node keeps following the first process ID",
     },
     Member {
         field: "stop.grace (over 10 s)",
@@ -455,12 +475,17 @@ pub const MEMBERS: [Member; 15] = [
         lost: "weft kills the whole group",
     },
     Member {
-        field: "environment_files (optional)",
+        field: "checks (not ready, or of a kind other than exec)",
+        part: false,
+        lost: "the check: the node never runs it",
+    },
+    Member {
+        field: "environment_files (optional, path naming ${instance})",
         part: false,
         lost: "the variables of the file: it starts as when the file is missing",
     },
     Member {
-        field: "environment_files (required)",
+        field: "environment_files (required, path naming ${instance})",
         part: true,
         lost: "variables the command reads from the file",
     },

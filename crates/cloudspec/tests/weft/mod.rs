@@ -378,12 +378,13 @@ fn the_layers_document_names_exactly_the_member_decisions_of_the_weft_table() {
 }
 
 /// The host-daemon example as written: weft (a280b18) serves the pool daemon's sockets, FIFO and
-/// TCP port and carries each link to it on the port its `to_port` names; it refuses the job's
-/// shape, the parity, and the node daemon's `run_as: builder` (`NotServed` `run_as` at start),
-/// so the node daemon's ssh port serves nothing and the three links over it are refused, each
-/// note naming the refused part.
+/// TCP port and carries each link to it on the port its `to_port` names, and weft (53f0b29)
+/// places by the parity and drops the pool daemon's http ready check, which its node does not
+/// run; it refuses the job's shape and the node daemon's `run_as: builder` (`NotServed` `run_as`
+/// at start), so the node daemon's ssh port serves nothing and the three links over it are
+/// refused, each note naming the refused part.
 #[test]
-fn the_host_daemon_maps_the_pool_daemon_and_refuses_the_node_daemon_its_links_the_job_and_the_parity(
+fn the_host_daemon_maps_the_pool_daemon_and_the_parity_and_refuses_the_node_daemon_its_links_and_the_job(
 ) {
     let from = fx("architectures/host-daemon.yaml");
     let (run, bytes, doc) = weft("weft-host-daemon", &["--from", &from]);
@@ -425,11 +426,6 @@ fn the_host_daemon_maps_the_pool_daemon_and_refuses_the_node_daemon_its_links_th
             "weft_data_link_port",
             "the part node-daemon is refused",
         ),
-        (
-            "parity",
-            "weft_parity_unsupported",
-            "workstation, build-node",
-        ),
     ] {
         let e = entry(&doc, object);
         assert_eq!(
@@ -450,7 +446,6 @@ fn the_host_daemon_maps_the_pool_daemon_and_refuses_the_node_daemon_its_links_th
     // ${runtime_dir} of the node's deployer; weft (a280b18) serves the sockets, the FIFO and the
     // TCP ports and carries each link on the port its `to_port` names.
     for object in [
-        "parts.pool-daemon",
         "parts.pool-daemon.run_as",
         "parts.pool-daemon.environment",
         "parts.workstation.placement",
@@ -469,6 +464,7 @@ fn the_host_daemon_maps_the_pool_daemon_and_refuses_the_node_daemon_its_links_th
         "links[0]",
         "links[1]",
         "links[2]",
+        "parity",
     ] {
         assert_eq!(entry(&doc, object)["status"], "mapped", "{object}");
     }
@@ -476,6 +472,16 @@ fn the_host_daemon_maps_the_pool_daemon_and_refuses_the_node_daemon_its_links_th
         entry(&doc, "parts.build-node.placement.lease")["status"],
         "mapped_with_loss"
     );
+    // weft (53f0b29) runs a `ready` check of kind exec alone: the pool daemon's http check is
+    // refused by name, so weft drops it, and the daemon maps with loss.
+    let e = entry(&doc, "parts.pool-daemon.checks.ready");
+    assert_eq!(
+        (e["status"].as_str(), e["rule"].as_str()),
+        (Some("refused"), Some("weft_check_unsupported"))
+    );
+    let p = entry(&doc, "parts.pool-daemon");
+    assert_eq!(p["status"], "mapped_with_loss");
+    assert!(p["note"].as_str().unwrap().contains("checks.ready"));
 }
 
 const PROCESS: &str = "weft/process.yaml";
@@ -615,6 +621,90 @@ fn a_process_architecture_gives_the_golden_submission_with_every_field_mapped() 
     }
     let note = entry(&doc, "links[1]")["note"].as_str().unwrap();
     assert!(note.contains("control, unix"), "{note}");
+    // `story:weft-single-rules`: weft (53f0b29, weft#42) writes a process's limits and priority
+    // into its cgroup, reads its environment files on the node (`${home}` and `${runtime_dir}`
+    // of a path written per node), reloads it by its signal, runs its exec ready check on the
+    // node and places a part of a parity's scope only on nodes whose named facts match.
+    for (object, to) in [
+        (
+            "parts.agentd.limits",
+            "cloud.workloads.Workload.limits: cpu.max and memory.max of its cgroup",
+        ),
+        (
+            "parts.agentd.priority",
+            "cloud.workloads.Workload.process_priority: cpu.weight of its cgroup",
+        ),
+        (
+            "parts.agentd.environment_files[0]",
+            "cloud.workloads.Workload.environment_files",
+        ),
+        (
+            "parts.agentd.environment_files[1]",
+            "cloud.workloads.Workload.environment_files",
+        ),
+        ("parts.agentd.environment_files[1].path", deployer),
+        ("parts.agentd.upgrade", "cloud.workloads.Workload.upgrade"),
+        (
+            "parts.agentd.checks.ready",
+            "cloud.workloads.Process.checks: a Ready check of kind Command the node runs",
+        ),
+        (
+            "parity",
+            "cloud.workloads.DaemonSettings.node_selector weft.parity/<n>",
+        ),
+    ] {
+        assert_eq!(entry(&doc, object)["to"], to, "{object}");
+    }
+}
+
+/// `story:weft-single-rules`: what weft (53f0b29) takes of a process's single rules maps without
+/// loss: a reload that keeps its process ID (`new_pid: false`) and limits without an open-file
+/// ceiling; a reload to a new process ID refuses the part (weft answers `422`
+/// `ReloadNewPidUnsupported` to the whole apply), so weft skips it.
+#[test]
+fn a_reload_in_place_maps_and_a_reload_to_a_new_process_id_refuses_its_part() {
+    const STOP: &str = "    stop: {grace: 10s, kill: group}\n";
+    let mut text = std::fs::read_to_string(fx(PROCESS)).unwrap();
+    text = text.replacen(
+        STOP,
+        "    stop: {grace: 10s, kill: group}\n    upgrade: {reload: {signal: USR2, new_pid: false}}\n    limits: {memory_mib: 512}\n",
+        1,
+    );
+    let arch = scratch("weft-reload-in-place").join("process.yaml");
+    std::fs::write(&arch, &text).unwrap();
+    let (run, _, doc) = weft(
+        "weft-reload-in-place-out",
+        &["--from", arch.to_str().unwrap()],
+    );
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(entry(&doc, "parts.poold")["status"], "mapped");
+    assert_eq!(entry(&doc, "parts.poold.upgrade")["status"], "mapped");
+    assert_eq!(entry(&doc, "parts.poold.limits")["status"], "mapped");
+    assert!(entries(&doc)
+        .iter()
+        .all(|e| e["object"] != "parts.poold.upgrade.reload.new_pid"));
+    let text = text.replacen("new_pid: false", "new_pid: true", 1);
+    std::fs::write(&arch, &text).unwrap();
+    let (run, _, doc) = weft(
+        "weft-reload-new-pid-out",
+        &["--from", arch.to_str().unwrap()],
+    );
+    assert_eq!(run.status.code(), Some(1));
+    let e = entry(&doc, "parts.poold.upgrade.reload.new_pid");
+    assert_eq!(
+        (e["status"].as_str(), e["rule"].as_str()),
+        (Some("refused"), Some("weft_new_pid_unsupported"))
+    );
+    assert!(e["note"]
+        .as_str()
+        .unwrap()
+        .contains("ReloadNewPidUnsupported"));
+    assert_eq!(entry(&doc, "parts.poold")["status"], "refused");
 }
 
 /// `story:weft-node-network`: weft (a280b18) refuses to the whole apply a link no served port
@@ -737,7 +827,7 @@ fn a_process_weft_would_run_otherwise_than_written_is_refused_as_a_part_by_name(
     const FIELD: &str = "weft_process_field_unsupported";
     // A unix port is reached only from its own scope: a case that moves agentd drops the link.
     const SOCKET_LINK: &str = "- {from: sweeper, to: agentd, carries: status, to_port: control}\n";
-    let cases: [Case; 15] = [
+    let cases: [Case; 16] = [
         (
             "run-as",
             "poold",
@@ -781,14 +871,24 @@ fn a_process_weft_would_run_otherwise_than_written_is_refused_as_a_part_by_name(
             "${home}",
         ),
         (
-            "environment-files",
+            "instance-environment-file",
+            "sweeper",
+            &[(
+                "      POOLD_NODE: node-${instance}\n",
+                "      POOLD_NODE: node-${instance}\n    environment_files:\n    - {path: '/etc/poold/${instance}.env'}\n",
+            )],
+            FIELD,
+            "environment_files (required, path naming ${instance})",
+        ),
+        (
+            "new-pid",
             "poold",
             &[(
                 STOP,
-                "    stop: {grace: 10s, kill: group}\n    environment_files:\n    - {path: /etc/poold/env}\n",
+                "    stop: {grace: 10s, kill: group}\n    upgrade: {reload: {signal: HUP, new_pid: true}}\n",
             )],
             FIELD,
-            "environment_files",
+            "upgrade.reload.new_pid (true)",
         ),
         (
             "socket-activation",
@@ -940,41 +1040,47 @@ fn a_member_weft_drops_is_refused_and_its_part_maps_with_loss() {
             "kills the whole group",
         ),
         (
-            "limits",
-            "poold",
-            &[(STOP, "    stop: {grace: 10s, kill: group}\n    limits: {open_files: 4096}\n")],
-            "limits",
-            "weft_limits_unsupported",
-            "starts it without the ceilings",
-        ),
-        (
-            "priority",
-            "poold",
-            &[(STOP, "    stop: {grace: 10s, kill: group}\n    priority: {cpu: background}\n")],
-            "priority",
-            "weft_priority_unsupported",
-            "default CPU share",
-        ),
-        (
-            "new-pid",
+            "open-files",
             "poold",
             &[(
                 STOP,
-                "    stop: {grace: 10s, kill: group}\n    upgrade: {reload: {signal: HUP, new_pid: true}}\n",
+                "    stop: {grace: 10s, kill: group}\n    limits: {cpu_millis: 500, open_files: 4096}\n",
             )],
-            "upgrade.reload.new_pid",
-            "weft_new_pid_unsupported",
-            "restarts the process",
+            "limits.open_files",
+            "weft_open_files_unsupported",
+            "without the open-file ceiling",
         ),
         (
-            "optional-environment-file",
+            "alive-check",
             "poold",
             &[(
                 STOP,
-                "    stop: {grace: 10s, kill: group}\n    environment_files:\n    - {path: /etc/poold/env, optional: true}\n",
+                "    stop: {grace: 10s, kill: group}\n    checks:\n      alive: {kind: exec, command: [poold, status]}\n",
+            )],
+            "checks.alive",
+            "weft_check_unsupported",
+            "alive",
+        ),
+        (
+            "ready-tcp-check",
+            "poold",
+            &[(
+                STOP,
+                "    stop: {grace: 10s, kill: group}\n    checks:\n      ready: {kind: tcp, port: 2222}\n",
+            )],
+            "checks.ready",
+            "weft_check_unsupported",
+            "kind tcp",
+        ),
+        (
+            "instance-environment-file",
+            "sweeper",
+            &[(
+                "      POOLD_NODE: node-${instance}\n",
+                "      POOLD_NODE: node-${instance}\n    environment_files:\n    - {path: '/etc/poold/${instance}.env', optional: true}\n",
             )],
             "environment_files[0]",
-            "weft_environment_files_unsupported",
+            "weft_instance_unsupported",
             "as when the file is missing",
         ),
         (
