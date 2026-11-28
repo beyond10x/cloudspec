@@ -633,7 +633,36 @@ format `cloudspec-weft-submission/1`:
   and a final newline; the command prints the sha256 of the file's bytes.
 - weft takes it by digest: the bytes are uploaded by weft's own route, then
   `cloud.deployments.SubmitDeploymentSource` names `kind: Cloudspec`, `format_version:
-  cloudspec-weft-submission/1` and the digest.
+  cloudspec-weft-submission/1`, the digest, and the submission's `digests` as
+  `architecture_digest` and `binding_digest`. The DeploymentSource records both. Its
+  `translator_id` is Optional: a Cloudspec source names no translator and is never translated.
+  Four outcomes check this, each before any row is read:
+
+  | outcome | refuses |
+  |---|---|
+  | `translator-required` | a source of any other kind without a translator (`TranslatorRequired`) |
+  | `translator-not-allowed` | a Cloudspec source with a translator (`TranslatorNotAllowed`) |
+  | `digests-required` | a Cloudspec source without both digests (`DigestsRequired`) |
+  | `digests-not-cloudspec` | a source of any other kind with either digest (`DigestsOnlyForCloudspec`) |
+
+- `cloud.deployments.PlanFromSource {source_id, scope_id, environment_id}` plans a Cloudspec
+  source for an environment with no translation. The implementation copies the submitted
+  architecture into a new revision of the source's formation and mints the revision's id. The plan
+  names the revision and the source, with no translation. Its outcomes:
+
+  | outcome | answer |
+  |---|---|
+  | `not-callers-scope` | `NotFound`: `scope_id` is not the caller's scope |
+  | `no-such-source` | `NotFound`: no such source |
+  | `no-such-environment` | `NotFound`: no such environment |
+  | `source-of-other-scope` | `NotFound`: the source belongs to another scope |
+  | `source-not-cloudspec` | `SourceNotCloudspec`: the source is of another kind (it is translated first) |
+  | `source-withdrawn` | `SourceIsWithdrawn`: the source was withdrawn |
+  | `environment-foreign` | `NotFound`: the environment belongs to another formation |
+  | `planned` | the Plan, with `source_id` set and `translation_id` absent |
+
+- `Plan.source_id` is the trace from a plan to its source and to the source's two digests.
+  `FormationRevision` (layer 9) cannot name a source of layer 11, so the plan holds this link.
 - The coverage maps a workload of kind `snippet` (`{kind: snippet, command: [<argv>...],
   environment?, shape?}`, package kind `Snippet` of layer 5, in the format table of the
   architecture check): one bounded command on the local placement. A scope and an external part
