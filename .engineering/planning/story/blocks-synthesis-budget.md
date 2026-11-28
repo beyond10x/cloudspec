@@ -7,7 +7,7 @@ title: Conformance synthesis of blocks/ within budget
 relations:
 - decomposes: epic:building-blocks
 - serves: vision:cloudspec
-revision: 1
+revision: 2
 ---
 ## Epic
 
@@ -22,3 +22,10 @@ Decomposes `epic:building-blocks`: a consumer that vendors `blocks/` can synthes
 
 - The domain or construct that makes synthesis slow is named, with the two times of a `git bisect` or a per-domain timing, in this story.
 - After the fix, synthesis of `blocks/` ends in a time recorded here, and a `slow` lane task `task slow:synthesize` runs it only when `blocks/` changed and compares the suite with a committed digest.
+
+## Findings (2026-11-28, ess 0.99.2, one thread)
+
+- `one_time_response` disclosure scenarios: one per secret source, command outcome and granted actor; most end in failed witness searches. Declarations at `blocks/2-infrastructure/infrastructure.yaml` (ProvisionNode, ProvisionPoolNode, IssueJoinToken) and `blocks/6-platform/identity.yaml` (ExchangeToken). Subset of shared, scope, infrastructure, topology, artifacts: 11.2 s with them, 3.2 s without. Adding inventory, resources, claims: over 120 s with them, 22.1 s without.
+- `cloud.claims.DeclareClaim` (`blocks/5-workloads/claims.yaml`): guards reading a resource class row and a unit row together; either group alone about 8.5 s, both 22.1 s on the second subset.
+- The full `blocks/` without the four declarations still ran past 300 s: the rest grows faster than its size. Reported to the ess maintainers; dropping `one_time_response` would drop a guarantee and waits for their answer.
+- Next here: split the unit checks of DeclareClaim into a step command.

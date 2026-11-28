@@ -7,7 +7,7 @@ title: Disruption budget, vertical sizing and cluster rights
 relations:
 - decomposes: epic:building-blocks
 - serves: vision:cloudspec
-revision: 1
+revision: 2
 ---
 ## Epic
 
@@ -23,3 +23,4 @@ Decomposes `epic:building-blocks`.
 - A workload accepts `availability: {min_available}`; `generate kubernetes` writes a PodDisruptionBudget.
 - A workload accepts `sizing: {mode: recommend | auto, min: {cpu_millis, memory_mib}, max: {...}, controlled: requests | limits}` beside `scale`; a vertical autoscaler kind maps to it; `generate kubernetes` writes the target form the binding names, else maps with loss.
 - A `cluster_api` need accepts `rights: [...]`; `generate kubernetes` writes a ServiceAccount, Role and RoleBinding only for it.
+- A ServiceAccount maps to the workload's identity (layer 6) beside the `cluster_api` rights.
