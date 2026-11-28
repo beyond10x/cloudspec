@@ -23,6 +23,7 @@ mod host;
 mod journeys;
 mod kubernetes_in;
 mod l4;
+mod nodeaddr;
 mod nodes;
 mod packing;
 mod pools;

@@ -52,6 +52,7 @@
 
 pub mod kinds;
 pub mod kubernetes;
+mod lenient;
 
 use std::collections::{BTreeMap, BTreeSet};
 

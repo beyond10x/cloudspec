@@ -62,7 +62,12 @@
 //! - `unknown_value` also for a port below HTTP (`udp`, `tcp_udp`, `udp_range`) with a number
 //!   outside 1-65535, a range that is no `[first, last]` with `first <= last`, or a `bind` or a
 //!   `published`, and for an endpoint `layer` other than `l4` or `l7` or a `dedicated` that is no
-//!   bool (`story:l4-media-endpoints`).
+//!   bool (`story:l4-media-endpoints`), and for an endpoint of kind `node_address` whose `layer`
+//!   is not `l4` or that is `dedicated`;
+//! - `node_address_without_host_network`: an endpoint of kind `node_address` (callers reach the
+//!   workload it leads to at the address of the node that runs it) with a link to a part that is
+//!   no workload on the host network (`network: host`), or with no link from it at all
+//!   (`story:node-address-endpoint`).
 
 use serde_norway::Value;
 
@@ -197,6 +202,67 @@ fn endpoint(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             &format!("{pp}.dedicated"),
             format!("{pp}.dedicated: true (a load balancer of its own) or false"),
         );
+    }
+}
+
+/// Whether a part is an endpoint of kind `node_address`: callers reach the workload it leads to
+/// at the address of the node that runs it (`story:node-address-endpoint`).
+pub fn node_address(p: &Value) -> bool {
+    str_at(p, &["block"]) == Some("endpoints") && str_at(p, &["kind"]) == Some("node_address")
+}
+
+/// `node_address_without_host_network`: an endpoint of kind `node_address` with a link to a part
+/// that is no workload on the host network, or with no link from it; `unknown_value` for its
+/// `layer` other than `l4` and for `dedicated: true`.
+pub(super) fn node_addresses(c: &mut Checker, doc: &Value, parts: &[(&str, &Value)]) {
+    let links = seq(doc.get("links"));
+    for (pn, p) in parts.iter().filter(|(_, p)| node_address(p)) {
+        let pp = format!("parts.{pn}");
+        if str_at(p, &["layer"]) != Some("l4") {
+            c.add(
+                "unknown_value",
+                pn,
+                &format!("{pp}.layer"),
+                format!("{pp}.layer: a node_address endpoint is reached at a node's address on a transport port: layer l4"),
+            );
+        }
+        if p.get("dedicated").and_then(Value::as_bool) == Some(true) {
+            c.add(
+                "unknown_value",
+                pn,
+                &format!("{pp}.dedicated"),
+                format!("{pp}.dedicated: a node_address endpoint has no load balancer of its own"),
+            );
+        }
+        let targets: Vec<(usize, &str)> = links
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| str_at(l, &["from"]) == Some(pn))
+            .filter_map(|(i, l)| str_at(l, &["to"]).map(|t| (i, t)))
+            .collect();
+        if targets.is_empty() {
+            c.add(
+                "node_address_without_host_network",
+                pn,
+                &pp,
+                format!("{pp}: a node_address endpoint leads to a workload on the host network; no link starts at {pn}"),
+            );
+        }
+        for (i, t) in targets {
+            let host = parts.iter().any(|(n, x)| {
+                *n == t
+                    && str_at(x, &["block"]) == Some("workloads")
+                    && str_at(x, &["network"]) == Some("host")
+            });
+            if !host {
+                c.add(
+                    "node_address_without_host_network",
+                    pn,
+                    &format!("links[{i}]"),
+                    format!("links[{i}]: {pn} is reached at a node's address, and {t} does not run on its node's network (network: host): no node address reaches it"),
+                );
+            }
+        }
     }
 }
 

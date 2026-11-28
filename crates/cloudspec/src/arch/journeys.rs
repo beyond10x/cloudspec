@@ -27,7 +27,9 @@
 //!   and an external part, is not judged. A workload on the host network (`network: host`) that
 //!   serves a port counts as spread over nodes, required (`story:l4-media-endpoints`): two of its
 //!   instances would bind one port of one node. A journey enters over any link, an L4 endpoint
-//!   over UDP or a port range as much as an HTTP one.
+//!   over UDP or a port range as much as an HTTP one, and an endpoint of kind `node_address`
+//!   (`story:node-address-endpoint`): the workload behind it is judged on its nodes, and a finding
+//!   of one instance says that the failure of its node fails it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -386,7 +388,22 @@ pub(super) fn judge(c: &mut Checker, journeys: &[Journey], parts: &[(&str, &Valu
             let Some((_, p)) = parts.iter().find(|(n, _)| *n == pn) else {
                 continue;
             };
+            // A workload the journey reaches through a node_address endpoint: its nodes are its
+            // failure domain, the address callers name is a node's.
+            let at_node = j.links.iter().any(|l| {
+                str_at(l, &["to"]) == Some(pn)
+                    && parts.iter().any(|(n, x)| {
+                        Some(*n) == str_at(l, &["from"]) && super::rules::node_address(x)
+                    })
+            });
             for (reason, why) in reasons(pn, p, parts) {
+                let why = if at_node && reason == "one_instance" {
+                    format!(
+                        "{why}, reached at its node's address: the failure of that node fails it"
+                    )
+                } else {
+                    why
+                };
                 c.warn(
                     FINDING,
                     pn,
