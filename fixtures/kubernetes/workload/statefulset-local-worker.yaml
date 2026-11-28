@@ -29,6 +29,7 @@ spec:
         cloudspec/source-path: units.worker
         cloudspec/image-digest: sha256:5555555555555555555555555555555555555555555555555555555555555555
     spec:
+      automountServiceAccountToken: false
       containers:
       - name: worker
         image: worker:dev

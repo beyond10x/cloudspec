@@ -30,6 +30,7 @@ spec:
         cloudspec/agent-digest: sha256:f07e1a0c10934468d5ba578a33346e221576eea5adba211e0d0da8cd5d0704fd
         egress.cloudspec/destinations: docs-mirror
     spec:
+      automountServiceAccountToken: false
       containers:
       - name: worker
         image: registry.example/agent-runtime@sha256:0000000000000000000000000000000000000000000000000000000000000002

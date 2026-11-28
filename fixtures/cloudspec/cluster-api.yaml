@@ -1,0 +1,24 @@
+format: cloudspec-architecture/1
+architecture: ops
+summary: A hand-written architecture with two workloads in one scope; the controller declares a need on cluster_api and its pod mounts the service account token, the worker declares none and its pod does not.
+parts:
+  ops:
+    block: scope
+  controller:
+    block: workloads
+    kind: service
+    in: ops
+    replicas: 1
+    image: registry.example/ops-controller@sha256:2222222222222222222222222222222222222222222222222222222222222222
+    isolation: container
+    needs:
+    - contract: cluster_api
+  worker:
+    block: workloads
+    kind: service
+    in: ops
+    replicas: 1
+    image: registry.example/ops-worker@sha256:3333333333333333333333333333333333333333333333333333333333333333
+    isolation: container
+links: []
+border: []

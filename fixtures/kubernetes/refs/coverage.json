@@ -9,7 +9,7 @@
         "digest": "sha256:7bfae8ed85d32469379c3e66afbf8945d112b407dfbd19b12486dd3877fab88e"
       },
       "counts": {
-        "mapped": 17,
+        "mapped": 18,
         "mapped_with_loss": 2,
         "refused": 0
       },
@@ -77,6 +77,12 @@
           "status": "mapped",
           "to": "egress.cloudspec/destinations",
           "note": "by destination, on the pod template"
+        },
+        {
+          "object": "parts.api.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
         },
         {
           "object": "parts.customer",

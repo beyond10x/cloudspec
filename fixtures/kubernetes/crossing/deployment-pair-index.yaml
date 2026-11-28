@@ -27,6 +27,7 @@ spec:
         cloudspec/source-digest: sha256:c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2
         cloudspec/source-path: units.index
     spec:
+      automountServiceAccountToken: false
       containers:
       - name: index
         image: registry.example/index@sha256:4444444444444444444444444444444444444444444444444444444444444444

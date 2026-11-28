@@ -31,6 +31,7 @@ spec:
         cloudspec/package-archive: operator-ui.tar
         cloudspec/image-build-provider: static-builds
     spec:
+      automountServiceAccountToken: false
       containers:
       - name: operator-ui
         image: registry.example/operator-ui@sha256:0000000000000000000000000000000000000000000000000000000000000003

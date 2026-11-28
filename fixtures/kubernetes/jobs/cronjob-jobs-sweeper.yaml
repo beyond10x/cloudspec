@@ -31,6 +31,7 @@ spec:
             cloudspec/agent-digest: sha256:dfb59051942244abdc7970effb4a67dd774bb643d7f61fe142802244ac8798b8
             egress.cloudspec/destinations: owner
         spec:
+          automountServiceAccountToken: false
           restartPolicy: Never
           containers:
           - name: sweeper

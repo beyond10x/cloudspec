@@ -572,7 +572,7 @@
         "digest": "sha256:db8712cc6be34cf89d812edefdb7703fafa5e172c842247dff749a6e65d25024"
       },
       "counts": {
-        "mapped": 26,
+        "mapped": 28,
         "mapped_with_loss": 20,
         "refused": 0
       },
@@ -661,6 +661,12 @@
           "note": "by destination, on the pod template"
         },
         {
+          "object": "parts.sweeper.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
           "object": "parts.core.needs[0]",
           "status": "mapped_with_loss",
           "note": "model_endpoint route frontier: unbound, no binding names an engine (needs.model_endpoint.frontier.engine); no object written"
@@ -713,6 +719,12 @@
           "status": "mapped",
           "to": "egress.cloudspec/destinations",
           "note": "by destination, on the pod template"
+        },
+        {
+          "object": "parts.core.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
         },
         {
           "object": "links[0]",

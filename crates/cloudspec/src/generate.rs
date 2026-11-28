@@ -34,6 +34,10 @@
 //! (`registry_unbound`); an image address is resolved through `target.registry` when one is
 //! declared, its registry host dropped with loss.
 //!
+//! Every pod spec carries `automountServiceAccountToken: false`: a workload gets no cluster API
+//! credential unless its part declares a need `{contract: cluster_api}`; then the value is `true`.
+//! The coverage report names which was written, per workload.
+//!
 //! The network rules of the units (default deny, one allow rule per link and per addressed egress
 //! destination) are written by [`network`].
 
@@ -889,6 +893,22 @@ fn workload(
         );
     }
     let egress = (!egress.is_empty()).then(|| egress.join(","));
+    // The cluster API token: mounted only for a declared need on `cluster_api`.
+    let cluster_api = seq(p.get("needs"))
+        .iter()
+        .position(|x| str_at(x, &["contract"]) == Some(CLUSTER_API));
+    match cluster_api {
+        Some(i) => step.mapped(
+            &format!("{pp}.needs[{i}]"),
+            "automountServiceAccountToken: true",
+            "cluster API token mounted for the declared cluster_api need",
+        ),
+        None => step.mapped(
+            &format!("{pp}.needs"),
+            "automountServiceAccountToken: false",
+            "cluster API token not mounted: the part declares no cluster_api need",
+        ),
+    }
     let mut template_prov = prov.to_vec();
     if let Some(d) = image_digest {
         template_prov.push(("cloudspec/image-digest".into(), d));
@@ -907,6 +927,10 @@ fn workload(
 
     let selector = map([("app.kubernetes.io/name", s(pn))]);
     let mut pod = Mapping::new();
+    pod.insert(
+        s("automountServiceAccountToken"),
+        Value::Bool(cluster_api.is_some()),
+    );
     if matches!(kind, "Job" | "CronJob") {
         pod.insert(s("restartPolicy"), s("Never"));
     }
@@ -1236,6 +1260,10 @@ fn registry_need(p: &Value) -> Option<Need> {
 /// The contract a workload's image is a need on.
 const REGISTRY: &str = "container_registry";
 
+/// The contract of a workload that calls the cluster's API: its pod mounts the service account
+/// token.
+const CLUSTER_API: &str = "cluster_api";
+
 /// The image of a registry need: on a local target (`target.images: local` or `--image-pull
 /// never`) the local form `name:tag` (the tag from `--image-tag`, else the need's), else
 /// `<registry>/<name>@<digest>` through the registry the target declares (`target.registry`);
@@ -1405,11 +1433,15 @@ fn ingress(
 /// The contract needs of a workload: bound when the binding names an engine for the contract and
 /// the need's name (`needs.<contract>.<name>.engine`), else listed as unbound by name. Neither
 /// writes an object in this slice, and neither is refused. A need on `container_registry` is the
-/// workload's image, resolved with it.
+/// workload's image, resolved with it; a need on `cluster_api` is the pod's
+/// `automountServiceAccountToken`, covered with it.
 fn needs(step: &mut Step, pn: &str, p: &Value, binding: Option<&Value>) {
     for (i, x) in seq(p.get("needs")).iter().enumerate() {
         let obj = format!("parts.{pn}.needs[{i}]");
         let contract = str_at(x, &["contract"]).unwrap_or("");
+        if contract == CLUSTER_API {
+            continue;
+        }
         if contract == REGISTRY {
             let own = p.get("image").is_some()
                 || p.get("package").is_some()

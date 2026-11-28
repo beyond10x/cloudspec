@@ -27,6 +27,7 @@ spec:
         cloudspec/source-digest: sha256:87813ba898809064a75f91416da70f6ed518bfa9631babf81e8553124c0772cf
         cloudspec/source-path: units.core
     spec:
+      automountServiceAccountToken: false
       containers:
       - name: core
         image: registry.example/agenticspec-core@sha256:0000000000000000000000000000000000000000000000000000000000000001

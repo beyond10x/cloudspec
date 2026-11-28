@@ -17,6 +17,7 @@ mod render;
 
 const BUNDLE: &str = "agenticspec/neutral/neutral.bundle.yaml";
 const REFS: &str = "cloudspec/refs.yaml";
+const CLUSTER_API: &str = "cloudspec/cluster-api.yaml";
 
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
@@ -206,6 +207,83 @@ fn generate_from_a_hand_written_architecture_matches_the_golden_manifests() {
 }
 
 #[test]
+fn a_pod_mounts_the_cluster_api_token_only_for_a_declared_cluster_api_need() {
+    let out = generate(&fx(CLUSTER_API), "generate-cluster-api");
+    let golden = fixtures().join("kubernetes/cluster-api");
+    assert_eq!(files(&out), files(&golden));
+    let read = |f: &str| std::fs::read_to_string(golden.join(f)).unwrap();
+    assert!(read("deployment-ops-controller.yaml").contains("automountServiceAccountToken: true\n"));
+    assert!(read("deployment-ops-worker.yaml").contains("automountServiceAccountToken: false\n"));
+    let cov = coverage(&golden.join("coverage.json"));
+    let g = "generate kubernetes";
+    let e = entry(&cov, g, "parts.controller.needs[0]");
+    assert_eq!(e["to"], "automountServiceAccountToken: true");
+    assert!(e["note"]
+        .as_str()
+        .unwrap()
+        .contains("mounted for the declared cluster_api need"));
+    let e = entry(&cov, g, "parts.worker.needs");
+    assert_eq!(e["to"], "automountServiceAccountToken: false");
+    assert!(e["note"]
+        .as_str()
+        .unwrap()
+        .contains("cluster API token not mounted"));
+    ok(&[
+        "check",
+        "kubernetes",
+        "--dir",
+        golden.to_str().unwrap(),
+        "--declared",
+        &fx(CLUSTER_API),
+    ]);
+}
+
+#[test]
+fn every_golden_pod_spec_sets_the_token_mount_false_but_for_the_declared_need() {
+    let mut pods = 0;
+    for set in std::fs::read_dir(fixtures().join("kubernetes")).unwrap() {
+        let set = set.unwrap().path();
+        if set.file_name().unwrap() == "broken" {
+            continue;
+        }
+        for (name, bytes) in files(&set) {
+            if !name.ends_with(".yaml") {
+                continue;
+            }
+            let doc: serde_norway::Value = serde_norway::from_slice(&bytes).unwrap();
+            let mut specs = Vec::new();
+            pod_specs(&doc, &mut specs);
+            for spec in specs {
+                pods += 1;
+                let want = set.ends_with("cluster-api") && name == "deployment-ops-controller.yaml";
+                assert_eq!(
+                    spec.get("automountServiceAccountToken")
+                        .and_then(serde_norway::Value::as_bool),
+                    Some(want),
+                    "{}/{name}",
+                    set.display()
+                );
+            }
+        }
+    }
+    assert!(pods >= 30, "{pods} pod specs");
+}
+
+/// Every pod spec of a document: a mapping that holds `containers`.
+fn pod_specs<'a>(v: &'a serde_norway::Value, out: &mut Vec<&'a serde_norway::Value>) {
+    match v {
+        serde_norway::Value::Mapping(m) => {
+            if m.contains_key("containers") {
+                out.push(v);
+            }
+            m.values().for_each(|x| pod_specs(x, out));
+        }
+        serde_norway::Value::Sequence(xs) => xs.iter().for_each(|x| pod_specs(x, out)),
+        _ => {}
+    }
+}
+
+#[test]
 fn two_runs_give_the_same_bytes() {
     let a = generate(&fx(BUNDLE), "determinism-a");
     let b = generate(&fx(BUNDLE), "determinism-b");
@@ -303,6 +381,7 @@ fn every_generated_object_carries_its_source() {
         "kubernetes/operator-ui",
         "kubernetes/jobs",
         "kubernetes/registry",
+        "kubernetes/cluster-api",
     ] {
         for (name, bytes) in files(&fixtures().join(set)) {
             if !name.ends_with(".yaml") {

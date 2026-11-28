@@ -28,6 +28,7 @@ spec:
         cloudspec/source-path: units.core
         egress.cloudspec/destinations: model,owner
     spec:
+      automountServiceAccountToken: false
       containers:
       - name: core
         image: agenticspec-core:dev

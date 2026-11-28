@@ -28,6 +28,7 @@ spec:
         cloudspec/source-path: parts.api
         egress.cloudspec/destinations: payments.example:443
     spec:
+      automountServiceAccountToken: false
       containers:
       - name: api
         image: registry.example/shop-api@sha256:1111111111111111111111111111111111111111111111111111111111111111
