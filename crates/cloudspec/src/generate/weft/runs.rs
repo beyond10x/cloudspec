@@ -59,8 +59,9 @@ pub const CONTAINER_ENVIRONMENT: usize = 39;
 pub const ARGS: usize = 40;
 pub const SECRET_ENVIRONMENT: usize = 41;
 pub const SECRET_FILE: usize = 42;
+pub const HOST_NETWORK: usize = 43;
 
-pub const TABLE: [Row; 43] = [
+pub const TABLE: [Row; 44] = [
     Row {
         what: "one bounded command on the local placement, package kind snippet",
         runs: Runs::Yes("cloud.workloads.Workload package_kind Snippet"),
@@ -232,5 +233,9 @@ pub const TABLE: [Row; 43] = [
     Row {
         what: "a secret mounted as a file",
         runs: Runs::No("weft_secret_unsupported"),
+    },
+    Row {
+        what: "a workload on its node's own network",
+        runs: Runs::No("weft_host_network_unsupported"),
     },
 ];

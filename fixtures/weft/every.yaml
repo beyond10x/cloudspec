@@ -43,6 +43,7 @@ parts:
       API_LOG: info
       API_TOKEN: {secret: api-token}
     args: [--verbose]
+    network: host
     secret_files:
     - {secret: api-token, key: token, path: /etc/api/token}
   helper:

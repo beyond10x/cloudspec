@@ -1,0 +1,57 @@
+format: cloudspec-architecture/1
+architecture: l4-media
+summary: A call service a caller reaches below HTTP. Signalling enters over UDP through an L4 endpoint on the border with a load balancer of its own and reaches a signalling workload that serves one port on TCP and UDP; media flows over a range of UDP ports to a media workload the caller also reaches directly. Both workloads run on their node's network, which the binding grants (architectures/l4-media.binding.yaml). The call journey crosses the endpoint, signalling and media; the check finds the signalling workload of one instance, and no fault in the two media instances, which the host network keeps on two nodes. generate kubernetes writes UDP Service ports, both protocols of the signalling port, the media range as container ports with loss, the load balancer and hostNetwork (fixtures/kubernetes/l4-media).
+parts:
+  calls:
+    block: scope
+  caller:
+    block: actors
+    kind: human
+    external: true
+  signalling-edge:
+    block: endpoints
+    kind: public
+    protocol: udp
+    layer: l4
+    dedicated: true
+  signalling:
+    block: workloads
+    kind: service
+    in: calls
+    replicas: 1
+    network: host
+    image: registry.example/signalling@sha256:0000000000000000000000000000000000000000000000000000000000000021
+    claims: {cpu_millis: 200, memory_mib: 128}
+    isolation: container
+    ports:
+    - {name: sip, tcp_udp: 5060}
+    - {name: status, tcp: 8080}
+    checks:
+      ready: {kind: tcp, port: 5060}
+  media:
+    block: workloads
+    kind: service
+    in: calls
+    replicas: 2
+    network: host
+    image: registry.example/media@sha256:0000000000000000000000000000000000000000000000000000000000000022
+    claims: {cpu_millis: 500, memory_mib: 256}
+    isolation: container
+    ports:
+    - {name: control, udp: 7000}
+    - {name: rtp, udp_range: [20000, 20009]}
+links:
+- {from: caller, to: signalling-edge, carries: sip, protocol: udp}
+- {from: signalling-edge, to: signalling, carries: sip, protocol: udp, to_port: sip}
+- {from: signalling, to: media, carries: control, protocol: udp, to_port: control}
+- {from: caller, to: media, carries: rtp, protocol: udp, to_port: rtp}
+border:
+- signalling-edge
+- media
+journeys:
+- name: call
+  from: caller
+  path: [caller->signalling-edge, signalling-edge->signalling, signalling->media]
+- name: media
+  from: caller
+  path: [caller->media]

@@ -472,7 +472,8 @@ types:
 
   # New in cloudspec (story:socket-ports): a port a workload serves. Exactly one address: `tcp`
   # (or `port`, the form the translators write; a bare number in an architecture is the same), a
-  # `unix` socket path or a `fifo` path (both absolute). A link to a unix or fifo port names it in
+  # `unix` socket path or a `fifo` path (both absolute), or since story:l4-media-endpoints `udp`,
+  # `tcp_udp` or `udp_range` (below). A link to a unix or fifo port names it in
   # `to_port` and takes no protocol word: the protocol is the kind of the port. `bind` and
   # `protocol` apply to a TCP port.
   # story:generate-out-systemd: `activation` applies to a unix or fifo port. `None` (the default):
@@ -486,6 +487,13 @@ types:
   - name: cloud.workloads.SocketActivation
     kind: enum
     variants: [None, Socket]
+  # story:l4-media-endpoints: what a workload needs of the network of its node. `Isolated`: only
+  # the traffic its links and egress allow reaches it. `Host`: it runs on its node's own network,
+  # its ports are the node's (media relays that bind many UDP ports); a placement need the binding
+  # grants per workload, refused at admission otherwise.
+  - name: cloud.workloads.NetworkNeed
+    kind: enum
+    variants: [Isolated, Host]
   - name: cloud.workloads.ServedPort
     kind: struct
     fields:
@@ -510,6 +518,16 @@ types:
       # bound to loopback; two ports of a workload are never reached on one number.
       - name: published
         type: Optional<Integer>
+      # story:l4-media-endpoints: a port below HTTP. `udp` a UDP port, `tcp_udp` one port served
+      # on TCP and on UDP under one name, `udp_range` the UDP ports from its first number to its
+      # second, both included ([first, last], first <= last). Each is one address of the port, on
+      # every address of the host; none takes `bind` or `published`.
+      - name: udp
+        type: Optional<Integer>
+      - name: tcp_udp
+        type: Optional<Integer>
+      - name: udp_range
+        type: Optional<List<Integer>>
 
   # Sketch line 269: "never, on failure, always; with a backoff".
   # weft@6798e7d:ess/4-applications/workloads.yaml:254
@@ -727,6 +745,10 @@ entities:
       # despite them; absent: none, so no node of a pool with a NoSchedule or NoExecute taint.
       - name: tolerations
         type: Optional<List<cloud.workloads.Toleration>>
+      # story:l4-media-endpoints: what it needs of its node's network; absent: nothing beyond
+      # what a container gets.
+      - name: network
+        type: Optional<cloud.workloads.NetworkNeed>
       # Axis 2, Shape (sketch lines 241-257).
       - name: shape
         type: cloud.workloads.ShapeKind
@@ -2052,6 +2074,7 @@ commands:
       - {name: spread, type: Optional<cloud.workloads.Spread>}
       - {name: node, type: Optional<cloud.workloads.NodeRequirement>}
       - {name: tolerations, type: Optional<List<cloud.workloads.Toleration>>}
+      - {name: network, type: Optional<cloud.workloads.NetworkNeed>}
       - {name: shape, type: cloud.workloads.ShapeKind}
       - {name: settings, type: cloud.workloads.ShapeSettings}
       - {name: claims, type: List<cloud.workloads.ClaimRequest>}
@@ -2218,6 +2241,7 @@ commands:
           spread: input.spread
           node: input.node
           tolerations: input.tolerations
+          network: input.network
           shape: input.shape
           settings: input.settings
           claims: input.claims

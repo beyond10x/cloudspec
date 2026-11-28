@@ -40,7 +40,8 @@
 //! A unix or FIFO port with `activation: socket` becomes `<part>-<port>.socket` with
 //! `ListenStream=<path>` or `ListenFIFO=<path>`, `Accept=no`, named by `FileDescriptorName=` and
 //! listed in the service's `Sockets=` (socket activation); with `activation: none` (the default)
-//! the process creates the path itself and no unit is written. A TCP port gets no unit: the
+//! the process creates the path itself and no unit is written. A TCP port, a UDP port, a
+//! `tcp_udp` port and a range of UDP ports get no unit: the
 //! process binds it. A host directory is `ReadOnlyPaths=` at its own path for `mode: ro`,
 //! `BindPaths=` or `BindReadOnlyPaths=` at another; read-write at its own path it is
 //! `ReadWritePaths=` only when a protection setting is on. `${runtime_dir}`, `${home}` (a user
@@ -1244,6 +1245,29 @@ fn process(
             }
             out.push(Unit { file: f, text });
             sockets.push(format!("{stem}.socket"));
+            continue;
+        }
+        // A port below HTTP (`story:l4-media-endpoints`): bound by the process, no unit.
+        let l4 = match (crate::arch::udp_range(x), x.get("tcp_udp"), x.get("udp")) {
+            (Some((a, b)), _, _) => Some((a, format!("UDP ports {a}-{b}"))),
+            (None, Some(v), _) => v.as_u64().map(|n| (n, format!("TCP and UDP port {n}"))),
+            (None, None, Some(v)) => v.as_u64().map(|n| (n, format!("UDP port {n}"))),
+            _ => None,
+        };
+        if let Some((lowest, what)) = l4 {
+            if lowest < 1024 && user != "root" {
+                step.loss(
+                    &xp,
+                    None,
+                    &format!("the process binds {what} on every address itself, no unit; a port below 1024 needs CAP_NET_BIND_SERVICE, which the architecture does not grant to {who}"),
+                );
+            } else {
+                step.mapped(
+                    &xp,
+                    "",
+                    &format!("the process binds {what} on every address itself: no unit, no firewall rule"),
+                );
+            }
             continue;
         }
         let port = at(x, &["port"])

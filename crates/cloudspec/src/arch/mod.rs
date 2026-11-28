@@ -44,8 +44,8 @@ pub mod pools;
 mod rules;
 
 pub use rules::{
-    deployer_prefix, deployer_words, instance_words, node, parities, published_port, scope_of,
-    socket, spread,
+    dedicated, deployer_prefix, deployer_words, instance_words, node, parities, published_port,
+    scope_of, socket, spread, udp_port, udp_range, L4_ADDRESS,
 };
 
 use std::collections::{BTreeMap, BTreeSet};

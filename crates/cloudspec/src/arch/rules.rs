@@ -52,7 +52,11 @@
 //! - `node_pool_outside_scope`: a `node.pool` on a service, an agent or a frontend that its scope
 //!   does not allow: any pool in a scope placed on a host, another pool in a scope placed on a
 //!   pool; a node requirement that is no `{arch?: amd64 | arm64, pool?: <name>}` (at least one) is
-//!   `unknown_value` (`story:workload-node-requirements`).
+//!   `unknown_value` (`story:workload-node-requirements`);
+//! - `unknown_value` also for a port below HTTP (`udp`, `tcp_udp`, `udp_range`) with a number
+//!   outside 1-65535, a range that is no `[first, last]` with `first <= last`, or a `bind` or a
+//!   `published`, and for an endpoint `layer` other than `l4` or `l7` or a `dedicated` that is no
+//!   bool (`story:l4-media-endpoints`).
 
 use serde_norway::Value;
 
@@ -140,6 +144,9 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
             placement(c, pn, &pp, v);
         }
     }
+    if str_at(p, &["block"]) == Some("endpoints") {
+        endpoint(c, pn, &pp, p);
+    }
     if super::groups::is_group(p) {
         if let Some(i) = str_at(p, &["in"]) {
             let holder = parts.iter().find(|(n, _)| *n == i).map(|(_, x)| *x);
@@ -155,6 +162,48 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
             }
         }
     }
+}
+
+/// The layers of an endpoint's listener (`story:l4-media-endpoints`): `l4`, a transport that
+/// forwards its packets; `l7`, an application protocol (the default).
+pub const ENDPOINT_LAYERS: [&str; 2] = ["l4", "l7"];
+
+/// An endpoint's `layer` is one of [`ENDPOINT_LAYERS`] and its `dedicated` a bool
+/// (`unknown_value` otherwise).
+fn endpoint(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
+    if let Some(v) = p.get("layer") {
+        if !v.as_str().is_some_and(|l| ENDPOINT_LAYERS.contains(&l)) {
+            c.add(
+                "unknown_value",
+                pn,
+                &format!("{pp}.layer"),
+                format!("{pp}.layer: l4 (a transport listener that forwards packets) or l7 (an application protocol)"),
+            );
+        }
+    }
+    if p.get("dedicated").is_some_and(|v| !v.is_bool()) {
+        c.add(
+            "unknown_value",
+            pn,
+            &format!("{pp}.dedicated"),
+            format!("{pp}.dedicated: true (a load balancer of its own) or false"),
+        );
+    }
+}
+
+/// Whether an endpoint has a load balancer of its own (`dedicated: true`).
+pub fn dedicated(p: &Value) -> bool {
+    str_at(p, &["block"]) == Some("endpoints")
+        && p.get("dedicated").and_then(Value::as_bool) == Some(true)
+}
+
+/// Whether a workload runs on its node's network (`network: host`) and serves a port there: two
+/// of its instances would bind the same port, so no two share a node.
+pub fn host_apart(p: &Value) -> bool {
+    str_at(p, &["network"]) == Some("host")
+        && seq(p.get("ports"))
+            .iter()
+            .any(|x| tcp_port(x).is_some() || udp_port(x).is_some() || udp_range(x).is_some())
 }
 
 /// A workload's spread (`story:workload-spread`): the failure domain its instances are spread
@@ -791,7 +840,63 @@ fn volumes(c: &mut Checker, pn: &str, pp: &str, v: &Value) {
 }
 
 /// The address keys of a served port; exactly one per port.
-const ADDRESS: [&str; 4] = ["tcp", "port", "unix", "fifo"];
+const ADDRESS: [&str; 7] = ["tcp", "port", "unix", "fifo", "udp", "tcp_udp", "udp_range"];
+
+/// The addresses of a port below HTTP (`story:l4-media-endpoints`): a UDP port, one port on TCP
+/// and UDP, a range of UDP ports.
+pub const L4_ADDRESS: [&str; 3] = ["udp", "tcp_udp", "udp_range"];
+
+/// A port number: a whole number from 1 to 65535.
+fn port_number(v: Option<&Value>) -> Option<u64> {
+    v.and_then(Value::as_u64)
+        .filter(|n| (1..=65535).contains(n))
+}
+
+/// The UDP range of a served port: `udp_range: [first, last]`, two port numbers, first <= last;
+/// `None` when absent or of another form.
+pub fn udp_range(x: &Value) -> Option<(u64, u64)> {
+    match x.get("udp_range")?.as_sequence()?.as_slice() {
+        [a, b] => {
+            let (a, b) = (port_number(Some(a))?, port_number(Some(b))?);
+            (a <= b).then_some((a, b))
+        }
+        _ => None,
+    }
+}
+
+/// The UDP port of a served port: `udp` or `tcp_udp`; `None` for any other port.
+pub fn udp_port(x: &Value) -> Option<u64> {
+    if x.get("direction").is_some() {
+        return None;
+    }
+    x.get("udp")
+        .or_else(|| x.get("tcp_udp"))
+        .and_then(Value::as_u64)
+}
+
+/// What is wrong with a port below HTTP (`udp`, `tcp_udp`, `udp_range`), if anything.
+fn l4_fault(x: &Value, k: &str) -> Option<String> {
+    let form = if k == "udp_range" {
+        udp_range(x).is_some()
+    } else {
+        port_number(x.get(k)).is_some()
+    };
+    if !form {
+        return Some(if k == "udp_range" {
+            "udp_range is [first, last], two port numbers from 1 to 65535, first <= last".into()
+        } else {
+            format!("{k} is a port number from 1 to 65535")
+        });
+    }
+    for f in ["bind", "published"] {
+        if x.get(f).is_some() {
+            return Some(format!(
+                "a {k} port is served on every address and reached on its own number; {f} applies to a tcp port"
+            ));
+        }
+    }
+    None
+}
 
 /// The socket kind of a served port: `unix` or `fifo`, else `None` (a TCP port or a contract
 /// port).
@@ -815,8 +920,9 @@ fn ports(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             ([_], Some(k)) if x.get("bind").is_some() => Some(format!(
                 "a {k} port has no bind: it is reached on its host's file system"
             )),
+            ([k], _) if L4_ADDRESS.contains(k) => l4_fault(x, k),
             ([_], _) => None,
-            _ => Some("a port names one of tcp, unix and fifo (or port, the TCP form)".into()),
+            _ => Some("a port names one of tcp, udp, tcp_udp, udp_range, unix and fifo (or port, the TCP form)".into()),
         };
         let fault = fault.or_else(|| {
             let v = x.get("published")?;
@@ -862,8 +968,8 @@ fn ports(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
     published_twice(c, pn, pp, p);
 }
 
-/// The TCP port of a served port: a bare number, `tcp` or `port`; `None` for a socket or a
-/// contract port.
+/// The TCP port of a served port: a bare number, `tcp`, `port` or `tcp_udp`; `None` for a
+/// socket, a UDP port or a contract port.
 pub fn tcp_port(x: &Value) -> Option<u64> {
     if x.get("direction").is_some() || socket(x).is_some() {
         return None;
@@ -871,6 +977,7 @@ pub fn tcp_port(x: &Value) -> Option<u64> {
     x.as_u64()
         .or_else(|| x.get("tcp").and_then(Value::as_u64))
         .or_else(|| x.get("port").and_then(Value::as_u64))
+        .or_else(|| x.get("tcp_udp").and_then(Value::as_u64))
 }
 
 /// The number callers name for a served TCP port (`story:port-published`): its `published`

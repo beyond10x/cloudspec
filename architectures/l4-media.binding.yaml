@@ -1,0 +1,4 @@
+binding: l4-media-a
+architecture: l4-media
+grants:
+  host_network: [signalling, media]
