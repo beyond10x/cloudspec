@@ -1,0 +1,447 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "kubernetes-manifests",
+        "digest": "sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2"
+      },
+      "counts": {
+        "mapped": 69,
+        "mapped_with_loss": 4,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "CustomResourceDefinition widgets.example.org",
+          "status": "mapped",
+          "note": "ignored: defines a kind of the cluster's API; it runs nothing"
+        },
+        {
+          "object": "Role shop/api-reader",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api)"
+        },
+        {
+          "object": "RoleBinding shop/api-reader",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api)"
+        },
+        {
+          "object": "Namespace shop",
+          "status": "mapped",
+          "to": "parts.shop",
+          "note": "a namespace: one scope"
+        },
+        {
+          "object": "Deployment shop/api",
+          "status": "mapped",
+          "to": "parts.api",
+          "note": "Deployment: a service of 3 replicas"
+        },
+        {
+          "object": "Deployment shop/api: containers[0].image",
+          "status": "mapped",
+          "to": "parts.api.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "Deployment shop/api: containers[0].ports[0]",
+          "status": "mapped",
+          "to": "parts.api.ports",
+          "note": "served on port 9000"
+        },
+        {
+          "object": "Deployment shop/api: containers[0].resources",
+          "status": "mapped",
+          "to": "parts.api.claims",
+          "note": "requests as claims, a limit above its request as limits (a request left out is the limit)"
+        },
+        {
+          "object": "Deployment shop/api: containers[0].readinessProbe",
+          "status": "mapped",
+          "to": "parts.api.checks.ready",
+          "note": ""
+        },
+        {
+          "object": "Deployment shop/api: containers[0].envFrom[0]",
+          "status": "mapped",
+          "to": "parts.api.secrets",
+          "note": "every key of the Secret as a variable, by name, never a value"
+        },
+        {
+          "object": "Deployment shop/api: containers[0].env.DATABASE_URL",
+          "status": "mapped",
+          "to": "parts.api.environment.DATABASE_URL",
+          "note": "a Secret key by name, never a value"
+        },
+        {
+          "object": "Deployment shop/api: containers[0].volumeMounts[0]",
+          "status": "mapped",
+          "to": "parts.api.secret_files[0]",
+          "note": "every key of Secret api-tls as a file of /etc/api/tls, by name, never a value"
+        },
+        {
+          "object": "Deployment shop/api: containers[0].volumeMounts[1]",
+          "status": "mapped",
+          "to": "parts.api.secret_files[1]",
+          "note": "key private.pem of Secret api-signing as the file /etc/api/signing/private.pem, by name, never a value"
+        },
+        {
+          "object": "Deployment shop/api: containers[0].volumeMounts[2]",
+          "status": "mapped_with_loss",
+          "note": "ConfigMap api-files as files at /etc/api/files: the architecture has no construct for configuration files"
+        },
+        {
+          "object": "Deployment shop/api: containers[0].volumeMounts[3]",
+          "status": "mapped",
+          "to": "parts.uploads.mount",
+          "note": "claim uploads mounted at /var/uploads"
+        },
+        {
+          "object": "Deployment shop/api: affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[0]",
+          "status": "mapped",
+          "to": "parts.api.spread",
+          "note": "a preferred spread over nodes"
+        },
+        {
+          "object": "Deployment shop/api: automountServiceAccountToken",
+          "status": "mapped",
+          "to": "parts.api.needs",
+          "note": "the pod mounts the cluster API token: a need on cluster_api"
+        },
+        {
+          "object": "Job shop/migrate",
+          "status": "mapped",
+          "to": "parts.migrate",
+          "note": "Job: a service of shape job: runs to its end, replicas its parallelism"
+        },
+        {
+          "object": "Job shop/migrate: containers[0].image",
+          "status": "mapped",
+          "to": "parts.migrate.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "Job shop/migrate: containers[0].resources",
+          "status": "mapped",
+          "to": "parts.migrate.claims",
+          "note": "requests as claims, a limit above its request as limits (a request left out is the limit)"
+        },
+        {
+          "object": "Job shop/migrate: containers[0].env.DATABASE_URL",
+          "status": "mapped",
+          "to": "parts.migrate.environment.DATABASE_URL",
+          "note": "a Secret key by name, never a value"
+        },
+        {
+          "object": "Job shop/migrate: containers[0].args",
+          "status": "mapped",
+          "to": "parts.migrate.args",
+          "note": "the arguments of the image's entrypoint, in order (3)"
+        },
+        {
+          "object": "Job shop/migrate: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "CronJob shop/report",
+          "status": "mapped",
+          "to": "parts.report",
+          "note": "CronJob: a service of shape schedule: a job on its calendar"
+        },
+        {
+          "object": "CronJob shop/report: containers[0].image",
+          "status": "mapped",
+          "to": "parts.report.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "CronJob shop/report: containers[0].resources",
+          "status": "mapped",
+          "to": "parts.report.claims",
+          "note": "requests as claims, a limit above its request as limits (a request left out is the limit)"
+        },
+        {
+          "object": "CronJob shop/report: containers[0].args",
+          "status": "mapped",
+          "to": "parts.report.args",
+          "note": "the arguments of the image's entrypoint, in order (2)"
+        },
+        {
+          "object": "CronJob shop/report: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "StatefulSet shop/db",
+          "status": "mapped",
+          "to": "parts.db",
+          "note": "StatefulSet: a service of 3 replicas"
+        },
+        {
+          "object": "StatefulSet shop/db: containers[0].image",
+          "status": "mapped",
+          "to": "parts.db.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "StatefulSet shop/db: containers[0].ports[0]",
+          "status": "mapped",
+          "to": "parts.db.ports",
+          "note": "served on port 5432"
+        },
+        {
+          "object": "StatefulSet shop/db: containers[0].resources",
+          "status": "mapped",
+          "to": "parts.db.claims, parts.db.limits",
+          "note": "requests as claims, a limit above its request as limits (a request left out is the limit)"
+        },
+        {
+          "object": "StatefulSet shop/db: containers[0].startupProbe",
+          "status": "mapped",
+          "to": "parts.db.checks.startup",
+          "note": ""
+        },
+        {
+          "object": "StatefulSet shop/db: spec.volumeClaimTemplates[0]",
+          "status": "mapped",
+          "to": "parts.data",
+          "note": "a claim per instance of db"
+        },
+        {
+          "object": "StatefulSet shop/db: topologySpreadConstraints[0]",
+          "status": "mapped",
+          "to": "parts.db.spread",
+          "note": "a required spread over zones"
+        },
+        {
+          "object": "StatefulSet shop/db: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "DaemonSet shop/log-agent",
+          "status": "mapped",
+          "to": "parts.log-agent",
+          "note": "DaemonSet: a service of shape daemon: one pod on each node"
+        },
+        {
+          "object": "DaemonSet shop/log-agent: containers[0].image",
+          "status": "mapped",
+          "to": "parts.log-agent.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "DaemonSet shop/log-agent: containers[0].resources",
+          "status": "mapped",
+          "to": "parts.log-agent.claims, parts.log-agent.limits",
+          "note": "requests as claims, a limit above its request as limits (a request left out is the limit)"
+        },
+        {
+          "object": "DaemonSet shop/log-agent: containers[0].args",
+          "status": "mapped",
+          "to": "parts.log-agent.args",
+          "note": "the arguments of the image's entrypoint, in order (2)"
+        },
+        {
+          "object": "DaemonSet shop/log-agent: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "Deployment shop/web",
+          "status": "mapped",
+          "to": "parts.web",
+          "note": "Deployment: a service of 2 replicas"
+        },
+        {
+          "object": "Deployment shop/web: containers[0].image",
+          "status": "mapped",
+          "to": "parts.web.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "Deployment shop/web: containers[0].ports[0]",
+          "status": "mapped",
+          "to": "parts.web.ports",
+          "note": "served on port 8080"
+        },
+        {
+          "object": "Deployment shop/web: containers[0].resources",
+          "status": "mapped",
+          "to": "parts.web.claims, parts.web.limits",
+          "note": "requests as claims, a limit above its request as limits (a request left out is the limit)"
+        },
+        {
+          "object": "Deployment shop/web: containers[0].readinessProbe",
+          "status": "mapped",
+          "to": "parts.web.checks.ready",
+          "note": ""
+        },
+        {
+          "object": "Deployment shop/web: containers[0].livenessProbe",
+          "status": "mapped",
+          "to": "parts.web.checks.alive",
+          "note": ""
+        },
+        {
+          "object": "Deployment shop/web: containers[0].env.LOG_LEVEL",
+          "status": "mapped",
+          "to": "parts.web.environment.LOG_LEVEL",
+          "note": "a text"
+        },
+        {
+          "object": "Deployment shop/web: containers[0].env.API_URL",
+          "status": "mapped",
+          "to": "parts.web.environment.API_URL",
+          "note": "a text"
+        },
+        {
+          "object": "Deployment shop/web: containers[0].env.SESSION_KEY",
+          "status": "mapped",
+          "to": "parts.web.environment.SESSION_KEY",
+          "note": "a Secret key by name, never a value"
+        },
+        {
+          "object": "Deployment shop/web: containers[0].env.THEME",
+          "status": "mapped",
+          "to": "parts.web.environment.THEME",
+          "note": "the text ConfigMap shop/web-config holds at key theme"
+        },
+        {
+          "object": "Deployment shop/web: containers[0].args",
+          "status": "mapped",
+          "to": "parts.web.args",
+          "note": "the arguments of the image's entrypoint, in order (2)"
+        },
+        {
+          "object": "Deployment shop/web: affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0]",
+          "status": "mapped",
+          "to": "parts.web.spread",
+          "note": "a required spread over nodes"
+        },
+        {
+          "object": "Deployment shop/web: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "Service shop/api",
+          "status": "mapped",
+          "to": "parts.api.ports",
+          "note": "the ports of api: the Service port as published where it differs from the port served"
+        },
+        {
+          "object": "Service shop/db-headless",
+          "status": "mapped",
+          "to": "parts.db",
+          "note": "the headless Service that governs the StatefulSet (serviceName): its pods' stable names; no field of its own"
+        },
+        {
+          "object": "Service shop/db",
+          "status": "mapped",
+          "to": "parts.db.ports",
+          "note": "the ports of db: the Service port as published where it differs from the port served"
+        },
+        {
+          "object": "Service shop/web",
+          "status": "mapped",
+          "to": "parts.web.ports",
+          "note": "the ports of web: the Service port as published where it differs from the port served"
+        },
+        {
+          "object": "Ingress shop/web",
+          "status": "mapped_with_loss",
+          "to": "border",
+          "note": "routes shop.example/ to web: the workloads behind them face outside; the hosts and paths are not kept"
+        },
+        {
+          "object": "NetworkPolicy shop/api: spec.egress[1].to[0]",
+          "status": "mapped",
+          "to": "parts.api.egress",
+          "note": "egress to the address 203.0.113.0/24"
+        },
+        {
+          "object": "NetworkPolicy shop/api",
+          "status": "mapped",
+          "to": "links",
+          "note": "the pods of api; links web->api, report->api, api->db"
+        },
+        {
+          "object": "NetworkPolicy shop/migrate",
+          "status": "mapped",
+          "to": "links",
+          "note": "the pods of migrate; links migrate->db"
+        },
+        {
+          "object": "NetworkPolicy shop/report",
+          "status": "mapped",
+          "to": "links",
+          "note": "the pods of report; links report->api"
+        },
+        {
+          "object": "NetworkPolicy shop/db",
+          "status": "mapped",
+          "to": "links",
+          "note": "the pods of db; links api->db, migrate->db"
+        },
+        {
+          "object": "NetworkPolicy shop/default-deny",
+          "status": "mapped",
+          "note": "the pods of api, migrate, report, db, log-agent, web: a default deny, no link"
+        },
+        {
+          "object": "NetworkPolicy shop/web: spec.egress[1].to[0]",
+          "status": "mapped",
+          "note": "the cluster's resolver (kube-dns): no link"
+        },
+        {
+          "object": "NetworkPolicy shop/web",
+          "status": "mapped",
+          "to": "links",
+          "note": "the pods of web; links web->api; ingress[0] open to any peer on their ports: no link"
+        },
+        {
+          "object": "PersistentVolumeClaim shop/uploads",
+          "status": "mapped_with_loss",
+          "to": "parts.uploads",
+          "note": "a volume in scope shop; mounted by api at /var/uploads; the architecture names no workload that mounts a shared volume"
+        },
+        {
+          "object": "ConfigMap shop/api-files",
+          "status": "mapped_with_loss",
+          "to": "parts.api.environment",
+          "note": "read by api (mounted at /etc/api/files); as files it has no construct"
+        },
+        {
+          "object": "ConfigMap shop/web-config",
+          "status": "mapped",
+          "to": "parts.web.environment",
+          "note": "its values read into the environment of web (key theme as THEME)"
+        },
+        {
+          "object": "Secret shop/api-env",
+          "status": "mapped",
+          "to": "parts.api.secrets",
+          "note": "by name, never a value: named by api (every key as a variable)"
+        },
+        {
+          "object": "Secret shop/web-session",
+          "status": "mapped",
+          "to": "parts.web.secrets",
+          "note": "by name, never a value: named by web (key SESSION_KEY as SESSION_KEY)"
+        },
+        {
+          "object": "ServiceAccount shop/api",
+          "status": "mapped",
+          "to": "parts.api.needs",
+          "note": "the identity api run as; a pod that mounts its token needs cluster_api"
+        }
+      ]
+    }
+  ]
+}

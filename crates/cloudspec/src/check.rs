@@ -27,8 +27,8 @@
 //!   rule as `refusal` (a refused generate writes no manifest);
 //! - `object_missing`: an object the declared architecture needs, with its `part` and `kind`:
 //!   for each workload part that is not external, its workload object (`Deployment`, or
-//!   `StatefulSet` when a volume is `per` it; `Job` or `CronJob` for an agent of shape `job` or
-//!   `schedule`; `workload`, any of these, for a part the generator has no form for), its
+//!   `StatefulSet` when a volume is `per` it; `Job` or `CronJob` for an agent or a service of shape `job` or
+//!   `schedule`, `DaemonSet` for a service of shape `daemon`; `workload`, any of these, for a part the generator has no form for), its
 //!   `Service` when it serves a port on every address, and the `Ingress` of a frontend's route
 //!   that is not bound to loopback. An object is found by kind, name (the part) and namespace (the
 //!   scope the part is `in`);
@@ -115,10 +115,10 @@ const MSG_OBJECT: &str =
 const MSG_CLAIM: &str =
     "a claim template of this StatefulSet differs from the declared volumes per its part (access mode, size, a volume added or removed); kubectl apply cannot change it in place: replace the StatefulSet";
 const MSG_WORKLOAD: &str =
-    "the declared architecture needs a workload object (Deployment, StatefulSet, Job or CronJob) for this part; none is in the directory";
+    "the declared architecture needs a workload object (Deployment, StatefulSet, Job, CronJob or DaemonSet) for this part; none is in the directory";
 
 /// The kinds a `workload` need accepts.
-const WORKLOAD_KINDS: [&str; 4] = ["Deployment", "StatefulSet", "Job", "CronJob"];
+const WORKLOAD_KINDS: [&str; 5] = ["Deployment", "StatefulSet", "Job", "CronJob", "DaemonSet"];
 
 struct Declared {
     secrets: BTreeSet<String>,
@@ -398,9 +398,10 @@ fn needed(arch: &Value) -> Vec<Need> {
         let set = if per { "StatefulSet" } else { "Deployment" };
         let wkind = str_at(p, &["kind"]);
         let kind = match (wkind, str_at(p, &["shape"])) {
+            (Some("agent" | "service"), Some("job")) => "Job",
+            (Some("agent" | "service"), Some("schedule")) => "CronJob",
+            (Some("service"), Some("daemon")) => "DaemonSet",
             (Some("service" | "frontend"), _) | (Some("agent"), None | Some("service")) => set,
-            (Some("agent"), Some("job")) => "Job",
-            (Some("agent"), Some("schedule")) => "CronJob",
             _ => "workload",
         };
         let ns = str_at(p, &["in"]).map(str::to_owned);
@@ -412,7 +413,7 @@ fn needed(arch: &Value) -> Vec<Need> {
             path: path.to_owned(),
         };
         out.push(need(kind, &pp));
-        if matches!(kind, "Deployment" | "StatefulSet") && serves(p) {
+        if matches!(kind, "Deployment" | "StatefulSet" | "DaemonSet") && serves(p) {
             out.push(need("Service", &pp));
         }
         let route = p.get("route");

@@ -38,6 +38,11 @@ blocks:
     kinds:
       service:
         fields:
+          shape:
+            from: cloud.workloads.Workload.shape
+            enum: cloud.workloads.ShapeKind
+            note: service (the default), job, schedule with calendar, or daemon (one instance on each node); generate kubernetes writes a Deployment or a StatefulSet, a Job, a CronJob or a DaemonSet and refuses another shape (shape_unknown)
+          calendar: {from: cloud.workloads.ScheduleSettings.calendar, note: "the cron rule of shape schedule"}
           replicas: {from: cloud.workloads.Service.replicas}
           spread: {from: cloud.workloads.Workload.spread, note: "{over: node | zone, required?: false} (cloud.workloads.Spread, cloud.workloads.SpreadOver); another form is unknown_value, required on one instance spread_single_instance; generate kubernetes writes pod anti-affinity (node) or a topology spread constraint (zone)"}
           image: {from: cloud.workloads.Workload.artifact_digest}

@@ -747,6 +747,64 @@ the caller's browser has neither), and another member of `config` is listed as n
 - weft: refused by name with the note "weft does not run this yet", beside the refusal of the
   workload's kind.
 
+### Service shapes
+
+A workload of kind `service` takes `shape` (`cloud.workloads.Workload.shape`,
+`cloud.workloads.ShapeKind`): `service`, the default, long-lived replicas; `job`, run to its end,
+one run per replica; `schedule`, a job started on its `calendar` (a cron rule,
+`cloud.workloads.ScheduleSettings.calendar`); `daemon`, one instance on each node, with no
+`replicas`. The Kubernetes generator writes a Deployment (a StatefulSet with a volume `per` it), a
+Job (`parallelism` and `completions` the replicas), a CronJob or a DaemonSet; it refuses another
+shape (`shape_unknown`) and shape `schedule` without a `calendar` (`shape_form`), as for an
+agent. The manifest check expects that object for the part.
+
+## Rendered Kubernetes manifests
+
+`cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]`
+reads a directory of rendered manifests, a Helm chart rendered with its values before (`helm
+template`, never by cloudspec or a test), and writes a `cloudspec-architecture/1` document named
+after the directory and its coverage report (`cloudspec-coverage/1`, step `translate kubernetes`,
+source format `kubernetes-manifests`), beside the architecture as `<stem>.coverage.json` unless
+`--coverage` names another path. Every `.yaml` and `.yml` file under the directory is read, each
+document and each item of a `List`; the source digest is the sha256 of the lines `<sha256 of the
+file>  <path>` of the files, as `sha256sum` prints them. An object with no namespace is in
+namespace `default`. A refused object stops the run with exit 1 and no architecture; the same
+input gives the same bytes. Source and code: `crates/cloudspec/src/translate/kubernetes.rs`.
+
+| Kubernetes | architecture |
+|---|---|
+| Namespace, or a namespace objects name | a `scope` part |
+| Deployment, StatefulSet | a `workloads` part of kind `service`, named after the object, with `replicas` |
+| DaemonSet | the same of shape `daemon`, no `replicas` |
+| Job | the same of shape `job`, `replicas` its `parallelism` |
+| CronJob | the same of shape `schedule`, its `schedule` as `calendar` |
+| the first container | `image` by digest, else a need `{contract: container_registry, image, tag}`, with loss; a second container is a loss |
+| container ports, and a Service selecting the pods | `ports`: the number served (the Service's `targetPort`, a name resolved), `published` when the Service port differs, the Service port's `name` and `appProtocol` as `protocol`; the headless Service that governs a StatefulSet adds nothing |
+| `readinessProbe`, `livenessProbe`, `startupProbe` | `checks.ready`, `.alive`, `.startup`: `httpGet` kind `http` with `path` and `port`, `tcpSocket` `tcp`, `exec` `exec`; timings are a loss |
+| `resources` | the requests as `claims` (cpu in millicores, memory in MiB, rounded up with loss), each limit above its request as `limits`; a request left out is the limit |
+| `env`, `envFrom` | `environment`: a text; a Secret key `{secret, key?}` by name (no `key` when it is the variable's name); a ConfigMap key as the text the ConfigMap holds; an `envFrom` Secret in `secrets`, an `envFrom` ConfigMap as one variable per key |
+| `args` | `args` |
+| a Secret volume | `secret_files`: the whole Secret at the mount, or one key (`items` and `subPath`) as the file |
+| a `hostPath` volume | `volumes` (host directories) |
+| a StatefulSet's claim templates | `resources` volumes `per` the workload, with `access`, `size`, `sharing` and `mount` |
+| PersistentVolumeClaim | a `resources` volume in its scope, its `mount` where workloads mount it (which workload mounts it is a loss) |
+| `automountServiceAccountToken: true` (the pod's, else its ServiceAccount's) | a need `{contract: cluster_api}`; not declared, a loss |
+| pod anti-affinity on `kubernetes.io/hostname` against the workload's own pods | `spread: {over: node}`, `required: true` for the required form |
+| a topology spread constraint on `topology.kubernetes.io/zone` against its own pods | `spread: {over: zone}`, `required: true` for `DoNotSchedule` |
+| Ingress, a `LoadBalancer` or `NodePort` Service | the workloads behind it on the `border`; the hosts and paths are a loss |
+| NetworkPolicy | one link `{from, to}` per pair of workloads its rules allow, whatever the number of rules; an `ipBlock` egress as an `egress` entry `<cidr>[:<port>]`; the cluster's resolver is no link |
+| ConfigMap, Secret, ServiceAccount | listed with the workloads that read them; a Secret's values are never read, a ConfigMap mounted as files is a loss |
+
+Every field of a workload object, a pod and its container the translator does not read is listed
+as a loss by its path. A kind it does not map is `foreign` and refused by name, a custom resource
+above all. `generate kubernetes` then `translate kubernetes` gives back the parts, links, `spread`,
+`limits`, `environment`, `args` and `secret_files` of each hand-written architecture the generator
+accepts, but what the manifests do not carry; the test that holds it
+(`crates/cloudspec/tests/kubernetes_in/`) names each such loss with its reason: an actor or an
+external part, a group, a link from an actor or to an external part, a second link between the
+same two workloads, every field of a link but its ends, and an agent, which comes back as a service
+of its runtime image with the variables the generator wrote for it.
+
 ## Hosts
 
 An architecture may run on hosts rather than in a cluster: a workstation, a build host, a leased
@@ -1244,7 +1302,9 @@ work on either side (`vision.md` § 15).
     architecture there names by a relative `from`.
 
   An architecture `translate` writes is no hand-written one: it stays under `fixtures/cloudspec/`
-  with its coverage, and the bindings of the bundles stay beside them. The architectures under
+  with its coverage, and the bindings of the bundles stay beside them; the rendered manifests
+  `translate kubernetes` reads lie under `fixtures/kubernetes-in/<case>/`, written by hand,
+  synthetic, and its architecture under `fixtures/cloudspec/kubernetes-<case>/`. The architectures under
   `fixtures/weft/` and `fixtures/render/` are inputs of the tests and golden files of that one
   generator and stay there.
 - `architectures/broken/<rule_id>.yaml`: one architecture per rule, valid except for that rule and

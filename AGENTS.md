@@ -45,7 +45,10 @@ new code is written before the specification of what it implements.
   weft's `tools/sim`, with its history). Root `Cargo.toml` is the workspace of `crates/*`;
   `task check:rust` tests every crate.
 - `crates/cloudspec/`: the `cloudspec` CLI, a first slice: `translate agenticspec` (an
-  `agenticspec-deployment/1` bundle to a `cloudspec-architecture/1` document), `generate kubernetes`
+  `agenticspec-deployment/1` bundle to a `cloudspec-architecture/1` document), `translate
+  kubernetes` (a directory of rendered manifests, a Helm chart rendered before and never by a
+  test, to the same; `src/translate/kubernetes.rs`, `docs/layers.md` § Rendered Kubernetes
+  manifests), `generate kubernetes`
   (plain manifests, one file per object, and the coverage report beside the directory as
   `<dir>.coverage.json`), `generate weft` (the
   `cloudspec-weft-submission/1` document, `docs/layers.md` § 11), `generate systemd` (the units
@@ -72,8 +75,10 @@ new code is written before the specification of what it implements.
   test fails when a rule has no broken file or a hand-written architecture lies under
   `fixtures/cloudspec/`. Layout and fields: `docs/layers.md` § Layout.
 - `fixtures/`: `agenticspec/` (input bundles with `SHA256SUMS`; a bundle copied from agenticspec
-  has a `SOURCE` file with the repository and commit), `cloudspec/` (the architectures
-  `translate agenticspec` wrote, `<case>/<stem>.yaml` with `<stem>.coverage.json`, and the
+  has a `SOURCE` file with the repository and commit), `kubernetes-in/` (rendered manifests
+  `translate kubernetes` reads, `<case>/`, written by hand, synthetic and neutral), `cloudspec/`
+  (the architectures `translate agenticspec` and `translate kubernetes` wrote,
+  `<case>/<stem>.yaml` with `<stem>.coverage.json`, and the
   `--binding` files of the bundles, `<name>.binding.yaml`: the runtime of role
   `agent-runtime`, an `image_build` provider with its built images, the target's registry),
   `kubernetes/` (golden manifests, `<case>/` with `<case>.coverage.json` beside; `broken/<case>/`, the

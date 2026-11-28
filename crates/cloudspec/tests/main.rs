@@ -20,6 +20,7 @@ mod frontends;
 mod groups;
 mod host;
 mod journeys;
+mod kubernetes_in;
 mod packing;
 mod render;
 mod spread;

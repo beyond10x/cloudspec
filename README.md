@@ -119,6 +119,20 @@ cargo run -p cloudspec -- generate kubernetes \
   --image-tag worker=dev
 ```
 
+`translate kubernetes` reads the other way: a directory of rendered manifests, such as a Helm
+chart rendered with its values (`helm template`), becomes an architecture and its coverage report:
+
+```console
+cargo run -p cloudspec -- translate kubernetes \
+  --from fixtures/kubernetes-in/shop --out shop.yaml
+```
+
+Workloads (Deployment, StatefulSet, DaemonSet, Job, CronJob) become service workloads with their
+shape, image, ports, checks, claims and limits, environment, arguments, secret files and spread;
+Services, Ingresses, claims, ServiceAccounts and NetworkPolicies add ports, the border, volumes, a
+need on the cluster API and links. A Secret is read by name, never its values. A kind it does not
+map, such as a custom resource, is refused by name in the coverage report.
+
 The check also runs alone:
 
 ```console

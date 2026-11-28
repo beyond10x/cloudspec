@@ -1,0 +1,231 @@
+format: cloudspec-architecture/1
+architecture: shop
+source:
+  format: kubernetes-manifests
+  digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
+  path: .
+parts:
+  shop:
+    block: scope
+    source:
+      format: kubernetes-manifests
+      digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
+      path: Namespace shop
+  api:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 3
+    image: registry.example/shop-api@sha256:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2
+    claims:
+      cpu_millis: 250
+      memory_mib: 256
+    ports:
+    - 9000
+    checks:
+      ready:
+        kind: exec
+        command:
+        - cat
+        - /tmp/ready
+    environment:
+      DATABASE_URL:
+        secret: database
+        key: url
+    secrets:
+    - api-env
+    secret_files:
+    - secret: api-tls
+      path: /etc/api/tls
+    - secret: api-signing
+      key: private.pem
+      path: /etc/api/signing/private.pem
+    spread:
+      over: node
+      required: false
+    needs:
+    - contract: cluster_api
+    egress:
+    - 203.0.113.0/24:443
+    source:
+      format: kubernetes-manifests
+      digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
+      path: Deployment shop/api
+  migrate:
+    block: workloads
+    kind: service
+    shape: job
+    in: shop
+    replicas: 1
+    image: registry.example/shop-api@sha256:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2
+    claims:
+      cpu_millis: 100
+      memory_mib: 128
+    environment:
+      DATABASE_URL:
+        secret: database
+        key: url
+    args:
+    - migrate
+    - --to
+    - latest
+    source:
+      format: kubernetes-manifests
+      digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
+      path: Job shop/migrate
+  report:
+    block: workloads
+    kind: service
+    shape: schedule
+    calendar: 0 3 * * *
+    in: shop
+    replicas: 1
+    image: registry.example/shop-report@sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    args:
+    - --since
+    - 24h
+    source:
+      format: kubernetes-manifests
+      digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
+      path: CronJob shop/report
+  db:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 3
+    image: registry.example/shop-db@sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3
+    claims:
+      cpu_millis: 250
+      memory_mib: 512
+    limits:
+      memory_mib: 1024
+    ports:
+    - port: 5432
+      bind: all
+      name: sql
+    checks:
+      startup:
+        kind: tcp
+        port: 5432
+    spread:
+      over: zone
+      required: true
+    source:
+      format: kubernetes-manifests
+      digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
+      path: StatefulSet shop/db
+  data:
+    block: resources
+    kind: volume
+    per: db
+    access: read_write_once
+    size: 10Gi
+    sharing: exclusive
+    mount: /var/lib/db
+    source:
+      format: kubernetes-manifests
+      digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
+      path: StatefulSet shop/db
+  log-agent:
+    block: workloads
+    kind: service
+    shape: daemon
+    in: shop
+    image: registry.example/log-agent@sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5
+    claims:
+      cpu_millis: 50
+      memory_mib: 32
+    limits:
+      cpu_millis: 200
+      memory_mib: 64
+    args:
+    - --format
+    - json
+    source:
+      format: kubernetes-manifests
+      digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
+      path: DaemonSet shop/log-agent
+  web:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    image: registry.example/shop-web@sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    limits:
+      cpu_millis: 500
+      memory_mib: 128
+    ports:
+    - port: 8080
+      bind: all
+      name: http
+      protocol: http
+      published: 80
+    checks:
+      ready:
+        kind: http
+        path: /ready
+        port: 8080
+      alive:
+        kind: tcp
+        port: 8080
+    environment:
+      LOG_LEVEL: info
+      API_URL: http://api.shop.svc:9000
+      SESSION_KEY:
+        secret: web-session
+      THEME: dark
+    args:
+    - --port
+    - '8080'
+    spread:
+      over: node
+      required: true
+    source:
+      format: kubernetes-manifests
+      digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
+      path: Deployment shop/web
+  uploads:
+    block: resources
+    kind: volume
+    in: shop
+    access: read_write_many
+    size: 5Gi
+    sharing: shared_read_write
+    mount: /var/uploads
+    source:
+      format: kubernetes-manifests
+      digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
+      path: PersistentVolumeClaim shop/uploads
+links:
+- from: api
+  to: db
+  source:
+    format: kubernetes-manifests
+    digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
+    path: NetworkPolicy shop/api
+- from: migrate
+  to: db
+  source:
+    format: kubernetes-manifests
+    digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
+    path: NetworkPolicy shop/migrate
+- from: report
+  to: api
+  source:
+    format: kubernetes-manifests
+    digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
+    path: NetworkPolicy shop/api
+- from: web
+  to: api
+  source:
+    format: kubernetes-manifests
+    digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
+    path: NetworkPolicy shop/api
+border:
+- web
