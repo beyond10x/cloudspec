@@ -918,34 +918,40 @@ format `cloudspec-weft-submission/1`:
 `cloudspec render html` draws the stack: the top-level regions of the page model are bands, one
 per layer present, in layer order (1 contracts, 3 scope, 4 resources, 5 workloads, 6 platform,
 7 edge, 8 service instances, 10 binding with `--binding`, 13 actors), and a last band "outside the
-layers" for an external part that keeps a block of its source. A node sits in the band of its
-block's layer: layer 1 for a contract of a pack (`contracts/<pack>/`), else from one table of
-block and `blocks/` directory (`crates/cloudspec/src/render/layers.rs`); the badge `layer` names
-it in the model. Scope regions nest inside the workload band (inside a scope band when no workload
-is drawn); a part of another layer in a scope names that scope in a badge. Links cross bands. The
-panel "Coverage by layer" totals the coverage entries per layer of the part they produced. A link
-with an end that is no node (a scope, or a name of no part) is no edge, which the renderer would
-drop silently; it is listed in the panel "Links not drawn". Every edge end the page hands to the
-renderer is a node or a declared port of one (`node.port`).
+layers" for an external part that keeps a block of its source. The page model sets
+`layout: bands`, so agenticspec's renderer (`agenticspec-render` at 277e0e5) draws each band
+across the page and stacks the bands top to bottom in that order; what a band holds is laid out
+inside it, and an edge between two bands runs through the gaps between them. A node sits in the
+band of its block's layer: layer 1 for a contract of a pack (`contracts/<pack>/`), else from one
+table of block and `blocks/` directory (`crates/cloudspec/src/render/layers.rs`); the badge
+`layer` names it in the model. Scope regions nest inside the workload band (inside a scope band
+when no workload is drawn); a part of another layer in a scope names that scope in a badge. Links
+cross bands. The panel "Coverage by layer" totals the coverage entries per layer of the part they
+produced. A link with an end that is no node (a scope, or a name of no part) is no edge: the
+renderer refuses such an end (`edge_end_unknown`), so the link is listed in the panel "Links not
+drawn" and no page is refused. Every edge end the page hands to the renderer is a node or a
+declared port of one (`node.port`); `cloudspec render html` runs the renderer's check
+(`Page::check`) on the page before it writes the model or the page.
 
 A band's frame reads its layer's name and `in layer <n>` (the last band `other blocks`, `in no
 layer`); a top-level scope reads `in` its band's name. Each region names what holds it, because
 the renderer heads a region that names neither `in` nor `per` with its own label a second time.
+A region's `in` is the text of that heading only: the renderer finds the band of a node by the
+region tree (the node's `region` and the regions nested in each band), not by `in`.
 
 A card shows what tells the parts of a group apart: `kind`, `replicas`, served ports, `provides`,
 the contracts of a workload's `needs`, the contract of a need, `external`, `border`. A card badge
 whose value is the same on every card of a group of two or more nodes is not drawn on those cards;
 the panel "Same on every card of a group" names it once with the number of cards. Every other
-property is a row of the renderer's table "Details" with its value on each node. The renderer's
-legend lists group names only, and a group's name is also each card's subtitle, so a value named
-in the legend would be drawn on every card again; a legend line per group is for agenticspec to
-add.
+property is a row of the renderer's table "Details", under the graph, with its value on each node.
+The renderer's legend lists group names only, and a group's name is also each card's subtitle, so
+a value named in the legend would be drawn on every card again; a legend line per group is for
+agenticspec to add.
 
-Limitation: agenticspec's renderer (`agenticspec-render` at cf83d9e) reads the regions in the
-given order but places each by the layout of its nodes (rows by the longest chain of edges), so
-the bands are not guaranteed to come out stacked in layer order on the page. The model names the
-layer of each node; a field that makes the renderer draw top-level regions as ordered bands is
-for agenticspec to add.
+The panels that list one row per item ("Links not drawn", "Ports", "Refusals", "Coverage") are
+`place: below`: across the page under the graph. The summaries ("Same on every card of a group",
+"Coverage by layer") stay in the column beside the graph. The renderer wraps a cell value longer
+than 32 characters and gives it its full value as its title.
 
 ## Layout
 

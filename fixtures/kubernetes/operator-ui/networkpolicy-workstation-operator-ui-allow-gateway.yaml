@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: gateway
     cloudspec/source-format: agenticspec-deployment/1
-    cloudspec/source-digest: sha256:e52692904c4c6cb897f7e9faa41a200e60f1f843379473967f05d97237340396
+    cloudspec/source-digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
     cloudspec/source-path: units.gateway
 spec:
   podSelector:

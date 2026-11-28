@@ -6,11 +6,11 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "agenticspec-deployment/1",
-        "digest": "sha256:dffe1b0bec4d84c98717b2341a9223ac34dd747b425bf4e329e2f51212b9055f"
+        "digest": "sha256:c822d594fdc8ab28e465fe8fb08224e4e46da2218143a451b49c667a5f6c7d44"
       },
       "counts": {
         "mapped": 96,
-        "mapped_with_loss": 41,
+        "mapped_with_loss": 42,
         "refused": 0
       },
       "entries": [
@@ -29,6 +29,11 @@
           "object": "architecture.document.view",
           "status": "mapped_with_loss",
           "note": "an architecture field this translator does not read"
+        },
+        {
+          "object": "units.gateway.config",
+          "status": "mapped_with_loss",
+          "note": "not mapped: no field of workloads carries a unit's env or args; a secret an env value names is not referenced"
         },
         {
           "object": "ingress[0]",
@@ -786,7 +791,7 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/1",
-        "digest": "sha256:ef0ef792f720fcb8017781c6c0032b42f093f16ca2ed1bbe0824ef20280fe010"
+        "digest": "sha256:dc35e67dd2ebb9e01ff2dfa4481c8d3e82518f8377f3f3be3206be5a30946e56"
       },
       "counts": {
         "mapped": 56,

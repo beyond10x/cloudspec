@@ -615,7 +615,8 @@
           "true",
           ""
         ]
-      ]
+      ],
+      "place": "below"
     },
     {
       "title": "Refusals",
@@ -634,7 +635,8 @@
           "api: required use port orders on orders/1 has no link to a provider (drawn by the renderer: no check result given)",
           "renderer"
         ]
-      ]
+      ],
+      "place": "below"
     }
   ],
   "groups": [
@@ -663,5 +665,6 @@
       "colour": "#b23a48",
       "icon": "gateway"
     }
-  ]
+  ],
+  "layout": "bands"
 }

@@ -6,7 +6,7 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "agenticspec-deployment/1",
-        "digest": "sha256:4490ebb47c1c35629d201f63b4ed9a40aebfa1b785338d4d0952ddf46b7c7381"
+        "digest": "sha256:e7eb42ed2ba106398292bccf235604168e61985c687144d34a9dd400054d8bfe"
       },
       "counts": {
         "mapped": 47,
