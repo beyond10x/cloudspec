@@ -33,7 +33,7 @@ blocks:
           image: {from: cloud.workloads.Workload.artifact_digest}
           package: {from: cloud.workloads.Workload.package_kind, note: "an image by digest, or kind build_context (cloud.workloads.BuildContext) built by an image_build provider"}
           claims: {from: cloud.workloads.Workload.claims}
-          volumes: {from: cloud.workloads.Workload.volumes, note: "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]"}
+          volumes: {from: cloud.workloads.Workload.volumes, note: "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer"}
           isolation:
             from: cloud.workloads.Workload.isolation
             enum: cloud.shared.IsolationLevel
@@ -43,7 +43,7 @@ blocks:
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
           scale: {from: cloud.workloads.Service.scale_rule}
-          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>} or {name, fifo: <path>} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
+          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
           network: {note: "network isolation of a workload; not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
           role: {note: "roles of runtimes, layer 10; not in blocks/"}
@@ -56,7 +56,7 @@ blocks:
           replicas: {from: cloud.workloads.Service.replicas}
           package: {from: cloud.workloads.Workload.package_kind}
           claims: {from: cloud.workloads.Workload.claims}
-          volumes: {from: cloud.workloads.Workload.volumes, note: "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]"}
+          volumes: {from: cloud.workloads.Workload.volumes, note: "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer"}
           isolation:
             from: cloud.workloads.Workload.isolation
             enum: cloud.shared.IsolationLevel
@@ -65,7 +65,7 @@ blocks:
           checks: {from: cloud.workloads.Process.checks}
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
-          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>} or {name, fifo: <path>} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
+          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
           network: {note: "network isolation of a workload; not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
           role: {note: "roles of runtimes, layer 10; not in blocks/"}
@@ -76,8 +76,9 @@ blocks:
             enum: cloud.workloads.ShapeKind
           package: {from: cloud.workloads.Workload.package_kind, note: "kind process: a program run on the host"}
           command: {from: cloud.workloads.Process.command}
+          environment: {from: cloud.workloads.Process.environment, note: "a map from a variable name to a scalar, not secret"}
           claims: {from: cloud.workloads.Workload.claims}
-          volumes: {from: cloud.workloads.Workload.volumes, note: "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]"}
+          volumes: {from: cloud.workloads.Workload.volumes, note: "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer"}
           isolation:
             from: cloud.workloads.Workload.isolation
             enum: cloud.shared.IsolationLevel
@@ -88,7 +89,7 @@ blocks:
           checks: {from: cloud.workloads.Process.checks}
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
-          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>} or {name, fifo: <path>} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
+          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
       frontend:
         fields:
@@ -107,6 +108,14 @@ blocks:
           egress: {from: cloud.claims.Claim.egress_allow}
           ports: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
           network: {note: "network isolation of a workload; not in blocks/"}
+      snippet:
+        fields:
+          shape:
+            from: cloud.workloads.Workload.shape
+            enum: cloud.workloads.ShapeKind
+            note: one bounded command runs to its end, so job; generate weft refuses another shape (weft_shape_unsupported)
+          command: {from: cloud.workloads.Process.command, note: "the argv of the snippet's one process, a non-empty list of strings"}
+          environment: {from: cloud.workloads.Process.environment}
   resources:
     from: cloud.resources.Volume
     kinds:

@@ -1,6 +1,6 @@
 format: cloudspec-architecture/1
 architecture: host-daemon
-summary: A build-pool daemon on a workstation with a leased build node. The daemon is a host process run as the deploying user; it takes jobs from local clients on a unix socket, hands its jobs a jobserver FIFO, serves a status page on loopback, reads the checkouts at their own path, and pushes trees to the build node and pulls their products back over ssh. Work moves between the two scopes only while their toolchains match. Kubernetes holds none of its processes; generate kubernetes refuses each by name (fixtures/kubernetes/host-daemon).
+summary: A build-pool daemon on a workstation with a leased build node. The daemon is a host process run as the deploying user; it takes jobs from local clients on a unix socket in the deploying user's runtime directory, hands its jobs a jobserver FIFO under that user's home, both created by the daemon itself, serves a status page on loopback, reads the checkouts in that home at their own path, and pushes trees to the build node and pulls their products back over ssh. Work moves between the two scopes only while their toolchains match. Kubernetes holds none of its processes; generate kubernetes refuses each by name (fixtures/kubernetes/host-daemon). generate systemd writes the units of each scope (fixtures/systemd/host-daemon/<scope>).
 parts:
   workstation:
     block: scope
@@ -14,7 +14,10 @@ parts:
     shape: daemon
     in: workstation
     package: {kind: process}
-    command: [poold, serve]
+    command: [poold, serve, --web, '127.0.0.1:9090']
+    environment:
+      POOLD_LOG: info
+      POOLD_SLOTS: 8
     claims:
       cpu_millis: 500
       memory_mib: 256
@@ -22,11 +25,12 @@ parts:
     run_as: {user: deployer}
     upgrade: {reload: {signal: HUP}}
     ports:
-    - {name: jobs, unix: /run/poold/jobs.sock}
-    - {name: jobserver, fifo: /run/poold/jobserver.fifo}
+    - {name: jobs, unix: '${runtime_dir}/poold/jobs.sock', activation: none}
+    - {name: jobserver, fifo: '${home}/.local/state/poold/jobserver.fifo', activation: none}
     - {name: web, tcp: 9090, bind: loopback, protocol: http}
     volumes:
-    - {host_path: /srv/checkouts, mount: same, mode: rw}
+    - {host_path: '${home}/checkouts', mount: same, mode: rw}
+    - {host_path: '${home}/.local/state/poold', mount: same, mode: rw}
     checks:
       ready: {kind: http, path: /status, port: 9090}
   build-job:
@@ -39,7 +43,7 @@ parts:
     isolation: none
     run_as: {user: deployer}
     volumes:
-    - {host_path: /srv/checkouts, mount: same, mode: rw}
+    - {host_path: '${home}/checkouts', mount: same, mode: rw}
   node-daemon:
     block: workloads
     kind: process

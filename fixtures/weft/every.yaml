@@ -1,0 +1,92 @@
+format: cloudspec-architecture/1
+architecture: every
+summary: One part, link, border entry or parity for each row of the weft table, mapped or refused; it passes the architecture check.
+parts:
+  shop:
+    block: scope
+  host:
+    block: scope
+    placement: {host: workstation}
+  hello:
+    block: workloads
+    kind: snippet
+    in: shop
+    shape: job
+    command:
+    - sh
+    - -c
+    - echo hello
+    environment:
+      GREETING: hello
+  broken:
+    block: workloads
+    kind: snippet
+    in: shop
+    shape: daemon
+    command: []
+    environment:
+      NESTED:
+        a: b
+  api:
+    block: workloads
+    kind: service
+    in: shop
+    image: registry.example/api@sha256:0000000000000000000000000000000000000000000000000000000000000003
+    ports:
+    - 8080
+    - {name: store, direction: out, kind: use, contract: store-api/1}
+    egress:
+    - name: payments
+    secrets:
+    - api-token
+  helper:
+    block: workloads
+    kind: agent
+    shape: job
+    in: shop
+  web:
+    block: workloads
+    kind: frontend
+    in: shop
+  daemon:
+    block: workloads
+    kind: process
+    shape: daemon
+    in: host
+    command: [poold, serve]
+    environment:
+      POOLD_LOG: info
+    isolation: none
+    run_as: {user: deployer}
+    ports:
+    - {name: jobs, unix: /run/poold/jobs.sock, activation: socket}
+    volumes:
+    - {host_path: '${home}/checkouts', mount: same, mode: rw}
+  data:
+    block: resources
+    kind: volume
+    per: api
+    size: 1Gi
+  web-entry:
+    block: endpoints
+    kind: public
+  queue:
+    block: queue
+  payments:
+    block: payments
+    external: true
+links:
+- from: hello
+  to: api
+  carries: http
+- from: daemon
+  to: api
+  carries: tree
+  protocol: ssh
+  data: push
+border:
+- api
+- payments
+parity:
+  scopes: [shop, host]
+  facts: [toolchain]

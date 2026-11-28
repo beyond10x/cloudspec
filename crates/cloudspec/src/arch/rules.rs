@@ -14,10 +14,15 @@
 //!   set, or on none (`story:data-links`);
 //! - `unknown_parity_scope`: a `parity` naming a scope no scope part declares, and `parity_form`:
 //!   a parity with fewer than two scopes, no fact, or another form (`story:scope-parity`);
+//! - `deployer_path_without_deployer`: a path relative to the deploying user (`${runtime_dir}/…`,
+//!   `${home}/…`; a socket path, a `host_path` or a `mount`) on a workload whose `run_as.user`
+//!   is not `deployer` (`story:generate-out-systemd`); such a path counts as absolute otherwise;
+//! - `activation_form`: `activation` on a port that is no unix or fifo port;
 //! - `unknown_value` also for an `upgrade` that is neither `restart` nor `{reload: {signal}}`,
 //!   and for a `volumes` entry that is no `{host_path, mount, mode: ro | rw}`, and
 //!   for a served port with no single address (`tcp`, `port`, `unix`, `fifo`), a relative
-//!   socket path, or a `bind` on a socket.
+//!   socket path, a `bind` on a socket or an `activation` other than `none` or `socket`, and
+//!   for an `environment` that is no map from a variable name to a scalar.
 
 use serde_norway::Value;
 
@@ -48,6 +53,7 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value) {
             volumes(c, pn, &pp, v);
         }
         ports(c, pn, &pp, p);
+        deployer_paths(c, pn, &pp, p);
     }
     if str_at(p, &["block"]) == Some("scope") {
         if let Some(v) = p.get("placement") {
@@ -68,6 +74,22 @@ fn process(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             &format!("{pp}.run_as"),
             format!("{pp}.run_as: isolation none runs as a named host user; run_as: {{user: <name> | deployer}} is missing"),
         );
+    }
+    if let Some(env) = p.get("environment") {
+        let ok = env.as_mapping().is_some_and(|m| {
+            m.iter().all(|(k, v)| {
+                k.as_str().is_some_and(variable)
+                    && matches!(v, Value::String(_) | Value::Number(_) | Value::Bool(_))
+            })
+        });
+        if !ok {
+            c.add(
+                "unknown_value",
+                pn,
+                &format!("{pp}.environment"),
+                format!("{pp}.environment: a map from a variable name (a letter or _, then letters, digits and _) to a string, a number or a bool"),
+            );
+        }
     }
     if let Some(u) = p.get("upgrade") {
         let ok = match u {
@@ -92,10 +114,63 @@ fn process(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
     }
 }
 
-/// An absolute path.
+/// The starts of a path relative to the deploying user: its runtime directory and its home.
+pub const DEPLOYER_PREFIXES: [&str; 2] = ["${runtime_dir}/", "${home}/"];
+
+/// The deploying user's directory a path starts with (`runtime_dir` or `home`) and the rest of
+/// the path from its slash on; `None` for any other path.
+pub fn deployer_prefix(x: &str) -> Option<(&'static str, &str)> {
+    DEPLOYER_PREFIXES.into_iter().find_map(|p| {
+        x.strip_prefix(p)
+            .map(|_| (&p[2..p.len() - 2], &x[p.len() - 1..]))
+    })
+}
+
+/// An absolute path, or one relative to the deploying user.
 pub fn absolute(v: Option<&Value>) -> bool {
     v.and_then(Value::as_str)
-        .is_some_and(|x| x.starts_with('/'))
+        .is_some_and(|x| x.starts_with('/') || deployer_prefix(x).is_some())
+}
+
+/// The paths of a workload relative to the deploying user (socket paths, `host_path`, a `mount`
+/// other than `same`) are allowed only when it runs as the deploying user.
+fn deployer_paths(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
+    if str_at(p, &["run_as", "user"]) == Some("deployer") {
+        return;
+    }
+    let mut found = Vec::new();
+    for (i, x) in crate::yaml::seq(p.get("volumes")).iter().enumerate() {
+        for k in ["host_path", "mount"] {
+            if let Some(v) = str_at(x, &[k]) {
+                found.push((format!("{pp}.volumes[{i}].{k}"), v));
+            }
+        }
+    }
+    for (i, x) in crate::yaml::seq(p.get("ports")).iter().enumerate() {
+        if let Some(k) = socket(x) {
+            if let Some(v) = str_at(x, &[k]) {
+                found.push((format!("{pp}.ports[{i}].{k}"), v));
+            }
+        }
+    }
+    for (path, v) in found {
+        if deployer_prefix(v).is_some() {
+            c.add(
+                "deployer_path_without_deployer",
+                pn,
+                &path,
+                format!("{path}: {v} is relative to the deploying user; it needs run_as: {{user: deployer}}"),
+            );
+        }
+    }
+}
+
+/// A variable name of an environment: a letter or `_`, then letters, digits and `_`.
+fn variable(x: &str) -> bool {
+    x.chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && x.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// Host directories: each `{host_path: <abs>, mount: same | <abs>, mode: ro | rw}`.
@@ -134,7 +209,7 @@ fn volumes(c: &mut Checker, pn: &str, pp: &str, v: &Value) {
                 pn,
                 &vp,
                 format!(
-                    "{vp}: host_path is an absolute path, and mount is same or an absolute path"
+                    "{vp}: host_path is an absolute path (or starts with ${{runtime_dir}}/ or ${{home}}/), and mount is same or such a path"
                 ),
             );
         }
@@ -160,9 +235,9 @@ fn ports(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
         let xp = format!("{pp}.ports[{i}]");
         let given: Vec<&str> = ADDRESS.into_iter().filter(|k| x.get(k).is_some()).collect();
         let fault = match (given.as_slice(), socket(x)) {
-            ([_], Some(k)) if !absolute(x.get(k)) => {
-                Some(format!("a {k} port is an absolute path"))
-            }
+            ([_], Some(k)) if !absolute(x.get(k)) => Some(format!(
+                "a {k} port is an absolute path, or starts with ${{runtime_dir}}/ or ${{home}}/"
+            )),
             ([_], Some(k)) if x.get("bind").is_some() => Some(format!(
                 "a {k} port has no bind: it is reached on its host's file system"
             )),
@@ -172,11 +247,28 @@ fn ports(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
         if let Some(why) = fault {
             c.add("unknown_value", pn, &xp, format!("{xp}: {why}"));
         }
+        if let Some(a) = x.get("activation") {
+            if socket(x).is_none() {
+                c.add(
+                    "activation_form",
+                    pn,
+                    &format!("{xp}.activation"),
+                    format!("{xp}.activation: activation applies to a unix or fifo port; a TCP port is bound by the process"),
+                );
+            } else if !matches!(a.as_str(), Some("none" | "socket")) {
+                c.add(
+                    "unknown_value",
+                    pn,
+                    &format!("{xp}.activation"),
+                    format!("{xp}.activation: none (the process creates the path) or socket (the service manager creates it and hands it over)"),
+                );
+            }
+        }
     }
 }
 
 /// The scope part a part is in, following `in`; `None` outside every scope.
-fn scope_of<'a>(parts: &[(&'a str, &'a Value)], name: &'a str) -> Option<&'a str> {
+pub fn scope_of<'a>(parts: &[(&'a str, &'a Value)], name: &'a str) -> Option<&'a str> {
     let mut at = name;
     for _ in 0..=parts.len() {
         let (_, p) = parts.iter().find(|(n, _)| *n == at)?;

@@ -1,0 +1,181 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate systemd",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:f1f1063bdf7675dec8995260b73f84bdedf8d8bbcf1d39713cc906191e8c5326"
+      },
+      "counts": {
+        "mapped": 22,
+        "mapped_with_loss": 8,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "parts.workstation",
+          "status": "mapped",
+          "note": "the scope whose units are written"
+        },
+        {
+          "object": "parts.workstation.placement",
+          "status": "mapped_with_loss",
+          "note": "the units are for host workstation: systemd does not choose the host its units are installed on, whoever installs them does"
+        },
+        {
+          "object": "parts.build-node",
+          "status": "mapped",
+          "note": "a scope not selected: its units are written with --scope build-node"
+        },
+        {
+          "object": "parts.pool-daemon",
+          "status": "mapped",
+          "to": "user/pool-daemon.service",
+          "note": "a user unit run as the deploying user; ExecStart= from command; poold is looked up on systemd's fixed search path, not a user's PATH"
+        },
+        {
+          "object": "parts.pool-daemon.isolation",
+          "status": "mapped",
+          "note": "none: no sandbox directive; the process has the rights of the deploying user"
+        },
+        {
+          "object": "parts.pool-daemon.run_as",
+          "status": "mapped",
+          "to": "user/pool-daemon.service",
+          "note": "deployer: a user unit, installed in the deploying user's systemd --user (~/.config/systemd/user)"
+        },
+        {
+          "object": "parts.pool-daemon.upgrade",
+          "status": "mapped_with_loss",
+          "to": "ExecReload=/bin/kill -HUP $MAINPID, KillMode=process, Restart=on-failure",
+          "note": "systemctl reload sends SIGHUP to the main process and restarts nothing; a clean exit of the old process after a hand-over starts no second copy, and KillMode=process leaves its successor running; a successor with another process ID is no longer tracked by systemd (the format declares no hand-over notification)"
+        },
+        {
+          "object": "parts.pool-daemon.environment",
+          "status": "mapped",
+          "to": "Environment=",
+          "note": "one Environment= line per variable, in document order (2)"
+        },
+        {
+          "object": "parts.pool-daemon.ports[0]",
+          "status": "mapped",
+          "note": "activation none: bound by the process, which creates the unix ${runtime_dir}/poold/jobs.sock itself; no socket unit"
+        },
+        {
+          "object": "parts.pool-daemon.ports[1]",
+          "status": "mapped",
+          "note": "activation none: bound by the process, which creates the fifo ${home}/.local/state/poold/jobserver.fifo itself; no socket unit"
+        },
+        {
+          "object": "parts.pool-daemon.ports[2]",
+          "status": "mapped",
+          "note": "the process binds 127.0.0.1:9090 itself: no unit, no firewall rule"
+        },
+        {
+          "object": "parts.pool-daemon.claims",
+          "status": "mapped_with_loss",
+          "to": "CPUQuota=50%, MemoryMax=256M",
+          "note": "a claim reserves; systemd enforces it as a ceiling and reserves nothing"
+        },
+        {
+          "object": "parts.pool-daemon.volumes[0]",
+          "status": "mapped",
+          "to": "ReadWritePaths=%h/checkouts",
+          "note": "the host directory ${home}/checkouts, read-write as far as the rights of the deploying user allow; in a user unit the directive needs unprivileged user namespaces"
+        },
+        {
+          "object": "parts.pool-daemon.volumes[1]",
+          "status": "mapped",
+          "to": "ReadWritePaths=%h/.local/state/poold",
+          "note": "the host directory ${home}/.local/state/poold, read-write as far as the rights of the deploying user allow; in a user unit the directive needs unprivileged user namespaces"
+        },
+        {
+          "object": "parts.pool-daemon.checks.ready",
+          "status": "mapped_with_loss",
+          "note": "systemd has no readiness probe: GET /status on port 9090 is not run; the unit is active once the process has started"
+        },
+        {
+          "object": "parts.build-job",
+          "status": "mapped",
+          "to": "user/build-job.service",
+          "note": "a user unit run as the deploying user; ExecStart= from command; make is looked up on systemd's fixed search path, not a user's PATH"
+        },
+        {
+          "object": "parts.build-job.isolation",
+          "status": "mapped",
+          "note": "none: no sandbox directive; the process has the rights of the deploying user"
+        },
+        {
+          "object": "parts.build-job.run_as",
+          "status": "mapped",
+          "to": "user/build-job.service",
+          "note": "deployer: a user unit, installed in the deploying user's systemd --user (~/.config/systemd/user)"
+        },
+        {
+          "object": "parts.build-job.volumes[0]",
+          "status": "mapped",
+          "to": "ReadWritePaths=%h/checkouts",
+          "note": "the host directory ${home}/checkouts, read-write as far as the rights of the deploying user allow; in a user unit the directive needs unprivileged user namespaces"
+        },
+        {
+          "object": "parts.build-job.shape",
+          "status": "mapped",
+          "to": "Type=oneshot",
+          "note": "a job: started on demand (systemctl start), never at boot; no [Install] section"
+        },
+        {
+          "object": "parts.node-daemon",
+          "status": "mapped",
+          "note": "in scope build-node, not selected: its units are written with --scope build-node"
+        },
+        {
+          "object": "parts.session",
+          "status": "mapped",
+          "note": "an actor: a principal, never deployed, no unit"
+        },
+        {
+          "object": "parts.operator",
+          "status": "mapped",
+          "note": "an actor: a principal, never deployed, no unit"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "note": "reaches the unix port ${runtime_dir}/poold/jobs.sock that pool-daemon creates on the host's file system; no unit"
+        },
+        {
+          "object": "links[1]",
+          "status": "mapped",
+          "note": "reaches the fifo port ${home}/.local/state/poold/jobserver.fifo that pool-daemon creates on the host's file system; no unit"
+        },
+        {
+          "object": "links[2]",
+          "status": "mapped",
+          "note": "on one host: operator reaches the port pool-daemon binds itself; no unit"
+        },
+        {
+          "object": "links[3]",
+          "status": "mapped_with_loss",
+          "note": "between scopes (pool-daemon in workstation to node-daemon in build-node): systemd writes no network rule; the reach is the hosts' and their firewalls'"
+        },
+        {
+          "object": "links[4]",
+          "status": "mapped_with_loss",
+          "note": "a data link (push of tree over ssh, pool-daemon to node-daemon): systemd moves no data set, the runtime does; no network rule is written"
+        },
+        {
+          "object": "links[5]",
+          "status": "mapped_with_loss",
+          "note": "a data link (pull of products over ssh, pool-daemon to node-daemon): systemd moves no data set, the runtime does; no network rule is written"
+        },
+        {
+          "object": "parity",
+          "status": "mapped_with_loss",
+          "note": "checked by the runtime: work moves between scopes workstation, build-node only when rustc_commit, rust_targets, go_version, node_version match; systemd has no constraint between hosts"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,357 @@
+//! Outbound generator: the weft submission (`cloudspec-weft-submission/1`), one JSON document
+//! `{format, architecture, binding, coverage, digests: {architecture, binding}}`.
+//!
+//! weft runs a cloudspec specification itself: the architecture and the binding go in unchanged,
+//! as JSON, and each digest is the sha256 of the canonical JSON of its member ([`canonical`]:
+//! keys sorted, no white space). The coverage says which parts weft runs today, by the table of
+//! [`runs`]: a workload of kind `snippet` (one bounded command) maps; every other workload kind
+//! (service, agent, frontend, a host process), a port (TCP, contract, unix socket, FIFO), an egress
+//! destination, a link and a data link, an ingress on the border, an endpoint, a secret, a volume,
+//! a host directory, a scope placement, a parity, the activation of a socket port, a path of the
+//! deploying user and the environment of a host process is refused by name with the note "weft does
+//! not run this yet". The architecture check runs first and refuses as in every other command. As
+//! the Kubernetes generator does, the file is written and a refusal makes the exit code 1.
+//!
+//! A snippet part: `{block: workloads, kind: snippet, command: [<argv>...], environment?: {<name>:
+//! <value>}, shape?: job, in?: <scope part>, source?}` (`blocks/5-workloads/workloads.yaml`:
+//! `PackageKind::Snippet`, `Process.command`, `Process.environment`).
+
+pub mod runs;
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use serde_norway::Value;
+
+use crate::cover::{self, Step};
+use crate::yaml::{self, entries, seq, str_at, text};
+use runs::{Runs, TABLE};
+
+pub const FORMAT: &str = "cloudspec-weft-submission/1";
+
+/// The canonical JSON of a value: object keys sorted by their UTF-8 bytes, no white space,
+/// strings and numbers as serde_json writes them.
+pub fn canonical(v: &serde_json::Value) -> String {
+    serde_json::to_string(&sorted(v)).expect("a JSON value serializes")
+}
+
+/// The value with every object rebuilt in key order, so the output is sorted whether or not
+/// serde_json keeps insertion order.
+fn sorted(v: &serde_json::Value) -> serde_json::Value {
+    match v {
+        serde_json::Value::Object(m) => {
+            let mut keys: Vec<&String> = m.keys().collect();
+            keys.sort();
+            serde_json::Value::Object(
+                keys.into_iter()
+                    .map(|k| (k.clone(), sorted(&m[k])))
+                    .collect(),
+            )
+        }
+        serde_json::Value::Array(a) => serde_json::Value::Array(a.iter().map(sorted).collect()),
+        other => other.clone(),
+    }
+}
+
+fn json(v: &Value) -> Result<serde_json::Value, String> {
+    serde_json::to_value(v).map_err(|e| format!("not representable as JSON: {e}"))
+}
+
+/// One coverage entry by the row of the table: mapped to the row's construct, or refused with
+/// its refusal name and the note [`runs::NOT_YET`].
+fn cover(step: &mut Step, row: usize, object: &str, name: &str) {
+    let r = &TABLE[row];
+    match r.runs {
+        Runs::Yes(to) => step.mapped(object, to, &format!("{} ({name})", r.what)),
+        Runs::No(rule) => step.refuse(
+            object,
+            rule,
+            &format!("{}: {} ({name})", runs::NOT_YET, r.what),
+        ),
+    }
+}
+
+/// What a workload asks of its host and network: each port (a TCP endpoint, a contract port, a
+/// unix socket or FIFO), egress destination, secret and host directory, refused by name.
+fn host_and_network(step: &mut Step, pp: &str, p: &Value) {
+    for (i, x) in seq(p.get("ports")).iter().enumerate() {
+        let xp = format!("{pp}.ports[{i}]");
+        let named = |what: &str| match str_at(x, &["name"]) {
+            Some(n) => format!("{n}, {what}"),
+            None => what.to_owned(),
+        };
+        if let Some(k) = crate::arch::socket(x) {
+            let path = x.get(k).and_then(text).unwrap_or_default();
+            cover(step, runs::SOCKET, &xp, &named(&format!("{k} {path}")));
+            if let Some(a) = x.get("activation").and_then(text) {
+                let o = format!("{xp}.activation");
+                cover(
+                    step,
+                    runs::SOCKET_ACTIVATION,
+                    &o,
+                    &named(&format!("activation {a}")),
+                );
+            }
+            deployer_path(step, &format!("{xp}.{k}"), &path);
+        } else if x.get("direction").is_some() {
+            let dir = x.get("direction").and_then(text).unwrap_or_default();
+            cover(
+                step,
+                runs::CONTRACT_PORT,
+                &xp,
+                &named(&format!("direction {dir}")),
+            );
+        } else {
+            let port = text(x)
+                .or_else(|| x.get("tcp").and_then(text))
+                .or_else(|| x.get("port").and_then(text))
+                .unwrap_or_default();
+            cover(step, runs::PORT, &xp, &named(&format!("port {port}")));
+        }
+    }
+    for (i, x) in seq(p.get("egress")).iter().enumerate() {
+        let to = yaml::dest(x).unwrap_or_default();
+        cover(step, runs::EGRESS, &format!("{pp}.egress[{i}]"), &to);
+    }
+    for (i, x) in seq(p.get("secrets")).iter().enumerate() {
+        let name = text(x).unwrap_or_default();
+        cover(step, runs::SECRET, &format!("{pp}.secrets[{i}]"), &name);
+    }
+    for (i, x) in seq(p.get("volumes")).iter().enumerate() {
+        let path = x.get("host_path").and_then(text).unwrap_or_default();
+        cover(step, runs::HOST_PATH, &format!("{pp}.volumes[{i}]"), &path);
+        for k in ["host_path", "mount"] {
+            let v = x.get(k).and_then(text).unwrap_or_default();
+            deployer_path(step, &format!("{pp}.volumes[{i}].{k}"), &v);
+        }
+    }
+}
+
+/// A path relative to the deploying user (`${runtime_dir}/`, `${home}/`), refused by name.
+fn deployer_path(step: &mut Step, object: &str, path: &str) {
+    if crate::arch::deployer_prefix(path).is_some() {
+        cover(step, runs::DEPLOYER_PATH, object, path);
+    }
+}
+
+/// A snippet part: the part, its command and environment mapped; a shape other than job
+/// refused. The architecture check admits no other field on a snippet.
+fn snippet(step: &mut Step, pp: &str, pn: &str, p: &Value) {
+    cover(step, runs::SNIPPET, pp, pn);
+    let command = seq(p.get("command"));
+    if command.is_empty() || command.iter().any(|a| a.as_str().is_none()) {
+        cover(step, runs::COMMAND_MISSING, &format!("{pp}.command"), pn);
+    } else {
+        cover(
+            step,
+            runs::COMMAND,
+            &format!("{pp}.command"),
+            &format!("{} words", command.len()),
+        );
+    }
+    if let Some(env) = p.get("environment") {
+        let vars = entries(Some(env));
+        let scalars = env.as_mapping().is_some_and(|m| m.len() == vars.len())
+            && vars.iter().all(|(_, v)| text(v).is_some());
+        if scalars {
+            let names: Vec<&str> = vars.iter().map(|(k, _)| *k).collect();
+            cover(
+                step,
+                runs::ENVIRONMENT,
+                &format!("{pp}.environment"),
+                &names.join(", "),
+            );
+        } else {
+            cover(
+                step,
+                runs::ENVIRONMENT_INVALID,
+                &format!("{pp}.environment"),
+                pn,
+            );
+        }
+    }
+    if let Some(shape) = p.get("shape") {
+        let s = text(shape).unwrap_or_default();
+        if !s.eq_ignore_ascii_case("job") {
+            cover(
+                step,
+                runs::SHAPE,
+                &format!("{pp}.shape"),
+                &format!("{pn}, shape {s}"),
+            );
+        }
+    }
+}
+
+/// The coverage of the weft step over an architecture whose digest is `digest`. A block or a
+/// kind the architecture check admits and the table has no row for is an error, never a silent
+/// mapping.
+pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
+    let mut step = Step::new("generate weft", crate::generate::FORMAT, digest);
+    let parts = entries(arch.get("parts"));
+    let external = |p: &Value| p.get("external").and_then(Value::as_bool) == Some(true);
+    for (pn, p) in &parts {
+        let pp = format!("parts.{pn}");
+        if external(p) {
+            cover(&mut step, runs::EXTERNAL, &pp, pn);
+            continue;
+        }
+        let kind = str_at(p, &["kind"]);
+        match (str_at(p, &["block"]), kind) {
+            (Some("scope"), _) => {
+                cover(&mut step, runs::SCOPE, &pp, pn);
+                if let Some(pl) = p.get("placement") {
+                    let on = str_at(pl, &["host"])
+                        .map(|h| format!("host {h}"))
+                        .or_else(|| str_at(pl, &["pool"]).map(|x| format!("pool {x}")))
+                        .unwrap_or_default();
+                    cover(
+                        &mut step,
+                        runs::PLACEMENT,
+                        &format!("{pp}.placement"),
+                        &format!("{pn} on {on}"),
+                    );
+                }
+            }
+            (Some("workloads"), Some("snippet")) => snippet(&mut step, &pp, pn, p),
+            (Some("workloads"), Some(k @ ("service" | "agent" | "frontend" | "process"))) => {
+                let row = match k {
+                    "service" => runs::SERVICE,
+                    "agent" => runs::AGENT,
+                    "frontend" => runs::FRONTEND,
+                    _ => runs::PROCESS,
+                };
+                let shape = str_at(p, &["shape"])
+                    .map(|s| format!(", shape {s}"))
+                    .unwrap_or_default();
+                cover(
+                    &mut step,
+                    row,
+                    &pp,
+                    &format!("{pn}, workload kind {k}{shape}"),
+                );
+                host_and_network(&mut step, &pp, p);
+                if p.get("environment").is_some() {
+                    let o = format!("{pp}.environment");
+                    cover(&mut step, runs::PROCESS_ENVIRONMENT, &o, pn);
+                }
+            }
+            (Some("resources"), Some("volume")) => cover(&mut step, runs::VOLUME, &pp, pn),
+            (Some("endpoints"), _) => cover(&mut step, runs::ENDPOINT, &pp, pn),
+            (Some(b @ ("workloads" | "resources")), k) => {
+                return Err(format!(
+                    "{pp}: {b} kind {} has no row in the weft table (src/generate/weft/runs.rs)",
+                    k.unwrap_or("none")
+                ))
+            }
+            (block, _) => cover(
+                &mut step,
+                runs::OTHER_BLOCK,
+                &pp,
+                &format!("{pn}, block {}", block.unwrap_or("none")),
+            ),
+        }
+    }
+    for (i, l) in seq(arch.get("links")).iter().enumerate() {
+        let name = format!(
+            "{}->{}:{}",
+            str_at(l, &["from"]).unwrap_or(""),
+            str_at(l, &["to"]).unwrap_or(""),
+            str_at(l, &["carries"]).unwrap_or("")
+        );
+        match str_at(l, &["data"]) {
+            Some(d) => cover(
+                &mut step,
+                runs::DATA_LINK,
+                &format!("links[{i}]"),
+                &format!("{name}, data {d}"),
+            ),
+            None => cover(&mut step, runs::LINK, &format!("links[{i}]"), &name),
+        }
+    }
+    for b in seq(arch.get("border")) {
+        let name = text(b).unwrap_or_default();
+        let ext = parts.iter().any(|(pn, p)| *pn == name && external(p));
+        let row = if ext {
+            runs::BORDER_EXTERNAL
+        } else {
+            runs::BORDER_INGRESS
+        };
+        cover(&mut step, row, &format!("border.{name}"), &name);
+    }
+    for (pp, x) in crate::arch::parities(arch) {
+        let scopes: Vec<String> = seq(x.get("scopes")).iter().filter_map(text).collect();
+        cover(&mut step, runs::PARITY, &pp, &scopes.join(", "));
+    }
+    Ok(step)
+}
+
+/// The submission of an architecture and its binding, with the coverage of `steps` before the
+/// weft step; the steps gain the weft step.
+pub fn submission(
+    arch: &Value,
+    binding: Option<&Value>,
+    steps: &mut Vec<Step>,
+) -> Result<serde_json::Value, String> {
+    if str_at(arch, &["format"]) != Some(crate::generate::FORMAT) {
+        return Err(format!("the input is not {}", crate::generate::FORMAT));
+    }
+    if let (Some(want), Some(got)) = (
+        binding.and_then(|b| str_at(b, &["architecture"])),
+        str_at(arch, &["architecture"]),
+    ) {
+        if want != got {
+            return Err(format!(
+                "the binding is for architecture {want}, the input is {got}"
+            ));
+        }
+    }
+    let a = json(arch)?;
+    let b = binding
+        .map(json)
+        .transpose()?
+        .unwrap_or(serde_json::Value::Null);
+    let da = yaml::sha256(canonical(&a).as_bytes());
+    let db = yaml::sha256(canonical(&b).as_bytes());
+    steps.push(coverage(arch, &da)?);
+    let mut digests = serde_json::Map::new();
+    digests.insert("architecture".into(), da.into());
+    digests.insert("binding".into(), db.into());
+    let mut doc = serde_json::Map::new();
+    doc.insert("format".into(), FORMAT.into());
+    doc.insert("architecture".into(), a);
+    doc.insert("binding".into(), b);
+    doc.insert("coverage".into(), cover::to_json(steps)?);
+    doc.insert("digests".into(), digests.into());
+    Ok(sorted(&serde_json::Value::Object(doc)))
+}
+
+/// `generate weft --from <bundle|architecture> [--binding f] --out <submission.json>`: writes the
+/// submission (pretty JSON, keys sorted, a final newline), prints its sha256 and lists each
+/// refusal; exit 1 on a refusal. An architecture the architecture check refuses, or a bundle
+/// whose translation refuses, writes nothing: the check's report and the refusals are printed.
+pub fn run(args: &[String]) -> Result<ExitCode, String> {
+    let from = crate::need(args, "--from")?;
+    let out = PathBuf::from(crate::need(args, "--out")?);
+    let mut steps = Vec::new();
+    let (arch, _, _) = crate::architecture(&from, &mut steps)?;
+    let valid = crate::checked(&from, &arch, steps.last_mut())?;
+    if cover::report_refused(&steps) || !valid {
+        return Ok(ExitCode::from(1));
+    }
+    let source = yaml::load(Path::new(&from))?.0;
+    let file = crate::flag(args, "--binding")
+        .map(|p| yaml::load(Path::new(&p)).map(|(v, _)| v))
+        .transpose()?;
+    let binding = crate::binding(&source, file, &arch)?;
+    let doc = submission(&arch, binding.as_ref(), &mut steps)?;
+    let mut bytes = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
+    bytes.push('\n');
+    std::fs::write(&out, &bytes).map_err(|e| format!("{}: {e}", out.display()))?;
+    println!("{}", yaml::sha256(bytes.as_bytes()));
+    Ok(if cover::report_refused(&steps) {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    })
+}

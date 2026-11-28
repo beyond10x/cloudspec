@@ -1,0 +1,24 @@
+---
+format: aep.planning-md/3
+id: story:blocks-synthesis-budget
+kind: story
+status: draft
+title: Conformance synthesis of blocks/ within budget
+relations:
+- decomposes: epic:building-blocks
+- serves: vision:cloudspec
+revision: 1
+---
+## Epic
+
+Decomposes `epic:building-blocks`: a consumer that vendors `blocks/` can synthesize its conformance suite within the test budget.
+
+## Context
+
+- Measured 2026-11-28: `ess verify conform synthesize --path blocks --target ir` (ess 0.99.2) over `blocks/` at 9c5417d (19 domain files) did not finish within 900 s. A runtime that vendors the blocks reports its own synthesis over 12 domains now ends at its 1,800 s limit, against about 80 s per domain before vendoring.
+- cloudspec's gate never synthesizes, so no number existed before. The rule of the organisation: an expensive product is made once, in a `slow` lane, and a single test step stays under 120 s.
+
+## Acceptance
+
+- The domain or construct that makes synthesis slow is named, with the two times of a `git bisect` or a per-domain timing, in this story.
+- After the fix, synthesis of `blocks/` ends in a time recorded here, and a `slow` lane task `task slow:synthesize` runs it only when `blocks/` changed and compares the suite with a committed digest.

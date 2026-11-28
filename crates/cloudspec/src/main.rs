@@ -4,6 +4,9 @@
 //! cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
 //! cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
 //!     [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
+//! cloudspec generate weft --from <bundle-or-architecture> [--binding <file>] --out <submission.json>
+//! cloudspec generate systemd --from <bundle-or-architecture> --out <dir> [--scope <scope>]
+//!     [--binding <file>]
 //! cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>
 //! cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
 //!     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
@@ -35,9 +38,10 @@
 //!   `claims` `{cpu_millis, memory_mib}`, `isolation`, `ports` (a number: served on every
 //!   address; `{port, bind: loopback | all, name, protocol}`: loopback only or every address, with
 //!   the Service port's name and protocol when the source names them; `{tcp, bind?}`, the same with
-//!   no bind on every address; `{name, unix: <path>}` and `{name, fifo: <path>}`, a socket on the
-//!   host, linked by `to_port` from its own scope only), `checks` `{<name>: {kind: http, path,
-//!   port} | {kind: exec, command, port}}`, `secrets` by name, `egress` as a name or `{name, to,
+//!   no bind on every address; `{name, unix: <path>, activation?}` and `{name, fifo: <path>,
+//!   activation?}` (`none`, the default, or `socket`), a socket on the host, linked by `to_port`
+//!   from its own scope only), `checks` `{<name>: {kind: http, path, port} | {kind: exec,
+//!   command, port}}`, `secrets` by name, `egress` as a name or `{name, to,
 //!   carries, link, named, unresolved, address}` (`address`: a CIDR, an IP, host:port or
 //!   `{namespace, labels}`), `network: isolated` when the workload requires network isolation,
 //!   `needs` as `{contract, <field>}` (a contract need, layer 1: `{contract: model_endpoint,
@@ -50,8 +54,10 @@
 //!   build_context, archive, build}` in place of `image`, or with a need `{contract:
 //!   container_registry, image, digest, tag}` in place of `image` (docs/layers.md § Container
 //!   registry, § Image build, § 5 Frontends); `workloads` of `kind: process` (a program on its
-//!   scope's host; `shape`, `command`, `isolation`, `run_as` `{user: <name> | deployer}`, required
-//!   under isolation `none`, and `upgrade` `restart | {reload: {signal}}`; docs/layers.md § Hosts);
+//!   scope's host; `shape`, `command`, `environment`, `isolation`, `run_as` `{user: <name> |
+//!   deployer}`, required under isolation `none`, and `upgrade` `restart | {reload: {signal}}`; a
+//!   path may start with `${runtime_dir}/` or `${home}/` under `run_as` `deployer`;
+//!   docs/layers.md § Hosts);
 //!   `resources` (layer 4; `kind: volume`, `access`, `size`, `sharing`, `mount`) and `actors`
 //!   (layer 13; `kind`, `external`);
 //! - an external part: `external: true`, never deployed, with `reach` `{address}` or `{name}`
@@ -62,7 +68,9 @@
 //!   transport; `data: push | pull | both` when the link moves the data set it carries);
 //!   `border`: names of parts;
 //! - `source` on the document and on every part and link: `{format, digest, path}`
-//!   (`story:source-field`).
+//!   (`story:source-field`);
+//! - a `workloads` part of `kind: snippet` (`command`, `environment`, `shape`), mapped by
+//!   `generate weft` only (`src/generate/weft.rs`).
 //!
 //! A binding (`generate kubernetes --binding <file>`, layer 10): `{binding, architecture, roles:
 //! {<role>: {image, checks: {<step>: <check>}}}, needs: {<contract>: {<name>: {engine}}},
@@ -95,6 +103,9 @@ const USAGE: &str = "usage:
   cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
   cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
       [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
+  cloudspec generate weft --from <bundle-or-architecture> [--binding <file>] --out <submission.json>
+  cloudspec generate systemd --from <bundle-or-architecture> --out <dir> [--scope <scope>]
+      [--binding <file>]
   cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>
   cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
       [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
@@ -129,6 +140,8 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     match words.as_slice() {
         ["translate", "agenticspec"] => translate_cmd(rest),
         ["generate", "kubernetes"] => generate_cmd(rest),
+        ["generate", "weft"] => generate::weft::run(rest),
+        ["generate", "systemd"] => systemd_cmd(rest),
         ["check", "kubernetes"] => check_cmd(rest),
         ["check", ..] => arch::cmd(&args[1..]),
         ["format", ..] => arch::format::cmd(&args[1..]),
@@ -387,6 +400,55 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
             .map_err(|e| format!("{}: {e}", path.display()))?;
     }
     print_check(&check::check_dir(&out, &arch)?)
+}
+
+/// `generate systemd`: the architecture check first (on a violation, or a refused translation of
+/// a bundle, no unit is written); then the units of one scope, written even when other parts are
+/// refused, with exit 1 when one is.
+fn systemd_cmd(args: &[String]) -> Result<ExitCode, String> {
+    let from = need(args, "--from")?;
+    let out = PathBuf::from(need(args, "--out")?);
+    let scope = flag(args, "--scope");
+    if out.read_dir().is_ok_and(|mut d| d.next().is_some()) {
+        return Err(format!(
+            "{}: the output directory is not empty",
+            out.display()
+        ));
+    }
+    let binding = flag(args, "--binding")
+        .map(|p| yaml::load(Path::new(&p)).map(|(v, _)| v))
+        .transpose()?;
+    std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let mut steps = Vec::new();
+    let (arch, text, _) = architecture(&from, &mut steps)?;
+    let valid = checked(&from, &arch, steps.last_mut())?;
+    if !valid || steps.iter().any(|s| s.refused().next().is_some()) {
+        if !steps.is_empty() {
+            cover::write(&out.join("coverage.json"), &steps)?;
+        }
+        cover::report_refused(&steps);
+        return Ok(ExitCode::from(1));
+    }
+    let (units, step) = generate::systemd::generate(
+        &arch,
+        &yaml::sha256(text.as_bytes()),
+        scope.as_deref(),
+        binding.as_ref(),
+    )?;
+    steps.push(step);
+    for u in &units {
+        let path = out.join(&u.file);
+        if let Some(d) = path.parent() {
+            std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+        }
+        std::fs::write(&path, &u.text).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    cover::write(&out.join("coverage.json"), &steps)?;
+    Ok(if cover::report_refused(&steps) {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    })
 }
 
 /// The binding the generator reads: the `--binding` file, where the runtime of each role an agent
