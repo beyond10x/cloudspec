@@ -1,0 +1,57 @@
+format: agenticspec-deployment/1
+generator: agenticspec 0.5.0
+architecture:
+  name: worker
+  document:
+    format: agenticspec-architecture/1
+    architecture: worker
+    summary: One worker with a cache volume, a public port and an admin port bound to loopback, run from an image built on the target.
+    parts:
+      worker: {block: runtime}
+      cache: {block: workspace, per: worker, sharing: exclusive}
+    links: []
+    border: [worker]
+binding:
+  name: local
+  document:
+    format: agenticspec-binding/1
+    binding: local
+    architecture: worker
+    target: {isolation: container, images: local}
+packing:
+  strategy: units
+  document:
+    units:
+    - {name: worker, kind: core, parts: [worker, cache], replicas: 1}
+external: []
+units:
+- name: worker
+  kind: core
+  parts: [worker, cache]
+  replicas: 1
+  code: {runtime: "sha256:5555555555555555555555555555555555555555555555555555555555555555"}
+  claims:
+    accelerators: 0
+    cpu_millis: 1000
+    memory_mib: 512
+    volumes:
+    - {name: cache, access: read_write_once, per_instance: true, size: 2Gi, mount: /var/cache/worker}
+  isolation: none
+  checks:
+    startup: {kind: exec, command: [worker, probe, --startup], port: 9090}
+    ready: {kind: http, path: /ready, port: 8080}
+    alive: {kind: http, path: /alive, port: 9090}
+  egress: []
+  secrets: []
+  roles: []
+ingress:
+- {unit: worker, part: worker, port: 8080, bind: all}
+- {unit: worker, part: worker, port: 9090, bind: loopback}
+requirements: []
+nested: {}
+agents: {}
+runtimes:
+  sha256:5555555555555555555555555555555555555555555555555555555555555555:
+    image: worker
+    name: worker
+digest: sha256:d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3

@@ -1,0 +1,99 @@
+format: cloudspec-architecture/1
+architecture: lookup
+summary: One gateway that serves an operator and reads from two parts outside the deployment, a catalog reached at an address and a ledger reached by name.
+source:
+  format: agenticspec-deployment/1
+  digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+  path: architecture.document
+parts:
+  edge:
+    block: scope
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+      path: binding.name
+  gateway:
+    block: workloads
+    kind: service
+    in: edge
+    replicas: 1
+    image: registry.example/gateway@sha256:2222222222222222222222222222222222222222222222222222222222222222
+    claims:
+      cpu_millis: 250
+      memory_mib: 128
+    isolation: none
+    ports:
+    - 8080
+    checks:
+      ready:
+        kind: http
+        path: /ready
+        port: 8080
+    secrets: []
+    egress:
+    - name: https://catalog.example:443
+      to: catalog
+      carries: read
+      link: gateway -> catalog carries read
+    - name: ledger
+      to: ledger
+      carries: write
+      link: gateway -> ledger carries write
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+      path: units.gateway
+  operator:
+    block: actors
+    kind: human
+    external: true
+    reach:
+      name: operator
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+      path: architecture.document.parts.operator
+  catalog:
+    block: tool
+    kind: tool
+    external: true
+    reach:
+      address: https://catalog.example:443
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+      path: architecture.document.parts.catalog
+  ledger:
+    block: store
+    kind: store
+    external: true
+    reach:
+      name: ledger
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+      path: architecture.document.parts.ledger
+links:
+- from: operator
+  to: gateway
+  carries: order
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+    path: architecture.document.links[0]
+- from: gateway
+  to: catalog
+  carries: read
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+    path: architecture.document.links[1]
+- from: gateway
+  to: ledger
+  carries: write
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+    path: architecture.document.links[2]
+border:
+- gateway

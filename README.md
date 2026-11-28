@@ -78,8 +78,21 @@ kubectl apply -f manifests/namespace-cluster.yaml \
 `translate` writes a `cloudspec-architecture/1` document and its coverage report
 (`control-plane-server.coverage.json`). `generate` accepts the bundle or that document, writes one
 file per object plus `coverage.json` (not a manifest: apply the `.yaml` files only), and checks
-its own output: no secret or egress reference the input does not declare, no secret value. The
-check also runs alone:
+its own output: no secret or egress reference the input does not declare, no secret value. A
+refused object stops the run with exit 1; `coverage.json` is still written and names the rule.
+
+For an image built on the cluster's nodes and never pushed (a k3d cluster with an imported image),
+the bundle's binding says `target.images: local` and every container gets `imagePullPolicy:
+Never`. `--image-pull <always|if-not-present|never>` overrides it, or sets it for an architecture
+document:
+
+```console
+cargo run -p cloudspec -- generate kubernetes \
+  --from fixtures/agenticspec/workload/workload.bundle.yaml --out manifests-worker \
+  --image-pull if-not-present
+```
+
+The check also runs alone:
 
 ```console
 cargo run -p cloudspec -- check kubernetes --dir manifests --declared control-plane-server.yaml

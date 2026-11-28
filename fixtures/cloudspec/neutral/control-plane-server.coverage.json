@@ -3,13 +3,14 @@
   "steps": [
     {
       "step": "translate agenticspec",
+      "status": "mapped_with_loss",
       "source": {
         "format": "agenticspec-deployment/1",
         "digest": "sha256:8ab685a67f6f368a8b74e1cdd8ce39b3a43be339798bad325ef9161ca3f7f36d"
       },
       "counts": {
         "mapped": 29,
-        "mapped_with_loss": 5,
+        "mapped_with_loss": 7,
         "refused": 0
       },
       "entries": [
@@ -108,6 +109,17 @@
           "note": "an external principal: an actor"
         },
         {
+          "object": "packing.document.external[0]",
+          "status": "mapped_with_loss",
+          "note": "reached: not declared"
+        },
+        {
+          "object": "units.control-plane-server.claims.volumes.state.mount",
+          "status": "mapped_with_loss",
+          "to": "parts.state.mount",
+          "note": "older bundle format, no mount declared: mounted at /state, the part name"
+        },
+        {
           "object": "architecture.document.parts.state",
           "status": "mapped",
           "to": "parts.state",
@@ -146,7 +158,7 @@
         {
           "object": "packing",
           "status": "mapped",
-          "note": "units and external principals, read through units[] and the parts"
+          "note": "units and external parts, read through units[], external and the parts"
         },
         {
           "object": "binding.document.target.isolation",

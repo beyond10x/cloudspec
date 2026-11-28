@@ -72,6 +72,13 @@ pub fn text(v: &Value) -> Option<String> {
     }
 }
 
+/// The destination name of an egress entry: a plain name, else its `name`, else its `to`.
+pub fn dest(v: &Value) -> Option<String> {
+    text(v)
+        .or_else(|| str_at(v, &["name"]).map(Into::into))
+        .or_else(|| str_at(v, &["to"]).map(Into::into))
+}
+
 pub fn sha256(bytes: &[u8]) -> String {
     let mut out = String::from("sha256:");
     for b in Sha256::digest(bytes) {

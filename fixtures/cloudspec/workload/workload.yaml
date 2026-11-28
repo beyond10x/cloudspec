@@ -1,0 +1,65 @@
+format: cloudspec-architecture/1
+architecture: worker
+summary: One worker with a cache volume, a public port and an admin port bound to loopback, run from an image built on the target.
+source:
+  format: agenticspec-deployment/1
+  digest: sha256:d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3
+  path: architecture.document
+parts:
+  local:
+    block: scope
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3
+      path: binding.name
+  worker:
+    block: workloads
+    kind: service
+    in: local
+    replicas: 1
+    image: worker@sha256:5555555555555555555555555555555555555555555555555555555555555555
+    claims:
+      cpu_millis: 1000
+      memory_mib: 512
+    isolation: none
+    ports:
+    - 8080
+    - port: 9090
+      bind: loopback
+    checks:
+      startup:
+        kind: exec
+        command:
+        - worker
+        - probe
+        - --startup
+        port: 9090
+      ready:
+        kind: http
+        path: /ready
+        port: 8080
+      alive:
+        kind: http
+        path: /alive
+        port: 9090
+    secrets: []
+    egress: []
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3
+      path: units.worker
+  cache:
+    block: resources
+    kind: volume
+    per: worker
+    access: read_write_once
+    size: 2Gi
+    sharing: exclusive
+    mount: /var/cache/worker
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3
+      path: architecture.document.parts.cache
+links: []
+border:
+- worker

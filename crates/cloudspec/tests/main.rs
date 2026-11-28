@@ -92,55 +92,100 @@ fn entry<'a>(cov: &'a Value, step: &str, object: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("no coverage entry for {object} in {step}"))
 }
 
+/// The bundles with golden outputs: the case directory, the bundle file and the stem of the
+/// translated architecture under `fixtures/cloudspec/<case>/`. `neutral` is the older bundle
+/// format (no `external`, no `mount`, no `bind`).
+const CASES: [(&str, &str, &str); 4] = [
+    ("neutral", BUNDLE, "control-plane-server"),
+    (
+        "external",
+        "agenticspec/external/external.bundle.yaml",
+        "external",
+    ),
+    (
+        "crossing",
+        "agenticspec/crossing/crossing.bundle.yaml",
+        "crossing",
+    ),
+    (
+        "workload",
+        "agenticspec/workload/workload.bundle.yaml",
+        "workload",
+    ),
+];
+const EXTERNAL: &str = "agenticspec/external/external.bundle.yaml";
+const CROSSING: &str = "agenticspec/crossing/crossing.bundle.yaml";
+const WORKLOAD: &str = "agenticspec/workload/workload.bundle.yaml";
+const REFUSED: &str = "agenticspec/refused/refused.bundle.yaml";
+
 #[test]
 fn input_fixtures_match_their_sha256sums() {
-    let dir = fixtures().join("agenticspec/neutral");
-    let sums = std::fs::read_to_string(dir.join("SHA256SUMS")).unwrap();
     let mut n = 0;
-    for line in sums.lines() {
-        let (want, file) = line.split_once("  ").unwrap();
-        let mut got = String::new();
-        for b in Sha256::digest(std::fs::read(dir.join(file)).unwrap()) {
-            write!(got, "{b:02x}").unwrap();
+    for d in std::fs::read_dir(fixtures().join("agenticspec")).unwrap() {
+        let dir = d.unwrap().path();
+        let sums = std::fs::read_to_string(dir.join("SHA256SUMS")).unwrap();
+        for line in sums.lines() {
+            let (want, file) = line.split_once("  ").unwrap();
+            let mut got = String::new();
+            for b in Sha256::digest(std::fs::read(dir.join(file)).unwrap()) {
+                write!(got, "{b:02x}").unwrap();
+            }
+            assert_eq!(got, want, "{}/{file}", dir.display());
+            n += 1;
         }
-        assert_eq!(got, want, "{file}");
-        n += 1;
     }
-    assert_eq!(n, 3);
+    assert_eq!(n, 7);
 }
 
 #[test]
 fn translate_matches_the_golden_architecture_and_coverage() {
-    let dir = scratch("translate");
-    let out = dir.join("control-plane-server.yaml");
-    ok(&[
-        "translate",
-        "agenticspec",
-        "--from",
-        &fx(BUNDLE),
-        "--out",
-        out.to_str().unwrap(),
-    ]);
-    assert_eq!(files(&dir), files(&fixtures().join("cloudspec/neutral")));
+    for (case, bundle, stem) in CASES {
+        let dir = scratch(&format!("translate-{case}"));
+        let out = dir.join(format!("{stem}.yaml"));
+        ok(&[
+            "translate",
+            "agenticspec",
+            "--from",
+            &fx(bundle),
+            "--out",
+            out.to_str().unwrap(),
+        ]);
+        assert_eq!(
+            files(&dir),
+            files(&fixtures().join(format!("cloudspec/{case}"))),
+            "{case}"
+        );
+    }
 }
 
 #[test]
 fn generate_from_the_bundle_matches_the_golden_manifests() {
-    let out = generate(&fx(BUNDLE), "generate-bundle");
-    assert_eq!(files(&out), files(&fixtures().join("kubernetes/neutral")));
+    for (case, bundle, _) in CASES {
+        let out = generate(&fx(bundle), &format!("generate-bundle-{case}"));
+        assert_eq!(
+            files(&out),
+            files(&fixtures().join(format!("kubernetes/{case}"))),
+            "{case}"
+        );
+    }
 }
 
 #[test]
 fn generate_from_the_translated_architecture_writes_the_same_manifests() {
-    let out = generate(
-        &fx("cloudspec/neutral/control-plane-server.yaml"),
-        "generate-arch",
-    );
-    let mut want = files(&fixtures().join("kubernetes/neutral"));
-    let mut got = files(&out);
-    want.remove("coverage.json");
-    got.remove("coverage.json");
-    assert_eq!(got, want);
+    for (case, _, stem) in CASES {
+        if case == "workload" {
+            continue; // target.images lives in the bundle only; covered below
+        }
+        let out = generate(
+            &fx(&format!("cloudspec/{case}/{stem}.yaml")),
+            &format!("generate-arch-{case}"),
+        );
+        let mut want = files(&fixtures().join(format!("kubernetes/{case}")));
+        let mut got = files(&out);
+        want.remove("coverage.json");
+        got.remove("coverage.json");
+        assert_eq!(got, want, "{case}");
+    }
 }
 
 #[test]
@@ -236,7 +281,13 @@ fn coverage_names_each_quirk_of_the_bundle() {
 
 #[test]
 fn every_generated_object_carries_its_source() {
-    for set in ["kubernetes/neutral", "kubernetes/refs"] {
+    for set in [
+        "kubernetes/neutral",
+        "kubernetes/refs",
+        "kubernetes/external",
+        "kubernetes/crossing",
+        "kubernetes/workload",
+    ] {
         for (name, bytes) in files(&fixtures().join(set)) {
             if !name.ends_with(".yaml") {
                 continue;
@@ -307,6 +358,18 @@ fn the_check_accepts_the_golden_manifest_sets() {
         "--declared",
         &fx(REFS),
     ]);
+    for (case, bundle, stem) in &CASES[1..] {
+        for declared in [fx(bundle), fx(&format!("cloudspec/{case}/{stem}.yaml"))] {
+            ok(&[
+                "check",
+                "kubernetes",
+                "--dir",
+                &fx(&format!("kubernetes/{case}")),
+                "--declared",
+                &declared,
+            ]);
+        }
+    }
 }
 
 #[test]
@@ -381,13 +444,22 @@ fn the_check_refuses_each_broken_set_for_its_case_alone_and_never_prints_the_val
     }
 }
 
-/// The fixture bundle with one text replacement, written to the scratch directory.
+/// The neutral fixture bundle with one text replacement, written to the scratch directory.
 fn variant(name: &str, from: &str, to: &str) -> String {
-    let text = std::fs::read_to_string(fx(BUNDLE)).unwrap();
+    variant_of(BUNDLE, name, from, to)
+}
+
+/// A fixture file with one text replacement, written to the scratch directory.
+fn variant_of(src: &str, name: &str, from: &str, to: &str) -> String {
+    let text = std::fs::read_to_string(fx(src)).unwrap();
     assert!(text.contains(from), "{from}");
     let path = scratch(name).join("bundle.yaml");
     std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
     path.to_string_lossy().into_owned()
+}
+
+fn read(path: &str) -> String {
+    std::fs::read_to_string(fixtures().join(path)).unwrap()
 }
 
 fn translate_variant(bundle: &str) -> (Option<i32>, Value, Option<String>) {
@@ -479,4 +551,311 @@ fn isolation_needed_above_what_the_target_gives_is_refused() {
         "units.control-plane-server.isolation",
     );
     assert_eq!(e["rule"], "isolation_unmet");
+}
+
+fn status_rule(e: &Value) -> (Option<&str>, Option<&str>) {
+    (e["status"].as_str(), e["rule"].as_str())
+}
+
+const T: &str = "translate agenticspec";
+const G: &str = "generate kubernetes";
+
+#[test]
+fn external_parts_are_external_dependencies_with_their_reach_and_never_deployed() {
+    let cov = coverage(&fixtures().join("kubernetes/external/coverage.json"));
+    let arch: serde_norway::Value =
+        serde_norway::from_str(&read("cloudspec/external/external.yaml")).unwrap();
+    let catalog = &arch["parts"]["catalog"];
+    assert_eq!(catalog["block"].as_str(), Some("tool"));
+    assert_eq!(catalog["external"].as_bool(), Some(true));
+    assert_eq!(
+        catalog["reach"]["address"].as_str(),
+        Some("https://catalog.example:443")
+    );
+    assert_eq!(
+        arch["parts"]["ledger"]["reach"]["name"].as_str(),
+        Some("ledger")
+    );
+    assert_eq!(arch["parts"]["operator"]["block"].as_str(), Some("actors"));
+    for i in 0..3 {
+        assert_eq!(
+            entry(&cov, T, &format!("external[{i}]"))["status"],
+            "mapped"
+        );
+    }
+    for p in ["catalog", "ledger"] {
+        let e = entry(&cov, G, &format!("parts.{p}"));
+        assert_eq!(e["status"], "mapped");
+        assert!(e["note"].as_str().unwrap().contains("never deployed"));
+    }
+    let names: Vec<String> = files(&fixtures().join("kubernetes/external"))
+        .into_keys()
+        .collect();
+    assert!(!names
+        .iter()
+        .any(|f| f.contains("catalog") || f.contains("ledger")));
+}
+
+#[test]
+fn an_external_entry_without_reach_is_mapped_with_loss() {
+    let b = variant_of(
+        EXTERNAL,
+        "external-no-reach",
+        "{part: ledger, kind: store, reach: {name: ledger}}",
+        "{part: ledger, kind: store}",
+    );
+    let (code, cov, arch) = translate_variant(&b);
+    assert_eq!(code, Some(0));
+    let e = entry(&cov, T, "external[2]");
+    assert_eq!(e["status"], "mapped_with_loss");
+    assert_eq!(e["note"], "reached: not declared");
+    let arch: serde_norway::Value = serde_norway::from_str(&arch.unwrap()).unwrap();
+    assert!(arch["parts"]["ledger"].get("reach").is_none());
+}
+
+#[test]
+fn the_older_packing_external_list_is_read_with_reach_not_declared() {
+    let cov = coverage(&fixtures().join("cloudspec/neutral/control-plane-server.coverage.json"));
+    let e = entry(&cov, T, "packing.document.external[0]");
+    assert_eq!(e["status"], "mapped_with_loss");
+    assert_eq!(e["note"], "reached: not declared");
+    assert_eq!(
+        entry(&cov, T, "architecture.document.parts.operator")["status"],
+        "mapped"
+    );
+}
+
+#[test]
+fn a_part_in_no_unit_and_not_external_is_refused() {
+    let b = variant_of(
+        EXTERNAL,
+        "external-unlisted",
+        "- {part: ledger, kind: store, reach: {name: ledger}}\n",
+        "",
+    );
+    let (code, cov, arch) = translate_variant(&b);
+    assert_eq!(code, Some(1));
+    assert!(arch.is_none());
+    let e = entry(&cov, T, "architecture.document.parts.ledger");
+    assert_eq!(status_rule(e), (Some("refused"), Some("part_unpacked")));
+}
+
+#[test]
+fn egress_objects_name_their_destination_and_the_check_reads_those_names() {
+    let d = read("kubernetes/external/deployment-edge-gateway.yaml");
+    assert!(d.contains("egress.cloudspec/destinations: https://catalog.example:443,ledger"));
+    let arch = read("cloudspec/external/external.yaml");
+    assert!(
+        arch.contains("link: gateway -> catalog carries read") && arch.contains("carries: read")
+    );
+}
+
+#[test]
+fn an_egress_object_without_name_falls_back_to_to() {
+    let b = variant_of(EXTERNAL, "egress-no-name", "{name: ledger, link:", "{link:");
+    let (code, cov, arch) = translate_variant(&b);
+    assert_eq!(code, Some(0));
+    assert_eq!(
+        entry(&cov, T, "units.gateway.egress[1]")["status"],
+        "mapped"
+    );
+    let arch: serde_norway::Value = serde_norway::from_str(&arch.unwrap()).unwrap();
+    assert_eq!(
+        arch["parts"]["gateway"]["egress"][1]["name"].as_str(),
+        Some("ledger")
+    );
+}
+
+#[test]
+fn an_egress_entry_crossing_to_another_unit_is_a_link_with_its_protocol_not_egress() {
+    let arch: serde_norway::Value =
+        serde_norway::from_str(&read("cloudspec/crossing/crossing.yaml")).unwrap();
+    let link = &arch["links"][1];
+    assert_eq!(
+        (
+            link["from"].as_str(),
+            link["to"].as_str(),
+            link["protocol"].as_str()
+        ),
+        (Some("front"), Some("index"), Some("http"))
+    );
+    let egress = arch["parts"]["front"]["egress"].as_sequence().unwrap();
+    assert_eq!(egress.len(), 1);
+    assert_eq!(egress[0].as_str(), Some("metrics.example:443"));
+    let cov = coverage(&fixtures().join("cloudspec/crossing/crossing.coverage.json"));
+    assert_eq!(
+        entry(&cov, T, "units.front.egress[0]")["to"],
+        "links[1].protocol"
+    );
+    let d = read("kubernetes/crossing/deployment-pair-front.yaml");
+    assert!(d.contains("egress.cloudspec/destinations: metrics.example:443\n"));
+
+    // With no architecture link like it, the crossing is a link of its own.
+    let b = variant_of(
+        CROSSING,
+        "crossing-own-link",
+        "link: front -> index carries lookup, ",
+        "",
+    );
+    let (code, cov, arch) = translate_variant(&b);
+    assert_eq!(code, Some(0));
+    assert_eq!(entry(&cov, T, "units.front.egress[0]")["to"], "links[2]");
+    let arch: serde_norway::Value = serde_norway::from_str(&arch.unwrap()).unwrap();
+    assert_eq!(arch["links"][2]["protocol"].as_str(), Some("http"));
+}
+
+#[test]
+fn ingress_bind_decides_the_service_and_the_probes() {
+    let sts = read("kubernetes/workload/statefulset-local-worker.yaml");
+    let svc = read("kubernetes/workload/service-local-worker.yaml");
+    assert!(svc.contains("port: 8080") && !svc.contains("9090"));
+    assert!(sts.contains("containerPort: 8080") && !sts.contains("containerPort: 9090"));
+    assert!(sts.contains(
+        "readinessProbe:\n          httpGet:\n            path: /ready\n            port: 8080"
+    ));
+    assert!(
+        sts.contains("startupProbe:\n          exec:\n            command:\n            - worker")
+    );
+    assert!(!sts.contains("livenessProbe"));
+    let cov = coverage(&fixtures().join("kubernetes/workload/coverage.json"));
+    let alive = entry(&cov, G, "parts.worker.checks.alive");
+    assert_eq!(alive["status"], "mapped_with_loss");
+    assert!(alive["note"]
+        .as_str()
+        .unwrap()
+        .contains("kubelet probes the pod IP"));
+
+    let b = variant_of(WORKLOAD, "ingress-bind", "bind: loopback", "bind: public");
+    let (code, cov, _) = translate_variant(&b);
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        status_rule(entry(&cov, T, "ingress[1]")),
+        (Some("refused"), Some("ingress_bind"))
+    );
+}
+
+#[test]
+fn a_volume_is_mounted_at_its_mount_and_one_without_is_refused() {
+    let sts = read("kubernetes/workload/statefulset-local-worker.yaml");
+    assert!(sts.contains("mountPath: /var/cache/worker"));
+    // The older format keeps /state, mapped with loss.
+    let cov = coverage(&fixtures().join("cloudspec/neutral/control-plane-server.coverage.json"));
+    let e = entry(
+        &cov,
+        T,
+        "units.control-plane-server.claims.volumes.state.mount",
+    );
+    assert_eq!(e["status"], "mapped_with_loss");
+    assert!(
+        read("kubernetes/neutral/statefulset-cluster-control-plane-server.yaml")
+            .contains("mountPath: /state")
+    );
+    // A hand-written architecture with a volume and no mount: the generator refuses it.
+    let a = variant_of(
+        "cloudspec/workload/workload.yaml",
+        "arch-no-mount",
+        "    mount: /var/cache/worker\n",
+        "",
+    );
+    let out = Path::new(&a).parent().unwrap().join("out");
+    let run = cloudspec(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        &a,
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    let cov = coverage(&out.join("coverage.json"));
+    assert_eq!(
+        status_rule(entry(&cov, G, "parts.cache")),
+        (Some("refused"), Some("volume_mount_missing"))
+    );
+    assert_eq!(cov["steps"][0]["status"], "refused");
+}
+
+#[test]
+fn image_pull_comes_from_the_flag_else_the_binding_else_is_not_written() {
+    let sts = read("kubernetes/workload/statefulset-local-worker.yaml");
+    assert!(sts.contains("imagePullPolicy: Never"));
+    let cov = coverage(&fixtures().join("kubernetes/workload/coverage.json"));
+    let e = entry(&cov, G, "binding.document.target.images");
+    assert_eq!(e["to"], "containers[].imagePullPolicy");
+
+    let neutral = coverage(&fixtures().join("kubernetes/neutral/coverage.json"));
+    assert!(entry(&neutral, G, "image_pull").get("to").is_none());
+    assert!(
+        !read("kubernetes/neutral/statefulset-cluster-control-plane-server.yaml")
+            .contains("imagePullPolicy")
+    );
+
+    let out = scratch("image-pull-flag").join("out");
+    ok(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        &fx(WORKLOAD),
+        "--out",
+        out.to_str().unwrap(),
+        "--image-pull",
+        "if-not-present",
+    ]);
+    let got = std::fs::read_to_string(out.join("statefulset-local-worker.yaml")).unwrap();
+    assert!(got.contains("imagePullPolicy: IfNotPresent"));
+    let cov = coverage(&out.join("coverage.json"));
+    assert_eq!(entry(&cov, G, "--image-pull")["status"], "mapped");
+
+    let out = scratch("image-pull-bad").join("out");
+    let run = cloudspec(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        &fx(WORKLOAD),
+        "--out",
+        out.to_str().unwrap(),
+        "--image-pull",
+        "sometimes",
+    ]);
+    assert_eq!(run.status.code(), Some(2));
+}
+
+#[test]
+fn a_refusal_run_exits_1_and_writes_coverage_with_a_status_on_every_step() {
+    let out = scratch("refusal-run").join("out");
+    let run = cloudspec(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        &fx(REFUSED),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    let bytes = std::fs::read(out.join("coverage.json")).unwrap();
+    let cov: Value = serde_json::from_slice(&bytes).unwrap();
+    let steps = cov["steps"].as_array().unwrap();
+    assert!(!steps.is_empty());
+    for s in steps {
+        assert!(s["status"].is_string(), "{s}");
+    }
+    assert_eq!(steps[0]["status"], "refused");
+    assert_eq!(files(&out).len(), 1, "no manifest on a refusal");
+    for (object, rule) in [
+        ("architecture.document.parts.stray", "part_unpacked"),
+        ("units.job.egress[0]", "egress_form"),
+        (
+            "units.job.claims.volumes.notes.mount",
+            "volume_mount_missing",
+        ),
+    ] {
+        assert_eq!(
+            status_rule(entry(&cov, T, object)),
+            (Some("refused"), Some(rule))
+        );
+    }
+    let value = b"never-print-7f3a9c";
+    for all in [&run.stdout, &run.stderr, &bytes] {
+        assert!(!all.windows(value.len()).any(|w| w == value));
+    }
 }

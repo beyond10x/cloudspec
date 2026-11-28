@@ -1,0 +1,321 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate agenticspec",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "agenticspec-deployment/1",
+        "digest": "sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1"
+      },
+      "counts": {
+        "mapped": 33,
+        "mapped_with_loss": 1,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "binding.name",
+          "status": "mapped",
+          "to": "parts.edge",
+          "note": "the bundle declares no scope; its one scope (one namespace) takes the binding's name"
+        },
+        {
+          "object": "ingress[0]",
+          "status": "mapped",
+          "to": "parts.gateway.ports",
+          "note": "served on every address: a Service port"
+        },
+        {
+          "object": "units.gateway",
+          "status": "mapped",
+          "to": "parts.gateway",
+          "note": "a unit of kind service: a workload of kind service"
+        },
+        {
+          "object": "units.gateway.code.runtime",
+          "status": "mapped",
+          "to": "parts.gateway.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime"
+        },
+        {
+          "object": "units.gateway.claims",
+          "status": "mapped",
+          "to": "parts.gateway.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.gateway.isolation",
+          "status": "mapped",
+          "to": "parts.gateway.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.gateway.checks.ready",
+          "status": "mapped",
+          "to": "parts.gateway.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.gateway.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.gateway.egress[0]",
+          "status": "mapped",
+          "to": "parts.gateway.egress",
+          "note": "a destination by name; carries and link kept as provenance"
+        },
+        {
+          "object": "units.gateway.egress[1]",
+          "status": "mapped",
+          "to": "parts.gateway.egress",
+          "note": "a destination by name; carries and link kept as provenance"
+        },
+        {
+          "object": "units.gateway.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "architecture.document.parts.gateway",
+          "status": "mapped",
+          "to": "parts.gateway",
+          "note": "the part its unit is named after: a workload"
+        },
+        {
+          "object": "architecture.document.parts.operator",
+          "status": "mapped",
+          "to": "parts.operator",
+          "note": "an external principal: an actor"
+        },
+        {
+          "object": "external[0]",
+          "status": "mapped",
+          "to": "parts.operator.reach",
+          "note": "reached by a destination name"
+        },
+        {
+          "object": "architecture.document.parts.catalog",
+          "status": "mapped",
+          "to": "parts.catalog",
+          "note": "an external dependency: never deployed, keeps its block"
+        },
+        {
+          "object": "external[1]",
+          "status": "mapped",
+          "to": "parts.catalog.reach",
+          "note": "reached at an address"
+        },
+        {
+          "object": "architecture.document.parts.ledger",
+          "status": "mapped",
+          "to": "parts.ledger",
+          "note": "an external dependency: never deployed, keeps its block"
+        },
+        {
+          "object": "external[2]",
+          "status": "mapped",
+          "to": "parts.ledger.reach",
+          "note": "reached by a destination name"
+        },
+        {
+          "object": "architecture.document.links[0]",
+          "status": "mapped",
+          "to": "links[0]",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.links[1]",
+          "status": "mapped",
+          "to": "links[1]",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.links[2]",
+          "status": "mapped",
+          "to": "links[2]",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.border",
+          "status": "mapped",
+          "to": "border",
+          "note": ""
+        },
+        {
+          "object": "architecture.name",
+          "status": "mapped",
+          "to": "architecture",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.summary",
+          "status": "mapped",
+          "to": "summary",
+          "note": ""
+        },
+        {
+          "object": "packing",
+          "status": "mapped",
+          "note": "units and external parts, read through units[], external and the parts"
+        },
+        {
+          "object": "binding.document.target.isolation",
+          "status": "mapped",
+          "note": "what the target gives; each unit's isolation (what its parts need) is checked against it"
+        },
+        {
+          "object": "binding.document.claims",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.parts",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.packing",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "runtimes.sha256:2222222222222222222222222222222222222222222222222222222222222222",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "contract",
+          "status": "mapped_with_loss",
+          "note": "ports, protocols and invariants of the contract have no construct in this slice"
+        },
+        {
+          "object": "requirements",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "nested",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "agents",
+          "status": "mapped",
+          "note": "none declared"
+        }
+      ]
+    },
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:f6761d6aec56119f870911f3771a337aa1b2ee6d7acd4b54f92a08a98c5f1e60"
+      },
+      "counts": {
+        "mapped": 14,
+        "mapped_with_loss": 3,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "parts.edge",
+          "status": "mapped",
+          "to": "Namespace edge",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.gateway",
+          "status": "mapped",
+          "to": "Deployment edge/gateway",
+          "note": "a service"
+        },
+        {
+          "object": "parts.gateway.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.gateway.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.gateway.ports",
+          "status": "mapped",
+          "to": "containerPort and Service gateway",
+          "note": ""
+        },
+        {
+          "object": "parts.gateway.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.gateway.checks.ready",
+          "status": "mapped",
+          "to": "readinessProbe",
+          "note": ""
+        },
+        {
+          "object": "parts.gateway.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.gateway.egress",
+          "status": "mapped",
+          "to": "egress.cloudspec/destinations",
+          "note": "by destination, on the pod template"
+        },
+        {
+          "object": "parts.operator",
+          "status": "mapped_with_loss",
+          "note": "an actor outside the cluster has no Kubernetes form"
+        },
+        {
+          "object": "parts.catalog",
+          "status": "mapped",
+          "note": "an external dependency: never deployed, no object written"
+        },
+        {
+          "object": "parts.ledger",
+          "status": "mapped",
+          "note": "an external dependency: never deployed, no object written"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "to": "Service gateway",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[1]",
+          "status": "mapped_with_loss",
+          "note": "the target serves no port: no Service, the link has no Kubernetes form"
+        },
+        {
+          "object": "links[2]",
+          "status": "mapped_with_loss",
+          "note": "the target serves no port: no Service, the link has no Kubernetes form"
+        },
+        {
+          "object": "border.gateway",
+          "status": "mapped",
+          "to": "Service gateway",
+          "note": ""
+        }
+      ]
+    }
+  ]
+}

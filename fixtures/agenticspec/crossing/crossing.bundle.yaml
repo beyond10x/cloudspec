@@ -1,0 +1,72 @@
+format: agenticspec-deployment/1
+generator: agenticspec 0.5.0
+architecture:
+  name: search
+  document:
+    format: agenticspec-architecture/1
+    architecture: search
+    summary: A front unit that a user queries and that looks up an index unit over http; the front also sends metrics to one named destination.
+    parts:
+      front: {block: runtime}
+      index: {block: runtime}
+      user: {block: principal, kind: human}
+    links:
+    - {from: user, to: front, carries: query}
+    - {from: front, to: index, carries: lookup}
+    border: [front]
+binding:
+  name: pair
+  document:
+    format: agenticspec-binding/1
+    binding: pair
+    architecture: search
+    target: {isolation: container}
+packing:
+  strategy: units
+  document:
+    units:
+    - {name: front, kind: service, parts: [front], replicas: 2}
+    - {name: index, kind: service, parts: [index], replicas: 1}
+external:
+- {part: user, kind: human, reach: {name: user}}
+units:
+- name: front
+  kind: service
+  parts: [front]
+  replicas: 2
+  code: {runtime: "sha256:3333333333333333333333333333333333333333333333333333333333333333"}
+  claims: {accelerators: 0, cpu_millis: 200, memory_mib: 128, volumes: []}
+  isolation: none
+  checks:
+    ready: {kind: http, path: /ready, port: 8080}
+  egress:
+  - {name: index, link: front -> index carries lookup, to: index, carries: lookup, unit: index, transport: http}
+  - metrics.example:443
+  secrets: []
+  roles: []
+- name: index
+  kind: service
+  parts: [index]
+  replicas: 1
+  code: {runtime: "sha256:4444444444444444444444444444444444444444444444444444444444444444"}
+  claims: {accelerators: 0, cpu_millis: 500, memory_mib: 256, volumes: []}
+  isolation: none
+  checks:
+    ready: {kind: http, path: /ready, port: 7000}
+  egress: []
+  secrets: []
+  roles: []
+ingress:
+- {unit: front, part: front, port: 8080, bind: all}
+- {unit: index, part: index, port: 7000, bind: all}
+requirements: []
+nested: {}
+agents: {}
+runtimes:
+  sha256:3333333333333333333333333333333333333333333333333333333333333333:
+    image: registry.example/front
+    name: front
+  sha256:4444444444444444444444444444444444444444444444444444444444444444:
+    image: registry.example/index
+    name: index
+digest: sha256:c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2

@@ -3,16 +3,22 @@
   "steps": [
     {
       "step": "generate kubernetes",
+      "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/1",
         "digest": "sha256:7bfae8ed85d32469379c3e66afbf8945d112b407dfbd19b12486dd3877fab88e"
       },
       "counts": {
-        "mapped": 12,
+        "mapped": 13,
         "mapped_with_loss": 1,
         "refused": 0
       },
       "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
         {
           "object": "parts.shop",
           "status": "mapped",

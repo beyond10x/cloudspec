@@ -3,14 +3,15 @@
 //!
 //! A `scope` part becomes a Namespace. A `workloads` part of kind `service` becomes a StatefulSet
 //! when a `resources` volume is `per` it (one volumeClaimTemplate per volume), else a Deployment,
-//! in the namespace of the scope it is `in`; a Service only for the ports it serves. Every object
+//! in the namespace of the scope it is `in`; a Service only for the ports it serves on every
+//! address (a port bound to loopback gets none). An external part is never deployed. Every object
 //! carries its source (format, digest, object path) as annotations.
 
 use serde_norway::{Mapping, Value};
 
 use crate::cover::Step;
 use crate::translate::level;
-use crate::yaml::{at, entries, list, map, n, s, seq, str_at, text};
+use crate::yaml::{at, dest, entries, list, map, n, s, seq, str_at, text};
 
 pub const FORMAT: &str = "cloudspec-architecture/1";
 
@@ -23,11 +24,43 @@ pub struct Manifest {
     pub doc: Value,
 }
 
-pub fn generate(arch: &Value, digest: &str) -> Result<(Vec<Manifest>, Step), String> {
+/// The `imagePullPolicy` of every container (`None`: no field written) and the source that
+/// decided it: the object named in coverage and a note.
+pub struct Pull {
+    pub policy: Option<&'static str>,
+    pub object: String,
+    pub note: String,
+}
+
+/// A workload's served ports: those on every address and those on loopback only; `None` when an
+/// entry is neither a number nor `{port, bind}`.
+fn served(p: &Value) -> Option<(Vec<u64>, Vec<u64>)> {
+    let (mut all, mut lo) = (Vec::new(), Vec::new());
+    for x in seq(p.get("ports")) {
+        let port = at(x, &["port"]).and_then(Value::as_u64);
+        match (x.as_u64(), port, str_at(x, &["bind"])) {
+            (Some(v), _, _) | (None, Some(v), Some("all")) => all.push(v),
+            (None, Some(v), Some("loopback")) => lo.push(v),
+            _ => return None,
+        }
+    }
+    Some((all, lo))
+}
+
+fn serves(p: &Value) -> bool {
+    served(p).is_some_and(|(all, _)| !all.is_empty())
+}
+
+pub fn generate(arch: &Value, digest: &str, pull: &Pull) -> Result<(Vec<Manifest>, Step), String> {
     if str_at(arch, &["format"]) != Some(FORMAT) {
         return Err(format!("the input is not {FORMAT}"));
     }
     let mut step = Step::new("generate kubernetes", FORMAT, digest);
+    let to = pull
+        .policy
+        .map(|_| "containers[].imagePullPolicy")
+        .unwrap_or("");
+    step.mapped(&pull.object, to, &pull.note);
     let parts = entries(arch.get("parts"));
     let block = |name: &str| {
         parts
@@ -40,6 +73,15 @@ pub fn generate(arch: &Value, digest: &str) -> Result<(Vec<Manifest>, Step), Str
     for (pn, p) in &parts {
         let pp = format!("parts.{pn}");
         let prov = provenance(p, digest, &pp);
+        let external = p.get("external").and_then(Value::as_bool) == Some(true);
+        if external && str_at(p, &["block"]) != Some("actors") {
+            step.mapped(
+                &pp,
+                "",
+                "an external dependency: never deployed, no object written",
+            );
+            continue;
+        }
         match str_at(p, &["block"]) {
             Some("scope") => {
                 out.push(Manifest {
@@ -66,7 +108,7 @@ pub fn generate(arch: &Value, digest: &str) -> Result<(Vec<Manifest>, Step), Str
                     })
                     .map(|(vn, v)| (*vn, *v))
                     .collect();
-                workload(&mut step, &mut out, pn, p, ns, &vols, &prov, digest);
+                workload(&mut step, &mut out, pn, p, ns, &vols, &prov, digest, pull);
             }
             Some("resources") => {
                 let owner = str_at(p, &["per"]).unwrap_or("");
@@ -93,10 +135,7 @@ pub fn generate(arch: &Value, digest: &str) -> Result<(Vec<Manifest>, Step), Str
 
     for (i, l) in seq(arch.get("links")).iter().enumerate() {
         let to = str_at(l, &["to"]).unwrap_or("");
-        let serves = parts
-            .iter()
-            .any(|(pn, p)| *pn == to && !seq(p.get("ports")).is_empty());
-        if serves {
+        if parts.iter().any(|(pn, p)| *pn == to && serves(p)) {
             step.mapped(
                 &format!("links[{i}]"),
                 &format!("Service {to}"),
@@ -112,10 +151,7 @@ pub fn generate(arch: &Value, digest: &str) -> Result<(Vec<Manifest>, Step), Str
     }
     for x in seq(arch.get("border")) {
         let b = x.as_str().unwrap_or("");
-        let serves = parts
-            .iter()
-            .any(|(pn, p)| *pn == b && !seq(p.get("ports")).is_empty());
-        if serves {
+        if parts.iter().any(|(pn, p)| *pn == b && serves(p)) {
             step.mapped(&format!("border.{b}"), &format!("Service {b}"), "");
         } else {
             step.loss(
@@ -139,6 +175,7 @@ fn workload(
     vols: &[(&str, &Value)],
     prov: &[(String, String)],
     digest: &str,
+    pull: &Pull,
 ) {
     let pp = format!("parts.{pn}");
     let kind = if vols.is_empty() {
@@ -193,16 +230,28 @@ fn workload(
     let mut container = Mapping::new();
     container.insert(s("name"), s(pn));
     container.insert(s("image"), s(image));
+    if let Some(policy) = pull.policy {
+        container.insert(s("imagePullPolicy"), s(policy));
+    }
 
-    let ports: Vec<u64> = seq(p.get("ports"))
-        .iter()
-        .filter_map(Value::as_u64)
-        .collect();
+    let Some((ports, loopback)) = served(p) else {
+        step.refuse(
+            &format!("{pp}.ports"),
+            "port_form",
+            "a port is a number or `{port, bind}` with bind loopback or all",
+        );
+        return;
+    };
+    let lo_note = if loopback.is_empty() {
+        ""
+    } else {
+        "; a port bound to loopback gets no containerPort and no Service"
+    };
     if ports.is_empty() {
         step.mapped(
             &format!("{pp}.ports"),
             "",
-            "no served port declared: no containerPort, no Service",
+            &format!("no port served on every address: no containerPort, no Service{lo_note}"),
         );
     } else {
         container.insert(
@@ -217,7 +266,7 @@ fn workload(
         step.mapped(
             &format!("{pp}.ports"),
             &format!("containerPort and Service {pn}"),
-            "",
+            lo_note.trim_start_matches("; "),
         );
     }
 
@@ -252,9 +301,19 @@ fn workload(
                 continue;
             }
         };
+        if str_at(c, &["kind"]) == Some("exec") {
+            let Some(cmd) = c.get("command").filter(|x| x.is_sequence()) else {
+                step.refuse(&obj, "check_form", "an exec check needs `command`, a list");
+                continue;
+            };
+            container.insert(s(probe), map([("exec", map([("command", cmd.clone())]))]));
+            step.mapped(&obj, probe, "exec: runs in the container");
+            continue;
+        }
+        let any: Vec<u64> = ports.iter().chain(&loopback).copied().collect();
         let port = at(c, &["port"])
             .and_then(Value::as_u64)
-            .or(match ports.as_slice() {
+            .or(match any.as_slice() {
                 [one] => Some(*one),
                 _ => None,
             });
@@ -262,6 +321,14 @@ fn workload(
             step.loss(&obj, None, "probe not written: no served port declared");
             continue;
         };
+        if loopback.contains(&port) && !ports.contains(&port) {
+            step.loss(
+                &obj,
+                None,
+                "probe not written: its port is bound to loopback and kubelet probes the pod IP",
+            );
+            continue;
+        }
         let path = at(c, &["path"]).cloned().unwrap_or(s("/"));
         container.insert(
             s(probe),
@@ -291,7 +358,18 @@ fn workload(
             step.refuse(&vp, "volume_size", "a volume needs a size");
             continue;
         };
-        mounts.push(map([("name", s(vn)), ("mountPath", s(&format!("/{vn}")))]));
+        let mount = match str_at(v, &["mount"]) {
+            Some(m) if m.starts_with('/') => m,
+            Some(_) => {
+                step.refuse(&vp, "volume_mount_relative", "a mount is an absolute path");
+                continue;
+            }
+            None => {
+                step.refuse(&vp, "volume_mount_missing", "a volume needs `mount`");
+                continue;
+            }
+        };
+        mounts.push(map([("name", s(vn)), ("mountPath", s(mount))]));
         claims.push(map([
             (
                 "metadata",
@@ -308,10 +386,10 @@ fn workload(
                 ]),
             ),
         ]));
-        step.loss(
+        step.mapped(
             &vp,
-            Some(&format!("volumeClaimTemplates.{vn}")),
-            &format!("no mount path in the input; mounted at /{vn}, the part name"),
+            &format!("volumeClaimTemplates.{vn}"),
+            "a claim per instance, mounted at the volume's mount",
         );
     }
     if !mounts.is_empty() {
@@ -341,7 +419,18 @@ fn workload(
             "by name, never a value",
         );
     }
-    let egress: Vec<String> = seq(p.get("egress")).iter().filter_map(text).collect();
+    let Some(egress) = seq(p.get("egress"))
+        .iter()
+        .map(dest)
+        .collect::<Option<Vec<String>>>()
+    else {
+        step.refuse(
+            &format!("{pp}.egress"),
+            "egress_form",
+            "an egress entry is a name or an object with `name`",
+        );
+        return;
+    };
     if egress.is_empty() {
         step.mapped(
             &format!("{pp}.egress"),

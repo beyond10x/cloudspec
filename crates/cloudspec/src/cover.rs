@@ -1,12 +1,14 @@
 //! The coverage report (`cloudspec-coverage/1`): one step per translation or generation, every
 //! object of the step's input listed as mapped, mapped with loss (the loss named) or refused (the
-//! rule named). A refused object stops the run.
+//! rule named). A refused object stops the run. Each step has a `status`, the worst of its
+//! entries: `refused`, else `mapped_with_loss`, else `mapped`.
 
 use std::path::Path;
 
 use serde::Serialize;
 
-#[derive(Serialize, Clone, Copy, PartialEq, Eq)]
+/// Ordered from best to worst, so a step's status is the maximum of its entries'.
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
     Mapped,
@@ -41,6 +43,7 @@ pub struct Counts {
 #[derive(Serialize)]
 pub struct Step {
     pub step: String,
+    pub status: Status,
     pub source: Source,
     pub counts: Counts,
     pub entries: Vec<Entry>,
@@ -50,6 +53,7 @@ impl Step {
     pub fn new(step: &str, format: &str, digest: &str) -> Self {
         Step {
             step: step.into(),
+            status: Status::Mapped,
             source: Source {
                 format: format.into(),
                 digest: digest.into(),
@@ -72,6 +76,7 @@ impl Step {
             Status::MappedWithLoss => self.counts.mapped_with_loss += 1,
             Status::Refused => self.counts.refused += 1,
         }
+        self.status = self.status.max(status);
         self.entries.push(Entry {
             object: object.into(),
             status,

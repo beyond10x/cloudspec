@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_norway::Value;
 
 use crate::generate::{EGRESS_KEY, EGRESS_PREFIX};
-use crate::yaml::{at, entries, seq, str_at, text};
+use crate::yaml::{at, dest, entries, seq, str_at, text};
 
 #[derive(Serialize)]
 pub struct Violation {
@@ -63,7 +63,7 @@ fn declared(arch: &Value, part: Option<&str>) -> Declared {
         d.secrets
             .extend(seq(p.get("secrets")).iter().filter_map(text));
         d.egress
-            .extend(seq(p.get("egress")).iter().filter_map(text));
+            .extend(seq(p.get("egress")).iter().filter_map(dest));
     }
     d
 }

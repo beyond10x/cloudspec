@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: index
+  namespace: pair
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: index
+  annotations:
+    cloudspec/part: index
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2
+    cloudspec/source-path: units.index
+spec:
+  selector:
+    app.kubernetes.io/name: index
+  ports:
+  - port: 7000
+    targetPort: 7000

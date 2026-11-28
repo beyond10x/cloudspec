@@ -2,13 +2,15 @@
 //!
 //! What this slice maps: units of kind `core` and `service` to `workloads` parts of kind
 //! `service`; a unit's per-instance volume claims to `resources` parts of kind `volume` with
-//! `per`; external principals to `actors` parts; links and border as they are; the binding's name
-//! to the one `scope` part. Served ports come only from the bundle's `ingress` (an entry with
-//! `port` and `unit` or `part`) and probe targets only from a check's own `port`; an `address` on
-//! a part is never read as a port. Everything else is listed in the coverage report as mapped with
-//! loss or refused by name.
+//! `per` and `mount`; parts listed in the bundle's `external` (or the older `packing.external`)
+//! to external parts, never deployed (a principal to an `actors` part, any other part keeping its
+//! block, with its `reach`); links and border as they are, an egress entry that crosses to another
+//! unit as a link with `protocol`; the binding's name to the one `scope` part. Served ports come
+//! only from the bundle's `ingress` (an entry with `port`, `unit` or `part`, and `bind`) and
+//! probe targets only from a check's own `port`; an `address` on a part is never read as a port.
+//! Everything else is listed in the coverage report as mapped with loss or refused by name.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde_norway::{Mapping, Value};
 
@@ -26,7 +28,7 @@ pub fn level(x: &str) -> Option<usize> {
 }
 
 /// Top-level members of a bundle this translator reads; any other member is listed as not read.
-const MEMBERS: [&str; 13] = [
+const MEMBERS: [&str; 14] = [
     "format",
     "generator",
     "architecture",
@@ -36,6 +38,7 @@ const MEMBERS: [&str; 13] = [
     "packing",
     "units",
     "ingress",
+    "external",
     "requirements",
     "agents",
     "runtimes",
@@ -97,8 +100,9 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
         "the bundle declares no scope; its one scope (one namespace) takes the binding's name",
     );
 
-    // Served ports, from the ingress member only.
-    let mut served: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+    // Served ports, from the ingress member only. A port bound to every address is a number in
+    // `ports`; a port bound to loopback is `{port, bind: loopback}`.
+    let mut served: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     let ingress = seq(b.get("ingress"));
     if ingress.is_empty() {
         step.mapped("ingress", "", "none declared: no served port, no Service");
@@ -106,21 +110,38 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
     for (i, e) in ingress.iter().enumerate() {
         let obj = format!("ingress[{i}]");
         let target = str_at(e, &["unit"]).or_else(|| str_at(e, &["part"]));
-        match (target, at(e, &["port"]).and_then(Value::as_u64)) {
-            (Some(t), Some(port)) => {
-                served.entry(t.to_owned()).or_default().push(port);
-                step.mapped(
-                    &obj,
-                    &format!("parts.{t}.ports"),
-                    "a served port of the part",
-                );
-            }
-            _ => step.refuse(
+        let (Some(t), Some(port)) = (target, at(e, &["port"]).and_then(Value::as_u64)) else {
+            step.refuse(
                 &obj,
                 "ingress_form",
-                "an ingress entry needs `port` and `unit` or `part`",
-            ),
-        }
+                "an ingress entry needs an integer `port` and `unit` or `part`",
+            );
+            continue;
+        };
+        let to = format!("parts.{t}.ports");
+        let entry = match str_at(e, &["bind"]) {
+            Some("all") => {
+                step.mapped(&obj, &to, "served on every address: a Service port");
+                n(port)
+            }
+            Some("loopback") => {
+                step.mapped(&obj, &to, "bound to loopback: no Service");
+                map([("port", n(port)), ("bind", s("loopback"))])
+            }
+            None if e.get("bind").is_none() => {
+                step.loss(
+                    &obj,
+                    Some(&to),
+                    "no bind declared: taken as every address, a Service port",
+                );
+                n(port)
+            }
+            _ => {
+                step.refuse(&obj, "ingress_bind", "known binds: loopback, all");
+                continue;
+            }
+        };
+        served.entry(t.to_owned()).or_default().push(entry);
     }
 
     // Which unit packs which part.
@@ -156,10 +177,49 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             );
         }
     }
-    let external: BTreeSet<&str> = seq(at(b, &["packing", "document", "external"]))
-        .iter()
-        .filter_map(Value::as_str)
-        .collect();
+    // External parts: the bundle's `external` (`{part, kind, reach}` each), else the names of
+    // `packing.external` (the older form, no reach).
+    let (ext_list, ext_base) = match b.get("external") {
+        Some(x) => (seq(Some(x)), "external"),
+        None => (
+            seq(at(b, &["packing", "document", "external"])),
+            "packing.document.external",
+        ),
+    };
+    let mut external: BTreeMap<&str, (Option<&Value>, String)> = BTreeMap::new();
+    for (i, e) in ext_list.iter().enumerate() {
+        let ep = format!("{ext_base}[{i}]");
+        match (e.as_str(), str_at(e, &["part"])) {
+            (Some(pn), _) => {
+                external.insert(pn, (None, ep));
+            }
+            (None, Some(pn)) => {
+                external.insert(pn, (Some(e), ep));
+            }
+            _ => step.refuse(
+                &ep,
+                "external_form",
+                "an external entry is a part name or has `part`",
+            ),
+        }
+    }
+    for (pn, (_, ep)) in &external {
+        if !arch_parts.iter().any(|(x, _)| x == pn) {
+            step.refuse(
+                ep,
+                "external_unknown",
+                "an external entry names no part of the architecture",
+            );
+        }
+    }
+    // A bundle with no `mount` on any volume claim is of the older format: volumes are mounted at
+    // their part name.
+    let old_mounts = !units.iter().any(|u| {
+        seq(at(u, &["claims", "volumes"]))
+            .iter()
+            .any(|v| v.get("mount").is_some())
+    });
+    let mut crossings = Vec::new();
     let given = str_at(binding, &["target", "isolation"]).unwrap_or("none");
 
     for (pn, p) in &arch_parts {
@@ -181,7 +241,16 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
         }
         match owner.get(pn) {
             Some(u) if str_at(u, &["name"]) == Some(*pn) => {
-                let w = workload(&mut step, b, digest, scope, given, u, served.get(*pn));
+                let w = workload(
+                    &mut step,
+                    b,
+                    digest,
+                    scope,
+                    given,
+                    u,
+                    served.get(*pn),
+                    &mut crossings,
+                );
                 step.mapped(
                     &pp,
                     &format!("parts.{pn}"),
@@ -219,6 +288,30 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
                 if let Some(x) = p.get("sharing") {
                     v.insert(s("sharing"), x.clone());
                 }
+                let mp = format!("{cp}.mount");
+                let to = format!("parts.{pn}.mount");
+                match str_at(claim, &["mount"]) {
+                    Some(m) if m.starts_with('/') => {
+                        v.insert(s("mount"), s(m));
+                        step.mapped(&mp, &to, "the volume's mount path");
+                    }
+                    Some(_) => {
+                        step.refuse(&mp, "volume_mount_relative", "a mount is an absolute path");
+                        continue;
+                    }
+                    None if old_mounts => {
+                        v.insert(s("mount"), s(&format!("/{pn}")));
+                        step.loss(
+                            &mp,
+                            Some(&to),
+                            &format!("older bundle format, no mount declared: mounted at /{pn}, the part name"),
+                        );
+                    }
+                    None => {
+                        step.refuse(&mp, "volume_mount_missing", "a volume claim needs `mount`");
+                        continue;
+                    }
+                }
                 v.insert(s("source"), source(digest, &pp));
                 parts.insert(s(pn), Value::Mapping(v));
                 step.mapped(
@@ -228,40 +321,69 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
                 );
                 step.mapped(&cp, &format!("parts.{pn}"), "size and access of the volume");
             }
-            None if external.contains(pn) && str_at(p, &["block"]) == Some("principal") => {
-                let mut a = Mapping::new();
-                a.insert(s("block"), s("actors"));
-                if let Some(k) = p.get("kind") {
-                    a.insert(s("kind"), k.clone());
+            None => match external.get(pn) {
+                Some((e, ep)) => {
+                    let x = external_part(&mut step, digest, pn, p, *e, ep);
+                    parts.insert(s(pn), x);
                 }
-                a.insert(s("external"), Value::Bool(true));
-                a.insert(s("source"), source(digest, &pp));
-                parts.insert(s(pn), Value::Mapping(a));
-                step.mapped(
+                None => step.refuse(
                     &pp,
-                    &format!("parts.{pn}"),
-                    "an external principal: an actor",
-                );
-            }
-            None => step.refuse(
-                &pp,
-                "part_unpacked",
-                "a part in no unit that is not an external principal",
-            ),
+                    "part_unpacked",
+                    "a part in no unit that is not listed as external",
+                ),
+            },
         }
     }
 
+    // The architecture's links; a unit's egress entry that crosses to another unit gives its link
+    // the transport as `protocol`, or a link of its own when the architecture has none like it.
     let mut links = Vec::new();
+    let mut used = vec![false; crossings.len()];
     for (i, l) in seq(doc.get("links")).iter().enumerate() {
         let lp = format!("architecture.document.links[{i}]");
         let field = |k: &str| at(l, &[k]).cloned().unwrap_or(Value::Null);
-        links.push(map([
-            ("from", field("from")),
-            ("to", field("to")),
-            ("carries", field("carries")),
-            ("source", source(digest, &lp)),
-        ]));
+        let mut m = Mapping::new();
+        for k in ["from", "to", "carries"] {
+            m.insert(s(k), field(k));
+        }
+        let txt = format!(
+            "{} -> {} carries {}",
+            str_at(l, &["from"]).unwrap_or(""),
+            str_at(l, &["to"]).unwrap_or(""),
+            str_at(l, &["carries"]).unwrap_or("")
+        );
+        for (j, c) in crossings.iter().enumerate() {
+            if !used[j] && str_at(c, &["link"]) == Some(txt.as_str()) {
+                used[j] = true;
+                m.insert(s("protocol"), field_of(c, "transport"));
+                step.mapped(
+                    str_at(c, &["object"]).unwrap_or(""),
+                    &format!("links[{i}].protocol"),
+                    "a link between two units: the transport is the link's protocol; no egress",
+                );
+            }
+        }
+        m.insert(s("source"), source(digest, &lp));
+        links.push(Value::Mapping(m));
         step.mapped(&lp, &format!("links[{i}]"), "");
+    }
+    for (j, c) in crossings.iter().enumerate() {
+        if used[j] {
+            continue;
+        }
+        let obj = str_at(c, &["object"]).unwrap_or("");
+        step.mapped(
+            obj,
+            &format!("links[{}]", links.len()),
+            "a link between two units, with the transport as protocol; no egress",
+        );
+        links.push(map([
+            ("from", field_of(c, "from")),
+            ("to", field_of(c, "unit")),
+            ("carries", field_of(c, "carries")),
+            ("protocol", field_of(c, "transport")),
+            ("source", source(digest, obj)),
+        ]));
     }
     let border = at(doc, &["border"])
         .cloned()
@@ -276,13 +398,22 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
     step.mapped(
         "packing",
         "",
-        "units and external principals, read through units[] and the parts",
+        "units and external parts, read through units[], external and the parts",
     );
     step.mapped(
         "binding.document.target.isolation",
         "",
         "what the target gives; each unit's isolation (what its parts need) is checked against it",
     );
+    match images(b) {
+        Ok(None) => {}
+        Ok(Some(_)) => step.mapped(
+            "binding.document.target.images",
+            "",
+            "where the target pulls images from: a target fact, not in the architecture; read by generate kubernetes",
+        ),
+        Err(e) => step.refuse("binding.document.target.images", "images_unknown", &e),
+    }
     for k in ["claims", "parts", "packing"] {
         step.mapped(
             &format!("binding.document.{k}"),
@@ -363,7 +494,81 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
     Ok((Value::Mapping(arch), step))
 }
 
-/// One unit as a `workloads` part; the entries of the unit go to `step`.
+fn field_of(v: &Value, k: &str) -> Value {
+    at(v, &[k]).cloned().unwrap_or(Value::Null)
+}
+
+/// The binding's `target.images` (`registry` or `local`): where the target pulls images from.
+pub fn images(b: &Value) -> Result<Option<&str>, String> {
+    match at(b, &["binding", "document", "target", "images"]) {
+        None => Ok(None),
+        Some(v) => match v.as_str() {
+            Some(x @ ("registry" | "local")) => Ok(Some(x)),
+            _ => Err("known values: registry, local".into()),
+        },
+    }
+}
+
+/// An external part, never deployed: a principal becomes an actor, any other part keeps its
+/// block; both carry `external: true` and the entry's `reach` when it declares one.
+fn external_part(
+    step: &mut Step,
+    digest: &str,
+    pn: &str,
+    p: &Value,
+    e: Option<&Value>,
+    ep: &str,
+) -> Value {
+    let pp = format!("architecture.document.parts.{pn}");
+    let principal = str_at(p, &["block"]) == Some("principal");
+    let mut a = Mapping::new();
+    if principal {
+        a.insert(s("block"), s("actors"));
+    } else if let Some(x) = p.get("block") {
+        a.insert(s("block"), x.clone());
+    }
+    if let Some(k) = e.and_then(|e| e.get("kind")).or_else(|| p.get("kind")) {
+        a.insert(s("kind"), k.clone());
+    }
+    a.insert(s("external"), Value::Bool(true));
+    step.mapped(
+        &pp,
+        &format!("parts.{pn}"),
+        if principal {
+            "an external principal: an actor"
+        } else {
+            "an external dependency: never deployed, keeps its block"
+        },
+    );
+    match e.and_then(|e| e.get("reach")) {
+        None => step.loss(ep, None, "reached: not declared"),
+        Some(r) => match (
+            str_at(r, &["address"]),
+            str_at(r, &["name"]),
+            entries(Some(r)).len(),
+        ) {
+            (Some(x), None, 1) => {
+                a.insert(s("reach"), map([("address", s(x))]));
+                step.mapped(ep, &format!("parts.{pn}.reach"), "reached at an address");
+            }
+            (None, Some(x), 1) => {
+                a.insert(s("reach"), map([("name", s(x))]));
+                step.mapped(
+                    ep,
+                    &format!("parts.{pn}.reach"),
+                    "reached by a destination name",
+                );
+            }
+            _ => step.refuse(ep, "external_reach", "reach is `{address}` or `{name}`"),
+        },
+    }
+    a.insert(s("source"), source(digest, &pp));
+    Value::Mapping(a)
+}
+
+/// One unit as a `workloads` part; the entries of the unit go to `step`, an egress entry that
+/// crosses to another unit to `crossings`.
+#[allow(clippy::too_many_arguments)]
 fn workload(
     step: &mut Step,
     b: &Value,
@@ -371,7 +576,8 @@ fn workload(
     scope: &str,
     given: &str,
     u: &Value,
-    served: Option<&Vec<u64>>,
+    served: Option<&Vec<Value>>,
+    crossings: &mut Vec<Value>,
 ) -> Value {
     let un = str_at(u, &["name"]).unwrap_or("");
     let up = format!("units.{un}");
@@ -463,22 +669,46 @@ fn workload(
 
     let served = served.cloned().unwrap_or_default();
     if !served.is_empty() {
-        w.insert(s("ports"), list(served.iter().map(|p| n(*p)).collect()));
+        w.insert(s("ports"), list(served));
     }
 
     let mut checks = Mapping::new();
     for (cn, c) in entries(u.get("checks")) {
         let obj = format!("{up}.checks.{cn}");
-        if str_at(c, &["kind"]) != Some("http") {
-            step.refuse(&obj, "check_kind", "only http checks map in this slice");
-            continue;
-        }
         let mut m = Mapping::new();
-        m.insert(s("kind"), s("http"));
-        if let Some(p) = c.get("path") {
-            m.insert(s("path"), p.clone());
+        match (str_at(c, &["kind"]), command(c)) {
+            (Some("http"), _) => {
+                m.insert(s("kind"), s("http"));
+                if let Some(p) = c.get("path") {
+                    m.insert(s("path"), p.clone());
+                }
+            }
+            (Some("exec" | "command"), Some(cmd)) => {
+                m.insert(s("kind"), s("exec"));
+                m.insert(s("command"), cmd);
+            }
+            (Some("exec" | "command"), None) => {
+                step.refuse(
+                    &obj,
+                    "check_form",
+                    "an exec check needs `command`, a list of words or one string",
+                );
+                continue;
+            }
+            _ => {
+                step.refuse(
+                    &obj,
+                    "check_kind",
+                    "known check kinds: http, exec (command)",
+                );
+                continue;
+            }
         }
         if let Some(p) = c.get("port") {
+            if p.as_u64().is_none() {
+                step.refuse(&obj, "check_form", "a check's port is an integer");
+                continue;
+            }
             m.insert(s("port"), p.clone());
         }
         checks.insert(s(cn), Value::Mapping(m));
@@ -500,32 +730,35 @@ fn workload(
         );
     }
 
-    for (key, field) in [("secrets", "secrets"), ("egress", "egress")] {
-        let mut names = Vec::new();
-        let items = seq(u.get(key));
-        if items.is_empty() {
-            step.mapped(&format!("{up}.{key}"), "", "none declared; nothing granted");
-        }
-        for (i, x) in items.iter().enumerate() {
-            let obj = format!("{up}.{key}[{i}]");
-            match text(x).or_else(|| str_at(x, &["name"]).map(Into::into)) {
-                Some(v) => {
-                    step.mapped(
-                        &obj,
-                        &format!("parts.{un}.{field}"),
-                        "by name, never a value",
-                    );
-                    names.push(crate::yaml::s(&v));
-                }
-                None => step.refuse(
-                    &obj,
-                    &format!("{key}_form"),
-                    "an entry that is neither a name nor has one",
-                ),
-            }
-        }
-        w.insert(s(field), list(names));
+    let mut names = Vec::new();
+    let items = seq(u.get("secrets"));
+    if items.is_empty() {
+        step.mapped(
+            &format!("{up}.secrets"),
+            "",
+            "none declared; nothing granted",
+        );
     }
+    for (i, x) in items.iter().enumerate() {
+        let obj = format!("{up}.secrets[{i}]");
+        match text(x).or_else(|| str_at(x, &["name"]).map(Into::into)) {
+            Some(v) => {
+                step.mapped(
+                    &obj,
+                    &format!("parts.{un}.secrets"),
+                    "by name, never a value",
+                );
+                names.push(s(&v));
+            }
+            None => step.refuse(
+                &obj,
+                "secrets_form",
+                "an entry that is neither a name nor has one",
+            ),
+        }
+    }
+    w.insert(s("secrets"), list(names));
+    w.insert(s("egress"), list(egress(step, un, u, crossings)));
     if seq(u.get("roles")).is_empty() {
         step.mapped(&format!("{up}.roles"), "", "none declared; nothing granted");
     }
@@ -538,6 +771,84 @@ fn workload(
     }
     w.insert(s("source"), source(digest, &up));
     Value::Mapping(w)
+}
+
+/// The command of an exec check: a list of words, or one string split at white space.
+fn command(c: &Value) -> Option<Value> {
+    let words: Vec<Value> = match c.get("command")? {
+        Value::String(x) => x.split_whitespace().map(s).collect(),
+        Value::Sequence(xs) => xs
+            .iter()
+            .map(|x| x.as_str().map(s))
+            .collect::<Option<_>>()?,
+        _ => return None,
+    };
+    (!words.is_empty()).then_some(list(words))
+}
+
+/// A unit's egress destinations. An entry is a plain name, or an object: with `unit` and
+/// `transport` it crosses to another unit of the bundle (a link, pushed to `crossings`, no
+/// egress); else its destination is its `name`, or its `to` when it is `external: true`. The
+/// object keeps `carries` and `link` as provenance.
+fn egress(step: &mut Step, un: &str, u: &Value, crossings: &mut Vec<Value>) -> Vec<Value> {
+    let up = format!("units.{un}");
+    let items = seq(u.get("egress"));
+    if items.is_empty() {
+        step.mapped(
+            &format!("{up}.egress"),
+            "",
+            "none declared; nothing granted",
+        );
+    }
+    let to = format!("parts.{un}.egress");
+    let mut out = Vec::new();
+    for (i, x) in items.iter().enumerate() {
+        let obj = format!("{up}.egress[{i}]");
+        if let Value::String(name) = x {
+            step.mapped(&obj, &to, "a destination by name");
+            out.push(s(name));
+            continue;
+        }
+        let field = |k: &str| str_at(x, &[k]);
+        if let (Some(unit), Some(transport)) = (field("unit"), field("transport")) {
+            let mut c = Mapping::new();
+            c.insert(s("object"), s(&obj));
+            c.insert(s("from"), s(un));
+            c.insert(s("unit"), s(unit));
+            c.insert(s("transport"), s(transport));
+            for k in ["link", "carries"] {
+                if let Some(v) = field(k) {
+                    c.insert(s(k), s(v));
+                }
+            }
+            crossings.push(Value::Mapping(c));
+            continue;
+        }
+        let external = x.get("external").and_then(Value::as_bool) == Some(true);
+        let name = field("name").or(field("to").filter(|_| external));
+        let Some(name) = name else {
+            step.refuse(
+                &obj,
+                "egress_form",
+                "an egress entry is a name, an object with `name`, an object with `to` and `external: true`, or one with `unit` and `transport`",
+            );
+            continue;
+        };
+        let mut d = Mapping::new();
+        d.insert(s("name"), s(name));
+        for k in ["to", "carries", "link"] {
+            if let Some(v) = field(k) {
+                d.insert(s(k), s(v));
+            }
+        }
+        step.mapped(
+            &obj,
+            &to,
+            "a destination by name; carries and link kept as provenance",
+        );
+        out.push(Value::Mapping(d));
+    }
+    out
 }
 
 /// The image of a unit as `name@sha256:<digest>`: from the unit's code when it names one, or from
