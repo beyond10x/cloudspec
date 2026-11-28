@@ -6,7 +6,7 @@ status: draft
 title: 'A quantitative load model: cloudspec simulate under a load profile'
 relations:
 - serves: vision:cloudspec
-revision: 1
+revision: 2
 ---
 ## Outcome
 
@@ -34,7 +34,7 @@ Owner, 2026-11-28 (relayed by the host operator): option B of the fork in story:
 - stdout: `{"kpis": {<kpi id>: number}, "per_part": {<part>: {<kpi id>: number}}, "per_journey": {<journey>: {<kpi id>: number}}}`; no timings, no paths; the same bytes for the same document, profile and seed.
 - A refused architecture or profile: `{"error": "<text>"}` with exit 1; exit 0 with an answer otherwise; exit 2 without an answer (usage).
 - Batch: `cloudspec simulate --load <profile> --seed <n> --batch <p1> ... <pn>` prints `{"results": [...]}`, one entry per path, each byte-equal to its single run, refusals as entries.
-- KPI ids (first set): `throughput_rps` (higher), `latency_p50_ms`, `latency_p95_ms`, `latency_p99_ms` (lower), `failure_rate` (lower), `saturation` (lower, the busiest part's utilisation).
+- KPI ids (first set, qualified as story:external-dependencies-and-kpi-ids requires): `cloud.throughput_rps` (higher), `cloud.latency_p50_ms`, `cloud.latency_p95_ms`, `cloud.latency_p99_ms` (lower), `cloud.failure_rate` (lower), `cloud.saturation` (lower, the busiest part's utilisation); rows in `kpis/catalogue.yaml` (story:load-profile-format).
 
 ## Acceptance
 
