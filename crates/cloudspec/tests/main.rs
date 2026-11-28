@@ -98,7 +98,7 @@ fn entry<'a>(cov: &'a Value, step: &str, object: &str) -> &'a Value {
 /// The bundles with golden outputs: the case directory, the bundle file and the stem of the
 /// translated architecture under `fixtures/cloudspec/<case>/`. `neutral` is the older bundle
 /// format (no `external`, no `mount`, no `bind`).
-const CASES: [(&str, &str, &str); 5] = [
+const CASES: [(&str, &str, &str); 6] = [
     ("neutral", BUNDLE, "control-plane-server"),
     (
         "external",
@@ -116,6 +116,7 @@ const CASES: [(&str, &str, &str); 5] = [
         "workload",
     ),
     ("network", NETWORK, "network"),
+    ("agent", "agenticspec/agent/agent.bundle.yaml", "agent"),
 ];
 const EXTERNAL: &str = "agenticspec/external/external.bundle.yaml";
 const CROSSING: &str = "agenticspec/crossing/crossing.bundle.yaml";
@@ -139,7 +140,7 @@ fn input_fixtures_match_their_sha256sums() {
             n += 1;
         }
     }
-    assert_eq!(n, 9);
+    assert_eq!(n, 10);
 }
 
 #[test]
@@ -180,6 +181,9 @@ fn generate_from_the_translated_architecture_writes_the_same_manifests() {
     for (case, _, stem) in CASES {
         if case == "workload" {
             continue; // target.images lives in the bundle only; covered below
+        }
+        if case == "agent" {
+            continue; // the runtime of role agent-runtime is bound in the bundle; tests/agents
         }
         let out = generate(
             &fx(&format!("cloudspec/{case}/{stem}.yaml")),

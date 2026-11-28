@@ -317,7 +317,7 @@
           "object": "units.operator.code.agents[0]",
           "status": "mapped",
           "to": "parts.operator.package.agent",
-          "note": "the agent document by digest, from agents.<digest>; the agent of part operator"
+          "note": "the agent document by digest, from agents.<digest>.document (no content_base64); the agent of part operator"
         },
         {
           "object": "units.operator.code.role",
@@ -449,7 +449,7 @@
           "object": "units.worker.code.agents[0]",
           "status": "mapped",
           "to": "parts.worker.package.agent",
-          "note": "the agent document by digest, from agents.<digest>; the agent of part worker"
+          "note": "the agent document by digest, from agents.<digest>.document (no content_base64); the agent of part worker"
         },
         {
           "object": "units.worker.code.role",
@@ -912,7 +912,7 @@
           "object": "parts.operator.package.runtime",
           "status": "mapped",
           "to": "containers[0].image",
-          "note": "the image the binding gives role agent-runtime"
+          "note": "the image the --binding file gives role agent-runtime"
         },
         {
           "object": "parts.operator",
@@ -951,7 +951,7 @@
           "object": "parts.operator.package.agent",
           "status": "mapped_with_loss",
           "to": "ConfigMap split/operator-agent",
-          "note": "the agent document by digest, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest; the file is the document as the architecture holds it, re-serialized, so its bytes need not hash to the digest"
+          "note": "the agent document by digest, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest; no content_base64: the file is the document as the architecture holds it, re-serialized, so its bytes need not hash to the digest"
         },
         {
           "object": "parts.operator.secrets",
@@ -974,7 +974,7 @@
           "object": "parts.worker.package.runtime",
           "status": "mapped",
           "to": "containers[0].image",
-          "note": "the image the binding gives role agent-runtime"
+          "note": "the image the --binding file gives role agent-runtime"
         },
         {
           "object": "parts.worker",
@@ -1019,7 +1019,7 @@
           "object": "parts.worker.package.agent",
           "status": "mapped_with_loss",
           "to": "ConfigMap split/worker-agent",
-          "note": "the agent document by digest, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest; the file is the document as the architecture holds it, re-serialized, so its bytes need not hash to the digest"
+          "note": "the agent document by digest, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest; no content_base64: the file is the document as the architecture holds it, re-serialized, so its bytes need not hash to the digest"
         },
         {
           "object": "parts.worker.secrets",

@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: digest-agent
+  namespace: desk
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: digest
+  annotations:
+    cloudspec/part: digest
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5
+    cloudspec/source-path: units.digest
+    cloudspec/agent-digest: sha256:b184e49e5b48b8b7be4fd81f831eb374cfc373795c034d1cb8dc2bc3b0ad258e
+data:
+  agent.yaml: |
+    format: loom.agent/1
+    agent:
+      id: assistant
+      name: Assistant
+      brief: Answer each request from the documents you are given, and say when they do not hold the answer.
+    model:
+      roles:
+      - role: agent
+        model: default

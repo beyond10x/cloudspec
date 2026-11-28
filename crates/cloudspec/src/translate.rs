@@ -3,9 +3,12 @@
 //! Unit kinds, check kinds and roles are decided by the accepted list (`translation/accepts.yaml`,
 //! [`crate::accepts`]). What this slice maps: units of kind `core` and `service` to `workloads`
 //! parts of kind `service`; units of kind `agent` to `workloads` parts of kind `agent` that stay
-//! agents: a `shape` (`service` for a persistent agent, `job`, or `schedule` with the unit's
-//! `schedule` as `calendar`) and a `package` of the agent document by digest (`code.agents`, its
-//! document from `agents.<digest>`) and the runtime (`code.role`, bound at generation, or an image
+//! agents: a `shape` (the unit's `shape` `service`, `job` or `scheduled` mapped by the list,
+//! default `service`; `scheduled`, or a `schedule` alone as older bundles write it, gives `schedule`
+//! with the cron rule as `calendar`) and a `package` of the agent document by digest (`code.agents`;
+//! its exact bytes from `agents.<digest>.content_base64`, refused as `agent_digest_mismatch` when
+//! their sha256 is not the digest, else its `document`) and the runtime (`code.role`, bound at
+//! generation, or an image
 //! by digest); a check of kind `role` as `{kind: role, role, step}`; the role `model-route:<name>`
 //! to a contract need `{contract: model_endpoint, route: <name>}` in `needs`; a role not on the
 //! list is refused (`role_unknown`); a unit's per-instance volume claims to `resources` parts of kind `volume` with
@@ -735,7 +738,7 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             step.mapped(
                 &rp,
                 "",
-                "read through the bundle's runtimes, keyed by digest",
+                &runtime_note(rn, "read through the bundle's runtimes, keyed by digest"),
             );
         } else {
             step.refuse(&rp, "runtime_digest_missing", "a runtime without a digest");
@@ -751,7 +754,7 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             step.mapped(
                 &rp,
                 "",
-                "the image of the units whose code names this digest",
+                &runtime_note(rk, "the image of the units whose code names this digest"),
             );
         } else {
             step.refuse(&rp, "runtime_digest_missing", "a runtime without a digest");
@@ -833,6 +836,42 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
 
 fn field_of(v: &Value, k: &str) -> Value {
     at(v, &[k]).cloned().unwrap_or(Value::Null)
+}
+
+/// Whether a runtime key names a listed role that gives an agent workload its runtime.
+fn runtime_role(key: &str) -> bool {
+    accepts::role(key).is_some_and(|r| r.to == "package.runtime")
+}
+
+/// The coverage note of a runtimes entry: a role's runtime when its key is such a role, else
+/// `other`.
+fn runtime_note(key: &str, other: &str) -> String {
+    if runtime_role(key) {
+        format!("the runtime the bundle binds to role {key}; read by generate kubernetes, pulled by the target.images rules of every image")
+    } else {
+        other.to_owned()
+    }
+}
+
+/// The runtime a bundle binds to a role: `runtimes.<role>` `{image, tag?, digest}`, else the
+/// binding's `runtimes.<role>`, as `name[:tag]@sha256:<digest>`, with the member it came from.
+/// `None` when neither names the role or the entry has no sha256 digest.
+pub fn role_runtime<'a>(b: &'a Value, role: &str) -> Option<(String, &'static str, &'a Value)> {
+    let (r, from) = at(b, &["runtimes", role])
+        .map(|r| (r, "the bundle's runtimes"))
+        .or_else(|| {
+            at(b, &["binding", "document", "runtimes", role])
+                .map(|r| (r, "the bundle's binding.document.runtimes"))
+        })?;
+    let (name, ref_tag, ref_digest) = crate::generate::split_image(str_at(r, &["image"])?);
+    let digest = ref_digest
+        .or_else(|| str_at(r, &["digest"]))
+        .filter(|d| d.starts_with("sha256:"))?;
+    let tag = ref_tag
+        .or_else(|| str_at(r, &["tag"]))
+        .map(|t| format!(":{t}"))
+        .unwrap_or_default();
+    Some((format!("{name}{tag}@{digest}"), from, r))
 }
 
 /// The binding's `target.images` (`registry` or `local`): where the target pulls images from.
@@ -1216,37 +1255,46 @@ fn shape(step: &mut Step, u: &Value, up: &str, un: &str, w: &mut Mapping) {
         .get("schedule")
         .filter(|x| !x.is_null())
         .map(|x| text(x).unwrap_or_default());
-    let shapes = accepts::shapes("agent");
-    match (str_at(u, &["shape"]), schedule) {
-        (None | Some("schedule"), Some(cal)) if !cal.trim().is_empty() => {
-            w.insert(s("shape"), s("schedule"));
-            w.insert(s("calendar"), s(&cal));
-            step.mapped(
-                &format!("{up}.schedule"),
-                &to,
-                "a job started on the unit's calendar rule: shape schedule",
-            );
-        }
-        (_, Some(_)) => step.refuse(
-            &format!("{up}.schedule"),
-            "shape_form",
-            "a schedule is a non-empty calendar rule on a unit of no other shape",
-        ),
-        (Some("schedule"), None) => step.refuse(
-            &format!("{up}.shape"),
-            "shape_form",
-            "shape schedule needs the unit's `schedule`, a calendar rule",
-        ),
-        (Some(x), None) if shapes.contains(&x) => {
-            w.insert(s("shape"), s(x));
-            step.mapped(&format!("{up}.shape"), &to, "the unit's shape");
-        }
-        (Some(_), None) => step.refuse(
+    let shape = str_at(u, &["shape"]);
+    let mapped = shape.map(|x| accepts::unit_shape(TRANSLATOR, x));
+    match (shape, mapped, schedule) {
+        (_, Some(None), _) => step.refuse(
             &format!("{up}.shape"),
             "shape_unknown",
-            &format!("shapes of an agent workload: {}", shapes.join(", ")),
+            &format!(
+                "unit shapes (translation/accepts.yaml): {}",
+                accepts::unit_shapes(TRANSLATOR).join(", ")
+            ),
         ),
-        (None, None) => {
+        (_, None | Some(Some("schedule")), Some(cal)) if !cal.trim().is_empty() => {
+            w.insert(s("shape"), s("schedule"));
+            w.insert(s("calendar"), s(&cal));
+            let note = if shape.is_some() {
+                "shape scheduled: a job started on the unit's `schedule` (cron)"
+            } else {
+                "no shape, a `schedule` (cron): shape scheduled, as older bundles mean it"
+            };
+            step.mapped(&format!("{up}.schedule"), &to, note);
+        }
+        (_, _, Some(_)) => step.refuse(
+            &format!("{up}.schedule"),
+            "shape_form",
+            "a schedule is a non-empty cron rule on a unit of shape scheduled or of no shape",
+        ),
+        (_, Some(Some("schedule")), None) => step.refuse(
+            &format!("{up}.shape"),
+            "shape_form",
+            "shape scheduled needs the unit's `schedule`, a cron rule",
+        ),
+        (Some(x), Some(Some(to_shape)), None) => {
+            w.insert(s("shape"), s(to_shape));
+            step.mapped(
+                &format!("{up}.shape"),
+                &to,
+                &format!("the unit's shape {x}"),
+            );
+        }
+        _ => {
             w.insert(s("shape"), s("service"));
             step.mapped(
                 &format!("{up}.shape"),
@@ -1268,29 +1316,55 @@ fn package(step: &mut Step, b: &Value, u: &Value, up: &str, un: &str, w: &mut Ma
         [one] => {
             let d = str_at(one, &["agent"]).unwrap_or("");
             let doc = at(b, &["agents", d, "document"]);
-            match doc {
+            let content = str_at(b, &["agents", d, "content_base64"]);
+            let obj = format!("{ap}[0]");
+            let to = format!("parts.{un}.package.agent");
+            let part = str_at(one, &["part"])
+                .map(|p| format!("; the agent of part {p}"))
+                .unwrap_or_default();
+            match (doc, content) {
                 _ if !d.starts_with("sha256:") => step.refuse(
-                    &format!("{ap}[0]"),
+                    &obj,
                     "agent_digest_missing",
                     "an agent document is named by its sha256 digest",
                 ),
-                None => step.refuse(
-                    &format!("{ap}[0]"),
+                (_, Some(c)) => match crate::yaml::base64_decode(c) {
+                    None => step.refuse(
+                        &obj,
+                        "agent_content_form",
+                        "agents.<digest>.content_base64 is not standard base64",
+                    ),
+                    Some(bytes) if crate::yaml::sha256(&bytes) != d => step.refuse(
+                        &obj,
+                        "agent_digest_mismatch",
+                        "the sha256 of the decoded content_base64 differs from the agent's digest",
+                    ),
+                    Some(_) => {
+                        pkg.insert(
+                            s("agent"),
+                            map([("digest", s(d)), ("content_base64", s(c))]),
+                        );
+                        step.mapped(
+                            &obj,
+                            &to,
+                            &format!("the agent document's exact bytes (agents.<digest>.content_base64), their sha256 equal to the digest{part}"),
+                        );
+                    }
+                },
+                (None, None) => step.refuse(
+                    &obj,
                     "agent_document_missing",
-                    "no agents entry with a document for the digest",
+                    "no agents entry with a document or content_base64 for the digest",
                 ),
-                Some(doc) => {
+                (Some(doc), None) => {
                     pkg.insert(
                         s("agent"),
                         map([("digest", s(d)), ("document", doc.clone())]),
                     );
-                    let part = str_at(one, &["part"])
-                        .map(|p| format!("; the agent of part {p}"))
-                        .unwrap_or_default();
                     step.mapped(
-                        &format!("{ap}[0]"),
-                        &format!("parts.{un}.package.agent"),
-                        &format!("the agent document by digest, from agents.<digest>{part}"),
+                        &obj,
+                        &to,
+                        &format!("the agent document by digest, from agents.<digest>.document (no content_base64){part}"),
                     );
                 }
             }

@@ -40,7 +40,15 @@ translators:
         note: no plain job workload in this slice; an agent unit takes the shape job
       scheduled:
         refused: unit_kind
-        note: no plain scheduled workload in this slice; an agent unit takes the shape schedule
+        note: no plain scheduled workload in this slice; an agent unit takes the shape scheduled
+    shapes:
+      service:
+        to: service
+      job:
+        to: job
+      scheduled:
+        to: schedule
+        needs: schedule
     check_kinds:
       http:
         to: http
@@ -55,3 +63,7 @@ translators:
       role_unknown: a role not listed under roles
       role_kind: a listed role on a workload kind it is not for
       check_kind: a check kind not listed under check_kinds
+      shape_unknown: a unit shape not listed under shapes
+      shape_form: shape scheduled without a schedule, or a schedule on another shape
+      agent_digest_mismatch: the sha256 of an agent's content_base64 differs from its digest
+      agent_runtime_unbound: an agent unit whose runtime role neither the bundle's runtimes nor the binding names

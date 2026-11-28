@@ -2,6 +2,8 @@
 //! agent unit stays an agent workload, roles are decided by `translation/accepts.yaml`, an agent
 //! workload with no `agent-runtime` binding is refused, and a model route is a contract need.
 
+mod bundle;
+
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;

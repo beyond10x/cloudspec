@@ -1,0 +1,487 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate agenticspec",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "agenticspec-deployment/1",
+        "digest": "sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5"
+      },
+      "counts": {
+        "mapped": 47,
+        "mapped_with_loss": 1,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "binding.name",
+          "status": "mapped",
+          "to": "parts.desk",
+          "note": "the bundle declares no scope; its one scope (one namespace) takes the binding's name"
+        },
+        {
+          "object": "ingress",
+          "status": "mapped",
+          "note": "none declared: no served port, no Service"
+        },
+        {
+          "object": "units.assistant",
+          "status": "mapped",
+          "to": "parts.assistant",
+          "note": "a unit of kind agent: a workload of kind agent"
+        },
+        {
+          "object": "units.assistant.shape",
+          "status": "mapped",
+          "to": "parts.assistant.shape",
+          "note": "none declared and no schedule: a persistent agent, shape service"
+        },
+        {
+          "object": "units.assistant.code.agents[0]",
+          "status": "mapped",
+          "to": "parts.assistant.package.agent",
+          "note": "the agent document's exact bytes (agents.<digest>.content_base64), their sha256 equal to the digest; the agent of part assistant"
+        },
+        {
+          "object": "units.assistant.code.role",
+          "status": "mapped",
+          "to": "parts.assistant.package.runtime",
+          "note": "the runtime is the one bound to role agent-runtime at generation; grants: the unit is run by the runtime the deployment binds to role agent-runtime; that runtime receives the unit's agent document by digest and declares the unit's role checks"
+        },
+        {
+          "object": "units.assistant.claims",
+          "status": "mapped",
+          "to": "parts.assistant.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.assistant.isolation",
+          "status": "mapped",
+          "to": "parts.assistant.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.assistant.checks.startup",
+          "status": "mapped",
+          "to": "parts.assistant.checks.startup",
+          "note": "the check the runtime bound to role agent-runtime declares as step check; resolved from the binding at generation"
+        },
+        {
+          "object": "units.assistant.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.assistant.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.assistant.roles[0]",
+          "status": "mapped",
+          "to": "parts.assistant.package.runtime",
+          "note": "grants: the unit is run by the runtime the deployment binds to role agent-runtime; that runtime receives the unit's agent document by digest and declares the unit's role checks"
+        },
+        {
+          "object": "architecture.document.parts.assistant",
+          "status": "mapped",
+          "to": "parts.assistant",
+          "note": "the part its unit is named after: a workload"
+        },
+        {
+          "object": "units.digest",
+          "status": "mapped",
+          "to": "parts.digest",
+          "note": "a unit of kind agent: a workload of kind agent"
+        },
+        {
+          "object": "units.digest.shape",
+          "status": "mapped",
+          "to": "parts.digest.shape",
+          "note": "the unit's shape job"
+        },
+        {
+          "object": "units.digest.code.agents[0]",
+          "status": "mapped",
+          "to": "parts.digest.package.agent",
+          "note": "the agent document's exact bytes (agents.<digest>.content_base64), their sha256 equal to the digest; the agent of part digest"
+        },
+        {
+          "object": "units.digest.code.role",
+          "status": "mapped",
+          "to": "parts.digest.package.runtime",
+          "note": "the runtime is the one bound to role agent-runtime at generation; grants: the unit is run by the runtime the deployment binds to role agent-runtime; that runtime receives the unit's agent document by digest and declares the unit's role checks"
+        },
+        {
+          "object": "units.digest.claims",
+          "status": "mapped",
+          "to": "parts.digest.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.digest.isolation",
+          "status": "mapped",
+          "to": "parts.digest.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.digest.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.digest.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.digest.roles[0]",
+          "status": "mapped",
+          "to": "parts.digest.package.runtime",
+          "note": "grants: the unit is run by the runtime the deployment binds to role agent-runtime; that runtime receives the unit's agent document by digest and declares the unit's role checks"
+        },
+        {
+          "object": "architecture.document.parts.digest",
+          "status": "mapped",
+          "to": "parts.digest",
+          "note": "the part its unit is named after: a workload"
+        },
+        {
+          "object": "units.nightly",
+          "status": "mapped",
+          "to": "parts.nightly",
+          "note": "a unit of kind agent: a workload of kind agent"
+        },
+        {
+          "object": "units.nightly.schedule",
+          "status": "mapped",
+          "to": "parts.nightly.shape",
+          "note": "shape scheduled: a job started on the unit's `schedule` (cron)"
+        },
+        {
+          "object": "units.nightly.code.agents[0]",
+          "status": "mapped",
+          "to": "parts.nightly.package.agent",
+          "note": "the agent document's exact bytes (agents.<digest>.content_base64), their sha256 equal to the digest; the agent of part nightly"
+        },
+        {
+          "object": "units.nightly.code.role",
+          "status": "mapped",
+          "to": "parts.nightly.package.runtime",
+          "note": "the runtime is the one bound to role agent-runtime at generation; grants: the unit is run by the runtime the deployment binds to role agent-runtime; that runtime receives the unit's agent document by digest and declares the unit's role checks"
+        },
+        {
+          "object": "units.nightly.claims",
+          "status": "mapped",
+          "to": "parts.nightly.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.nightly.isolation",
+          "status": "mapped",
+          "to": "parts.nightly.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.nightly.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.nightly.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.nightly.roles[0]",
+          "status": "mapped",
+          "to": "parts.nightly.package.runtime",
+          "note": "grants: the unit is run by the runtime the deployment binds to role agent-runtime; that runtime receives the unit's agent document by digest and declares the unit's role checks"
+        },
+        {
+          "object": "architecture.document.parts.nightly",
+          "status": "mapped",
+          "to": "parts.nightly",
+          "note": "the part its unit is named after: a workload"
+        },
+        {
+          "object": "architecture.document.border",
+          "status": "mapped",
+          "to": "border",
+          "note": ""
+        },
+        {
+          "object": "architecture.name",
+          "status": "mapped",
+          "to": "architecture",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.summary",
+          "status": "mapped",
+          "to": "summary",
+          "note": ""
+        },
+        {
+          "object": "packing",
+          "status": "mapped",
+          "note": "units and external parts, read through units[], external and the parts"
+        },
+        {
+          "object": "binding.document.target.isolation",
+          "status": "mapped",
+          "note": "what the target gives; each unit's isolation (what its parts need) is checked against it"
+        },
+        {
+          "object": "binding.document.target.images",
+          "status": "mapped",
+          "note": "where the target pulls images from: a target fact, not in the architecture; read by generate kubernetes"
+        },
+        {
+          "object": "binding.document.claims",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.parts",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.packing",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.runtimes.agent-runtime",
+          "status": "mapped",
+          "note": "the runtime the bundle binds to role agent-runtime; read by generate kubernetes, pulled by the target.images rules of every image"
+        },
+        {
+          "object": "runtimes.agent-runtime",
+          "status": "mapped",
+          "note": "the runtime the bundle binds to role agent-runtime; read by generate kubernetes, pulled by the target.images rules of every image"
+        },
+        {
+          "object": "contract",
+          "status": "mapped_with_loss",
+          "note": "ports, protocols and invariants of the contract have no construct in this slice"
+        },
+        {
+          "object": "requirements",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "nested",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "agents.sha256:b184e49e5b48b8b7be4fd81f831eb374cfc373795c034d1cb8dc2bc3b0ad258e",
+          "status": "mapped",
+          "to": "parts.assistant.package.agent",
+          "note": "the agent document of the agent workload assistant, digest, nightly, delivered by digest"
+        }
+      ]
+    },
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:70d76845e3b05d5588022eefc171af4c58f28c3dfd08b6692d9c6dd609d72fd7"
+      },
+      "counts": {
+        "mapped": 29,
+        "mapped_with_loss": 4,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "binding.document.target.images",
+          "status": "mapped",
+          "note": "decided by the binding's target.images (registry): local images are never pulled, registry images get no field"
+        },
+        {
+          "object": "binding.roles.agent-runtime",
+          "status": "mapped",
+          "note": "the runtime of role agent-runtime, for assistant, digest, nightly"
+        },
+        {
+          "object": "parts.desk",
+          "status": "mapped",
+          "to": "Namespace desk",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.assistant.package.runtime",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "the image the bundle's runtimes (runtimes.agent-runtime) gives role agent-runtime"
+        },
+        {
+          "object": "parts.assistant",
+          "status": "mapped_with_loss",
+          "to": "Deployment desk/assistant",
+          "note": "an agent workload of shape service: the agent-runtime image runs the agent document, delivered by digest; Kubernetes has no agent kind"
+        },
+        {
+          "object": "parts.assistant.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.assistant.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest; the tag from the image reference is ignored: a registry image is pulled by digest"
+        },
+        {
+          "object": "parts.assistant.ports",
+          "status": "mapped",
+          "note": "no port served on every address: no containerPort, no Service"
+        },
+        {
+          "object": "parts.assistant.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.assistant.checks.startup",
+          "status": "mapped_with_loss",
+          "note": "the runtime bound to role agent-runtime declares no check for step check: no probe written"
+        },
+        {
+          "object": "parts.assistant.package.agent",
+          "status": "mapped",
+          "to": "ConfigMap desk/assistant-agent",
+          "note": "the agent document's exact bytes (218, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
+        },
+        {
+          "object": "parts.assistant.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.assistant.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.digest.package.runtime",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "the image the bundle's runtimes (runtimes.agent-runtime) gives role agent-runtime"
+        },
+        {
+          "object": "parts.digest",
+          "status": "mapped_with_loss",
+          "to": "Job desk/digest",
+          "note": "an agent workload of shape job: the agent-runtime image runs the agent document, delivered by digest; Kubernetes has no agent kind"
+        },
+        {
+          "object": "parts.digest.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.digest.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest; the tag from the image reference is ignored: a registry image is pulled by digest"
+        },
+        {
+          "object": "parts.digest.ports",
+          "status": "mapped",
+          "note": "no port served on every address: no containerPort, no Service"
+        },
+        {
+          "object": "parts.digest.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.digest.package.agent",
+          "status": "mapped",
+          "to": "ConfigMap desk/digest-agent",
+          "note": "the agent document's exact bytes (218, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
+        },
+        {
+          "object": "parts.digest.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.digest.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.nightly.package.runtime",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "the image the bundle's runtimes (runtimes.agent-runtime) gives role agent-runtime"
+        },
+        {
+          "object": "parts.nightly",
+          "status": "mapped_with_loss",
+          "to": "CronJob desk/nightly",
+          "note": "an agent workload of shape schedule: the agent-runtime image runs the agent document, delivered by digest; Kubernetes has no agent kind"
+        },
+        {
+          "object": "parts.nightly.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.nightly.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest; the tag from the image reference is ignored: a registry image is pulled by digest"
+        },
+        {
+          "object": "parts.nightly.ports",
+          "status": "mapped",
+          "note": "no port served on every address: no containerPort, no Service"
+        },
+        {
+          "object": "parts.nightly.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.nightly.package.agent",
+          "status": "mapped",
+          "to": "ConfigMap desk/nightly-agent",
+          "note": "the agent document's exact bytes (218, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
+        },
+        {
+          "object": "parts.nightly.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.nightly.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.desk.network",
+          "status": "mapped",
+          "to": "NetworkPolicy desk/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        }
+      ]
+    }
+  ]
+}

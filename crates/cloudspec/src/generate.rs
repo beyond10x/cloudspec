@@ -9,12 +9,17 @@
 //!
 //! A `workloads` part of kind `agent` is lowered with loss to a container of its runtime image:
 //! a Deployment or StatefulSet for shape `service`, a Job for `job`, a CronJob for `schedule`.
-//! The runtime image is the one the part names by digest, else the one the binding
-//! (`--binding <file>`, `roles.<role>.image`) gives the role it names; with neither the part is
+//! The runtime image is the one the part names by digest, else, from a bundle, its
+//! `runtimes.<role>` `{image, tag?, digest}` (else the binding's `runtimes.<role>`), pulled by the
+//! `target.images` rules of every image, else the one a `--binding <file>` (`roles.<role>.image`)
+//! gives the role it names; with none the part is
 //! refused (`agent_runtime_unbound`, naming it). The agent document is a ConfigMap
 //! `<part>-agent`, mounted read-only at `/etc/cloudspec/agent/agent.yaml`, its digest in the
 //! annotation `cloudspec/agent-digest` and in `CLOUDSPEC_AGENT_DIGEST`; a document over the
-//! ConfigMap limit is refused (`agent_document_too_large`; an annotation holds less still). A check
+//! ConfigMap limit is refused (`agent_document_too_large`; an annotation holds less still). It
+//! holds the exact bytes of `content_base64` (in `data` when UTF-8, else `binaryData`; a sha256
+//! other than the digest is refused, `agent_digest_mismatch`), else the document re-serialized,
+//! with loss. A check
 //! of kind `role` is the check the bound runtime declares for its step
 //! (`roles.<role>.checks.<step>`), else no probe, with loss. A contract need is listed by name,
 //! bound when the binding names an engine (`needs.<contract>.<name>.engine`), else unbound; it is
@@ -662,9 +667,35 @@ fn workload(
     // digest in the environment of the runtime.
     let mut pod_volumes = Vec::new();
     let mut agent_digest = None;
-    if let Some((d, body)) = &document {
+    if let Some((d, bytes)) = &document {
         let cm = format!("{pn}-agent");
-        if body.len() > AGENT_DOCUMENT_MAX {
+        let (field, stored, note) = match bytes {
+            AgentBytes::Exact {
+                text: Some(t),
+                len,
+                ..
+            } => (
+                "data",
+                t.clone(),
+                format!("the agent document's exact bytes ({len}, UTF-8, sha256 equal to the digest) in data, mounted read-only at {AGENT_DIR}/{AGENT_FILE} with its digest in {AGENT_DIGEST_KEY}"),
+            ),
+            AgentBytes::Exact {
+                text: None,
+                base64,
+                len,
+            } => (
+                "binaryData",
+                base64.clone(),
+                format!("the agent document's exact bytes ({len}, not UTF-8, sha256 equal to the digest) in binaryData, mounted read-only at {AGENT_DIR}/{AGENT_FILE} with its digest in {AGENT_DIGEST_KEY}"),
+            ),
+            AgentBytes::Copy(t) => (
+                "data",
+                t.clone(),
+                format!("the agent document by digest, mounted read-only at {AGENT_DIR}/{AGENT_FILE} with its digest in {AGENT_DIGEST_KEY}; no content_base64: the file is the document as the architecture holds it, re-serialized, so its bytes need not hash to the digest"),
+            ),
+        };
+        let exact = matches!(bytes, AgentBytes::Exact { .. });
+        if stored.len() > AGENT_DOCUMENT_MAX {
             step.refuse(
                 &format!("{pp}.package.agent"),
                 "agent_document_too_large",
@@ -699,14 +730,16 @@ fn workload(
                 ("apiVersion", s("v1")),
                 ("kind", s("ConfigMap")),
                 ("metadata", meta(&cm, Some(ns), pn, &cm_prov, None)),
-                ("data", map([(AGENT_FILE, s(body))])),
+                (field, map([(AGENT_FILE, s(&stored))])),
             ]),
         });
-        step.loss(
-            &format!("{pp}.package.agent"),
-            Some(&format!("ConfigMap {ns}/{cm}")),
-            &format!("the agent document by digest, mounted read-only at {AGENT_DIR}/{AGENT_FILE} with its digest in {AGENT_DIGEST_KEY}; the file is the document as the architecture holds it, re-serialized, so its bytes need not hash to the digest"),
-        );
+        let obj = format!("{pp}.package.agent");
+        let to = format!("ConfigMap {ns}/{cm}");
+        if exact {
+            step.mapped(&obj, &to, &note);
+        } else {
+            step.loss(&obj, Some(&to), &note);
+        }
         agent_digest = Some(d.clone());
     }
     if !mounts.is_empty() {
@@ -887,7 +920,7 @@ fn agent_runtime<'a>(
         step.refuse(
             &obj,
             "agent_runtime_unbound",
-            &format!("agent workload {pn}: no binding names a runtime for role {role} (generate kubernetes --binding <file>, roles.{role}.image)"),
+            &format!("agent workload {pn}: neither the bundle (runtimes.{role}, or the binding's runtimes.{role}) nor a --binding file (roles.{role}.image) names a runtime for role {role}"),
         );
         return None;
     };
@@ -905,27 +938,77 @@ fn agent_runtime<'a>(
     step.mapped(
         &obj,
         to,
-        &format!("the image the binding gives role {role}"),
+        &format!(
+            "the image {} gives role {role}",
+            bound
+                .and_then(|r| str_at(r, &["source"]))
+                .unwrap_or("the --binding file")
+        ),
     );
     Some((image.to_owned(), bound.and_then(|r| r.get("checks"))))
 }
 
-/// The digest of an agent workload's document and the document as YAML text. `None` after a
+/// The bytes of an agent document as a ConfigMap holds them.
+enum AgentBytes {
+    /// The exact bytes from `content_base64`: as text when they are UTF-8, else the base64 for
+    /// `binaryData`; with their length.
+    Exact {
+        text: Option<String>,
+        base64: String,
+        len: usize,
+    },
+    /// No exact bytes: the document re-serialized as YAML.
+    Copy(String),
+}
+
+/// The digest of an agent workload's document and its bytes. The exact bytes
+/// (`content_base64`) are checked against the digest (`agent_digest_mismatch`). `None` after a
 /// refusal.
-fn agent_document(step: &mut Step, pp: &str, p: &Value) -> Option<(String, String)> {
+fn agent_document(step: &mut Step, pp: &str, p: &Value) -> Option<(String, AgentBytes)> {
+    let obj = format!("{pp}.package.agent");
     let a = at(p, &["package", "agent"]);
-    let digest = a.and_then(|a| str_at(a, &["digest"]));
+    let digest = a
+        .and_then(|a| str_at(a, &["digest"]))
+        .filter(|d| d.starts_with("sha256:"));
+    let content = a.and_then(|a| str_at(a, &["content_base64"]));
     let doc = a.and_then(|a| a.get("document"));
-    match (digest, doc) {
-        (Some(d), Some(doc)) if d.starts_with("sha256:") => {
+    match (digest, content, doc) {
+        (Some(d), Some(c), _) => {
+            let Some(bytes) = crate::yaml::base64_decode(c) else {
+                step.refuse(
+                    &obj,
+                    "agent_content_form",
+                    "package.agent.content_base64 is not standard base64",
+                );
+                return None;
+            };
+            if crate::yaml::sha256(&bytes) != d {
+                step.refuse(
+                    &obj,
+                    "agent_digest_mismatch",
+                    "the sha256 of the decoded content_base64 differs from the agent's digest",
+                );
+                return None;
+            }
+            let len = bytes.len();
+            Some((
+                d.to_owned(),
+                AgentBytes::Exact {
+                    text: String::from_utf8(bytes).ok(),
+                    base64: c.chars().filter(|x| !x.is_ascii_whitespace()).collect(),
+                    len,
+                },
+            ))
+        }
+        (Some(d), None, Some(doc)) => {
             let text = crate::yaml::to_string(doc).ok()?;
-            Some((d.to_owned(), text))
+            Some((d.to_owned(), AgentBytes::Copy(text)))
         }
         _ => {
             step.refuse(
-                &format!("{pp}.package.agent"),
+                &obj,
                 "agent_document_missing",
-                "an agent workload needs `package.agent` with a sha256 `digest` and its `document`",
+                "an agent workload needs `package.agent` with a sha256 `digest` and its `content_base64` or `document`",
             );
             None
         }

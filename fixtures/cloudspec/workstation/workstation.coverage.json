@@ -317,7 +317,7 @@
           "object": "units.operator.code.agents[0]",
           "status": "mapped",
           "to": "parts.operator.package.agent",
-          "note": "the agent document by digest, from agents.<digest>; the agent of part operator"
+          "note": "the agent document by digest, from agents.<digest>.document (no content_base64); the agent of part operator"
         },
         {
           "object": "units.operator.code.role",
@@ -449,7 +449,7 @@
           "object": "units.worker.code.agents[0]",
           "status": "mapped",
           "to": "parts.worker.package.agent",
-          "note": "the agent document by digest, from agents.<digest>; the agent of part worker"
+          "note": "the agent document by digest, from agents.<digest>.document (no content_base64); the agent of part worker"
         },
         {
           "object": "units.worker.code.role",

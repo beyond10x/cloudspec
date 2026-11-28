@@ -107,10 +107,15 @@ pub fn check_kinds(translator: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// The shapes of a workload kind.
-pub fn shapes(kind: &str) -> Vec<&'static str> {
-    seq(at(list(), &["workload_kinds", kind, "shapes"]))
-        .iter()
-        .filter_map(Value::as_str)
+/// The workload shape a translator maps a source shape to, if it is on the list.
+pub fn unit_shape(translator: &str, shape: &str) -> Option<&'static str> {
+    str_at(list(), &["translators", translator, "shapes", shape, "to"])
+}
+
+/// The source shapes a translator maps, for a refusal note.
+pub fn unit_shapes(translator: &str) -> Vec<&'static str> {
+    entries(at(list(), &["translators", translator, "shapes"]))
+        .into_iter()
+        .map(|(k, _)| k)
         .collect()
 }
