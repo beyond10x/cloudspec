@@ -727,6 +727,7 @@ nodes and labels them `cloudspec/pool: <name>`, which the pool affinity of a sco
 selects. It writes a workload's tolerations as the pod's `tolerations`, each with operator
 `Equal` (a value) or `Exists` (none) and the effect `NoSchedule`, `PreferNoSchedule` or
 `NoExecute`; the coverage entry `parts.<part>.tolerations` names them.
+`render html` draws a pool in the band of layer 2, "infrastructure" (§ Rendering by layer).
 `architectures/node-pools.yaml` declares an autoscaled pool, a tainted autoscaled pool of arm64
 nodes and a fixed pool of one zone (`fixtures/kubernetes/node-pools`).
 
@@ -1247,12 +1248,13 @@ a workload of two instances spread over nodes on a pool of one zone, found `one_
 ## Rendering by layer
 
 `cloudspec render html` draws the stack: the top-level regions of the page model are bands, one
-per layer present, in layer order (1 contracts, 3 scope, 4 resources, 5 workloads, 6 platform,
-7 edge, 8 service instances, 10 binding with `--binding`, 13 actors), and a last band "outside the
-layers" for an external part that keeps a block of its source. The page model sets
-`layout: bands`, so agenticspec's renderer (`agenticspec-render` at 277e0e5) draws each band
-across the page and stacks the bands top to bottom in that order; what a band holds is laid out
-inside it, and an edge between two bands runs through the gaps between them. A node sits in the
+per layer present, in layer order (1 contracts, 2 infrastructure for a node pool, 3 scope,
+4 resources, 5 workloads, 6 platform, 7 edge, 8 service instances, 10 binding with `--binding`,
+13 actors), and a last band "outside the layers" for an external part that keeps a block of its
+source. The page model sets `layout: bands`, so agenticspec's renderer (`agenticspec-render` at
+277e0e5) draws each band across the page and stacks the bands top to bottom in that order; what
+a band holds is laid out inside it, and an edge between two bands runs through the gaps between
+them. A node sits in the
 band of its block's layer: layer 1 for a contract of a pack (`contracts/<pack>/`), else from one
 table of block and `blocks/` directory (`crates/cloudspec/src/render/layers.rs`); the badge
 `layer` names it in the model. Scope and group regions nest inside the workload band (inside a
