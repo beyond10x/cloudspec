@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-28T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:load-profile-format",
+  "kind": "story",
+  "revision": 4,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "slot task check on integ/28: 416 tests passed"
+  }
+}

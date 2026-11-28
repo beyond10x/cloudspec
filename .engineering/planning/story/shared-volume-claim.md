@@ -2,12 +2,16 @@
 format: aep.planning-md/3
 id: story:shared-volume-claim
 kind: story
-status: draft
+status: implemented
 title: A unit's shared volume claim becomes a mounted volume, no claim dropped
 relations:
 - decomposes: epic:translation
 - serves: vision:cloudspec
-revision: 1
+revision: 4
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T19:56:05Z", actor: "human:operator", revision: 2}
+- {from: "proposed", to: "active", at: "2026-11-28T19:56:05Z", actor: "human:operator", revision: 3}
+- {from: "active", to: "implemented", at: "2026-11-28T19:56:05Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 

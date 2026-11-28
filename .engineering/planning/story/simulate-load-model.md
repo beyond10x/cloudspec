@@ -2,13 +2,17 @@
 format: aep.planning-md/3
 id: story:simulate-load-model
 kind: story
-status: draft
+status: implemented
 title: cloudspec simulate computes throughput, latency and failure rate per part
 relations:
 - decomposes: epic:load-model
 - serves: vision:cloudspec
 - depends_on: story:load-profile-format
-revision: 1
+revision: 4
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T19:56:04Z", actor: "human:operator", revision: 2}
+- {from: "proposed", to: "active", at: "2026-11-28T19:56:04Z", actor: "human:operator", revision: 3}
+- {from: "active", to: "implemented", at: "2026-11-28T19:56:04Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 
