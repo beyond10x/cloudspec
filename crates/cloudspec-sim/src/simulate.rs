@@ -527,8 +527,8 @@ pub fn system_checks(sess: &Session, invariants: &BTreeSet<String>) -> Vec<(Chec
                         .push((tenant, isolation));
                 }
                 // Two tenants share a kernel when each has an instance below MicroVm on the node;
-                // a MicroVm has its own (scheduling.yaml `shared-kernel`, hardening pass 6: a
-                // MicroVm beside another tenant's container is no breach).
+                // a MicroVm has its own (weft:ess/5-runtime/scheduling.yaml `shared-kernel`,
+                // hardening pass 6: a MicroVm beside another tenant's container is no breach).
                 let mut bad = Vec::new();
                 for (node_id, list) in &per_node {
                     let sharing: BTreeSet<&String> = list
@@ -569,10 +569,10 @@ pub fn system_checks(sess: &Session, invariants: &BTreeSet<String>) -> Vec<(Chec
     out
 }
 
-/// `closed-link` (design:tenant-clusters, Step 2b scheduling): no two active placements of one
-/// formation sit in topology groups that a Declared link with `crossable == false` joins, either
-/// direction. Reads `<system>.scheduling.PlacementDecisions` (a decision that is not Released, with a
-/// group) and, for an account with a formation placed in two groups or more,
+/// `closed-link` (weft's design:tenant-clusters, Step 2b scheduling): no two active placements of
+/// one formation sit in topology groups that a Declared link with `crossable == false` joins,
+/// either direction. Reads `<system>.scheduling.PlacementDecisions` (a decision that is not
+/// Released, with a group) and, for an account with a formation placed in two groups or more,
 /// `<system>.cluster.TopologyLinks`.
 fn closed_link_check(
     sess: &Session,
@@ -1915,9 +1915,9 @@ impl<'a, 'c> Ticker<'a, 'c> {
         (std::mem::take(&mut self.sim.log), result.err())
     }
 
-    /// Convergence (sketch § 14: "Convergence is a checked property"): after a walk, its
-    /// controllers tick with no new input until a tick in which no non-`steady` controller sent
-    /// anything, at most `max` ticks.
+    /// Convergence (weft:docs/domain-sketch.md § 14: "Convergence is a checked property"): after
+    /// a walk, its controllers tick with no new input until a tick in which no non-`steady`
+    /// controller sent anything, at most `max` ticks.
     pub fn settle(&mut self, sess: &mut Session<'a>, max: usize) -> Settle {
         std::mem::swap(&mut self.sim.sess, sess);
         let step_seconds = self.sim.sess.step_seconds;

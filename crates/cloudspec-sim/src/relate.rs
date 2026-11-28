@@ -1,5 +1,5 @@
 //! `cloudspec-sim relate`: a metamorphic relation between two experiments (technique 5 of the skill
-//! `ess:hardening`, docs/hardening/pass-3.md). Runs the setup of each on a model of its own and
+//! `ess:hardening`, weft:docs/hardening/pass-3.md). Runs the setup of each on a model of its own and
 //! compares the rows of every parameterless read-your-writes view after it.
 //!
 //! Values are compared after naming: a string the setup bound to a variable reads `$<variable>`;
