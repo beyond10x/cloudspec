@@ -52,7 +52,12 @@ new code is written before the specification of what it implements.
   of one scope and the coverage report beside them the same way, `docs/layers.md` § systemd units) and `check kubernetes` (R68 of
   `story:generate-out-kubernetes`). The constructs it uses are listed in its `src/main.rs`.
   `check [--json] [--strict] <architecture>...` is the architecture check (`src/arch/`, `docs/layers.md`
-  § Layout); `translate`, `generate` and `render` run it and refuse on a violation. What it knows
+  § Layout); `translate`, `generate` and `render` run it and refuse on a violation. `check --json
+  [--strict] --batch <path>...` checks many documents in one run for metaspec's search: one
+  answer `{"results": [...]}`, each entry byte for byte the object `check --json <path>` prints
+  for that path alone (a test compares them), exit 1 when an entry is not valid, exit 2 and no
+  answer on a usage error. metaspec's pack manifest, not this repository, declares the batch and
+  its `limit`. What it knows
   about the format is `crates/cloudspec/format/table.yaml`, compiled against `blocks/` into
   `format/format.json` by `task format`; `task check:format` fails when `blocks/` or the table
   changed since, so a change of `blocks/` runs `task format` in the same change.

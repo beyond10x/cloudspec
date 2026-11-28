@@ -1489,6 +1489,18 @@ work on either side (`vision.md` § 15).
   counts. The rules are in `crates/cloudspec/src/arch/mod.rs`; one broken architecture per rule
   is under `architectures/broken/`, and `architectures/minimal.yaml` is the valid example they
   are made from.
+- The batch form of the checker: `cloudspec check --json [--strict] --batch <path-1> ...
+  <path-n>` checks n documents in one run (stdin unread, no network). It prints one JSON object,
+  `{"results": [...]}`, with exactly one entry per path, in argument order; each entry is, byte
+  for byte, the object `cloudspec check --json [--strict] <path>` prints for that path alone (the
+  single answer's element `/0`), whatever the entry's position or the batch size. A file that
+  cannot be read or parsed is its entry `{file, valid: false, error}` with the error text of the
+  single run, and the other entries are still answered. Exit 0 when every entry is valid, 1 when
+  one is not (a violation or an error entry), both with the answer. No path, no `--json` or an
+  unknown flag exits 2 with nothing on stdout and the reason on stderr. A search scores its
+  candidates with it: metaspec's pack manifest declares `batch: {args: [check, --json, --batch],
+  limit, at: /results}`; on a 20-core host under shared load one run took about 0.7 ms per copy
+  of `architectures/groups.yaml` (0.18 s for 256, 0.74 s for 1024).
 - The output of `cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
   [--coverage <file>]`: one manifest per object in `<dir>`, and the coverage report
   (`cloudspec-coverage/1`) at `--coverage`, else beside the directory as `<dir>.coverage.json`
