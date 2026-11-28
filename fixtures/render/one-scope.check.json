@@ -1,0 +1,60 @@
+[
+  {
+    "file": "fixtures/render/one-scope.yaml",
+    "architecture": "one-scope",
+    "parts": 4,
+    "links": 3,
+    "valid": false,
+    "violations": [
+      {
+        "rule": "placement_form",
+        "gate": true,
+        "message": "parts.shop.placement: a placement names a host or a pool, not both",
+        "subject": "shop"
+      },
+      {
+        "rule": "unknown_link_parts",
+        "gate": true,
+        "message": "links[3]: from \"nowhere\" names no part",
+        "subject": "nowhere->api:http"
+      },
+      {
+        "rule": "parity_form",
+        "gate": true,
+        "message": "parity: a parity names at least two distinct scopes",
+        "subject": "one-scope"
+      },
+      {
+        "rule": "journey_broken",
+        "gate": true,
+        "message": "journeys[0].path[0]: nowhere->api:http names no link",
+        "subject": "order"
+      },
+      {
+        "rule": "use_unresolved",
+        "gate": true,
+        "message": "web: required use port orders on orders/1 has no link to an in port of a provider",
+        "subject": "web",
+        "port": "orders"
+      }
+    ],
+    "warnings": [
+      {
+        "rule": "single_point_of_failure",
+        "gate": false,
+        "message": "api: one instance on journey order",
+        "subject": "api",
+        "journey": "order",
+        "part": "api",
+        "reason": "one_instance"
+      }
+    ],
+    "kpis": {
+      "placement_form": 1,
+      "unknown_link_parts": 1,
+      "parity_form": 1,
+      "journey_broken": 1,
+      "use_unresolved": 1
+    }
+  }
+]

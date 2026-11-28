@@ -1833,7 +1833,7 @@ per layer present, in layer order (1 contracts, 2 infrastructure for a node pool
 4 resources, 5 workloads, 6 platform, 7 edge, 8 service instances, 10 binding with `--binding`,
 13 actors), and a last band "outside the layers" for an external part that keeps a block of its
 source. The page model sets `layout: bands`, so agenticspec's renderer (`agenticspec-render` at
-5a7b113) draws each band across the page and stacks the bands top to bottom in that order; what
+d34ea91) draws each band across the page and stacks the bands top to bottom in that order; what
 a band holds is laid out inside it, and an edge between two bands runs through the gaps between
 them, on lanes the edges between bands share. A node sits in the
 band of its block's layer: layer 1 for a contract of a pack (`contracts/<pack>/`), else from one
@@ -1845,7 +1845,29 @@ layer of the part they produced. A link with an end that is no node (a scope, a 
 of no part) is no edge: the renderer refuses such an end (`edge_end_unknown`), so the link is listed in the panel "Links not
 drawn" and no page is refused. Every edge end the page hands to the renderer is a node or a
 declared port of one (`node.port`); `cloudspec render html` runs the renderer's check
-(`Page::check`) on the page before it writes the model or the page.
+(`Page::check`) on the page before it writes the model or the page. That check also refuses a
+port whose node is no node (`port_node_unknown`), a node whose region is no region and no node
+(`node_region_unknown`) and a mark whose target is no node, no port declared on its node and no
+region (`mark_target_unknown`).
+
+A mark of a check result (`--check`, a violation or a warning) goes on what its `subject` names,
+by one rule (`crates/cloudspec/src/render/map.rs`, `mark_target`):
+
+1. The subject names a part, or a link `from->to:carries` names two, `from` first.
+2. A violation that names a `port` goes on that port of the first named node that declares it.
+3. Otherwise it goes on the first named part that the page draws: a node's card, or the region
+   of a scope or a group (its frame label, or its card while collapsed). A port the node does not
+   declare is dropped from the target and stays in the panel "Refusals".
+4. A subject that names nothing the page draws (the architecture, a journey, a contract, a border
+   name or a link end of no part) goes on the page's first node: the first part in document order
+   that is a node, or the binding's node when no part is one. A page with no node puts it on its
+   first band; a page with no node and no region draws no mark, only the row of the panel.
+
+The panels "Refusals" and "Warnings" name the subject as written (a link by its `from`), so the
+row says what the check refused when its mark sits elsewhere. A test renders every architecture
+under `fixtures/render/` and every one under `architectures/` that the check accepts, each without
+and with its check result and coverage, and holds every reference of each page to these rules
+(`render::references`).
 
 A band's frame reads its layer's name and `in layer <n>` (the last band `other blocks`, `in no
 layer`); a top-level scope reads `in` its band's name. Each region names what holds it, because
