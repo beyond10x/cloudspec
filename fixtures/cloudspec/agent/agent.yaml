@@ -1,0 +1,90 @@
+format: cloudspec-architecture/1
+architecture: desk
+summary: One agent document run in each shape (a persistent assistant, a job that runs to its end, a nightly schedule) by the runtime the bundle binds to role agent-runtime, the document carried as its exact bytes.
+source:
+  format: agenticspec-deployment/1
+  digest: sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5
+  path: architecture.document
+parts:
+  desk:
+    block: scope
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5
+      path: binding.name
+  assistant:
+    block: workloads
+    kind: agent
+    shape: service
+    in: desk
+    replicas: 2
+    package:
+      agent:
+        digest: sha256:b184e49e5b48b8b7be4fd81f831eb374cfc373795c034d1cb8dc2bc3b0ad258e
+        content_base64: Zm9ybWF0OiBsb29tLmFnZW50LzEKYWdlbnQ6CiAgaWQ6IGFzc2lzdGFudAogIG5hbWU6IEFzc2lzdGFudAogIGJyaWVmOiBBbnN3ZXIgZWFjaCByZXF1ZXN0IGZyb20gdGhlIGRvY3VtZW50cyB5b3UgYXJlIGdpdmVuLCBhbmQgc2F5IHdoZW4gdGhleSBkbyBub3QgaG9sZCB0aGUgYW5zd2VyLgptb2RlbDoKICByb2xlczoKICAtIHJvbGU6IGFnZW50CiAgICBtb2RlbDogZGVmYXVsdAo=
+      runtime:
+        role: agent-runtime
+    claims:
+      cpu_millis: 500
+      memory_mib: 512
+    isolation: none
+    checks:
+      startup:
+        kind: role
+        role: agent-runtime
+        step: check
+    secrets: []
+    egress: []
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5
+      path: units.assistant
+  digest:
+    block: workloads
+    kind: agent
+    shape: job
+    in: desk
+    replicas: 1
+    package:
+      agent:
+        digest: sha256:b184e49e5b48b8b7be4fd81f831eb374cfc373795c034d1cb8dc2bc3b0ad258e
+        content_base64: Zm9ybWF0OiBsb29tLmFnZW50LzEKYWdlbnQ6CiAgaWQ6IGFzc2lzdGFudAogIG5hbWU6IEFzc2lzdGFudAogIGJyaWVmOiBBbnN3ZXIgZWFjaCByZXF1ZXN0IGZyb20gdGhlIGRvY3VtZW50cyB5b3UgYXJlIGdpdmVuLCBhbmQgc2F5IHdoZW4gdGhleSBkbyBub3QgaG9sZCB0aGUgYW5zd2VyLgptb2RlbDoKICByb2xlczoKICAtIHJvbGU6IGFnZW50CiAgICBtb2RlbDogZGVmYXVsdAo=
+      runtime:
+        role: agent-runtime
+    claims:
+      cpu_millis: 250
+      memory_mib: 256
+    isolation: none
+    checks: {}
+    secrets: []
+    egress: []
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5
+      path: units.digest
+  nightly:
+    block: workloads
+    kind: agent
+    shape: schedule
+    calendar: 0 3 * * *
+    in: desk
+    replicas: 1
+    package:
+      agent:
+        digest: sha256:b184e49e5b48b8b7be4fd81f831eb374cfc373795c034d1cb8dc2bc3b0ad258e
+        content_base64: Zm9ybWF0OiBsb29tLmFnZW50LzEKYWdlbnQ6CiAgaWQ6IGFzc2lzdGFudAogIG5hbWU6IEFzc2lzdGFudAogIGJyaWVmOiBBbnN3ZXIgZWFjaCByZXF1ZXN0IGZyb20gdGhlIGRvY3VtZW50cyB5b3UgYXJlIGdpdmVuLCBhbmQgc2F5IHdoZW4gdGhleSBkbyBub3QgaG9sZCB0aGUgYW5zd2VyLgptb2RlbDoKICByb2xlczoKICAtIHJvbGU6IGFnZW50CiAgICBtb2RlbDogZGVmYXVsdAo=
+      runtime:
+        role: agent-runtime
+    claims:
+      cpu_millis: 250
+      memory_mib: 256
+    isolation: none
+    checks: {}
+    secrets: []
+    egress: []
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5
+      path: units.nightly
+links: []
+border: []

@@ -1,0 +1,18 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: split
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: split
+  annotations:
+    cloudspec/part: split
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:87813ba898809064a75f91416da70f6ed518bfa9631babf81e8553124c0772cf
+    cloudspec/source-path: binding.name
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress

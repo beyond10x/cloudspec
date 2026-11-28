@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: builds
+  namespace: split
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: builds
+  annotations:
+    cloudspec/part: builds
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:87813ba898809064a75f91416da70f6ed518bfa9631babf81e8553124c0772cf
+    cloudspec/source-path: units.builds
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: builds
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: builds
+      annotations:
+        cloudspec/part: builds
+        cloudspec/source-format: agenticspec-deployment/1
+        cloudspec/source-digest: sha256:87813ba898809064a75f91416da70f6ed518bfa9631babf81e8553124c0772cf
+        cloudspec/source-path: units.builds
+    spec:
+      containers:
+      - name: builds
+        image: registry.example/agenticspec-core@sha256:0000000000000000000000000000000000000000000000000000000000000001
+        resources:
+          requests:
+            cpu: 500m
+            memory: 512Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi

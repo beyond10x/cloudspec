@@ -1,0 +1,69 @@
+format: cloudspec-accepts/1
+architecture: cloudspec-architecture/1
+workload_kinds:
+  service:
+    shapes: [service]
+    summary: a container image by digest, run as long-lived replicas
+  agent:
+    shapes: [service, job, schedule]
+    summary: an agent document by digest, run by the runtime bound to role agent-runtime; it stays an agent and never becomes a generic process
+shapes:
+  service: persistent replicas, restarted when they end
+  job: runs its task to the end, one run per replica
+  schedule: a job started on a calendar rule (cron)
+roles:
+  agent-runtime:
+    kinds: [agent]
+    to: package.runtime
+    grants: the unit is run by the runtime the deployment binds to role agent-runtime; that runtime receives the unit's agent document by digest and declares the unit's role checks
+  model-route:<name>:
+    to: needs
+    contract: model_endpoint
+    arg: route
+    grants: calls to the model route <name>, a contract need on model_endpoint (docs/layers.md layer 1); unbound unless the binding names an engine
+  operator-ui:
+    kinds: [service]
+    to: ''
+    grants: the unit serves the operator's user interface; a frontend workload kind is story:frontend-web-bundle, until then the unit stays a service
+translators:
+  agenticspec:
+    format: agenticspec-deployment/1
+    unit_kinds:
+      core:
+        to: service
+      service:
+        to: service
+      agent:
+        to: agent
+      job:
+        refused: unit_kind
+        note: no plain job workload in this slice; an agent unit takes the shape job
+      scheduled:
+        refused: unit_kind
+        note: no plain scheduled workload in this slice; an agent unit takes the shape scheduled
+    shapes:
+      service:
+        to: service
+      job:
+        to: job
+      scheduled:
+        to: schedule
+        needs: schedule
+    check_kinds:
+      http:
+        to: http
+      exec:
+        to: exec
+      command:
+        to: exec
+      role:
+        to: role
+    refusals:
+      unit_kind: a unit kind not mapped above
+      role_unknown: a role not listed under roles
+      role_kind: a listed role on a workload kind it is not for
+      check_kind: a check kind not listed under check_kinds
+      shape_unknown: a unit shape not listed under shapes
+      shape_form: shape scheduled without a schedule, or a schedule on another shape
+      agent_digest_mismatch: the sha256 of an agent's content_base64 differs from its digest
+      agent_runtime_unbound: an agent unit whose runtime role neither the bundle's runtimes nor the binding names

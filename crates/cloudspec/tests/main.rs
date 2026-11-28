@@ -10,6 +10,7 @@ use std::process::Output;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+mod agents;
 mod render;
 
 const BUNDLE: &str = "agenticspec/neutral/neutral.bundle.yaml";
@@ -97,7 +98,7 @@ fn entry<'a>(cov: &'a Value, step: &str, object: &str) -> &'a Value {
 /// The bundles with golden outputs: the case directory, the bundle file and the stem of the
 /// translated architecture under `fixtures/cloudspec/<case>/`. `neutral` is the older bundle
 /// format (no `external`, no `mount`, no `bind`).
-const CASES: [(&str, &str, &str); 5] = [
+const CASES: [(&str, &str, &str); 6] = [
     ("neutral", BUNDLE, "control-plane-server"),
     (
         "external",
@@ -115,6 +116,7 @@ const CASES: [(&str, &str, &str); 5] = [
         "workload",
     ),
     ("network", NETWORK, "network"),
+    ("agent", "agenticspec/agent/agent.bundle.yaml", "agent"),
 ];
 const EXTERNAL: &str = "agenticspec/external/external.bundle.yaml";
 const CROSSING: &str = "agenticspec/crossing/crossing.bundle.yaml";
@@ -138,7 +140,7 @@ fn input_fixtures_match_their_sha256sums() {
             n += 1;
         }
     }
-    assert_eq!(n, 9);
+    assert_eq!(n, 10);
 }
 
 #[test]
@@ -179,6 +181,9 @@ fn generate_from_the_translated_architecture_writes_the_same_manifests() {
     for (case, _, stem) in CASES {
         if case == "workload" {
             continue; // target.images lives in the bundle only; covered below
+        }
+        if case == "agent" {
+            continue; // the runtime of role agent-runtime is bound in the bundle; tests/agents
         }
         let out = generate(
             &fx(&format!("cloudspec/{case}/{stem}.yaml")),
@@ -1317,94 +1322,8 @@ fn declared_ingress_opens_its_port_to_any_source_and_maps_a_link_from_outside() 
         .any(|f| f.contains("allow-")));
 }
 
-/// A bundle of the newer format written by agenticspec's own tool (batch 2).
-const WORKSTATION: &str = "agenticspec/workstation/workstation.split.yaml";
-
-/// The refusals the workstation bundle earns, in order: the roles its units ask for, its two
-/// agent units (no agent workload kind in this slice, `story:agent-workload-kind`) and their agent
-/// documents.
-const WORKSTATION_REFUSALS: [(&str, &str); 11] = [
-    ("units.gateway.roles[0]", "role_unknown"),
-    ("units.operator", "unit_kind"),
-    ("units.operator.code.runtime", "runtime_digest_missing"),
-    ("units.operator.checks.startup", "check_kind"),
-    ("units.operator.roles[0]", "role_unknown"),
-    ("units.worker", "unit_kind"),
-    ("units.worker.code.runtime", "runtime_digest_missing"),
-    ("units.worker.checks.startup", "check_kind"),
-    ("units.worker.roles[0]", "role_unknown"),
-    (
-        "agents.sha256:d8c0e5fc773801390e7d63d84585821ee37748788f2c44c3f77df1517331f04a",
-        "agents_unsupported",
-    ),
-    (
-        "agents.sha256:f07e1a0c10934468d5ba578a33346e221576eea5adba211e0d0da8cd5d0704fd",
-        "agents_unsupported",
-    ),
-];
-
 fn translate_yaml(arch: Option<String>) -> serde_norway::Value {
     serde_norway::from_str(&arch.expect("an architecture is written")).unwrap()
-}
-
-#[test]
-fn the_workstation_bundle_is_refused_for_its_agents_and_roles_alone_and_matches_its_golden_coverage(
-) {
-    let dir = scratch("translate-workstation");
-    let out = dir.join("workstation.yaml");
-    let run = cloudspec(&[
-        "translate",
-        "agenticspec",
-        "--from",
-        &fx(WORKSTATION),
-        "--out",
-        out.to_str().unwrap(),
-    ]);
-    assert_eq!(run.status.code(), Some(1));
-    assert_eq!(
-        files(&dir),
-        files(&fixtures().join("cloudspec/workstation"))
-    );
-    let (run, out) = generate_with(&fx(WORKSTATION), "generate-workstation", &[]);
-    assert_eq!(run.status.code(), Some(1));
-    assert_eq!(
-        files(&out),
-        files(&fixtures().join("kubernetes/workstation"))
-    );
-
-    let cov = coverage(&fixtures().join("cloudspec/workstation/workstation.coverage.json"));
-    let refused: Vec<(&str, &str)> = cov["steps"][0]["entries"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|e| e["status"] == "refused")
-        .map(|e| (e["object"].as_str().unwrap(), e["rule"].as_str().unwrap()))
-        .collect();
-    assert_eq!(refused, WORKSTATION_REFUSALS);
-
-    // The core unit, named after no part, is a workload; the control part's ingress is its.
-    assert_eq!(entry(&cov, T, "units.core")["to"], "parts.core");
-    for i in 0..4 {
-        assert_eq!(
-            entry(&cov, T, &format!("ingress[{i}]"))["to"],
-            "parts.core.ports"
-        );
-    }
-    let tool = entry(&cov, T, "ingress[4]");
-    assert_eq!(tool["status"], "mapped_with_loss");
-    assert!(tool["note"]
-        .as_str()
-        .unwrap()
-        .starts_with("bound to loopback with no port"));
-    assert_eq!(
-        status_rule(entry(&cov, T, "architecture.document.parts.chat")),
-        (Some("mapped_with_loss"), None)
-    );
-    for (i, part) in [(0, "model"), (1, "owner")] {
-        let e = entry(&cov, T, &format!("packing.document.external[{i}]"));
-        assert_eq!(e["status"], "mapped");
-        assert_eq!(e["to"], format!("parts.{part}.reach"));
-    }
 }
 
 #[test]

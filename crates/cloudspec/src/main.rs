@@ -3,7 +3,7 @@
 //! ```text
 //! cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
 //! cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
-//!     [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]...
+//!     [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
 //! cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>
 //! cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
 //!     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
@@ -27,8 +27,11 @@
 //!   the Service port's name and protocol when the source names them), `checks` `{<name>: {kind: http, path,
 //!   port} | {kind: exec, command, port}}`, `secrets` by name, `egress` as a name or `{name, to,
 //!   carries, link, named, unresolved, address}` (`address`: a CIDR, an IP, host:port or
-//!   `{namespace, labels}`), `network: isolated` when the workload requires network isolation),
-//!   `resources` (layer 4; `kind: volume`, `access`, `size`, `sharing`, `mount`) and `actors`
+//!   `{namespace, labels}`), `network: isolated` when the workload requires network isolation,
+//!   `needs` as `{contract, <field>}` (a contract need, layer 1: `{contract: model_endpoint,
+//!   route}`)); `workloads` of `kind: agent` with `shape` (`service`, `job`, `schedule` with
+//!   `calendar`) and `package` `{agent: {digest, content_base64 | document}, runtime: {role} | {image}}` in place
+//!   of `image`, and checks also of `{kind: role, role, step}`; `resources` (layer 4; `kind: volume`, `access`, `size`, `sharing`, `mount`) and `actors`
 //!   (layer 13; `kind`, `external`);
 //! - an external part: `external: true`, never deployed, with `reach` `{address}` or `{name}`
 //!   when declared; a principal is an `actors` part, any other keeps its source block;
@@ -39,10 +42,16 @@
 //! - `source` on the document and on every part and link: `{format, digest, path}`
 //!   (`story:source-field`).
 //!
+//! A binding (`generate kubernetes --binding <file>`, layer 10): `{binding, architecture, roles:
+//! {<role>: {image, checks: {<step>: <check>}}}, needs: {<contract>: {<name>: {engine}}}}`; it
+//! names the runtime of a role and the engine of a need for one deployment and changes nothing
+//! in the architecture. The accepted kinds and roles are `translation/accepts.yaml`, compiled in.
+//!
 //! Coverage (`cloudspec-coverage/1`): every object of the input mapped, mapped with loss or
 //! refused by rule; a refused object stops the run with exit 1. The output is deterministic: the
 //! same input gives the same bytes.
 
+mod accepts;
 mod check;
 mod cover;
 mod generate;
@@ -54,12 +63,12 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use serde_norway::Value;
+use serde_norway::{Mapping, Value};
 
 const USAGE: &str = "usage:
   cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
   cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
-      [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]...
+      [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
   cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>
   cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
       [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]";
@@ -263,8 +272,19 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         }
     }
     let pull = pull(image_pull.as_deref(), images.as_deref(), tags)?;
-    let net = generate::network::target(&yaml::load(Path::new(&from))?.0)?;
-    let (manifests, step) = generate::generate(&arch, &yaml::sha256(text.as_bytes()), &pull, &net)?;
+    let source = yaml::load(Path::new(&from))?.0;
+    let net = generate::network::target(&source)?;
+    let file = flag(args, "--binding")
+        .map(|p| yaml::load(Path::new(&p)).map(|(v, _)| v))
+        .transpose()?;
+    let binding = binding(&source, file, &arch)?;
+    let (manifests, step) = generate::generate(
+        &arch,
+        &yaml::sha256(text.as_bytes()),
+        &pull,
+        &net,
+        binding.as_ref(),
+    )?;
     steps.push(step);
     cover::write(&out.join("coverage.json"), &steps)?;
     if cover::report_refused(&steps) {
@@ -276,6 +296,52 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
             .map_err(|e| format!("{}: {e}", path.display()))?;
     }
     print_check(&check::check_dir(&out, &arch)?)
+}
+
+/// The binding the generator reads: the `--binding` file, where the runtime of each role an agent
+/// workload names is taken from the bundle first (`runtimes.<role>`, else the binding's
+/// `runtimes.<role>`), with the member it came from as `source`. `None`: no binding at all.
+fn binding(source: &Value, file: Option<Value>, arch: &Value) -> Result<Option<Value>, String> {
+    let had_file = file.is_some();
+    let mut root = match file {
+        Some(Value::Mapping(m)) => m,
+        Some(_) => return Err("--binding: the file is not a mapping".into()),
+        None => Mapping::new(),
+    };
+    let s = |x: &str| Value::String(x.to_owned());
+    if yaml::str_at(source, &["format"]) == Some(translate::FORMAT) {
+        let roles: std::collections::BTreeSet<&str> = yaml::entries(arch.get("parts"))
+            .into_iter()
+            .filter_map(|(_, p)| yaml::str_at(p, &["package", "runtime", "role"]))
+            .collect();
+        for role in roles {
+            let Some((image, from, entry)) = translate::role_runtime(source, role) else {
+                continue;
+            };
+            let mut m = Mapping::new();
+            m.insert(s("image"), s(&image));
+            m.insert(s("source"), s(&format!("{from} (runtimes.{role})")));
+            let file_checks = root
+                .get("roles")
+                .and_then(|r| r.get(role))
+                .and_then(|r| r.get("checks"))
+                .cloned();
+            let checks = entry.get("checks").cloned().or(file_checks);
+            if let Some(c) = checks {
+                m.insert(s("checks"), c);
+            }
+            let roles = root
+                .entry(s("roles"))
+                .or_insert_with(|| Value::Mapping(Mapping::new()));
+            match roles {
+                Value::Mapping(r) => {
+                    r.insert(s(role), Value::Mapping(m));
+                }
+                _ => return Err("--binding: roles is not a mapping".into()),
+            }
+        }
+    }
+    Ok((had_file || !root.is_empty()).then_some(Value::Mapping(root)))
 }
 
 fn check_cmd(args: &[String]) -> Result<ExitCode, String> {

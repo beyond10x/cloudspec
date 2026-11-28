@@ -1,0 +1,94 @@
+format: agenticspec-deployment/1
+generator: agenticspec 0.5.0
+architecture:
+  name: desk
+  document:
+    format: agenticspec-architecture/1
+    architecture: desk
+    summary: One agent document run in each shape (a persistent assistant, a job that runs to its end, a nightly schedule) by the runtime the bundle binds to role agent-runtime, the document carried as its exact bytes.
+    parts:
+      assistant: {block: agent}
+      digest: {block: agent}
+      nightly: {block: agent}
+    links: []
+    border: []
+binding:
+  name: desk
+  document:
+    format: agenticspec-binding/1
+    binding: desk
+    architecture: desk
+    target: {isolation: container, images: registry}
+    runtimes:
+      agent-runtime:
+        image: registry.example/agent-runtime
+        tag: "1.4"
+        digest: sha256:4444444444444444444444444444444444444444444444444444444444444444
+packing:
+  strategy: units
+  document:
+    units:
+    - {name: assistant, kind: agent, parts: [assistant], replicas: 1}
+    - {name: digest, kind: agent, parts: [digest], replicas: 1}
+    - {name: nightly, kind: agent, parts: [nightly], replicas: 1}
+external: []
+units:
+- name: assistant
+  kind: agent
+  parts: [assistant]
+  replicas: 2
+  code:
+    role: agent-runtime
+    agents:
+    - {agent: "sha256:b184e49e5b48b8b7be4fd81f831eb374cfc373795c034d1cb8dc2bc3b0ad258e", part: assistant}
+  claims: {accelerators: 0, cpu_millis: 500, memory_mib: 512, volumes: []}
+  isolation: none
+  checks:
+    startup: {kind: role, role: agent-runtime, step: check}
+  egress: []
+  secrets: []
+  roles: [agent-runtime]
+- name: digest
+  kind: agent
+  shape: job
+  parts: [digest]
+  replicas: 1
+  code:
+    role: agent-runtime
+    agents:
+    - {agent: "sha256:b184e49e5b48b8b7be4fd81f831eb374cfc373795c034d1cb8dc2bc3b0ad258e", part: digest}
+  claims: {accelerators: 0, cpu_millis: 250, memory_mib: 256, volumes: []}
+  isolation: none
+  checks: {}
+  egress: []
+  secrets: []
+  roles: [agent-runtime]
+- name: nightly
+  kind: agent
+  shape: scheduled
+  schedule: "0 3 * * *"
+  parts: [nightly]
+  replicas: 1
+  code:
+    role: agent-runtime
+    agents:
+    - {agent: "sha256:b184e49e5b48b8b7be4fd81f831eb374cfc373795c034d1cb8dc2bc3b0ad258e", part: nightly}
+  claims: {accelerators: 0, cpu_millis: 250, memory_mib: 256, volumes: []}
+  isolation: none
+  checks: {}
+  egress: []
+  secrets: []
+  roles: [agent-runtime]
+ingress: []
+requirements: []
+nested: {}
+agents:
+  sha256:b184e49e5b48b8b7be4fd81f831eb374cfc373795c034d1cb8dc2bc3b0ad258e:
+    content_base64: Zm9ybWF0OiBsb29tLmFnZW50LzEKYWdlbnQ6CiAgaWQ6IGFzc2lzdGFudAogIG5hbWU6IEFzc2lzdGFudAogIGJyaWVmOiBBbnN3ZXIgZWFjaCByZXF1ZXN0IGZyb20gdGhlIGRvY3VtZW50cyB5b3UgYXJlIGdpdmVuLCBhbmQgc2F5IHdoZW4gdGhleSBkbyBub3QgaG9sZCB0aGUgYW5zd2VyLgptb2RlbDoKICByb2xlczoKICAtIHJvbGU6IGFnZW50CiAgICBtb2RlbDogZGVmYXVsdAo=
+    parts: [assistant, digest, nightly]
+runtimes:
+  agent-runtime:
+    image: registry.example/agent-runtime
+    tag: "1.4"
+    digest: sha256:4444444444444444444444444444444444444444444444444444444444444444
+digest: sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5

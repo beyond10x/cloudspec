@@ -3,15 +3,15 @@
   "steps": [
     {
       "step": "translate agenticspec",
-      "status": "refused",
+      "status": "mapped_with_loss",
       "source": {
         "format": "agenticspec-deployment/1",
         "digest": "sha256:87813ba898809064a75f91416da70f6ed518bfa9631babf81e8553124c0772cf"
       },
       "counts": {
-        "mapped": 79,
+        "mapped": 94,
         "mapped_with_loss": 41,
-        "refused": 11
+        "refused": 0
       },
       "entries": [
         {
@@ -259,9 +259,9 @@
         },
         {
           "object": "units.gateway.roles[0]",
-          "status": "refused",
-          "rule": "role_unknown",
-          "note": "no role is accepted in this slice"
+          "status": "mapped",
+          "to": "parts.gateway.needs[0]",
+          "note": "a contract need on model_endpoint with route frontier; unbound until a binding names an engine; grants: calls to the model route frontier, a contract need on model_endpoint (docs/layers.md layer 1); unbound unless the binding names an engine"
         },
         {
           "object": "architecture.document.parts.gateway",
@@ -303,15 +303,27 @@
         },
         {
           "object": "units.operator",
-          "status": "refused",
-          "rule": "unit_kind",
-          "note": "only units of kind core and service map in this slice"
+          "status": "mapped",
+          "to": "parts.operator",
+          "note": "a unit of kind agent: a workload of kind agent"
         },
         {
-          "object": "units.operator.code.runtime",
-          "status": "refused",
-          "rule": "runtime_digest_missing",
-          "note": "the unit names no code.runtime"
+          "object": "units.operator.shape",
+          "status": "mapped",
+          "to": "parts.operator.shape",
+          "note": "none declared and no schedule: a persistent agent, shape service"
+        },
+        {
+          "object": "units.operator.code.agents[0]",
+          "status": "mapped",
+          "to": "parts.operator.package.agent",
+          "note": "the agent document by digest, from agents.<digest>.document (no content_base64); the agent of part operator"
+        },
+        {
+          "object": "units.operator.code.role",
+          "status": "mapped",
+          "to": "parts.operator.package.runtime",
+          "note": "the runtime is the one bound to role agent-runtime at generation; grants: the unit is run by the runtime the deployment binds to role agent-runtime; that runtime receives the unit's agent document by digest and declares the unit's role checks"
         },
         {
           "object": "units.operator.claims",
@@ -327,9 +339,9 @@
         },
         {
           "object": "units.operator.checks.startup",
-          "status": "refused",
-          "rule": "check_kind",
-          "note": "known check kinds: http, exec (command)"
+          "status": "mapped",
+          "to": "parts.operator.checks.startup",
+          "note": "the check the runtime bound to role agent-runtime declares as step check; resolved from the binding at generation"
         },
         {
           "object": "units.operator.ports[0]",
@@ -371,9 +383,9 @@
         },
         {
           "object": "units.operator.roles[0]",
-          "status": "refused",
-          "rule": "role_unknown",
-          "note": "no role is accepted in this slice"
+          "status": "mapped",
+          "to": "parts.operator.package.runtime",
+          "note": "grants: the unit is run by the runtime the deployment binds to role agent-runtime; that runtime receives the unit's agent document by digest and declares the unit's role checks"
         },
         {
           "object": "architecture.document.parts.operator",
@@ -423,15 +435,27 @@
         },
         {
           "object": "units.worker",
-          "status": "refused",
-          "rule": "unit_kind",
-          "note": "only units of kind core and service map in this slice"
+          "status": "mapped",
+          "to": "parts.worker",
+          "note": "a unit of kind agent: a workload of kind agent"
         },
         {
-          "object": "units.worker.code.runtime",
-          "status": "refused",
-          "rule": "runtime_digest_missing",
-          "note": "the unit names no code.runtime"
+          "object": "units.worker.shape",
+          "status": "mapped",
+          "to": "parts.worker.shape",
+          "note": "none declared and no schedule: a persistent agent, shape service"
+        },
+        {
+          "object": "units.worker.code.agents[0]",
+          "status": "mapped",
+          "to": "parts.worker.package.agent",
+          "note": "the agent document by digest, from agents.<digest>.document (no content_base64); the agent of part worker"
+        },
+        {
+          "object": "units.worker.code.role",
+          "status": "mapped",
+          "to": "parts.worker.package.runtime",
+          "note": "the runtime is the one bound to role agent-runtime at generation; grants: the unit is run by the runtime the deployment binds to role agent-runtime; that runtime receives the unit's agent document by digest and declares the unit's role checks"
         },
         {
           "object": "units.worker.claims",
@@ -447,9 +471,9 @@
         },
         {
           "object": "units.worker.checks.startup",
-          "status": "refused",
-          "rule": "check_kind",
-          "note": "known check kinds: http, exec (command)"
+          "status": "mapped",
+          "to": "parts.worker.checks.startup",
+          "note": "the check the runtime bound to role agent-runtime declares as step check; resolved from the binding at generation"
         },
         {
           "object": "units.worker.ports[0]",
@@ -499,9 +523,9 @@
         },
         {
           "object": "units.worker.roles[0]",
-          "status": "refused",
-          "rule": "role_unknown",
-          "note": "no role is accepted in this slice"
+          "status": "mapped",
+          "to": "parts.worker.package.runtime",
+          "note": "grants: the unit is run by the runtime the deployment binds to role agent-runtime; that runtime receives the unit's agent document by digest and declares the unit's role checks"
         },
         {
           "object": "architecture.document.parts.worker",
@@ -733,15 +757,15 @@
         },
         {
           "object": "agents.sha256:d8c0e5fc773801390e7d63d84585821ee37748788f2c44c3f77df1517331f04a",
-          "status": "refused",
-          "rule": "agents_unsupported",
-          "note": "no mapping in this slice"
+          "status": "mapped",
+          "to": "parts.operator.package.agent",
+          "note": "the agent document of the agent workload operator, delivered by digest"
         },
         {
           "object": "agents.sha256:f07e1a0c10934468d5ba578a33346e221576eea5adba211e0d0da8cd5d0704fd",
-          "status": "refused",
-          "rule": "agents_unsupported",
-          "note": "no mapping in this slice"
+          "status": "mapped",
+          "to": "parts.worker.package.agent",
+          "note": "the agent document of the agent workload worker, delivered by digest"
         }
       ]
     }
