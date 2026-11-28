@@ -1,0 +1,24 @@
+format: cloudspec-architecture/1
+architecture: process
+summary: One host process with every field weft takes of one (its command, the host user it runs as, an environment of a text, a number and a Boolean, two prestart steps, its stop and its restart) in a scope with no placement. generate weft maps each (fixtures/weft/process.submission.json).
+parts:
+  node:
+    block: scope
+  poold:
+    block: workloads
+    kind: process
+    shape: daemon
+    in: node
+    package: {kind: process}
+    command: [poold, serve, --slots, '8']
+    isolation: none
+    run_as: {user: builder}
+    environment:
+      POOLD_LOG: info
+      POOLD_SLOTS: 8
+      POOLD_VERBOSE: true
+    prestart:
+    - {command: [mkdir, -p, /srv/pool/work]}
+    - {command: [chown, builder, /srv/pool/work], privileged: true}
+    stop: {grace: 30s, kill: mixed}
+    restart: {policy: on_failure, delay: 5s, keep_down_on_exit: [2, 78]}

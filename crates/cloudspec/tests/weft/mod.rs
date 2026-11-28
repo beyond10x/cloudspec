@@ -308,15 +308,9 @@ fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and
             "pool build",
         ),
         (
-            "parts.pool-daemon",
-            "weft_process_unsupported",
-            "shape daemon",
-        ),
-        ("parts.build-job", "weft_process_unsupported", "shape job"),
-        (
-            "parts.node-daemon",
-            "weft_process_unsupported",
-            "node-daemon",
+            "parts.build-job",
+            "weft_process_shape_unsupported",
+            "shape job",
         ),
         (
             "parts.pool-daemon.ports[0]",
@@ -371,11 +365,6 @@ fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and
             "${home}/checkouts",
         ),
         (
-            "parts.pool-daemon.environment",
-            "weft_process_environment_unsupported",
-            "pool-daemon",
-        ),
-        (
             "parity",
             "weft_parity_unsupported",
             "workstation, build-node",
@@ -395,6 +384,222 @@ fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and
     }
     for part in ["workstation", "build-node", "session", "operator"] {
         assert_eq!(entry(&doc, &format!("parts.{part}"))["status"], "mapped");
+    }
+    // weft (b6642a6) applies a process part: the daemons map with their user and environment.
+    for object in [
+        "parts.pool-daemon",
+        "parts.node-daemon",
+        "parts.pool-daemon.run_as",
+        "parts.pool-daemon.environment",
+    ] {
+        assert_eq!(entry(&doc, object)["status"], "mapped", "{object}");
+    }
+}
+
+const PROCESS: &str = "weft/process.yaml";
+
+/// `story:weft-process-workloads`: weft (b6642a6, weft#39) applies a process part as package
+/// kind Process, shape Daemon, isolation None, with its `run_as`, `environment`, `prestart`,
+/// `stop` and `restart`; the hand-written `fixtures/weft/process.yaml` carries each and every
+/// entry of it maps.
+#[test]
+fn a_process_architecture_gives_the_golden_submission_with_every_field_mapped() {
+    let (run, bytes, doc) = weft("weft-process", &["--from", &fx(PROCESS)]);
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let golden = std::fs::read(fx("weft/process.submission.json")).unwrap_or_default();
+    assert!(
+        bytes == golden,
+        "differs from fixtures/weft/process.submission.json"
+    );
+    assert_digests(&doc, &bytes, &run);
+    assert_eq!(doc["binding"], Value::Null);
+    for e in entries(&doc) {
+        assert_eq!(e["status"], "mapped", "{e}");
+    }
+    for (object, to) in [
+        (
+            "parts.poold",
+            "cloud.workloads.Workload package_kind Process, shape Daemon, isolation None",
+        ),
+        ("parts.poold.command", "cloud.workloads.Process.command"),
+        ("parts.poold.run_as", "cloud.workloads.Workload.run_as"),
+        (
+            "parts.poold.environment",
+            "cloud.workloads.Process.environment",
+        ),
+        (
+            "parts.poold.prestart[0]",
+            "cloud.workloads.Workload.prestart",
+        ),
+        (
+            "parts.poold.prestart[1]",
+            "cloud.workloads.Workload.prestart",
+        ),
+        ("parts.poold.stop", "cloud.workloads.Workload.stop"),
+        ("parts.poold.restart", "cloud.workloads.Workload.restart"),
+    ] {
+        assert_eq!(entry(&doc, object)["to"], to, "{object}");
+    }
+    let note = entry(&doc, "parts.poold.environment")["note"]
+        .as_str()
+        .unwrap();
+    for name in ["POOLD_LOG", "POOLD_SLOTS", "POOLD_VERBOSE"] {
+        assert!(note.contains(name), "{note}");
+    }
+}
+
+/// A process part weft would run otherwise than written is refused as a part, so weft's apply
+/// route skips it: without `run_as` (weft's `DefineWorkload` answers 422 `run-as-missing`),
+/// under an isolation other than none (weft runs it with none), of a shape other than daemon
+/// (weft supervises it as a Daemon), without a command, with a variable from a secret (weft
+/// would pass the reference as its text), or with a word weft reads naming a placeholder it does
+/// not resolve as written.
+#[test]
+fn a_process_weft_would_run_otherwise_than_written_is_refused_as_a_part_by_name() {
+    /// A case: its name, the text replacements of `fixtures/weft/process.yaml`, the rule of the
+    /// part's refusal and a word of its note.
+    type Case<'a> = (&'a str, &'a [(&'a str, &'a str)], &'a str, &'a str);
+    let cases: [Case; 6] = [
+        (
+            "run-as",
+            &[("    isolation: none\n    run_as: {user: builder}\n", "")],
+            "weft_run_as_missing",
+            "without run_as",
+        ),
+        (
+            "isolation",
+            &[("isolation: none", "isolation: container")],
+            "weft_process_isolation_unsupported",
+            "an isolation other than none",
+        ),
+        (
+            "shape",
+            &[("shape: daemon", "shape: job")],
+            "weft_process_shape_unsupported",
+            "a shape other than daemon",
+        ),
+        (
+            "command",
+            &[("    command: [poold, serve, --slots, '8']\n", "")],
+            "weft_process_command",
+            "without a command",
+        ),
+        (
+            "secret",
+            &[("POOLD_LOG: info", "POOLD_LOG: {secret: pool-log}")],
+            "weft_secret_unsupported",
+            "from a secret",
+        ),
+        (
+            "placeholder",
+            &[
+                ("{user: builder}", "{user: deployer}"),
+                ("[mkdir, -p, /srv/pool/work]", "[mkdir, -p, '${home}/work']"),
+            ],
+            "weft_process_placeholder_unsupported",
+            "${home}",
+        ),
+    ];
+    for (case, edits, rule, named) in cases {
+        let name = format!("weft-process-{case}");
+        let mut text = std::fs::read_to_string(fx(PROCESS)).unwrap();
+        for (from, to) in edits {
+            assert!(text.contains(from), "{case}: {from}");
+            text = text.replacen(from, to, 1);
+        }
+        let arch = scratch(&name).join("process.yaml");
+        std::fs::write(&arch, text).unwrap();
+        let (run, _, doc) = weft(&format!("{name}-out"), &["--from", arch.to_str().unwrap()]);
+        assert_eq!(
+            run.status.code(),
+            Some(1),
+            "{case}: {}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        let e = entry(&doc, "parts.poold");
+        assert_eq!(
+            (e["status"].as_str(), e["rule"].as_str()),
+            (Some("refused"), Some(rule)),
+            "{case}"
+        );
+        let note = e["note"].as_str().unwrap();
+        assert!(
+            note.starts_with(runs::NOT_YET) && note.contains(named) && note.contains("poold"),
+            "{case}: {note}"
+        );
+        let parts: Vec<&Value> = entries(&doc)
+            .into_iter()
+            .filter(|e| e["object"] == "parts.poold")
+            .collect();
+        assert_eq!(parts.len(), 1, "{case}: one entry for the part");
+        assert!(
+            String::from_utf8_lossy(&run.stderr)
+                .contains(&format!("refused: parts.poold [{rule}]")),
+            "{case} not listed"
+        );
+    }
+}
+
+/// `story:weft-environment-and-args`: weft (8c8f22e, weft#38) takes a Service process's
+/// environment text values and its arguments (the words of its command after the program). The
+/// text variables of a service or an agent map, its args map, and a variable from a secret stays
+/// refused by name: weft declares no secret form.
+#[test]
+fn a_service_environment_text_and_args_map_and_a_secret_variable_stays_refused() {
+    let (run, bytes, doc) = weft(
+        "weft-config",
+        &["--from", &fx("architectures/workload-config.yaml")],
+    );
+    assert_eq!(run.status.code(), Some(1), "the service itself is refused");
+    let golden = std::fs::read(fx("weft/workload-config.submission.json")).unwrap_or_default();
+    assert!(
+        bytes == golden,
+        "differs from fixtures/weft/workload-config.submission.json"
+    );
+    assert_digests(&doc, &bytes, &run);
+    for part in ["api", "assistant"] {
+        let e = entry(&doc, &format!("parts.{part}.environment"));
+        assert_eq!(
+            (e["status"].as_str(), e["to"].as_str()),
+            (Some("mapped"), Some("cloud.workloads.Process.environment")),
+            "{part}: {e}"
+        );
+        let e = entry(&doc, &format!("parts.{part}.args"));
+        assert_eq!(
+            (e["status"].as_str(), e["to"].as_str()),
+            (Some("mapped"), Some("cloud.workloads.Process.command")),
+            "{part}: {e}"
+        );
+    }
+    let note = entry(&doc, "parts.api.environment")["note"]
+        .as_str()
+        .unwrap();
+    assert!(
+        !note.contains("API_TOKEN") && !note.contains("DATABASE_URL"),
+        "a secret variable is no text value: {note}"
+    );
+    for object in [
+        "parts.api.environment.API_TOKEN",
+        "parts.api.environment.DATABASE_URL",
+        "parts.assistant.environment.MODEL_KEY",
+    ] {
+        let e = entry(&doc, object);
+        assert_eq!(
+            (e["status"].as_str(), e["rule"].as_str()),
+            (Some("refused"), Some("weft_secret_unsupported")),
+            "{object}"
+        );
+    }
+    for rule in ["weft_environment_unsupported", "weft_args_unsupported"] {
+        assert!(
+            entries(&doc).iter().all(|e| e["rule"] != rule),
+            "{rule} is gone"
+        );
     }
 }
 

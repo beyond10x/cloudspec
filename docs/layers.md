@@ -630,8 +630,8 @@ checker refuses another form (`unknown_value`). The Kubernetes generator writes 
 `<n>Mi`); a ceiling that `limits` leaves out is the claim, and a workload without `limits` gets its
 claims as both. `open_files` has no form in a pod spec: mapped with loss. The systemd generator
 refuses a service or an agent as before (`container_no_systemd_form`, `agent_no_systemd_form`) and
-writes the limits of a process (§ systemd units); the weft submission refuses the part as before
-and lists the limits of a process alone (`weft_limits_unsupported`).
+writes the limits of a process (§ systemd units); the weft submission refuses a service or an
+agent as before and lists the limits of a process alone (`weft_limits_unsupported`).
 
 ### Spread
 
@@ -806,7 +806,7 @@ the caller's browser has neither), and another member of `config` is listed as n
 |---|---|---|---|---|
 | Kubernetes | `env[].value`, in document order, after the variables the generator writes itself (an agent's document path and digest) | `env[].valueFrom.secretKeyRef` with the name and the key | `args` of the container | a `secret` volume mounted read-only at `path`; with `key`, `items: [{key, path: <key>}]` and `subPath: <key>`, so that one key is the file `path` |
 | systemd (process) | one `Environment=` line per variable | refused, `environment_secret_no_systemd_form` | (no field: a process's arguments are its `command`) | refused, `secret_file_no_systemd_form` |
-| weft | refused, `weft_environment_unsupported` (`weft_process_environment_unsupported` on a process) | refused, `weft_secret_unsupported` | refused, `weft_args_unsupported` | refused, `weft_secret_unsupported` |
+| weft | `Process.environment`, the text variables (a number or a Boolean as its text) | refused, `weft_secret_unsupported` (on a process, the part too) | `Process.command` after the program | refused, `weft_secret_unsupported` |
 
 - Kubernetes: no Secret object and no value is written. The coverage lists each secret reference
   with what the cluster must hold before the roll: `the cluster must hold Secret <namespace>/<name>
@@ -821,8 +821,10 @@ the caller's browser has neither), and another member of `config` is listed as n
   process as a file under `$CREDENTIALS_DIRECTORY`, never as a variable, and never at a path the
   unit names; an `Environment=` line would hold the value in the unit file; and the architecture
   names no file on the host a credential would be loaded from.
-- weft: refused by name with the note "weft does not run this yet", beside the refusal of the
-  workload's kind.
+- weft: the text variables and the arguments map (§ 11); a service or an agent is refused by its
+  kind as before. A secret form is refused by name with the note "weft does not run this yet":
+  weft declares no form for a secret at start. A process with a variable from a secret is refused
+  as a part, since weft's apply route would pass the reference as its text.
 
 ### Service shapes
 
@@ -1288,18 +1290,31 @@ format `cloudspec-weft-submission/1`:
 - The coverage maps a workload of kind `snippet` (`{kind: snippet, command: [<argv>...],
   environment?, shape?}`, package kind `Snippet` of layer 5, in the format table of the
   architecture check): one bounded command on the local placement. A scope and an external part
-  map with nothing to run. Every other construct is refused by name with the note "weft does not
-  run this yet":
+  map with nothing to run.
+- The coverage maps a workload of kind `process` (§ Hosts): weft's apply route defines it as
+  package kind `Process`, shape `Daemon`, isolation `None`. Its `command`, `run_as`, each
+  `prestart` step (with `privileged`), `stop` and `restart` map; so does the `environment` of a
+  process, a service or an agent, named by its text variables (a number or a Boolean is taken as
+  its text), and the `args` of a service or an agent (weft's `Process.command` after the
+  program). weft's apply route skips a part whose own entry `parts.<name>` is refused, so a
+  process weft would run otherwise than written is refused as a part: without `run_as`
+  (`weft_run_as_missing`; weft's `DefineWorkload` would answer `422` `run-as-missing`), under an
+  isolation other than `none`, of a shape other than `daemon`, without a command, or with a
+  variable from a secret (weft would pass the reference as its text).
+- Every other construct is refused by name with the note "weft does not run this yet":
 
   | refusal | what |
   |---|---|
   | `weft_service_unsupported` | a workload of kind `service` |
   | `weft_kind_unsupported` | a workload of kind `agent` or `frontend` |
-  | `weft_process_unsupported` | a workload of kind `process` (§ Hosts) |
+  | `weft_run_as_missing` | a process without `run_as` |
+  | `weft_process_isolation_unsupported` | a process under an `isolation` other than `none` |
+  | `weft_process_shape_unsupported` | a process of a `shape` other than `daemon` |
+  | `weft_process_command` | a process without a command (a non-empty list of strings) |
   | `weft_network_unsupported` | a TCP port, a UDP port, a `tcp_udp` port or a range of UDP ports (named with its address), a contract port, an egress destination, a link, an ingress on the border, an `endpoints` part (named with its `layer` and whether it is `dedicated`) |
   | `weft_socket_unsupported` | a unix socket or FIFO port |
   | `weft_data_link_unsupported` | a link with `data` |
-  | `weft_secret_unsupported` | a secret, a variable of an `environment` from a secret, a secret file |
+  | `weft_secret_unsupported` | a secret, a variable of an `environment` from a secret (and the process that names one, as a part), a secret file |
   | `weft_volume_unsupported` | a volume |
   | `weft_host_path_unsupported` | a host directory in `volumes` |
   | `weft_scratch_unsupported` | a scratch directory (§ Scratch directories) |
@@ -1311,18 +1326,12 @@ format `cloudspec-weft-submission/1`:
   | `weft_block_unsupported` | a part of any other block (a contract, a non-external actor) |
   | `weft_socket_activation_unsupported` | the `activation` of a unix socket or FIFO port |
   | `weft_deployer_path_unsupported` | a path starting with `${runtime_dir}/` or `${home}/` (a socket path, a `host_path`, a `mount`), and a word of a `command` or `prestart` command, an `environment` value or an `environment_files` path naming one of them |
-  | `weft_process_environment_unsupported` | the `environment` of a process workload |
   | `weft_limits_unsupported` | the `limits` of a process |
   | `weft_priority_unsupported` | the `priority` of a process |
-  | `weft_stop_unsupported` | the `stop` of a process |
-  | `weft_prestart_unsupported` | each `prestart` command of a process |
-  | `weft_restart_unsupported` | the `restart` of a process |
   | `weft_environment_files_unsupported` | each `environment_files` entry of a process |
   | `weft_per_instance_unsupported` | `per` on a process |
   | `weft_instance_unsupported` | each word naming `${instance}` |
   | `weft_new_pid_unsupported` | `upgrade.reload.new_pid` |
-  | `weft_environment_unsupported` | the `environment` of a service or an agent |
-  | `weft_args_unsupported` | the `args` of a service or an agent |
   | `weft_host_network_unsupported` | the need `network: host` of a workload (§ Host network) |
 
   The table is one constant, `crates/cloudspec/src/generate/weft/runs.rs`; it shrinks as weft
@@ -1714,6 +1723,18 @@ work on either side (`vision.md` § 15).
   counts. The rules are in `crates/cloudspec/src/arch/mod.rs`; one broken architecture per rule
   is under `architectures/broken/`, and `architectures/minimal.yaml` is the valid example they
   are made from.
+- The batch form of the checker: `cloudspec check --json [--strict] --batch <path-1> ...
+  <path-n>` checks n documents in one run (stdin unread, no network). It prints one JSON object,
+  `{"results": [...]}`, with exactly one entry per path, in argument order; each entry is, byte
+  for byte, the object `cloudspec check --json [--strict] <path>` prints for that path alone (the
+  single answer's element `/0`), whatever the entry's position or the batch size. A file that
+  cannot be read or parsed is its entry `{file, valid: false, error}` with the error text of the
+  single run, and the other entries are still answered. Exit 0 when every entry is valid, 1 when
+  one is not (a violation or an error entry), both with the answer. No path, no `--json` or an
+  unknown flag exits 2 with nothing on stdout and the reason on stderr. A search scores its
+  candidates with it: metaspec's pack manifest declares `batch: {args: [check, --json, --batch],
+  limit, at: /results}`; on a 20-core host under shared load one run took about 0.7 ms per copy
+  of `architectures/groups.yaml` (0.18 s for 256, 0.74 s for 1024).
 - The output of `cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
   [--coverage <file>]`: one manifest per object in `<dir>`, and the coverage report
   (`cloudspec-coverage/1`) at `--coverage`, else beside the directory as `<dir>.coverage.json`

@@ -142,6 +142,16 @@ The check also runs alone:
 cargo run -p cloudspec -- check kubernetes --dir manifests --declared control-plane-server.yaml
 ```
 
+The architecture check reads `cloudspec-architecture/1` documents; `--json` prints one object
+per file. `--batch` checks many documents in one run and prints one answer, `{"results": [...]}`,
+one entry per path in argument order, each the object a run on that path alone prints (a file
+that cannot be read is an entry with its error); it exits 1 when an entry is not valid and 2,
+with no answer, on a usage error:
+
+```console
+cargo run -p cloudspec -- check --json --batch architectures/minimal.yaml architectures/groups.yaml
+```
+
 `render html` draws an architecture as one self-contained HTML page, with the renderer of
 agenticspec (crate `agenticspec-render`): one band per layer (`docs/layers.md` § Rendering by
 layer), scopes as regions inside the workload band, parts with their ports, links labelled with

@@ -4,20 +4,24 @@
 //! weft runs a cloudspec specification itself: the architecture and the binding go in unchanged,
 //! as JSON, and each digest is the sha256 of the canonical JSON of its member ([`canonical`]:
 //! keys sorted, no white space). The coverage says which parts weft runs today, by the table of
-//! [`runs`]: a workload of kind `snippet` (one bounded command) maps; every other workload kind
-//! (service, agent, frontend, a host process), a port (TCP, contract, unix socket, FIFO), an egress
-//! destination, a link and a data link, an ingress on the border, an endpoint, a secret, a volume,
-//! a host directory, a scope placement, a parity, the activation of a socket port, a path of the
-//! deploying user, the environment of a host process, of a service or of an agent, the arguments
-//! of a service or an agent, a variable from a secret, a secret file, a scratch directory and each
-//! host setting of a process (limits, priority, stop, prestart, restart, environment files, per,
-//! `${instance}`, `new_pid`) is refused by name with the note "weft does not run this yet". The
+//! [`runs`]: a workload of kind `snippet` (one bounded command) maps; a host process maps with
+//! its command, `run_as`, `prestart`, `stop` and `restart`, unless weft would run it otherwise
+//! than written ([`process_row`]); the text variables of an environment and the arguments of a
+//! service or an agent map. Every other workload kind (service, agent, frontend), a port (TCP,
+//! contract, unix socket, FIFO), an egress destination, a link and a data link, an ingress on
+//! the border, an endpoint, a secret, a volume, a host directory, a scope placement, a parity,
+//! the activation of a socket port, a path of the deploying user, a variable from a secret, a
+//! secret file, a scratch directory and the other host settings of a process (limits, priority,
+//! environment files, per, `${instance}`, `new_pid`) is refused by name with the note "weft does
+//! not run this yet". The
 //! architecture check runs first and refuses as in every other command. As the Kubernetes
 //! generator does, the file is written and a refusal makes the exit code 1.
 //!
 //! A snippet part: `{block: workloads, kind: snippet, command: [<argv>...], environment?: {<name>:
 //! <value>}, shape?: job, in?: <scope part>, source?}` (`blocks/5-workloads/workloads.yaml`:
-//! `PackageKind::Snippet`, `Process.command`, `Process.environment`).
+//! `PackageKind::Snippet`, `Process.command`, `Process.environment`). A process part: `{block:
+//! workloads, kind: process, command, environment?, isolation?: none, run_as: {user}, shape?:
+//! daemon, prestart?, stop?, restart?, in?}`.
 
 pub mod runs;
 
@@ -156,9 +160,10 @@ fn deployer_words(step: &mut Step, pp: &str, p: &Value) {
     }
 }
 
-/// The host settings of a process (`story:systemd-unit-fidelity`): `limits`, `priority`, `stop`,
-/// each `prestart` command, `restart`, each `environment_files` entry, `per` on a process, each
-/// word naming `${instance}` and `upgrade.reload.new_pid`, refused by name.
+/// The host settings of a process (`story:systemd-unit-fidelity`): `stop`, each `prestart`
+/// command and `restart` map (weft takes them); `limits`, `priority`, each `environment_files`
+/// entry, `per` on a process, each word naming `${instance}` and `upgrade.reload.new_pid` are
+/// refused by name.
 fn host_settings(step: &mut Step, pp: &str, pn: &str, p: &Value) {
     for (field, row) in [
         ("limits", runs::LIMITS),
@@ -199,6 +204,80 @@ fn host_settings(step: &mut Step, pp: &str, pn: &str, p: &Value) {
             runs::NEW_PID,
             &format!("{pp}.upgrade.reload.new_pid"),
             pn,
+        );
+    }
+}
+
+/// The text variables of a part's `environment` under `row`, named in document order: what
+/// weft's `Process.environment` takes (a number or a Boolean as its text). No entry when every
+/// variable is a secret; each of those is refused by [`config`].
+fn environment(step: &mut Step, row: usize, pp: &str, p: &Value) {
+    let texts: Vec<&str> = crate::config::variables(p)
+        .into_iter()
+        .filter(|(_, v)| matches!(v, Some(crate::config::Var::Text(_))))
+        .map(|(k, _)| k)
+        .collect();
+    if !texts.is_empty() {
+        cover(step, row, &format!("{pp}.environment"), &texts.join(", "));
+    }
+}
+
+/// The row of a process part. weft's apply route defines a workload for each process part
+/// whose own entry is not refused, as package kind Process, shape Daemon, isolation None, with
+/// its `command`, `environment`, `run_as`, `prestart`, `stop` and `restart`
+/// (weft@b6642a6:product/cloud/crates/weft-bin/src/cloudspec_apply.rs). A part weft would run
+/// otherwise than written is refused as a whole, so the route skips it: an isolation other
+/// than none, no `run_as` (`DefineWorkload` answers 422 `run-as-missing`), a shape other than
+/// daemon, no command, a variable from a secret (passed as its text), or a word weft reads
+/// naming `${home}`, `${runtime_dir}` or `${instance}`.
+fn process_row(pp: &str, p: &Value) -> usize {
+    let isolation = p
+        .get("isolation")
+        .map(|v| v.get("value").unwrap_or(v))
+        .and_then(text);
+    let user = str_at(p, &["run_as", "user"]).filter(|u| !u.trim().is_empty());
+    let command = seq(p.get("command"));
+    let secret = crate::config::variables(p)
+        .iter()
+        .any(|(_, v)| matches!(v, Some(crate::config::Var::Secret { .. })));
+    let placeholder = crate::arch::deployer_words(pp, p)
+        .into_iter()
+        .chain(crate::arch::instance_words(pp, p))
+        .any(|(o, _)| !o.contains(".environment_files["));
+    if isolation.as_deref().is_some_and(|i| i != "none") {
+        runs::PROCESS_ISOLATION
+    } else if user.is_none() {
+        runs::RUN_AS_MISSING
+    } else if str_at(p, &["shape"]).is_some_and(|s| !s.eq_ignore_ascii_case("daemon")) {
+        runs::PROCESS_SHAPE
+    } else if command.is_empty() || command.iter().any(|a| a.as_str().is_none()) {
+        runs::PROCESS_COMMAND_MISSING
+    } else if secret {
+        runs::PROCESS_SECRET
+    } else if placeholder {
+        runs::PROCESS_PLACEHOLDER
+    } else {
+        runs::PROCESS
+    }
+}
+
+/// The command and the host user of a process, mapped where given.
+fn process_fields(step: &mut Step, pp: &str, pn: &str, p: &Value) {
+    let command = seq(p.get("command"));
+    if !command.is_empty() && command.iter().all(|a| a.as_str().is_some()) {
+        cover(
+            step,
+            runs::PROCESS_COMMAND,
+            &format!("{pp}.command"),
+            &format!("{} words", command.len()),
+        );
+    }
+    if let Some(u) = str_at(p, &["run_as", "user"]).filter(|u| !u.trim().is_empty()) {
+        cover(
+            step,
+            runs::RUN_AS,
+            &format!("{pp}.run_as"),
+            &format!("{pn} as {u}"),
         );
     }
 }
@@ -325,7 +404,7 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
                     "service" => runs::SERVICE,
                     "agent" => runs::AGENT,
                     "frontend" => runs::FRONTEND,
-                    _ => runs::PROCESS,
+                    _ => process_row(&pp, p),
                 };
                 let shape = str_at(p, &["shape"])
                     .map(|s| format!(", shape {s}"))
@@ -338,18 +417,14 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
                 );
                 host_and_network(&mut step, &pp, p);
                 deployer_words(&mut step, &pp, p);
-                if k == "process" {
+                let env = if k == "process" {
+                    process_fields(&mut step, &pp, pn, p);
                     host_settings(&mut step, &pp, pn, p);
-                }
-                if p.get("environment").is_some() {
-                    let o = format!("{pp}.environment");
-                    let row = if k == "process" {
-                        runs::PROCESS_ENVIRONMENT
-                    } else {
-                        runs::CONTAINER_ENVIRONMENT
-                    };
-                    cover(&mut step, row, &o, pn);
-                }
+                    runs::PROCESS_ENVIRONMENT
+                } else {
+                    runs::CONTAINER_ENVIRONMENT
+                };
+                environment(&mut step, env, &pp, p);
                 config(&mut step, &pp, p);
             }
             (Some("resources"), Some("volume")) => cover(&mut step, runs::VOLUME, &pp, pn),

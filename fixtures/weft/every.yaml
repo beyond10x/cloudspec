@@ -89,6 +89,40 @@ parts:
     command: [poold, refresh, '${instance}']
     isolation: none
     run_as: {user: deployer}
+  plain:
+    block: workloads
+    kind: process
+    in: shop
+    command: [poold, check]
+    isolation: none
+    run_as: {user: builder}
+  unowned:
+    block: workloads
+    kind: process
+    in: host
+    command: [poold, check]
+  boxed:
+    block: workloads
+    kind: process
+    in: host
+    command: [poold, check]
+    isolation: container
+    run_as: {user: builder}
+  bare:
+    block: workloads
+    kind: process
+    in: host
+    isolation: none
+    run_as: {user: builder}
+  keyed:
+    block: workloads
+    kind: process
+    in: host
+    command: [poold, check]
+    isolation: none
+    run_as: {user: builder}
+    environment:
+      POOLD_TOKEN: {secret: pool-token}
   data:
     block: resources
     kind: volume

@@ -551,31 +551,24 @@ fn systemd_writes_text_environment_and_refuses_each_secret_form_and_the_service_
 }
 
 #[test]
-fn weft_refuses_the_environment_args_and_secrets_of_a_workload_by_name() {
+fn weft_maps_text_environment_and_args_and_refuses_each_secret_form_by_name() {
     let (code, cov) = weft(&fx(CONFIG), "config-weft");
     assert_eq!(code, Some(1));
     let got = refused(&cov, W);
     for (object, rule) in [
         ("parts.api", "weft_service_unsupported"),
-        ("parts.api.environment", "weft_environment_unsupported"),
         ("parts.api.environment.API_TOKEN", "weft_secret_unsupported"),
         (
             "parts.api.environment.DATABASE_URL",
             "weft_secret_unsupported",
         ),
-        ("parts.api.args", "weft_args_unsupported"),
         ("parts.api.secret_files[0]", "weft_secret_unsupported"),
         ("parts.api.secret_files[1]", "weft_secret_unsupported"),
         ("parts.assistant", "weft_kind_unsupported"),
         (
-            "parts.assistant.environment",
-            "weft_environment_unsupported",
-        ),
-        (
             "parts.assistant.environment.MODEL_KEY",
             "weft_secret_unsupported",
         ),
-        ("parts.assistant.args", "weft_args_unsupported"),
         ("parts.assistant.secret_files[0]", "weft_secret_unsupported"),
     ] {
         assert!(
@@ -583,14 +576,23 @@ fn weft_refuses_the_environment_args_and_secrets_of_a_workload_by_name() {
             "{object} {rule}: {got:?}"
         );
     }
+    for object in [
+        "parts.api.environment",
+        "parts.api.args",
+        "parts.assistant.environment",
+        "parts.assistant.args",
+    ] {
+        assert_eq!(
+            status_rule(entry(&cov, W, object)),
+            (Some("mapped"), None),
+            "{object}"
+        );
+    }
     let (code, cov) = weft(&fx(HOST), "config-weft-host");
     assert_eq!(code, Some(1));
     let got = refused(&cov, W);
     for (object, rule) in [
-        (
-            "parts.poold.environment",
-            "weft_process_environment_unsupported",
-        ),
+        ("parts.poold", "weft_secret_unsupported"),
         (
             "parts.poold.environment.POOLD_TOKEN",
             "weft_secret_unsupported",
@@ -602,4 +604,9 @@ fn weft_refuses_the_environment_args_and_secrets_of_a_workload_by_name() {
             "{object} {rule}: {got:?}"
         );
     }
+    assert_eq!(
+        status_rule(entry(&cov, W, "parts.poold.environment")),
+        (Some("mapped"), None),
+        "the text variable POOLD_LOG"
+    );
 }

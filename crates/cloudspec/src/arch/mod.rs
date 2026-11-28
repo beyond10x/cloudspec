@@ -1,4 +1,4 @@
-//! The architecture check: `cloudspec check [--json] [--strict] <architecture>...` over
+//! The architecture check: `cloudspec check [--json] [--strict] [--batch] <architecture>...` over
 //! `cloudspec-architecture/1` documents (`docs/layers.md` § Layout). What it knows about the
 //! format comes from `format/format.json` (`format.rs`). Each rule is a gate:
 //!
@@ -643,10 +643,52 @@ pub fn print_json(reports: &[FileReport]) -> Result<(), String> {
     Ok(())
 }
 
+/// `cloudspec check --json [--strict] --batch <path>...`: one answer `{"results": [...]}`, one
+/// entry per path in argument order, each entry the object `check --json <path>` prints for that
+/// path alone (an unreadable or unparsable file is its `{file, valid: false, error}`). Exit 0
+/// when every entry is valid, 1 otherwise; no path, no `--json` or any other flag is an error
+/// (exit 2) with nothing on stdout.
+fn batch(args: &[String]) -> Result<ExitCode, String> {
+    let (flags, files): (Vec<&String>, Vec<&String>) =
+        args.iter().partition(|a| a.starts_with("--"));
+    if let Some(f) = flags
+        .iter()
+        .find(|f| !matches!(f.as_str(), "--json" | "--strict" | "--batch"))
+    {
+        return Err(format!("check --batch: unknown flag {f}\n{}", crate::USAGE));
+    }
+    if !flags.iter().any(|f| *f == "--json") {
+        return Err(format!("check --batch needs --json\n{}", crate::USAGE));
+    }
+    if files.is_empty() {
+        return Err(format!("check --batch: no path\n{}", crate::USAGE));
+    }
+    let strict = flags.iter().any(|f| *f == "--strict");
+    let results: Vec<FileReport> = files.iter().map(|f| report_file(f, strict, None)).collect();
+    // A struct, not a `Value`: each entry keeps the field order of the single answer.
+    #[derive(Serialize)]
+    struct Answer<'a> {
+        results: &'a [FileReport],
+    }
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&Answer { results: &results }).map_err(|e| e.to_string())?
+    );
+    Ok(if results.iter().all(|r| r.valid) {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    })
+}
+
 /// `cloudspec check [--json] [--strict] [--load <profile>] <architecture>...`: exit 0 when every
 /// file is valid, 1 otherwise. A warning leaves a file valid; with `--strict` it is a violation.
-/// With `--load`, each architecture is checked against the load profile too.
+/// With `--load`, each architecture is checked against the load profile too. With `--batch`:
+/// `batch`.
 pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
+    if args.iter().any(|a| a == "--batch") {
+        return batch(args);
+    }
     let json = args.iter().any(|a| a == "--json");
     let strict = args.iter().any(|a| a == "--strict");
     let at = args.iter().position(|a| a == "--load");

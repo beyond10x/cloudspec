@@ -61,8 +61,16 @@ pub const SECRET_ENVIRONMENT: usize = 41;
 pub const SECRET_FILE: usize = 42;
 pub const SCRATCH: usize = 43;
 pub const HOST_NETWORK: usize = 44;
+pub const RUN_AS_MISSING: usize = 45;
+pub const PROCESS_ISOLATION: usize = 46;
+pub const PROCESS_SHAPE: usize = 47;
+pub const PROCESS_COMMAND_MISSING: usize = 48;
+pub const PROCESS_SECRET: usize = 49;
+pub const PROCESS_PLACEHOLDER: usize = 50;
+pub const RUN_AS: usize = 51;
+pub const PROCESS_COMMAND: usize = 52;
 
-pub const TABLE: [Row; 45] = [
+pub const TABLE: [Row; 53] = [
     Row {
         what: "one bounded command on the local placement, package kind snippet",
         runs: Runs::Yes("cloud.workloads.Workload package_kind Snippet"),
@@ -101,7 +109,9 @@ pub const TABLE: [Row; 45] = [
     },
     Row {
         what: "a program run on its scope's host",
-        runs: Runs::No("weft_process_unsupported"),
+        runs: Runs::Yes(
+            "cloud.workloads.Workload package_kind Process, shape Daemon, isolation None",
+        ),
     },
     Row {
         what: "an inbound endpoint",
@@ -180,8 +190,8 @@ pub const TABLE: [Row; 45] = [
         runs: Runs::No("weft_deployer_path_unsupported"),
     },
     Row {
-        what: "the environment of a host process",
-        runs: Runs::No("weft_process_environment_unsupported"),
+        what: "the text variables of a host process's environment",
+        runs: Runs::Yes("cloud.workloads.Process.environment"),
     },
     Row {
         what: "ceilings of a host process (limits)",
@@ -193,15 +203,15 @@ pub const TABLE: [Row; 45] = [
     },
     Row {
         what: "the stop of a host process (grace, kill)",
-        runs: Runs::No("weft_stop_unsupported"),
+        runs: Runs::Yes("cloud.workloads.Workload.stop"),
     },
     Row {
         what: "a command run before a host process starts (prestart)",
-        runs: Runs::No("weft_prestart_unsupported"),
+        runs: Runs::Yes("cloud.workloads.Workload.prestart"),
     },
     Row {
         what: "the restart of a host process (policy, delay, exit codes)",
-        runs: Runs::No("weft_restart_unsupported"),
+        runs: Runs::Yes("cloud.workloads.Workload.restart"),
     },
     Row {
         what: "a file of the host read into a process's environment",
@@ -220,12 +230,12 @@ pub const TABLE: [Row; 45] = [
         runs: Runs::No("weft_new_pid_unsupported"),
     },
     Row {
-        what: "the environment of a container workload (service, agent)",
-        runs: Runs::No("weft_environment_unsupported"),
+        what: "the text variables of a container workload's environment (service, agent)",
+        runs: Runs::Yes("cloud.workloads.Process.environment"),
     },
     Row {
-        what: "the arguments of a container workload (service, agent)",
-        runs: Runs::No("weft_args_unsupported"),
+        what: "the arguments of a container workload (service, agent), its command after the program",
+        runs: Runs::Yes("cloud.workloads.Process.command"),
     },
     Row {
         what: "a variable of the environment from a secret",
@@ -242,5 +252,37 @@ pub const TABLE: [Row; 45] = [
     Row {
         what: "a workload on its node's own network",
         runs: Runs::No("weft_host_network_unsupported"),
+    },
+    Row {
+        what: "a host process without run_as, the host user it runs as (weft's DefineWorkload answers run-as-missing)",
+        runs: Runs::No("weft_run_as_missing"),
+    },
+    Row {
+        what: "a host process under an isolation other than none (weft runs it with none)",
+        runs: Runs::No("weft_process_isolation_unsupported"),
+    },
+    Row {
+        what: "a host process of a shape other than daemon (weft supervises it as a Daemon)",
+        runs: Runs::No("weft_process_shape_unsupported"),
+    },
+    Row {
+        what: "a host process without a command (a non-empty list of strings)",
+        runs: Runs::No("weft_process_command"),
+    },
+    Row {
+        what: "a host process with a variable of its environment from a secret (weft would pass the reference as its text)",
+        runs: Runs::No("weft_secret_unsupported"),
+    },
+    Row {
+        what: "a host process whose command, prestart or environment names ${home}, ${runtime_dir} or ${instance} (weft does not resolve it as written)",
+        runs: Runs::No("weft_process_placeholder_unsupported"),
+    },
+    Row {
+        what: "the host user a host process runs as (run_as)",
+        runs: Runs::Yes("cloud.workloads.Workload.run_as"),
+    },
+    Row {
+        what: "the argv of a host process",
+        runs: Runs::Yes("cloud.workloads.Process.command"),
     },
 ];
