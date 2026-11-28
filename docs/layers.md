@@ -858,8 +858,8 @@ by containment, with `size`, `access` (`read_write_once`, the default, `read_onl
 `generate kubernetes` refuses a volume `in` a workload of access `read_write_once` when more than
 one pod of the workload mounts it (`volume_shared_read_write_once`, naming the volume and the
 workload): more than one replica, or shape `daemon`. A `resources` part that is `per` no
-workload and `in` no workload (a PersistentVolumeClaim `translate kubernetes` read, `in` its
-scope) has no Kubernetes form in this slice (`resource_unmapped`). The manifest check expects the
+workload and `in` no workload (a PersistentVolumeClaim `translate kubernetes` read that several
+workloads mount, `in` its scope) has no Kubernetes form in this slice (`resource_unmapped`). The manifest check expects the
 PersistentVolumeClaim of each volume `in` a workload (`object_missing`, with the volume as
 `part`) and its mount in the workload object (`shared_volume_unmounted`, § Layout).
 
@@ -1064,7 +1064,7 @@ gives the same bytes. Source and code: `crates/cloudspec/src/translate/kubernete
 | `tolerations` | `tolerations`: `{key, value?, effect?}`, `Exists` without a value; no key, or `tolerationSeconds`, is a loss |
 | `hostNetwork: true` | `network: host`; the grant the binding needs (`grants.host_network`) is listed once in the coverage as `binding: grants.host_network`, with loss: no binding is written |
 | a StatefulSet's claim templates | `resources` volumes `per` the workload, with `access`, `size`, `sharing` and `mount` |
-| PersistentVolumeClaim | a `resources` volume in its scope, its `mount` where workloads mount it (which workload mounts it is a loss); named `<workload>-<claim>` when the workload that mounts it has its name |
+| PersistentVolumeClaim | mounted by exactly one workload: a `resources` volume `in` that workload, its `mount` where the workload mounts it (no mount, with loss, when it mounts it at several paths); mounted by several workloads or by none: a volume in its scope, its `mount` when all mount it at one path, which workloads mount it a loss; named `<workload>-<claim>` when the workload that mounts it has its name |
 | `automountServiceAccountToken: true` (the pod's, else its ServiceAccount's) | a need `{contract: cluster_api}`; not declared, a loss |
 | pod anti-affinity on `kubernetes.io/hostname` against the workload's own pods | `spread: {over: node}`, `required: true` for the required form |
 | a topology spread constraint on `topology.kubernetes.io/zone` against its own pods | `spread: {over: zone}`, `required: true` for `DoNotSchedule` |
