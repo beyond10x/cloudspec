@@ -71,7 +71,11 @@ architectures/journeys.yaml: cart [single_point_of_failure] warning: journeys[1]
   (counts), `valid`, `violations` (each `{rule, gate, message, subject}`), `warnings`,
   `resilience` (on a document with journeys), `load` (with `--load`), `binding` (with
   `--binding`) or `not_run` (without it), `known` and `stale` (with `--known`) and `kpis`, the
-  count per rule. A file that cannot be read gives `{file, valid: false, error}`.
+  count per rule. Each count is a row of `kpis/catalogue.yaml` with direction `lower`
+  ([KPIs](layers.md#kpis)). A file that cannot be read gives `{file, valid: false, error}`.
+- A value a search may change, written `{value, vary}` (`vary` a list or `{min, max, step}`), is
+  checked as its `value`, and each entry of a list against the values of an enum field;
+  `simulate` and `generate` read `value` ([The architecture format](layers.md#layout)).
 - `--strict` makes warnings violations. The only rule whose findings are warnings is
   `single_point_of_failure`.
 - `--load <profile>` also checks a load profile (`cloudspec-load/1`) against each architecture.
@@ -264,7 +268,8 @@ Runs a seeded discrete-event load model of the architecture under a load profile
 part). Each part is a queue with replicas times concurrency servers; each request walks its
 journey's links, and a failed call follows the link's `on_failure`. It prints one line of JSON,
 `{"kpis", "per_part", "per_journey"}`, with throughput, latency percentiles (50, 95, 99), failure
-rate and saturation. The same seed gives the same bytes.
+rate and saturation, each with its direction in `kpis/catalogue.yaml`. The same seed gives the
+same bytes. A value written `{value, vary}` is run at its `value`.
 
 - `--json` is the only form and may be left out.
 - `--detail` adds the mean wait and service time per part.

@@ -2033,6 +2033,18 @@ each `gate: false` and `status: simulated`: `cloud.throughput_rps` (direction `h
 `cloud.saturation` (utilisation), each `lower`. Each is answered over the architecture, per
 journey and per part.
 
+The counts of `cloudspec check --json` (`kpis`, the findings per rule, violations and warnings)
+are rows too, one per rule with the rule's name as `id`, `status: checked`, `block: architecture`,
+direction `lower` and `gate: false`: `valid` decides whether a document passes, not a count. A
+test fails when `check --json` or `simulate` reports a KPI with no row whose direction is `higher`
+or `lower`. metaspec reads the goal of a search from `direction` and `gate`; the pack manifest
+that maps the words `higher` and `lower` is metaspec's, not this repository's.
+
+The simulator of an ESS model (`crates/cloudspec-sim`) names the direction of each number it
+reports among its KPIs in `simulate::DIRECTIONS`: `higher` for the steps a run took, the states
+and outcomes it reached and the leading commands of its chain, `lower` for the rest. A test fails
+when a number has no direction.
+
 ### Simulate
 
 `cloudspec simulate --load <profile> --seed <n> [--json] <architecture>` runs the load model of
@@ -2222,11 +2234,13 @@ work on either side (`vision.md` § 15).
   `blocks/components.yaml`: components and bindings. `blocks/scenarios/<block>/`: hand-written
   scenarios.
 - `kpis/catalogue.yaml`, format `cloudspec-kpis/1`: one row per KPI with `id` (qualified,
-  `cloud.<name>`), `block`, `measures` (the measure kind), `over`, `unit`, `summary`, `how`,
-  `direction`, `gate` (bool), `reads` (events of the blocks), `status` (`planned`, `simulated`,
-  `observed`, `both`). Rows in a list `kpis`, as metaspec reads them through its manifest's
-  `kpis.path`; `direction` is `higher` or `lower`. It holds the KPIs of the load model
-  (§ Load profiles and service figures), and a test checks the form of each row.
+  `cloud.<name>`; a count of the check has the name of its rule), `block`, `measures` (the
+  measure kind), `over`, `unit`, `summary`, `how`, `direction`, `gate` (bool), `reads` (events of
+  the blocks), `status` (`planned`, `simulated`, `checked`, `observed`, `both`). Rows in a list
+  `kpis`, as metaspec reads them through its manifest's `kpis.path`; `direction` is `higher` or
+  `lower`. It holds the KPIs of the load model (§ Load profiles and service figures) and the
+  counts of the check (§ KPIs), and a test checks the form of each row and fails when a KPI
+  `check --json` or `simulate` reports has no row with a direction.
 - `architectures/<name>.yaml`, format `cloudspec-architecture/1`: composed documents.
   - `parts`: a map from a name to `{block, ...fields}`;
   - `links`: a list of `{from, to, carries, ...fields}`; `carries` names a protocol (a link a
@@ -2248,7 +2262,15 @@ work on either side (`vision.md` § 15).
     group or a node pool, a volume in the workload that mounts it; no chain of `in` comes back to
     its part, `container_cycle`); `per: <part>` makes one copy per instance of another part (a
     store per agent, a volume per instance of a workload; § Volumes of a workload);
-  - a value a search may change is written `{value, vary}`.
+  - a value a search may change is written `{value, vary}`, in place of a plain value at any
+    depth of a part or a link: a mapping of exactly `value` and `vary`, where `vary` is a
+    non-empty list of values (`replicas: {value: 2, vary: [2, 3, 4]}`) or a range
+    `{min, max, step}`, each a number or each a text of a number with one unit suffix
+    (`size: {value: 1Gi, vary: {min: 1Gi, max: 4Gi, step: 1Gi}}`), `step` above 0, `min` not
+    above `max`, at most 100000 values. These are the forms metaspec's search reads. The check
+    judges such a value by its `value` and holds each entry of a list to the values of an enum
+    field (`unknown_value`); `simulate` and the generators read `value`. A mapping of `value` and
+    `vary` in another form is no such value: it is judged as the field it is.
 
   Every file `architectures/<name>.yaml` is written by hand and passes the check;
   `architectures/minimal.yaml` is the valid example the broken ones are made from. Beside an
