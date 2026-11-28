@@ -1602,14 +1602,34 @@ fn workload(
         container.insert(s("volumeMounts"), list(mounts));
     }
 
-    let secrets: Vec<String> = seq(p.get("secrets")).iter().filter_map(text).collect();
-    if secrets.is_empty() {
+    // A Secret the part also mounts as a file (`secret_files`) is that file alone: as `envFrom`
+    // every key of it would reach the process as an environment variable too.
+    let files = crate::config::secret_files(p);
+    let declared = seq(p.get("secrets"));
+    let mut secrets: Vec<String> = Vec::new();
+    for (i, x) in declared
+        .iter()
+        .enumerate()
+        .filter_map(|(i, x)| Some((i, text(x)?)))
+    {
+        match files.iter().find(|(_, f)| f.secret == x) {
+            Some((j, _)) => step.mapped(
+                &format!("{pp}.secrets[{i}]"),
+                &format!("volumes.secret-file-{j} (secret)"),
+                &format!(
+                    "Secret {x} is mounted as a file (secret_files[{j}]); no envFrom, so its keys do not reach the process as environment variables"
+                ),
+            ),
+            None => secrets.push(x),
+        }
+    }
+    if declared.is_empty() {
         step.mapped(
             &format!("{pp}.secrets"),
             "",
             "none declared; no secret reference written",
         );
-    } else {
+    } else if !secrets.is_empty() {
         container.insert(
             s("envFrom"),
             list(

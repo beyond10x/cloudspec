@@ -3,7 +3,9 @@
 //! `scratch: [{mount, size?}]` (its R118). The translator maps them field by field onto the
 //! workload's `secret_files` and `scratch`, `generate kubernetes` mounts the secret files read-only
 //! and the scratch directories read-write, and the coverage names each Secret the cluster must
-//! hold. The bundle is `fixtures/agenticspec/unit-files/`, its goldens
+//! hold. A Secret the workload mounts as a file is not also given to it as environment variables
+//! (`story:secret-file-not-env`); one only in `secrets` keeps `envFrom`. The bundle is
+//! `fixtures/agenticspec/unit-files/`, its goldens
 //! `fixtures/cloudspec/unit-files/` and `fixtures/kubernetes/unit-files/`.
 
 use serde_json::Value;
@@ -205,4 +207,63 @@ fn a_unit_secret_file_or_scratch_of_another_form_is_refused_by_name() {
         let text = serde_json::to_string(&cov).unwrap();
         assert!(!text.contains("ZmFrZQ=="), "{name}: no value is printed");
     }
+}
+
+/// The `envFrom` Secret names of the container of the generated Deployment of `relay`, and the
+/// coverage report of that generate.
+fn env_from(bundle: &str, name: &str) -> (Vec<String>, Value) {
+    let (run, out) = generate_with(bundle, name, &[]);
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let d = yaml_file(&out.join("deployment-desk-relay.yaml"));
+    let names = d["spec"]["template"]["spec"]["containers"][0]["envFrom"]
+        .as_sequence()
+        .into_iter()
+        .flatten()
+        .map(|e| e["secretRef"]["name"].as_str().unwrap().to_owned())
+        .collect();
+    (names, coverage(&out.with_file_name("out.coverage.json")))
+}
+
+#[test]
+fn a_secret_mounted_as_a_file_is_not_also_given_as_environment_variables() {
+    let (names, cov) = env_from(&fx(FILES), "file-not-env");
+    assert!(
+        names.is_empty(),
+        "no envFrom for a Secret only mounted: {names:?}"
+    );
+    for (i, secret, file) in [(0, "relay-ca", 0), (1, "relay-token", 1)] {
+        let e = entry(&cov, G, &format!("parts.relay.secrets[{i}]"));
+        assert_eq!(status_rule(e), (Some("mapped"), None), "{e}");
+        assert_eq!(e["to"], format!("volumes.secret-file-{file} (secret)"));
+        let n = note(e);
+        assert!(
+            n.contains(&format!("Secret {secret}"))
+                && n.contains(&format!("secret_files[{file}]"))
+                && n.contains("no envFrom"),
+            "{n}"
+        );
+    }
+}
+
+#[test]
+fn a_secret_only_in_secrets_keeps_env_from() {
+    let b = variant_many(
+        FILES,
+        "env-only",
+        &[(
+            "  secrets: [relay-ca, relay-token]",
+            "  secrets: [relay-ca, relay-extra, relay-token]",
+        )],
+    );
+    let (names, cov) = env_from(&b, "env-only-generate");
+    assert_eq!(names, ["relay-extra"]);
+    let e = entry(&cov, G, "parts.relay.secrets");
+    assert_eq!(status_rule(e), (Some("mapped"), None), "{e}");
+    assert_eq!(e["to"], "envFrom[].secretRef");
+    let ca = entry(&cov, G, "parts.relay.secrets[0]");
+    assert_eq!(ca["to"], "volumes.secret-file-0 (secret)");
 }

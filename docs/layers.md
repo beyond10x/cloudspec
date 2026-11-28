@@ -914,7 +914,10 @@ has one unit with both forms.
   manifest check (`cloudspec check kubernetes`) counts a secret named in `environment` or
   `secret_files` as declared for the part. A declared variable the generator writes itself
   (`CLOUDSPEC_AGENT_DOCUMENT`, `CLOUDSPEC_AGENT_DIGEST` on an agent) is refused
-  (`environment_reserved`).
+  (`environment_reserved`). A Secret in `secrets` becomes an `envFrom` `secretRef`, unless the
+  workload also mounts it as a file through `secret_files`: then it is that file alone, with no
+  `envFrom`, so its keys never reach the process as environment variables. The coverage lists
+  such an entry of `secrets` as mapped to its secret volume and says why.
 - systemd: a service or an agent is refused as a whole (`container_no_systemd_form`,
   `agent_no_systemd_form`), its environment and arguments with it. On a process the secret forms
   are refused rather than mapped through `LoadCredential=`: systemd hands a credential to a

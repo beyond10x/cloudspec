@@ -212,7 +212,7 @@
         "digest": "sha256:c6481fd5482f08744c635579616f839ef183fd0a237d210cc46fe11d648a0bec"
       },
       "counts": {
-        "mapped": 22,
+        "mapped": 23,
         "mapped_with_loss": 1,
         "refused": 0
       },
@@ -294,10 +294,16 @@
           "note": "mounted read-write at /tmp, on the node's disk; empty when the pod starts and removed with it, no claim"
         },
         {
-          "object": "parts.relay.secrets",
+          "object": "parts.relay.secrets[0]",
           "status": "mapped",
-          "to": "envFrom[].secretRef",
-          "note": "by name, never a value"
+          "to": "volumes.secret-file-0 (secret)",
+          "note": "Secret relay-ca is mounted as a file (secret_files[0]); no envFrom, so its keys do not reach the process as environment variables"
+        },
+        {
+          "object": "parts.relay.secrets[1]",
+          "status": "mapped",
+          "to": "volumes.secret-file-1 (secret)",
+          "note": "Secret relay-token is mounted as a file (secret_files[1]); no envFrom, so its keys do not reach the process as environment variables"
         },
         {
           "object": "parts.relay.egress",
