@@ -313,8 +313,8 @@ types:
       - name: new_pid
         type: Optional<Boolean>
 
-  # New in cloudspec (story:systemd-unit-fidelity): ceilings the host enforces on a process,
-  # beside its claims (a reservation): `cpu_millis` (1000 is one core), `memory_mib`, and
+  # New in cloudspec (story:systemd-unit-fidelity, story:workload-limits-every-kind): ceilings
+  # the host or the container runtime enforces on the processes of a workload, beside its claims (a reservation): `cpu_millis` (1000 is one core), `memory_mib`, and
   # `open_files`, the number of file descriptors it may hold open.
   - name: cloud.workloads.Limits
     kind: struct
@@ -617,10 +617,12 @@ entities:
       # story:socket-ports: the ports each instance serves.
       - name: ports
         type: Optional<List<cloud.workloads.ServedPort>>
-      # story:systemd-unit-fidelity: the ceilings, the CPU share, the stop, the commands before
-      # the start, the restart and the environment files of a host process.
+      # story:workload-limits-every-kind: the ceilings of the processes of a workload of any kind
+      # that runs one (process, service, agent).
       - name: limits
         type: Optional<cloud.workloads.Limits>
+      # story:systemd-unit-fidelity: the CPU share, the stop, the commands before the start, the
+      # restart and the environment files of a host process.
       - name: process_priority
         type: Optional<cloud.workloads.ProcessPriority>
       - name: stop

@@ -24,7 +24,8 @@
 //!   (`story:systemd-unit-fidelity`);
 //! - `unknown_value` also for an `upgrade` that is neither `restart` nor `{reload: {signal,
 //!   new_pid?}}`, for `limits`, `priority`, `stop`, `prestart`, `restart` or `environment_files`
-//!   of another form and a `per` on a process that names no scope part,
+//!   of another form (`limits` also on a service or an agent) and a `per` on a process that
+//!   names no scope part,
 //!   and for a `volumes` entry that is no `{host_path, mount, mode: ro | rw}`, and
 //!   for a served port with no single address (`tcp`, `port`, `unix`, `fifo`), a relative
 //!   socket path, a `bind` on a socket or an `activation` other than `none` or `socket`, and
@@ -67,6 +68,11 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
                 );
             }
         }
+    }
+    if str_at(p, &["block"]) == Some("workloads")
+        && matches!(str_at(p, &["kind"]), Some("service" | "agent"))
+    {
+        fidelity(c, pn, &pp, p, &["limits"]);
     }
     if str_at(p, &["block"]) == Some("workloads") {
         if let Some(v) = p.get("volumes") {
@@ -144,7 +150,7 @@ fn process(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             );
         }
     }
-    fidelity(c, pn, pp, p);
+    fidelity(c, pn, pp, p, &[]);
 }
 
 /// A duration of the format: a whole number and a unit, `s`, `m` or `h` (`90s`, `2h`).
@@ -189,11 +195,16 @@ fn flag(v: Option<&Value>) -> bool {
     v.is_none_or(Value::is_bool)
 }
 
+/// A field, the form it takes in words, and the test of that form.
+type Form = (&'static str, &'static str, fn(&Value) -> bool);
+
 /// The forms of the host settings of a process (`story:systemd-unit-fidelity`): `limits`,
 /// `priority`, `stop`, `prestart`, `restart` and `environment_files`; each fault is
-/// `unknown_value`, named with the field and the form it takes.
-fn fidelity(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
-    let checks: [(&str, &str, fn(&Value) -> bool); 6] = [
+/// `unknown_value`, named with the field and the form it takes. `only` names the fields to
+/// check, all when empty: a service or an agent declares `limits` alone
+/// (`story:workload-limits-every-kind`).
+fn fidelity(c: &mut Checker, pn: &str, pp: &str, p: &Value, only: &[&str]) {
+    let checks: [Form; 6] = [
         (
             "limits",
             "{cpu_millis?, memory_mib?, open_files?}, at least one, each a whole number of at least 1",
@@ -265,6 +276,9 @@ fn fidelity(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
         ),
     ];
     for (field, want, ok) in checks {
+        if !only.is_empty() && !only.contains(&field) {
+            continue;
+        }
         if let Some(v) = p.get(field) {
             if !ok(v) {
                 c.add(

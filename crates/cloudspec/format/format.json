@@ -249,6 +249,10 @@
                 "vm"
               ]
             },
+            "limits": {
+              "from": "cloud.workloads.Workload.limits",
+              "note": "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits); generate kubernetes writes resources.limits"
+            },
             "needs": {
               "note": "contract needs, block contract_need of layer 1; not in blocks/"
             },
@@ -481,6 +485,10 @@
                 "process",
                 "vm"
               ]
+            },
+            "limits": {
+              "from": "cloud.workloads.Workload.limits",
+              "note": "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits); generate kubernetes writes resources.limits"
             },
             "needs": {
               "note": "contract needs, block contract_need of layer 1; not in blocks/"

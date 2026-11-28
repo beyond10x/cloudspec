@@ -39,6 +39,7 @@ blocks:
             enum: cloud.shared.IsolationLevel
             extra: [process, vm]
             note: process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
+          limits: {from: cloud.workloads.Workload.limits, note: "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits); generate kubernetes writes resources.limits"}
           checks: {from: cloud.workloads.Process.checks}
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
@@ -63,6 +64,7 @@ blocks:
             enum: cloud.shared.IsolationLevel
             extra: [process, vm]
             note: process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
+          limits: {from: cloud.workloads.Workload.limits, note: "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits); generate kubernetes writes resources.limits"}
           checks: {from: cloud.workloads.Process.checks}
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}

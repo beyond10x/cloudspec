@@ -546,6 +546,24 @@ Service. A forward to a part that serves no such port on every address is refuse
 `image_build_unprovided`. An Ingress needs an ingress controller on the target; which one is the
 target's.
 
+## Container workloads
+
+The fields below apply to a workload of kind `service` or `agent`, the kinds that run in a
+container, and where named to kind `process` as well.
+
+### Limits
+
+`limits: {cpu_millis?, memory_mib?, open_files?}` (`cloud.workloads.Workload.limits`,
+`cloud.workloads.Limits`) is declared on kinds `service`, `agent` and `process`: the ceilings of
+the workload's processes, each a whole number of at least 1; `claims` stays the reservation. The
+checker refuses another form (`unknown_value`). The Kubernetes generator writes `claims` as
+`resources.requests` and `limits` as `resources.limits` (cpu in millicores `<n>m`, memory
+`<n>Mi`); a ceiling that `limits` leaves out is the claim, and a workload without `limits` gets its
+claims as both. `open_files` has no form in a pod spec: mapped with loss. The systemd generator
+refuses a service or an agent as before (`container_no_systemd_form`, `agent_no_systemd_form`) and
+writes the limits of a process (§ systemd units); the weft submission refuses the part as before
+and lists the limits of a process alone (`weft_limits_unsupported`).
+
 ## Hosts
 
 An architecture may run on hosts rather than in a cluster: a workstation, a build host, a leased

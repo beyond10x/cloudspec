@@ -12,6 +12,9 @@
 //! rules select pods, not Services: the headless Service needs none of its own. An external part
 //! is never deployed.
 //! Every object carries its source (format, digest, object path) as annotations.
+//! A workload's `claims` are `resources.requests`; its `limits` (`cpu_millis`, `memory_mib`) are
+//! `resources.limits`, each ceiling it leaves out the claim, and without `limits` the claims are
+//! both; `limits.open_files` has no form in a pod spec (loss).
 //!
 //! A `workloads` part of kind `agent` is lowered with loss to a container of its runtime image:
 //! a Deployment or StatefulSet for shape `service`, a Job for `job`, a CronJob for `schedule`.
@@ -824,25 +827,48 @@ fn workload(
         }
     }
 
-    let mut res = Mapping::new();
-    if let Some(c) = at(p, &["claims", "cpu_millis"]).and_then(Value::as_u64) {
-        res.insert(s("cpu"), s(&format!("{c}m")));
+    // Claims are the request; `limits` the ceiling, each one it leaves out the claim.
+    let (mut req, mut lim) = (Mapping::new(), Mapping::new());
+    for (k, unit, key) in [("cpu_millis", "m", "cpu"), ("memory_mib", "Mi", "memory")] {
+        let claim = at(p, &["claims", k]).and_then(Value::as_u64);
+        if let Some(c) = claim {
+            req.insert(s(key), s(&format!("{c}{unit}")));
+        }
+        if let Some(l) = at(p, &["limits", k]).and_then(Value::as_u64).or(claim) {
+            lim.insert(s(key), s(&format!("{l}{unit}")));
+        }
     }
-    if let Some(m) = at(p, &["claims", "memory_mib"]).and_then(Value::as_u64) {
-        res.insert(s("memory"), s(&format!("{m}Mi")));
+    let mut res = Mapping::new();
+    if !req.is_empty() {
+        res.insert(s("requests"), Value::Mapping(req));
+    }
+    if !lim.is_empty() {
+        res.insert(s("limits"), Value::Mapping(lim));
     }
     if !res.is_empty() {
-        let res = Value::Mapping(res);
-        container.insert(
-            s("resources"),
-            map([("requests", res.clone()), ("limits", res)]),
+        container.insert(s("resources"), Value::Mapping(res));
+    }
+    if p.get("limits").is_some() {
+        step.mapped(&format!("{pp}.claims"), "resources.requests", "");
+        step.mapped(
+            &format!("{pp}.limits"),
+            "resources.limits",
+            "cpu_millis and memory_mib; a ceiling left out is the claim",
+        );
+        if at(p, &["limits", "open_files"]).is_some() {
+            step.loss(
+                &format!("{pp}.limits.open_files"),
+                None,
+                "a container has no ceiling on its open files in a pod spec; the node's container runtime sets it",
+            );
+        }
+    } else {
+        step.mapped(
+            &format!("{pp}.claims"),
+            "resources.requests and resources.limits",
+            "",
         );
     }
-    step.mapped(
-        &format!("{pp}.claims"),
-        "resources.requests and resources.limits",
-        "",
-    );
 
     for (cn, c) in entries(p.get("checks")) {
         let obj = format!("{pp}.checks.{cn}");
