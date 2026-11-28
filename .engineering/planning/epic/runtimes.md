@@ -7,7 +7,7 @@ title: 'Runtimes and bindings: which runtime serves which workload port'
 relations:
 - serves: vision:cloudspec
 - informed_by: epic:translation
-revision: 5
+revision: 6
 ---
 # Runtimes and bindings: which runtime serves which workload port
 
@@ -37,7 +37,7 @@ same way as a Docker Compose is a deployment artifact."
   facts admission needs: isolation levels, egress, secret delivery, capacity, cost, and the
   platform ports it needs. cloudspec names the roles: `agent-runtime` (for example Loom),
   `ess-runtime` (for example Spindle), `model-runtime` (a model server), `process-runtime`
-  (substrate through weft's exec and workloads ports).
+  (a runtime that serves the `exec` and `workloads` ports).
 - **Binding**: per deployment, each role or workload port is mapped to one runtime. The same
   architecture deploys to another runtime by changing only the binding.
 - **Admission**: a workload port no bound runtime serves, or a platform port the placement does
@@ -57,7 +57,7 @@ same way as a Docker Compose is a deployment artifact."
   session port and the listener of each public channel, and admission refuses an unresolved use,
   a session port without a channel and a contract not on the accepted list, each by name
   (`story:port-resolution-check`).
-- The runtime catalogue entries for Loom, Spindle, a model server and substrate processes.
+- The runtime catalogue entries for Loom, Spindle, a model server and a process runtime.
 - Out of scope: building a runtime; the platform ports themselves (`epic:realization`).
 
 ## Acceptance

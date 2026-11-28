@@ -7,7 +7,7 @@ title: generate weft maps limits, priority, env files, HUP reload and exec ready
 relations:
 - decomposes: epic:realization
 - serves: vision:cloudspec
-revision: 4
+revision: 5
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-28T21:31:22Z", actor: "human:operator", revision: 2}
 - {from: "proposed", to: "active", at: "2026-11-28T21:31:22Z", actor: "human:operator", revision: 3}
@@ -19,7 +19,7 @@ Decomposes `epic:realization`: `generate weft` maps limits, priority, environmen
 
 ## Context
 
-- weft#42 (2026-11-28, CI running; stories ports-node-workloads-local and slot-node-single-rules): workloads run as substrate host processes; cpu.max, memory.max and cpu.weight are written into the process's cgroup after its start; priority, environment files, reload by HUP and the exec ready check are served; open_files stays unserved; stop grace over 10 s or a kill other than group stays refused.
+- weft#42 (2026-11-28, CI running; stories ports-node-workloads-local and slot-node-single-rules): workloads run as host processes; cpu.max, memory.max and cpu.weight are written into the process's cgroup after its start; priority, environment files, reload by HUP and the exec ready check are served; open_files stays unserved; stop grace over 10 s or a kill other than group stays refused.
 - cloudspec refuses these as members today (`weft_process_field_unsupported`, the MEMBERS table in `generate/weft/runs.rs`).
 
 ## Acceptance

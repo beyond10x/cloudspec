@@ -1,0 +1,26 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-core
+  namespace: served-names
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: core
+  annotations:
+    cloudspec/part: core
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:8c4cbdc5ef39f37ed453c74e15740a7d32b05de8c667404026c518354fccd3cc
+    cloudspec/source-path: units.core
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: core
+  policyTypes:
+  - Ingress
+  ingress:
+  - ports:
+    - protocol: TCP
+      port: 9090
+  - ports:
+    - protocol: TCP
+      port: 8080

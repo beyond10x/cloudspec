@@ -31,8 +31,8 @@ plays a contract on a placement. A part that uses a contract holds a **contract 
   the two kinds of block at the bottom; contract needs, contract documents and packs, hosted
   contracts against their domain.
 - [2-13](#2-13): the layers above, from infrastructure to actors.
-- [5. Workload ports](#5-workload-ports): in-kinds, out-kinds, links, their rules, bindings in the
-  check, frontends and ESS systems.
+- [5. Workload ports](#5-workload-ports): in-kinds, out-kinds, links, the ports of an agenticspec
+  unit, their rules, bindings in the check, frontends and ESS systems.
 - [Container workloads](#container-workloads): images, limits, spread, node requirements, node
   pools, checks, published ports, environment and secrets, volumes, scratch directories.
 - [Media below HTTP](#media-below-http): ports and endpoints below HTTP, node addresses, the host
@@ -545,6 +545,37 @@ supports; `epic:protocols` adds them.
   A workload never chooses a transport: a port has no transport field, and the same architecture
   deploys over another transport by changing only the binding.
 
+### Ports of an agenticspec unit
+
+A unit of an agenticspec deployment bundle lists the protocol ports of its parts under `ports`
+(`{port, part, instances, settings}`). The served ports of its workload come from the bundle's
+`ingress` alone (one entry per export, `{unit, part, ingress, protocol, port?, bind}`); a
+protocol port stays in the unit's package, listed as mapped with loss.
+
+From agenticspec 033f7f9 a unit that serves an export also lists its **Interface ports**, the
+operations of the runtime UI interface (block `architecture`): `{port, part, instances: 1,
+settings: {ingress, protocol}}`. An ingress entry gives its unit each port of `interface_ports`
+in `translation/accepts.yaml` whose protocol is the entry's and whose operation kind the
+ingress's interface has (`contract.document.ingress[].operations[].kind`):
+
+| Interface port | export protocol | operation kind the interface needs |
+|---|---|---|
+| `architecture.actions` | `http` | `command` |
+| `architecture.command` | `http` | `command` |
+| `architecture.describe` | `http` | any |
+| `architecture.feed` | `event_stream` | `feed` |
+| `architecture.read` | `http` | `view` |
+
+- A listed Interface port that an entry gives maps onto the served port of that entry,
+  `parts.<unit>.ports[<k>]` (on a frontend its `route`): the operation and its protocol stay in
+  the package. When the entry is bound to loopback with no port, nothing is served on the
+  network, and the port is a loss.
+- A listed Interface port that no entry of the unit gives (another part, ingress or protocol),
+  and a port an entry gives that the unit does not list, are refused (`unit_ports_mismatch`),
+  naming the unit, the port, its part and the export.
+- A bundle that lists no Interface port is of an older agenticspec: its entries give none, and
+  it translates as before.
+
 ### Rules, each refused by name
 
 | refusal | where | what it refuses | it names |
@@ -672,7 +703,11 @@ consumer's own; `translation/accepts.yaml`) is a frontend:
   same endpoint at `path` forwarded to that unit's port, and the use port `{name, direction: out,
   kind: use, to, port, exposed_by: forward}`. The forward exposes its provider through the
   frontend's own route, so `frontend_use_not_public` does not apply to that port. An upstream that
-  names no other unit is refused (`upstream_unknown`).
+  names no other unit is refused (`upstream_unknown`);
+- `upstream.secret` (agenticspec 033f7f9, from the binding's `ui.<ui>.upstream.secret`: the name
+  of the credential the UI's server presents to its upstream unit) is refused
+  (`upstream_secret_unsupported`): a frontend holds no secret, and a forward presents no
+  credential. Another member of `upstream` is listed as not read.
 
 The Kubernetes lowering, where no edge of cloudspec serves files: the bundle is built into an image
 through `image_build` with build kind `static` (a stock static-file server plus the files). With the
@@ -1017,7 +1052,12 @@ the caller's browser has neither), and another member of `config` is listed as n
 field by field (`secret`, `key` and `path` keep their names), each entry listed as mapped with the
 Secret and key the cluster must hold; a value that is no list, or an entry with another key or
 without `secret` or `path`, is refused (`unit_config_form`). `fixtures/agenticspec/unit-files/`
-has one unit with both forms.
+has one unit with both forms. A binding's `{served_names: host_port}` (agenticspec 033f7f9)
+reaches the bundle as the text agenticspec filled in, the comma-joined `<unit>:<port>` of each
+port the unit serves and each export address; it maps onto `environment` as that text, and its
+coverage entry names the binding's value it came from. Each unit's workload keeps the unit's
+name, so the names hold where a workload is reached by its name (in Kubernetes, its Service in
+the scope's namespace). `fixtures/agenticspec/served-names/` has one.
 
 | target | `environment`: text | `environment`: secret | `args` | `secret_files` |
 |---|---|---|---|---|
@@ -2033,6 +2073,18 @@ each `gate: false` and `status: simulated`: `cloud.throughput_rps` (direction `h
 `cloud.saturation` (utilisation), each `lower`. Each is answered over the architecture, per
 journey and per part.
 
+The counts of `cloudspec check --json` (`kpis`, the findings per rule, violations and warnings)
+are rows too, one per rule with the rule's name as `id`, `status: checked`, `block: architecture`,
+direction `lower` and `gate: false`: `valid` decides whether a document passes, not a count. A
+test fails when `check --json` or `simulate` reports a KPI with no row whose direction is `higher`
+or `lower`. metaspec reads the goal of a search from `direction` and `gate`; the pack manifest
+that maps the words `higher` and `lower` is metaspec's, not this repository's.
+
+The simulator of an ESS model (`crates/cloudspec-sim`) names the direction of each number it
+reports among its KPIs in `simulate::DIRECTIONS`: `higher` for the steps a run took, the states
+and outcomes it reached and the leading commands of its chain, `lower` for the rest. A test fails
+when a number has no direction.
+
 ### Simulate
 
 `cloudspec simulate --load <profile> --seed <n> [--json] <architecture>` runs the load model of
@@ -2222,11 +2274,13 @@ work on either side (`vision.md` § 15).
   `blocks/components.yaml`: components and bindings. `blocks/scenarios/<block>/`: hand-written
   scenarios.
 - `kpis/catalogue.yaml`, format `cloudspec-kpis/1`: one row per KPI with `id` (qualified,
-  `cloud.<name>`), `block`, `measures` (the measure kind), `over`, `unit`, `summary`, `how`,
-  `direction`, `gate` (bool), `reads` (events of the blocks), `status` (`planned`, `simulated`,
-  `observed`, `both`). Rows in a list `kpis`, as metaspec reads them through its manifest's
-  `kpis.path`; `direction` is `higher` or `lower`. It holds the KPIs of the load model
-  (§ Load profiles and service figures), and a test checks the form of each row.
+  `cloud.<name>`; a count of the check has the name of its rule), `block`, `measures` (the
+  measure kind), `over`, `unit`, `summary`, `how`, `direction`, `gate` (bool), `reads` (events of
+  the blocks), `status` (`planned`, `simulated`, `checked`, `observed`, `both`). Rows in a list
+  `kpis`, as metaspec reads them through its manifest's `kpis.path`; `direction` is `higher` or
+  `lower`. It holds the KPIs of the load model (§ Load profiles and service figures) and the
+  counts of the check (§ KPIs), and a test checks the form of each row and fails when a KPI
+  `check --json` or `simulate` reports has no row with a direction.
 - `architectures/<name>.yaml`, format `cloudspec-architecture/1`: composed documents.
   - `parts`: a map from a name to `{block, ...fields}`;
   - `links`: a list of `{from, to, carries, ...fields}`; `carries` names a protocol (a link a
@@ -2248,7 +2302,15 @@ work on either side (`vision.md` § 15).
     group or a node pool, a volume in the workload that mounts it; no chain of `in` comes back to
     its part, `container_cycle`); `per: <part>` makes one copy per instance of another part (a
     store per agent, a volume per instance of a workload; § Volumes of a workload);
-  - a value a search may change is written `{value, vary}`.
+  - a value a search may change is written `{value, vary}`, in place of a plain value at any
+    depth of a part or a link: a mapping of exactly `value` and `vary`, where `vary` is a
+    non-empty list of values (`replicas: {value: 2, vary: [2, 3, 4]}`) or a range
+    `{min, max, step}`, each a number or each a text of a number with one unit suffix
+    (`size: {value: 1Gi, vary: {min: 1Gi, max: 4Gi, step: 1Gi}}`), `step` above 0, `min` not
+    above `max`, at most 100000 values. These are the forms metaspec's search reads. The check
+    judges such a value by its `value` and holds each entry of a list to the values of an enum
+    field (`unknown_value`); `simulate` and the generators read `value`. A mapping of `value` and
+    `vary` in another form is no such value: it is judged as the field it is.
 
   Every file `architectures/<name>.yaml` is written by hand and passes the check;
   `architectures/minimal.yaml` is the valid example the broken ones are made from. Beside an

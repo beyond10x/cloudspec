@@ -24,9 +24,11 @@ mod groups;
 mod host;
 mod journeys;
 mod known;
+mod kpis;
 mod kubernetes_in;
 mod l4;
 mod load;
+mod marked;
 mod nodeaddr;
 mod nodes;
 mod packing;
@@ -259,7 +261,7 @@ fn input_fixtures_match_their_sha256sums() {
             n += 1;
         }
     }
-    assert_eq!(n, 17);
+    assert_eq!(n, 18);
 }
 
 #[test]
@@ -500,6 +502,7 @@ fn every_generated_object_carries_its_source() {
         "kubernetes/split",
         "kubernetes/operator-ui",
         "kubernetes/jobs",
+        "kubernetes/served-names",
         "kubernetes/registry",
         "kubernetes/cluster-api",
         "kubernetes/host-services",

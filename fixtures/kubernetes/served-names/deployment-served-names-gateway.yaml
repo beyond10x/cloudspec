@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: served-names
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: gateway
+  annotations:
+    cloudspec/part: gateway
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:8c4cbdc5ef39f37ed453c74e15740a7d32b05de8c667404026c518354fccd3cc
+    cloudspec/source-path: units.gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: gateway
+      annotations:
+        cloudspec/part: gateway
+        cloudspec/source-format: agenticspec-deployment/1
+        cloudspec/source-digest: sha256:8c4cbdc5ef39f37ed453c74e15740a7d32b05de8c667404026c518354fccd3cc
+        cloudspec/source-path: units.gateway
+        egress.cloudspec/destinations: models.example:443
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: gateway
+        image: registry.example:5000/workstation/agenticspec-core@sha256:0000000000000000000000000000000000000000000000000000000000000001
+        args:
+        - --log-format
+        - json
+        resources:
+          requests:
+            cpu: 500m
+            memory: 512Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        livenessProbe:
+          httpGet:
+            path: /alive
+            port: 8081
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8081
+        env:
+        - name: ALLOWED_HOSTS
+          value: gateway.agents.svc,localhost
+        - name: MODEL_CREDENTIAL
+          valueFrom:
+            secretKeyRef:
+              name: model-api-key
+              key: MODEL_CREDENTIAL
+        - name: PORT
+          value: '8081'
+        envFrom:
+        - secretRef:
+            name: model-api-key

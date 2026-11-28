@@ -8,13 +8,13 @@ relations:
 - serves: vision:cloudspec
 - depends_on: epic:building-blocks
 - depends_on: epic:runtimes
-revision: 3
+revision: 4
 ---
 ## Outcome
 
 Given an architecture and a configuration, cloudspec lists the ports and operations a runtime must
 serve to realize it. weft is that runtime: it realizes a cloudspec specification on a placement
-(local, hosts, aws, kubernetes, memory) with an adapter per port; substrate serves the node layer on
+(local, hosts, aws, kubernetes, memory) with an adapter per port; a runtime serves the node layer on
 a host. Files for other orchestrators are the outbound generators of `epic:translation`, not this
 epic. Serves objective 5 of `vision:cloudspec`.
 
@@ -31,9 +31,9 @@ epic. Serves objective 5 of `vision:cloudspec`.
   (E7-E10 in `docs/boundary.md`): port names in `external:` texts (S4), a step block per port (S5),
   and the record of a machine the place refused (S3), each in the block its domain moves to
   (`docs/platform-ports.md` § 9). S1 and S2 stay weft's.
-- The node-layer gaps of substrate (`docs/platform-ports.md` § 10) and the connectors gaps (§ 11)
-  kept in the design; each substrate gap names the story in substrate's planning store or the
-  maintainers' recorded answer.
+- The runtime gaps of the node layer (`docs/platform-ports.md` § 10) and the connectors gaps
+  (§ 11) kept in the design; each runtime gap names the story in the planning store of the runtime
+  that serves it or its maintainers' recorded answer.
 - A command that reads an architecture and a configuration and prints the ports and operations it
   needs, per block, and the ones a named placement does not serve.
 - The placements of weft's lowering (`weft:docs/domain-sketch.md:711-718`, adapters in

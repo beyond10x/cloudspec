@@ -60,7 +60,7 @@ const pages: Record<string, Page> = {
   'docs/boundary.md': {
     slug: '/boundary',
     title: 'Boundary',
-    lede: 'What cloudspec takes from weft, ESS and substrate, and what stays there.',
+    lede: 'What cloudspec takes from weft and ESS, and what stays there.',
   },
   'docs/platform-ports.md': {
     slug: '/platform-ports',

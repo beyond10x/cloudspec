@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: operator-ui
     cloudspec/source-format: agenticspec-deployment/1
-    cloudspec/source-digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+    cloudspec/source-digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
     cloudspec/source-path: units.operator-ui
 spec:
   replicas: 1
@@ -24,10 +24,10 @@ spec:
       annotations:
         cloudspec/part: operator-ui
         cloudspec/source-format: agenticspec-deployment/1
-        cloudspec/source-digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+        cloudspec/source-digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
         cloudspec/source-path: units.operator-ui
         cloudspec/package-kind: web_bundle
-        cloudspec/package-digest: sha256:6c4d036789da7ae83303d773e60b6b84aebea56e969c6ec689654fa88eb47202
+        cloudspec/package-digest: sha256:cb944f6b19359b7f896e358a36d7c55ae8c72dc0da8166b02d0c2f9831fb4746
         cloudspec/package-archive: operator-ui.tar
         cloudspec/image-build-provider: static-builds
     spec:

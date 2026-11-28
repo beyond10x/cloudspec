@@ -1174,7 +1174,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         return Ok(ExitCode::from(1));
     }
     // Groups have no runtime meaning: weft receives the architecture without them.
-    let arch = crate::arch::groups::ungrouped(&arch);
+    let arch = crate::arch::groups::ungrouped(&crate::marked::unmark(&arch));
     let source = yaml::load(Path::new(&from))?.0;
     let file = crate::flag(args, "--binding")
         .map(|p| yaml::load(Path::new(&p)).map(|(v, _)| v))

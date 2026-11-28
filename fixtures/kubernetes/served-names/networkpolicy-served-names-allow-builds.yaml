@@ -1,0 +1,24 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-builds
+  namespace: served-names
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: builds
+  annotations:
+    cloudspec/part: builds
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:8c4cbdc5ef39f37ed453c74e15740a7d32b05de8c667404026c518354fccd3cc
+    cloudspec/source-path: units.builds
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: builds
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: worker

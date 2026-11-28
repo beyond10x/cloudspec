@@ -22,8 +22,8 @@ new code is written before the specification of what it implements.
 
 - `.engineering/`: the AEP planning store (`aep.project/5`, git store).
 - `docs/vision.md`: the capabilities, each with what exists today and what is missing.
-- `docs/boundary.md`: what moves here from weft, what stays in weft, what cloudspec takes from ESS
-  and substrate, and the coupling that blocks a clean cut.
+- `docs/boundary.md`: what moves here from weft, what stays in weft, what cloudspec takes from ESS,
+  and the coupling that blocks a clean cut.
 - `docs/layers.md`: the layer stack, bottom up (protocols, contracts of managed services, then
   the blocks from weft), and the formats of the layout below.
 - `docs/getting-started.md`, `docs/cli.md`, `docs/examples.md`: the user pages of the
@@ -95,7 +95,9 @@ new code is written before the specification of what it implements.
 - `kpis/catalogue.yaml` (`cloudspec-kpis/1`): one row per KPI with `id`, `block`, `measures` (the
   measure kind), `over`, `unit`, `summary`, `how`, `direction`, `gate` (bool), `reads` (events of
   the blocks), `status`, in a list `kpis`; metaspec reads it through its manifest's `kpis.path`.
-  The `cloud.*` rows are `status: simulated`: `cloudspec simulate` computes them.
+  The `cloud.*` rows are `status: simulated`: `cloudspec simulate` computes them. One row per
+  rule of the check, its name as `id`, is `status: checked`: the counts of `check --json`. A test
+  fails when a KPI either command reports has no row with a direction (`tests/kpis/`).
 - `architectures/` (`cloudspec-architecture/1`): the hand-written architectures, composed
   documents (`parts`, `links`, `border`, containment by `in` or `per`), one per file,
   `architectures/<name>.yaml` (`minimal.yaml` is the valid example the broken ones are made
@@ -206,6 +208,12 @@ path or a field below is a change for metaspec too.
 - Documents state the product in its own words. They quote no person and no session, and carry no
   decision history; where a decision came from belongs in the commit message or the planning
   store.
+- The design names the runtime abstractly: a runtime is whatever serves the ports the compiled
+  cloudspec specification yields. No runtime product is named in the design notes except as a
+  generator target (`generate weft`, `generate kubernetes`, `generate systemd`). The name of the
+  runtime product the design notes once named appears nowhere in the repository outside
+  `.engineering/evidence/`: `scripts/check-names.sh` (`task check:names`, also run by the gate
+  workflow on every pull request) fails on it in a file's content or path.
 
 ## This repository is public
 

@@ -2,12 +2,16 @@
 format: aep.planning-md/3
 id: story:kpi-direction-and-vary
 kind: story
-status: draft
+status: implemented
 title: KPIs carry a direction and variables take {value, vary} for metaspec's shared search
 relations:
 - decomposes: epic:simulation-and-search
 - serves: vision:cloudspec
-revision: 3
+revision: 6
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T23:44:05Z", actor: "human:operator", revision: 4}
+- {from: "proposed", to: "active", at: "2026-11-28T23:44:05Z", actor: "human:operator", revision: 5}
+- {from: "active", to: "implemented", at: "2026-11-28T23:44:05Z", actor: "human:operator", revision: 6, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 

@@ -89,6 +89,12 @@ translators:
         to: exec
       role:
         to: role
+    interface_ports:
+      architecture.actions: {protocol: http, needs: command}
+      architecture.command: {protocol: http, needs: command}
+      architecture.describe: {protocol: http}
+      architecture.feed: {protocol: event_stream, needs: feed}
+      architecture.read: {protocol: http, needs: view}
     refusals:
       unit_kind: a unit kind not mapped above
       role_unknown: a role not listed under roles
@@ -101,6 +107,8 @@ translators:
       runtime_role_renamed: a runtime under the older key `runtimes.agent`; the runtime of the agent units is `runtimes.agent-runtime`, the role it plays
       code_kind: a code kind not listed under code_kinds, or static code on a unit with no role whose `to` is frontend
       upstream_unknown: a frontend's `upstream` that names no unit of the bundle or no port
+      upstream_secret_unsupported: a frontend's `upstream.secret`, the credential its server presents to its upstream unit; a frontend holds no secret and a forward presents none
+      unit_ports_mismatch: in a bundle that lists Interface ports, a unit's Interface port that no ingress entry of the unit gives (by its part, ingress and protocol and interface_ports above), or one an ingress entry gives that the unit does not list
       package_digest_missing: a frontend whose static code names no sha256 digest
       route_form: a frontend served on no port or on more than one; a UI unit that serves no export of the ingress is served on the port `binding.document.ui.<key>.port` gives it, `<key>` from its role's `ui.key`
       unit_image_mismatch: a binding's `packing.units[].image` or `parts.<part>.image` of a core or service unit whose digest differs from the digest of the unit's code.runtime

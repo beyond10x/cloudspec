@@ -1,8 +1,9 @@
-//! The bundles agenticspec writes at 277e0e5 (`fixtures/agenticspec/{split,operator-ui,jobs}/`):
-//! each translates and generates with its binding under `fixtures/cloudspec/`; a static UI unit is
-//! a frontend served by the image an `image_build` provider built; a scheduled unit carries its
-//! cron rule; and an image resolves through the registry the target declares
-//! (`architectures/registry.yaml`, hand-written).
+//! The bundles agenticspec writes at 033f7f9 (`fixtures/agenticspec/{split,operator-ui,jobs,
+//! served-names}/`): each translates and generates with its binding under `fixtures/cloudspec/`; a
+//! unit's Interface ports are the served ports of its exports; a static UI unit is a frontend
+//! served by the image an `image_build` provider built; a scheduled unit carries its cron rule; and
+//! an image resolves through the registry the target declares (`architectures/registry.yaml`,
+//! hand-written).
 
 use std::path::Path;
 
@@ -14,18 +15,20 @@ use super::{
 };
 
 /// The case directory, the bundle's file stem and the binding it generates with.
-const BUNDLES: [(&str, &str, &str); 3] = [
+const BUNDLES: [(&str, &str, &str); 4] = [
     ("split", "workstation.split", "split.registry"),
     ("operator-ui", "workstation.operator-ui", "operator-ui"),
     ("jobs", "scheduled-loops.jobs", "jobs"),
+    ("served-names", "workstation.served-names", "served-names"),
 ];
 const SPLIT: &str = "agenticspec/split/workstation.split.yaml";
 const UI: &str = "agenticspec/operator-ui/workstation.operator-ui.yaml";
 const JOBS: &str = "agenticspec/jobs/scheduled-loops.jobs.yaml";
+const SERVED: &str = "agenticspec/served-names/workstation.served-names.yaml";
 const AGENT: &str = "agenticspec/agent/agent.bundle.yaml";
 const REGISTRY_ARCH: &str = "architectures/registry.yaml";
 const REGISTRY_BINDING: &str = "architectures/registry.binding.yaml";
-const UI_DIGEST: &str = "sha256:6c4d036789da7ae83303d773e60b6b84aebea56e969c6ec689654fa88eb47202";
+const UI_DIGEST: &str = "sha256:cb944f6b19359b7f896e358a36d7c55ae8c72dc0da8166b02d0c2f9831fb4746";
 const BUILT: &str = "registry.example/operator-ui@sha256:0000000000000000000000000000000000000000000000000000000000000003";
 const NS: &str = "workstation-operator-ui";
 
@@ -75,9 +78,9 @@ fn image(out: &Path, file: &str) -> String {
 }
 
 #[test]
-fn the_277e0e5_bundles_translate_and_generate_and_match_their_golden_files() {
+fn the_033f7f9_bundles_translate_and_generate_and_match_their_golden_files() {
     for (case, stem, b) in BUNDLES {
-        let dir = scratch(&format!("translate-277e0e5-{case}"));
+        let dir = scratch(&format!("translate-033f7f9-{case}"));
         let out = dir.join(format!("{stem}.yaml"));
         let from = fx(&format!("agenticspec/{case}/{stem}.yaml"));
         ok(&[
@@ -95,7 +98,7 @@ fn the_277e0e5_bundles_translate_and_generate_and_match_their_golden_files() {
         );
         let (run, out) = generate_with(
             &from,
-            &format!("generate-277e0e5-{case}"),
+            &format!("generate-033f7f9-{case}"),
             &["--binding", &binding(b)],
         );
         assert_eq!(
@@ -353,8 +356,8 @@ fn a_frontend_with_an_unknown_upstream_or_code_kind_or_archive_digest_is_refused
         ),
         (
             "archive-digest",
-            "202\n    size: 323072",
-            "203\n    size: 323072",
+            "746\n    size: 325120",
+            "747\n    size: 325120",
             "files.operator-ui.tar",
             "archive_digest_mismatch",
         ),
@@ -593,4 +596,252 @@ fn a_unit_image_of_the_binding_is_the_image_of_its_workload() {
             "unit_image_mismatch".to_owned()
         )]
     );
+}
+
+fn seq_of(v: &serde_norway::Value) -> impl Iterator<Item = &serde_norway::Value> {
+    v.as_sequence().into_iter().flatten()
+}
+
+/// The Interface port `architecture.read` of the core unit as agenticspec 033f7f9 writes it.
+const READ_PORT: &str = "  - instances: 1\n    part: control\n    port: architecture.read\n    settings:\n      ingress: operator\n      protocol: http\n";
+
+#[test]
+fn an_interface_port_is_the_served_port_of_the_export_it_names() {
+    // The jobs bundle binds its exports to loopback with no port: nothing is served.
+    for (case, stem, first, on_port) in [
+        ("split", "workstation.split", 1, true),
+        ("operator-ui", "workstation.operator-ui", 1, true),
+        ("jobs", "scheduled-loops.jobs", 2, false),
+    ] {
+        let dir = scratch(&format!("interface-{case}"));
+        let out = dir.join("a.yaml");
+        ok(&[
+            "translate",
+            "agenticspec",
+            "--from",
+            &fx(&format!("agenticspec/{case}/{stem}.yaml")),
+            "--out",
+            out.to_str().unwrap(),
+        ]);
+        let arch = yaml_file(&out);
+        let served = &arch["parts"]["core"]["ports"];
+        let k = seq_of(served).position(|p| p["port"].as_u64() == Some(8080));
+        assert_eq!(k.is_some(), on_port, "{case}");
+        if let Some(k) = k {
+            assert_eq!(served[k]["name"].as_str(), Some("operator"), "{case}");
+        }
+        let cov = coverage(&dir.join("a.coverage.json"));
+        for (i, (port, protocol)) in [
+            ("architecture.actions", "http"),
+            ("architecture.command", "http"),
+            ("architecture.describe", "http"),
+            ("architecture.feed", "event_stream"),
+            ("architecture.read", "http"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let obj = format!("units.core.ports[{}]", first + i);
+            let e = entry(&cov, T, &obj);
+            let n = e["note"].as_str().unwrap();
+            assert!(
+                n.starts_with(port) && n.contains(&format!("export operator.{protocol}")),
+                "{case} {obj}: {n}"
+            );
+            match k {
+                Some(k) => {
+                    assert_eq!(status_rule(e), (Some("mapped"), None), "{case} {obj}");
+                    assert_eq!(e["to"], format!("parts.core.ports[{k}]"), "{case} {obj}");
+                }
+                None => {
+                    assert_eq!(
+                        status_rule(e),
+                        (Some("mapped_with_loss"), None),
+                        "{case} {obj}"
+                    );
+                    assert!(n.contains("loopback with no port"), "{case} {obj}: {n}");
+                }
+            }
+        }
+        // A port of another kind stays a protocol port of the package.
+        assert_eq!(
+            entry(&cov, T, &format!("units.core.ports[{}]", first - 1))["status"],
+            "mapped_with_loss",
+            "{case}"
+        );
+    }
+}
+
+#[test]
+fn unit_ports_that_disagree_with_the_ingress_entries_are_refused_by_name() {
+    let lacks = (
+        "units.core.ports".to_owned(),
+        "unit_ports_mismatch".to_owned(),
+    );
+    let gains = (
+        "units.core.ports[5]".to_owned(),
+        "unit_ports_mismatch".to_owned(),
+    );
+    for (name, to, want, says) in [
+        // The port names an export of another ingress, of another part, of another protocol.
+        (
+            "other-ingress",
+            READ_PORT.replace("ingress: operator", "ingress: metrics"),
+            vec![gains.clone(), lacks.clone()],
+            "export metrics.http",
+        ),
+        (
+            "other-part",
+            READ_PORT.replace("part: control", "part: chat"),
+            vec![gains.clone(), lacks.clone()],
+            "part chat",
+        ),
+        (
+            "other-protocol",
+            READ_PORT.replace("protocol: http", "protocol: ui"),
+            vec![gains.clone(), lacks.clone()],
+            "export operator.ui",
+        ),
+        // The port its ingress entry gives is not listed.
+        (
+            "lost",
+            String::new(),
+            vec![lacks.clone()],
+            "lacks the Interface port architecture.read",
+        ),
+    ] {
+        let b = variant_of(UI, &format!("ports-{name}"), READ_PORT, &to);
+        let (code, cov, arch) = translate_variant(&b);
+        assert_eq!(code, Some(1), "{name}");
+        assert!(arch.is_none(), "{name}");
+        assert_eq!(refusals(&cov), want, "{name}");
+        let notes: Vec<String> = cov["steps"][0]["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["rule"] == "unit_ports_mismatch")
+            .map(|e| e["note"].as_str().unwrap().to_owned())
+            .collect();
+        assert!(notes.iter().any(|n| n.contains(says)), "{name}: {notes:?}");
+        assert!(
+            notes.iter().all(|n| n.contains("unit core")),
+            "{name}: {notes:?}"
+        );
+    }
+
+    // A bundle that lists no Interface port at all is of an older agenticspec: its ingress
+    // entries give none, and it translates as before.
+    let text = std::fs::read_to_string(fx(UI)).unwrap();
+    let mut older = text.clone();
+    for port in ["actions", "command", "describe", "feed", "read"] {
+        let protocol = if port == "feed" {
+            "event_stream"
+        } else {
+            "http"
+        };
+        let block = format!(
+            "  - instances: 1\n    part: control\n    port: architecture.{port}\n    settings:\n      ingress: operator\n      protocol: {protocol}\n"
+        );
+        assert!(older.contains(&block), "{port}");
+        older = older.replacen(&block, "", 1);
+    }
+    let path = scratch("ports-older").join("bundle.yaml");
+    std::fs::write(&path, older).unwrap();
+    let (code, cov, _) = translate_variant(path.to_str().unwrap());
+    assert_eq!(code, Some(0), "{:?}", refusals(&cov));
+}
+
+#[test]
+fn an_upstream_secret_is_refused_and_another_upstream_member_listed_as_not_read() {
+    let up = "  upstream:\n    path: /api/\n    port: 8080\n    unit: core\n";
+    let b = variant_of(
+        UI,
+        "upstream-secret",
+        up,
+        "  upstream:\n    path: /api/\n    port: 8080\n    secret: ui-token\n    unit: core\n",
+    );
+    let (code, cov, arch) = translate_variant(&b);
+    assert_eq!(code, Some(1));
+    assert!(arch.is_none());
+    assert_eq!(
+        refusals(&cov),
+        vec![(
+            "units.operator-ui.upstream.secret".to_owned(),
+            "upstream_secret_unsupported".to_owned()
+        )]
+    );
+    let n = note(&cov, T, "units.operator-ui.upstream.secret");
+    assert!(
+        n.contains("ui-token") && n.contains("core") && n.contains("forward"),
+        "{n}"
+    );
+
+    let b = variant_of(
+        UI,
+        "upstream-other",
+        up,
+        "  upstream:\n    mode: proxy\n    path: /api/\n    port: 8080\n    unit: core\n",
+    );
+    let (code, cov, _) = translate_variant(&b);
+    assert_eq!(code, Some(0), "{:?}", refusals(&cov));
+    assert_eq!(
+        status_rule(entry(&cov, T, "units.operator-ui.upstream.mode")),
+        (Some("mapped_with_loss"), None)
+    );
+}
+
+#[test]
+fn a_served_names_value_is_the_text_agenticspec_filled_in() {
+    let names = "core:8080,core:9090";
+    let bundle = yaml_file(Path::new(&fx(SERVED)));
+    assert_eq!(
+        bundle["binding"]["document"]["parts"]["chat"]["env"]["ALLOWED_HOSTS"]["served_names"]
+            .as_str(),
+        Some("host_port"),
+        "the binding asks for the served names"
+    );
+    let core = seq_of(&bundle["units"])
+        .find(|u| u["name"].as_str() == Some("core"))
+        .unwrap();
+    assert_eq!(
+        core["config"]["env"]["ALLOWED_HOSTS"].as_str(),
+        Some(names),
+        "agenticspec filled them in"
+    );
+    let dir = scratch("served-names");
+    let out = dir.join("a.yaml");
+    ok(&[
+        "translate",
+        "agenticspec",
+        "--from",
+        &fx(SERVED),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    let arch = yaml_file(&out);
+    assert_eq!(
+        arch["parts"]["core"]["environment"]["ALLOWED_HOSTS"].as_str(),
+        Some(names)
+    );
+    let cov = coverage(&dir.join("a.coverage.json"));
+    let e = entry(&cov, T, "units.core.config.env.ALLOWED_HOSTS");
+    assert_eq!(status_rule(e), (Some("mapped"), None));
+    assert_eq!(e["to"], "parts.core.environment.ALLOWED_HOSTS");
+    let n = e["note"].as_str().unwrap();
+    assert!(
+        n.contains("{served_names: host_port}")
+            && n.contains("binding.document.parts.chat.env.ALLOWED_HOSTS"),
+        "{n}"
+    );
+    // A text the binding gives as it is keeps the plain note.
+    assert_eq!(
+        entry(&cov, T, "units.gateway.config.env.ALLOWED_HOSTS")["note"],
+        "a text"
+    );
+    let d =
+        yaml_file(&fixtures().join("kubernetes/served-names/deployment-served-names-core.yaml"));
+    let env = seq_of(&d["spec"]["template"]["spec"]["containers"][0]["env"])
+        .find(|v| v["name"].as_str() == Some("ALLOWED_HOSTS"))
+        .expect("ALLOWED_HOSTS");
+    assert_eq!(env["value"].as_str(), Some(names));
 }

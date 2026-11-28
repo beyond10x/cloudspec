@@ -6,11 +6,11 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "agenticspec-deployment/1",
-        "digest": "sha256:e7eb42ed2ba106398292bccf235604168e61985c687144d34a9dd400054d8bfe"
+        "digest": "sha256:c2f1523140a736ecb1951b92bd3d9e4c4e1ad0ab8416d210d183870ae095f93a"
       },
       "counts": {
         "mapped": 47,
-        "mapped_with_loss": 53,
+        "mapped_with_loss": 58,
         "refused": 0
       },
       "entries": [
@@ -49,6 +49,31 @@
           "object": "ingress[4]",
           "status": "mapped_with_loss",
           "note": "bound to loopback with no port: nothing served on the network, nothing written"
+        },
+        {
+          "object": "units.core.ports[2]",
+          "status": "mapped_with_loss",
+          "note": "architecture.actions: an operation of the runtime UI interface on export operator.http of part control (ingress[1]); the export is bound to loopback with no port: nothing served on the network"
+        },
+        {
+          "object": "units.core.ports[3]",
+          "status": "mapped_with_loss",
+          "note": "architecture.command: an operation of the runtime UI interface on export operator.http of part control (ingress[1]); the export is bound to loopback with no port: nothing served on the network"
+        },
+        {
+          "object": "units.core.ports[4]",
+          "status": "mapped_with_loss",
+          "note": "architecture.describe: an operation of the runtime UI interface on export operator.http of part control (ingress[1]); the export is bound to loopback with no port: nothing served on the network"
+        },
+        {
+          "object": "units.core.ports[5]",
+          "status": "mapped_with_loss",
+          "note": "architecture.feed: an operation of the runtime UI interface on export operator.event_stream of part control (ingress[2]); the export is bound to loopback with no port: nothing served on the network"
+        },
+        {
+          "object": "units.core.ports[6]",
+          "status": "mapped_with_loss",
+          "note": "architecture.read: an operation of the runtime UI interface on export operator.http of part control (ingress[1]); the export is bound to loopback with no port: nothing served on the network"
         },
         {
           "object": "architecture.document.parts.builds.capacity",
@@ -359,42 +384,42 @@
           "note": "trigger.schedule: a protocol port; the protocol stays in the package, no construct in this slice"
         },
         {
-          "object": "units.core.ports[2]",
+          "object": "units.core.ports[7]",
           "status": "mapped_with_loss",
           "note": "gateway.call: a protocol port; the protocol stays in the package, no construct in this slice"
         },
         {
-          "object": "units.core.ports[3]",
+          "object": "units.core.ports[8]",
           "status": "mapped_with_loss",
           "note": "trigger.schedule: a protocol port; the protocol stays in the package, no construct in this slice"
         },
         {
-          "object": "units.core.ports[4]",
+          "object": "units.core.ports[9]",
           "status": "mapped_with_loss",
           "note": "trigger.firing: a protocol port; the protocol stays in the package, no construct in this slice"
         },
         {
-          "object": "units.core.ports[5]",
+          "object": "units.core.ports[10]",
           "status": "mapped_with_loss",
           "note": "trigger.firing: a protocol port; the protocol stays in the package, no construct in this slice"
         },
         {
-          "object": "units.core.ports[6]",
+          "object": "units.core.ports[11]",
           "status": "mapped_with_loss",
           "note": "harness.session: a protocol port; the protocol stays in the package, no construct in this slice"
         },
         {
-          "object": "units.core.ports[7]",
+          "object": "units.core.ports[12]",
           "status": "mapped_with_loss",
           "note": "model.inference: a protocol port; the protocol stays in the package, no construct in this slice"
         },
         {
-          "object": "units.core.ports[8]",
+          "object": "units.core.ports[13]",
           "status": "mapped_with_loss",
           "note": "question.question: a protocol port; the protocol stays in the package, no construct in this slice"
         },
         {
-          "object": "units.core.ports[9]",
+          "object": "units.core.ports[14]",
           "status": "mapped_with_loss",
           "note": "resource.claim: a protocol port; the protocol stays in the package, no construct in this slice"
         },
@@ -585,7 +610,7 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/1",
-        "digest": "sha256:b61264b7f8f1c7fd8c1d0b74b7129d671e03d7e4ce9977a9a4d965a707dd9c69"
+        "digest": "sha256:a007f3d4ab4fca31986e243e5ae307a61cb5fabaca243c92ff6fc3a296af0bf5"
       },
       "counts": {
         "mapped": 27,

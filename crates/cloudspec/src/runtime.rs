@@ -195,11 +195,12 @@ fn need(acc: &mut Acc, n: &Need, part: &str, at: &str) {
     }
 }
 
-/// The ports `arch` needs (groups stripped: they have no runtime meaning), with `binding` when
+/// The ports `arch` needs (groups stripped: they have no runtime meaning; each value a search
+/// may change read as its `value`, `marked.rs`), with `binding` when
 /// one is given, in the order of `ports.yaml`.
 pub fn derive(arch: &Value, binding: Option<&Value>) -> Vec<Needed> {
     let fmt = format::get();
-    let arch = crate::arch::groups::ungrouped(arch);
+    let arch = crate::arch::groups::ungrouped(&crate::marked::unmark(arch));
     let parts = entries(arch.get("parts"));
     let links = seq(arch.get("links"));
     let mut acc = Acc {
