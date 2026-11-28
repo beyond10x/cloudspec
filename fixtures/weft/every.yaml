@@ -106,6 +106,9 @@ parts:
     restart: {policy: always, delay: 5s}
     environment_files:
     - {path: /etc/poold/env, optional: true}
+    checks:
+      ready: {kind: exec, command: [poold, status]}
+      alive: {kind: exec, command: [poold, ping]}
   refresh:
     block: workloads
     kind: process
@@ -115,6 +118,8 @@ parts:
     command: [poold, refresh, '${instance}']
     prestart:
     - {command: [mkdir, -p, '/srv/${instance}']}
+    environment_files:
+    - {path: '/etc/refresh/${instance}.env', optional: true}
     isolation: none
     run_as: {user: deployer}
   nightly:
@@ -141,6 +146,7 @@ parts:
     limits: {open_files: 4096}
     environment_files:
     - {path: /etc/tuned/env}
+    upgrade: {reload: {signal: HUP, new_pid: true}}
   moved:
     block: workloads
     kind: process

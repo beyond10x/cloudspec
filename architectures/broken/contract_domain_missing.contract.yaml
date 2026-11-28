@@ -1,0 +1,8 @@
+format: cloudspec-contract/1
+contract: edge_gateway
+version: 1
+summary: A gateway contract of the system cloud whose domain, cloud.gateway, the system does not have.
+operations:
+  system: cloud
+  domain: gateway
+  commands: [AddEndpoint]

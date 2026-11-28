@@ -15,17 +15,28 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 60] = [
+const RULES: [&str; 72] = [
     "activation_form",
+    "binding_unknown_part",
     "border_without_part",
+    "certificate_missing",
     "check_form",
     "container_cycle",
+    "contract_clone_missing",
+    "contract_domain_missing",
     "contract_form",
     "contract_not_accepted",
+    "contract_operation_missing",
     "contract_remote_unsupported",
+    "contract_revision_missing",
     "contract_version",
     "data_protocol",
     "deployer_path_without_deployer",
+    "ess_configuration_form",
+    "ess_configuration_name_twice",
+    "ess_configuration_secret",
+    "ess_configuration_type",
+    "ess_configuration_value",
     "ess_package_form",
     "ess_package_path_form",
     "ess_package_ref_form",
@@ -63,6 +74,7 @@ const RULES: [&str; 60] = [
     "secret_file_path_twice",
     "secret_file_relative",
     "service_form",
+    "session_without_channel",
     "single_point_of_failure",
     "socket_cross_scope",
     "spread_single_instance",
@@ -101,6 +113,18 @@ fn check(files: &[String]) -> (Option<i32>, Vec<Value>) {
 
 /// The rules whose findings are warnings: a refusal only with `--strict`.
 const WARNINGS: [&str; 1] = ["single_point_of_failure"];
+
+/// The rules that read a binding (`--binding`), sorted: their broken architecture is valid
+/// without it and refused with `broken/<rule>.binding.yaml`.
+const BINDING_RULES: [&str; 3] = [
+    "binding_unknown_part",
+    "certificate_missing",
+    "session_without_channel",
+];
+
+/// The rules that read a clone (`--repositories`): their broken architecture is checked with the
+/// repositories `remote::repositories` builds from `fixtures/repositories/`.
+const REPOSITORY_RULES: [&str; 2] = ["contract_clone_missing", "contract_revision_missing"];
 
 /// `cloudspec check --json` with the given flags on the files.
 fn check_with(flags: &[&str], files: &[String]) -> (Option<i32>, Vec<Value>) {
@@ -181,6 +205,7 @@ fn every_architecture_in_the_architectures_directory_is_valid() {
     let all = files_in(&dir);
     let mut files = Vec::new();
     let mut profiles = Vec::new();
+    let mut bindings = Vec::new();
     let named: Vec<PathBuf> = contracts_named(&dir)
         .into_iter()
         .chain(contracts_named(&dir.join("broken")))
@@ -196,6 +221,12 @@ fn every_architecture_in_the_architectures_directory_is_valid() {
                 dir.join(format!("{stem}.yaml")).is_file(),
                 "{name}: a binding lies beside its architecture {stem}.yaml"
             );
+            bindings.push((
+                p.to_string_lossy().into_owned(),
+                dir.join(format!("{stem}.yaml"))
+                    .to_string_lossy()
+                    .into_owned(),
+            ));
         } else if let Some(stem) = name.strip_suffix(".load.yaml") {
             let arch = dir.join(format!("{stem}.yaml"));
             assert!(
@@ -250,6 +281,14 @@ fn every_architecture_in_the_architectures_directory_is_valid() {
         assert_eq!(r["load"], profile.as_str(), "{r:#}");
         assert_eq!(r["violations"].as_array().unwrap().len(), 0, "{r:#}");
         assert_eq!(code, Some(0), "{profile}");
+    }
+    assert!(!bindings.is_empty(), "a binding beside an architecture");
+    for (binding, arch) in &bindings {
+        let (code, reports) = check_with(&["--binding", binding], std::slice::from_ref(arch));
+        let r = &reports[0];
+        assert_eq!(r["valid"], true, "{binding}: {r:#}");
+        assert_eq!(r["binding"], binding.as_str(), "{r:#}");
+        assert_eq!(code, Some(0), "{binding}");
     }
 }
 
@@ -395,6 +434,15 @@ fn each_broken_architecture_is_refused_for_its_rule_alone() {
                 names.contains(&format!("{stem}.yaml")),
                 "{name}: a contract document lies beside the broken architecture naming it"
             );
+        } else if let Some(stem) = name.strip_suffix(".binding.yaml") {
+            assert!(
+                BINDING_RULES.contains(&stem),
+                "{name}: a binding lies beside the broken architecture of a rule of the binding"
+            );
+            assert!(
+                names.contains(&format!("{stem}.yaml")),
+                "{name}: a binding lies beside its broken architecture"
+            );
         } else if let Some(stem) = name.strip_suffix(".load.yaml") {
             broken.push((stem.to_owned(), dir.join(name), true));
         } else {
@@ -444,7 +492,24 @@ fn each_broken_architecture_is_refused_for_its_rule_alone() {
             continue;
         }
         let file = [p.to_string_lossy().into_owned()];
-        let (code, reports) = if WARNINGS.contains(&rule) {
+        let (code, reports) = if REPOSITORY_RULES.contains(&rule) {
+            let repos = super::remote::repositories(&scratch(rule));
+            check_with(&["--repositories", repos.to_str().unwrap()], &file)
+        } else if BINDING_RULES.contains(&rule) {
+            // A rule of the binding: valid without --binding, which says the rules did not
+            // run; refused with the binding beside it.
+            let (code, reports) = check(&file);
+            let r = &reports[0];
+            assert_eq!(code, Some(0), "{rule}: {r:#}");
+            assert_eq!(r["valid"], true, "{rule}");
+            assert_eq!(r["not_run"], serde_json::json!(BINDING_RULES), "{rule}");
+            let binding = dir.join(format!("{rule}.binding.yaml"));
+            let (code, reports) = check_with(&["--binding", binding.to_str().unwrap()], &file);
+            let r = &reports[0];
+            assert!(r.get("not_run").is_none(), "{rule}: {r:#}");
+            assert_eq!(r["binding"], binding.to_str().unwrap(), "{rule}");
+            (code, reports)
+        } else if WARNINGS.contains(&rule) {
             // A warning rule: valid with warnings of that rule alone, refused with --strict.
             let (code, reports) = check(&file);
             let r = &reports[0];
