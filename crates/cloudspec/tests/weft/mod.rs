@@ -321,12 +321,12 @@ fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and
         (
             "parts.pool-daemon.ports[0]",
             "weft_socket_unsupported",
-            "unix /run/poold/jobs.sock",
+            "unix ${runtime_dir}/poold/jobs.sock",
         ),
         (
             "parts.pool-daemon.ports[1]",
             "weft_socket_unsupported",
-            "fifo /run/poold/jobserver.fifo",
+            "fifo ${home}/.local/state/poold/jobserver.fifo",
         ),
         (
             "parts.pool-daemon.ports[2]",
@@ -336,7 +336,12 @@ fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and
         (
             "parts.pool-daemon.volumes[0]",
             "weft_host_path_unsupported",
-            "/srv/checkouts",
+            "${home}/checkouts",
+        ),
+        (
+            "parts.pool-daemon.volumes[1]",
+            "weft_host_path_unsupported",
+            "${home}/.local/state/poold",
         ),
         (
             "parts.node-daemon.volumes[0]",
