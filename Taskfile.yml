@@ -5,10 +5,12 @@ tasks:
     cmds: [{task: check}]
 
   check:
-    desc: The gate, locally and in CI. Validate the planning store, then each ESS specification that exists.
+    desc: The gate, locally and in CI. Validate the planning store, each ESS specification that exists, the layer rule of blocks/ and the vendoring script.
     cmds:
       - task: check:plan
       - task: check:spec
+      - task: check:layers
+      - task: check:vendor
 
   check:plan:
     desc: Validate the AEP planning store under .engineering/.
@@ -19,3 +21,13 @@ tasks:
     desc: Validate blocks/ (system cloud) and studio/ (system studio) with ess specify validate --strict-requires; a directory without ess-inputs.yaml is reported and skipped.
     cmds:
       - for d in blocks studio; do if [ -f "$d/ess-inputs.yaml" ]; then ess specify validate --path "$d" --strict-requires || exit 1; else echo "$d/ess-inputs.yaml absent, no specification to validate"; fi; done
+
+  check:layers:
+    desc: Refuse an upward reference, a cycle inside a layer and a domain outside a numbered layer directory in blocks/, and prove each refusal on scripts/fixtures/layers/.
+    cmds:
+      - sh scripts/test-layers.sh
+
+  check:vendor:
+    desc: Vendor blocks/ as system demo into target/, validate it, and prove that scripts/vendor.sh --check refuses a changed output.
+    cmds:
+      - sh scripts/test-vendor.sh

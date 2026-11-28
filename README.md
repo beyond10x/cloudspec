@@ -15,9 +15,9 @@ cloudspec specification and every target is generated out of one:
 source --inbound translator--> cloudspec --outbound generator--> target
 ```
 
-Status: planning. No specification and no code exist yet. The plan is in `.engineering/`, the
-vision in [`docs/vision.md`](docs/vision.md), and what moves here from other repositories in
-[`docs/boundary.md`](docs/boundary.md).
+Status: the building blocks are in [`blocks/`](blocks), one ESS system `cloud` moved from weft.
+The plan is in `.engineering/`, the vision in [`docs/vision.md`](docs/vision.md), and what moves
+here from other repositories in [`docs/boundary.md`](docs/boundary.md).
 
 ## What it is meant to do
 
@@ -66,5 +66,5 @@ vision in [`docs/vision.md`](docs/vision.md), and what moves here from other rep
 task check
 ```
 
-validates the planning store and, once `blocks/` exists, the specification. `AGENTS.md` holds
-the rules for changes.
+validates the planning store and the specification in `blocks/`, checks that no block names a
+higher layer, and checks the vendoring script. `AGENTS.md` holds the rules for changes.

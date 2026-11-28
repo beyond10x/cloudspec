@@ -12,9 +12,9 @@ serve to realize one. Its directories are listed in `docs/boundary.md` § Layout
 bundle) is a deployment artifact read by an inbound translator; no source tool gets a role beyond
 that.
 
-Status: planning. The plan is `.engineering/planning/` (`vision:cloudspec` and its epics). No
-specification and no code exist yet; none is written before the specification of what it
-implements.
+Status: the blocks moved from weft (`blocks/`, system `cloud`, `docs/boundary.md` § Moved). The
+plan is `.engineering/planning/` (`vision:cloudspec` and its epics). No code is written before the
+specification of what it implements.
 
 ## Layout
 
@@ -24,6 +24,14 @@ implements.
   and substrate, and the coupling that blocks a clean cut.
 - `docs/layers.md`: the layer stack, bottom up (protocols, contracts of managed services, then
   the blocks from weft), and the formats of the layout below.
+- `blocks/`: one ESS system `cloud`: `blocks/system.yaml`, `blocks/ess-inputs.yaml`,
+  `blocks/components.yaml`, one domain per block in `blocks/<N>-<layer>/<block>.yaml`. The layers
+  are in `docs/layers.md`.
+- `scripts/check-layers.sh`: the layer check; `scripts/layers-known.txt` lists the violations the
+  blocks still carry, and it only shrinks. `scripts/test-layers.sh` runs it on `blocks/` and on
+  `scripts/fixtures/layers/`.
+- `scripts/vendor.sh`: a renamed copy of the blocks for another system, with `cloud.lock`;
+  `scripts/test-vendor.sh` proves it.
 - `Taskfile.yml`: `task check` is the gate.
 
 ### Planned: named here, not in the tree yet
@@ -31,9 +39,6 @@ implements.
 The layout is the one orgspec and agenticspec share; metaspec reads a pack by it, so a change of a
 path or a field below is a change for metaspec too.
 
-- `blocks/`: one ESS system `cloud`: `blocks/system.yaml`, `blocks/ess-inputs.yaml`, one domain
-  per block in `blocks/<N>-<layer>/<block>.yaml`, dependencies downward only. The layers are in
-  `docs/layers.md`.
 - `kpis/catalogue.yaml` (`cloudspec-kpis/1`): one row per KPI with `id`, `block`, `measures` (the
   measure kind), `over`, `unit`, `summary`, `how`, `direction`, `gate` (bool), `reads` (events of
   the blocks), `status`.

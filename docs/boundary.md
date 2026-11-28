@@ -1,6 +1,8 @@
 # Boundary: cloudspec, weft, ESS and substrate
 
-Status: draft, 2026-11-28. Nothing has moved yet.
+Status: the spec-level domains of weft at `6798e7d` (`weft@6798e7d:ess/`) moved to `blocks/` as
+the ESS system `cloud` on 2026-11-28 (§ Moved). What stays in weft and the runtime code have not
+moved. The analysis below cites weft at `89cca7b`.
 
 ## Roles
 
@@ -59,6 +61,87 @@ Sources, and how they are cited:
 - ESS cannot load domains from another repository, and a system cannot contain domains of another
   name (§ ESS). Until it can, weft takes the blocks as a vendored, renamed copy with a digest
   check (§ Interim).
+
+## Moved
+
+`blocks/` holds the items § Domains sends to cloudspec, taken from `weft@6798e7d:ess/`. Each
+item names its source as `weft@6798e7d:ess/<path>:<line>`; entity names are weft's.
+
+| layer | block | entities | from weft | rows of § Domains |
+|---|---|---|---|---|
+| 0 | `shared` | identifiers and shared value types | `0-foundation/shared.yaml` | 1 |
+| 2 | `infrastructure` | 5: `Cloud`, `Zone`, `NodePool`, `Node`, `PriorityClass` | `1-infrastructure/infrastructure.yaml` | 2 |
+| 2 | `inventory` | 2 | `1-infrastructure/inventory.yaml` | 3 |
+| 2 | `topology` | 3 | `3-resources/cluster.yaml` (moving part) | 8 |
+| 3 | `scope` | 1: `Scope` (new) | none | D1 A |
+| 4 | `resources` | 4 | `3-resources/resources.yaml` | 6 |
+| 4 | `artifacts` | 2 | `3-resources/artifacts.yaml` | 7 |
+| 5 | `workloads` | 13 | `4-applications/workloads.yaml` | 10 |
+| 5 | `claims` | 2 | `5-runtime/claims.yaml` | 11 |
+| 6 | `scheduling` | 4 | `5-runtime/scheduling.yaml` | 12 |
+| 6 | `identity` | 4 | `5-runtime/identity.yaml` | 14 |
+| 6 | `secrets` | 5 | `5-runtime/secrets.yaml` | 15 |
+| 6 | `observability` | 7 | `5-runtime/observability.yaml` | 16 |
+| 6 | `limits` | 3 | `8-economy/metering.yaml` (moving part) | 22 |
+| 7 | `edge` | 3: `EdgeCertificate`, `Endpoint`, `Route` | `5-runtime/edge.yaml`, `4-applications/formations.yaml` | 18, 9 |
+| 8 | `services` | 7 | `7-services/catalog.yaml` (moving part) | 21 |
+| 9 | `architecture` | 9 | `4-applications/formations.yaml` (moving part) | 9 |
+| 11 | `deployments` | 8 | `6-delivery/deployments.yaml` | 19 |
+| 13 | `actors` | 9 actors: 8 system actors and `Client` | `9-actors/actors.yaml` | 23 |
+
+The entity lists match § Domains. `Cloud` moves without `control_plane` and `access_mode` (row 2,
+C3). `blocks/components.yaml` holds the two `StampedAt` conversions of
+`weft@6798e7d:ess/components.yaml:64-79` and no component.
+
+Decisions:
+
+- D1 A. `cloud.scope.Scope` replaces `weft.accounts.Account`: `account_id` reads `scope_id`,
+  `caller.account_id` reads `caller.scope_id`, and names with `Account` or `Tenant` read `Scope`
+  (`ScopeNotClosed`, `StopScopeInstances`, `ScopeKernelShared`, `ScopeSeparation`). The scheduler's
+  rule is "instances of different isolation scopes never share a kernel"; observability reads per
+  scope. Weft's comments keep the words account and tenant; each block's header says they read
+  scope.
+- Principal: `PrincipalId` stays as a caller identifier held by value. No block holds a principal
+  entity; the relations to `weft.accounts.Principal` (`Box`, `Session`, `DeploymentSource`,
+  `Plan`, `Release`) are dropped, and the guards that compare `caller.principal_id` stay.
+- Actors: the tenant actors (`TenantOwner`, `AccountAdmin`, `Deployer`, `Viewer`, `Billing`,
+  `Automation`) become one `Client` with the attributes `scope_id` and `principal_id`; it may run
+  the union of their moved grants. The system actors drop `tenant_id`. `ClusterOperator` runs
+  scopes and topologies.
+- C2: `Formation.cluster_id` and `SchedulingRequest.cluster_id` are dropped, not turned into a
+  pool set; a tenant cluster is the example's.
+- Topology: in weft a topology belongs to a tenant cluster and an account. In `blocks/` it belongs
+  to a `Cloud`, its groups list the cloud's `NodePool`s, and it has no scope, since layer 2 sits
+  below layer 3. `CreateClusterTopology` and `RemoveClusterTopology` read `CreateTopology` and
+  `RemoveTopology`.
+- Layers: references the blocks inherit from weft's layering still point upward, mostly to
+  `architecture` (weft's `formations` sat in layer 4, the composition sits in layer 9), and
+  `infrastructure` and `inventory` reference each other in layer 2. `scripts/layers-known.txt`
+  lists these 84 edges (76 upward, 8 that close the cycle); `scripts/check-layers.sh` passes them
+  and fails on any other violation and on a listed edge that no longer occurs, so the list only
+  shrinks. Each edge is turned around in `epic:building-blocks`.
+- D2 A: `scripts/vendor.sh <system> <out-dir>` writes the renamed copy and `cloud.lock`;
+  `scripts/vendor.sh --check <out-dir>` is the digest check.
+- `LoomAgent` reads `Agent`.
+
+Cuts that change behaviour (each names an entity that stays in weft):
+
+| block | cut | weft's item it named |
+|---|---|---|
+| `scheduling` | `PlaceInstance`: the cluster, cluster pool and tenant inputs and their refusals (no such cluster, other cluster, below or outside the cluster, node in another cluster's pool, node outside dedicated pools, pool differs); error `NodeOutsideCluster` | `weft.cluster.Cluster`, `weft.cluster.ClusterNodePool`, `weft.accounts.Tenant` |
+| `scheduling` | `PlaceInstance` node-not-connected; error `NodeNotConnected` | `weft.nodes.NodeSession` |
+| `scheduling` | `tenant_id` of `SchedulingRequest`, `PlacementDecision`; `RegisterGang`'s tenant refusal | `weft.accounts.Tenant` |
+| `identity` | `IdentityDocument.tenant_id` and its tenant refusal | `weft.accounts.Tenant` |
+| `architecture` | `CreateFormation`: no such cluster, cluster deleted, cluster of another scope; error `NoSuchCluster` | `weft.cluster.Cluster` |
+| `deployments` | `StartRelease` gate-not-passed; error `GateNotPassed` | `weft.pipelines.DeployGate`, `GateCheck` |
+| `edge` | `RemoveEndpoint` refusal while exported; error `ExportsRemain` | `weft.formations.Export` |
+| `limits` | `AdmitWork` budget-spent; error `BudgetExhausted` | `weft.metering.Budget` |
+| `infrastructure` | `CreateCloud`'s access-mode and replica refusals (`SingleUserOutsideLocal`, `LocalNeedsSingleUser`, `InvalidReplicaCount`, `LocalHasOneReplica`) | `Cloud.access_mode`, `Cloud.control_plane` (C3) |
+| `infrastructure` | `NodePool.requested_for`, `CreateNodePool`'s already-requested refusal (`PoolAlreadyRequested`), view `TenantNodePools` | `weft.cluster.ClusterNodePool` |
+| `topology` | the caller's account checks and the cluster checks of every command | `weft.accounts.Account`, `weft.cluster.Cluster` |
+
+Not moved: `Export`, `Cluster`, `ClusterNodePool`, the metering and pricing entities, and the other
+items § Domains keeps in weft.
 
 ## Domains
 
