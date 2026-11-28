@@ -28,10 +28,11 @@ plays a contract on a placement. A part that uses a contract holds a **contract 
 
 - [The stack](#the-stack): the layers 0 to 13 and what each may depend on.
 - [0. Protocols](#0-protocols) and [1. Contracts of managed services](#1-contracts-of-managed-services):
-  the two kinds of block at the bottom; contract needs, contract documents and packs.
+  the two kinds of block at the bottom; contract needs, contract documents and packs, hosted
+  contracts against their domain.
 - [2-13](#2-13): the layers above, from infrastructure to actors.
-- [5. Workload ports](#5-workload-ports): in-kinds, out-kinds, links, their rules, frontends and ESS
-  systems.
+- [5. Workload ports](#5-workload-ports): in-kinds, out-kinds, links, their rules, bindings in the
+  check, frontends and ESS systems.
 - [Container workloads](#container-workloads): images, limits, spread, node requirements, node
   pools, checks, published ports, environment and secrets, volumes, scratch directories.
 - [Media below HTTP](#media-below-http): ports and endpoints below HTTP, node addresses, the host

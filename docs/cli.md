@@ -16,8 +16,10 @@ cloudspec generate systemd --from <bundle-or-architecture> --out <dir> [--scope 
 cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--coverage <file>]
 cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
-cloudspec check [--json] [--strict] [--load <profile>] <architecture-or-contract>...
-cloudspec check --json [--strict] --batch <architecture-or-contract>...
+cloudspec check [--json] [--strict] [--load <profile>] [--binding <file>] [--known <file>]
+    [--repositories <dir>] <architecture-or-contract>...
+cloudspec check --json [--strict] [--known <file>] [--repositories <dir>] --batch
+    [--binding-beside] <architecture-or-contract>...
 cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>
 cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
 cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>
@@ -45,8 +47,10 @@ Build it as [Getting started](getting-started.md) shows; the examples below run 
 ## check
 
 ```text
-cloudspec check [--json] [--strict] [--load <profile>] <architecture-or-contract>...
-cloudspec check --json [--strict] --batch <architecture-or-contract>...
+cloudspec check [--json] [--strict] [--load <profile>] [--binding <file>] [--known <file>]
+    [--repositories <dir>] <architecture-or-contract>...
+cloudspec check --json [--strict] [--known <file>] [--repositories <dir>] --batch
+    [--binding-beside] <architecture-or-contract>...
 ```
 
 The architecture check reads `cloudspec-architecture/1` documents and contract documents
@@ -65,18 +69,43 @@ architectures/journeys.yaml: cart [single_point_of_failure] warning: journeys[1]
 
 - `--json` prints a JSON array, one object per file: `file`, `architecture`, `parts` and `links`
   (counts), `valid`, `violations` (each `{rule, gate, message, subject}`), `warnings`,
-  `resilience` (on a document with journeys), `load` (with `--load`) and `kpis`, the count per
-  rule. A file that cannot be read gives `{file, valid: false, error}`.
+  `resilience` (on a document with journeys), `load` (with `--load`), `binding` (with
+  `--binding`) or `not_run` (without it), `known` and `stale` (with `--known`) and `kpis`, the
+  count per rule. A file that cannot be read gives `{file, valid: false, error}`.
 - `--strict` makes warnings violations. The only rule whose findings are warnings is
   `single_point_of_failure`.
 - `--load <profile>` also checks a load profile (`cloudspec-load/1`) against each architecture.
+- `--binding <file>` checks each architecture against one binding as well, the file that says
+  for one deployment which transport carries a session port and which certificate an endpoint
+  has. Three rules read it: `session_without_channel`, `certificate_missing` and
+  `binding_unknown_part`. Without `--binding` they do not run: each report lists them in
+  `not_run`, and the text form prints a line `not run without --binding`.
+- `--known <file>` holds each report to a list of violations a consumer accepts for now, a YAML
+  or JSON list of `{rule, subject, reason, file?}`. A finding an entry names moves from
+  `violations` or `warnings` to `known`, with the entry's reason, and does not fail the run. An
+  entry with no such finding is listed in `stale` and fails the run, as does any violation no
+  entry names. A list that cannot be read or has a malformed entry exits 2.
+- `--repositories <dir>` resolves a contract named in the form `<repository>@<revision>:<path>`
+  against the local clone `<dir>/<repository>`, read with git at that revision; git never
+  fetches. A contract whose operations name an ESS domain is then held to that domain. Without
+  the flag that form is refused as `contract_remote_unsupported`.
 - `--batch` checks many documents in one run and prints one object, `{"results": [...]}`, one
   entry per path in argument order. Each entry is, byte for byte, the object a run on that path
-  alone prints. It needs `--json`.
+  alone prints. It needs `--json`. With `--batch`, `--known` entries each name their `file`.
+- `--binding-beside` (with `--batch` only) checks each `<dir>/<name>.yaml` with
+  `<dir>/<name>.binding.yaml` when that file exists, and without a binding when it does not.
+  `--binding` with `--batch` is a usage error.
 
-Exit 0 when every file is valid, 1 when one is not. The fields of the JSON answer are in
-[The architecture format](layers.md#layout); the rules are listed under
-[Rules of the check](#rules-of-the-check).
+```console
+cargo run -p cloudspec -- check --binding architectures/broken/certificate_missing.binding.yaml \
+  architectures/broken/certificate_missing.yaml
+```
+
+Exit 0 when every file is valid, 1 when one is not. The binding rules are in
+[Bindings in the check](layers.md#bindings-in-the-check), and hosted contracts in
+[Hosted contracts against their domain](layers.md#hosted-contracts-against-their-domain). The
+fields of the JSON answer are in [The architecture format](layers.md#layout); the rules are
+listed under [Rules of the check](#rules-of-the-check).
 
 ## check kubernetes
 
@@ -153,6 +182,25 @@ cloudspec generate weft --from <bundle-or-architecture> [--binding <file>] --out
 Writes one `cloudspec-weft-submission/1` document for weft, which runs an architecture itself:
 the architecture, the binding, the coverage report and the digests of the first two. It prints
 the sha256 of the file it wrote.
+
+weft runs snippets and host processes. Of a process, its command, `run_as: deployer`,
+`prestart`, `stop`, `restart`, environment and environment files, `limits`, `priority`,
+`upgrade` (restart, or a reload that keeps the process ID), a `ready` check of kind `exec`, a
+`parity`, its scope's placement and `per` map. What weft does not run is refused by name in the
+coverage report, for example:
+
+| refusal | what |
+|---|---|
+| `weft_open_files_unsupported` | `limits.open_files` of a process |
+| `weft_check_unsupported` | a check of a process the node does not run: one not named `ready`, or of a kind other than `exec` |
+| `weft_process_field_unsupported` | a process reloading to a new process ID (`upgrade.reload.new_pid: true`) or reading a required environment file whose path names `${instance}` |
+| `weft_new_pid_unsupported` | `upgrade.reload.new_pid: true` |
+| `weft_instance_unsupported` | each `prestart` word or `environment_files` path naming `${instance}`, and that environment file |
+| `weft_service_unsupported` | a workload of kind `service` |
+
+A refused member leaves its part mapped with loss; a process weft would run otherwise than
+written is refused as a part. Every refusal is listed in
+[Weft submission](layers.md#11-weft-submission).
 
 ```console
 cargo run -p cloudspec -- generate weft --from fixtures/weft/snippet.yaml \
@@ -270,20 +318,33 @@ a user does not need it.
 
 One row per rule of `cloudspec check`. Each example is the minimal valid architecture with that
 one rule broken; a rule of the load profile has a broken profile instead, checked with
-`architectures/journeys.yaml`.
+`architectures/journeys.yaml`. A rule that reads a binding is broken by the
+`<rule>.binding.yaml` beside its example and refused only with `--binding`; a rule that reads a
+clone is checked with `--repositories`.
 
 | rule | refused when | example |
 |---|---|---|
 | `activation_form` | a port that is no unix socket or FIFO, such as a TCP port, asks for socket activation | [activation_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/activation_form.yaml) |
+| `binding_unknown_part` | with `--binding`: the binding names a part the architecture lacks, or a session port the part does not declare | [binding_unknown_part.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/binding_unknown_part.yaml) |
 | `border_without_part` | a name on the border is no part | [border_without_part.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/border_without_part.yaml) |
+| `certificate_missing` | with `--binding`: a public endpoint reaches a `public_channel` port, and neither the endpoint nor the binding names its entry-point certificate | [certificate_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/certificate_missing.yaml) |
 | `check_form` | a check has a field of another kind of check, such as a TCP connect check with a request path | [check_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/check_form.yaml) |
 | `container_cycle` | a chain of `in` comes back to its part, such as two groups that sit in each other | [container_cycle.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/container_cycle.yaml) |
+| `contract_clone_missing` | with `--repositories`: a contract named as `<repository>@<revision>:<path>` whose repository has no clone in the directory | [contract_clone_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/contract_clone_missing.yaml) |
+| `contract_domain_missing` | a contract names an ESS system or domain its repository does not declare at that revision | [contract_domain_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/contract_domain_missing.yaml) |
 | `contract_form` | a contract document the architecture names fails the form of `cloudspec-contract/1` | [contract_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/contract_form.yaml) |
 | `contract_not_accepted` | a need port names a contract that is not one of the published accepted contracts of the packs | [contract_not_accepted.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/contract_not_accepted.yaml) |
+| `contract_operation_missing` | a contract names a command, event or view its ESS domain does not declare | [contract_operation_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/contract_operation_missing.yaml) |
 | `contract_remote_unsupported` | a named contract uses the reserved form `<repository>@<revision>:<path>` | [contract_remote_unsupported.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/contract_remote_unsupported.yaml) |
+| `contract_revision_missing` | with `--repositories`: a remote contract names a revision its clone does not have | [contract_revision_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/contract_revision_missing.yaml) |
 | `contract_version` | a `provides` names another major version of a contract than its need and its document | [contract_version.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/contract_version.yaml) |
 | `data_protocol` | a link moves a data set over a protocol that moves none, such as UDP | [data_protocol.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/data_protocol.yaml) |
 | `deployer_path_without_deployer` | a path relative to the deploying user (`${home}`, `${runtime_dir}`) is used by a workload that does not run as that user | [deployer_path_without_deployer.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/deployer_path_without_deployer.yaml) |
+| `ess_configuration_form` | an entry of an `ess_system` workload's configuration has another form, such as no type | [ess_configuration_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_configuration_form.yaml) |
+| `ess_configuration_name_twice` | an `ess_system` workload's configuration names one entry twice | [ess_configuration_name_twice.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_configuration_name_twice.yaml) |
+| `ess_configuration_secret` | an `ess_system` workload's configuration holds a secret as a value; secrets go through `secrets` | [ess_configuration_secret.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_configuration_secret.yaml) |
+| `ess_configuration_type` | an entry of an `ess_system` workload's configuration has a type outside the list | [ess_configuration_type.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_configuration_type.yaml) |
+| `ess_configuration_value` | an entry of an `ess_system` workload's configuration has a value that is not of its type | [ess_configuration_value.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_configuration_value.yaml) |
 | `ess_package_form` | the package of an `ess_system` workload names both a domain and a system | [ess_package_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_package_form.yaml) |
 | `ess_package_path_form` | the package path of an `ess_system` workload is absolute, not relative to its repository | [ess_package_path_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_package_path_form.yaml) |
 | `ess_package_ref_form` | the package ref of an `ess_system` workload is not a full 40-digit revision | [ess_package_ref_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_package_ref_form.yaml) |
@@ -321,6 +382,7 @@ one rule broken; a rule of the load profile has a broken profile instead, checke
 | `secret_file_path_twice` | two secret files are mounted on one path | [secret_file_path_twice.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/secret_file_path_twice.yaml) |
 | `secret_file_relative` | a secret file is given by a relative path | [secret_file_relative.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/secret_file_relative.yaml) |
 | `service_form` | a part's service figures have another form, such as a p99 below the median or a concurrency of 0 | [service_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/service_form.yaml) |
+| `session_without_channel` | with `--binding`: a required session port gets no transport from the binding, or one that does not carry its session or lacks a control command or codec it needs | [session_without_channel.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/session_without_channel.yaml) |
 | `single_point_of_failure` | a part whose failure fails a journey; a warning, a violation with `--strict` | [single_point_of_failure.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/single_point_of_failure.yaml) |
 | `socket_cross_scope` | a link reaches a unix socket port from outside the socket's scope | [socket_cross_scope.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/socket_cross_scope.yaml) |
 | `spread_single_instance` | a workload of one instance requires a spread | [spread_single_instance.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/spread_single_instance.yaml) |
