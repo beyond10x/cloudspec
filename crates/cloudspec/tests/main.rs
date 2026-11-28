@@ -15,6 +15,7 @@ mod arch;
 mod bundles;
 mod contracts;
 mod host;
+mod packing;
 mod render;
 mod systemd;
 mod weft;
@@ -105,7 +106,7 @@ fn entry<'a>(cov: &'a Value, step: &str, object: &str) -> &'a Value {
 /// The bundles with golden outputs: the case directory, the bundle file and the stem of the
 /// translated architecture under `fixtures/cloudspec/<case>/`. `neutral` is the older bundle
 /// format (no `external`, no `mount`, no `bind`).
-const CASES: [(&str, &str, &str); 6] = [
+const CASES: [(&str, &str, &str); 7] = [
     ("neutral", BUNDLE, "control-plane-server"),
     (
         "external",
@@ -124,6 +125,11 @@ const CASES: [(&str, &str, &str); 6] = [
     ),
     ("network", NETWORK, "network"),
     ("agent", "agenticspec/agent/agent.bundle.yaml", "agent"),
+    (
+        "packing",
+        "agenticspec/packing/packing.bundle.yaml",
+        "packing",
+    ),
 ];
 const EXTERNAL: &str = "agenticspec/external/external.bundle.yaml";
 const CROSSING: &str = "agenticspec/crossing/crossing.bundle.yaml";
@@ -147,7 +153,7 @@ fn input_fixtures_match_their_sha256sums() {
             n += 1;
         }
     }
-    assert_eq!(n, 13);
+    assert_eq!(n, 14);
 }
 
 #[test]
@@ -386,6 +392,7 @@ fn every_generated_object_carries_its_source() {
         "kubernetes/crossing",
         "kubernetes/workload",
         "kubernetes/network",
+        "kubernetes/packing",
         "kubernetes/split",
         "kubernetes/operator-ui",
         "kubernetes/jobs",
