@@ -7,7 +7,7 @@ title: generate weft writes a process workload once weft applies one
 relations:
 - decomposes: epic:realization
 - serves: vision:cloudspec
-revision: 1
+revision: 2
 ---
 ## Epic
 
@@ -24,3 +24,10 @@ Decomposes `epic:realization`: `generate weft` writes a process workload instead
 - After the pin moves, `generate weft` writes a process workload with `run_as`, `environment`, `prestart`, `stop` and `restart` in the form weft's schema at the pinned revision declares; the five rules above are removed for what weft takes, and a process without `run_as` is refused by name.
 - A golden weft submission of a hand-written architecture with each of those fields, checked against weft's own schema or validator at the pinned revision.
 - Placement, host paths, network and single-instance rules stay refused until weft takes them.
+
+## weft validator (weft, 2026-11-28)
+
+- No JSON Schema: the check is the crate `product/cloud/crates/weft-cloudspec` (`Submission`, `Refusal`, `canonical()`, `digest()`), which reads format `cloudspec-weft-submission/1`, both member digests and the binding, offline. weft holds copies of cloudspec's golden submissions against a lock file of cloudspec commit and sha256 per file, compared in its slow lane.
+- Field shapes are the vendored blocks cloudspec owns (`5-workloads/workloads.yaml`: `Process.command` list of text, `Process.environment` text to text, `prestart`, `stop`, `restart`, `run_as`). The apply route maps snippet parts to a Job profile and, from slot-node-process on, process parts to a Daemon profile with isolation None; `run_as` is required (422 without it). A number or Boolean environment value is taken as its text.
+- Status: workload-environment-and-args in weft#38; slot-node-process on weft's integration branch, next PR after #38. weft sends each main sha.
+- When the goldens change, tell weft the cloudspec commit so its lock file moves.
