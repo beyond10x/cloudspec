@@ -1,0 +1,50 @@
+format: cloudspec-architecture/1
+architecture: minimal
+summary: minimal.yaml with one rule broken, a workload of kind ess_system whose configuration has a value that is not of its type.
+parts:
+  shop:
+    block: scope
+  api:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+  data:
+    block: resources
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  customer:
+    block: actors
+    kind: human
+    external: true
+  rules:
+    block: workloads
+    kind: ess_system
+    in: shop
+    package:
+      repository: https://git.example/example/rules.git
+      ref: 4b8d47c0e1f2a3b4c5d6e7f8091a2b3c4d5e6f70
+      path: spec
+      domain: rules
+    needs:
+    - contract: ess_runtime
+    configuration:
+    - {name: workers, type: integer, required: false, value: many}
+links:
+- from: customer
+  to: api
+  carries: http
+  protocol: http
+border:
+- api

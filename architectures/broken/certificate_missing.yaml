@@ -1,0 +1,46 @@
+format: cloudspec-architecture/1
+architecture: minimal
+summary: minimal.yaml with one rule broken, a public endpoint on the border reaches the public_channel port of the api, and its binding (certificate_missing.binding.yaml) names no certificate for it. Valid without --binding.
+parts:
+  shop:
+    block: scope
+  api:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+    - {name: web, direction: in, kind: public_channel, contract: http/1}
+  data:
+    block: resources
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  customer:
+    block: actors
+    kind: human
+    external: true
+  edge:
+    block: endpoints
+    kind: public
+    protocol: https
+links:
+- from: customer
+  to: edge
+  carries: https
+- from: edge
+  to: api
+  carries: http/1
+  to_port: web
+border:
+- edge
+- api

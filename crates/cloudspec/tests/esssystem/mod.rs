@@ -108,7 +108,33 @@ fn the_format_knows_the_kind_and_where_blocks_declare_its_package() {
         .map(String::as_str)
         .collect();
     fields.sort();
-    assert_eq!(fields, ["needs", "package", "ports", "provides"]);
+    assert_eq!(
+        fields,
+        [
+            "configuration",
+            "needs",
+            "package",
+            "ports",
+            "provides",
+            "replicas",
+            "scale",
+            "secrets"
+        ]
+    );
+    // The fields a service has, cited where the service cites them.
+    let service = &format["blocks"]["workloads"]["kinds"]["service"]["fields"];
+    for f in ["replicas", "secrets", "scale"] {
+        assert_eq!(kind[f]["from"], service[f]["from"], "{f}");
+    }
+    assert_eq!(
+        kind["configuration"]["from"],
+        "cloud.workloads.EssConfigurationEntry"
+    );
+    let endpoint = &format["blocks"]["endpoints"]["fields"];
+    assert_eq!(
+        endpoint["certificate"]["from"],
+        "cloud.edge.EdgeCertificate"
+    );
 }
 
 /// A case of the package: its name, the package as written, and the violations it gives as
@@ -344,4 +370,195 @@ fn generate_weft_refuses_the_kind_by_name() {
         .filter(|(o, _)| o == "parts.ledger" || o == "parts.pool")
         .collect();
     assert_eq!(rules, ess_parts("weft_ess_system_unsupported"));
+}
+
+/// The configuration of the part `pool` in [`ARCH`], as written there.
+const CONFIGURATION: &str = "    configuration:
+    - {name: queue_limit, type: integer, required: false, value: 100}
+    - {name: region, type: string, required: true}
+    - {name: drain_after, type: duration, required: false, value: 30s}
+    - {name: verbose, type: boolean, required: false, value: false}
+";
+
+/// [`ARCH`] with the configuration of `pool` replaced, beside a copy of its contract document.
+fn with_configuration(name: &str, configuration: &str) -> String {
+    let path = variant_of(ARCH, name, CONFIGURATION, configuration);
+    let dir = std::path::Path::new(&path).parent().unwrap();
+    std::fs::copy(
+        fx("architectures/job_queue.contract.yaml"),
+        dir.join("job_queue.contract.yaml"),
+    )
+    .unwrap();
+    path
+}
+
+#[test]
+fn an_ess_system_takes_replicas_secrets_scale_and_configuration_as_a_service_does() {
+    let doc: serde_norway::Value =
+        serde_norway::from_slice(&std::fs::read(fx(ARCH)).unwrap()).unwrap();
+    let pool = &doc["parts"]["pool"];
+    for f in ["replicas", "secrets", "scale", "configuration"] {
+        assert!(pool.get(f).is_some(), "{f}: the example uses each field");
+    }
+    let (code, r) = check(&fx(ARCH));
+    assert_eq!(violations(&r), []);
+    assert_eq!(code, Some(0));
+    // Every type of the list, each with a value of it, and a required entry without a value.
+    let all = "    configuration:
+    - {name: a, type: string, required: false, value: eu-west}
+    - {name: b, type: integer, required: false, value: -3}
+    - {name: c, type: number, required: false, value: 0.5}
+    - {name: d, type: number, required: false, value: 2}
+    - {name: e, type: boolean, required: true, value: true}
+    - {name: f, type: duration, required: false, value: 250ms}
+    - {name: g, type: string, required: true}
+    - {name: h, type: integer, required: false}
+";
+    let (code, r) = check(&with_configuration("ess-config-all", all));
+    assert_eq!(violations(&r), [], "{r:#}");
+    assert_eq!(code, Some(0));
+}
+
+/// A case of the configuration: its name, the configuration as written, and the violations it
+/// gives as `(rule, path)`.
+type ConfigCase = (
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+);
+
+#[test]
+fn each_fault_of_the_configuration_is_refused_by_name_with_the_entry() {
+    let cases: [ConfigCase; 12] = [
+        (
+            "not-a-list",
+            "    configuration: {region: eu}\n",
+            &[("ess_configuration_form", "parts.pool.configuration")],
+        ),
+        (
+            "not-a-map",
+            "    configuration:\n    - region\n",
+            &[("ess_configuration_form", "parts.pool.configuration[0]")],
+        ),
+        (
+            "no-name",
+            "    configuration:\n    - {type: string, required: true}\n",
+            &[("ess_configuration_form", "parts.pool.configuration[0].name")],
+        ),
+        (
+            "no-type",
+            "    configuration:\n    - {name: region, required: true}\n",
+            &[("ess_configuration_form", "parts.pool.configuration[0].type")],
+        ),
+        (
+            "no-required",
+            "    configuration:\n    - {name: region, type: string}\n",
+            &[(
+                "ess_configuration_form",
+                "parts.pool.configuration[0].required",
+            )],
+        ),
+        (
+            "required-text",
+            "    configuration:\n    - {name: region, type: string, required: yes please}\n",
+            &[(
+                "ess_configuration_form",
+                "parts.pool.configuration[0].required",
+            )],
+        ),
+        (
+            "extra-field",
+            "    configuration:\n    - {name: region, type: string, required: true, default: eu}\n",
+            &[(
+                "ess_configuration_form",
+                "parts.pool.configuration[0].default",
+            )],
+        ),
+        (
+            "twice",
+            "    configuration:\n    - {name: region, type: string, required: true}\n    - {name: region, type: string, required: false, value: eu}\n",
+            &[(
+                "ess_configuration_name_twice",
+                "parts.pool.configuration[1].name",
+            )],
+        ),
+        (
+            "type",
+            "    configuration:\n    - {name: colour, type: colour, required: true}\n",
+            &[("ess_configuration_type", "parts.pool.configuration[0].type")],
+        ),
+        (
+            "value",
+            "    configuration:\n    - {name: workers, type: integer, required: false, value: many}\n    - {name: ratio, type: number, required: false, value: half}\n    - {name: verbose, type: boolean, required: false, value: 1}\n    - {name: drain, type: duration, required: false, value: soon}\n    - {name: region, type: string, required: false, value: 7}\n",
+            &[
+                ("ess_configuration_value", "parts.pool.configuration[0].value"),
+                ("ess_configuration_value", "parts.pool.configuration[1].value"),
+                ("ess_configuration_value", "parts.pool.configuration[2].value"),
+                ("ess_configuration_value", "parts.pool.configuration[3].value"),
+                ("ess_configuration_value", "parts.pool.configuration[4].value"),
+            ],
+        ),
+        (
+            "secret-type",
+            "    configuration:\n    - {name: api_key, type: secret, required: true}\n",
+            &[(
+                "ess_configuration_secret",
+                "parts.pool.configuration[0].type",
+            )],
+        ),
+        (
+            "secret-value",
+            "    configuration:\n    - {name: api_key, type: string, required: true, value: {secret: pool-api-key}}\n",
+            &[(
+                "ess_configuration_secret",
+                "parts.pool.configuration[0].value",
+            )],
+        ),
+    ];
+    for (name, configuration, want) in cases {
+        let (code, r) = check(&with_configuration(
+            &format!("ess-config-{name}"),
+            configuration,
+        ));
+        let got = violations(&r);
+        let want: Vec<(String, String)> = want
+            .iter()
+            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+            .collect();
+        assert_eq!(got, want, "{name}: {r:#}");
+        assert_eq!(code, Some(1), "{name}");
+        for v in r["violations"].as_array().unwrap() {
+            assert_eq!(v["subject"], "pool", "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_public_endpoint_names_its_certificate_where_certificate_missing_reads_it() {
+    let binding = fx("architectures/broken/certificate_missing.binding.yaml");
+    let check_with = |arch: &str| {
+        let run = cloudspec(&["check", "--json", "--binding", &binding, arch]);
+        let out: Value = serde_json::from_slice(&run.stdout).unwrap();
+        (run.status.code(), out[0].clone())
+    };
+    for (name, cert, valid) in [
+        ("entry-point", "entry-point", true),
+        ("named", "shop-tls", true),
+        ("empty", "\"\"", false),
+    ] {
+        let arch = variant_of(
+            "architectures/broken/certificate_missing.yaml",
+            &format!("ess-cert-{name}"),
+            "    protocol: https\n",
+            &format!("    protocol: https\n    certificate: {cert}\n"),
+        );
+        // Without --binding the field is known to the format.
+        let (code, r) = check(&arch);
+        assert_eq!(code, Some(0), "{name}: {r:#}");
+        let (code, r) = check_with(&arch);
+        assert_eq!(code, Some(if valid { 0 } else { 1 }), "{name}: {r:#}");
+        if !valid {
+            assert_eq!(violations(&r)[0].0, "certificate_missing");
+        }
+    }
 }

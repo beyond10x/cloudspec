@@ -1,0 +1,4 @@
+binding: minimal-a
+architecture: minimal
+grants:
+  host_network: [worker]

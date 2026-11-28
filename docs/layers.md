@@ -344,9 +344,10 @@ An architecture uses contracts through three fields:
 
 - `contracts` (top level): `[{name, version?, from}]`, the contracts outside the packs it uses.
   `from` is a path relative to the architecture file. `cloudspec check` reads the document and
-  checks its form; the hosting repository's ESS domain is referenced, not resolved, and no `ess`
-  runs. The form `<repository>@<revision>:<path>` is reserved and refused until a resolution
-  without a fetch exists. A pack contract is never named here.
+  checks its form, and the operations it names against the hosting repository's ESS domain
+  (§ Hosted contracts against their domain); no `ess` runs. The form
+  `<repository>@<revision>:<path>` is resolved against a local clone with `--repositories
+  <dir>`, never fetched, and refused without it. A pack contract is never named here.
 - `provides`, on a workload of kind `service`, `agent` or `process` (the kinds that serve a
   port; a `frontend` serves files, a `snippet` runs to its end): `[{contract, port?, guarantees?:
   {<setting>: <value>}}]`. `contract` is `<name>` or `<name>/<major>`; `port` names one of the
@@ -368,7 +369,8 @@ object.
 | rule | refused |
 |---|---|
 | `contract_form` | a `contracts` entry that is no `{name, version?, from}`, names a contract twice or a pack contract, has an absolute `from`, a document that cannot be read, is not YAML or fails the form above (the field named), or a document of another contract than the entry's `name` |
-| `contract_remote_unsupported` | a `from` in the reserved form `<repository>@<revision>:<path>` |
+| `contract_remote_unsupported` | a `from` in the form `<repository>@<revision>:<path>` without `--repositories` |
+| `contract_clone_missing`, `contract_revision_missing`, `contract_domain_missing`, `contract_operation_missing` | a hosted contract that cannot be read from its clone or whose operations its domain lacks (§ Hosted contracts against their domain) |
 | `unknown_contract` | a need or a `provides` on a contract that is neither in a pack nor named in `contracts` |
 | `contract_version` | a major (in a need, a `provides` or a `contracts` entry's `version`) other than the document's; so a `provides` whose major differs from a need's is refused |
 | `guarantee_unknown` | a setting of a `provides` entry's `guarantees` or of a floor that the contract does not declare |
@@ -378,8 +380,37 @@ Given a contract document, `cloudspec check` checks its form alone and reports `
 place of `architecture`. The architecture `architectures/hosted-contract.yaml` names a hosted
 contract from a sibling file, one part provides it on a port and one needs it.
 
-Unknown: how a hosted contract's operations are verified against the hosting repository's ESS
-domain; nothing checks today that the named commands, events and views exist there.
+### Hosted contracts against their domain
+
+`cloudspec check --repositories <dir>` (also with `--batch`) resolves a `from` of the form
+`<repository>@<revision>:<path>` against the local clone `<dir>/<repository>`
+(`crates/cloudspec/src/arch/remote.rs`). `<repository>` is the name of one directory, `<revision>`
+anything `git rev-parse` takes for a commit (a full or short hash, a tag, a branch), `<path>` a
+path from the repository's root. The document is read with git at that commit (`git rev-parse`,
+`git cat-file`); git never fetches here: lazy fetching is off and every transport protocol is
+refused. Without `--repositories` the form stays `contract_remote_unsupported`.
+
+A contract whose operations are by reference (`{system, domain, commands?, events?, views?}`)
+is then held to its ESS domain. The domain is read the way the ESS documents are written, with no
+`ess` run and no compile: every `ess-inputs.yaml` of the repository (`git ls-tree` at the
+revision; for a contract given by a relative `from`, `git ls-files` in the working tree of the git
+repository holding the document), the files its `specification` lists, the one with `system:
+<system>`, and in that specification the file with `domain: <system>.<domain>`. Each command,
+event and view the contract names must be one of the `name`s of that file's `commands`, `events`
+or `views` (written `<system>.<domain>.<Name>` there, `<Name>` in the contract). A relative
+`from` is held to its domain only when its repository has the system: a document copied from
+another repository names a system that is not in this one, as `architectures/hosted-contract.yaml`
+does; such a contract is checked for its form alone.
+
+| rule | refused | it names |
+|---|---|---|
+| `contract_clone_missing` | a remote `from` with `--repositories` whose `<dir>/<repository>` is no git repository of its own | the contract, the repository and the directory |
+| `contract_revision_missing` | a remote `from` whose clone has no commit by that revision | the contract, the repository, the directory and the revision |
+| `contract_domain_missing` | no ESS specification of the repository at the revision declares the system, or several do, or its specification has no file of the domain (for a relative `from`, only once the system is found) | the contract, the system or domain, and the revision |
+| `contract_operation_missing` | a command, event or view the contract names that the domain does not declare | the contract, the operation, the domain, its file and the revision (`<repository>@<revision> (commit <hash>)`, or the working tree) |
+
+A remote `from` whose repository is no name of one directory, whose revision starts with `-`,
+or whose path is absolute or not in the tree at the revision, is `contract_form`.
 
 ## 2-13
 
@@ -494,10 +525,10 @@ supports; `epic:protocols` adds them.
 | refusal | where | what it refuses | it names |
 |---|---|---|---|
 | `use_unresolved` | the checker (`cloudspec check`) and admission | a required `use` or `usage` port with no link to an in port of a provider in the same architecture, or with a link whose ports differ in contract or major version | the part, the port, the contract and version |
-| `session_without_channel` | admission | a required `session` port for which the binding picks no transport, or picks one that does not offer the port's contract or lacks a control command or codec the port needs (§ 0 Media sessions) | the part, the port, the contract, and the transport with what it lacks |
+| `session_without_channel` | the checker with `--binding` (§ Bindings in the check) and admission | a required `session` port for which the binding picks no transport, or picks one that does not offer the port's contract or lacks a control command or codec the port needs (§ 0 Media sessions) | the part, the port, the contract, and the transport with what it lacks |
 | `contract_not_accepted` | the checker and admission | a `need` port whose contract is not on the published list of accepted contracts (`story:accepted-kinds-and-roles`) | the part, the port and the contract |
 | `public_channel_off_edge` | the checker | a `public_channel` port on a part that is not on the border | the part and the port |
-| `certificate_missing` | admission | a `public_channel` port whose endpoint is public and has no entry-point certificate | the part, the port and the endpoint |
+| `certificate_missing` | the checker with `--binding` (§ Bindings in the check) and admission | a `public_channel` port whose endpoint is public and has no entry-point certificate | the part, the port and the endpoint |
 
 The checker reports each as a violation with `rule` set to the refusal name, `subject` the part
 and `port` the port's name (§ Layout). Admission lists each in `Refused(missing[])`, beside the
@@ -517,6 +548,50 @@ What the checker reads for its three rules (`crates/cloudspec/src/arch/ports.rs`
   names in `contracts` is refused; one on a contract named nowhere is `unknown_contract` alone.
   A `needs` entry is not a port and is not refused by this rule.
 - `public_channel_off_edge`: the part's name is not in `border`.
+
+### Bindings in the check
+
+`cloudspec check [--json] [--strict] [--load <profile>] --binding <file> <architecture>...`
+checks each architecture against one binding (layer 10) as well, and runs three rules that read
+it (`crates/cloudspec/src/arch/binding.rs`). Without `--binding` they do not run: the report of an
+architecture lists them in `not_run` (`["binding_unknown_part", "certificate_missing",
+"session_without_channel"]`) and their counts in `kpis` stay 0; with it the report names the
+binding in `binding` and has no `not_run`. A binding that cannot be read, is not YAML or is not a
+mapping gives each file the error object, with `binding`. Admission has no code of its own for
+these rules in this repository; the checker's are the one implementation.
+
+The binding fields these rules read:
+
+| field | what | example |
+|---|---|---|
+| `sessions` | the transport of each session port: `[{part, port, transport, codecs?}]`; `transport` a name or a list joined by `+`; `codecs` the codecs the bound runtime or edge serves on it | `{part: agent, port: call, transport: [sip, rtp], codecs: [pcmu]}` |
+| `certificates` | the entry-point certificate of each public endpoint: `{<endpoint part>: <certificate>}`, `entry-point` or a certificate name; `entry-point`: the edge issues one for the endpoint; for one deployment, beside the endpoint's own `certificate` in the architecture (§ Endpoints below HTTP), which an architecture names once for every deployment | `{edge: entry-point}` |
+| `grants.host_network`, `image_build.images`, `local_images` | the parts they name (§ Hosts, § Image build, § 5 Frontends) | |
+
+A session port of the architecture may name `controls` (the control commands it handles) and
+`codecs` (the codecs it accepts). The transports a binding may pick, with the session blocks of
+layer 0 each carries and its control commands (§ 0 Media sessions):
+
+| transport | carries | control commands |
+|---|---|---|
+| `sip+rtp` (`[sip, rtp]`) | `media_session` | `digits`, `hang_up`, `hold`, `transfer` |
+| `media_bridge` | `media_session` | `digits`, `hang_up`, `hold`, `transfer` |
+| `websocket` | `text_session` | `leave` |
+| `http`, `grpc` | `request_session` | none |
+
+| rule | what it refuses | it names |
+|---|---|---|
+| `session_without_channel` | a required in `session` port of a deployed workload with no `sessions` entry, an entry with no transport or with one not in the table, a transport that does not carry the port's session block (a contract of the table's `carries` column), lacks a control command of `controls`, or serves none of the port's `codecs` (no common entry with the entry's `codecs`). A session port on a service contract (not a session block) names no session block yet, so every transport carries it | the part, the port, the contract, the transport and each thing it lacks |
+| `certificate_missing` | a required in `public_channel` port of a deployed workload reached by a public endpoint (a link to the part from a part of block `endpoints` with `kind: public`, with no `to_port` or the port's name) whose own `certificate` and whose `certificates` entry in the binding are both missing or empty. An endpoint of `layer: l4` forwards packets and terminates no TLS, so it needs none | the part, the port and the endpoint |
+| `binding_unknown_part` | a part the binding names that the architecture lacks (`sessions[].part`, a key of `certificates`, `image_build.images` or `local_images`, an entry of `grants.host_network`), and a `sessions[].port` the part declares no contract port of | the part as the binding names it; the port on a session entry |
+
+With `--batch` a binding is read beside each architecture, never one for every entry: generated
+architectures differ in their parts, so one binding would name parts most of them lack. `cloudspec
+check --json [--strict] --batch --binding-beside <path>...` checks `<dir>/<name>.yaml` with
+`<dir>/<name>.binding.yaml` when that file exists, the naming rule of § Layout, and without a
+binding (and with `not_run`) when it does not. Each entry is the object the single run prints for
+that path with that binding or without one. `--binding` with `--batch`, and `--binding-beside`
+without it, are usage errors (exit 2).
 
 ### Frontends
 
@@ -649,10 +724,20 @@ revision; the runtime loads it from there.
 | `ports` | workload ports as any workload's (§ 5 Workload ports): `command` in ports for its commands, `use`, `need`, `publish` and the rest out | `{name: jobs, direction: in, kind: command, contract: job_queue/1}` |
 | `needs` | contract needs (§ Contract needs) | `[{contract: ess_runtime}]` |
 | `provides` | the contracts it serves on its ports (§ Contract documents and packs), a hosted contract whose operations are its own domain | `{contract: job_queue/1, port: jobs}` |
+| `replicas` | the instances the runtime runs, as a service's (`cloud.workloads.Service.replicas`) | `2` |
+| `scale` | the bounds and signal the runtime scales it by, as a service's (`cloud.workloads.Service.scale_rule`) | `{min: 2, max: 6, signal: cloud.requests_per_second}` |
+| `secrets` | the secrets the runtime gives it, by name, as a service's (`cloud.secrets.Secret.name`) | `[pool-db-password]` |
+| `configuration` | its settings, `[{name, type, required, value?}]` (`cloud.workloads.EssConfigurationEntry`): `name` unique within the part; `type` one of `string`, `integer`, `number`, `boolean`, `duration` (`<n>ms`, `s`, `m` or `h`; `cloud.workloads.EssConfigurationType`); `required` `true` when a deployment must give it; `value` the product's value, of that type, absent or given whether required or not | `{name: queue_limit, type: integer, required: false, value: 100}` |
 
 - The runtime that runs it is a contract need on `ess_runtime` (pack `core`): a `needs` entry
   or a port of kind `need`. The binding maps it to a runtime that serves ESS systems, as it maps
   every need; the architecture names no runtime and no transport.
+- `replicas`, `scale` and `secrets` live on the part, as on a `service`, because they are what
+  the runtime does with this system, not what the system is: the package names the code, the
+  part how it runs. `configuration` lives on the part for the same reason: the settings a
+  product gives its system for one architecture. A secret is never a configuration value: it
+  reaches the system by name through `secrets`, which the runtime resolves, so no value of a
+  secret is written into an architecture (default deny).
 - `cloudspec check` refuses, each by name, naming the part and the field:
 
   | rule | refused |
@@ -661,6 +746,11 @@ revision; the runtime loads it from there.
   | `ess_package_ref_form` | a `ref` that is not 40 lower-case hexadecimal digits (a short or a symbolic revision) |
   | `ess_package_path_form` | a `path` that is absolute or holds a `..` segment |
   | `ess_runtime_need_missing` | no contract need on `ess_runtime` |
+  | `ess_configuration_form` | a `configuration` that is no list, an entry that is no map, a field outside `name`, `type`, `required`, `value`, a missing or empty `name` or `type`, or a `required` that is missing or not `true` or `false` |
+  | `ess_configuration_name_twice` | an entry with the name of an earlier one |
+  | `ess_configuration_type` | a `type` outside the list |
+  | `ess_configuration_value` | a `value` that is not of its type |
+  | `ess_configuration_secret` | a `type: secret`, or a `value` `{secret: <name>}`: a secret goes through `secrets` |
 
 - No target runs it yet: `generate kubernetes` refuses it (`ess_system_no_kubernetes_form`),
   `generate systemd` (`ess_system_no_systemd_form`) and `generate weft`
@@ -1064,6 +1154,7 @@ An endpoint (block `endpoints`, layer 7) takes:
 |---|---|---|
 | `layer` | `l4`: a transport listener (`udp`, `tcp`) that forwards packets; `l7` (the default): an application protocol | `l4` |
 | `dedicated` | `true`: a load balancer of its own; `false` (the default): the target's shared entry | `true` |
+| `certificate` | on a public endpoint, its entry-point certificate: `entry-point` (the edge issues one for it) or a certificate's name (`cloud.edge.EdgeCertificate`); the field `certificate_missing` reads (§ 5 Bindings in the check) | `entry-point` |
 
 The checker refuses another value of either (`unknown_value`). The Kubernetes generator writes a
 dedicated endpoint as a Service of type `LoadBalancer` named after the endpoint, in the namespace
@@ -2137,8 +2228,10 @@ work on either side (`vision.md` § 15).
   `architectures/minimal.yaml` is the valid example the broken ones are made from. Beside an
   architecture lie the files it is used with, each with its own suffix, so a reader of the
   architectures takes `architectures/*.yaml` without them:
-  - `<name>.binding.yaml`: the `--binding` file `generate` and `render` read with
-    `<name>.yaml` (a runtime, a registry, an `image_build` provider, systemd settings);
+  - `<name>.binding.yaml`: the `--binding` file `generate`, `render` and `check` read with
+    `<name>.yaml` (a runtime, a registry, an `image_build` provider, systemd settings, session
+    transports, certificates); `check --batch --binding-beside` finds it by this name
+    (§ 5 Bindings in the check);
   - `<contract>.contract.yaml`, format `cloudspec-contract/1`: a contract document an
     architecture there names by a relative `from`;
   - `<name>.load.yaml`, format `cloudspec-load/1`: a load profile `cloudspec check --load` and
@@ -2158,29 +2251,40 @@ work on either side (`vision.md` § 15).
   (`single_point_of_failure`) is valid with warnings of that rule alone and refused for it alone
   with `--strict`. A rule of the load profile has a broken profile here instead,
   `<rule_id>.load.yaml`, checked with `architectures/journeys.yaml` and refused for that rule
-  alone beside what that architecture counts by itself. A test fails when a rule of the check has
+  alone beside what that architecture counts by itself. A rule that reads a binding has its
+  binding beside its file, `<rule_id>.binding.yaml`: the architecture is valid without
+  `--binding` and refused for that rule alone with it (§ 5 Bindings in the check). A rule that reads a
+  clone (`contract_clone_missing`, `contract_revision_missing`) is checked with `--repositories`
+  and the clones a test builds from `fixtures/repositories/` (§ Hosted contracts against their
+  domain). A test fails
+  when a rule of the check has
   no file here, unless the test lists the rule as covered elsewhere with the reason.
 - `translation/block-service.yaml`, format `cloudspec-block-service/1`: the default service
   figures per block kind (§ Service figures).
 - `contracts/<pack>/<contract>.yaml`, format `cloudspec-contract/1`: the contract packs
   (§ Contract documents and packs), compiled into the CLI.
-- The checker: `cloudspec check --json [--strict] [--load <profile>] <architecture>...` prints a
+- The checker: `cloudspec check --json [--strict] [--load <profile>] [--binding <file>]
+  [--known <file>] [--repositories <dir>] <architecture>...` prints a
   JSON array, one object per file: `file`, `architecture`, `parts`, `links`, `valid`, `violations` (each `{rule,
   gate, message, subject}`; `subject` is a part name, or a link written `from->to:carries`; a
   rule on a workload port adds `port`, the port's name, § 5 Workload ports),
   `warnings` (the findings that do not gate, `gate: false`; violations with `--strict`),
   `resilience` (on a document with journeys: the blast radius of each part, § Journeys and single
   points of failure), `load` (with `--load`: the profile it was checked against, § Load profiles
-  and service figures), and `kpis`, the count per rule. An unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
+  and service figures), `binding` (with `--binding`: the binding it was checked against) or
+  `not_run` (without it, on an architecture: the rules that read a binding, § 5 Bindings in the
+  check), `known` and `stale` (with `--known`, below), and `kpis`, the count per rule. An
+  unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
   when a gate counts a violation. Reference: `orgspec check --json`. `parts` and `links` are
   counts. The rules are in `crates/cloudspec/src/arch/mod.rs`; one broken architecture per rule
   is under `architectures/broken/`, and `architectures/minimal.yaml` is the valid example they
   are made from.
-- The batch form of the checker: `cloudspec check --json [--strict] --batch <path-1> ...
-  <path-n>` checks n documents in one run (stdin unread, no network). It prints one JSON object,
+- The batch form of the checker: `cloudspec check --json [--strict] [--known <file>]
+  [--repositories <dir>] --batch [--binding-beside] <path-1> ... <path-n>` checks n documents in one run (stdin unread, no network). It prints one JSON object,
   `{"results": [...]}`, with exactly one entry per path, in argument order; each entry is, byte
   for byte, the object `cloudspec check --json [--strict] <path>` prints for that path alone (the
-  single answer's element `/0`), whatever the entry's position or the batch size. A file that
+  single answer's element `/0`; with `--binding-beside`, the run with `--binding
+  <name>.binding.yaml` when that file lies beside the path), whatever the entry's position or the batch size. A file that
   cannot be read or parsed is its entry `{file, valid: false, error}` with the error text of the
   single run, and the other entries are still answered. Exit 0 when every entry is valid, 1 when
   one is not (a violation or an error entry), both with the answer. No path, no `--json` or an
@@ -2188,6 +2292,22 @@ work on either side (`vision.md` § 15).
   candidates with it: metaspec's pack manifest declares `batch: {args: [check, --json, --batch],
   limit, at: /results}`; on a 20-core host under shared load one run took about 0.7 ms per copy
   of `architectures/groups.yaml` (0.18 s for 256, 0.74 s for 1024).
+- Known violations: `cloudspec check [--json] [--strict] --known <file> ...`, also with
+  `--batch`, holds each report to a list of the violations a consumer accepts for now
+  (`crates/cloudspec/src/arch/known.rs`). The file is a YAML or JSON list of `{rule, subject,
+  reason, file?}`: `rule` a rule of the check, `subject` the violation's subject, `reason` a
+  non-empty text saying why it is accepted, `file` the path of the document as the run is given
+  it. With `--batch` every entry names its `file`; without it an entry with no `file` holds for
+  every document of the run. An entry whose `file` is no document of the run is not read, so each
+  batch entry stays the single run of its path with the same list. A finding an entry names
+  (same rule and subject; with `--strict` a warning is a violation first) moves from
+  `violations` or `warnings` to `known`, each with the entry's `reason`, and does not fail the
+  run. A violation no entry names stays in `violations`; an entry for the document with no such
+  finding is listed in `stale` (`{rule, subject, reason}`). Both fail the run: `valid` is false
+  and the exit is 1. `kpis` still counts every finding. A list that cannot be read, is not a
+  list, has an entry without `rule`, `subject` or a non-empty `reason`, a rule that is not one
+  of the check, a field outside these four, the same entry twice, or (with `--batch`) an entry
+  without `file`, exits 2 with nothing on stdout and the entry named on stderr.
 - The coverage report, format `cloudspec-coverage/1` (`crates/cloudspec/src/cover.rs`):
   `{format, steps}`, one step per translation or generation, `{step, status, source: {format,
   digest}, counts: {mapped, mapped_with_loss, refused}, entries}`. Each entry is `{object,
