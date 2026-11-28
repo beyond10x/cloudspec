@@ -1,8 +1,9 @@
-//! The architecture check (`cloudspec check [--json]`): every committed architecture and every
-//! translator output is valid, each `fixtures/cloudspec/broken/<rule>.yaml` or
-//! `architectures/broken/<rule>.yaml` is refused for its
-//! rule alone, a file that is not YAML gives an error object, and `generate`, `render` and
-//! `translate` refuse an architecture the check refuses.
+//! The architecture check (`cloudspec check [--json]`): every architecture under
+//! `architectures/` and every translator output is valid, each
+//! `architectures/broken/<rule>.yaml` is refused for its rule alone and every rule has one, no
+//! hand-written architecture is left under `fixtures/cloudspec/`, a file that is not YAML gives
+//! an error object, and `generate`, `render` and `translate` refuse an architecture the check
+//! refuses.
 
 use std::path::{Path, PathBuf};
 
@@ -84,14 +85,146 @@ fn rules_of(r: &Value) -> Vec<&str> {
         .collect()
 }
 
+/// The rules no file under `architectures/broken/` is refused for, each with where its refusal
+/// is proven instead. Empty: every rule has its broken architecture.
+const COVERED_ELSEWHERE: [(&str, &str); 0] = [];
+
+/// The files directly in a directory (no subdirectory), sorted.
+fn files_in(dir: &Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.is_file())
+        .collect();
+    out.sort();
+    out
+}
+
+fn name_of(p: &Path) -> String {
+    p.file_name().unwrap().to_string_lossy().into_owned()
+}
+
+/// Every `contracts[].from` of the architectures in `dir`, resolved against `dir`.
+fn contracts_named(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for p in files_in(dir) {
+        if name_of(&p).ends_with(".contract.yaml") || name_of(&p).ends_with(".binding.yaml") {
+            continue;
+        }
+        let doc = yaml_file(&p);
+        for c in doc["contracts"].as_sequence().into_iter().flatten() {
+            if let Some(from) = c["from"].as_str() {
+                out.push(std::fs::canonicalize(dir.join(from)).unwrap_or(dir.join(from)));
+            }
+        }
+    }
+    out
+}
+
 #[test]
-fn every_committed_architecture_and_translator_output_is_valid() {
+fn every_architecture_in_the_architectures_directory_is_valid() {
+    let dir = architectures();
+    let all = files_in(&dir);
+    let mut files = Vec::new();
+    let named: Vec<PathBuf> = contracts_named(&dir)
+        .into_iter()
+        .chain(contracts_named(&dir.join("broken")))
+        .collect();
+    for p in &all {
+        let name = name_of(p);
+        assert!(
+            name.ends_with(".yaml"),
+            "{name}: only YAML in architectures/"
+        );
+        if let Some(stem) = name.strip_suffix(".binding.yaml") {
+            assert!(
+                dir.join(format!("{stem}.yaml")).is_file(),
+                "{name}: a binding lies beside its architecture {stem}.yaml"
+            );
+        } else if name.ends_with(".contract.yaml") {
+            let doc = yaml_file(p);
+            assert_eq!(
+                doc["format"].as_str(),
+                Some("cloudspec-contract/1"),
+                "{name}"
+            );
+            let canon = std::fs::canonicalize(p).unwrap();
+            assert!(
+                named.contains(&canon),
+                "{name}: a contract document beside the architectures is named by one of them"
+            );
+        } else {
+            let doc = yaml_file(p);
+            assert_eq!(
+                doc["format"].as_str(),
+                Some("cloudspec-architecture/1"),
+                "{name}"
+            );
+            assert!(doc["source"].is_null(), "{name}: hand-written, no source");
+            files.push(p.to_string_lossy().into_owned());
+        }
+    }
+    assert!(files.len() >= 8, "{files:?}");
+    let (code, reports) = check(&files);
+    for r in &reports {
+        assert_eq!(r["valid"], true, "{r:#}");
+        assert_eq!(r["violations"].as_array().unwrap().len(), 0, "{r:#}");
+    }
+    assert_eq!(code, Some(0));
+    assert_eq!(reports.len(), files.len());
+}
+
+#[test]
+fn no_hand_written_architecture_lies_under_fixtures_cloudspec() {
+    let root = fixtures().join("cloudspec");
+    assert!(
+        !root.join("broken").exists(),
+        "broken architectures live in architectures/broken/"
+    );
+    let mut paths = Vec::new();
+    yaml_files(&root, &mut paths);
+    let mut outputs = 0;
+    for p in &paths {
+        let rel = p
+            .strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let doc = yaml_file(p);
+        if doc["format"].as_str() != Some("cloudspec-architecture/1") {
+            assert!(
+                rel.ends_with(".binding.yaml") && !rel.contains('/'),
+                "{rel}: fixtures/cloudspec/ holds translator outputs and the bindings of bundles"
+            );
+            continue;
+        }
+        // A translator output: `translate` wrote it with its coverage beside it, and both name
+        // the digest of the bundle it came from.
+        let digest = doc["source"]["digest"].as_str();
+        let stem = p.file_stem().unwrap().to_string_lossy();
+        let cov_path = p.with_file_name(format!("{stem}.coverage.json"));
+        let generated = digest.is_some()
+            && cov_path.is_file()
+            && coverage(&cov_path)["steps"][0]["step"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("translate "))
+            && coverage(&cov_path)["steps"][0]["source"]["digest"].as_str() == digest;
+        assert!(
+            generated,
+            "fixtures/cloudspec/{rel} is a hand-written architecture: it goes to \
+             architectures/<name>.yaml (docs/layers.md § Layout)"
+        );
+        outputs += 1;
+    }
+    assert!(outputs >= 10, "{outputs} translator outputs");
+}
+
+#[test]
+fn every_translator_output_and_the_render_example_is_valid() {
     let mut paths = Vec::new();
     yaml_files(&fixtures().join("cloudspec"), &mut paths);
-    yaml_files(&architectures(), &mut paths);
     let files: Vec<String> = paths
         .iter()
-        .filter(|p| !p.components().any(|c| c.as_os_str() == "broken"))
         .filter(|p| !p.to_string_lossy().ends_with(".binding.yaml"))
         .map(|p| p.to_string_lossy().into_owned())
         .chain([fx("render/shop.yaml")])
@@ -108,7 +241,7 @@ fn every_committed_architecture_and_translator_output_is_valid() {
 
 #[test]
 fn the_minimal_example_is_valid_with_a_count_of_0_for_every_rule() {
-    let (code, reports) = check(&[fx("cloudspec/minimal.yaml")]);
+    let (code, reports) = check(&[fx("architectures/minimal.yaml")]);
     assert_eq!(code, Some(0));
     let r = &reports[0];
     assert_eq!(r["valid"], true);
@@ -120,17 +253,51 @@ fn the_minimal_example_is_valid_with_a_count_of_0_for_every_rule() {
 
 #[test]
 fn each_broken_architecture_is_refused_for_its_rule_alone() {
+    // The rules of the check as the CLI counts them (`RULES` of `src/arch/mod.rs`).
+    let (_, minimal) = check(&[fx("architectures/minimal.yaml")]);
+    let all: Vec<String> = minimal[0]["kpis"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .cloned()
+        .collect();
+    for (rule, why) in COVERED_ELSEWHERE {
+        assert!(
+            all.iter().any(|r| r == rule),
+            "{rule}: no rule of the check"
+        );
+        assert!(!why.is_empty(), "{rule}: covered elsewhere names where");
+    }
+    let mut want: Vec<String> = all
+        .iter()
+        .filter(|r| !COVERED_ELSEWHERE.iter().any(|(c, _)| c == r))
+        .cloned()
+        .collect();
+    want.sort();
+    let dir = architectures().join("broken");
+    let names: Vec<String> = files_in(&dir).iter().map(|p| name_of(p)).collect();
     let mut paths = Vec::new();
-    yaml_files(&fixtures().join("cloudspec/broken"), &mut paths);
-    yaml_files(&architectures().join("broken"), &mut paths);
-    paths.retain(|p| !p.to_string_lossy().ends_with(".contract.yaml"));
-    paths.sort_by_key(|p| p.file_stem().map(|s| s.to_owned()));
+    for name in &names {
+        if let Some(stem) = name.strip_suffix(".contract.yaml") {
+            assert!(
+                names.contains(&format!("{stem}.yaml")),
+                "{name}: a contract document lies beside the broken architecture naming it"
+            );
+        } else {
+            assert!(name.ends_with(".yaml"), "{name}: only YAML in broken/");
+            paths.push(dir.join(name));
+        }
+    }
     let stems: Vec<String> = paths
         .iter()
         .map(|p| p.file_stem().unwrap().to_string_lossy().into_owned())
         .collect();
-    assert_eq!(stems, RULES, "one broken architecture per rule");
-    for (p, rule) in paths.iter().zip(RULES) {
+    assert_eq!(
+        stems, want,
+        "one broken architecture per rule of the check, or the rule in COVERED_ELSEWHERE"
+    );
+    for (p, rule) in paths.iter().zip(&want) {
+        let rule = rule.as_str();
         let (code, reports) = check(&[p.to_string_lossy().into_owned()]);
         let r = &reports[0];
         assert_eq!(code, Some(1), "{rule}");
@@ -167,7 +334,7 @@ fn each_broken_architecture_is_refused_for_its_rule_alone() {
 
 #[test]
 fn an_unknown_field_is_named_with_its_path() {
-    let (_, reports) = check(&[fx("cloudspec/broken/unknown_field.yaml")]);
+    let (_, reports) = check(&[fx("architectures/broken/unknown_field.yaml")]);
     let got: Vec<(&str, &str)> = reports[0]["violations"]
         .as_array()
         .unwrap()
@@ -208,7 +375,7 @@ fn a_file_that_is_not_yaml_gives_an_error_object() {
 
 #[test]
 fn generate_and_render_refuse_a_broken_architecture_with_the_check_printed() {
-    let from = fx("cloudspec/broken/unknown_link_parts.yaml");
+    let from = fx("architectures/broken/unknown_link_parts.yaml");
     let dir = scratch("arch-generate-broken");
     let out = dir.join("out");
     let run = cloudspec(&[

@@ -374,8 +374,8 @@ object.
 | `guarantee_value` | a value of such a setting outside the contract's list |
 
 Given a contract document, `cloudspec check` checks its form alone and reports `contract` in
-place of `architecture`. The fixture `fixtures/cloudspec/hosted-contract/` names a hosted contract
-from a sibling file, one part provides it on a port and one needs it.
+place of `architecture`. The architecture `architectures/hosted-contract.yaml` names a hosted
+contract from a sibling file, one part provides it on a port and one needs it.
 
 Unknown: how a hosted contract's operations are verified against the hosting repository's ESS
 domain; nothing checks today that the named commands, events and views exist there.
@@ -725,7 +725,7 @@ the caller's browser has neither), and another member of `config` is listed as n
 An architecture may run on hosts rather than in a cluster: a workstation, a build host, a leased
 machine. These constructs declare what such an architecture needs at design time; where it runs
 and the check of each constraint at run time are the runtime's (D7 A).
-`fixtures/cloudspec/host-daemon.yaml` uses each of them; `fixtures/cloudspec/host-services.yaml`
+`architectures/host-daemon.yaml` uses each of them; `architectures/host-services.yaml`
 holds those a cluster can carry, with its Kubernetes golden.
 
 ### Process workloads
@@ -851,9 +851,9 @@ violation no unit is written. The scope is the one `--scope` names, else the one
 a workload; with several such scopes and no `--scope` the run stops (exit 2), as their units go to
 different hosts. A part of another scope is listed as not selected. The scope's `placement` is
 only noted (loss): systemd does not choose the host its units are installed on.
-`fixtures/systemd/host-daemon/<scope>` holds the units of `fixtures/cloudspec/host-daemon.yaml`
+`fixtures/systemd/host-daemon/<scope>` holds the units of `architectures/host-daemon.yaml`
 for each of its scopes. `fixtures/systemd/host-pool/<scope>` holds those of
-`fixtures/cloudspec/host-pool.yaml` with its binding: the units a build-pool daemon runs with,
+`architectures/host-pool.yaml` with its binding: the units a build-pool daemon runs with,
 written by hand once and reproduced from the architecture (each host setting of § Process
 workloads, a template unit and settings passed through).
 
@@ -1079,8 +1079,24 @@ work on either side (`vision.md` § 15).
   - containment: `in: <part>` places a part inside another (a component in a zone, a scope or a
     node pool); `per: <part>` makes one copy per instance of another part (a store per agent);
   - a value a search may change is written `{value, vary}`.
+
+  Every file `architectures/<name>.yaml` is written by hand and passes the check;
+  `architectures/minimal.yaml` is the valid example the broken ones are made from. Beside an
+  architecture lie the files it is used with, each with its own suffix, so a reader of the
+  architectures takes `architectures/*.yaml` without them:
+  - `<name>.binding.yaml`: the `--binding` file `generate` and `render` read with
+    `<name>.yaml` (a runtime, a registry, an `image_build` provider, systemd settings);
+  - `<contract>.contract.yaml`, format `cloudspec-contract/1`: a contract document an
+    architecture there names by a relative `from`.
+
+  An architecture `translate` writes is no hand-written one: it stays under `fixtures/cloudspec/`
+  with its coverage, and the bindings of the bundles stay beside them. The architectures under
+  `fixtures/weft/` and `fixtures/render/` are inputs of the tests and golden files of that one
+  generator and stay there.
 - `architectures/broken/<rule_id>.yaml`: one architecture per rule, valid except for that rule and
-  refused for it alone.
+  refused for it alone; a contract document it names lies beside it as
+  `<rule_id>.contract.yaml`. A test fails when a rule of the check has no file here, unless the
+  test lists the rule as covered elsewhere with the reason.
 - `contracts/<pack>/<contract>.yaml`, format `cloudspec-contract/1`: the contract packs
   (§ Contract documents and packs), compiled into the CLI.
 - The checker: `cloudspec check --json <architecture>...` prints a JSON array, one object per
@@ -1089,8 +1105,8 @@ work on either side (`vision.md` § 15).
   the count per rule. An unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
   when a gate counts a violation. Reference: `orgspec check --json`. `parts` and `links` are
   counts. The rules are in `crates/cloudspec/src/arch/mod.rs`; one broken architecture per rule
-  is under `fixtures/cloudspec/broken/`, and `fixtures/cloudspec/minimal.yaml` is the valid
-  example they are made from.
+  is under `architectures/broken/`, and `architectures/minimal.yaml` is the valid example they
+  are made from.
 - The manifest check: `cloudspec check kubernetes --dir <dir> --declared
   <bundle-or-architecture>` prints a `cloudspec-check/1` report, `valid` and `violations` (each
   `{manifest, document, path, rule, message}`), exit 0 when valid, 1 otherwise. Beside the rules

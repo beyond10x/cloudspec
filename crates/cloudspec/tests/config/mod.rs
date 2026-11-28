@@ -12,11 +12,11 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::{
-    ax, cloudspec, coverage, entry, files, fixtures, fx, ok, scratch, status_rule, yaml_file, G, T,
+    cloudspec, coverage, entry, files, fixtures, fx, ok, scratch, status_rule, yaml_file, G, T,
 };
 
-const CONFIG: &str = "workload-config.yaml";
-const HOST: &str = "workload-config-host.yaml";
+const CONFIG: &str = "architectures/workload-config.yaml";
+const HOST: &str = "architectures/workload-config-host.yaml";
 const S: &str = "generate systemd";
 const W: &str = "generate weft";
 
@@ -83,7 +83,7 @@ fn check(file: &str) -> (Option<i32>, Value) {
 /// A copy of an architecture of `architectures/` with one text replaced, in the scratch
 /// directory of `name`.
 fn arch_variant(src: &str, name: &str, from: &str, to: &str) -> String {
-    let text = std::fs::read_to_string(ax(src)).unwrap();
+    let text = std::fs::read_to_string(fx(src)).unwrap();
     assert!(text.contains(from), "{from}");
     let path = scratch(name).join("arch.yaml");
     std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
@@ -111,7 +111,7 @@ fn systemd(name: &str) -> (Option<i32>, PathBuf) {
         "generate",
         "systemd",
         "--from",
-        &ax(HOST),
+        &fx(HOST),
         "--scope",
         "build-node",
         "--out",
@@ -253,7 +253,7 @@ fn a_unit_config_of_another_form_is_refused_by_name() {
 #[test]
 fn the_check_accepts_each_form_and_refuses_a_malformed_one_by_name() {
     for f in [CONFIG, HOST] {
-        let (code, r) = check(&ax(f));
+        let (code, r) = check(&fx(f));
         assert_eq!(code, Some(0), "{f}: {r:#}");
     }
     for (src, name, from, to, rule, path) in [
@@ -341,7 +341,7 @@ fn generate_kubernetes_writes_env_args_and_secret_files_by_reference_only() {
         "generate",
         "kubernetes",
         "--from",
-        &ax(CONFIG),
+        &fx(CONFIG),
         "--out",
         out.to_str().unwrap(),
     ]);
@@ -455,7 +455,7 @@ fn generate_kubernetes_writes_env_args_and_secret_files_by_reference_only() {
         "--dir",
         out.to_str().unwrap(),
         "--declared",
-        &ax(CONFIG),
+        &fx(CONFIG),
     ]);
 }
 
@@ -468,7 +468,7 @@ fn the_workload_config_architectures_give_their_golden_files_twice_alike() {
             "generate",
             "kubernetes",
             "--from",
-            &ax(CONFIG),
+            &fx(CONFIG),
             "--out",
             out.to_str().unwrap(),
         ]);
@@ -548,7 +548,7 @@ fn systemd_writes_text_environment_and_refuses_each_secret_form_and_the_service_
 
 #[test]
 fn weft_refuses_the_environment_args_and_secrets_of_a_workload_by_name() {
-    let (code, cov) = weft(&ax(CONFIG), "config-weft");
+    let (code, cov) = weft(&fx(CONFIG), "config-weft");
     assert_eq!(code, Some(1));
     let got = refused(&cov, W);
     for (object, rule) in [
@@ -579,7 +579,7 @@ fn weft_refuses_the_environment_args_and_secrets_of_a_workload_by_name() {
             "{object} {rule}: {got:?}"
         );
     }
-    let (code, cov) = weft(&ax(HOST), "config-weft-host");
+    let (code, cov) = weft(&fx(HOST), "config-weft-host");
     assert_eq!(code, Some(1));
     let got = refused(&cov, W);
     for (object, rule) in [

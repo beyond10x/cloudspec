@@ -221,7 +221,7 @@ fn limits_are_declared_on_a_service_and_an_agent_and_a_malformed_one_is_refused(
         );
     }
     // The broken fixture of unknown_value shows a malformed limits on its service.
-    let (_, v) = violations(&fx("cloudspec/broken/unknown_value.yaml"));
+    let (_, v) = violations(&fx("architectures/broken/unknown_value.yaml"));
     assert!(
         v.contains(&(
             "unknown_value".to_owned(),
