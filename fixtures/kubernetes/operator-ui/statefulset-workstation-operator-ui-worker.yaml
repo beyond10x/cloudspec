@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: worker
+  namespace: workstation-operator-ui
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: worker
+  annotations:
+    cloudspec/part: worker
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:e0e6abc21665863ab6bbf11f77d4ae679d87c234e30e90e8b9293a4e8ebaf476
+    cloudspec/source-path: units.worker
+spec:
+  replicas: 12
+  serviceName: worker
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: worker
+      annotations:
+        cloudspec/part: worker
+        cloudspec/source-format: agenticspec-deployment/1
+        cloudspec/source-digest: sha256:e0e6abc21665863ab6bbf11f77d4ae679d87c234e30e90e8b9293a4e8ebaf476
+        cloudspec/source-path: units.worker
+        cloudspec/agent-digest: sha256:f07e1a0c10934468d5ba578a33346e221576eea5adba211e0d0da8cd5d0704fd
+        egress.cloudspec/destinations: docs-mirror
+    spec:
+      containers:
+      - name: worker
+        image: registry.example/agent-runtime@sha256:0000000000000000000000000000000000000000000000000000000000000002
+        resources:
+          requests:
+            cpu: 2000m
+            memory: 4096Mi
+          limits:
+            cpu: 2000m
+            memory: 4096Mi
+        env:
+        - name: CLOUDSPEC_AGENT_DOCUMENT
+          value: /etc/cloudspec/agent/agent.yaml
+        - name: CLOUDSPEC_AGENT_DIGEST
+          value: sha256:f07e1a0c10934468d5ba578a33346e221576eea5adba211e0d0da8cd5d0704fd
+        volumeMounts:
+        - name: tree
+          mountPath: /workspace
+        - name: cloudspec-agent
+          mountPath: /etc/cloudspec/agent
+          readOnly: true
+      volumes:
+      - name: cloudspec-agent
+        configMap:
+          name: worker-agent
+  volumeClaimTemplates:
+  - metadata:
+      name: tree
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: tree
+      annotations:
+        cloudspec/part: tree
+        cloudspec/source-format: agenticspec-deployment/1
+        cloudspec/source-digest: sha256:e0e6abc21665863ab6bbf11f77d4ae679d87c234e30e90e8b9293a4e8ebaf476
+        cloudspec/source-path: architecture.document.parts.tree
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 20Gi

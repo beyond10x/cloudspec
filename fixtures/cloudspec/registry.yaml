@@ -1,0 +1,45 @@
+format: cloudspec-architecture/1
+architecture: shop
+summary: A hand-written architecture whose images are no addresses. The api names its image as a need on container_registry with a digest; the worker's package is a build context an image_build provider builds into an image.
+parts:
+  shop:
+    block: scope
+  api:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    needs:
+    - contract: container_registry
+      image: shop-api
+      tag: "1.0"
+      digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 250
+      memory_mib: 256
+    isolation: container
+    ports:
+    - 8080
+    checks:
+      ready:
+        kind: http
+        path: /ready
+  worker:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    package:
+      kind: build_context
+      archive: sha256:2222222222222222222222222222222222222222222222222222222222222222
+      build: container
+    claims:
+      cpu_millis: 250
+      memory_mib: 256
+    isolation: container
+links:
+- from: worker
+  to: api
+  carries: http
+border:
+- api

@@ -25,6 +25,14 @@
 //! in the binding or the architecture, marks the unit's workload. Everything else is listed in the
 //! coverage report as mapped with loss or refused by name.
 //!
+//! A unit with static code (`code: {kind: static, archive, digest}`) and a role whose `to` is
+//! frontend is a `frontend` workload: package `web_bundle`, its one ingress entry as `route`, its
+//! `upstream` as a `forward` and a `use` port. A scheduled unit's `schedule` is its cron rule; a
+//! `clock` without one is refused (`schedule_not_cron`). The older runtime key `runtimes.agent` is
+//! refused (`runtime_role_renamed`). On a local target (`target.images: local`) an image by
+//! `name:tag` without a digest is accepted with loss. When the binding's name is also a unit's or
+//! a part's, the scope is `<architecture>-<binding>`.
+//!
 //! Two bundle formats: the older one (agenticspec c619edd) and the newer one (batch 2), told apart
 //! by [`newer`]. In the newer format an ingress entry with no `bind` is bound to loopback, with no
 //! `unit` it is the core unit's, with no `part` the control part's, a unit need not be named after
@@ -53,7 +61,7 @@ pub fn level(x: &str) -> Option<usize> {
 }
 
 /// Top-level members of a bundle this translator reads; any other member is listed as not read.
-const MEMBERS: [&str; 14] = [
+const MEMBERS: [&str; 15] = [
     "format",
     "generator",
     "architecture",
@@ -67,8 +75,20 @@ const MEMBERS: [&str; 14] = [
     "requirements",
     "agents",
     "runtimes",
+    "files",
     "digest",
 ];
+
+/// Whether a unit's code is a static archive (`code.kind: static`): a frontend when it holds a
+/// role whose `to` is frontend.
+fn static_code(u: &Value) -> bool {
+    str_at(u, &["code", "kind"]) == Some("static")
+}
+
+/// A cron rule: five fields separated by white space.
+fn is_cron(x: &str) -> bool {
+    x.split_whitespace().count() == 5
+}
 
 /// Fields of an architecture part this translator reads.
 const PART_FIELDS: [&str; 5] = ["block", "kind", "network", "per", "sharing"];
@@ -182,7 +202,7 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
         at(b, &["architecture", "document"]).ok_or("the bundle has no architecture.document")?;
     let name = str_at(b, &["architecture", "name"]).ok_or("the bundle has no architecture.name")?;
     let binding = at(b, &["binding", "document"]).ok_or("the bundle has no binding.document")?;
-    let scope = str_at(b, &["binding", "name"]).ok_or("the bundle has no binding.name")?;
+    let binding_name = str_at(b, &["binding", "name"]).ok_or("the bundle has no binding.name")?;
     let mut step = Step::new("translate agenticspec", FORMAT, digest);
     let mut parts = Mapping::new();
 
@@ -192,14 +212,34 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
         }
     }
 
-    // The one scope.
-    if doc.get("parts").and_then(|p| p.get(scope)).is_some() {
+    // The one scope: the binding's name, else, when a part or a unit has that name,
+    // `<architecture>-<binding>`.
+    let taken = |x: &str| {
+        doc.get("parts").and_then(|p| p.get(x)).is_some()
+            || seq(b.get("units"))
+                .iter()
+                .any(|u| str_at(u, &["name"]) == Some(x))
+    };
+    let joined = format!("{name}-{binding_name}");
+    let (scope, note) = if !taken(binding_name) {
+        (
+            binding_name,
+            "the bundle declares no scope; its one scope (one namespace) takes the binding's name"
+                .to_owned(),
+        )
+    } else if !taken(&joined) {
+        (
+            joined.as_str(),
+            format!("the bundle declares no scope; a part or unit is named {binding_name}, so its one scope (one namespace) is <architecture>-<binding>, {joined}"),
+        )
+    } else {
         step.refuse(
             "binding.name",
             "scope_name_taken",
-            "the binding's name is also the name of a part",
+            "the binding's name, and <architecture>-<binding>, are also the names of parts or units",
         );
-    }
+        (binding_name, String::new())
+    };
     parts.insert(
         s(scope),
         map([
@@ -207,11 +247,9 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             ("source", source(digest, "binding.name")),
         ]),
     );
-    step.mapped(
-        "binding.name",
-        &format!("parts.{scope}"),
-        "the bundle declares no scope; its one scope (one namespace) takes the binding's name",
-    );
+    if !note.is_empty() {
+        step.mapped("binding.name", &format!("parts.{scope}"), &note);
+    }
 
     let newer = newer(b);
     for k in entries(Some(doc)).into_iter().map(|(k, _)| k) {
@@ -264,9 +302,15 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
                 defaults.push_str("; no part declared: the control part");
             }
             let part = part.unwrap_or(CONTROL);
+            // A unit of static code (a frontend) serves an export of the control part's ingress.
+            let static_unit = |u: &str| {
+                units
+                    .iter()
+                    .any(|x| str_at(x, &["name"]) == Some(u) && static_code(x))
+            };
             let packs = |u: &str| {
                 if part == CONTROL {
-                    Some(u) == core
+                    Some(u) == core || static_unit(u)
                 } else {
                     owner.get(part).and_then(|x| str_at(x, &["name"])) == Some(u)
                 }
@@ -293,7 +337,10 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             );
             continue;
         };
-        let to = format!("parts.{t}.ports");
+        let frontend = units
+            .iter()
+            .any(|x| str_at(x, &["name"]) == Some(t) && static_code(x));
+        let to = format!("parts.{t}.{}", if frontend { "route" } else { "ports" });
         let mut older_default = false;
         let loopback = match (str_at(e, &["bind"]), e.get("bind"), newer) {
             (Some("all"), _, _) => false,
@@ -329,10 +376,11 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             }
             continue;
         };
-        let what = if loopback {
-            "bound to loopback: no Service"
-        } else {
-            "served on every address: a Service port"
+        let what = match (loopback, frontend) {
+            (true, false) => "bound to loopback: no Service",
+            (false, false) => "served on every address: a Service port",
+            (true, true) => "the frontend's route, bound to loopback",
+            (false, true) => "the frontend's route, served on every address",
         };
         let protocol = str_at(e, &["protocol"]).map(String::from);
         let named = protocol
@@ -729,35 +777,43 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             "the same values as units[]; read from there",
         );
     }
-    for (rn, r) in entries(at(binding, &["runtimes"])) {
-        let rp = format!("binding.document.runtimes.{rn}");
-        let image = str_at(r, &["image"]).unwrap_or("");
-        if image.contains("@sha256:")
-            || str_at(r, &["digest"]).is_some_and(|d| d.starts_with("sha256:"))
-        {
-            step.mapped(
-                &rp,
-                "",
-                &runtime_note(rn, "read through the bundle's runtimes, keyed by digest"),
-            );
-        } else {
-            step.refuse(&rp, "runtime_digest_missing", "a runtime without a digest");
-        }
-    }
-    for (rk, r) in entries(b.get("runtimes")) {
-        let rp = format!("runtimes.{rk}");
-        let image = str_at(r, &["image"]).unwrap_or("");
-        if image.contains("@sha256:")
-            || rk.starts_with("sha256:")
-            || str_at(r, &["digest"]).is_some_and(|d| d.starts_with("sha256:"))
-        {
-            step.mapped(
-                &rp,
-                "",
-                &runtime_note(rk, "the image of the units whose code names this digest"),
-            );
-        } else {
-            step.refuse(&rp, "runtime_digest_missing", "a runtime without a digest");
+    let local = images(b) == Ok(Some("local"));
+    let runtimes = [
+        (
+            at(binding, &["runtimes"]),
+            "binding.document.runtimes",
+            "read through the bundle's runtimes, keyed by digest",
+        ),
+        (
+            b.get("runtimes"),
+            "runtimes",
+            "the image of the units whose code names this digest",
+        ),
+    ];
+    for (member, base, other) in runtimes {
+        for (rk, r) in entries(member) {
+            let rp = format!("{base}.{rk}");
+            let image = str_at(r, &["image"]).unwrap_or("");
+            if rk == "agent" {
+                step.refuse(
+                    &rp,
+                    "runtime_role_renamed",
+                    "runtimes.agent is the older key: the runtime of the agent units is runtimes.agent-runtime, the role it plays",
+                );
+            } else if image.contains("@sha256:")
+                || (base == "runtimes" && rk.starts_with("sha256:"))
+                || str_at(r, &["digest"]).is_some_and(|d| d.starts_with("sha256:"))
+            {
+                step.mapped(&rp, "", &runtime_note(rk, other));
+            } else if local && !image.is_empty() {
+                step.loss(
+                    &rp,
+                    None,
+                    "a local image (target.images local) by name and tag, without a digest: the target's own store resolves it by name:tag; nothing pins its bytes",
+                );
+            } else {
+                step.refuse(&rp, "runtime_digest_missing", "a runtime without a digest");
+            }
         }
     }
     step.loss(
@@ -819,6 +875,36 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
                 "named by no agent unit: not deployed",
             ),
         }
+    }
+
+    // A file is the archive of the frontend units that name it; its bytes stay in the bundle.
+    for (f, x) in entries(b.get("files")) {
+        let fp = format!("files.{f}");
+        let users: Vec<&Value> = units
+            .iter()
+            .filter(|u| static_code(u) && str_at(u, &["code", "archive"]) == Some(f))
+            .collect();
+        let Some(first) = users.first() else {
+            step.loss(&fp, None, "named by no unit's archive: not deployed");
+            continue;
+        };
+        let un = str_at(first, &["name"]).unwrap_or("");
+        if users
+            .iter()
+            .any(|u| str_at(u, &["code", "digest"]) != str_at(x, &["digest"]))
+        {
+            step.refuse(
+                &fp,
+                "archive_digest_mismatch",
+                "the file's digest differs from the digest of the unit that names its archive",
+            );
+            continue;
+        }
+        step.mapped(
+            &fp,
+            &format!("parts.{un}.package.digest"),
+            "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them",
+        );
     }
 
     let mut arch = Mapping::new();
@@ -966,26 +1052,62 @@ fn workload(
     w.insert(s("block"), s("workloads"));
 
     let kind = str_at(u, &["kind"]).unwrap_or("");
-    let wkind = match accepts::unit_kind(TRANSLATOR, kind) {
-        Ok(k) => {
-            step.mapped(
-                &up,
-                &format!("parts.{un}"),
-                &format!("a unit of kind {kind}: a workload of kind {k}"),
-            );
-            k
-        }
+    let mut wkind = match accepts::unit_kind(TRANSLATOR, kind) {
+        Ok(k) => k,
         Err((rule, note)) => {
             step.refuse(&up, &rule, &note);
             "service".into()
         }
     };
+    // Static code with a UI role: the code kind decides the workload kind (translation/accepts.yaml).
+    if let Some(ck) = str_at(u, &["code", "kind"]) {
+        let roles: Vec<accepts::Role> = seq(u.get("roles"))
+            .iter()
+            .filter_map(Value::as_str)
+            .filter_map(accepts::role)
+            .collect();
+        match accepts::code_kind(TRANSLATOR, ck) {
+            Some((to, needs)) if needs.is_none_or(|n| roles.iter().any(|r| r.to == n)) => {
+                wkind = to.to_owned();
+            }
+            Some(_) => step.refuse(
+                &format!("{up}.code.kind"),
+                "code_kind",
+                &format!("code of kind {ck} on a unit with no role whose `to` is frontend (translation/accepts.yaml)"),
+            ),
+            None => step.refuse(
+                &format!("{up}.code.kind"),
+                "code_kind",
+                &format!("code of kind {ck}: not under code_kinds of translation/accepts.yaml"),
+            ),
+        }
+    }
+    if accepts::unit_kind(TRANSLATOR, kind).is_ok() {
+        let how = if wkind == "frontend" {
+            " (static code with a UI role)"
+        } else {
+            ""
+        };
+        step.mapped(
+            &up,
+            &format!("parts.{un}"),
+            &format!("a unit of kind {kind}: a workload of kind {wkind}{how}"),
+        );
+    }
     let agent = wkind == "agent";
+    let frontend = wkind == "frontend";
     w.insert(s("kind"), s(&wkind));
     if agent {
         shape(step, u, &up, un, &mut w);
     }
     w.insert(s("in"), s(scope));
+    if u.get("clock").is_some() {
+        step.loss(
+            &format!("{up}.clock"),
+            None,
+            "the clock that wakes the unit (every, first firing, overlap policy): no construct in this slice; its cron rule is the unit's `schedule`",
+        );
+    }
     if !agent && u.get("schedule").is_some_and(|x| !x.is_null()) {
         step.refuse(
             &format!("{up}.schedule"),
@@ -997,19 +1119,22 @@ fn workload(
 
     if agent {
         package(step, b, u, &up, un, &mut w);
+    } else if frontend {
+        web_bundle(step, u, &up, un, &mut w);
     } else {
         match image(b, u) {
-            Ok((r, note)) => {
+            Ok((r, note, loss)) => {
                 let (r, note) = match tagged(b, &r) {
                     Some(t) => (t, format!("{note}; the tag from the runtime's `tag` field")),
-                    None => (r, note.to_owned()),
+                    None => (r, note),
                 };
                 w.insert(s("image"), s(&r));
-                step.mapped(
-                    &format!("{up}.code.runtime"),
-                    &format!("parts.{un}.image"),
-                    &note,
-                );
+                let (obj, to) = (format!("{up}.code.runtime"), format!("parts.{un}.image"));
+                if loss {
+                    step.loss(&obj, Some(&to), &note);
+                } else {
+                    step.mapped(&obj, &to, &note);
+                }
             }
             Err(note) => step.refuse(
                 &format!("{up}.code.runtime"),
@@ -1021,13 +1146,25 @@ fn workload(
 
     let cp = format!("{up}.claims");
     let mut claims = Mapping::new();
+    let mut from_binding = false;
     for k in ["cpu_millis", "memory_mib"] {
-        if let Some(x) = at(u, &["claims", k]) {
+        // A frontend's claims may come from the binding (`claims.<unit>`), as agenticspec writes them.
+        let given = at(u, &["claims", k]).or_else(|| {
+            let x = at(b, &["binding", "document", "claims", un, k]).filter(|_| frontend);
+            from_binding |= x.is_some();
+            x
+        });
+        if let Some(x) = given {
             claims.insert(s(k), x.clone());
         }
     }
     w.insert(s("claims"), Value::Mapping(claims));
-    step.mapped(&cp, &format!("parts.{un}.claims"), "cpu and memory");
+    let note = if from_binding {
+        "cpu and memory; what the unit does not give from the binding's claims.<unit>"
+    } else {
+        "cpu and memory"
+    };
+    step.mapped(&cp, &format!("parts.{un}.claims"), note);
     if at(u, &["claims", "accelerators"])
         .and_then(Value::as_u64)
         .unwrap_or(0)
@@ -1065,7 +1202,9 @@ fn workload(
     }
 
     let served = served.cloned().unwrap_or_default();
-    if !served.is_empty() {
+    if frontend {
+        route(step, b, u, &up, un, &served, &mut w);
+    } else if !served.is_empty() {
         w.insert(s("ports"), list(served));
     }
 
@@ -1129,7 +1268,9 @@ fn workload(
                 continue;
             }
         }
-        if let Some(p) = c.get("port") {
+        // A frontend's check port may come from the binding (`checks.<unit>.<check>.port`).
+        let bound = at(b, &["binding", "document", "checks", un, cn, "port"]).filter(|_| frontend);
+        if let Some(p) = c.get("port").or(bound) {
             if p.as_u64().is_none() {
                 step.refuse(&obj, "check_form", "a check's port is an integer");
                 continue;
@@ -1137,10 +1278,10 @@ fn workload(
             m.insert(s("port"), p.clone());
         }
         checks.insert(s(cn), Value::Mapping(m));
-        let note = if c.get("port").is_some() {
-            "probe target: the check's own port"
-        } else {
-            "the check names no port"
+        let note = match (c.get("port"), bound) {
+            (Some(_), _) => "probe target: the check's own port",
+            (None, Some(_)) => "probe target: the port the binding's checks.<unit>.<check> gives",
+            (None, None) => "the check names no port",
         };
         step.mapped(&obj, &format!("parts.{un}.checks.{cn}"), note);
     }
@@ -1232,6 +1373,11 @@ fn workload(
                     role.grants
                 ),
             ),
+            ("frontend", ..) => step.mapped(
+                &obj,
+                &format!("parts.{un}.kind"),
+                &format!("the workload kind frontend; grants: {}", role.grants),
+            ),
             (to, ..) => step.mapped(
                 &obj,
                 &format!("parts.{un}.{to}"),
@@ -1264,6 +1410,21 @@ fn shape(step: &mut Step, u: &Value, up: &str, un: &str, w: &mut Mapping) {
             &format!(
                 "unit shapes (translation/accepts.yaml): {}",
                 accepts::unit_shapes(TRANSLATOR).join(", ")
+            ),
+        ),
+        (_, None | Some(Some("schedule")), Some(cal)) if !cal.trim().is_empty() && !is_cron(&cal) => {
+            step.refuse(
+                &format!("{up}.schedule"),
+                "schedule_not_cron",
+                &format!("unit {un}: its schedule {cal:?} is not a cron rule of five fields"),
+            )
+        }
+        (_, Some(Some("schedule")), None) if u.get("clock").is_some() => step.refuse(
+            &format!("{up}.schedule"),
+            "schedule_not_cron",
+            &format!(
+                "unit {un}: shape scheduled with a clock (every {}) and no `schedule`: agenticspec states no exact cron rule for it",
+                at(u, &["clock", "every"]).and_then(text).unwrap_or_else(|| "?".into())
             ),
         ),
         (_, None | Some(Some("schedule")), Some(cal)) if !cal.trim().is_empty() => {
@@ -1409,9 +1570,14 @@ fn package(step: &mut Step, b: &Value, u: &Value, up: &str, un: &str, w: &mut Ma
             ),
         },
         (None, Some(_)) => match image(b, u) {
-            Ok((r, note)) => {
+            Ok((r, note, loss)) => {
                 pkg.insert(s("runtime"), map([("image", s(&r))]));
-                step.mapped(&format!("{up}.code.runtime"), &rto, note);
+                let obj = format!("{up}.code.runtime");
+                if loss {
+                    step.loss(&obj, Some(&rto), &note);
+                } else {
+                    step.mapped(&obj, &rto, &note);
+                }
             }
             Err(note) => step.refuse(
                 &format!("{up}.code.runtime"),
@@ -1546,20 +1712,30 @@ fn runtime<'a>(b: &'a Value, digest: &str) -> Option<&'a Value> {
 }
 
 /// The image of a unit as `name[:tag]@sha256:<digest>`: from the unit's code when it names one, or from
-/// the bundle's `runtimes` entry of the unit's digest.
-fn image(b: &Value, u: &Value) -> Result<(String, &'static str), String> {
+/// the bundle's `runtimes` entry of the unit's digest; on a local target (`target.images: local`)
+/// also `name:tag` without a digest, with loss. The note, and whether it is a loss.
+fn image(b: &Value, u: &Value) -> Result<(String, String, bool), String> {
     let code = str_at(u, &["code", "runtime"]).ok_or("the unit names no code.runtime")?;
     if let Some((_, d)) = code.split_once('@') {
         return if d.starts_with("sha256:") {
             Ok((
                 code.to_owned(),
-                "the unit's code names the image with its digest",
+                "the unit's code names the image with its digest".into(),
+                false,
             ))
         } else {
             Err("code.runtime names an image without a sha256 digest".into())
         };
     }
     if !code.starts_with("sha256:") {
+        let (_, tag, _) = crate::generate::split_image(code);
+        if images(b) == Ok(Some("local")) && tag.is_some() {
+            return Ok((
+                code.to_owned(),
+                "a local image (target.images local) by name:tag, without a digest: the target's own store resolves it; nothing pins its bytes".into(),
+                true,
+            ));
+        }
         return Err("code.runtime is neither name@sha256:<digest> nor a digest".into());
     }
     let r = runtime(b, code).ok_or("no runtimes entry for the unit's digest")?;
@@ -1567,12 +1743,136 @@ fn image(b: &Value, u: &Value) -> Result<(String, &'static str), String> {
     match image.split_once('@') {
         Some((_, d)) if d == code => Ok((
             image.to_owned(),
-            "runtimes.<digest>.image names the image with its digest",
+            "runtimes.<digest>.image names the image with its digest".into(),
+            false,
         )),
         Some(_) => Err("the runtime's image digest differs from the unit's".into()),
         None => Ok((
             format!("{image}@{code}"),
-            "image name from runtimes.<digest>.image, digest from code.runtime",
+            "image name from runtimes.<digest>.image, digest from code.runtime".into(),
+            false,
         )),
     }
+}
+
+/// The package of a frontend workload: a web bundle by the digest of the unit's static code, its
+/// archive name as provenance (`code: {kind: static, archive, digest}`).
+fn web_bundle(step: &mut Step, u: &Value, up: &str, un: &str, w: &mut Mapping) {
+    let mut pkg = Mapping::new();
+    pkg.insert(s("kind"), s("web_bundle"));
+    let to = format!("parts.{un}.package");
+    match str_at(u, &["code", "digest"]).filter(|d| d.starts_with("sha256:")) {
+        Some(d) => {
+            pkg.insert(s("digest"), s(d));
+            step.mapped(
+                &format!("{up}.code.digest"),
+                &format!("{to}.digest"),
+                "the web bundle by digest, an artifact (layer 4)",
+            );
+        }
+        None => step.refuse(
+            &format!("{up}.code.digest"),
+            "package_digest_missing",
+            &format!("frontend {un}: its static code names no sha256 digest"),
+        ),
+    }
+    if let Some(a) = str_at(u, &["code", "archive"]) {
+        pkg.insert(s("archive"), s(a));
+        step.mapped(
+            &format!("{up}.code.archive"),
+            &format!("{to}.archive"),
+            "the archive's name in the bundle's files, kept as provenance",
+        );
+    }
+    w.insert(s("package"), Value::Mapping(pkg));
+}
+
+/// The route of a frontend (its one served port, path `/`) and, from the unit's `upstream: {unit,
+/// port, path}`, a forward of `path` on the same route to that unit's port with the `use` port it
+/// exposes. The forward exposes the upstream through the frontend's own route, so the use port is
+/// public by it (no `frontend_use_not_public`).
+fn route(
+    step: &mut Step,
+    b: &Value,
+    u: &Value,
+    up: &str,
+    un: &str,
+    served: &[Value],
+    w: &mut Mapping,
+) {
+    let one = match served {
+        [one] => one,
+        _ => {
+            step.refuse(
+                &format!("{up}.ingress"),
+                "route_form",
+                &format!(
+                    "frontend {un} is served on {} ports; a frontend has one route",
+                    served.len()
+                ),
+            );
+            return;
+        }
+    };
+    let mut r = Mapping::new();
+    match one {
+        Value::Mapping(m) => {
+            for (k, v) in m {
+                r.insert(k.clone(), v.clone());
+            }
+        }
+        port => {
+            r.insert(s("port"), port.clone());
+            r.insert(s("bind"), s("all"));
+        }
+    }
+    r.insert(s("path"), s("/"));
+    w.insert(s("route"), Value::Mapping(r));
+    let Some(x) = u.get("upstream") else {
+        return;
+    };
+    let obj = format!("{up}.upstream");
+    let unit = str_at(x, &["unit"]);
+    let port = at(x, &["port"]).and_then(Value::as_u64);
+    let path = str_at(x, &["path"]).unwrap_or("/");
+    let known = |x: &str| {
+        x != un
+            && seq(b.get("units"))
+                .iter()
+                .any(|v| str_at(v, &["name"]) == Some(x))
+    };
+    let (Some(unit), Some(port)) = (unit.filter(|x| known(x)), port) else {
+        step.refuse(
+            &obj,
+            "upstream_unknown",
+            &format!(
+                "frontend {un}: upstream names no other unit of the bundle, or no integer port"
+            ),
+        );
+        return;
+    };
+    w.insert(
+        s("forward"),
+        list(vec![map([
+            ("path", s(path)),
+            ("to", s(unit)),
+            ("port", n(port)),
+        ])]),
+    );
+    w.insert(
+        s("ports"),
+        list(vec![map([
+            ("name", s(unit)),
+            ("direction", s("out")),
+            ("kind", s("use")),
+            ("to", s(unit)),
+            ("port", n(port)),
+            ("exposed_by", s("forward")),
+        ])]),
+    );
+    step.mapped(
+        &obj,
+        &format!("parts.{un}.forward[0]"),
+        &format!("a route at {path} on the frontend's route, forwarded to {unit} port {port}, and the use port parts.{un}.ports[0] it exposes"),
+    );
 }

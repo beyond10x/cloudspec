@@ -1,0 +1,267 @@
+format: cloudspec-architecture/1
+architecture: workstation
+summary: One workstation, one owner, an operator agent acting for the owner, coding agents, a shared build pool.
+source:
+  format: agenticspec-deployment/1
+  digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+  path: architecture.document
+parts:
+  split:
+    block: scope
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+      path: binding.name
+  builds:
+    block: workloads
+    kind: service
+    in: split
+    replicas: 1
+    image: registry.example/agenticspec-core@sha256:0000000000000000000000000000000000000000000000000000000000000001
+    claims:
+      cpu_millis: 500
+      memory_mib: 512
+    isolation: none
+    checks:
+      alive:
+        kind: http
+        path: /alive
+      ready:
+        kind: http
+        path: /ready
+    secrets: []
+    egress: []
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+      path: units.builds
+  gateway:
+    block: workloads
+    kind: service
+    in: split
+    replicas: 1
+    image: registry.example/agenticspec-core@sha256:0000000000000000000000000000000000000000000000000000000000000001
+    claims:
+      cpu_millis: 500
+      memory_mib: 512
+    isolation: none
+    checks:
+      alive:
+        kind: http
+        path: /alive
+        port: 8081
+      ready:
+        kind: http
+        path: /ready
+        port: 8081
+    secrets:
+    - model-api-key
+    egress:
+    - name: models.example:443
+      to: model
+      carries: model_call
+      link: gateway -> model carries model_call
+      address: models.example:443
+    needs:
+    - contract: model_endpoint
+      route: frontier
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+      path: units.gateway
+  model:
+    block: model
+    external: true
+    reach:
+      address: models.example:443
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+      path: architecture.document.parts.model
+  operator:
+    block: workloads
+    kind: agent
+    shape: service
+    in: split
+    replicas: 1
+    package:
+      agent:
+        digest: sha256:d8c0e5fc773801390e7d63d84585821ee37748788f2c44c3f77df1517331f04a
+        content_base64: Zm9ybWF0OiBsb29tLmFnZW50LzEKYWdlbnQ6CiAgaWQ6IG9wZXJhdG9yCiAgbmFtZTogT3BlcmF0b3IKICBicmllZjogPi0KICAgIFlvdSBhY3QgZm9yIHRoZSBvd25lci4gVGFrZSBlYWNoIHByb21wdCwgb3JkZXIgY29kaW5nIGFnZW50cyB0byBkbyB0aGUgd29yaywgYW5zd2VyIHRoZWlyCiAgICBxdWVzdGlvbnMsIGFuZCBhc2sgdGhlIG93bmVyIG9ubHkgd2hhdCB5b3UgY2Fubm90IGRlY2lkZS4KbW9kZWw6CiAgcm9sZXM6CiAgICAtIHtyb2xlOiBhZ2VudCwgbW9kZWw6IGZyb250aWVyfQo=
+      runtime:
+        role: agent-runtime
+    claims:
+      cpu_millis: 500
+      memory_mib: 512
+    isolation: none
+    checks:
+      startup:
+        kind: role
+        role: agent-runtime
+        step: check
+    secrets:
+    - chat-token
+    egress:
+    - name: chat-relay
+      to: chat-relay
+      named: true
+      address: chat-relay.example:443
+    - name: owner
+      to: owner
+      carries: question
+      link: operator -> owner carries question over chat
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+      path: units.operator
+  owner:
+    block: actors
+    kind: human
+    external: true
+    reach:
+      name: owner
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+      path: architecture.document.parts.owner
+  tree:
+    block: resources
+    kind: volume
+    per: worker
+    access: read_write_once
+    size: 20Gi
+    sharing: exclusive
+    mount: /workspace
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+      path: architecture.document.parts.tree
+  worker:
+    block: workloads
+    kind: agent
+    shape: service
+    in: split
+    replicas: 12
+    package:
+      agent:
+        digest: sha256:f07e1a0c10934468d5ba578a33346e221576eea5adba211e0d0da8cd5d0704fd
+        content_base64: Zm9ybWF0OiBsb29tLmFnZW50LzEKYWdlbnQ6CiAgaWQ6IGNvZGVyCiAgbmFtZTogQ29kaW5nIGFnZW50CiAgYnJpZWY6ID4tCiAgICBZb3UgdGFrZSBvbmUgdGFzaywgY2hhbmdlIHRoZSBjb2RlIGluIHlvdXIgb3duIHdvcmtzcGFjZSwgYnVpbGQgYW5kIHRlc3QgaXQsIGFuZCBwcm9wb3NlIHRoZQogICAgY2hhbmdlLiBBc2sgd2hlbiB0aGUgdGFzayBpcyB1bmNsZWFyLgptb2RlbDoKICByb2xlczoKICAgIC0ge3JvbGU6IGFnZW50LCBtb2RlbDogZnJvbnRpZXJ9Cg==
+      runtime:
+        role: agent-runtime
+    claims:
+      cpu_millis: 2000
+      memory_mib: 4096
+    isolation: process
+    network: isolated
+    checks:
+      startup:
+        kind: role
+        role: agent-runtime
+        step: check
+    secrets: []
+    egress:
+    - name: docs-mirror
+      to: docs-mirror
+      named: true
+      unresolved: true
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+      path: units.worker
+  core:
+    block: workloads
+    kind: service
+    in: split
+    replicas: 1
+    image: registry.example/agenticspec-core@sha256:0000000000000000000000000000000000000000000000000000000000000001
+    claims:
+      cpu_millis: 500
+      memory_mib: 512
+    isolation: none
+    ports:
+    - port: 9090
+      bind: all
+      name: metrics_scrape
+      protocol: metrics_scrape
+    - port: 8080
+      bind: all
+      name: operator
+    checks:
+      alive:
+        kind: http
+        path: /alive
+        port: 8080
+      ready:
+        kind: http
+        path: /ready
+        port: 8080
+    secrets: []
+    egress: []
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+      path: units.core
+links:
+- from: owner
+  to: operator
+  carries: prompt
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+    path: architecture.document.links[0]
+- from: operator
+  to: owner
+  carries: question
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+    path: architecture.document.links[1]
+- from: worker
+  to: operator
+  carries: question
+  protocol: a2a
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+    path: architecture.document.links[2]
+- from: operator
+  to: worker
+  carries: order
+  protocol: a2a
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+    path: architecture.document.links[3]
+- from: operator
+  to: gateway
+  carries: model_call
+  protocol: http
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+    path: architecture.document.links[4]
+- from: worker
+  to: gateway
+  carries: model_call
+  protocol: http
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+    path: architecture.document.links[5]
+- from: gateway
+  to: model
+  carries: model_call
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+    path: architecture.document.links[6]
+- from: worker
+  to: builds
+  carries: claim
+  protocol: http
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+    path: architecture.document.links[7]
+border:
+- operator

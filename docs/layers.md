@@ -154,6 +154,36 @@ blobs and tags, and a tag is the one thing that moves. Access is granted per sco
 (layer 5) is a contract need on `container_registry` plus a digest; which registry serves it is a
 binding (layer 10), like every other need.
 
+In an architecture the need is `{contract: container_registry, image: <name>, digest, tag?}` in a
+workload's `needs`, in place of `image`. The Kubernetes generator resolves it from the target the
+binding declares:
+
+- `target.registry: <host[:port]/prefix>`: the image is `<registry>/<name>@sha256:<digest>`;
+- `target.images: local` (or `--image-pull never`): the local form `<name>:<tag>`, with the digest
+  kept in the annotation `cloudspec/image-digest`;
+- neither: the workload is refused, `registry_unbound`, naming it and the need.
+
+A workload whose `image` is an address (a reference with a registry host, as a translated bundle
+writes it) is resolved through `target.registry` too, when the binding declares one: the host is
+dropped and named in the coverage report, and the entry is mapped with loss. Without
+`target.registry` such an image is written as it is.
+
+### Image build
+
+A unit's code may be a source archive by digest instead of an image. A frontend's `web_bundle` is
+served as files; a `build_context` package (`{archive, build}`: an artifact digest of layer 4 and a
+build kind, `static` or `container`) is built into an image.
+
+| contract | operations | guarantees | KPIs |
+|---|---|---|---|
+| `image_build` | `build`: an archive digest and a declared build kind; returns the image digest, or a refusal by name: `build_failed`, `archive_unknown`, `build_kind_unsupported` | the same archive and build kind give the same image digest (reproducible) when the provider declares it; the image goes to the bound `container_registry` | build time p99; failure rate; cache hit ratio |
+
+A runtime provides it, for example an operation of its API that takes an uploaded archive and
+registers an image. The binding names the provider and the image digest each build returned
+(`image_build: {provider, images: {<part>: <name>@sha256:<digest>}}`); cloudspec runs no build. A
+`build_context` workload, or a frontend, with no provider or no built image in the binding is
+refused by the Kubernetes generator, `image_build_unprovided`, naming the workload.
+
 ### Queue and pub/sub
 
 | contract | operations | guarantees | KPIs |
@@ -398,6 +428,30 @@ caller's browser, not on a node of the architecture.
 - The Kubernetes generator lowers a frontend to the edge serving its files (a route to a static
   server holding the bundle by digest). The build step is not run by cloudspec: the bundle is an
   input by digest, and `source` and `build` are provenance.
+
+From an agenticspec deployment bundle, a unit of `kind: service` with `code: {kind: static,
+archive, digest}` and a UI role (`operator-ui`, `control-plane-ui`; `translation/accepts.yaml`) is a
+frontend:
+
+- `package: {kind: web_bundle, digest, archive}`: the unit's digest, its archive name as provenance;
+- `route: {port, bind, path: /, name, protocol}`: from its one ingress entry; a frontend served on
+  no port or on several is refused (`route_form`);
+- the unit's `upstream: {unit, port, path}` becomes `forward: [{path, to, port}]`, a route on the
+  same endpoint at `path` forwarded to that unit's port, and the use port `{name, direction: out,
+  kind: use, to, port, exposed_by: forward}`. The forward exposes its provider through the
+  frontend's own route, so `frontend_use_not_public` does not apply to that port. An upstream that
+  names no other unit is refused (`upstream_unknown`).
+
+The Kubernetes lowering, where no edge of cloudspec serves files: the bundle is built into an image
+through `image_build` with build kind `static` (a stock static-file server plus the files). With the
+provider and the built image digest in the binding, the generator writes a Deployment of that image
+(the package's kind, digest and archive and the provider in annotations of its pod template), a
+Service on the route port, and an Ingress (`networking.k8s.io/v1`, no annotations, no class): one
+`Prefix` path per forward to the Service of its unit on its port, then `/` to the frontend's own
+Service. A forward to a part that serves no such port on every address is refused
+(`forward_unserved`). Without the provider and the digest the frontend is refused,
+`image_build_unprovided`. An Ingress needs an ingress controller on the target; which one is the
+target's.
 
 ## Layout
 

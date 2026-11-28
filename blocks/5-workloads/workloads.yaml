@@ -41,6 +41,34 @@ types:
       # Sketch line 237: "training (later)".
       - Training
       - Graph
+      # docs/layers.md § 5 Frontends: the static files of a frontend, served by the edge.
+      - WebBundle
+      # docs/layers.md § 1 Image build: a source archive an image_build provider builds into an
+      # image.
+      - BuildContext
+
+  # docs/layers.md § 1 Image build: the declared kind of a build. `Static`: a stock static-file
+  # server plus the archive's files; `Container`: a container build file in the archive.
+  - name: cloud.workloads.BuildKind
+    kind: enum
+    variants: [Static, Container]
+
+  # docs/layers.md § 1 Image build: package kind build_context, an archive by digest (layer 4)
+  # and its build kind; the image it becomes is the digest the image_build provider returns.
+  - name: cloud.workloads.BuildContext
+    kind: struct
+    fields:
+      - name: archive
+        type: cloud.shared.ArtifactDigest
+      - name: build_kind
+        type: cloud.workloads.BuildKind
+
+  # docs/layers.md § 5 Frontends: package kind web_bundle, the built bundle by digest.
+  - name: cloud.workloads.WebBundle
+    kind: struct
+    fields:
+      - name: digest
+        type: cloud.shared.ArtifactDigest
 
   # Sketch lines 241-257: the shapes.
   # weft@6798e7d:ess/4-applications/workloads.yaml:41

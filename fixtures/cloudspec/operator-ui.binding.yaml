@@ -1,0 +1,9 @@
+binding: operator-ui
+architecture: workstation
+roles:
+  agent-runtime:
+    image: registry.example/agent-runtime@sha256:0000000000000000000000000000000000000000000000000000000000000002
+image_build:
+  provider: static-builds
+  images:
+    operator-ui: registry.example/operator-ui@sha256:0000000000000000000000000000000000000000000000000000000000000003

@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: operator
+  namespace: split
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: operator
+  annotations:
+    cloudspec/part: operator
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+    cloudspec/source-path: units.operator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: operator
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: operator
+      annotations:
+        cloudspec/part: operator
+        cloudspec/source-format: agenticspec-deployment/1
+        cloudspec/source-digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+        cloudspec/source-path: units.operator
+        cloudspec/agent-digest: sha256:d8c0e5fc773801390e7d63d84585821ee37748788f2c44c3f77df1517331f04a
+        egress.cloudspec/destinations: chat-relay,owner
+    spec:
+      containers:
+      - name: operator
+        image: registry.example:5000/workstation/agent-runtime@sha256:0000000000000000000000000000000000000000000000000000000000000002
+        resources:
+          requests:
+            cpu: 500m
+            memory: 512Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        env:
+        - name: CLOUDSPEC_AGENT_DOCUMENT
+          value: /etc/cloudspec/agent/agent.yaml
+        - name: CLOUDSPEC_AGENT_DIGEST
+          value: sha256:d8c0e5fc773801390e7d63d84585821ee37748788f2c44c3f77df1517331f04a
+        volumeMounts:
+        - name: cloudspec-agent
+          mountPath: /etc/cloudspec/agent
+          readOnly: true
+        envFrom:
+        - secretRef:
+            name: chat-token
+      volumes:
+      - name: cloudspec-agent
+        configMap:
+          name: operator-agent

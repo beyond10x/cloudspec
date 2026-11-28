@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sweeper-agent
+  namespace: jobs
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: sweeper
+  annotations:
+    cloudspec/part: sweeper
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+    cloudspec/source-path: units.sweeper
+    cloudspec/agent-digest: sha256:dfb59051942244abdc7970effb4a67dd774bb643d7f61fe142802244ac8798b8
+data:
+  agent.yaml: |
+    format: loom.agent/1
+    agent:
+      id: sweeper
+      name: Nightly sweep
+      brief: >-
+        You run once a night. Make one task from the nightly template, do it, and stop.
+    model:
+      roles:
+        - {role: agent, model: frontier}
