@@ -317,6 +317,10 @@
                 "schedule"
               ]
             },
+            "spread": {
+              "from": "cloud.workloads.Workload.spread",
+              "note": "{over: node | zone, required?: false} (cloud.workloads.Spread, cloud.workloads.SpreadOver); another form is unknown_value, required on one instance spread_single_instance; generate kubernetes writes pod anti-affinity (node) or a topology spread constraint (zone)"
+            },
             "volumes": {
               "from": "cloud.workloads.Workload.volumes",
               "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer"
@@ -374,6 +378,10 @@
             },
             "secrets": {
               "from": "cloud.secrets.Secret.name"
+            },
+            "spread": {
+              "from": "cloud.workloads.Workload.spread",
+              "note": "{over: node | zone, required?: false} (cloud.workloads.Spread, cloud.workloads.SpreadOver); another form is unknown_value, required on one instance spread_single_instance; generate kubernetes writes pod anti-affinity (node) or a topology spread constraint (zone)"
             }
           }
         },
@@ -563,6 +571,10 @@
             },
             "secrets": {
               "from": "cloud.secrets.Secret.name"
+            },
+            "spread": {
+              "from": "cloud.workloads.Workload.spread",
+              "note": "{over: node | zone, required?: false} (cloud.workloads.Spread, cloud.workloads.SpreadOver); another form is unknown_value, required on one instance spread_single_instance; generate kubernetes writes pod anti-affinity (node) or a topology spread constraint (zone)"
             },
             "volumes": {
               "from": "cloud.workloads.Workload.volumes",

@@ -326,6 +326,22 @@ types:
       - name: open_files
         type: Optional<Integer>
 
+  # story:workload-spread: the failure domain a workload's instances are spread over: `Node`, no
+  # two instances on one node; `Zone`, the instances spread evenly over the zones of the nodes
+  # (at most one more in one zone than in another). `required` (default false): an instance waits
+  # rather than break the spread; false, the scheduler prefers the spread and breaks it when it
+  # must. A required spread needs at least two instances.
+  - name: cloud.workloads.SpreadOver
+    kind: enum
+    variants: [Node, Zone]
+  - name: cloud.workloads.Spread
+    kind: struct
+    fields:
+      - name: over
+        type: cloud.workloads.SpreadOver
+      - name: required
+        type: Optional<Boolean>
+
   # story:systemd-unit-fidelity: the share of the CPU a process gets while the host is busy,
   # relative to the host's other processes; no ceiling. `Background` yields, `Interactive` goes
   # first.
@@ -674,6 +690,10 @@ entities:
         type: Optional<List<String>>
       - name: secret_files
         type: Optional<List<cloud.workloads.SecretFile>>
+      # story:workload-spread: how the instances are spread over nodes or zones; absent: no
+      # constraint, the scheduler may place every instance in one failure domain.
+      - name: spread
+        type: Optional<cloud.workloads.Spread>
       # Axis 2, Shape (sketch lines 241-257).
       - name: shape
         type: cloud.workloads.ShapeKind
@@ -1996,6 +2016,7 @@ commands:
       - {name: environment, type: "Optional<Map<String, cloud.workloads.EnvironmentValue>>"}
       - {name: args, type: Optional<List<String>>}
       - {name: secret_files, type: Optional<List<cloud.workloads.SecretFile>>}
+      - {name: spread, type: Optional<cloud.workloads.Spread>}
       - {name: shape, type: cloud.workloads.ShapeKind}
       - {name: settings, type: cloud.workloads.ShapeSettings}
       - {name: claims, type: List<cloud.workloads.ClaimRequest>}
@@ -2159,6 +2180,7 @@ commands:
           environment: input.environment
           args: input.args
           secret_files: input.secret_files
+          spread: input.spread
           shape: input.shape
           settings: input.settings
           claims: input.claims

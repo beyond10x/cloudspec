@@ -21,6 +21,7 @@ mod groups;
 mod host;
 mod packing;
 mod render;
+mod spread;
 mod systemd;
 mod weft;
 mod workloads;

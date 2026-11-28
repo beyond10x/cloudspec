@@ -633,6 +633,32 @@ refuses a service or an agent as before (`container_no_systemd_form`, `agent_no_
 writes the limits of a process (§ systemd units); the weft submission refuses the part as before
 and lists the limits of a process alone (`weft_limits_unsupported`).
 
+### Spread
+
+`spread: {over: node | zone, required?: <bool>}` (`cloud.workloads.Workload.spread`,
+`cloud.workloads.Spread`) is declared on kinds `service`, `agent` and `frontend`: the failure
+domain the workload's instances are spread over. `node`: no two instances on one node; `zone`:
+the instances spread evenly over the zones of the nodes. `required` (default false) makes the
+spread a constraint an instance waits for; false, the scheduler prefers it and breaks it when it
+must. The checker refuses another form (`unknown_value`, at `parts.<part>.spread`) and a required
+spread on a workload of one instance (`spread_single_instance`; no `replicas` is one instance, and
+`{value, vary}` is judged by its `value`); a preferred spread on one instance is accepted. A
+process takes no spread (`unknown_field`).
+
+The Kubernetes generator writes, in the pod template, beside a pool's node affinity:
+
+| spread | pod spec |
+|---|---|
+| `{over: node, required: true}` | `affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution`: one term on `kubernetes.io/hostname` selecting the workload's own pods |
+| `{over: node}`, `required: false` | `affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution`: the same term, weight 100 |
+| `{over: zone, required: true}` | `topologySpreadConstraints`: `maxSkew: 1` on `topology.kubernetes.io/zone`, `whenUnsatisfiable: DoNotSchedule` |
+| `{over: zone}`, `required: false` | the same with `whenUnsatisfiable: ScheduleAnyway` |
+
+The coverage entry `parts.<part>.spread` names what was written. The systemd generator and the
+weft submission refuse a service, an agent and a frontend as before. The architecture check reads
+a required spread as instances in distinct failure domains (§ Journeys and single points of
+failure).
+
 ### Checks
 
 `checks: {<name>: <check>}` on a workload (`cloud.workloads.Process.checks`,

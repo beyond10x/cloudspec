@@ -21,7 +21,8 @@
 //!   check with a field its kind does not take, and `port_published_twice`: two ports of one
 //!   workload callers reach on one number, in `rules.rs`;
 //! - the rules on the constructs of a host and its scopes, and on a workload's environment,
-//!   arguments and secret files (`secret_file_relative`, `secret_file_path_twice`), in `rules.rs`;
+//!   arguments and secret files (`secret_file_relative`, `secret_file_path_twice`), and on a
+//!   workload's spread (`spread_single_instance`), in `rules.rs`;
 //! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`.
 //!
 //! `subject` is the part, the link written `from->to:carries`, the name on the border, or the
@@ -36,6 +37,7 @@ mod rules;
 
 pub use rules::{
     deployer_prefix, deployer_words, instance_words, parities, published_port, scope_of, socket,
+    spread,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -48,7 +50,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 30] = [
+pub const RULES: [&str; 31] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -73,6 +75,7 @@ pub const RULES: [&str; 30] = [
     "instance_without_per",
     "secret_file_relative",
     "secret_file_path_twice",
+    "spread_single_instance",
     "contract_form",
     "contract_remote_unsupported",
     "unknown_contract",
