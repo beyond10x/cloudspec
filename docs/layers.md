@@ -925,7 +925,21 @@ it in the model. Scope regions nest inside the workload band (inside a scope ban
 is drawn); a part of another layer in a scope names that scope in a badge. Links cross bands. The
 panel "Coverage by layer" totals the coverage entries per layer of the part they produced. A link
 with an end that is no node (a scope, or a name of no part) is no edge, which the renderer would
-drop silently; it is listed in the panel "Links not drawn".
+drop silently; it is listed in the panel "Links not drawn". Every edge end the page hands to the
+renderer is a node or a declared port of one (`node.port`).
+
+A band's frame reads its layer's name and `in layer <n>` (the last band `other blocks`, `in no
+layer`); a top-level scope reads `in` its band's name. Each region names what holds it, because
+the renderer heads a region that names neither `in` nor `per` with its own label a second time.
+
+A card shows what tells the parts of a group apart: `kind`, `replicas`, served ports, `provides`,
+the contracts of a workload's `needs`, the contract of a need, `external`, `border`. A card badge
+whose value is the same on every card of a group of two or more nodes is not drawn on those cards;
+the panel "Same on every card of a group" names it once with the number of cards. Every other
+property is a row of the renderer's table "Details" with its value on each node. The renderer's
+legend lists group names only, and a group's name is also each card's subtitle, so a value named
+in the legend would be drawn on every card again; a legend line per group is for agenticspec to
+add.
 
 Limitation: agenticspec's renderer (`agenticspec-render` at cf83d9e) reads the regions in the
 given order but places each by the layout of its nodes (rows by the longest chain of edges), so

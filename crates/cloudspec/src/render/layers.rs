@@ -76,7 +76,28 @@ pub fn band_id(layer: Option<u32>) -> String {
     }
 }
 
-/// The label of the band of a layer: its number and name.
+/// The label of a band's region: the layer's name, `other blocks` for the parts of no layer. The
+/// renderer heads what a region holds `in <in>` and, with neither `in` nor `per`, `in <label>`,
+/// which would print the label twice; a band's `in` is [`band_in`].
+pub fn band_name(layer: Option<u32>) -> String {
+    match layer {
+        Some(n) => match BANDS.iter().find(|(b, _)| *b == n) {
+            Some((_, name)) => (*name).into(),
+            None => "blocks".into(),
+        },
+        None => "other blocks".into(),
+    }
+}
+
+/// The `in` of a band's region, its number: `layer <n>`, `no layer` for the parts of no layer.
+pub fn band_in(layer: Option<u32>) -> String {
+    match layer {
+        Some(n) => format!("layer {n}"),
+        None => "no layer".into(),
+    }
+}
+
+/// The label of a layer in a badge and a panel row: its number and name.
 pub fn band_label(layer: Option<u32>) -> String {
     match layer {
         Some(n) => match BANDS.iter().find(|(b, _)| *b == n) {
