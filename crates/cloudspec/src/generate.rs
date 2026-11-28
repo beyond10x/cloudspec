@@ -42,7 +42,8 @@
 //!
 //! A `workloads` part of kind `process` (a program on its scope's host, run as a host user) has no
 //! Kubernetes form and is refused by name (`process_no_kubernetes_form`), and each of its paths
-//! relative to the deploying user (`${runtime_dir}/…`, `${home}/…`) with it
+//! relative to the deploying user (`${runtime_dir}/…`, `${home}/…`), and each word of its
+//! `command` and value of its `environment` naming one of them, with it
 //! (`deployer_path_no_kubernetes_form`).
 //! A workload's `volumes` (host directories) are `hostPath` volumes of type `Directory`,
 //! mounted at their own path for `mount: same`, read-only for `mode: ro`, mapped with loss
@@ -480,8 +481,9 @@ pub fn generate(
 }
 
 /// Each path of a process workload relative to the deploying user (`${runtime_dir}/…`,
-/// `${home}/…`; the check allows it only under `run_as: deployer`), refused by name: a node has
-/// no deploying user.
+/// `${home}/…`), and each word of its `command` and value of its `environment` naming one of
+/// them (the check allows both only under `run_as: deployer`), refused by name: a node has no
+/// deploying user.
 fn deployer_paths(step: &mut Step, pp: &str, p: &Value) {
     let mut found = Vec::new();
     for (i, x) in seq(p.get("volumes")).iter().enumerate() {
@@ -494,10 +496,12 @@ fn deployer_paths(step: &mut Step, pp: &str, p: &Value) {
             found.push((format!("{pp}.ports[{i}].{k}"), str_at(x, &[k])));
         }
     }
+    let mut found: Vec<(String, &str)> = found
+        .into_iter()
+        .filter_map(|(o, v)| Some((o, v.filter(|v| crate::arch::deployer_prefix(v).is_some())?)))
+        .collect();
+    found.extend(crate::arch::deployer_words(pp, p));
     for (obj, v) in found {
-        let Some(v) = v.filter(|v| crate::arch::deployer_prefix(v).is_some()) else {
-            continue;
-        };
         step.refuse(
             &obj,
             "deployer_path_no_kubernetes_form",

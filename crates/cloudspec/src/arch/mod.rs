@@ -22,7 +22,7 @@
 pub mod format;
 mod rules;
 
-pub use rules::{deployer_prefix, parities, scope_of, socket};
+pub use rules::{deployer_prefix, deployer_words, parities, scope_of, socket};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;

@@ -134,10 +134,19 @@ fn deployer_path(step: &mut Step, object: &str, path: &str) {
     }
 }
 
+/// Each word of a `command` and value of an `environment` naming a placeholder of the deploying
+/// user (`${runtime_dir}`, `${home}`), refused by name.
+fn deployer_words(step: &mut Step, pp: &str, p: &Value) {
+    for (o, v) in crate::arch::deployer_words(pp, p) {
+        cover(step, runs::DEPLOYER_PATH, &o, v);
+    }
+}
+
 /// A snippet part: the part, its command and environment mapped; a shape other than job
 /// refused. The architecture check admits no other field on a snippet.
 fn snippet(step: &mut Step, pp: &str, pn: &str, p: &Value) {
     cover(step, runs::SNIPPET, pp, pn);
+    deployer_words(step, pp, p);
     let command = seq(p.get("command"));
     if command.is_empty() || command.iter().any(|a| a.as_str().is_none()) {
         cover(step, runs::COMMAND_MISSING, &format!("{pp}.command"), pn);
@@ -231,6 +240,7 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
                     &format!("{pn}, workload kind {k}{shape}"),
                 );
                 host_and_network(&mut step, &pp, p);
+                deployer_words(&mut step, &pp, p);
                 if p.get("environment").is_some() {
                     let o = format!("{pp}.environment");
                     cover(&mut step, runs::PROCESS_ENVIRONMENT, &o, pn);

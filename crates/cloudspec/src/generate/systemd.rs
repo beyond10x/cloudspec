@@ -8,7 +8,8 @@
 //! A `workloads` part of kind `process` becomes `<part>.service`: a user unit under `user/` when
 //! `run_as.user` is `deployer` (installed in the deploying user's `systemd --user`), else a system
 //! unit under `system/` with `User=<name>`. `ExecStart=` is `command`, each word quoted for
-//! systemd (`%` and `$` doubled, a word with blanks, quotes or a backslash in double quotes).
+//! systemd (a placeholder of the deploying user as its specifier, every other `%` and `$`
+//! doubled, a word with blanks, quotes or a backslash in double quotes).
 //! Shape `daemon` or `service` (or none) is `Type=exec`, wanted by `default.target` (user) or
 //! `multi-user.target` (system); shape `job` is `Type=oneshot` with no `[Install]`: started on
 //! demand. `upgrade: restart` (the default) is `Restart=on-failure`; `upgrade: {reload: {signal}}`
@@ -27,9 +28,10 @@
 //! listed in the service's `Sockets=` (socket activation); with `activation: none` (the default)
 //! the process creates the path itself and no unit is written. A TCP port gets no unit: the
 //! process binds it. A host directory is `ReadWritePaths=` or `ReadOnlyPaths=` by `mode` at its
-//! own path, `BindPaths=` or `BindReadOnlyPaths=` at another. A path starting with
-//! `${runtime_dir}/` or `${home}/` (a user unit only; the check refuses it elsewhere) is written
-//! with the specifier `%t/` or `%h/`. `claims` are `CPUQuota=` and `MemoryMax=`, with loss (a
+//! own path, `BindPaths=` or `BindReadOnlyPaths=` at another. `${runtime_dir}` and `${home}` (a
+//! user unit only; the check refuses them elsewhere) are written as the specifiers `%t` and `%h`
+//! wherever they stand: in a path, in any word of `command` and in an `environment` value.
+//! `claims` are `CPUQuota=` and `MemoryMax=`, with loss (a
 //! ceiling, not a reservation); a check has no systemd form (loss: systemd has no readiness
 //! probe).
 //!
@@ -76,12 +78,42 @@ fn plain(x: &str) -> String {
     x.replace('%', "%%")
 }
 
-/// One word of a command line or of a list of paths, quoted for systemd: `%` and `$` doubled
-/// (no specifier, no variable), a lone `;` escaped, and a word that is empty or holds a blank, a
-/// quote, a backslash or a control character, or (`first`) starts with one of systemd's
-/// prefixes `@-:+!|`, in double quotes with C escapes.
+/// The placeholders of the deploying user and the specifiers of the user manager they become.
+const SPECIFIERS: [(&str, &str); 2] = [("${runtime_dir}", "%t"), ("${home}", "%h")];
+
+/// A value with each placeholder of the deploying user (`${runtime_dir}`, `${home}`) written as
+/// its specifier (`%t`, `%h`) wherever it stands, and every other `%` doubled; with `exec` (a word
+/// of a command line) every other `$` doubled too (no variable).
+fn specified(x: &str, exec: bool) -> String {
+    let mut out = String::with_capacity(x.len());
+    let mut rest = x;
+    'next: while let Some(c) = rest.chars().next() {
+        match c {
+            '$' => {
+                for (p, s) in SPECIFIERS {
+                    if let Some(r) = rest.strip_prefix(p) {
+                        out.push_str(s);
+                        rest = r;
+                        continue 'next;
+                    }
+                }
+                out.push_str(if exec { "$$" } else { "$" });
+            }
+            '%' => out.push_str("%%"),
+            c => out.push(c),
+        }
+        rest = &rest[c.len_utf8()..];
+    }
+    out
+}
+
+/// One word of a command line, quoted for systemd: a placeholder of the deploying user as its
+/// specifier, every other `%` and `$` doubled (no other specifier, no variable), a lone `;`
+/// escaped, and a word that is empty or holds a blank, a quote, a backslash or a control
+/// character, or (`first`) starts with one of systemd's prefixes `@-:+!|`, in double quotes with
+/// C escapes.
 pub fn quote(word: &str, first: bool) -> String {
-    quoted(&word.replace('%', "%%").replace('$', "$$"), first)
+    quoted(&specified(word, true), first)
 }
 
 /// A word whose `%` and `$` are escaped already, quoted as [`quote`] does.
@@ -113,15 +145,11 @@ fn quoted(x: &str, first: bool) -> String {
     out
 }
 
-/// A path as a unit file value: `%` doubled, and `${runtime_dir}/…` and `${home}/…` (the
-/// deploying user's, allowed by the check only under `run_as: deployer`) as the specifiers `%t/…`
-/// and `%h/…` of the user manager.
+/// A path as a unit file value: `%` doubled, and `${runtime_dir}` and `${home}` (the deploying
+/// user's, allowed by the check only under `run_as: deployer`) as the specifiers `%t` and `%h` of
+/// the user manager.
 fn path(x: &str) -> String {
-    match crate::arch::deployer_prefix(x) {
-        Some(("runtime_dir", rest)) => format!("%t{}", plain(rest)),
-        Some((_, rest)) => format!("%h{}", plain(rest)),
-        None => plain(x),
-    }
+    specified(x, false)
 }
 
 /// A path as one word of a list of paths: [`path`], then quoted.
@@ -129,10 +157,11 @@ fn path_word(x: &str) -> String {
     quoted(&path(x), false)
 }
 
-/// An `Environment=` assignment: `NAME=value` as one word, `%` doubled, quoted when it holds a
-/// blank, a quote or a backslash (`$` has no meaning in `Environment=`).
+/// An `Environment=` assignment: `NAME=value` as one word, a placeholder of the deploying user as
+/// its specifier and every other `%` doubled, quoted when it holds a blank, a quote or a backslash
+/// (`$` has no meaning in `Environment=`).
 fn assignment(name: &str, value: &str) -> String {
-    quoted(&plain(&format!("{name}={value}")), false)
+    quoted(&specified(&format!("{name}={value}"), false), false)
 }
 
 /// A unit file from its sections; a section with no line is left out.
@@ -469,7 +498,7 @@ fn exec_start(argv: &[&str]) -> String {
 
 /// The note on a program named without a path.
 fn lookup(argv: &[&str]) -> String {
-    if argv[0].starts_with('/') {
+    if argv[0].starts_with('/') || crate::arch::deployer_prefix(argv[0]).is_some() {
         String::new()
     } else {
         format!(

@@ -517,12 +517,16 @@ node the pod lands on holds.
 
 A socket path (`unix`, `fifo`), a `host_path` and a `mount` other than `same` may start with
 `${runtime_dir}/` or `${home}/`: the runtime directory or the home of the user who deploys,
-resolved where the workload is installed. The checker counts such a path as absolute, and refuses
-it on a workload whose `run_as.user` is not `deployer` (`deployer_path_without_deployer`); any
-other `${…}` start is a relative path (`host_path_relative`, `unknown_value`). The systemd
-generator writes them as the specifiers `%t/…` and `%h/…` of the user manager. The Kubernetes
-generator refuses each by name (`deployer_path_no_kubernetes_form`), beside the refusal of its
-process workload: a node has no deploying user.
+resolved where the workload is installed. Any word of `command` (the program included) and any
+`environment` value may name `${runtime_dir}` or `${home}` anywhere in it. The checker counts such
+a path as absolute, and refuses a path, a word or a value naming one on a workload whose
+`run_as.user` is not `deployer` (`deployer_path_without_deployer`); any other `${…}` start of a
+path is a relative path (`host_path_relative`, `unknown_value`). The systemd generator writes them
+as the specifiers `%t` and `%h` of the user manager, wherever they stand. The Kubernetes generator
+refuses each by name (`deployer_path_no_kubernetes_form`), beside the refusal of its process
+workload: a node has no deploying user. In a YAML flow sequence (`[…]`) a word starting with `${`
+is quoted (`['${home}/bin/d', serve]`); unquoted, the document is no YAML, and the error says to
+quote it.
 
 ### Socket ports
 
@@ -580,7 +584,7 @@ for each of its scopes.
 |---|---|
 | process, `run_as: {user: deployer}` | `user/<part>.service`, a user unit for the deploying user's `systemd --user` |
 | process, `run_as: {user: <name>}` | `system/<part>.service` with `User=<name>` |
-| `command` | `ExecStart=`, each word quoted for systemd (`%` and `$` doubled; a word with a blank, a quote or a backslash in double quotes); a bare program name is looked up on systemd's fixed search path |
+| `command` | `ExecStart=`, each word quoted for systemd (a placeholder of the deploying user as its specifier, every other `%` and `$` doubled; a word with a blank, a quote or a backslash in double quotes); a bare program name is looked up on systemd's fixed search path |
 | `environment` | one `Environment=` line per variable, in document order |
 | shape `daemon` or `service` (or none) | `Type=exec`, `WantedBy=default.target` (user) or `multi-user.target` (system) |
 | shape `job` | `Type=oneshot`, no `[Install]`: started on demand |
@@ -591,7 +595,7 @@ for each of its scopes.
 | unix or FIFO port, `activation: none` | no unit: bound by the process |
 | TCP port | no unit: the process binds it; below 1024 for a user other than root, loss (no `CAP_NET_BIND_SERVICE` is granted) |
 | host directory | `ReadWritePaths=` or `ReadOnlyPaths=` at its own path, `BindPaths=` or `BindReadOnlyPaths=` at another |
-| `${runtime_dir}/…`, `${home}/…` | `%t/…`, `%h/…` |
+| `${runtime_dir}`, `${home}` in a path, a word of `command` or an `environment` value | `%t`, `%h`, wherever they stand |
 | `claims` | `CPUQuota=` (1000 millicores = 100 %) and `MemoryMax=`, with loss: a ceiling, not a reservation |
 | a check | no form (loss): systemd has no readiness probe |
 

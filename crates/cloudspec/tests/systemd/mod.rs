@@ -508,6 +508,139 @@ fn a_path_relative_to_the_deploying_user_needs_run_as_deployer() {
     );
 }
 
+/// A process run as the deploying user whose program, arguments and environment name its home
+/// and runtime directory.
+const PLACEHOLDERS: &str = "    environment:
+      PATH: '${home}/.local/bin:/usr/bin'
+      PLAIN: '$HOME'
+";
+
+/// The command of the process `d` of [`process`]: one flow sequence of words.
+const PLACEHOLDER_COMMAND: &str =
+    "command: ['${home}/.local/bin/d', serve, '--state=${runtime_dir}/d', '50%', '$X']";
+
+/// [`process`] with the command `[d]` replaced by `command`.
+fn process_command(name: &str, user: &str, extra: &str, command: &str) -> String {
+    let f = process(name, user, extra);
+    let body = std::fs::read_to_string(&f)
+        .unwrap()
+        .replace("command: [d]", command);
+    std::fs::write(&f, body).unwrap();
+    f
+}
+
+#[test]
+fn home_and_runtime_dir_are_specifiers_in_every_word_of_command_and_in_environment_values() {
+    let from = process_command(
+        "systemd-placeholders",
+        "deployer",
+        PLACEHOLDERS,
+        PLACEHOLDER_COMMAND,
+    );
+    let (code, err, out) = systemd(&from, "systemd-placeholders-out", &[]);
+    assert_eq!(code, Some(0), "{err}");
+    let d = text(&out.join("user/d.service"));
+    for line in [
+        "ExecStart=%h/.local/bin/d serve --state=%t/d 50%% $$X",
+        "Environment=PATH=%h/.local/bin:/usr/bin",
+        "Environment=PLAIN=$HOME",
+    ] {
+        assert!(d.lines().any(|l| l == line), "{line} in\n{d}");
+    }
+    assert!(!d.contains("${"), "{d}");
+    let cov = coverage(&out.join("coverage.json"));
+    let note = entry(&cov, S, "parts.d")["note"].as_str().unwrap();
+    assert!(!note.contains("looked up"), "a path, not a name: {note}");
+
+    // Under another user they are refused by the check, as a path is.
+    let named = process_command(
+        "systemd-placeholders-named",
+        "builder",
+        PLACEHOLDERS,
+        PLACEHOLDER_COMMAND,
+    );
+    let rule = "deployer_path_without_deployer".to_owned();
+    assert_eq!(
+        violations(&named),
+        (
+            Some(1),
+            vec![
+                (rule.clone(), "parts.d.command[0]".into()),
+                (rule.clone(), "parts.d.command[2]".into()),
+                (rule, "parts.d.environment.PATH".into()),
+            ]
+        )
+    );
+
+    // Kubernetes and weft refuse each by name.
+    let dir = scratch("systemd-placeholders-others");
+    let k8s = dir.join("k8s");
+    let run = cloudspec(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        &from,
+        "--out",
+        k8s.to_str().unwrap(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    let weft = dir.join("weft.json");
+    let run = cloudspec(&[
+        "generate",
+        "weft",
+        "--from",
+        &from,
+        "--out",
+        weft.to_str().unwrap(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    let weft: Value = serde_json::from_slice(&std::fs::read(&weft).unwrap()).unwrap();
+    for (cov, step, rule) in [
+        (
+            coverage(&k8s.join("coverage.json")),
+            "generate kubernetes",
+            "deployer_path_no_kubernetes_form",
+        ),
+        (
+            weft["coverage"].clone(),
+            "generate weft",
+            "weft_deployer_path_unsupported",
+        ),
+    ] {
+        for object in [
+            "parts.d.command[0]",
+            "parts.d.command[2]",
+            "parts.d.environment.PATH",
+        ] {
+            let e = entry(&cov, step, object);
+            assert_eq!(
+                (&e["status"], &e["rule"]),
+                (&"refused".into(), &rule.into())
+            );
+        }
+    }
+}
+
+#[test]
+fn an_unquoted_placeholder_in_a_flow_sequence_is_an_error_that_says_to_quote_it() {
+    let from = process_command(
+        "systemd-unquoted",
+        "deployer",
+        "",
+        "command: [${home}/bin/d, serve]",
+    );
+    let (code, err, _) = systemd(&from, "systemd-unquoted-out", &[]);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(
+        err.contains("line 10: an unquoted ${…} in a YAML flow sequence")
+            && err.contains("quote it"),
+        "{err}"
+    );
+    let run = cloudspec(&["check", &from]);
+    let out = String::from_utf8_lossy(&run.stdout);
+    assert!(out.contains("quote it"), "{out}");
+}
+
 #[test]
 fn activation_is_none_or_socket_and_only_on_a_unix_or_fifo_port() {
     let tcp = process(

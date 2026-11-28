@@ -15,8 +15,10 @@
 //! - `unknown_parity_scope`: a `parity` naming a scope no scope part declares, and `parity_form`:
 //!   a parity with fewer than two scopes, no fact, or another form (`story:scope-parity`);
 //! - `deployer_path_without_deployer`: a path relative to the deploying user (`${runtime_dir}/…`,
-//!   `${home}/…`; a socket path, a `host_path` or a `mount`) on a workload whose `run_as.user`
-//!   is not `deployer` (`story:generate-out-systemd`); such a path counts as absolute otherwise;
+//!   `${home}/…`; a socket path, a `host_path` or a `mount`), or a word of `command` or an
+//!   `environment` value naming `${runtime_dir}` or `${home}` anywhere, on a workload whose
+//!   `run_as.user` is not `deployer` (`story:generate-out-systemd`,
+//!   `story:systemd-unit-fidelity`); such a path counts as absolute otherwise;
 //! - `activation_form`: `activation` on a port that is no unix or fifo port;
 //! - `unknown_value` also for an `upgrade` that is neither `restart` nor `{reload: {signal}}`,
 //!   and for a `volumes` entry that is no `{host_path, mount, mode: ro | rw}`, and
@@ -163,6 +165,40 @@ fn deployer_paths(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             );
         }
     }
+    for (path, v) in deployer_words(pp, p) {
+        c.add(
+            "deployer_path_without_deployer",
+            pn,
+            &path,
+            format!("{path}: {v} names ${{home}} or ${{runtime_dir}} of the deploying user; it needs run_as: {{user: deployer}}"),
+        );
+    }
+}
+
+/// Whether a word names a placeholder of the deploying user (`${runtime_dir}`, `${home}`)
+/// anywhere in it.
+pub fn deployer_word(x: &str) -> bool {
+    DEPLOYER_PREFIXES
+        .iter()
+        .any(|p| x.contains(&p[..p.len() - 1]))
+}
+
+/// The words of a workload's `command` and the values of its `environment` that name a
+/// placeholder of the deploying user, each with its path (`<pp>.command[<i>]`,
+/// `<pp>.environment.<name>`).
+pub fn deployer_words<'a>(pp: &str, p: &'a Value) -> Vec<(String, &'a str)> {
+    let mut found = Vec::new();
+    for (i, w) in crate::yaml::seq(p.get("command")).iter().enumerate() {
+        if let Some(w) = w.as_str().filter(|w| deployer_word(w)) {
+            found.push((format!("{pp}.command[{i}]"), w));
+        }
+    }
+    for (k, v) in entries(p.get("environment")) {
+        if let Some(v) = v.as_str().filter(|v| deployer_word(v)) {
+            found.push((format!("{pp}.environment.{k}"), v));
+        }
+    }
+    found
 }
 
 /// A variable name of an environment: a letter or `_`, then letters, digits and `_`.
