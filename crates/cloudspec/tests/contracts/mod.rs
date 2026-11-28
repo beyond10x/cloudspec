@@ -89,6 +89,7 @@ fn every_pack_document_is_valid_and_named_after_its_file() {
             "core/artifact_store",
             "core/cluster_api",
             "core/container_registry",
+            "core/ess_runtime",
             "core/graph_store",
             "core/key_value_store",
             "core/model_endpoint",

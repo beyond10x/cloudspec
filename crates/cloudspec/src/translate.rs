@@ -46,6 +46,9 @@
 //! `env` variable to `environment` (a text, or `{secret, key?}` by name, never a value) and `args`
 //! to `args`; a value of another form is refused (`unit_config_form`), a frontend's config is a
 //! loss (code in a browser has neither), and another member of `config` is listed as not read.
+//! `config.secret_files` maps onto the workload's `secret_files` and the unit's `scratch` onto its
+//! `scratch`, field by field (agenticspec d34ea91; `mount` becomes `path`); an entry of another
+//! form is refused (`unit_config_form`, `unit_scratch_form`).
 //!
 //! Two bundle formats: the older one (agenticspec c619edd) and the newer one (batch 2), told apart
 //! by [`newer`]. In the newer format an ingress entry with no `bind` is bound to loopback, with no
@@ -1684,6 +1687,7 @@ fn workload(
     }
     w.insert(s("secrets"), list(names));
     config(step, u, &up, un, frontend, &mut w);
+    scratch(step, u, &up, un, &mut w);
     w.insert(s("egress"), list(egress(step, un, u, crossings)));
     if seq(u.get("roles")).is_empty() {
         step.mapped(&format!("{up}.roles"), "", "none declared; nothing granted");
@@ -1757,7 +1761,8 @@ fn workload(
 /// (`story:workload-config-env-args`): a text as written, a secret by name and key, never a value.
 /// A name or value of another form is refused (`unit_config_form`); a frontend's config is a loss
 /// (code in the caller's browser has no environment and no arguments); another member of `config`
-/// is listed as not read.
+/// is listed as not read. `secret_files` (agenticspec d34ea91, its R120: `[{path, secret, key?}]`)
+/// maps onto the workload's `secret_files` ([`secret_files`]).
 fn config(step: &mut Step, u: &Value, up: &str, un: &str, frontend: bool, w: &mut Mapping) {
     let Some(c) = u.get("config") else {
         return;
@@ -1772,11 +1777,15 @@ fn config(step: &mut Step, u: &Value, up: &str, un: &str, frontend: bool, w: &mu
         return;
     }
     if !c.is_mapping() {
-        step.refuse(&cp, "unit_config_form", "a unit's config is {env?, args?}");
+        step.refuse(
+            &cp,
+            "unit_config_form",
+            "a unit's config is {env?, args?, secret_files?}",
+        );
         return;
     }
     for (k, _) in entries(Some(c)) {
-        if !matches!(k, "env" | "args") {
+        if !matches!(k, "env" | "args" | "secret_files") {
             step.loss(
                 &format!("{cp}.{k}"),
                 None,
@@ -1860,6 +1869,120 @@ fn config(step: &mut Step, u: &Value, up: &str, un: &str, frontend: bool, w: &mu
         } else {
             step.refuse(&obj, "unit_config_form", "args is a list of strings");
         }
+    }
+    if let Some(f) = c.get("secret_files") {
+        secret_files(step, f, &cp, un, w);
+    }
+}
+
+/// A unit's `config.secret_files` (agenticspec d34ea91, R120: `[{path: <abs>, secret: <name>,
+/// key?: <key>}]`, sorted by path) onto the workload's `secret_files` (`[{secret, key?, path}]`),
+/// field by field: `secret` to `secret`, `key` to `key`, `path` to `path`. A secret by name, never
+/// a value; each entry names the Secret the cluster must hold. A value that is no list, or an
+/// entry of another form (another key, no `secret` or no `path`), is refused
+/// (`unit_config_form`); a path that is not absolute is the check's (`secret_file_relative`).
+fn secret_files(step: &mut Step, f: &Value, cp: &str, un: &str, w: &mut Mapping) {
+    let obj = format!("{cp}.secret_files");
+    let Some(xs) = f.as_sequence() else {
+        step.refuse(
+            &obj,
+            "unit_config_form",
+            "secret_files is a list of {path: <abs>, secret: <name>, key?: <key>}",
+        );
+        return;
+    };
+    let mut out = Vec::new();
+    for (i, x) in xs.iter().enumerate() {
+        let eo = format!("{obj}[{i}]");
+        let Some(file) = crate::config::secret_file(x) else {
+            step.refuse(
+                &eo,
+                "unit_config_form",
+                "a secret file is {path: <abs>, secret: <name>, key?: <key>}: a secret by name, never its value",
+            );
+            continue;
+        };
+        let mut m = Mapping::new();
+        m.insert(s("secret"), s(file.secret));
+        if let Some(k) = file.key {
+            m.insert(s("key"), s(k));
+        }
+        m.insert(s("path"), s(file.path));
+        let keys = match file.key {
+            Some(k) => format!("key {k}"),
+            None => "every key it holds".to_owned(),
+        };
+        step.mapped(
+            &eo,
+            &format!("parts.{un}.secret_files[{}]", out.len()),
+            &format!(
+                "Secret {}, {keys}: by name, never a value; a file read-only at {}",
+                file.secret, file.path
+            ),
+        );
+        out.push(Value::Mapping(m));
+    }
+    if !out.is_empty() {
+        w.insert(s("secret_files"), list(out));
+    }
+}
+
+/// A unit's `scratch` (agenticspec d34ea91, R118: `[{mount: <abs>, size?: <size>}]`, sorted by
+/// mount) onto the workload's `scratch` (`[{path, size?, medium?}]`), field by field: `mount` to
+/// `path`, `size` to `size`; agenticspec names no medium, so none is written (`disk`, the
+/// default). A value that is no list, or an entry of another form (another key, no `mount`, a
+/// size that is no whole number with `Ki`, `Mi`, `Gi` or `Ti`), is refused (`unit_scratch_form`);
+/// a mount that is not absolute is the check's (`scratch_path_form`).
+fn scratch(step: &mut Step, u: &Value, up: &str, un: &str, w: &mut Mapping) {
+    let Some(v) = u.get("scratch") else {
+        return;
+    };
+    let obj = format!("{up}.scratch");
+    let Some(xs) = v.as_sequence() else {
+        step.refuse(
+            &obj,
+            "unit_scratch_form",
+            "a unit's scratch is a list of {mount: <abs>, size?: <n>Ki | Mi | Gi | Ti}",
+        );
+        return;
+    };
+    let mut out = Vec::new();
+    for (i, x) in xs.iter().enumerate() {
+        let eo = format!("{obj}[{i}]");
+        let keys: Vec<&str> = entries(Some(x)).iter().map(|(k, _)| *k).collect();
+        let mount = str_at(x, &["mount"]).filter(|m| !m.trim().is_empty());
+        let size = x
+            .get("size")
+            .map(|z| text(z).filter(|z| crate::config::size_form(z)));
+        let why = if !x.is_mapping() || keys.len() != x.as_mapping().map_or(0, Mapping::len) {
+            Some("a scratch directory is {mount: <abs>, size?: <size>}".to_owned())
+        } else if let Some(k) = keys.iter().find(|k| !matches!(**k, "mount" | "size")) {
+            Some(format!("{k}: a scratch directory has mount and size alone"))
+        } else if mount.is_none() {
+            Some("a scratch directory needs a mount, the path of the directory".to_owned())
+        } else if size == Some(None) {
+            Some("size is a whole number with Ki, Mi, Gi or Ti".to_owned())
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            step.refuse(&eo, "unit_scratch_form", &why);
+            continue;
+        }
+        let mount = mount.unwrap_or_default();
+        let mut m = Mapping::new();
+        m.insert(s("path"), s(mount));
+        let mut note = format!("a directory of each instance at {mount}");
+        if let Some(Some(z)) = &size {
+            m.insert(s("size"), s(z));
+            note.push_str(&format!(", at most {z}"));
+        }
+        note.push_str(", on disk: agenticspec names no medium");
+        step.mapped(&eo, &format!("parts.{un}.scratch[{}]", out.len()), &note);
+        out.push(Value::Mapping(m));
+    }
+    if !out.is_empty() {
+        w.insert(s("scratch"), list(out));
     }
 }
 

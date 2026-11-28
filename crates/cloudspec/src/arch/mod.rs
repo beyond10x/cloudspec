@@ -26,6 +26,9 @@
 //!   `scratch_path_overlaps`), and on a workload's spread (`spread_single_instance`) and its
 //!   node requirement (`node_pool_outside_scope`), and on an endpoint of kind `node_address`
 //!   (`node_address_without_host_network`), in `rules.rs`;
+//! - the rules on a workload of kind `ess_system`, its package (`ess_package_form`,
+//!   `ess_package_ref_form`, `ess_package_path_form`) and its runtime need on `ess_runtime`
+//!   (`ess_runtime_need_missing`), in `ess.rs`;
 //! - the rules on node pools (`node_pool_form`, `unknown_node_pool`, `node_arch_unmet`,
 //!   `node_taint_unmet`), in `pools.rs`;
 //! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`;
@@ -50,6 +53,7 @@
 //! its form alone (`contract_form`).
 
 mod contracts;
+pub mod ess;
 pub mod format;
 pub mod groups;
 pub mod journeys;
@@ -77,7 +81,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 56] = [
+pub const RULES: [&str; 60] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -120,6 +124,10 @@ pub const RULES: [&str; 56] = [
     "use_unresolved",
     "public_channel_off_edge",
     "contract_not_accepted",
+    "ess_package_form",
+    "ess_package_ref_form",
+    "ess_package_path_form",
+    "ess_runtime_need_missing",
     "contract_form",
     "contract_remote_unsupported",
     "unknown_contract",
@@ -441,6 +449,7 @@ fn check_document(doc: &Value, base: &Path) -> (Vec<Violation>, Option<journeys:
             service::figure(&mut c, pn, &format!("{pp}.service"), v);
         }
         rules::part(&mut c, pn, p, &parts);
+        ess::part(&mut c, pn, p);
         pools::part(&mut c, pn, p, &parts);
         contracts::part(&mut c, &named, pn, p);
         ports::part(&mut c, pn, p);

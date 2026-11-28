@@ -1,0 +1,77 @@
+format: cloudspec-architecture/1
+architecture: relay
+summary: One unit that runs a relay; it reads its credentials only from files a flag names and writes run files under a fixed directory of each instance.
+source:
+  format: agenticspec-deployment/1
+  digest: sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6
+  path: architecture.document
+parts:
+  desk:
+    block: scope
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6
+      path: binding.name
+  relay:
+    block: workloads
+    kind: service
+    in: desk
+    replicas: 1
+    image: registry.example/relay@sha256:6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b
+    claims:
+      cpu_millis: 500
+      memory_mib: 256
+    isolation: none
+    ports:
+    - port: 8080
+      bind: all
+      name: http
+      protocol: http
+    checks:
+      ready:
+        kind: http
+        path: /ready
+        port: 8080
+    secrets:
+    - relay-ca
+    - relay-token
+    args:
+    - --token-file
+    - /etc/relay/token
+    - --ca-dir
+    - /etc/relay/ca
+    secret_files:
+    - secret: relay-ca
+      path: /etc/relay/ca
+    - secret: relay-token
+      key: token
+      path: /etc/relay/token
+    scratch:
+    - path: /run/relay
+      size: 64Mi
+    - path: /tmp
+    egress: []
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6
+      path: units.relay
+  caller:
+    block: actors
+    kind: human
+    external: true
+    reach:
+      name: caller
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6
+      path: architecture.document.parts.caller
+links:
+- from: caller
+  to: relay
+  carries: request
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6
+    path: architecture.document.links[0]
+border:
+- relay
