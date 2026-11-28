@@ -7,7 +7,7 @@ title: 'In-memory runtime: any cloudspec architecture in one process, determinis
 relations:
 - serves: vision:cloudspec
 - depends_on: epic:building-blocks
-revision: 2
+revision: 3
 ---
 ## Order
 
@@ -42,6 +42,8 @@ A runtime that runs any cloudspec architecture in one process, deterministic und
 - One seeded event scheduler; no wall clock, no thread timing in the result.
 - A behavioural model per block kind, with its parameters in the block's profile.
 - In-memory adapters for every port of the port model.
+- An in-memory provider per contract, to which every contract need is bound by default with no
+  binding file; an explicit binding overrides it (`story:memory-binds-contracts`).
 - KPIs read from its events with the definitions of `epic:kpis`.
 - weft-sim's engine (`docs/boundary.md` § weft after the cut) as its starting point.
 

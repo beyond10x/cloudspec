@@ -15,7 +15,8 @@ cloudspec specification and every target is generated out of one:
 source --inbound translator--> cloudspec --outbound generator--> target
 ```
 
-Status: planning. No specification and no code exist yet. The plan is in `.engineering/`, the
+Status: planning. The first code is `crates/cloudspec-sim/`; no specification exists yet
+(`blocks/` is pending). The plan is in `.engineering/`, the
 vision in [`docs/vision.md`](docs/vision.md), and what moves here from other repositories in
 [`docs/boundary.md`](docs/boundary.md).
 
