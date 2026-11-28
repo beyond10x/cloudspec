@@ -54,7 +54,7 @@ files="$(sed -n 's/^output [0-9a-f]* //p' "$out/cloud.lock")"
 } > "$out/system.yaml"
 {
   echo "format: ess-inputs/2"
-  echo "requires: ess 0.99.2"
+  grep '^requires: ess ' "$root/blocks/ess-inputs.yaml"
   echo "specification:"
   echo "  - system.yaml"
   for f in $files; do echo "  - $f"; done
