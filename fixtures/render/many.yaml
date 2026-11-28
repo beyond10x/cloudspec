@@ -1,0 +1,169 @@
+format: cloudspec-architecture/1
+architecture: many
+summary: A hand-written neutral architecture with one scope that holds twenty service workloads and three contract needs. Every workload is of kind service; search runs three replicas, the others one; web and api serve a port, sessions provides a graph store, users needs a record store; cart and checkout use a key-value store, mailer and notifier a queue, images an artifact store; admin links to the scope itself.
+parts:
+  shop:
+    block: scope
+  web:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/web@sha256:0101010101010101010101010101010101010101010101010101010101010101
+    ports:
+    - 8080
+  api:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/api@sha256:0202020202020202020202020202020202020202020202020202020202020202
+    ports:
+    - 8081
+  search:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 3
+    image: registry.example/search@sha256:0303030303030303030303030303030303030303030303030303030303030303
+  catalog:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/catalog@sha256:0404040404040404040404040404040404040404040404040404040404040404
+  cart:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/cart@sha256:0505050505050505050505050505050505050505050505050505050505050505
+  checkout:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/checkout@sha256:0606060606060606060606060606060606060606060606060606060606060606
+  payments:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/payments@sha256:0707070707070707070707070707070707070707070707070707070707070707
+  users:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/users@sha256:0808080808080808080808080808080808080808080808080808080808080808
+    needs:
+    - contract: record_store
+  sessions:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/sessions@sha256:0909090909090909090909090909090909090909090909090909090909090909
+    ports:
+    - {name: graph, tcp: 7687}
+    provides:
+    - contract: graph_store
+      port: graph
+  reviews:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/reviews@sha256:1010101010101010101010101010101010101010101010101010101010101010
+  ratings:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/ratings@sha256:1111111111111111111111111111111111111111111111111111111111111111
+  images:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/images@sha256:1212121212121212121212121212121212121212121212121212121212121212
+  mailer:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/mailer@sha256:1313131313131313131313131313131313131313131313131313131313131313
+  notifier:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/notifier@sha256:1414141414141414141414141414141414141414141414141414141414141414
+  reports:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/reports@sha256:1515151515151515151515151515151515151515151515151515151515151515
+  audit:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/audit@sha256:1616161616161616161616161616161616161616161616161616161616161616
+  admin:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/admin@sha256:1717171717171717171717171717171717171717171717171717171717171717
+  pricing:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/pricing@sha256:1818181818181818181818181818181818181818181818181818181818181818
+  stock:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/stock@sha256:1919191919191919191919191919191919191919191919191919191919191919
+  shipping:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/shipping@sha256:2020202020202020202020202020202020202020202020202020202020202020
+  cache:
+    block: key_value_store
+    in: shop
+  jobs:
+    block: queue
+    in: shop
+  files:
+    block: artifact_store
+    in: shop
+links:
+- {from: web, to: api, carries: http, protocol: http}
+- {from: api, to: search, carries: http, protocol: http}
+- {from: api, to: catalog, carries: http, protocol: http}
+- {from: api, to: cart, carries: http, protocol: http}
+- {from: api, to: users, carries: http, protocol: http}
+- {from: api, to: reviews, carries: http, protocol: http}
+- {from: cart, to: checkout, carries: http, protocol: http}
+- {from: checkout, to: payments, carries: http, protocol: http}
+- {from: checkout, to: shipping, carries: http, protocol: http}
+- {from: catalog, to: pricing, carries: http, protocol: http}
+- {from: catalog, to: stock, carries: http, protocol: http}
+- {from: catalog, to: images, carries: http, protocol: http}
+- {from: reviews, to: ratings, carries: http, protocol: http}
+- {from: users, to: sessions, carries: http, protocol: http}
+- {from: cart, to: cache, carries: key_value_store.put}
+- {from: checkout, to: cache, carries: key_value_store.get}
+- {from: checkout, to: jobs, carries: queue.enqueue}
+- {from: mailer, to: jobs, carries: queue.receive}
+- {from: notifier, to: jobs, carries: queue.receive}
+- {from: images, to: files, carries: artifact_store.put}
+- {from: reports, to: audit, carries: http, protocol: http}
+- {from: admin, to: shop, carries: http, protocol: http}
