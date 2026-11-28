@@ -519,3 +519,53 @@ fn weft_refuses_udp_ports_the_l4_endpoint_and_host_network_by_name() {
         assert!(e["note"].as_str().unwrap().contains(name), "{e}");
     }
 }
+
+#[test]
+fn a_host_network_workload_with_scratch_keeps_its_empty_dir() {
+    // The media workload on the host network with a scratch directory
+    // (`story:workload-scratch-directories`): the pod gets hostNetwork and the emptyDir both.
+    let arch = variant_many(
+        L4,
+        "l4-host-scratch",
+        &[(
+            "    - {name: rtp, udp_range: [20000, 20009]}\n",
+            "    - {name: rtp, udp_range: [20000, 20009]}\n    scratch:\n    - {path: /var/spool/media, size: 256Mi}\n",
+        )],
+    );
+    let (run, out) = generate_with(&arch, "l4-host-scratch-out", &["--binding", &fx(BINDING)]);
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let d = yaml_file(&out.join("deployment-calls-media.yaml"));
+    let pod = &d["spec"]["template"]["spec"];
+    assert_eq!(pod["hostNetwork"], yaml("true"));
+    assert_eq!(pod["dnsPolicy"], yaml("ClusterFirstWithHostNet"));
+    assert_eq!(
+        pod["volumes"],
+        yaml("[{name: scratch-0, emptyDir: {sizeLimit: 256Mi}}]")
+    );
+    assert_eq!(
+        pod["containers"][0]["volumeMounts"],
+        yaml("[{name: scratch-0, mountPath: /var/spool/media}]")
+    );
+    let cov = coverage(&beside(&out));
+    assert_eq!(entry(&cov, G, "parts.media.scratch[0]")["status"], "mapped");
+    assert_eq!(
+        entry(&cov, G, "parts.media.network")["to"],
+        "hostNetwork: true, dnsPolicy: ClusterFirstWithHostNet"
+    );
+    // The manifest check holds the directory to the declared scratch and finds it whole.
+    let check = cloudspec(&[
+        "check",
+        "kubernetes",
+        "--dir",
+        out.to_str().unwrap(),
+        "--declared",
+        &arch,
+    ]);
+    let report: Value = serde_json::from_slice(&check.stdout).unwrap();
+    assert_eq!(check.status.code(), Some(0), "{report:#}");
+    assert_eq!(report["valid"], true, "{report:#}");
+}
