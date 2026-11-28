@@ -1,0 +1,13 @@
+format: cloudspec-contract/1
+contract: ess_runtime
+version: 1
+summary: A runtime that runs an ESS system, or one domain of it, from a repository at a full revision. It loads the system, accepts its commands and serves its views; which runtime plays it is a binding.
+operations:
+- {name: load, summary: "load the system or the domain a package names (repository, ref, path, domain or system) and start serving it", refusals: [package_unreachable, revision_unknown, system_invalid]}
+- {name: command, summary: "run one command of the loaded system and return its outcome or its refusal by name", refusals: [command_unknown, refused]}
+- {name: view, summary: "read one view of the loaded system", refusals: [view_unknown]}
+refusals: [package_unreachable, revision_unknown, system_invalid, command_unknown, refused, view_unknown]
+kpis:
+- {id: ess_runtime.load_time, event: load, measure: duration, unit: s}
+- {id: ess_runtime.command_latency_p99, event: command, measure: latency_p99, unit: ms}
+- {id: ess_runtime.view_latency_p99, event: view, measure: latency_p99, unit: ms}

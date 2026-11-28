@@ -1,0 +1,15 @@
+type: ess-scenario/6
+domain: cloud.scope
+scenario: scope-whose-placement-names-a-pool-and-pools-is-refused
+summary: A scope whose placement names one pool and a list of pools at once is refused as a placement of another form, and no scope is opened.
+arrange: []
+timeline:
+  - at: 2026-11-28T09:00:00Z
+    command: cloud.scope.OpenScope
+    actor: cloud.actors.ClusterOperator
+    input:
+      name: shop
+      placement: {pool: general, pools: [general, arm]}
+    outcome: placement-form
+    error: {name: cloud.scope.PlacementForm}
+    no_events: [cloud.scope.ScopeOpened]

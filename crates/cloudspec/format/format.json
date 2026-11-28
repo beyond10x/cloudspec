@@ -189,7 +189,7 @@
     },
     "node_pool": {
       "from": "cloud.infrastructure.NodePool",
-      "note": "a node pool of the target, layer 2, in no scope; a scope names it by placement.pool, a workload by node.pool, and in a document that declares one a name of no node_pool part is unknown_node_pool. autoscaled takes instance_families (and limits, min_size, max_size), a fixed pool machine_type and desired_size (and min_size <= desired_size <= max_size); node_pool_form otherwise",
+      "note": "a node pool of the target, layer 2, in no scope; a scope names it by placement.pool or in placement.pools, a workload by node.pool, and in a document that declares one a name of no node_pool part is unknown_node_pool. autoscaled takes instance_families (and limits, min_size, max_size), a fixed pool machine_type and desired_size (and min_size <= desired_size <= max_size); node_pool_form otherwise",
       "part": [
         "block"
       ],
@@ -214,6 +214,10 @@
         "instance_families": {
           "from": "cloud.infrastructure.NodePool.instance_families",
           "note": "the provider's instance families an autoscaled pool picks its machines from, a non-empty list of names"
+        },
+        "label_value": {
+          "from": "cloud.infrastructure.NodePool.label_value",
+          "note": "the value of the provider's node-group label that selects the pool's nodes, a non-empty name, the pool's name when left out; two pools selected by one value are node_pool_form. generate kubernetes writes it in the pool affinity on cloudspec/pool, translate kubernetes --pools <architecture> maps a label value back to the pool"
         },
         "limits": {
           "from": "cloud.infrastructure.NodePool.limits",
@@ -296,7 +300,7 @@
       "fields": {
         "placement": {
           "from": "cloud.scope.Scope.placement",
-          "note": "{host: <name>} or {pool: <name>, lease: {max_hours}}; placement_form otherwise"
+          "note": "{host: <name>}, {pool: <name>, lease?: {max_hours}} or {pools: [<name>, ...], lease?} (cloud.scope.Placement.pools: distinct node pools, the first the default a workload without node.pool runs on, a workload with node.arch and no node.pool on the first of that arch); placement_form otherwise, pool and pools together included"
         }
       }
     },
@@ -391,7 +395,7 @@
             },
             "node": {
               "from": "cloud.workloads.Workload.node",
-              "note": "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, or another pool) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool"
+              "note": "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, another pool, a pool not among its pools) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool"
             },
             "package": {
               "from": "cloud.workloads.Workload.package_kind"
@@ -447,6 +451,23 @@
             }
           }
         },
+        "ess_system": {
+          "fields": {
+            "needs": {
+              "note": "contract needs, block contract_need of layer 1; one of them, or a port of kind need, is on ess_runtime, the runtime that runs the system (ess_runtime_need_missing otherwise); not in blocks/"
+            },
+            "package": {
+              "from": "cloud.workloads.EssPackage",
+              "note": "{repository, ref, path, domain | system}: an ESS system, or one domain of it, in a repository at a full revision (ref, 40 lower-case hexadecimal digits) under a path relative to the repository; a missing, extra, empty or not textual field, or both or neither of domain and system, is ess_package_form, another ref ess_package_ref_form, an absolute path or one with a .. segment ess_package_path_form"
+            },
+            "ports": {
+              "note": "workload ports, docs/layers.md section 5; not in blocks/"
+            },
+            "provides": {
+              "note": "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"
+            }
+          }
+        },
         "frontend": {
           "fields": {
             "checks": {
@@ -491,7 +512,7 @@
             },
             "node": {
               "from": "cloud.workloads.Workload.node",
-              "note": "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, or another pool) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool"
+              "note": "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, another pool, a pool not among its pools) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool"
             },
             "package": {
               "from": "cloud.workloads.WebBundle",
@@ -699,7 +720,7 @@
             },
             "node": {
               "from": "cloud.workloads.Workload.node",
-              "note": "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, or another pool) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool"
+              "note": "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, another pool, a pool not among its pools) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool"
             },
             "package": {
               "from": "cloud.workloads.Workload.package_kind",

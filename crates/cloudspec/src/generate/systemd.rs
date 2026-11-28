@@ -3,7 +3,8 @@
 //!
 //! The units of one scope are written: the scope `--scope` names, else the one scope that holds a
 //! workload. A part in another scope is listed as not selected; the scope's `placement` is only
-//! noted (systemd does not choose the host its units are installed on).
+//! noted (systemd does not choose the host its units are installed on); of a scope of several
+//! `pools`, the default, the first, on which every process runs (a process takes no `node`).
 //!
 //! A `workloads` part of kind `process` becomes `<part>.service`: a user unit under `user/` when
 //! `run_as.user` is `deployer` (installed in the deploying user's `systemd --user`), else a system
@@ -58,7 +59,8 @@
 //! readiness probe).
 //!
 //! Refused by name: a workload of kind `service` (`container_no_systemd_form`), `agent`
-//! (`agent_no_systemd_form`) or `frontend` (`frontend_no_systemd_form`), a secret
+//! (`agent_no_systemd_form`), `frontend` (`frontend_no_systemd_form`) or `ess_system`
+//! (`ess_system_no_systemd_form`), a secret
 //! (`secret_no_systemd_form`), a variable from a secret (`environment_secret_no_systemd_form`), a
 //! secret file (`secret_file_no_systemd_form`), a scratch directory with no such path
 //! (`scratch_no_systemd_form`), a `resources` part (`resource_no_systemd_form`),
@@ -535,6 +537,11 @@ pub fn generate(
                         "frontend_no_systemd_form",
                         &format!("frontend workload {pn} is a web bundle served from a built image behind an ingress; systemd has no form for either"),
                     ),
+                    Some(crate::arch::ess::KIND) => step.refuse(
+                        &pp,
+                        "ess_system_no_systemd_form",
+                        &format!("ess_system workload {pn} is an ESS system run by the runtime bound to its need on ess_runtime; a systemd unit runs a host program, and no runtime that serves ESS systems has a unit yet"),
+                    ),
                     k => step.refuse(
                         &pp,
                         "block_no_systemd_form",
@@ -630,11 +637,22 @@ fn placement(step: &mut Step, pn: &str, v: &Value) {
             &format!("the units are for host {h}: systemd does not choose the host its units are installed on, whoever installs them does"),
         );
     }
-    if let Some(pool) = str_at(v, &["pool"]) {
+    // A scope of several pools: its processes take no node requirement, so each runs on the
+    // default, the first.
+    let pools = crate::arch::pools::allowed(v);
+    if let Some(pool) = pools.first() {
+        let which = if v.get("pools").is_some() {
+            format!(
+                ", the default of the pools its scope allows ({}), where every process runs",
+                pools.join(", ")
+            )
+        } else {
+            String::new()
+        };
         step.loss(
             &obj,
             None,
-            &format!("the units are for a machine of pool {pool}: systemd does not choose the host its units are installed on, the runtime that leases the machine does"),
+            &format!("the units are for a machine of pool {pool}{which}: systemd does not choose the host its units are installed on, the runtime that leases the machine does"),
         );
         if let Some(l) = v.get("lease") {
             let hours = at(l, &["max_hours"]).and_then(text).unwrap_or_default();

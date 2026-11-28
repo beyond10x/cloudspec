@@ -10,11 +10,12 @@
 //! path, each TCP port, unix socket and FIFO weft serves, each egress as a claim or as the link it
 //! names, each `${instance}` of its command or environment and each `${home}` or `${runtime_dir}`
 //! of its command, environment, host directories or socket paths, unless weft would run it
-//! otherwise than written ([`process_row`]); a scope's placement maps (its lease with loss); a
-//! link maps on the served port that carries it ([`carrier`]), a data link with loss (weft records
-//! it and moves no data); a border part maps; the text variables of an environment and the
-//! arguments of a service or an agent map. Every other workload kind (service, agent, frontend),
-//! a port weft does not serve, a contract port, an egress weft cannot read, a link no served port
+//! otherwise than written ([`process_row`]); a scope's placement maps (its lease with loss), a
+//! placement of several `pools` is refused by name (weft reads one pool of a scope); a link maps
+//! on the served port that carries it ([`carrier`]), a data link with loss (weft records it and
+//! moves no data); a border part maps; the text variables of an environment and the arguments of
+//! a service or an agent map. Every other workload kind (service, agent, ess_system, frontend), a
+//! port weft does not serve, a contract port, an egress weft cannot read, a link no served port
 //! carries, an endpoint, a secret, a volume, a host directory of a service or an agent, a parity,
 //! a socket activation, a path of the deploying user where weft does not write it, a variable
 //! from a secret, a secret file, a scratch directory and the other host settings of a process
@@ -904,7 +905,17 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
         match (str_at(p, &["block"]), kind) {
             (Some("scope"), _) => {
                 cover(&mut step, runs::SCOPE, &pp, pn);
-                if let Some(pl) = p.get("placement") {
+                if let Some(pl) = p.get("placement").filter(|pl| pl.get("pools").is_some()) {
+                    // weft's reader takes `placement.pool` alone: the scope would reach it
+                    // unplaced.
+                    let pools = crate::arch::pools::allowed(pl).join(", ");
+                    cover(
+                        &mut step,
+                        runs::SCOPE_POOLS,
+                        &format!("{pp}.placement"),
+                        &format!("{pn} on pools {pools}"),
+                    );
+                } else if let Some(pl) = p.get("placement") {
                     let on = str_at(pl, &["host"])
                         .map(|h| format!("host {h}"))
                         .or_else(|| str_at(pl, &["pool"]).map(|x| format!("pool {x}")))
@@ -929,6 +940,15 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
                 }
             }
             (Some("workloads"), Some("snippet")) => snippet(&mut step, &pp, pn, p, &parts),
+            (Some("workloads"), Some(k @ crate::arch::ess::KIND)) => {
+                cover(
+                    &mut step,
+                    runs::ESS_SYSTEM,
+                    &pp,
+                    &format!("{pn}, workload kind {k}"),
+                );
+                host_and_network(&mut step, &pp, p, false, &links);
+            }
             (Some("workloads"), Some(k @ ("service" | "agent" | "frontend" | "process"))) => {
                 let (row, more) = match k {
                     "service" => (runs::SERVICE, String::new()),

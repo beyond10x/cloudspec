@@ -1,0 +1,64 @@
+format: cloudspec-architecture/1
+architecture: scope-pools
+summary: A shop whose scope allows two node pools of the target, general of amd64 nodes in three zones, its default, and arm of arm64 nodes in one zone (placement.pools, the first the default). The gateway names no pool and runs on the default; search requires arm64 and names no pool, so it runs on arm, the first allowed pool of arm64 nodes, whose one zone the check finds a single point of failure (one_failure_domain) on browse; the indexer names arm itself. generate kubernetes writes each pod's pool affinity on the pool it runs on (fixtures/kubernetes/scope-pools).
+parts:
+  general:
+    block: node_pool
+    autoscaled: true
+    instance_families: [standard]
+    arch: amd64
+    zones: [zone-a, zone-b, zone-c]
+  arm:
+    block: node_pool
+    autoscaled: true
+    instance_families: [arm-standard]
+    arch: arm64
+    zones: [zone-a]
+  shop:
+    block: scope
+    placement: {pools: [general, arm]}
+  customer:
+    block: actors
+    kind: human
+    external: true
+  gateway:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 3
+    spread: {over: zone, required: true}
+    image: registry.example/gateway@sha256:0000000000000000000000000000000000000000000000000000000000000031
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  search:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: zone, required: true}
+    node: {arch: arm64}
+    image: registry.example/search@sha256:0000000000000000000000000000000000000000000000000000000000000032
+    claims: {cpu_millis: 200, memory_mib: 256}
+    isolation: container
+    ports: [8080]
+  indexer:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    node: {pool: arm}
+    image: registry.example/indexer@sha256:0000000000000000000000000000000000000000000000000000000000000033
+    claims: {cpu_millis: 100, memory_mib: 128}
+    isolation: container
+    ports: [8080]
+links:
+- {from: customer, to: gateway, carries: http, protocol: http}
+- {from: gateway, to: search, carries: http, protocol: http}
+- {from: gateway, to: indexer, carries: http, protocol: http}
+border:
+- gateway
+journeys:
+- name: browse
+  from: customer
+  path: [customer->gateway, gateway->search]

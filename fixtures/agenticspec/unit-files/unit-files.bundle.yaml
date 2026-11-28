@@ -1,0 +1,64 @@
+format: agenticspec-deployment/1
+generator: agenticspec 0.5.0
+architecture:
+  name: relay
+  document:
+    format: agenticspec-architecture/1
+    architecture: relay
+    summary: One unit that runs a relay; it reads its credentials only from files a flag names and writes run files under a fixed directory of each instance.
+    parts:
+      relay: {block: runtime}
+      caller: {block: principal, kind: human}
+    links:
+    - {from: caller, to: relay, carries: request}
+    border: [relay]
+binding:
+  name: desk
+  document:
+    format: agenticspec-binding/1
+    binding: desk
+    architecture: relay
+    target: {isolation: container}
+packing:
+  strategy: units
+  document:
+    units:
+    - {name: relay, kind: core, parts: [relay], replicas: 1}
+    external:
+    - {part: caller, kind: principal, reach: {name: caller}}
+external: []
+units:
+- name: relay
+  kind: core
+  parts: [relay]
+  replicas: 1
+  code: {runtime: "sha256:6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b"}
+  claims:
+    accelerators: 0
+    cpu_millis: 500
+    memory_mib: 256
+    volumes: []
+  isolation: none
+  checks:
+    ready: {kind: http, path: /ready, port: 8080}
+  config:
+    args: [--token-file, /etc/relay/token, --ca-dir, /etc/relay/ca]
+    secret_files:
+    - {path: /etc/relay/ca, secret: relay-ca}
+    - {path: /etc/relay/token, secret: relay-token, key: token}
+  scratch:
+  - {mount: /run/relay, size: 64Mi}
+  - {mount: /tmp}
+  egress: []
+  secrets: [relay-ca, relay-token]
+  roles: []
+ingress:
+- {unit: relay, part: relay, ingress: web, protocol: http, port: 8080, bind: all}
+requirements: []
+nested: {}
+agents: {}
+runtimes:
+  sha256:6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b:
+    image: registry.example/relay
+    name: relay
+digest: sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6

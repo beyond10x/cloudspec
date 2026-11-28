@@ -10,6 +10,9 @@ parts:
   leased:
     block: scope
     placement: {pool: build, lease: {max_hours: 8}}
+  pooled:
+    block: scope
+    placement: {pools: [build, build-arm]}
   hello:
     block: workloads
     kind: snippet
@@ -42,8 +45,8 @@ parts:
     image: registry.example/api@sha256:0000000000000000000000000000000000000000000000000000000000000003
     ports:
     - 8080
-    - {name: store, direction: out, kind: use, contract: store-api/1}
     - {name: sock, unix: /run/api/api.sock, activation: none}
+    - {name: store, direction: out, kind: use, contract: store-api/1, required: false}
     volumes:
     - {host_path: /srv/api, mount: same, mode: ro}
     egress:
@@ -68,6 +71,18 @@ parts:
     block: workloads
     kind: frontend
     in: shop
+    package: {kind: web_bundle, digest: "sha256:0000000000000000000000000000000000000000000000000000000000000006"}
+  rules:
+    block: workloads
+    kind: ess_system
+    in: shop
+    package:
+      repository: https://git.example/example/rules.git
+      ref: 4b8d47c0e1f2a3b4c5d6e7f8091a2b3c4d5e6f70
+      path: spec
+      system: rules
+    needs:
+    - contract: ess_runtime
   daemon:
     block: workloads
     kind: process

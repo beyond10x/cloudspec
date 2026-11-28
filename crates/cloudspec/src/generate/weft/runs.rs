@@ -93,8 +93,10 @@ pub const EGRESS_LINK_MISSING: usize = 71;
 pub const EGRESS_UNREADABLE: usize = 72;
 pub const DATA_LINK_PORT: usize = 73;
 pub const STOP_UNKEPT: usize = 74;
+pub const ESS_SYSTEM: usize = 75;
+pub const SCOPE_POOLS: usize = 76;
 
-pub const TABLE: [Row; 75] = [
+pub const TABLE: [Row; 77] = [
     Row {
         what: "one bounded command on the local placement, package kind snippet",
         runs: Runs::Yes("cloud.workloads.Workload package_kind Snippet"),
@@ -402,6 +404,14 @@ pub const TABLE: [Row; 75] = [
     Row {
         what: "a stop of a host process weft does not keep: a grace over 10 s, or a kill other than group (weft refuses it at start today: NotServed stop.grace, stop.kill)",
         runs: Runs::No("weft_stop_unsupported"),
+    },
+    Row {
+        what: "an ESS system run by the runtime bound to its need on ess_runtime",
+        runs: Runs::No("weft_ess_system_unsupported"),
+    },
+    Row {
+        what: "a scope that allows several node pools (placement.pools): weft reads one pool of a scope",
+        runs: Runs::No("weft_scope_pools_unsupported"),
     },
 ];
 

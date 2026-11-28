@@ -10,6 +10,8 @@ use std::path::PathBuf;
 
 use super::{cloudspec, fixtures, fx, ok, scratch};
 
+mod references;
+
 const ARCH: &str = "render/shop.yaml";
 const MODEL_OPEN: &str = "<script id=\"agenticspec-data\" type=\"application/json\">";
 
@@ -177,24 +179,51 @@ fn a_refusal_of_the_check_result_is_drawn_on_its_port_and_its_part() {
 }
 
 #[test]
-fn without_a_check_result_the_renderer_marks_the_unlinked_required_use_port() {
+fn without_a_check_result_no_port_of_the_example_is_unresolved() {
     let (page, model) = render("render-bare", false);
-    let unresolved = marks(&model, "use_unresolved");
-    assert_eq!(
-        unresolved.len(),
-        1,
-        "stt_backup is optional, assist and stt are linked"
+    assert!(
+        marks(&model, "use_unresolved").is_empty(),
+        "orders and stt_backup are optional, assist and stt are linked"
     );
-    assert_eq!(unresolved[0]["target"]["port"], "orders");
-    assert!(unresolved[0]["detail"]
-        .as_str()
-        .unwrap()
-        .contains("drawn by the renderer"));
     assert!(marks(&model, "public_channel_off_edge").is_empty());
     assert!(port(&model, "agent", "call").get("via").is_none());
-    assert!(split(&page)
+    assert!(!split(&page)
         .1
         .contains("<tspan class=\"rule\">use_unresolved</tspan>"));
+}
+
+#[test]
+fn an_unlinked_required_use_port_is_refused_by_the_check_before_a_page_is_drawn() {
+    // The example with orders required: the check refuses it (use_unresolved) and render draws
+    // no page; the renderer never sees the port.
+    let text = std::fs::read_to_string(fx(ARCH)).unwrap();
+    let optional = "contract: orders/1, required: false}";
+    assert!(text.contains(optional));
+    let dir = scratch("render-required-unlinked");
+    let from = dir.join("shop.yaml");
+    std::fs::write(
+        &from,
+        text.replacen(optional, "contract: orders/1, required: true}", 1),
+    )
+    .unwrap();
+    let page = dir.join("page.html");
+    let run = cloudspec(&[
+        "render",
+        "html",
+        "--from",
+        from.to_str().unwrap(),
+        "--out",
+        page.to_str().unwrap(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    assert!(!page.exists());
+    let printed: Value = serde_json::from_slice(&run.stdout).unwrap();
+    let v = printed[0]["violations"].as_array().unwrap();
+    assert_eq!(v.len(), 1, "{printed:#}");
+    assert_eq!(v[0]["rule"], "use_unresolved");
+    assert_eq!(v[0]["subject"], "api");
+    assert_eq!(v[0]["port"], "orders");
+    assert!(v[0]["message"].as_str().unwrap().contains("orders/1"));
 }
 
 #[test]
