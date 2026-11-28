@@ -1,0 +1,90 @@
+format: cloudspec-architecture/1
+architecture: host-pool
+summary: The units a build-pool daemon runs with, written by hand once and reproduced here (story:systemd-unit-fidelity). On the workstation the daemon runs as the deploying user from its home, re-executes in place on reload (same process ID), gives every job it runs as a child two hours to stop, and yields the CPU to interactive work; its claims are a reservation, not a ceiling. On each leased build node a node daemon runs as the build user, after a privileged pre-start that prepares its work directory, with many open files. For each build node the workstation runs a refresh loop, a template unit restarted always, kept down on exit code 2, reading an optional environment file per node. generate systemd writes the units of each scope with the binding host-pool.binding.yaml (fixtures/systemd/host-pool/<scope>).
+parts:
+  workstation:
+    block: scope
+    placement: {host: workstation}
+  build-node:
+    block: scope
+    placement: {pool: build, lease: {max_hours: 12}}
+  pool-daemon:
+    block: workloads
+    kind: process
+    shape: daemon
+    in: workstation
+    command: ['${home}/.local/bin/poold', serve, --slots, '40']
+    environment:
+      PATH: '${home}/.cargo/bin:${home}/.local/bin:/usr/local/bin:/usr/bin:/bin'
+    claims:
+      cpu_millis: 1000
+      memory_mib: 1024
+    isolation: none
+    run_as: {user: deployer}
+    upgrade: {reload: {signal: HUP}}
+    stop: {grace: 2h, kill: mixed}
+    priority: {cpu: background}
+    ports:
+    - {name: jobs, unix: '${runtime_dir}/poold/jobs.sock'}
+    - {name: web, tcp: 9090, bind: loopback, protocol: http}
+    volumes:
+    - {host_path: '${home}/checkouts', mount: same, mode: rw}
+  node-daemon:
+    block: workloads
+    kind: process
+    shape: daemon
+    in: build-node
+    command: [/usr/local/bin/poold, node]
+    isolation: none
+    run_as: {user: builder}
+    prestart:
+    - {command: [/usr/local/libexec/poold-prepare, /srv/pool], privileged: true}
+    limits: {open_files: 65536}
+    stop: {kill: group}
+    upgrade: {reload: {signal: HUP}}
+    ports:
+    - {name: ssh, tcp: 22, bind: all, protocol: ssh}
+    volumes:
+    - {host_path: /srv/pool, mount: same, mode: rw}
+  node-refresh:
+    block: workloads
+    kind: process
+    shape: daemon
+    in: workstation
+    per: build-node
+    command: [sh, '${home}/.local/share/poold/refresh.sh', '${instance}', '60']
+    isolation: none
+    run_as: {user: deployer}
+    restart: {policy: always, delay: 10s, keep_down_on_exit: [2]}
+    environment_files:
+    - {path: '${home}/.config/poold/nodes/${instance}.env', optional: true}
+  session:
+    block: actors
+    kind: agent
+    external: true
+    in: workstation
+links:
+- from: session
+  to: pool-daemon
+  carries: job
+  to_port: jobs
+- from: pool-daemon
+  to: node-daemon
+  carries: job
+  protocol: ssh
+  to_port: ssh
+- from: pool-daemon
+  to: node-daemon
+  carries: tree
+  protocol: ssh
+  to_port: ssh
+  data: push
+- from: node-refresh
+  to: node-daemon
+  carries: toolchains
+  protocol: ssh
+  to_port: ssh
+  data: push
+parity:
+  scopes: [workstation, build-node]
+  facts: [rustc_commit, rust_targets, go_version]

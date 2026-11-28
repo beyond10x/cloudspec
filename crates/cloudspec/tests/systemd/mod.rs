@@ -734,6 +734,8 @@ fn systemd_analyze_verify_accepts_the_units_when_it_is_installed() {
         fixtures().join("systemd/snippet"),
         activated,
         settings,
+        fixtures().join("systemd/host-pool/workstation"),
+        fixtures().join("systemd/host-pool/build-node"),
     ];
     for (i, src) in sources.iter().enumerate() {
         for (rel, bytes) in tree(src) {

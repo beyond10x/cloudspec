@@ -6,7 +6,7 @@
 use serde_json::Value;
 
 use super::{arch, refused, systemd, text, tree, violations, S};
-use crate::{cloudspec, coverage, entry, scratch};
+use crate::{cloudspec, coverage, entry, fixtures, fx, scratch};
 
 /// A scope `ws`, a scope `node` and a process run as the user `builder`, with every host
 /// setting; and a refresh job per `node` naming its instance.
@@ -68,15 +68,7 @@ fn each_host_setting_of_a_process_is_its_directive_and_claims_are_no_ceiling() {
         ]
     );
     let d = text(&out.join("system/d.service"));
-    let service: Vec<&str> = d
-        .split("[Service]\n")
-        .nth(1)
-        .unwrap()
-        .split("\n\n")
-        .next()
-        .unwrap()
-        .lines()
-        .collect();
+    let service = service_lines(&d);
     assert_eq!(
         service,
         [
@@ -430,4 +422,92 @@ fn a_binding_passes_settings_through_listed_as_unmodelled_and_never_a_modelled_k
     let cov = coverage(&k8s.join("coverage.json"));
     let e = entry(&cov, "generate kubernetes", "binding.systemd.d.service");
     assert_eq!(e["status"], "mapped_with_loss", "{e}");
+}
+
+/// The lines of the `[Service]` section of a unit file.
+fn service_lines(unit: &str) -> Vec<&str> {
+    unit.split("[Service]\n")
+        .nth(1)
+        .unwrap()
+        .split("\n\n")
+        .next()
+        .unwrap()
+        .lines()
+        .collect()
+}
+
+#[test]
+fn the_hand_written_units_of_a_host_daemon_are_reproduced_from_a_neutral_fixture() {
+    let from = fx("cloudspec/host-pool.yaml");
+    let binding = fx("cloudspec/host-pool.binding.yaml");
+    for scope in ["workstation", "build-node"] {
+        let (code, err, out) = systemd(
+            &from,
+            &format!("host-pool-{scope}"),
+            &["--scope", scope, "--binding", &binding],
+        );
+        assert_eq!(code, Some(0), "{scope}: {err}");
+        let golden = fixtures().join("systemd/host-pool").join(scope);
+        assert_eq!(tree(&out), tree(&golden), "{scope}: byte for byte");
+    }
+    let ws = fixtures().join("systemd/host-pool/workstation");
+    assert_eq!(
+        service_lines(&text(&ws.join("user/pool-daemon.service"))),
+        [
+            "Type=exec",
+            "ExecStart=%h/.local/bin/poold serve --slots 40",
+            "ExecReload=/bin/kill -HUP $MAINPID",
+            "Restart=on-failure",
+            "TimeoutStopSec=2h",
+            "KillMode=mixed",
+            "Environment=PATH=%h/.cargo/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin",
+            "CPUWeight=20",
+        ]
+    );
+    assert_eq!(
+        service_lines(&text(&ws.join("user/node-refresh@.service"))),
+        [
+            "Type=exec",
+            "ExecStart=sh %h/.local/share/poold/refresh.sh %i 60",
+            "Restart=always",
+            "RestartSec=10s",
+            "RestartPreventExitStatus=2",
+            "EnvironmentFile=-%h/.config/poold/nodes/%i.env",
+            "Nice=10",
+        ]
+    );
+    let node = text(&fixtures().join("systemd/host-pool/build-node/system/node-daemon.service"));
+    assert_eq!(
+        service_lines(&node),
+        [
+            "Type=exec",
+            "ExecStartPre=+/usr/local/libexec/poold-prepare /srv/pool",
+            "ExecStart=/usr/local/bin/poold node",
+            "ExecReload=/bin/kill -HUP $MAINPID",
+            "Restart=on-failure",
+            "KillMode=control-group",
+            "User=builder",
+            "LimitNOFILE=65536",
+        ]
+    );
+    assert!(node.contains("\nAfter=network-online.target\n"), "{node}");
+
+    let cov = coverage(&ws.join("coverage.json"));
+    for (object, status) in [
+        ("parts.pool-daemon.claims", "mapped_with_loss"),
+        ("parts.pool-daemon.upgrade", "mapped"),
+        ("parts.pool-daemon.volumes[0]", "mapped"),
+        ("parts.node-refresh.per", "mapped_with_loss"),
+        (
+            "binding.systemd.node-refresh@.service.Service.Nice",
+            "mapped",
+        ),
+        ("binding.systemd.node-daemon.service", "mapped"),
+    ] {
+        assert_eq!(entry(&cov, S, object)["status"], status, "{object}");
+    }
+    let other = entry(&cov, S, "binding.systemd.node-daemon.service")["note"]
+        .as_str()
+        .unwrap();
+    assert!(other.contains("not selected"), "{other}");
 }

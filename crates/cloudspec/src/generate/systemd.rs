@@ -60,8 +60,9 @@
 //! architecture has no construct for to a unit that is written, each listed as unmodelled; a key
 //! written from the architecture is refused (`systemd_setting_modelled`), and so is a setting
 //! that is no line of a unit file (`systemd_setting_invalid`) and a unit not written
-//! (`systemd_unit_unknown`). `ProtectSystem=` or `ProtectHome=` passed to a service is the
-//! protection setting that brings `ReadWritePaths=`.
+//! (`systemd_unit_unknown`; a unit of a part in another scope is listed as not selected).
+//! `ProtectSystem=` or `ProtectHome=` passed to a service is the protection setting that brings
+//! `ReadWritePaths=`.
 //!
 //! Unlike the Kubernetes generator, the units that can be written are written when other parts are
 //! refused; the run then exits 1.
@@ -566,7 +567,29 @@ pub fn generate(
         );
     }
     for (u, _) in entries(binding.and_then(|b| b.get("systemd"))) {
-        if !out.iter().any(|x| x.file.rsplit('/').next() == Some(u)) {
+        if out.iter().any(|x| x.file.rsplit('/').next() == Some(u)) {
+            continue;
+        }
+        let stem = u
+            .strip_suffix(".service")
+            .or_else(|| u.strip_suffix(".socket"))
+            .unwrap_or(u);
+        let elsewhere = parts.iter().find_map(|(pn, _)| {
+            let s = scope_of(&parts, pn).filter(|s| Some(*s) != sel)?;
+            let named = stem == *pn
+                || stem.strip_suffix('@') == Some(*pn)
+                || stem
+                    .strip_prefix(*pn)
+                    .is_some_and(|r| r.starts_with('-') && u.ends_with(".socket"));
+            named.then_some((*pn, s))
+        });
+        if let Some((pn, s)) = elsewhere {
+            step.mapped(
+                &format!("binding.systemd.{u}"),
+                "",
+                &format!("a unit of {pn}, in scope {s}, not selected: its settings are written with --scope {s}"),
+            );
+        } else {
             step.refuse(
                 &format!("binding.systemd.{u}"),
                 "systemd_unit_unknown",

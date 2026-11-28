@@ -596,7 +596,10 @@ a workload; with several such scopes and no `--scope` the run stops (exit 2), as
 different hosts. A part of another scope is listed as not selected. The scope's `placement` is
 only noted (loss): systemd does not choose the host its units are installed on.
 `fixtures/systemd/host-daemon/<scope>` holds the units of `fixtures/cloudspec/host-daemon.yaml`
-for each of its scopes.
+for each of its scopes. `fixtures/systemd/host-pool/<scope>` holds those of
+`fixtures/cloudspec/host-pool.yaml` with its binding: the units a build-pool daemon runs with,
+written by hand once and reproduced from the architecture (each host setting of § Process
+workloads, a template unit and settings passed through).
 
 | construct | unit |
 |---|---|
@@ -648,9 +651,9 @@ the note "unmodelled: passed through by the binding". A key the generator writes
 architecture (`ExecStart=`, `KillMode=`, `CPUQuota=` and the others of the table above, or one the
 unit already has) is refused (`systemd_setting_modelled`), and so is a section, key or value that
 is no single line of a unit file (`systemd_setting_invalid`) and a unit the run does not write
-(`systemd_unit_unknown`). `ProtectSystem=` or `ProtectHome=` passed to a service (other than `no`
-or `false`) is the protection setting that brings `ReadWritePaths=` for its read-write host
-directories. `generate kubernetes` maps each passed unit with loss: it writes no unit.
+(`systemd_unit_unknown`); a unit of a part in another scope is listed as not selected.
+`ProtectSystem=` or `ProtectHome=` passed to a service (other than `no` or `false`) is the
+protection setting that brings `ReadWritePaths=` for its read-write host directories. `generate kubernetes` maps each passed unit with loss: it writes no unit.
 
 Unlike `generate kubernetes`, which writes nothing when a part is refused, `generate systemd`
 writes every unit it can and exits 1 when anything was refused: a host target typically refuses
