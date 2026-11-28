@@ -361,7 +361,13 @@ fn the_page_shows_regions_parts_ports_transports_and_coverage() {
         .collect();
     assert_eq!(
         panels,
-        ["Ports", "Refusals", "Coverage by layer", "Coverage"]
+        [
+            "Links",
+            "Ports",
+            "Refusals",
+            "Coverage by layer",
+            "Coverage"
+        ]
     );
     let (_, html) = split(&page);
     for s in [
@@ -980,6 +986,65 @@ fn the_bands_stack_top_to_bottom_in_layer_order() {
             "{id} ({x} {y} {w} {h}) lies inside band {band} ({bx} {by} {bw} {bh})"
         );
     }
+}
+
+#[test]
+fn the_links_panel_lists_every_link_below_the_graph() {
+    for (name, arch) in [
+        ("render-links-many", fx(MANY)),
+        ("render-links-shop", fx(ARCH)),
+    ] {
+        let (page, model) = render_file(name, &arch, &[]);
+        let doc: serde_norway::Value =
+            serde_norway::from_slice(&std::fs::read(&arch).unwrap()).unwrap();
+        let links = doc["links"].as_sequence().unwrap();
+        let p = panel(&model, "Links").unwrap_or_else(|| panic!("{name}: no panel Links"));
+        assert_eq!(p["place"], "below", "{name}");
+        assert_eq!(
+            p["columns"],
+            serde_json::json!(["from", "to", "protocol", "carries", "drawn"]),
+            "{name}"
+        );
+        let rows = p["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), links.len(), "{name}: one row per link");
+        for (row, l) in rows.iter().zip(links) {
+            let field = |k: &str| l.get(k).and_then(|v| v.as_str()).unwrap_or("");
+            assert_eq!(row[0], field("from"), "{name}");
+            assert_eq!(row[1], field("to"), "{name}");
+            assert_eq!(row[2], field("protocol"), "{name}");
+        }
+        let undrawn: usize = panel(&model, "Links not drawn")
+            .map(|u| {
+                u["rows"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|r| r[3].as_str().unwrap().parse::<usize>().unwrap())
+                    .sum()
+            })
+            .unwrap_or(0);
+        assert_eq!(
+            rows.iter().filter(|r| r[4] == "no").count(),
+            undrawn,
+            "{name}: a link not drawn says so"
+        );
+        assert_eq!(
+            rows.iter().filter(|r| r[4] == "yes").count(),
+            links.len() - undrawn,
+            "{name}"
+        );
+        let (_, html) = split(&page);
+        let side = html.find("<aside class=\"side\">").map_or("", |at| {
+            &html[at..at + html[at..].find("</aside>").unwrap()]
+        });
+        assert!(!side.contains("<h2>Links</h2>"), "{name}");
+        assert!(html.contains("aria-label=\"Links\">"), "{name}");
+    }
+    let (_, model) = render_file("render-links-many-undrawn", &fx(MANY), &[]);
+    assert!(
+        panel(&model, "Links not drawn").is_some(),
+        "Links not drawn stays"
+    );
 }
 
 #[test]

@@ -8,9 +8,10 @@
 //!   (`layers::BLOCKS`); a part whose block is in no layer sits in a last band, "outside the
 //!   layers". The badge `layer` (`on: panel`) names each node's layer. A region's `in` is the
 //!   text of its heading only; the renderer finds a band by the region tree, not by `in`.
-//! - The panels that list one row per item ("Links not drawn", "Ports", "Refusals", "Coverage")
-//!   are `place: below`, across the page under the graph; the summaries ("Same on every card of
-//!   a group", "Coverage by layer") stay beside it.
+//! - The panel "Links" lists every link as written (from, to, protocol, carries, and whether its
+//!   edge is drawn). The panels that list one row per item ("Links", "Links not drawn", "Ports",
+//!   "Refusals", "Coverage") are `place: below`, across the page under the graph; the summaries
+//!   ("Same on every card of a group", "Coverage by layer") stay beside it.
 //! - `scope` parts are regions, nested by `in`, inside the band of the workloads (layer 5), or of
 //!   layer 3 when no workload is drawn; a scope with `per` is one copy per instance of that part.
 //!   A workload whose `in` names a scope sits in that region; a part of another layer sits in
@@ -687,6 +688,26 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
             ]);
         }
     }
+    // Every link as it is written, one row each, whether its edge is drawn or not: with many
+    // edges the table is the readable form of the links.
+    let link_rows: Vec<Vec<String>> = links
+        .iter()
+        .filter_map(|l| {
+            let (from, to) = (str_at(l, &["from"])?, str_at(l, &["to"])?);
+            Some(vec![
+                from.into(),
+                to.into(),
+                str_at(l, &["protocol"]).unwrap_or("").into(),
+                l.get("carries").map(short).unwrap_or_default(),
+                if is_node(from) && is_node(to) {
+                    "yes"
+                } else {
+                    "no"
+                }
+                .into(),
+            ])
+        })
+        .collect();
 
     let mut marks = Vec::new();
     let mut refusals: Vec<Vec<String>> = Vec::new();
@@ -761,6 +782,16 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                 .to_vec(),
             rows: common,
             place: Place::Side,
+        });
+    }
+    if !link_rows.is_empty() {
+        panels.push(Panel {
+            title: "Links".into(),
+            columns: ["from", "to", "protocol", "carries", "drawn"]
+                .map(String::from)
+                .to_vec(),
+            rows: link_rows,
+            place: Place::Below,
         });
     }
     if !undrawn.is_empty() {

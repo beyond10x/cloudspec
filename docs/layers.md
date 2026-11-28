@@ -997,10 +997,11 @@ The renderer's legend lists group names only, and a group's name is also each ca
 a value named in the legend would be drawn on every card again; a legend line per group is for
 agenticspec to add.
 
-The panels that list one row per item ("Links not drawn", "Ports", "Refusals", "Coverage") are
-`place: below`: across the page under the graph. The summaries ("Same on every card of a group",
-"Coverage by layer") stay in the column beside the graph. The renderer wraps a cell value longer
-than 32 characters and gives it its full value as its title.
+The panel "Links" lists every link as written: from, to, protocol, carries, and whether its edge
+is drawn. The panels that list one row per item ("Links", "Links not drawn", "Ports", "Refusals",
+"Coverage") are `place: below`: across the page under the graph. The summaries ("Same on every
+card of a group", "Coverage by layer") stay in the column beside the graph. The renderer wraps a
+cell value longer than 32 characters and gives it its full value as its title.
 
 ## Layout
 
