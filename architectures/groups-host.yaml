@@ -1,0 +1,79 @@
+format: cloudspec-architecture/1
+architecture: groups-host
+summary: A hand-written neutral build pool on a workstation and a leased build node, in groups. The group local sits in the scope workstation and holds the daemon, its job and a cleanup snippet; the group clients sits in local and holds the two actors; the group remote holds the scope build-node. Groups have no runtime meaning, so generate systemd and generate weft give the same output with the groups stripped.
+parts:
+  workstation:
+    block: scope
+    placement: {host: workstation}
+  local:
+    block: group
+    summary: The daemon and the jobs it hands out
+    in: workstation
+  clients:
+    block: group
+    summary: Who sends jobs
+    in: local
+  remote:
+    block: group
+    summary: The leased build node
+  build-node:
+    block: scope
+    in: remote
+    placement: {pool: build, lease: {max_hours: 8}}
+  pool-daemon:
+    block: workloads
+    kind: process
+    shape: daemon
+    in: local
+    package: {kind: process}
+    command: [poold, serve]
+    isolation: none
+    run_as: {user: deployer}
+    upgrade: {reload: {signal: HUP}}
+    ports:
+    - {name: jobs, unix: '${runtime_dir}/poold/jobs.sock', activation: socket}
+    volumes:
+    - {host_path: '${home}/checkouts', mount: same, mode: rw}
+  build-job:
+    block: workloads
+    kind: process
+    shape: job
+    in: local
+    package: {kind: process}
+    command: [make, all]
+    isolation: none
+    run_as: {user: deployer}
+  cleanup:
+    block: workloads
+    kind: snippet
+    in: local
+    command: [make, clean]
+  node-daemon:
+    block: workloads
+    kind: process
+    shape: daemon
+    in: build-node
+    package: {kind: process}
+    command: [poold, node]
+    isolation: none
+    run_as: {user: builder}
+    ports:
+    - {name: ssh, tcp: 22, bind: all, protocol: ssh}
+  session:
+    block: actors
+    kind: agent
+    external: true
+    in: clients
+  operator:
+    block: actors
+    kind: human
+    external: true
+    in: clients
+links:
+- {from: session, to: pool-daemon, carries: job, to_port: jobs}
+- {from: build-job, to: pool-daemon, carries: job-slot, to_port: jobs}
+- {from: operator, to: pool-daemon, carries: job, to_port: jobs}
+- {from: pool-daemon, to: node-daemon, carries: tree, protocol: ssh, to_port: ssh, data: push}
+parity:
+  scopes: [workstation, build-node]
+  facts: [rustc_commit]

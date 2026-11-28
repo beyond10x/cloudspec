@@ -21,8 +21,8 @@
 //!
 //! `render html` writes one self-contained page, drawn by agenticspec's renderer crate
 //! (`agenticspec-render`; `src/render/` maps the architecture onto its model): one band per
-//! layer, the scopes as regions in the workload band, the parts, ports and links, the refusals of
-//! a check result, a binding's session transports and the coverage report. Given a bundle, it translates it in memory and lists that
+//! layer, the scopes and groups as regions in the workload band, the parts, ports and links, the
+//! refusals of a check result, a binding's session transports and the coverage report. Given a bundle, it translates it in memory and lists that
 //! translation's coverage unless `--coverage` names a file. `--model` also writes the page model
 //! (`agenticspec-render-model/1`) as JSON.
 //!
@@ -64,10 +64,13 @@
 //!   `per: <scope>` (`${instance}` in its words); a path may start with `${runtime_dir}/` or
 //!   `${home}/` under `run_as` `deployer`; docs/layers.md § Hosts);
 //!   `resources` (layer 4; `kind: volume`, `access`, `size`, `sharing`, `mount`) and `actors`
-//!   (layer 13; `kind`, `external`);
+//!   (layer 13; `kind`, `external`), and `group` (layer 9; `summary` and `in` only, no runtime
+//!   meaning: every generator reads the architecture with its groups stripped, `arch::groups`);
 //! - an external part: `external: true`, never deployed, with `reach` `{address}` or `{name}`
 //!   when declared; a principal is an `actors` part, any other keeps its source block;
-//! - containment: `in: <scope part>` on a workload, `per: <workload part>` on a volume (one copy
+//! - containment: `in: <scope part>` on a workload (or `in: <group>` in a scope: the scope is the
+//!   innermost one), `in` on a group (a scope or another group) and on a scope (a group), no cycle;
+//!   `per: <workload part>` on a volume (one copy
 //!   per instance), `per: <scope part>` on a process (one process per instance of the scope);
 //! - `links`: `{from, to, carries, protocol, data, source}` (`protocol` when the source names a
 //!   transport; `data: push | pull | both` when the link moves the data set it carries; `to_port`
@@ -381,6 +384,8 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         cover::report_refused(&steps);
         return Ok(ExitCode::from(1));
     }
+    // Groups have no runtime meaning: the generator reads the architecture without them.
+    let arch = arch::groups::ungrouped(&arch);
     for u in tags.keys() {
         if yaml::str_at(&arch, &["parts", u, "block"]) != Some("workloads") {
             return Err(format!(
@@ -453,6 +458,8 @@ fn systemd_cmd(args: &[String]) -> Result<ExitCode, String> {
         cover::report_refused(&steps);
         return Ok(ExitCode::from(1));
     }
+    // Groups have no runtime meaning: the generator reads the architecture without them.
+    let arch = arch::groups::ungrouped(&arch);
     let (units, step) = generate::systemd::generate(
         &arch,
         &yaml::sha256(text.as_bytes()),
@@ -538,6 +545,7 @@ fn check_cmd(args: &[String]) -> Result<ExitCode, String> {
     let dir = need(args, "--dir")?;
     let declared = need(args, "--declared")?;
     let (arch, _, _) = architecture(&declared, &mut Vec::new())?;
+    let arch = arch::groups::ungrouped(&arch);
     print_check(&check::check_dir(Path::new(&dir), &arch)?)
 }
 
