@@ -12,7 +12,7 @@
 //!   `direction`; a number or `{port, bind}` there is a served network port.
 //! - Links collapse by `from`, `to` and `carries` into one edge with a count.
 //! - The binding's `sessions` (`[{part, port, transport}]`) mark each session port with its
-//!   transport.
+//!   transport, a mark of level `info`; every other mark is a `refusal`.
 //! - A check result (`cloudspec check --json`: one object or an array of them, each with
 //!   `violations` `{rule, gate, message, subject}`) marks the part its `subject` names, or the
 //!   port when the violation names one in `port`; a link subject `from->to:carries` marks `from`.
@@ -25,7 +25,7 @@ use std::collections::BTreeMap;
 use serde_json::Value as Json;
 use serde_norway::Value;
 
-use super::{Badge, Edge, Mark, Node, Page, Panel, Port, Region, Target, FORMAT};
+use super::{Badge, Edge, Level, Mark, Node, Page, Panel, Port, Region, Target, FORMAT};
 use crate::yaml::{entries, seq, str_at, text};
 
 /// The contracts of layer 1 (`docs/layers.md` § 1): a part whose block is one of them is a need.
@@ -291,6 +291,7 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
             name: w.name.clone(),
             kind: w.kind.clone(),
             direction: w.direction.clone(),
+            contract: (!w.contract.is_empty()).then(|| w.contract.clone()),
         })
         .collect();
 
@@ -325,6 +326,7 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                     port: Some(w.name.clone()),
                 },
                 name: "transport".into(),
+                level: Level::Info,
                 detail: t.clone(),
             });
         }
@@ -353,6 +355,7 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                         port: port.clone(),
                     },
                     name: js(v, "rule").into(),
+                    level: Level::Refusal,
                     detail: js(v, "message").into(),
                 });
                 refusals.push(vec![
@@ -385,6 +388,7 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                         port: Some(w.name.clone()),
                     },
                     name: "use_unresolved".into(),
+                    level: Level::Refusal,
                     detail: detail.clone(),
                 });
                 refusals.push(vec![

@@ -245,79 +245,92 @@
       "node": "api",
       "name": "web",
       "kind": "public_channel",
-      "direction": "in"
+      "direction": "in",
+      "contract": "http/1"
     },
     {
       "node": "api",
       "name": "assist",
       "kind": "use",
-      "direction": "out"
+      "direction": "out",
+      "contract": "shop.assist/1"
     },
     {
       "node": "api",
       "name": "orders",
       "kind": "use",
-      "direction": "out"
+      "direction": "out",
+      "contract": "orders/1"
     },
     {
       "node": "api",
       "name": "placed",
       "kind": "publish",
-      "direction": "out"
+      "direction": "out",
+      "contract": "shop.order_placed/1"
     },
     {
       "node": "api",
       "name": "cache",
       "kind": "need",
-      "direction": "out"
+      "direction": "out",
+      "contract": "key_value_store/1"
     },
     {
       "node": "api",
       "name": "api_key",
       "kind": "secret",
-      "direction": "out"
+      "direction": "out",
+      "contract": "payment_key"
     },
     {
       "node": "api",
       "name": "latency",
       "kind": "metric",
-      "direction": "out"
+      "direction": "out",
+      "contract": "cloud.request_latency"
     },
     {
       "node": "agent",
       "name": "assist",
       "kind": "command",
-      "direction": "in"
+      "direction": "in",
+      "contract": "shop.assist/1"
     },
     {
       "node": "agent",
       "name": "call",
       "kind": "session",
-      "direction": "in"
+      "direction": "in",
+      "contract": "media_session/1"
     },
     {
       "node": "agent",
       "name": "stt",
       "kind": "use",
-      "direction": "out"
+      "direction": "out",
+      "contract": "speech_to_text/1"
     },
     {
       "node": "agent",
       "name": "stt_backup",
       "kind": "use",
-      "direction": "out"
+      "direction": "out",
+      "contract": "speech_to_text/1"
     },
     {
       "node": "stt-engine",
       "name": "audio",
       "kind": "session",
-      "direction": "in"
+      "direction": "in",
+      "contract": "speech_to_text/1"
     },
     {
       "node": "worker",
       "name": "placed",
       "kind": "event",
-      "direction": "in"
+      "direction": "in",
+      "contract": "shop.order_placed/1"
     }
   ],
   "edges": [
@@ -371,6 +384,7 @@
         "port": "call"
       },
       "name": "transport",
+      "level": "info",
       "detail": "sip + rtp"
     },
     {
@@ -379,6 +393,7 @@
         "port": "audio"
       },
       "name": "transport",
+      "level": "info",
       "detail": "media_bridge"
     },
     {
@@ -387,6 +402,7 @@
         "port": "orders"
       },
       "name": "use_unresolved",
+      "level": "refusal",
       "detail": "api: required use port orders on orders/1 has no link to an in port of a provider"
     },
     {
@@ -394,6 +410,7 @@
         "node": "api"
       },
       "name": "public_channel_off_edge",
+      "level": "refusal",
       "detail": "api: public_channel port web on a part that is not on the border"
     }
   ],

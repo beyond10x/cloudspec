@@ -130,6 +130,9 @@ fn a_refusal_of_the_check_result_is_drawn_on_its_port_and_its_part() {
     let off_edge = marks(&model, "public_channel_off_edge");
     assert_eq!(off_edge.len(), 1);
     assert_eq!(off_edge[0]["target"], serde_json::json!({"node": "api"}));
+    for m in unresolved.iter().chain(&off_edge) {
+        assert_eq!(m["level"], "refusal");
+    }
     let (_, svg) = split(&page);
     assert!(svg.contains("<g class=\"port out refused\" data-port=\"orders\">"));
     assert!(svg.contains("<tspan class=\"rule\"> use_unresolved</tspan>"));
@@ -215,6 +218,16 @@ fn the_page_shows_regions_parts_ports_transports_and_coverage() {
         .map(|p| p["kind"].as_str().unwrap())
         .collect();
     assert_eq!(kinds.len(), 6, "api has ports of six kinds: {kinds:?}");
+    for m in marks(&model, "transport") {
+        assert_eq!(m["level"], "info");
+    }
+    let orders = model["ports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["node"] == "api" && p["name"] == "orders")
+        .unwrap();
+    assert_eq!(orders["contract"], "orders/1");
     let panels: Vec<&str> = model["panels"]
         .as_array()
         .unwrap()

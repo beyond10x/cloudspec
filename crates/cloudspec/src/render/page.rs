@@ -6,7 +6,8 @@
 //! (Apache-2.0): the header with its facts and theme switch, the graph card with its legend, the
 //! side panel of part details the vendored script drives, the tables. Changed: it reads the
 //! neutral page model instead of an agenticspec architecture, lists ports, marks and panels, and
-//! adds the few styles of regions, ports and refusals (`EXTRA`) after the vendored stylesheet.
+//! appends the styles of regions, ports and refusals (`assets/render-extra.css`) to the vendored
+//! stylesheet.
 
 use std::fmt::Write as _;
 
@@ -16,22 +17,9 @@ use super::model::{Node, Page, Panel};
 const CSS: &str = include_str!("../../assets/agenticspec-render/page.css");
 const JS: &str = include_str!("../../assets/agenticspec-render/page.js");
 
-/// Styles for what agenticspec's page has no class for: regions, ports, refusal marks, counted
-/// edges. Built on the vendored stylesheet's colour variables.
-const EXTRA: &str = ".region > .region-bg { fill: var(--c); fill-opacity: 0.045; stroke: var(--c); stroke-opacity: 0.55; stroke-width: 1.2; }
-.region.per > .region-bg { stroke-dasharray: 6 4; }
-.region-name { font-size: 12px; font-weight: 600; }
-.region-sub { font-size: 11px; fill: var(--muted); }
-.port-dot { fill: var(--c); stroke: var(--surface); stroke-width: 1.5; }
-.port.refused .port-dot, .unresolved-end { fill: var(--critical); }
-.unresolved, .refusal-ring { fill: none; stroke: var(--critical); stroke-width: 1.4; stroke-dasharray: 3 3; }
-.via { fill: var(--accent-text); }
-.rule { fill: var(--bad-text); font-weight: 600; }
-.edge.multi { stroke-width: 2; }
-.swatch.region-sample { width: 16px; background: transparent; border: 1.2px solid var(--s2); border-radius: 4px; }
-.swatch.refusal-sample { width: 16px; background: transparent; border: 1.5px dashed var(--critical); border-radius: 4px; }
-.refused-text { color: var(--bad-text); }
-";
+/// Styles for what agenticspec's page has no class for (regions, ports, refusal marks, counted
+/// edges), kept in their own file so agenticspec can take them over.
+const EXTRA: &str = include_str!("../../assets/render-extra.css");
 
 /// The page for this model.
 pub fn render(page: &Page) -> String {

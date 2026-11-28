@@ -13,7 +13,7 @@
 
 use std::fmt::Write as _;
 
-use super::model::{Edge, Mark, Node, Page, Region};
+use super::model::{Edge, Level, Mark, Node, Page, Region};
 
 const MARGIN: f64 = 18.0;
 const PAD: f64 = 12.0;
@@ -164,9 +164,9 @@ fn tag_w() -> f64 {
     text_w("border", 10.5, false) + 14.0
 }
 
-/// A refusal is every mark but `transport`.
+/// A mark drawn as a refusal.
 pub fn is_refusal(m: &Mark) -> bool {
-    m.name != "transport"
+    m.level == Level::Refusal
 }
 
 impl Card {

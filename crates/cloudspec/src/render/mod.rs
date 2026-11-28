@@ -5,12 +5,12 @@
 //! that model with the page assets vendored from agenticspec (`assets/agenticspec-render/`,
 //! checked against its `LOCK`). When agenticspec publishes its entry point
 //! (`agenticspec_render::page::render(&Page)`), the two `pub use` lines below point at it and
-//! `model`, `page`, `graph` and the vendored assets go.
+//! `model`, `page`, `graph`, the vendored assets and `assets/render-extra.css` go.
 
 mod graph;
 pub mod map;
 mod model;
 mod page;
 
-pub use model::{Badge, Edge, Mark, Node, Page, Panel, Port, Region, Target, FORMAT};
+pub use model::{Badge, Edge, Level, Mark, Node, Page, Panel, Port, Region, Target, FORMAT};
 pub use page::render;

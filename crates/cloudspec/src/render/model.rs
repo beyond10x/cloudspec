@@ -55,13 +55,15 @@ pub struct Badge {
     pub value: String,
 }
 
-/// A port of a node: `direction` is `in` or `out`.
+/// A port of a node: `direction` is `in` or `out`; `contract` the contract it speaks, when known.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Port {
     pub node: String,
     pub name: String,
     pub kind: String,
     pub direction: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contract: Option<String>,
 }
 
 /// An edge; `count` parallel edges with one label are one edge.
@@ -73,12 +75,23 @@ pub struct Edge {
     pub count: u32,
 }
 
-/// A mark on a node, or on one of its ports when `target.port` is set.
+/// A mark on a node, or on one of its ports when `target.port` is set. Its `level` decides how
+/// it is drawn: `info` (a transport, for example) or `refusal`, the default.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Mark {
     pub target: Target,
     pub name: String,
+    #[serde(default)]
+    pub level: Level,
     pub detail: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Level {
+    Info,
+    #[default]
+    Refusal,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
