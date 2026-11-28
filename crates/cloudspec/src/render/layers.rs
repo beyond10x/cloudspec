@@ -7,7 +7,8 @@
 //! that directory exists; `10-runtimes` is a layer of `docs/layers.md` without a directory yet.
 
 /// Each block a part may name, and the file of `blocks/` that declares it (or will).
-pub const BLOCKS: [(&str, &str); 16] = [
+pub const BLOCKS: [(&str, &str); 17] = [
+    ("node_pool", "2-infrastructure/infrastructure.yaml"),
     ("scope", "3-scope/scope.yaml"),
     ("resources", "4-resources/resources.yaml"),
     ("artifacts", "4-resources/artifacts.yaml"),
@@ -39,8 +40,9 @@ pub const SCOPE: u32 = 3;
 pub const WORKLOADS: u32 = 5;
 
 /// The label of each band, after its number.
-const BANDS: [(u32, &str); 9] = [
+const BANDS: [(u32, &str); 10] = [
     (1, "contracts"),
+    (2, "infrastructure"),
     (3, "scope"),
     (4, "resources"),
     (5, "workloads"),

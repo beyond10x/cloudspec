@@ -1,7 +1,9 @@
 #!/bin/sh
 # Check the rename lists under docs/renames/: each is a JSON array of {"old", "new"} qualified
 # names, sorted by old with no old twice; no old name is an item of the compiled blocks any more,
-# and every new name is one (entity, command, view, event, error, actor or type).
+# and every new name is one (entity, command, view, event, error, actor or type), or a member of
+# one written <item>.<member>: a field or relation of an entity, a field of a struct type, an
+# event or a view, an input of a command.
 #
 # Usage: scripts/check-renames.sh [FILE...]   (default: docs/renames/*.json)
 set -eu
@@ -17,8 +19,15 @@ ess specify compile --path "$root/blocks" --format json > "$work/ir.json" 2> "$w
   cat "$work/compile.err" >&2
   exit 2
 }
-jq -r '[(.entities, .commands, .views, .events, .errors, .actors, .types) // {} | keys[]] | unique[]' \
-  "$work/ir.json" > "$work/names.txt"
+jq -r '[
+  ((.entities, .commands, .views, .events, .errors, .actors, .types) // {} | keys[]),
+  (.entities // {} | to_entries[] | .key as $o
+    | ((.value.fields // [])[].name, (.value.relations // [])[].name) | "\($o).\(.)"),
+  (.types // {} | to_entries[] | select(.value.body.kind == "struct") | .key as $o
+    | (.value.body.fields // [])[].name | "\($o).\(.)"),
+  ((.events, .views) // {} | to_entries[] | .key as $o | (.value.fields // [])[].name | "\($o).\(.)"),
+  (.commands // {} | to_entries[] | .key as $o | (.value.input // [])[].name | "\($o).\(.)")
+] | unique[]' "$work/ir.json" > "$work/names.txt"
 
 bad=0
 for f in "$@"; do

@@ -1,0 +1,323 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:aa6c50523542c0fbe3bcf1b980873ca532be39567c38f6126630ddd14cfef3fb"
+      },
+      "counts": {
+        "mapped": 49,
+        "mapped_with_loss": 4,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "parts.general",
+          "status": "mapped_with_loss",
+          "note": "a node pool of the target has no object in plain manifests: the target makes its nodes (arch, zones, machines, limits, taints) and labels each cloudspec/pool: general, which a workload's pool affinity selects"
+        },
+        {
+          "object": "parts.arm",
+          "status": "mapped_with_loss",
+          "note": "a node pool of the target has no object in plain manifests: the target makes its nodes (arch, zones, machines, limits, taints) and labels each cloudspec/pool: arm, which a workload's pool affinity selects"
+        },
+        {
+          "object": "parts.fixed",
+          "status": "mapped_with_loss",
+          "note": "a node pool of the target has no object in plain manifests: the target makes its nodes (arch, zones, machines, limits, taints) and labels each cloudspec/pool: fixed, which a workload's pool affinity selects"
+        },
+        {
+          "object": "parts.shop",
+          "status": "mapped",
+          "to": "Namespace shop",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.books",
+          "status": "mapped",
+          "to": "Namespace books",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.books.placement",
+          "status": "mapped",
+          "to": "nodeAffinity cloudspec/pool In [fixed] on every pod of namespace books",
+          "note": "required node affinity: the target's nodes of pool fixed carry the label cloudspec/pool: fixed"
+        },
+        {
+          "object": "parts.customer",
+          "status": "mapped_with_loss",
+          "note": "an actor outside the cluster has no Kubernetes form"
+        },
+        {
+          "object": "parts.gateway",
+          "status": "mapped",
+          "to": "Deployment shop/gateway",
+          "note": "a service"
+        },
+        {
+          "object": "parts.gateway.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.gateway.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.gateway.ports",
+          "status": "mapped",
+          "to": "containerPort and Service gateway",
+          "note": ""
+        },
+        {
+          "object": "parts.gateway.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.gateway.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.gateway.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.gateway.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.gateway.node.pool",
+          "status": "mapped",
+          "to": "nodeAffinity cloudspec/pool In [general]",
+          "note": "required node affinity: the target's nodes of pool general carry the label cloudspec/pool: general"
+        },
+        {
+          "object": "parts.gateway.spread",
+          "status": "mapped",
+          "to": "topologySpreadConstraints whenUnsatisfiable: DoNotSchedule",
+          "note": "the pods of the workload spread evenly over the zones of the nodes (topology.kubernetes.io/zone), at most one more in one zone than in another"
+        },
+        {
+          "object": "parts.search",
+          "status": "mapped",
+          "to": "Deployment shop/search",
+          "note": "a service"
+        },
+        {
+          "object": "parts.search.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.search.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.search.ports",
+          "status": "mapped",
+          "to": "containerPort and Service search",
+          "note": ""
+        },
+        {
+          "object": "parts.search.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.search.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.search.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.search.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.search.node.arch",
+          "status": "mapped",
+          "to": "nodeSelector kubernetes.io/arch: arm64",
+          "note": "the pods run only on nodes whose processor is arm64"
+        },
+        {
+          "object": "parts.search.node.pool",
+          "status": "mapped",
+          "to": "nodeAffinity cloudspec/pool In [arm]",
+          "note": "required node affinity: the target's nodes of pool arm carry the label cloudspec/pool: arm"
+        },
+        {
+          "object": "parts.search.spread",
+          "status": "mapped",
+          "to": "topologySpreadConstraints whenUnsatisfiable: DoNotSchedule",
+          "note": "the pods of the workload spread evenly over the zones of the nodes (topology.kubernetes.io/zone), at most one more in one zone than in another"
+        },
+        {
+          "object": "parts.search.tolerations",
+          "status": "mapped",
+          "to": "tolerations (1)",
+          "note": "the taints of the target's nodes the pods run despite: a value left out is operator Exists, an effect left out every effect"
+        },
+        {
+          "object": "parts.ledger",
+          "status": "mapped",
+          "to": "Deployment books/ledger",
+          "note": "a service"
+        },
+        {
+          "object": "parts.ledger.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.ledger.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.ledger.ports",
+          "status": "mapped",
+          "to": "containerPort and Service ledger",
+          "note": ""
+        },
+        {
+          "object": "parts.ledger.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.ledger.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.ledger.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.ledger.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.ledger.spread",
+          "status": "mapped",
+          "to": "affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution",
+          "note": "no two pods of the workload on one node (kubernetes.io/hostname)"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "to": "Service gateway",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[1]",
+          "status": "mapped",
+          "to": "Service search",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[2]",
+          "status": "mapped",
+          "to": "Service ledger",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "border.gateway",
+          "status": "mapped",
+          "to": "Service gateway",
+          "note": ""
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.shop.network",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.books.network",
+          "status": "mapped",
+          "to": "NetworkPolicy books/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.gateway.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-gateway ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "parts.ledger.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy books/allow-ledger ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "parts.search.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-search ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "links[0].network",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-gateway ingress[0]",
+          "note": "from outside the cluster: allowed by the target's declared ingress"
+        },
+        {
+          "object": "links[1].network",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-search ingress[1], NetworkPolicy shop/allow-gateway egress[0]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "links[2].network",
+          "status": "mapped",
+          "to": "NetworkPolicy books/allow-ledger ingress[1], NetworkPolicy shop/allow-gateway egress[1]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "parts.gateway.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-gateway egress[2]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
+        }
+      ]
+    }
+  ]
+}

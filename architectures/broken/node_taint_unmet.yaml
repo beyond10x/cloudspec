@@ -1,0 +1,46 @@
+format: cloudspec-architecture/1
+architecture: minimal
+summary: minimal.yaml with one rule broken, a workload on a tainted node pool that does not tolerate the taint.
+parts:
+  tainted:
+    block: node_pool
+    autoscaled: true
+    instance_families: [standard]
+    arch: amd64
+    zones: [zone-a, zone-b]
+    taints:
+    - {key: dedicated, value: batch, effect: no_schedule}
+  shop:
+    block: scope
+  api:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    node: {pool: tainted}
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+  data:
+    block: resources
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  customer:
+    block: actors
+    kind: human
+    external: true
+links:
+- from: customer
+  to: api
+  carries: http
+  protocol: http
+border:
+- api
