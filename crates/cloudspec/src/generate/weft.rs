@@ -1145,7 +1145,9 @@ pub fn submission(
         .unwrap_or(serde_json::Value::Null);
     let da = yaml::sha256(canonical(&a).as_bytes());
     let db = yaml::sha256(canonical(&b).as_bytes());
-    steps.push(coverage(arch, &da)?);
+    let mut step = coverage(arch, &da)?;
+    crate::runtime::refuse_unserved(&mut step, "weft", arch, binding);
+    steps.push(step);
     let mut digests = serde_json::Map::new();
     digests.insert("architecture".into(), da.into());
     digests.insert("binding".into(), db.into());

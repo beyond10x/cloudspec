@@ -27,7 +27,8 @@
   ],
   "link": {
     "carries": {
-      "note": "a protocol, a contract operation, or the data set a link with data moves; blocks/ has no protocol block (layer 0) and no contract (layer 1) yet"
+      "note": "a protocol, a contract operation, or the data set a link with data moves; blocks/ has no protocol block (layer 0) and no contract (layer 1) yet",
+      "ports_note": "none: what the link carries"
     },
     "criticality": {
       "from": "cloud.architecture.Link.criticality",
@@ -37,7 +38,8 @@
         "required",
         "degraded",
         "optional"
-      ]
+      ],
+      "ports_note": "none: read by the check and the simulation"
     },
     "data": {
       "from": "cloud.architecture.Link.data",
@@ -47,17 +49,21 @@
         "push",
         "pull",
         "both"
-      ]
+      ],
+      "ports_note": "unclear: a data link moves a data set; which port moves it is not named"
     },
     "fallback": {
       "from": "cloud.architecture.Link.fallback_component_id",
-      "note": "the part a link with on_failure fallback calls instead; another use is unknown_value, a name of no part unknown_link_parts"
+      "note": "the part a link with on_failure fallback calls instead; another use is unknown_value, a name of no part unknown_link_parts",
+      "ports_note": "none: the part the caller calls instead; a link to it names its needs"
     },
     "from": {
-      "from": "cloud.architecture.Link.caller_component_id"
+      "from": "cloud.architecture.Link.caller_component_id",
+      "ports_note": "none: the caller; the link names its need on to"
     },
     "from_port": {
-      "note": "workload ports, docs/layers.md section 5; not in blocks/"
+      "note": "workload ports, docs/layers.md section 5; not in blocks/",
+      "ports_note": "none: a port of the caller; its ports name endpoints"
     },
     "on_failure": {
       "from": "cloud.architecture.Link.on_failure",
@@ -68,7 +74,8 @@
         "retry",
         "fallback",
         "queue"
-      ]
+      ],
+      "ports_note": "none: what the caller does; read by the check and the simulation"
     },
     "protocol": {
       "from": "cloud.architecture.Link.protocol",
@@ -86,31 +93,43 @@
         "ssh",
         "a2a",
         "schedule"
-      ]
+      ],
+      "ports_note": "none: the transport of the link; to names the need"
     },
     "retry": {
-      "note": "{attempts, backoff_ms?}: the policy of a link with on_failure retry or queue, the calls in all (at least 2, default 3) and the wait before each call again in milliseconds (default 0); another form or another link is unknown_value; read by cloudspec simulate; not in blocks/"
+      "note": "{attempts, backoff_ms?}: the policy of a link with on_failure retry or queue, the calls in all (at least 2, default 3) and the wait before each call again in milliseconds (default 0); another form or another link is unknown_value; read by cloudspec simulate; not in blocks/",
+      "ports_note": "none: the caller calls again; read by the simulation"
     },
     "source": {
-      "note": "story:source-field; not in blocks/"
+      "note": "story:source-field; not in blocks/",
+      "ports_note": "none: where the link came from"
     },
     "to": {
-      "from": "cloud.architecture.Link.target_component_id"
+      "from": "cloud.architecture.Link.target_component_id",
+      "needs": [
+        "network"
+      ],
+      "ports_note": "only when the two ends may run on different nodes: not both in scopes placed on one host, and not a caller outside the architecture, which enters through the border",
+      "when": "cross_node"
     },
     "to_port": {
       "from": "cloud.architecture.Link.to_port",
-      "note": "workload ports, docs/layers.md section 5: a port by its name, a unix socket or a FIFO among them, or a TCP port by the number callers name (published, else served); a name is Link.to_port, a number Link.port, and a link holds one of the two"
+      "note": "workload ports, docs/layers.md section 5: a port by its name, a unix socket or a FIFO among them, or a TCP port by the number callers name (published, else served); a name is Link.to_port, a number Link.port, and a link holds one of the two",
+      "ports_note": "none: a port of the target; its ports name endpoints"
     }
   },
   "service": {
     "concurrency": {
-      "note": "the requests one instance serves at once, a whole number of at least 1; with replicas the servers of the part's queue in the load model; another value is service_form; not in blocks/"
+      "note": "the requests one instance serves at once, a whole number of at least 1; with replicas the servers of the part's queue in the load model; another value is service_form; not in blocks/",
+      "ports_note": "none: a figure of the load model"
     },
     "error_rate": {
-      "note": "the share of requests that fail, a number from 0 up to, not including, 1; another value is service_form; not in blocks/"
+      "note": "the share of requests that fail, a number from 0 up to, not including, 1; another value is service_form; not in blocks/",
+      "ports_note": "none: a figure of the load model"
     },
     "time_ms": {
-      "note": "the service time of one request in milliseconds, one distribution: {fixed: <ms>}, {exponential: <mean ms>} or {lognormal: {median: <ms>, p99: <ms>}}, each above 0 and p99 above median; another form is service_form. A figure of the load model under service of a part, in a load profile and in translation/block-service.yaml; not in blocks/"
+      "note": "the service time of one request in milliseconds, one distribution: {fixed: <ms>}, {exponential: <mean ms>} or {lognormal: {median: <ms>, p99: <ms>}}, each above 0 and p99 above median; another form is service_form. A figure of the load model under service of a part, in a load profile and in translation/block-service.yaml; not in blocks/",
+      "ports_note": "none: a figure of the load model"
     }
   },
   "blocks": {
@@ -118,51 +137,112 @@
       "from": "cloud.actors",
       "fields": {
         "kind": {
-          "note": "the kind of an actor; not in blocks/"
+          "note": "the kind of an actor; not in blocks/",
+          "ports_note": "none: an actor is never deployed"
         }
-      }
+      },
+      "ports_note": "none: a principal, never deployed"
     },
     "artifact_store": {
       "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
       "fields": {
-        "engines": {},
-        "floor": {}
-      }
+        "engines": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "floor": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        }
+      },
+      "needs": [
+        "managed-services"
+      ]
     },
     "container_registry": {
       "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
       "fields": {
-        "engines": {},
-        "floor": {}
-      }
+        "engines": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "floor": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        }
+      },
+      "needs": [
+        "managed-services"
+      ]
     },
     "endpoints": {
       "from": "cloud.edge.Endpoint",
       "fields": {
         "certificate": {
           "from": "cloud.edge.EdgeCertificate",
-          "note": "the entry-point certificate of a public endpoint: entry-point (the edge issues one for it) or a certificate's name; the field certificate_missing reads (check --binding, the binding's certificates.<endpoint> beside it for one deployment)"
+          "note": "the entry-point certificate of a public endpoint: entry-point (the edge issues one for it) or a certificate's name; the field certificate_missing reads (check --binding, the binding's certificates.<endpoint> beside it for one deployment)",
+          "needs": [
+            "certificates"
+          ]
         },
         "dedicated": {
-          "note": "true: a load balancer of its own, which generate kubernetes writes as a Service of type LoadBalancer before the one workload the endpoint's links reach (dedicated_endpoint_unmapped otherwise); false, the default; another value is unknown_value; not in blocks/"
+          "note": "true: a load balancer of its own, which generate kubernetes writes as a Service of type LoadBalancer before the one workload the endpoint's links reach (dedicated_endpoint_unmapped otherwise); false, the default; another value is unknown_value; not in blocks/",
+          "ports_note": "none: a listener of its own on the edge a public endpoint needs"
         },
         "kind": {
-          "note": "public, internal, or node_address (layer l4: callers reach the host-network workload its links lead to at the address of the node that runs it, node_address_without_host_network otherwise; generate kubernetes writes no object for it); not in blocks/"
+          "note": "public, internal, or node_address (layer l4: callers reach the host-network workload its links lead to at the address of the node that runs it, node_address_without_host_network otherwise; generate kubernetes writes no object for it); not in blocks/",
+          "ports_note": "by its value: public needs edge, and on layer l7 dns and certificates too (field layer); internal and node_address need endpoints",
+          "value_needs": {
+            "internal": {
+              "needs": [
+                "endpoints"
+              ]
+            },
+            "node_address": {
+              "needs": [
+                "endpoints"
+              ]
+            },
+            "public": {
+              "needs": [
+                "edge"
+              ]
+            }
+          }
         },
         "layer": {
-          "note": "l4 (a listener of a transport, udp or tcp, that forwards its packets) or l7 (the default, a listener of an application protocol); another value is unknown_value; not in blocks/"
+          "note": "l4 (a listener of a transport, udp or tcp, that forwards its packets) or l7 (the default, a listener of an application protocol); another value is unknown_value; not in blocks/",
+          "ports_note": "by its value on a public endpoint: l7, the default, needs dns and certificates",
+          "value_needs": {
+            "l4": {
+              "ports_note": "unclear: whether a public l4 endpoint needs dns; no TLS is terminated at l4"
+            },
+            "l7": {
+              "needs": [
+                "dns",
+                "certificates"
+              ],
+              "when": "public"
+            }
+          },
+          "default": "l7"
         },
         "protocol": {
-          "note": "the protocol of the listener, layer 0; not in blocks/"
+          "note": "the protocol of the listener, layer 0; not in blocks/",
+          "ports_note": "none: the protocol of the listener"
         }
-      }
+      },
+      "ports_note": "none: by its kind"
     },
     "graph_store": {
       "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
       "fields": {
-        "engines": {},
-        "floor": {}
-      }
+        "engines": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "floor": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        }
+      },
+      "needs": [
+        "managed-services"
+      ]
     },
     "group": {
       "from": "cloud.architecture.Group",
@@ -173,23 +253,39 @@
       ],
       "fields": {
         "summary": {
-          "from": "cloud.architecture.Group.summary"
+          "from": "cloud.architecture.Group.summary",
+          "ports_note": "none: prose"
         }
-      }
+      },
+      "ports_note": "none: a group has no runtime meaning"
     },
     "key_value_store": {
       "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
       "fields": {
-        "engines": {},
-        "floor": {}
-      }
+        "engines": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "floor": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        }
+      },
+      "needs": [
+        "managed-services"
+      ]
     },
     "model_endpoint": {
       "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
       "fields": {
-        "engines": {},
-        "floor": {}
-      }
+        "engines": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "floor": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        }
+      },
+      "needs": [
+        "managed-services"
+      ]
     },
     "node_pool": {
       "from": "cloud.infrastructure.NodePool",
@@ -205,72 +301,111 @@
           "values": [
             "amd64",
             "arm64"
-          ]
+          ],
+          "ports_note": "none: an input of machines, the need of the pool itself"
         },
         "autoscaled": {
           "from": "cloud.infrastructure.NodePool.autoscaled",
-          "note": "true or false (the default, a fixed pool)"
+          "note": "true or false (the default, a fixed pool)",
+          "ports_note": "none: an input of machines, the need of the pool itself"
         },
         "desired_size": {
           "from": "cloud.infrastructure.NodePool.desired_size",
-          "note": "the nodes a fixed pool holds, a whole number"
+          "note": "the nodes a fixed pool holds, a whole number",
+          "ports_note": "none: an input of machines, the need of the pool itself"
         },
         "instance_families": {
           "from": "cloud.infrastructure.NodePool.instance_families",
-          "note": "the provider's instance families an autoscaled pool picks its machines from, a non-empty list of names"
+          "note": "the provider's instance families an autoscaled pool picks its machines from, a non-empty list of names",
+          "ports_note": "none: an input of machines, the need of the pool itself"
         },
         "label_value": {
           "from": "cloud.infrastructure.NodePool.label_value",
-          "note": "the value of the provider's node-group label that selects the pool's nodes, a non-empty name, the pool's name when left out; two pools selected by one value are node_pool_form. generate kubernetes writes it in the pool affinity on cloudspec/pool, translate kubernetes --pools <architecture> maps a label value back to the pool"
+          "note": "the value of the provider's node-group label that selects the pool's nodes, a non-empty name, the pool's name when left out; two pools selected by one value are node_pool_form. generate kubernetes writes it in the pool affinity on cloudspec/pool, translate kubernetes --pools <architecture> maps a label value back to the pool",
+          "ports_note": "none: an input of machines, the need of the pool itself"
         },
         "limits": {
           "from": "cloud.infrastructure.NodePool.limits",
-          "note": "{cpu?: <cores>, memory?: <GiB>}, at least one, each a whole number of at least 1 (cloud.infrastructure.PoolLimits); an autoscaled pool's ceiling"
+          "note": "{cpu?: <cores>, memory?: <GiB>}, at least one, each a whole number of at least 1 (cloud.infrastructure.PoolLimits); an autoscaled pool's ceiling",
+          "ports_note": "none: an input of machines, the need of the pool itself"
         },
         "machine_type": {
           "from": "cloud.infrastructure.NodePool.machine_type",
-          "note": "the provider's machine type of a fixed pool"
+          "note": "the provider's machine type of a fixed pool",
+          "ports_note": "none: an input of machines, the need of the pool itself"
         },
         "max_size": {
           "from": "cloud.infrastructure.NodePool.max_size",
-          "note": "a whole number of nodes"
+          "note": "a whole number of nodes",
+          "ports_note": "none: an input of machines, the need of the pool itself"
         },
         "min_size": {
           "from": "cloud.infrastructure.NodePool.min_size",
-          "note": "a whole number of nodes"
+          "note": "a whole number of nodes",
+          "ports_note": "none: an input of machines, the need of the pool itself"
         },
         "taints": {
           "from": "cloud.infrastructure.NodePool.taints",
-          "note": "[{key, value?, effect: no_schedule | prefer_no_schedule | no_execute}] (cloud.infrastructure.Taint, cloud.shared.TaintEffect)"
+          "note": "[{key, value?, effect: no_schedule | prefer_no_schedule | no_execute}] (cloud.infrastructure.Taint, cloud.shared.TaintEffect)",
+          "ports_note": "none: an input of machines, the need of the pool itself"
         },
         "zones": {
           "from": "cloud.infrastructure.NodePool.zones",
-          "note": "the zones its nodes sit in, a non-empty list of distinct names; with the spread of a workload on the pool its failure domains for single_point_of_failure"
+          "note": "the zones its nodes sit in, a non-empty list of distinct names; with the spread of a workload on the pool its failure domains for single_point_of_failure",
+          "ports_note": "none: an input of machines, the need of the pool itself"
         }
-      }
+      },
+      "needs": [
+        "machines"
+      ]
     },
     "pubsub": {
       "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
       "fields": {
-        "engines": {},
-        "floor": {},
-        "retention": {}
-      }
+        "engines": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "floor": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "retention": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        }
+      },
+      "needs": [
+        "managed-services"
+      ]
     },
     "queue": {
       "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
       "fields": {
-        "engines": {},
-        "floor": {},
-        "retention": {}
-      }
+        "engines": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "floor": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "retention": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        }
+      },
+      "needs": [
+        "managed-services"
+      ]
     },
     "record_store": {
       "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
       "fields": {
-        "engines": {},
-        "floor": {}
-      }
+        "engines": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "floor": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        }
+      },
+      "needs": [
+        "managed-services"
+      ]
     },
     "resources": {
       "from": "cloud.resources.Volume",
@@ -278,10 +413,12 @@
         "volume": {
           "fields": {
             "access": {
-              "note": "the access mode of a volume; not in blocks/"
+              "note": "the access mode of a volume; not in blocks/",
+              "ports_note": "none: the access mode attach takes"
             },
             "mount": {
-              "note": "the mount path of a volume in each instance of the workload it is per (one volume per instance, cloud.claims.InstanceHolder) or in (one volume every instance mounts, cloud.claims.ComponentHolder); not in blocks/"
+              "note": "the mount path of a volume in each instance of the workload it is per (one volume per instance, cloud.claims.InstanceHolder) or in (one volume every instance mounts, cloud.claims.ComponentHolder); not in blocks/",
+              "ports_note": "none: the path attach takes"
             },
             "sharing": {
               "from": "cloud.workloads.ClaimRequest.sharing",
@@ -290,12 +427,30 @@
                 "exclusive",
                 "shared_read_only",
                 "shared_read_write"
-              ]
+              ],
+              "ports_note": "none: read by the check; the holder names the port"
             },
             "size": {
-              "from": "cloud.resources.Volume.size_bytes"
+              "from": "cloud.resources.Volume.size_bytes",
+              "ports_note": "none: the size create takes"
             }
-          }
+          },
+          "ports_note": "none: by its holder: per a workload volumes, in a workload zone-volumes"
+        }
+      },
+      "ports_note": "none: by its kind and holder",
+      "part_needs": {
+        "in": {
+          "needs": [
+            "zone-volumes"
+          ],
+          "ports_note": "one volume every instance of the workload it is in mounts, which outlives a node"
+        },
+        "per": {
+          "needs": [
+            "volumes"
+          ],
+          "ports_note": "one node-local volume for each instance of the workload it is per"
         }
       }
     },
@@ -304,38 +459,85 @@
       "fields": {
         "placement": {
           "from": "cloud.scope.Scope.placement",
-          "note": "{host: <name>}, {pool: <name>, lease?: {max_hours}} or {pools: [<name>, ...], lease?} (cloud.scope.Placement.pools: distinct node pools, the first the default a workload without node.pool runs on, a workload with node.arch and no node.pool on the first of that arch); placement_form otherwise, pool and pools together included"
+          "note": "{host: <name>}, {pool: <name>, lease?: {max_hours}} or {pools: [<name>, ...], lease?} (cloud.scope.Placement.pools: distinct node pools, the first the default a workload without node.pool runs on, a workload with node.arch and no node.pool on the first of that arch); placement_form otherwise, pool and pools together included",
+          "ports_note": "by its form: a pool or pools need machines, a host nothing",
+          "value_needs": {
+            "host": {
+              "ports_note": "none: a host the runtime is given, not one it makes"
+            },
+            "pool": {
+              "needs": [
+                "machines"
+              ]
+            },
+            "pools": {
+              "needs": [
+                "machines"
+              ]
+            }
+          }
         }
-      }
+      },
+      "ports_note": "none: a scope holds parts; its placement names its needs"
     },
     "semantic_store": {
       "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
       "fields": {
-        "engines": {},
-        "floor": {}
-      }
+        "engines": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "floor": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        }
+      },
+      "needs": [
+        "managed-services"
+      ]
     },
     "sip_outbound_proxy": {
       "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
       "fields": {
-        "engines": {},
-        "floor": {}
-      }
+        "engines": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "floor": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        }
+      },
+      "needs": [
+        "managed-services"
+      ]
     },
     "sip_registrar": {
       "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
       "fields": {
-        "engines": {},
-        "floor": {}
-      }
+        "engines": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "floor": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        }
+      },
+      "needs": [
+        "managed-services"
+      ]
     },
     "stream": {
       "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
       "fields": {
-        "engines": {},
-        "floor": {},
-        "retention": {}
-      }
+        "engines": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "floor": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "retention": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        }
+      },
+      "needs": [
+        "managed-services"
+      ]
     },
     "workloads": {
       "from": "cloud.workloads.Workload",
@@ -344,24 +546,59 @@
           "fields": {
             "args": {
               "from": "cloud.workloads.Workload.args",
-              "note": "the arguments of the container program, a list of strings"
+              "note": "the arguments of the container program, a list of strings",
+              "ports_note": "none: in the spec the port of its shape takes"
             },
             "calendar": {
-              "from": "cloud.workloads.ScheduleSettings.calendar"
+              "from": "cloud.workloads.ScheduleSettings.calendar",
+              "ports_note": "none: the runtime starts the job on its own clock; the shape names exec"
             },
             "checks": {
               "from": "cloud.workloads.Process.checks",
-              "note": "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"
+              "note": "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form",
+              "ports_note": "by the kind of each check: http and tcp need endpoints, exec needs exec",
+              "value_needs": {
+                "exec": {
+                  "needs": [
+                    "exec"
+                  ]
+                },
+                "http": {
+                  "needs": [
+                    "endpoints"
+                  ]
+                },
+                "role": {
+                  "ports_note": "unclear: a step of the runtime of a role; no port is named for it"
+                },
+                "tcp": {
+                  "needs": [
+                    "endpoints"
+                  ]
+                }
+              }
             },
             "claims": {
-              "from": "cloud.workloads.Workload.claims"
+              "from": "cloud.workloads.Workload.claims",
+              "ports_note": "none: a reservation the scheduling of the runtime counts; no port takes it"
             },
             "egress": {
-              "from": "cloud.claims.Claim.egress_allow"
+              "from": "cloud.claims.Claim.egress_allow",
+              "needs": [
+                "network"
+              ]
             },
             "environment": {
               "from": "cloud.workloads.Workload.environment",
-              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue)"
+              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue)",
+              "ports_note": "a text value needs nothing; a value from a secret needs secret-store",
+              "value_needs": {
+                "secret": {
+                  "needs": [
+                    "secret-store"
+                  ]
+                }
+              }
             },
             "isolation": {
               "from": "cloud.workloads.Workload.isolation",
@@ -379,14 +616,31 @@
                 "micro_vm",
                 "process",
                 "vm"
-              ]
+              ],
+              "ports_note": "none: a level in the spec the port of its shape takes; workloads refuses a level it cannot give (IsolationNotServed)"
             },
             "limits": {
               "from": "cloud.workloads.Workload.limits",
-              "note": "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits); generate kubernetes writes resources.limits"
+              "note": "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits); generate kubernetes writes resources.limits",
+              "ports_note": "none: ceilings in the spec the port of its shape takes"
             },
             "needs": {
-              "note": "contract needs, block contract_need of layer 1; not in blocks/"
+              "note": "contract needs, block contract_need of layer 1; not in blocks/",
+              "needs": [
+                "managed-services"
+              ],
+              "ports_note": "a contract need that no other part provides is bound to a managed service, but a need on a contract named under value_needs, which takes those ports instead: container_registry, the image of the workload",
+              "when": "unprovided",
+              "value_needs": {
+                "cluster_api": {
+                  "ports_note": "unclear: the API of the target itself; no port is named for it"
+                },
+                "container_registry": {
+                  "needs": [
+                    "images"
+                  ]
+                }
+              }
             },
             "network": {
               "from": "cloud.workloads.Workload.network",
@@ -395,38 +649,67 @@
               "values": [
                 "isolated",
                 "host"
-              ]
+              ],
+              "ports_note": "by its value: isolated needs network",
+              "value_needs": {
+                "host": {
+                  "ports_note": "unclear: the network of its node; endpoints exposes on a node, and the port that grants a workload the network of its node is not named"
+                },
+                "isolated": {
+                  "needs": [
+                    "network"
+                  ]
+                }
+              }
             },
             "node": {
               "from": "cloud.workloads.Workload.node",
-              "note": "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, another pool, a pool not among its pools) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool"
+              "note": "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, another pool, a pool not among its pools) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool",
+              "ports_note": "unclear: a node requirement (arch, pool) is met by the scheduling of the runtime from node facts and the machines of a pool; no port is named for it"
             },
             "package": {
-              "from": "cloud.workloads.Workload.package_kind"
+              "from": "cloud.workloads.Workload.package_kind",
+              "needs": [
+                "images"
+              ],
+              "ports_note": "the image of the workload, by digest or built from a build context by a provider of the binding"
             },
             "ports": {
               "from": "cloud.workloads.Workload.ports",
-              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?}, {name, udp: <n>}, {name, tcp_udp: <n>} (one name, TCP and UDP) or {name, udp_range: [<first>, <last>]} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?}, {name, udp: <n>}, {name, tcp_udp: <n>} (one name, TCP and UDP) or {name, udp_range: [<first>, <last>]} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/",
+              "needs": [
+                "endpoints"
+              ]
             },
             "provides": {
-              "note": "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"
+              "note": "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/",
+              "ports_note": "none: a contract the workload serves through its own ports"
             },
             "replicas": {
-              "from": "cloud.workloads.Service.replicas"
+              "from": "cloud.workloads.Service.replicas",
+              "ports_note": "none: the count of instances the port of its shape runs"
             },
             "role": {
-              "note": "roles of runtimes, layer 10; not in blocks/"
+              "note": "roles of runtimes, layer 10; not in blocks/",
+              "ports_note": "unclear: the role of a runtime (layer 10); no port is named for it"
             },
             "scratch": {
               "from": "cloud.workloads.Workload.scratch",
-              "note": "[{path: <abs>, size?: <n>Ki | Mi | Gi | Ti, medium?: disk | memory}], writable, no claim behind it (cloud.workloads.ScratchDirectory, cloud.workloads.ScratchMedium); another form or a path that is not absolute is scratch_path_form, a path given twice scratch_path_twice, a path equal to, inside or holding a secret file or a volume mount scratch_path_overlaps; generate kubernetes writes an emptyDir volume, generate systemd RuntimeDirectory= or StateDirectory= where the path is one"
+              "note": "[{path: <abs>, size?: <n>Ki | Mi | Gi | Ti, medium?: disk | memory}], writable, no claim behind it (cloud.workloads.ScratchDirectory, cloud.workloads.ScratchMedium); another form or a path that is not absolute is scratch_path_form, a path given twice scratch_path_twice, a path equal to, inside or holding a secret file or a volume mount scratch_path_overlaps; generate kubernetes writes an emptyDir volume, generate systemd RuntimeDirectory= or StateDirectory= where the path is one",
+              "ports_note": "unclear: a writable directory with no claim behind it; volumes makes node-local storage, and whether a scratch directory is one is not named"
             },
             "secret_files": {
               "from": "cloud.workloads.Workload.secret_files",
-              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice"
+              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice",
+              "needs": [
+                "secret-store"
+              ]
             },
             "secrets": {
-              "from": "cloud.secrets.Secret.name"
+              "from": "cloud.secrets.Secret.name",
+              "needs": [
+                "secret-store"
+              ]
             },
             "shape": {
               "from": "cloud.workloads.Workload.shape",
@@ -439,69 +722,162 @@
                 "session",
                 "daemon",
                 "schedule"
-              ]
+              ],
+              "ports_note": "by its value: service and daemon need workloads, job and schedule exec; service when absent",
+              "value_needs": {
+                "box": {
+                  "ports_note": "unclear: no port names this shape"
+                },
+                "daemon": {
+                  "needs": [
+                    "workloads"
+                  ]
+                },
+                "invocation": {
+                  "ports_note": "unclear: one call with a deadline; whether exec or workloads serves it is not named"
+                },
+                "job": {
+                  "needs": [
+                    "exec"
+                  ]
+                },
+                "schedule": {
+                  "needs": [
+                    "exec"
+                  ]
+                },
+                "service": {
+                  "needs": [
+                    "workloads"
+                  ]
+                },
+                "session": {
+                  "ports_note": "unclear: no port names this shape"
+                }
+              },
+              "default": "service"
             },
             "spread": {
               "from": "cloud.workloads.Workload.spread",
-              "note": "{over: node | zone, required?: false} (cloud.workloads.Spread, cloud.workloads.SpreadOver); another form is unknown_value, required on one instance spread_single_instance; generate kubernetes writes pod anti-affinity (node) or a topology spread constraint (zone)"
+              "note": "{over: node | zone, required?: false} (cloud.workloads.Spread, cloud.workloads.SpreadOver); another form is unknown_value, required on one instance spread_single_instance; generate kubernetes writes pod anti-affinity (node) or a topology spread constraint (zone)",
+              "ports_note": "unclear: placing instances on distinct nodes or zones is the scheduling of the runtime; whether it needs more than machines in zones is not named"
             },
             "tolerations": {
               "from": "cloud.workloads.Workload.tolerations",
-              "note": "[{key, value?, effect?: no_schedule | prefer_no_schedule | no_execute}] (cloud.workloads.Toleration, cloud.shared.TaintEffect): the taints of its node pool it runs despite, a value or an effect left out matching any; another form is unknown_value, a no_schedule or no_execute taint of its pool none meets node_taint_unmet; generate kubernetes writes tolerations"
+              "note": "[{key, value?, effect?: no_schedule | prefer_no_schedule | no_execute}] (cloud.workloads.Toleration, cloud.shared.TaintEffect): the taints of its node pool it runs despite, a value or an effect left out matching any; another form is unknown_value, a no_schedule or no_execute taint of its pool none meets node_taint_unmet; generate kubernetes writes tolerations",
+              "ports_note": "unclear: the taints of a node pool are met by the scheduling of the runtime; no port is named for them"
             },
             "volumes": {
               "from": "cloud.workloads.Workload.volumes",
-              "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer"
+              "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer",
+              "ports_note": "unclear: a host directory mounted into the instance; workloads takes mounts and volumes makes node-local storage, and whether a host directory is one is not named"
             }
-          }
+          },
+          "ports_note": "by its shape (field shape)"
         },
         "ess_system": {
           "fields": {
             "configuration": {
               "from": "cloud.workloads.EssConfigurationEntry",
-              "note": "[{name, type, required, value?}] (cloud.workloads.EssConfigurationType: string, integer, number, boolean, duration as <n>ms, s, m or h): name unique within the part, required true or false, value of the type, absent or given whether required or not; another form is ess_configuration_form, a name given twice ess_configuration_name_twice, another type ess_configuration_type, a value of another type ess_configuration_value, a secret (type secret, or a value {secret}) ess_configuration_secret: a secret goes through secrets"
+              "note": "[{name, type, required, value?}] (cloud.workloads.EssConfigurationType: string, integer, number, boolean, duration as <n>ms, s, m or h): name unique within the part, required true or false, value of the type, absent or given whether required or not; another form is ess_configuration_form, a name given twice ess_configuration_name_twice, another type ess_configuration_type, a value of another type ess_configuration_value, a secret (type secret, or a value {secret}) ess_configuration_secret: a secret goes through secrets",
+              "ports_note": "none: values the runtime gives the system; a secret goes through secrets"
             },
             "needs": {
-              "note": "contract needs, block contract_need of layer 1; one of them, or a port of kind need, is on ess_runtime, the runtime that runs the system (ess_runtime_need_missing otherwise); not in blocks/"
+              "note": "contract needs, block contract_need of layer 1; one of them, or a port of kind need, is on ess_runtime, the runtime that runs the system (ess_runtime_need_missing otherwise); not in blocks/",
+              "needs": [
+                "managed-services"
+              ],
+              "ports_note": "a contract need that no other part provides is bound to a managed service, but a need on a contract named under value_needs, which takes those ports instead: container_registry, the image of the workload",
+              "when": "unprovided",
+              "value_needs": {
+                "cluster_api": {
+                  "ports_note": "unclear: the API of the target itself; no port is named for it"
+                },
+                "container_registry": {
+                  "needs": [
+                    "images"
+                  ]
+                }
+              }
             },
             "package": {
               "from": "cloud.workloads.EssPackage",
-              "note": "{repository, ref, path, domain | system}: an ESS system, or one domain of it, in a repository at a full revision (ref, 40 lower-case hexadecimal digits) under a path relative to the repository; a missing, extra, empty or not textual field, or both or neither of domain and system, is ess_package_form, another ref ess_package_ref_form, an absolute path or one with a .. segment ess_package_path_form"
+              "note": "{repository, ref, path, domain | system}: an ESS system, or one domain of it, in a repository at a full revision (ref, 40 lower-case hexadecimal digits) under a path relative to the repository; a missing, extra, empty or not textual field, or both or neither of domain and system, is ess_package_form, another ref ess_package_ref_form, an absolute path or one with a .. segment ess_package_path_form",
+              "ports_note": "unclear: an ESS system at a revision of a repository; how the runtime fetches and runs it is not named"
             },
             "ports": {
-              "note": "workload ports, docs/layers.md section 5; not in blocks/"
+              "note": "workload ports, docs/layers.md section 5; not in blocks/",
+              "needs": [
+                "endpoints"
+              ]
             },
             "provides": {
-              "note": "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"
+              "note": "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/",
+              "ports_note": "none: a contract the workload serves through its own ports"
             },
             "replicas": {
               "from": "cloud.workloads.Service.replicas",
-              "note": "as a service: the instances the runtime runs of the system"
+              "note": "as a service: the instances the runtime runs of the system",
+              "ports_note": "none: the count of instances the port of its shape runs"
             },
             "scale": {
               "from": "cloud.workloads.Service.scale_rule",
-              "note": "as a service: the bounds and the signal the runtime scales the system by"
+              "note": "as a service: the bounds and the signal the runtime scales the system by",
+              "ports_note": "none: the runtime scales the instances by its own rule"
             },
             "secrets": {
               "from": "cloud.secrets.Secret.name",
-              "note": "as a service: the secrets the runtime gives the system, by name; the only way a secret reaches it"
+              "note": "as a service: the secrets the runtime gives the system, by name; the only way a secret reaches it",
+              "needs": [
+                "secret-store"
+              ]
             }
-          }
+          },
+          "needs": [
+            "workloads"
+          ],
+          "ports_note": "the runtime runs the system as a service"
         },
         "frontend": {
           "fields": {
             "checks": {
               "from": "cloud.workloads.Process.checks",
-              "note": "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"
+              "note": "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form",
+              "ports_note": "by the kind of each check: http and tcp need endpoints, exec needs exec",
+              "value_needs": {
+                "exec": {
+                  "needs": [
+                    "exec"
+                  ]
+                },
+                "http": {
+                  "needs": [
+                    "endpoints"
+                  ]
+                },
+                "role": {
+                  "ports_note": "unclear: a step of the runtime of a role; no port is named for it"
+                },
+                "tcp": {
+                  "needs": [
+                    "endpoints"
+                  ]
+                }
+              }
             },
             "claims": {
-              "from": "cloud.workloads.Workload.claims"
+              "from": "cloud.workloads.Workload.claims",
+              "ports_note": "none: a reservation the scheduling of the runtime counts; no port takes it"
             },
             "egress": {
-              "from": "cloud.claims.Claim.egress_allow"
+              "from": "cloud.claims.Claim.egress_allow",
+              "needs": [
+                "network"
+              ]
             },
             "forward": {
-              "note": "routes on the frontend's endpoint forwarded to a unit's port, docs/layers.md section 5 Frontends; not in blocks/"
+              "note": "routes on the frontend's endpoint forwarded to a unit's port, docs/layers.md section 5 Frontends; not in blocks/",
+              "ports_note": "none: routes on the endpoint of the frontend forwarded to a port of a unit; the route names the need"
             },
             "isolation": {
               "from": "cloud.workloads.Workload.isolation",
@@ -519,7 +895,8 @@
                 "micro_vm",
                 "process",
                 "vm"
-              ]
+              ],
+              "ports_note": "none: a level in the spec the port of its shape takes; workloads refuses a level it cannot give (IsolationNotServed)"
             },
             "network": {
               "from": "cloud.workloads.Workload.network",
@@ -528,64 +905,133 @@
               "values": [
                 "isolated",
                 "host"
-              ]
+              ],
+              "ports_note": "by its value: isolated needs network",
+              "value_needs": {
+                "host": {
+                  "ports_note": "unclear: the network of its node; endpoints exposes on a node, and the port that grants a workload the network of its node is not named"
+                },
+                "isolated": {
+                  "needs": [
+                    "network"
+                  ]
+                }
+              }
             },
             "node": {
               "from": "cloud.workloads.Workload.node",
-              "note": "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, another pool, a pool not among its pools) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool"
+              "note": "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, another pool, a pool not among its pools) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool",
+              "ports_note": "unclear: a node requirement (arch, pool) is met by the scheduling of the runtime from node facts and the machines of a pool; no port is named for it"
             },
             "package": {
               "from": "cloud.workloads.WebBundle",
-              "note": "kind web_bundle, the built bundle by digest"
+              "note": "kind web_bundle, the built bundle by digest",
+              "needs": [
+                "images"
+              ],
+              "ports_note": "unclear: the server image of a web bundle; whether the files of the bundle also need objects is not named"
             },
             "ports": {
-              "note": "workload ports, docs/layers.md section 5; not in blocks/"
+              "note": "workload ports, docs/layers.md section 5; not in blocks/",
+              "needs": [
+                "endpoints"
+              ]
             },
             "replicas": {
-              "from": "cloud.workloads.Service.replicas"
+              "from": "cloud.workloads.Service.replicas",
+              "ports_note": "none: the count of instances the port of its shape runs"
             },
             "route": {
-              "from": "cloud.architecture.Route"
+              "from": "cloud.architecture.Route",
+              "needs": [
+                "endpoints"
+              ],
+              "ports_note": "unclear: a route not bound to loopback is public; whether it needs edge, dns and certificates is not named"
             },
             "scratch": {
               "from": "cloud.workloads.Workload.scratch",
-              "note": "[{path: <abs>, size?: <n>Ki | Mi | Gi | Ti, medium?: disk | memory}], writable, no claim behind it (cloud.workloads.ScratchDirectory, cloud.workloads.ScratchMedium); another form or a path that is not absolute is scratch_path_form, a path given twice scratch_path_twice, a path equal to, inside or holding a secret file or a volume mount scratch_path_overlaps; generate kubernetes writes an emptyDir volume, generate systemd RuntimeDirectory= or StateDirectory= where the path is one"
+              "note": "[{path: <abs>, size?: <n>Ki | Mi | Gi | Ti, medium?: disk | memory}], writable, no claim behind it (cloud.workloads.ScratchDirectory, cloud.workloads.ScratchMedium); another form or a path that is not absolute is scratch_path_form, a path given twice scratch_path_twice, a path equal to, inside or holding a secret file or a volume mount scratch_path_overlaps; generate kubernetes writes an emptyDir volume, generate systemd RuntimeDirectory= or StateDirectory= where the path is one",
+              "ports_note": "unclear: a writable directory with no claim behind it; volumes makes node-local storage, and whether a scratch directory is one is not named"
             },
             "secrets": {
-              "from": "cloud.secrets.Secret.name"
+              "from": "cloud.secrets.Secret.name",
+              "needs": [
+                "secret-store"
+              ]
             },
             "spread": {
               "from": "cloud.workloads.Workload.spread",
-              "note": "{over: node | zone, required?: false} (cloud.workloads.Spread, cloud.workloads.SpreadOver); another form is unknown_value, required on one instance spread_single_instance; generate kubernetes writes pod anti-affinity (node) or a topology spread constraint (zone)"
+              "note": "{over: node | zone, required?: false} (cloud.workloads.Spread, cloud.workloads.SpreadOver); another form is unknown_value, required on one instance spread_single_instance; generate kubernetes writes pod anti-affinity (node) or a topology spread constraint (zone)",
+              "ports_note": "unclear: placing instances on distinct nodes or zones is the scheduling of the runtime; whether it needs more than machines in zones is not named"
             },
             "tolerations": {
               "from": "cloud.workloads.Workload.tolerations",
-              "note": "[{key, value?, effect?: no_schedule | prefer_no_schedule | no_execute}] (cloud.workloads.Toleration, cloud.shared.TaintEffect): the taints of its node pool it runs despite, a value or an effect left out matching any; another form is unknown_value, a no_schedule or no_execute taint of its pool none meets node_taint_unmet; generate kubernetes writes tolerations"
+              "note": "[{key, value?, effect?: no_schedule | prefer_no_schedule | no_execute}] (cloud.workloads.Toleration, cloud.shared.TaintEffect): the taints of its node pool it runs despite, a value or an effect left out matching any; another form is unknown_value, a no_schedule or no_execute taint of its pool none meets node_taint_unmet; generate kubernetes writes tolerations",
+              "ports_note": "unclear: the taints of a node pool are met by the scheduling of the runtime; no port is named for them"
             }
-          }
+          },
+          "needs": [
+            "workloads"
+          ],
+          "ports_note": "a server of its bundle"
         },
         "process": {
           "fields": {
             "checks": {
               "from": "cloud.workloads.Process.checks",
-              "note": "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"
+              "note": "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form",
+              "ports_note": "by the kind of each check: http and tcp need endpoints, exec needs exec",
+              "value_needs": {
+                "exec": {
+                  "needs": [
+                    "exec"
+                  ]
+                },
+                "http": {
+                  "needs": [
+                    "endpoints"
+                  ]
+                },
+                "role": {
+                  "ports_note": "unclear: a step of the runtime of a role; no port is named for it"
+                },
+                "tcp": {
+                  "needs": [
+                    "endpoints"
+                  ]
+                }
+              }
             },
             "claims": {
-              "from": "cloud.workloads.Workload.claims"
+              "from": "cloud.workloads.Workload.claims",
+              "ports_note": "none: a reservation the scheduling of the runtime counts; no port takes it"
             },
             "command": {
-              "from": "cloud.workloads.Process.command"
+              "from": "cloud.workloads.Process.command",
+              "ports_note": "none: the argv in the spec the port of its shape takes"
             },
             "egress": {
-              "from": "cloud.claims.Claim.egress_allow"
+              "from": "cloud.claims.Claim.egress_allow",
+              "needs": [
+                "network"
+              ]
             },
             "environment": {
               "from": "cloud.workloads.Workload.environment",
-              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue)"
+              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue)",
+              "ports_note": "a text value needs nothing; a value from a secret needs secret-store",
+              "value_needs": {
+                "secret": {
+                  "needs": [
+                    "secret-store"
+                  ]
+                }
+              }
             },
             "environment_files": {
               "from": "cloud.workloads.Workload.environment_files",
-              "note": "[{path: <abs>, optional?: false}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer (cloud.workloads.EnvironmentFile)"
+              "note": "[{path: <abs>, optional?: false}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer (cloud.workloads.EnvironmentFile)",
+              "ports_note": "unclear: files on the host read into the environment; no port reads a host file"
             },
             "isolation": {
               "from": "cloud.workloads.Workload.isolation",
@@ -603,52 +1049,85 @@
                 "micro_vm",
                 "process",
                 "vm"
-              ]
+              ],
+              "ports_note": "none: a level in the spec the port of its shape takes; workloads refuses a level it cannot give (IsolationNotServed)"
             },
             "limits": {
               "from": "cloud.workloads.Workload.limits",
-              "note": "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits)"
+              "note": "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits)",
+              "ports_note": "none: ceilings in the spec the port of its shape takes"
             },
             "needs": {
-              "note": "contract needs, block contract_need of layer 1; not in blocks/"
+              "note": "contract needs, block contract_need of layer 1; not in blocks/",
+              "needs": [
+                "managed-services"
+              ],
+              "ports_note": "a contract need that no other part provides is bound to a managed service, but a need on a contract named under value_needs, which takes those ports instead: container_registry, the image of the workload",
+              "when": "unprovided",
+              "value_needs": {
+                "cluster_api": {
+                  "ports_note": "unclear: the API of the target itself; no port is named for it"
+                },
+                "container_registry": {
+                  "needs": [
+                    "images"
+                  ]
+                }
+              }
             },
             "package": {
               "from": "cloud.workloads.Workload.package_kind",
-              "note": "kind process: a program run on the host"
+              "note": "kind process: a program run on the host",
+              "ports_note": "none: kind process, a program on the host; no image"
             },
             "ports": {
               "from": "cloud.workloads.Workload.ports",
-              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?}, {name, udp: <n>}, {name, tcp_udp: <n>} (one name, TCP and UDP) or {name, udp_range: [<first>, <last>]} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?}, {name, udp: <n>}, {name, tcp_udp: <n>} (one name, TCP and UDP) or {name, udp_range: [<first>, <last>]} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/",
+              "needs": [
+                "endpoints"
+              ]
             },
             "prestart": {
               "from": "cloud.workloads.Workload.prestart",
-              "note": "[{command: [<argv>...], privileged?: false}], run in order before the process (cloud.workloads.PrestartStep)"
+              "note": "[{command: [<argv>...], privileged?: false}], run in order before the process (cloud.workloads.PrestartStep)",
+              "ports_note": "unclear: steps run before the process; exec runs one bounded process, and whether a privileged step is one is not named"
             },
             "priority": {
               "from": "cloud.workloads.Workload.process_priority",
-              "note": "{cpu: background | normal | interactive} (cloud.workloads.ProcessPriority, cloud.workloads.CpuPriority)"
+              "note": "{cpu: background | normal | interactive} (cloud.workloads.ProcessPriority, cloud.workloads.CpuPriority)",
+              "ports_note": "none: in the spec the port of its shape takes"
             },
             "provides": {
-              "note": "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"
+              "note": "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/",
+              "ports_note": "none: a contract the workload serves through its own ports"
             },
             "restart": {
               "from": "cloud.workloads.Workload.restart",
-              "note": "{policy: always | on_failure | never, delay?: <n>s | <n>m | <n>h, keep_down_on_exit?: [<exit code 0-255>...]} (cloud.workloads.ProcessRestart, cloud.workloads.RestartMode)"
+              "note": "{policy: always | on_failure | never, delay?: <n>s | <n>m | <n>h, keep_down_on_exit?: [<exit code 0-255>...]} (cloud.workloads.ProcessRestart, cloud.workloads.RestartMode)",
+              "ports_note": "none: the runtime decides restarts and calls workloads restart; the port never restarts on its own"
             },
             "run_as": {
               "from": "cloud.workloads.Workload.run_as",
-              "note": "{user: <name> | deployer}; required under isolation none (run_as_missing)"
+              "note": "{user: <name> | deployer}; required under isolation none (run_as_missing)",
+              "ports_note": "none: the user in the spec the port of its shape takes"
             },
             "scratch": {
               "from": "cloud.workloads.Workload.scratch",
-              "note": "[{path: <abs>, size?: <n>Ki | Mi | Gi | Ti, medium?: disk | memory}], writable, no claim behind it (cloud.workloads.ScratchDirectory, cloud.workloads.ScratchMedium); another form or a path that is not absolute is scratch_path_form, a path given twice scratch_path_twice, a path equal to, inside or holding a secret file or a volume mount scratch_path_overlaps; generate kubernetes writes an emptyDir volume, generate systemd RuntimeDirectory= or StateDirectory= where the path is one"
+              "note": "[{path: <abs>, size?: <n>Ki | Mi | Gi | Ti, medium?: disk | memory}], writable, no claim behind it (cloud.workloads.ScratchDirectory, cloud.workloads.ScratchMedium); another form or a path that is not absolute is scratch_path_form, a path given twice scratch_path_twice, a path equal to, inside or holding a secret file or a volume mount scratch_path_overlaps; generate kubernetes writes an emptyDir volume, generate systemd RuntimeDirectory= or StateDirectory= where the path is one",
+              "ports_note": "unclear: a writable directory with no claim behind it; volumes makes node-local storage, and whether a scratch directory is one is not named"
             },
             "secret_files": {
               "from": "cloud.workloads.Workload.secret_files",
-              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice"
+              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice",
+              "needs": [
+                "secret-store"
+              ]
             },
             "secrets": {
-              "from": "cloud.secrets.Secret.name"
+              "from": "cloud.secrets.Secret.name",
+              "needs": [
+                "secret-store"
+              ]
             },
             "shape": {
               "from": "cloud.workloads.Workload.shape",
@@ -661,48 +1140,123 @@
                 "session",
                 "daemon",
                 "schedule"
-              ]
+              ],
+              "ports_note": "by its value: service and daemon need workloads, job and schedule exec; service when absent",
+              "value_needs": {
+                "box": {
+                  "ports_note": "unclear: no port names this shape"
+                },
+                "daemon": {
+                  "needs": [
+                    "workloads"
+                  ]
+                },
+                "invocation": {
+                  "ports_note": "unclear: one call with a deadline; whether exec or workloads serves it is not named"
+                },
+                "job": {
+                  "needs": [
+                    "exec"
+                  ]
+                },
+                "schedule": {
+                  "needs": [
+                    "exec"
+                  ]
+                },
+                "service": {
+                  "needs": [
+                    "workloads"
+                  ]
+                },
+                "session": {
+                  "ports_note": "unclear: no port names this shape"
+                }
+              },
+              "default": "service"
             },
             "stop": {
               "from": "cloud.workloads.Workload.stop",
-              "note": "{grace?: <n>s | <n>m | <n>h, kill?: main | group | mixed}; kill defaults to group (cloud.workloads.Stop, cloud.workloads.KillScope)"
+              "note": "{grace?: <n>s | <n>m | <n>h, kill?: main | group | mixed}; kill defaults to group (cloud.workloads.Stop, cloud.workloads.KillScope)",
+              "ports_note": "none: the grace workloads stop takes"
             },
             "upgrade": {
               "from": "cloud.workloads.Workload.upgrade",
-              "note": "restart, or {reload: {signal, new_pid?: false}} (cloud.workloads.Upgrade.new_pid)"
+              "note": "restart, or {reload: {signal, new_pid?: false}} (cloud.workloads.Upgrade.new_pid)",
+              "ports_note": "unclear: a reload sends a signal to the process; no operation of workloads sends one"
             },
             "volumes": {
               "from": "cloud.workloads.Workload.volumes",
-              "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer"
+              "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer",
+              "ports_note": "unclear: a host directory mounted into the instance; workloads takes mounts and volumes makes node-local storage, and whether a host directory is one is not named"
             }
-          }
+          },
+          "ports_note": "by its shape (field shape)"
         },
         "service": {
           "fields": {
             "args": {
               "from": "cloud.workloads.Workload.args",
-              "note": "the arguments of the container program, a list of strings"
+              "note": "the arguments of the container program, a list of strings",
+              "ports_note": "none: in the spec the port of its shape takes"
             },
             "calendar": {
               "from": "cloud.workloads.ScheduleSettings.calendar",
-              "note": "the cron rule of shape schedule"
+              "note": "the cron rule of shape schedule",
+              "ports_note": "none: the runtime starts the job on its own clock; the shape names exec"
             },
             "checks": {
               "from": "cloud.workloads.Process.checks",
-              "note": "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"
+              "note": "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form",
+              "ports_note": "by the kind of each check: http and tcp need endpoints, exec needs exec",
+              "value_needs": {
+                "exec": {
+                  "needs": [
+                    "exec"
+                  ]
+                },
+                "http": {
+                  "needs": [
+                    "endpoints"
+                  ]
+                },
+                "role": {
+                  "ports_note": "unclear: a step of the runtime of a role; no port is named for it"
+                },
+                "tcp": {
+                  "needs": [
+                    "endpoints"
+                  ]
+                }
+              }
             },
             "claims": {
-              "from": "cloud.workloads.Workload.claims"
+              "from": "cloud.workloads.Workload.claims",
+              "ports_note": "none: a reservation the scheduling of the runtime counts; no port takes it"
             },
             "egress": {
-              "from": "cloud.claims.Claim.egress_allow"
+              "from": "cloud.claims.Claim.egress_allow",
+              "needs": [
+                "network"
+              ]
             },
             "environment": {
               "from": "cloud.workloads.Workload.environment",
-              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue)"
+              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue)",
+              "ports_note": "a text value needs nothing; a value from a secret needs secret-store",
+              "value_needs": {
+                "secret": {
+                  "needs": [
+                    "secret-store"
+                  ]
+                }
+              }
             },
             "image": {
-              "from": "cloud.workloads.Workload.artifact_digest"
+              "from": "cloud.workloads.Workload.artifact_digest",
+              "needs": [
+                "images"
+              ]
             },
             "isolation": {
               "from": "cloud.workloads.Workload.isolation",
@@ -720,14 +1274,31 @@
                 "micro_vm",
                 "process",
                 "vm"
-              ]
+              ],
+              "ports_note": "none: a level in the spec the port of its shape takes; workloads refuses a level it cannot give (IsolationNotServed)"
             },
             "limits": {
               "from": "cloud.workloads.Workload.limits",
-              "note": "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits); generate kubernetes writes resources.limits"
+              "note": "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits); generate kubernetes writes resources.limits",
+              "ports_note": "none: ceilings in the spec the port of its shape takes"
             },
             "needs": {
-              "note": "contract needs, block contract_need of layer 1; not in blocks/"
+              "note": "contract needs, block contract_need of layer 1; not in blocks/",
+              "needs": [
+                "managed-services"
+              ],
+              "ports_note": "a contract need that no other part provides is bound to a managed service, but a need on a contract named under value_needs, which takes those ports instead: container_registry, the image of the workload",
+              "when": "unprovided",
+              "value_needs": {
+                "cluster_api": {
+                  "ports_note": "unclear: the API of the target itself; no port is named for it"
+                },
+                "container_registry": {
+                  "needs": [
+                    "images"
+                  ]
+                }
+              }
             },
             "network": {
               "from": "cloud.workloads.Workload.network",
@@ -736,42 +1307,72 @@
               "values": [
                 "isolated",
                 "host"
-              ]
+              ],
+              "ports_note": "by its value: isolated needs network",
+              "value_needs": {
+                "host": {
+                  "ports_note": "unclear: the network of its node; endpoints exposes on a node, and the port that grants a workload the network of its node is not named"
+                },
+                "isolated": {
+                  "needs": [
+                    "network"
+                  ]
+                }
+              }
             },
             "node": {
               "from": "cloud.workloads.Workload.node",
-              "note": "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, another pool, a pool not among its pools) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool"
+              "note": "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, another pool, a pool not among its pools) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool",
+              "ports_note": "unclear: a node requirement (arch, pool) is met by the scheduling of the runtime from node facts and the machines of a pool; no port is named for it"
             },
             "package": {
               "from": "cloud.workloads.Workload.package_kind",
-              "note": "an image by digest, or kind build_context (cloud.workloads.BuildContext) built by an image_build provider"
+              "note": "an image by digest, or kind build_context (cloud.workloads.BuildContext) built by an image_build provider",
+              "needs": [
+                "images"
+              ],
+              "ports_note": "the image of the workload, by digest or built from a build context by a provider of the binding"
             },
             "ports": {
               "from": "cloud.workloads.Workload.ports",
-              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?}, {name, udp: <n>}, {name, tcp_udp: <n>} (one name, TCP and UDP) or {name, udp_range: [<first>, <last>]} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?}, {name, udp: <n>}, {name, tcp_udp: <n>} (one name, TCP and UDP) or {name, udp_range: [<first>, <last>]} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/",
+              "needs": [
+                "endpoints"
+              ]
             },
             "provides": {
-              "note": "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"
+              "note": "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/",
+              "ports_note": "none: a contract the workload serves through its own ports"
             },
             "replicas": {
-              "from": "cloud.workloads.Service.replicas"
+              "from": "cloud.workloads.Service.replicas",
+              "ports_note": "none: the count of instances the port of its shape runs"
             },
             "role": {
-              "note": "roles of runtimes, layer 10; not in blocks/"
+              "note": "roles of runtimes, layer 10; not in blocks/",
+              "ports_note": "unclear: the role of a runtime (layer 10); no port is named for it"
             },
             "scale": {
-              "from": "cloud.workloads.Service.scale_rule"
+              "from": "cloud.workloads.Service.scale_rule",
+              "ports_note": "none: the runtime scales the instances by its own rule"
             },
             "scratch": {
               "from": "cloud.workloads.Workload.scratch",
-              "note": "[{path: <abs>, size?: <n>Ki | Mi | Gi | Ti, medium?: disk | memory}], writable, no claim behind it (cloud.workloads.ScratchDirectory, cloud.workloads.ScratchMedium); another form or a path that is not absolute is scratch_path_form, a path given twice scratch_path_twice, a path equal to, inside or holding a secret file or a volume mount scratch_path_overlaps; generate kubernetes writes an emptyDir volume, generate systemd RuntimeDirectory= or StateDirectory= where the path is one"
+              "note": "[{path: <abs>, size?: <n>Ki | Mi | Gi | Ti, medium?: disk | memory}], writable, no claim behind it (cloud.workloads.ScratchDirectory, cloud.workloads.ScratchMedium); another form or a path that is not absolute is scratch_path_form, a path given twice scratch_path_twice, a path equal to, inside or holding a secret file or a volume mount scratch_path_overlaps; generate kubernetes writes an emptyDir volume, generate systemd RuntimeDirectory= or StateDirectory= where the path is one",
+              "ports_note": "unclear: a writable directory with no claim behind it; volumes makes node-local storage, and whether a scratch directory is one is not named"
             },
             "secret_files": {
               "from": "cloud.workloads.Workload.secret_files",
-              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice"
+              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice",
+              "needs": [
+                "secret-store"
+              ]
             },
             "secrets": {
-              "from": "cloud.secrets.Secret.name"
+              "from": "cloud.secrets.Secret.name",
+              "needs": [
+                "secret-store"
+              ]
             },
             "shape": {
               "from": "cloud.workloads.Workload.shape",
@@ -785,30 +1386,76 @@
                 "session",
                 "daemon",
                 "schedule"
-              ]
+              ],
+              "ports_note": "by its value: service and daemon need workloads, job and schedule exec; service when absent",
+              "value_needs": {
+                "box": {
+                  "ports_note": "unclear: no port names this shape"
+                },
+                "daemon": {
+                  "needs": [
+                    "workloads"
+                  ]
+                },
+                "invocation": {
+                  "ports_note": "unclear: one call with a deadline; whether exec or workloads serves it is not named"
+                },
+                "job": {
+                  "needs": [
+                    "exec"
+                  ]
+                },
+                "schedule": {
+                  "needs": [
+                    "exec"
+                  ]
+                },
+                "service": {
+                  "needs": [
+                    "workloads"
+                  ]
+                },
+                "session": {
+                  "ports_note": "unclear: no port names this shape"
+                }
+              },
+              "default": "service"
             },
             "spread": {
               "from": "cloud.workloads.Workload.spread",
-              "note": "{over: node | zone, required?: false} (cloud.workloads.Spread, cloud.workloads.SpreadOver); another form is unknown_value, required on one instance spread_single_instance; generate kubernetes writes pod anti-affinity (node) or a topology spread constraint (zone)"
+              "note": "{over: node | zone, required?: false} (cloud.workloads.Spread, cloud.workloads.SpreadOver); another form is unknown_value, required on one instance spread_single_instance; generate kubernetes writes pod anti-affinity (node) or a topology spread constraint (zone)",
+              "ports_note": "unclear: placing instances on distinct nodes or zones is the scheduling of the runtime; whether it needs more than machines in zones is not named"
             },
             "tolerations": {
               "from": "cloud.workloads.Workload.tolerations",
-              "note": "[{key, value?, effect?: no_schedule | prefer_no_schedule | no_execute}] (cloud.workloads.Toleration, cloud.shared.TaintEffect): the taints of its node pool it runs despite, a value or an effect left out matching any; another form is unknown_value, a no_schedule or no_execute taint of its pool none meets node_taint_unmet; generate kubernetes writes tolerations"
+              "note": "[{key, value?, effect?: no_schedule | prefer_no_schedule | no_execute}] (cloud.workloads.Toleration, cloud.shared.TaintEffect): the taints of its node pool it runs despite, a value or an effect left out matching any; another form is unknown_value, a no_schedule or no_execute taint of its pool none meets node_taint_unmet; generate kubernetes writes tolerations",
+              "ports_note": "unclear: the taints of a node pool are met by the scheduling of the runtime; no port is named for them"
             },
             "volumes": {
               "from": "cloud.workloads.Workload.volumes",
-              "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer"
+              "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer",
+              "ports_note": "unclear: a host directory mounted into the instance; workloads takes mounts and volumes makes node-local storage, and whether a host directory is one is not named"
             }
-          }
+          },
+          "ports_note": "by its shape (field shape)"
         },
         "snippet": {
           "fields": {
             "command": {
               "from": "cloud.workloads.Process.command",
-              "note": "the argv of the snippet's one process, a non-empty list of strings"
+              "note": "the argv of the snippet's one process, a non-empty list of strings",
+              "ports_note": "none: the argv in the spec the port of its shape takes"
             },
             "environment": {
-              "from": "cloud.workloads.Process.environment"
+              "from": "cloud.workloads.Process.environment",
+              "ports_note": "a text value needs nothing; a value from a secret needs secret-store",
+              "value_needs": {
+                "secret": {
+                  "needs": [
+                    "secret-store"
+                  ]
+                }
+              }
             },
             "shape": {
               "from": "cloud.workloads.Workload.shape",
@@ -822,11 +1469,409 @@
                 "session",
                 "daemon",
                 "schedule"
-              ]
+              ],
+              "ports_note": "one bounded command, a job: exec",
+              "value_needs": {
+                "job": {
+                  "needs": [
+                    "exec"
+                  ]
+                }
+              },
+              "default": "job"
             }
-          }
+          },
+          "needs": [
+            "exec"
+          ]
         }
-      }
+      },
+      "ports_note": "none: by its kind and shape"
+    }
+  },
+  "document_needs": {
+    "architecture": {
+      "ports_note": "none: the name of the architecture"
+    },
+    "border": {
+      "needs": [
+        "edge"
+      ],
+      "ports_note": "unclear: whether a part on the border also needs dns and certificates; the border does not say it is public, an endpoint of kind public does"
+    },
+    "contracts": {
+      "ports_note": "none: contract documents the check reads"
+    },
+    "format": {
+      "ports_note": "none: the form of the document"
+    },
+    "journeys": {
+      "ports_note": "none: read by the check and the simulation"
+    },
+    "links": {
+      "ports_note": "none: each link names its needs by its fields"
+    },
+    "parity": {
+      "ports_note": "unclear: the runtime holds scopes to matching facts; node-facts reports capacity and isolation, and no port is named that observes a fact such as the version of a toolchain"
+    },
+    "parts": {
+      "ports_note": "none: each part names its needs by its block, kind and fields"
+    },
+    "source": {
+      "ports_note": "none: where the document came from"
+    },
+    "summary": {
+      "ports_note": "none: prose"
+    }
+  },
+  "part_needs": {
+    "block": {
+      "ports_note": "none: the needs of the block itself"
+    },
+    "external": {
+      "ports_note": "none: an external part is never deployed; a link to it names its needs"
+    },
+    "in": {
+      "ports_note": "none: containment; a volume in a workload names its own (blocks.resources.part_needs)"
+    },
+    "per": {
+      "ports_note": "none: one copy per instance of its container; a volume per a workload names its own (blocks.resources.part_needs)"
+    },
+    "reach": {
+      "ports_note": "none: how an external part is reached; a link to it names its needs"
+    },
+    "service": {
+      "ports_note": "none: the service figures of the load model"
+    },
+    "source": {
+      "ports_note": "none: where the part came from"
+    }
+  },
+  "ports": [
+    {
+      "port": "exec",
+      "id": "N1",
+      "layer": "node",
+      "summary": "one confined process that runs to its end, with no network unless an aperture is named",
+      "operations": [
+        "run"
+      ],
+      "refusals": [
+        "EmptyCommand",
+        "HostPath",
+        "Ended",
+        "NoExit",
+        "Refused"
+      ]
+    },
+    {
+      "port": "node-facts",
+      "id": "N2",
+      "layer": "node",
+      "summary": "what a node observes about itself, its capacity and the isolation it can give, and later the usage of an instance",
+      "operations": [
+        "observe",
+        "usage"
+      ],
+      "refusals": []
+    },
+    {
+      "port": "workloads",
+      "id": "N3",
+      "layer": "node",
+      "summary": "the long-lived processes of an instance; the port never restarts a process on its own",
+      "operations": [
+        "start",
+        "stop",
+        "restart",
+        "pause",
+        "resume",
+        "checkpoint",
+        "observe",
+        "list"
+      ],
+      "refusals": [
+        "IsolationNotServed",
+        "ImageNotReady"
+      ]
+    },
+    {
+      "port": "endpoints",
+      "id": "N4",
+      "layer": "node",
+      "summary": "traffic into, out of and beside an instance, exposed on loopback or on the node",
+      "operations": [
+        "expose",
+        "withdraw",
+        "tunnel",
+        "local_endpoint",
+        "allow_egress"
+      ],
+      "refusals": [
+        "ExposureRefused",
+        "PortInUse",
+        "UnknownInstance",
+        "EgressNotAllowed"
+      ]
+    },
+    {
+      "port": "volumes",
+      "id": "N5",
+      "layer": "node",
+      "summary": "node-local storage mounted into an instance",
+      "operations": [
+        "create",
+        "attach",
+        "detach",
+        "snapshot",
+        "delete",
+        "observe"
+      ],
+      "refusals": [
+        "InUse",
+        "NoSpace"
+      ]
+    },
+    {
+      "port": "images",
+      "id": "N6",
+      "layer": "node",
+      "summary": "an artifact by digest prepared as a root filesystem, the digest checked on the node",
+      "operations": [
+        "prepare",
+        "release",
+        "observe"
+      ],
+      "refusals": [
+        "DigestMismatch",
+        "KindNotServed",
+        "NotFound"
+      ]
+    },
+    {
+      "port": "devices",
+      "id": "N7",
+      "layer": "node",
+      "summary": "accelerators on a node, wiped between holders",
+      "operations": [
+        "list",
+        "wipe",
+        "slice",
+        "observe"
+      ],
+      "refusals": [
+        "DeviceBusy"
+      ]
+    },
+    {
+      "port": "machines",
+      "id": "C1",
+      "layer": "cloud",
+      "summary": "a node for a node pool, made, removed and observed",
+      "operations": [
+        "make",
+        "remove",
+        "observe",
+        "list"
+      ],
+      "refusals": [
+        "MachineTypeNotServed",
+        "ImageNotServed",
+        "ZoneNotServed",
+        "CapacityExhausted"
+      ]
+    },
+    {
+      "port": "edge",
+      "id": "C2",
+      "layer": "cloud",
+      "summary": "a public address in front of the runtime's own edge; routing to ready backends stays in the runtime",
+      "operations": [
+        "publish",
+        "withdraw",
+        "observe"
+      ],
+      "refusals": [
+        "PortInUse",
+        "AddressExhausted"
+      ]
+    },
+    {
+      "port": "dns",
+      "id": "C3",
+      "layer": "cloud",
+      "summary": "names and the proof of control of a host",
+      "operations": [
+        "challenge",
+        "verify",
+        "upsert",
+        "remove",
+        "observe"
+      ],
+      "refusals": [
+        "NotProved",
+        "ZoneNotServed"
+      ]
+    },
+    {
+      "port": "certificates",
+      "id": "C4",
+      "layer": "cloud",
+      "summary": "TLS certificates for public hosts; the end of validity is the issuer's",
+      "operations": [
+        "issue",
+        "observe",
+        "retire"
+      ],
+      "refusals": [
+        "HostNotProved",
+        "IssuerRefused"
+      ]
+    },
+    {
+      "port": "objects",
+      "id": "C5",
+      "layer": "cloud",
+      "summary": "buckets and the artifact store, a bucket keyed by digest",
+      "operations": [
+        "create_bucket",
+        "delete_bucket",
+        "is_empty",
+        "put",
+        "get",
+        "list"
+      ],
+      "refusals": [
+        "NotEmpty",
+        "NameTaken",
+        "NotFound",
+        "QuotaExceeded"
+      ]
+    },
+    {
+      "port": "secret-store",
+      "id": "C6",
+      "layer": "cloud",
+      "summary": "secret values written once and never returned but for a delivery, and signing keys",
+      "operations": [
+        "probe",
+        "put",
+        "get",
+        "disable",
+        "create_key",
+        "sign",
+        "public_key"
+      ],
+      "refusals": [
+        "BackendUnavailable",
+        "ValueDisabled"
+      ]
+    },
+    {
+      "port": "zone-volumes",
+      "id": "C7",
+      "layer": "cloud",
+      "summary": "storage that outlives a node, attached to a node, and shared filesystems",
+      "operations": [
+        "create",
+        "attach",
+        "detach",
+        "snapshot",
+        "delete",
+        "observe",
+        "attach_to_node",
+        "detach_from_node",
+        "create_filesystem",
+        "delete_filesystem"
+      ],
+      "refusals": [
+        "ZoneMismatch",
+        "InUse"
+      ]
+    },
+    {
+      "port": "managed-services",
+      "id": "C8",
+      "layer": "cloud",
+      "summary": "offerings of a catalog that serve a contract, provisioned, changed, backed up and restored",
+      "operations": [
+        "provision",
+        "change_plan",
+        "move_engine",
+        "deprovision",
+        "backup",
+        "restore",
+        "observe"
+      ],
+      "refusals": [
+        "KindNotServed",
+        "PlanNotServed",
+        "QuotaExceeded"
+      ]
+    },
+    {
+      "port": "network",
+      "id": "C9",
+      "layer": "cloud",
+      "summary": "the private network of the parts of an architecture; parts without a link cannot reach each other",
+      "operations": [
+        "join",
+        "allow",
+        "revoke",
+        "resolve",
+        "egress_policy"
+      ],
+      "refusals": [
+        "LinkDenied",
+        "EgressNotAllowed"
+      ]
+    }
+  ],
+  "shared_refusals": [
+    "Unavailable",
+    "NotServed",
+    "Invalid"
+  ],
+  "targets": {
+    "kubernetes": {
+      "summary": "generate kubernetes, manifests a cluster applies: the cluster makes the nodes of a pool, and the engine of a contract need is the binding's",
+      "serves": [
+        "exec",
+        "node-facts",
+        "workloads",
+        "endpoints",
+        "volumes",
+        "images",
+        "machines",
+        "edge",
+        "secret-store",
+        "zone-volumes",
+        "managed-services",
+        "network"
+      ]
+    },
+    "systemd": {
+      "summary": "generate systemd, the units of one scope on its host: the machine of a pool and the reach between hosts are the host's, and the engine of a contract need is the binding's",
+      "serves": [
+        "exec",
+        "workloads",
+        "endpoints",
+        "machines",
+        "managed-services",
+        "network"
+      ]
+    },
+    "weft": {
+      "summary": "generate weft, the submission a weft runtime runs: host processes and snippets on its nodes, placed by node facts, with their links, egress and border",
+      "serves": [
+        "exec",
+        "node-facts",
+        "workloads",
+        "endpoints",
+        "machines",
+        "edge",
+        "network"
+      ]
     }
   }
 }

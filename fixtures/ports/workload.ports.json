@@ -1,0 +1,143 @@
+{
+  "architecture": "worker",
+  "ports": [
+    {
+      "port": "exec",
+      "id": "N1",
+      "operations": [
+        "run"
+      ],
+      "needed_by": [
+        {
+          "part": "worker",
+          "field": "checks"
+        }
+      ]
+    },
+    {
+      "port": "workloads",
+      "id": "N3",
+      "operations": [
+        "start",
+        "stop",
+        "restart",
+        "pause",
+        "resume",
+        "checkpoint",
+        "observe",
+        "list"
+      ],
+      "needed_by": [
+        {
+          "part": "worker",
+          "field": "shape"
+        }
+      ]
+    },
+    {
+      "port": "endpoints",
+      "id": "N4",
+      "operations": [
+        "expose",
+        "withdraw",
+        "tunnel",
+        "local_endpoint",
+        "allow_egress"
+      ],
+      "needed_by": [
+        {
+          "part": "worker",
+          "field": "checks"
+        },
+        {
+          "part": "worker",
+          "field": "ports"
+        }
+      ]
+    },
+    {
+      "port": "volumes",
+      "id": "N5",
+      "operations": [
+        "create",
+        "attach",
+        "detach",
+        "snapshot",
+        "delete",
+        "observe"
+      ],
+      "needed_by": [
+        {
+          "part": "cache",
+          "field": "per"
+        }
+      ]
+    },
+    {
+      "port": "images",
+      "id": "N6",
+      "operations": [
+        "prepare",
+        "release",
+        "observe"
+      ],
+      "needed_by": [
+        {
+          "part": "worker",
+          "field": "image"
+        }
+      ]
+    },
+    {
+      "port": "edge",
+      "id": "C2",
+      "operations": [
+        "publish",
+        "withdraw",
+        "observe"
+      ],
+      "needed_by": [
+        {
+          "part": "worker",
+          "field": "border"
+        }
+      ]
+    },
+    {
+      "port": "secret-store",
+      "id": "C6",
+      "operations": [
+        "probe",
+        "put",
+        "get",
+        "disable",
+        "create_key",
+        "sign",
+        "public_key"
+      ],
+      "needed_by": [
+        {
+          "part": "worker",
+          "field": "secrets"
+        }
+      ]
+    },
+    {
+      "port": "network",
+      "id": "C9",
+      "operations": [
+        "join",
+        "allow",
+        "revoke",
+        "resolve",
+        "egress_policy"
+      ],
+      "needed_by": [
+        {
+          "part": "worker",
+          "field": "egress"
+        }
+      ]
+    }
+  ]
+}

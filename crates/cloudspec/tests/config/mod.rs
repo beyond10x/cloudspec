@@ -541,6 +541,16 @@ fn systemd_writes_text_environment_and_refuses_each_secret_form_and_the_service_
                 "parts.api".to_owned(),
                 "container_no_systemd_form".to_owned()
             ),
+            // The runtime ports systemd does not serve (story:runtime-ports).
+            ("parts.api.image".to_owned(), "port_not_served".to_owned()),
+            (
+                "parts.poold.environment".to_owned(),
+                "port_not_served".to_owned()
+            ),
+            (
+                "parts.poold.secret_files".to_owned(),
+                "port_not_served".to_owned()
+            ),
         ]
     );
     let n = note(&cov, S, "parts.poold.environment.POOLD_SIGNING");

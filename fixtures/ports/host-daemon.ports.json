@@ -1,0 +1,108 @@
+{
+  "architecture": "host-daemon",
+  "ports": [
+    {
+      "port": "exec",
+      "id": "N1",
+      "operations": [
+        "run"
+      ],
+      "needed_by": [
+        {
+          "part": "build-job",
+          "field": "shape"
+        }
+      ]
+    },
+    {
+      "port": "workloads",
+      "id": "N3",
+      "operations": [
+        "start",
+        "stop",
+        "restart",
+        "pause",
+        "resume",
+        "checkpoint",
+        "observe",
+        "list"
+      ],
+      "needed_by": [
+        {
+          "part": "pool-daemon",
+          "field": "shape"
+        },
+        {
+          "part": "node-daemon",
+          "field": "shape"
+        }
+      ]
+    },
+    {
+      "port": "endpoints",
+      "id": "N4",
+      "operations": [
+        "expose",
+        "withdraw",
+        "tunnel",
+        "local_endpoint",
+        "allow_egress"
+      ],
+      "needed_by": [
+        {
+          "part": "pool-daemon",
+          "field": "checks"
+        },
+        {
+          "part": "pool-daemon",
+          "field": "ports"
+        },
+        {
+          "part": "node-daemon",
+          "field": "ports"
+        }
+      ]
+    },
+    {
+      "port": "machines",
+      "id": "C1",
+      "operations": [
+        "make",
+        "remove",
+        "observe",
+        "list"
+      ],
+      "needed_by": [
+        {
+          "part": "build-node",
+          "field": "placement"
+        }
+      ]
+    },
+    {
+      "port": "network",
+      "id": "C9",
+      "operations": [
+        "join",
+        "allow",
+        "revoke",
+        "resolve",
+        "egress_policy"
+      ],
+      "needed_by": [
+        {
+          "part": "pool-daemon",
+          "field": "links[3].to"
+        },
+        {
+          "part": "pool-daemon",
+          "field": "links[4].to"
+        },
+        {
+          "part": "pool-daemon",
+          "field": "links[5].to"
+        }
+      ]
+    }
+  ]
+}
