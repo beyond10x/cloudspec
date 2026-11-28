@@ -2,13 +2,16 @@
 format: aep.planning-md/3
 id: story:render-links-in-one-region
 kind: story
-status: draft
+status: active
 title: Render the links between parts of one scope
 relations:
 - decomposes: epic:studio
 - serves: vision:cloudspec
 - depends_on: story:render-by-layer
-revision: 2
+revision: 4
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T11:22:16Z", actor: "human:operator", revision: 3}
+- {from: "proposed", to: "active", at: "2026-11-28T11:22:16Z", actor: "human:operator", revision: 4}
 ---
 ## Epic
 

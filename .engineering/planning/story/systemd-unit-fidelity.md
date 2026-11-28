@@ -2,15 +2,16 @@
 format: aep.planning-md/3
 id: story:systemd-unit-fidelity
 kind: story
-status: active
+status: implemented
 title: systemd units a host daemon can run with
 relations:
 - decomposes: epic:translation
 - serves: vision:cloudspec
-revision: 3
+revision: 4
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-28T10:45:43Z", actor: "human:operator", revision: 2}
 - {from: "proposed", to: "active", at: "2026-11-28T10:45:44Z", actor: "human:operator", revision: 3}
+- {from: "active", to: "implemented", at: "2026-11-28T11:22:16Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 
