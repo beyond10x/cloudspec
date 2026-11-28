@@ -6,12 +6,12 @@
       "status": "refused",
       "source": {
         "format": "cloudspec-architecture/1",
-        "digest": "sha256:86a66f4fcf2033632cbfaf509ec552cd7c45ddeafe1d3fcf6dd09ea6b4482e1f"
+        "digest": "sha256:f1f1063bdf7675dec8995260b73f84bdedf8d8bbcf1d39713cc906191e8c5326"
       },
       "counts": {
         "mapped": 13,
         "mapped_with_loss": 11,
-        "refused": 3
+        "refused": 8
       },
       "entries": [
         {
@@ -55,10 +55,40 @@
           "note": "process workload pool-daemon runs on its scope's host as a host user (isolation, run_as, upgrade); Kubernetes runs containers in pods and has no form for a host process"
         },
         {
+          "object": "parts.pool-daemon.volumes[0].host_path",
+          "status": "refused",
+          "rule": "deployer_path_no_kubernetes_form",
+          "note": "${home}/checkouts is relative to the deploying user; a pod runs on a node, where no deploying user and no home or runtime directory of one is known"
+        },
+        {
+          "object": "parts.pool-daemon.volumes[1].host_path",
+          "status": "refused",
+          "rule": "deployer_path_no_kubernetes_form",
+          "note": "${home}/.local/state/poold is relative to the deploying user; a pod runs on a node, where no deploying user and no home or runtime directory of one is known"
+        },
+        {
+          "object": "parts.pool-daemon.ports[0].unix",
+          "status": "refused",
+          "rule": "deployer_path_no_kubernetes_form",
+          "note": "${runtime_dir}/poold/jobs.sock is relative to the deploying user; a pod runs on a node, where no deploying user and no home or runtime directory of one is known"
+        },
+        {
+          "object": "parts.pool-daemon.ports[1].fifo",
+          "status": "refused",
+          "rule": "deployer_path_no_kubernetes_form",
+          "note": "${home}/.local/state/poold/jobserver.fifo is relative to the deploying user; a pod runs on a node, where no deploying user and no home or runtime directory of one is known"
+        },
+        {
           "object": "parts.build-job",
           "status": "refused",
           "rule": "process_no_kubernetes_form",
           "note": "process workload build-job runs on its scope's host as a host user (isolation, run_as, upgrade); Kubernetes runs containers in pods and has no form for a host process"
+        },
+        {
+          "object": "parts.build-job.volumes[0].host_path",
+          "status": "refused",
+          "rule": "deployer_path_no_kubernetes_form",
+          "note": "${home}/checkouts is relative to the deploying user; a pod runs on a node, where no deploying user and no home or runtime directory of one is known"
         },
         {
           "object": "parts.node-daemon",

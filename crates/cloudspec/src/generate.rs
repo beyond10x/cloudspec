@@ -41,7 +41,9 @@
 //! The coverage report names which was written, per workload.
 //!
 //! A `workloads` part of kind `process` (a program on its scope's host, run as a host user) has no
-//! Kubernetes form and is refused by name (`process_no_kubernetes_form`).
+//! Kubernetes form and is refused by name (`process_no_kubernetes_form`), and each of its paths
+//! relative to the deploying user (`${runtime_dir}/…`, `${home}/…`) with it
+//! (`deployer_path_no_kubernetes_form`).
 //! A workload's `volumes` (host directories) are `hostPath` volumes of type `Directory`,
 //! mounted at their own path for `mount: same`, read-only for `mode: ro`, mapped with loss
 //! (node-local data).
@@ -53,6 +55,7 @@
 //! destination) are written by [`network`].
 
 pub mod network;
+pub mod systemd;
 
 use std::collections::BTreeMap;
 
@@ -475,6 +478,33 @@ pub fn generate(
     Ok((out, step))
 }
 
+/// Each path of a process workload relative to the deploying user (`${runtime_dir}/…`,
+/// `${home}/…`; the check allows it only under `run_as: deployer`), refused by name: a node has
+/// no deploying user.
+fn deployer_paths(step: &mut Step, pp: &str, p: &Value) {
+    let mut found = Vec::new();
+    for (i, x) in seq(p.get("volumes")).iter().enumerate() {
+        for k in ["host_path", "mount"] {
+            found.push((format!("{pp}.volumes[{i}].{k}"), str_at(x, &[k])));
+        }
+    }
+    for (i, x) in seq(p.get("ports")).iter().enumerate() {
+        if let Some(k) = crate::arch::socket(x) {
+            found.push((format!("{pp}.ports[{i}].{k}"), str_at(x, &[k])));
+        }
+    }
+    for (obj, v) in found {
+        let Some(v) = v.filter(|v| crate::arch::deployer_prefix(v).is_some()) else {
+            continue;
+        };
+        step.refuse(
+            &obj,
+            "deployer_path_no_kubernetes_form",
+            &format!("{v} is relative to the deploying user; a pod runs on a node, where no deploying user and no home or runtime directory of one is known"),
+        );
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn workload(
     step: &mut Step,
@@ -500,6 +530,7 @@ fn workload(
                 "process_no_kubernetes_form",
                 &format!("process workload {pn} runs on its scope's host as a host user (isolation, run_as, upgrade); Kubernetes runs containers in pods and has no form for a host process"),
             );
+            deployer_paths(step, &pp, p);
             return;
         }
         _ => {

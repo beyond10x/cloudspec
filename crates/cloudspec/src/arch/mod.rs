@@ -22,7 +22,7 @@
 pub mod format;
 mod rules;
 
-pub use rules::{parities, socket};
+pub use rules::{deployer_prefix, parities, scope_of, socket};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -34,7 +34,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 15] = [
+pub const RULES: [&str; 17] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -50,6 +50,8 @@ pub const RULES: [&str; 15] = [
     "data_protocol",
     "unknown_parity_scope",
     "parity_form",
+    "deployer_path_without_deployer",
+    "activation_form",
 ];
 
 const DOCUMENT: &str = "cloudspec-architecture/1";

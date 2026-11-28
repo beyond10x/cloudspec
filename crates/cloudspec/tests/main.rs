@@ -15,6 +15,7 @@ mod arch;
 mod bundles;
 mod host;
 mod render;
+mod systemd;
 
 const BUNDLE: &str = "agenticspec/neutral/neutral.bundle.yaml";
 const REFS: &str = "cloudspec/refs.yaml";
