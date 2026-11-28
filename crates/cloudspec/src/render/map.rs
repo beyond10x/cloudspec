@@ -50,7 +50,9 @@
 //!   when a part has that name, so no node shares an id with a region.
 //! - A workload's ports (`docs/layers.md` § 5) are the entries of `ports` that are mappings with
 //!   `direction`; a number or `{port, bind}` there is a served network port.
-//! - A required `use` or `usage` port that no link leaves from (`from_port`) is `unresolved`.
+//! - A required `use` or `usage` port that no link leaves from (`from_port`) is `unresolved`;
+//!   with a check result, a port the check refused by `use_unresolved` (its `subject` and
+//!   `port`) is, and no other.
 //! - Links collapse by `from`, `to` and `carries` into one edge with a count; the renderer draws
 //!   it heavier. An end names the port (`node.port`) when every collapsed link names the same
 //!   declared port there, so no end names a port its node lacks. A link with an end that is no
@@ -767,13 +769,35 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
 
     let wports = ports(&parts);
     let transport = transports(inputs.binding);
-    let unresolved = |w: &WPort| {
-        w.direction == "out"
-            && (w.kind == "use" || w.kind == "usage")
-            && w.required
-            && !links.iter().any(|l| {
-                str_at(l, &["from"]) == Some(&w.node) && str_at(l, &["from_port"]) == Some(&w.name)
+    // With a check result, a port is unresolved when the check refused it by `use_unresolved`.
+    let refused: Option<Vec<(String, String)>> = inputs.check.map(|check| {
+        let files: Vec<&Json> = match check {
+            Json::Array(xs) => xs.iter().collect(),
+            other => vec![other],
+        };
+        files
+            .iter()
+            .flat_map(|f| {
+                f.get("violations")
+                    .and_then(Json::as_array)
+                    .into_iter()
+                    .flatten()
             })
+            .filter(|v| js(v, "rule") == "use_unresolved")
+            .map(|v| (js(v, "subject").to_owned(), js(v, "port").to_owned()))
+            .collect()
+    });
+    let unresolved = |w: &WPort| match &refused {
+        Some(r) => r.iter().any(|(n, p)| *n == w.node && *p == w.name),
+        None => {
+            w.direction == "out"
+                && (w.kind == "use" || w.kind == "usage")
+                && w.required
+                && !links.iter().any(|l| {
+                    str_at(l, &["from"]) == Some(&w.node)
+                        && str_at(l, &["from_port"]) == Some(&w.name)
+                })
+        }
     };
     let model_ports: Vec<Port> = wports
         .iter()

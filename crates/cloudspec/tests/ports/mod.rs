@@ -4,7 +4,7 @@
 
 use serde_json::Value;
 
-use super::{cloudspec, fx, variant_many};
+use super::{architectures, cloudspec, fx, scratch, variant_many};
 
 /// `cloudspec check --json` on one file: the exit code and its report.
 fn check(file: &str) -> (Option<i32>, Value) {
@@ -54,6 +54,30 @@ fn valid(file: &str) {
     let (code, r) = check(file);
     assert_eq!(code, Some(0), "{r:#}");
     assert_eq!(r["valid"], true, "{r:#}");
+}
+
+/// The rules of this module, each by the name `docs/layers.md` gives it.
+const PORT_RULES: [&str; 7] = [
+    "port_kind_direction",
+    "port_name_duplicate",
+    "port_transport_named",
+    "frontend_use_not_public",
+    "use_unresolved",
+    "public_channel_off_edge",
+    "contract_not_accepted",
+];
+
+#[test]
+fn each_port_rule_is_a_rule_of_the_check_and_named_in_the_layers_document() {
+    let (_, minimal) = check(&fx("architectures/minimal.yaml"));
+    let layers = std::fs::read_to_string(architectures().join("../docs/layers.md")).unwrap();
+    for rule in PORT_RULES {
+        assert_eq!(minimal["kpis"][rule], 0, "{rule}: no rule of the check");
+        assert!(
+            layers.contains(&format!("`{rule}`")),
+            "{rule}: not in layers.md"
+        );
+    }
 }
 
 #[test]
@@ -251,4 +275,207 @@ fn a_package_kind_or_a_port_kind_outside_its_list_is_unknown_value_with_its_path
             && m.contains("session")),
         "{r:#}"
     );
+}
+
+/// The link that resolves the use port `stt` of `use_unresolved.yaml`.
+const STT_LINK: &str =
+    "- {from: api, to: stt-engine, carries: speech_to_text/1, from_port: stt, to_port: audio}\n";
+
+#[test]
+fn a_required_use_port_with_no_link_to_a_provider_is_refused_naming_the_contract() {
+    let (rule, subject, message, port) = one(&fx(&broken("use_unresolved")));
+    assert_eq!(rule, "use_unresolved");
+    assert_eq!(subject, "api");
+    assert_eq!(port, "stt");
+    assert!(message.starts_with("parts.api.ports[1]: "), "{message}");
+    assert!(
+        message.contains("use port stt of api on speech_to_text/1") && message.contains("no link"),
+        "{message}"
+    );
+    // The link from the port to the provider's in port on the same contract and major resolves it.
+    valid(&variant_many(
+        &broken("use_unresolved"),
+        "use-linked",
+        &[("border:\n", &format!("{STT_LINK}border:\n"))],
+    ));
+    // An optional port is never refused; it is listed as unbound by admission.
+    valid(&variant_many(
+        &broken("use_unresolved"),
+        "use-optional",
+        &[(
+            "contract: speech_to_text/1, required: true}",
+            "contract: speech_to_text/1, required: false}",
+        )],
+    ));
+}
+
+#[test]
+fn a_link_whose_ports_differ_in_contract_or_major_does_not_resolve_a_use_port() {
+    for (name, provider, names) in [
+        (
+            "use-other-major",
+            "{name: audio, direction: in, kind: session, contract: speech_to_text/2, required: true}",
+            "stt-engine.audio is on speech_to_text/2",
+        ),
+        (
+            "use-other-contract",
+            "{name: audio, direction: in, kind: session, contract: text_to_speech/1, required: true}",
+            "stt-engine.audio is on text_to_speech/1",
+        ),
+        (
+            "use-out-port",
+            "{name: audio, direction: out, kind: use, contract: speech_to_text/1, required: false}",
+            "stt-engine.audio is no in port",
+        ),
+    ] {
+        let file = variant_many(
+            &broken("use_unresolved"),
+            name,
+            &[
+                (
+                    "{name: audio, direction: in, kind: session, contract: speech_to_text/1, required: true}",
+                    provider,
+                ),
+                ("border:\n", &format!("{STT_LINK}border:\n")),
+            ],
+        );
+        let (rule, subject, message, port) = one(&file);
+        assert_eq!(rule, "use_unresolved", "{name}: {message}");
+        assert_eq!(subject, "api", "{name}");
+        assert_eq!(port, "stt", "{name}");
+        assert!(
+            message.contains("use port stt of api on speech_to_text/1") && message.contains(names),
+            "{name}: {message}"
+        );
+    }
+}
+
+#[test]
+fn a_usage_port_resolves_like_a_use_port() {
+    let file = variant_many(
+        &broken("use_unresolved"),
+        "usage-unlinked",
+        &[(
+            "kind: use, contract: speech_to_text/1",
+            "kind: usage, contract: speech_to_text/1",
+        )],
+    );
+    let (rule, _, message, _) = one(&file);
+    assert_eq!(rule, "use_unresolved");
+    assert!(message.contains("usage port stt of api"), "{message}");
+}
+
+#[test]
+fn a_frontend_upstream_port_resolves_through_its_forward_and_only_through_it() {
+    let upstream = |name: &str, forward: &str| {
+        variant_many(
+            &broken("frontend_use_not_public"),
+            name,
+            &[
+                (
+                    "    ports:\n    - {name: app, direction: out, kind: use, contract: app_api/1}\n",
+                    &format!("{forward}    ports:\n    - {{name: backend, direction: out, kind: use, to: backend, port: 9000, exposed_by: forward}}\n"),
+                ),
+                (
+                    "- {from: web, to: backend, carries: app_api/1, from_port: app, to_port: app}\n",
+                    "",
+                ),
+            ],
+        )
+    };
+    valid(&upstream(
+        "upstream-forwarded",
+        "    forward:\n    - {path: /api/, to: backend, port: 9000}\n",
+    ));
+    for (name, forward) in [
+        ("upstream-no-forward", ""),
+        (
+            "upstream-other-port",
+            "    forward:\n    - {path: /api/, to: backend, port: 9001}\n",
+        ),
+    ] {
+        let (rule, subject, message, port) = one(&upstream(name, forward));
+        assert_eq!(rule, "use_unresolved", "{name}: {message}");
+        assert_eq!(subject, "web", "{name}");
+        assert_eq!(port, "backend", "{name}");
+        assert!(message.contains("forward"), "{name}: {message}");
+    }
+}
+
+#[test]
+fn a_public_channel_port_off_the_border_is_refused() {
+    let (rule, subject, message, port) = one(&fx(&broken("public_channel_off_edge")));
+    assert_eq!(rule, "public_channel_off_edge");
+    assert_eq!(subject, "admin");
+    assert_eq!(port, "web");
+    assert!(message.starts_with("parts.admin.ports[1]: "), "{message}");
+    assert!(
+        message.contains("public_channel port web of admin") && message.contains("border"),
+        "{message}"
+    );
+    valid(&variant_many(
+        &broken("public_channel_off_edge"),
+        "public-channel-on-edge",
+        &[("border:\n- api\n", "border:\n- api\n- admin\n")],
+    ));
+}
+
+/// `contract_not_accepted.yaml` with replacements, beside the contract document it names.
+fn not_accepted_variant(name: &str, pairs: &[(&str, &str)]) -> String {
+    let dir = scratch(name);
+    let src = architectures().join("broken");
+    std::fs::copy(
+        src.join("contract_not_accepted.contract.yaml"),
+        dir.join("contract_not_accepted.contract.yaml"),
+    )
+    .unwrap();
+    let mut text = std::fs::read_to_string(src.join("contract_not_accepted.yaml")).unwrap();
+    for (from, to) in pairs {
+        assert!(text.contains(from), "{from}");
+        text = text.replacen(from, to, 1);
+    }
+    let path = dir.join("architecture.yaml");
+    std::fs::write(&path, text).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+#[test]
+fn a_need_port_on_a_contract_off_the_accepted_list_is_refused() {
+    let (rule, subject, message, port) = one(&fx(&broken("contract_not_accepted")));
+    assert_eq!(rule, "contract_not_accepted");
+    assert_eq!(subject, "api");
+    assert_eq!(port, "jobs");
+    assert!(
+        message.starts_with("parts.api.ports[1].contract: "),
+        "{message}"
+    );
+    assert!(
+        message.contains("need port jobs of api") && message.contains("job_queue/1"),
+        "{message}"
+    );
+    // A contract of a pack is on the accepted list.
+    valid(&not_accepted_variant(
+        "need-pack-contract",
+        &[(
+            "kind: need, contract: job_queue/1",
+            "kind: need, contract: key_value_store/1",
+        )],
+    ));
+    // A `needs` entry on the same named contract is no need port: the rule is the port's.
+    valid(&not_accepted_variant(
+        "need-entry",
+        &[(
+            "    - {name: jobs, direction: out, kind: need, contract: job_queue/1}\n",
+            "    needs:\n    - contract: job_queue/1\n",
+        )],
+    ));
+    // A contract named nowhere is unknown_contract alone.
+    let (rule, _, message, _) = one(&not_accepted_variant(
+        "need-unknown-contract",
+        &[(
+            "kind: need, contract: job_queue/1",
+            "kind: need, contract: build_pool/1",
+        )],
+    ));
+    assert_eq!(rule, "unknown_contract", "{message}");
 }

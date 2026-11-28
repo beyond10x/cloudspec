@@ -351,8 +351,9 @@ An architecture uses contracts through three fields:
   port; a `frontend` serves files, a `snippet` runs to its end): `[{contract, port?, guarantees?:
   {<setting>: <value>}}]`. `contract` is `<name>` or `<name>/<major>`; `port` names one of the
   part's ports; each guarantee is one value of the contract's list.
-- a need: a `needs` entry `{contract, floor?, ...}` of a workload, or a port of kind `need`
-  (§ 5 Workload ports), names a pack contract or one in `contracts`, as `<name>` or
+- a need: a `needs` entry `{contract, floor?, ...}` of a workload names a pack contract or one in
+  `contracts`; a port of kind `need` (§ 5 Workload ports) names a pack contract, the published
+  accepted contracts (`contract_not_accepted` otherwise). Either is written `<name>` or
   `<name>/<major>`; its `floor` names settings of the contract's `guarantees`.
 
 A need resolves to a part of the architecture that provides its contract: the only one, or of
@@ -498,9 +499,24 @@ supports; `epic:protocols` adds them.
 | `public_channel_off_edge` | the checker | a `public_channel` port on a part that is not on the border | the part and the port |
 | `certificate_missing` | admission | a `public_channel` port whose endpoint is public and has no entry-point certificate | the part, the port and the endpoint |
 
-The checker reports each as a violation with `rule` set to the refusal name and `subject` the part
-(§ Layout). Admission lists each in `Refused(missing[])`, beside the refusals of § Contract needs.
-An optional port is never refused by these rules; it is listed as unbound.
+The checker reports each as a violation with `rule` set to the refusal name, `subject` the part
+and `port` the port's name (§ Layout). Admission lists each in `Refused(missing[])`, beside the
+refusals of § Contract needs. An optional port is never refused by these rules; it is listed as
+unbound. A port without `required` is required.
+
+What the checker reads for its three rules (`crates/cloudspec/src/arch/ports.rs`):
+
+- `use_unresolved`: a link from the part with `from_port` the port's name, to a part whose
+  contract port `to_port` is an in port on the same contract and major (`<name>/<major>`). Each
+  link from the port that does not hold is named in the message with what its far port is (no
+  in port, another contract or major). A frontend's `use` port with `exposed_by: forward`
+  resolves through a `forward` entry of its part with the same `to` and `port` (§ Frontends).
+- `contract_not_accepted`: the published list of accepted contracts is, until the accepted list
+  of `story:accepted-kinds-and-roles` gains its `contracts` entry, the contract packs compiled
+  into the CLI (§ Contract documents and packs). A `need` port on a contract the architecture
+  names in `contracts` is refused; one on a contract named nowhere is `unknown_contract` alone.
+  A `needs` entry is not a port and is not refused by this rule.
+- `public_channel_off_edge`: the part's name is not in `border`.
 
 ### Frontends
 

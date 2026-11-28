@@ -42,7 +42,7 @@ parts:
     image: registry.example/api@sha256:0000000000000000000000000000000000000000000000000000000000000003
     ports:
     - 8080
-    - {name: store, direction: out, kind: use, contract: store-api/1}
+    - {name: store, direction: out, kind: use, contract: store-api/1, required: false}
     volumes:
     - {host_path: /srv/api, mount: same, mode: ro}
     egress:

@@ -13,6 +13,13 @@
 //!   the border or declares no in port of kind `public_channel`. The frontend's own upstream
 //!   route (`exposed_by: forward`) exposes its provider through the frontend's endpoint and is
 //!   exempt;
+//! - `use_unresolved`: a required out `use` or `usage` port with no link (`from_port`) to an in
+//!   port (`to_port`) of a part on the same contract and major version; a port with
+//!   `exposed_by: forward` resolves through a `forward` of its part to the same `to` and `port`;
+//! - `public_channel_off_edge`: an in port of kind `public_channel` on a part not on the border;
+//! - `contract_not_accepted`: an out `need` port whose contract is not on the published list of
+//!   accepted contracts, the contract packs (`contracts/<pack>/`); a contract named nowhere is
+//!   `unknown_contract` alone (`contracts.rs`);
 //! - `unknown_value`: a port `direction` other than `in` or `out`, a port `kind` of neither
 //!   direction, and a frontend's `package.kind` other than `web_bundle`.
 
@@ -156,56 +163,194 @@ fn form(c: &mut Checker, pn: &str, xp: &str, x: &Value, frontend: bool) {
     }
 }
 
-/// The rules that read the links and the border: `frontend_use_not_public`.
+/// A required port: `required` is not `false`.
+fn required(x: &Value) -> bool {
+    x.get("required").and_then(Value::as_bool) != Some(false)
+}
+
+/// Two contracts written `<name>/<major>` that are the same contract on the same major.
+fn same_contract(a: &str, b: &str) -> bool {
+    crate::contracts::reference(a) == crate::contracts::reference(b)
+}
+
+/// Why the required `use` or `usage` port `x` of part `pn` does not resolve, or `None` when it
+/// does: a link from it (`from_port`) to an in port (`to_port`) of a part on the same contract
+/// and major; a port with `exposed_by: forward` resolves through a `forward` of its part to the
+/// same `to` and `port`.
+fn unresolved(
+    pn: &str,
+    p: &Value,
+    x: &Value,
+    links: &[Value],
+    parts: &[(&str, &Value)],
+) -> Option<String> {
+    let name = str_at(x, &["name"]).unwrap_or_default();
+    if str_at(x, &["exposed_by"]) == Some("forward") {
+        let to = x.get("to").and_then(text);
+        let port = x.get("port").and_then(text);
+        let forwarded = to.is_some()
+            && seq(p.get("forward"))
+                .iter()
+                .any(|f| f.get("to").and_then(text) == to && f.get("port").and_then(text) == port);
+        return (!forwarded).then(|| {
+            format!(
+                "it is exposed_by forward, and no forward of {pn} goes to {} port {}",
+                to.as_deref().unwrap_or("(none)"),
+                port.as_deref().unwrap_or("(none)")
+            )
+        });
+    }
+    let contract = str_at(x, &["contract"]).unwrap_or_default();
+    let mut held_not = Vec::new();
+    for (j, l) in links.iter().enumerate() {
+        if str_at(l, &["from"]) != Some(pn) || str_at(l, &["from_port"]) != Some(name) {
+            continue;
+        }
+        let to = str_at(l, &["to"]).unwrap_or_default();
+        let Some((_, t)) = parts.iter().find(|(n, _)| *n == to) else {
+            held_not.push(format!("links[{j}] goes to {to}, which is no part"));
+            continue;
+        };
+        let Some(tp) = l.get("to_port").and_then(text) else {
+            held_not.push(format!("links[{j}] to {to} names no to_port"));
+            continue;
+        };
+        let q = seq(t.get("ports"))
+            .iter()
+            .find(|q| contract_port(q) && str_at(q, &["name"]) == Some(tp.as_str()));
+        match q {
+            None => held_not.push(format!("{to} has no contract port {tp} (links[{j}])")),
+            Some(q) if str_at(q, &["direction"]) != Some("in") => {
+                held_not.push(format!("{to}.{tp} is no in port (links[{j}])"))
+            }
+            Some(q) => {
+                let theirs = str_at(q, &["contract"]).unwrap_or("(no contract)");
+                if same_contract(contract, theirs) {
+                    return None;
+                }
+                held_not.push(format!("{to}.{tp} is on {theirs} (links[{j}])"));
+            }
+        }
+    }
+    Some(if held_not.is_empty() {
+        format!(
+            "it has no link (from_port: {name}) to an in port of a provider in the architecture"
+        )
+    } else {
+        format!(
+            "{}; a link holds only when both ports name the same contract and major version",
+            held_not.join("; ")
+        )
+    })
+}
+
+/// The rules that read the links, the border and the named contracts: `use_unresolved`,
+/// `public_channel_off_edge`, `contract_not_accepted` and `frontend_use_not_public`.
 pub(super) fn resolve(c: &mut Checker, doc: &Value, parts: &[(&str, &Value)]) {
     let border: BTreeSet<String> = seq(doc.get("border")).iter().filter_map(text).collect();
     let links = seq(doc.get("links"));
+    let named: BTreeSet<&str> = seq(doc.get("contracts"))
+        .iter()
+        .filter_map(|x| str_at(x, &["name"]))
+        .collect();
     for (pn, p) in parts {
-        if !frontend(p) {
+        if !workload(p) {
             continue;
         }
         for (i, x) in seq(p.get("ports")).iter().enumerate() {
-            if !contract_port(x)
-                || str_at(x, &["direction"]) != Some("out")
-                || str_at(x, &["kind"]) != Some("use")
-                || x.get("exposed_by").is_some()
-            {
+            if !contract_port(x) {
                 continue;
             }
             let xp = format!("parts.{pn}.ports[{i}]");
             let name = str_at(x, &["name"]).unwrap_or("(no name)");
-            for (j, l) in links.iter().enumerate() {
-                if str_at(l, &["from"]) != Some(pn) || str_at(l, &["from_port"]) != Some(name) {
-                    continue;
-                }
-                let Some(to) = str_at(l, &["to"]) else {
-                    continue;
-                };
-                let Some((_, t)) = parts.iter().find(|(n, _)| *n == to) else {
-                    continue;
-                };
-                let channel = seq(t.get("ports")).iter().any(|q| {
-                    contract_port(q)
-                        && str_at(q, &["direction"]) == Some("in")
-                        && str_at(q, &["kind"]) == Some("public_channel")
-                });
-                let edge = border.contains(to);
-                let why = match (edge, channel) {
-                    (true, true) => continue,
-                    (false, true) => format!("{to} is not on the border"),
-                    (true, false) => format!("{to} declares no public_channel port"),
-                    (false, false) => {
-                        format!("{to} is not on the border and declares no public_channel port")
-                    }
-                };
-                c.add_port(
-                    "frontend_use_not_public",
+            let contract = str_at(x, &["contract"]).unwrap_or("(no contract)");
+            let dir = str_at(x, &["direction"]).unwrap_or_default();
+            let kind = str_at(x, &["kind"]).unwrap_or_default();
+            match (dir, kind) {
+                ("in", "public_channel") if !border.contains(*pn) => c.add_port(
+                    "public_channel_off_edge",
                     pn,
                     name,
                     &xp,
-                    format!("{xp}: use port {name} of {pn} reaches {to} (links[{j}]), and no public endpoint does: {why}; code in a browser reaches a provider only through a public_channel port on the border"),
-                );
+                    format!("{xp}: public_channel port {name} of {pn} on {contract}: {pn} is not on the border; a public_channel port is only on an edge part, a part on the border, where it becomes an endpoint on its protocol's listener"),
+                ),
+                ("out", "use" | "usage") => {
+                    if required(x) {
+                        if let Some(why) = unresolved(pn, p, x, links, parts) {
+                            c.add_port(
+                                "use_unresolved",
+                                pn,
+                                name,
+                                &xp,
+                                format!("{xp}: required {kind} port {name} of {pn} on {contract}: {why}"),
+                            );
+                        }
+                    }
+                    if kind == "use" && frontend(p) && x.get("exposed_by").is_none() {
+                        not_public(c, pn, &xp, name, links, parts, &border);
+                    }
+                }
+                ("out", "need") => {
+                    let (cn, _) = crate::contracts::reference(contract);
+                    let accepted = crate::contracts::packs().contains_key(cn);
+                    // A contract named nowhere is `unknown_contract` (`contracts.rs`) alone.
+                    if !accepted && named.contains(cn) {
+                        let at = format!("{xp}.contract");
+                        c.add_port(
+                            "contract_not_accepted",
+                            pn,
+                            name,
+                            &at,
+                            format!("{at}: need port {name} of {pn} on {contract}: {cn} is not on the published list of accepted contracts, the contract packs (contracts/<pack>/); a need port names a managed service of layer 1, and a contract the architecture names is reached by a use port"),
+                        );
+                    }
+                }
+                _ => {}
             }
         }
+    }
+}
+
+/// `frontend_use_not_public`: each link from the frontend's use port `name` to a part that is
+/// not on the border or declares no in port of kind `public_channel`.
+fn not_public(
+    c: &mut Checker,
+    pn: &str,
+    xp: &str,
+    name: &str,
+    links: &[Value],
+    parts: &[(&str, &Value)],
+    border: &BTreeSet<String>,
+) {
+    for (j, l) in links.iter().enumerate() {
+        if str_at(l, &["from"]) != Some(pn) || str_at(l, &["from_port"]) != Some(name) {
+            continue;
+        }
+        let Some(to) = str_at(l, &["to"]) else {
+            continue;
+        };
+        let Some((_, t)) = parts.iter().find(|(n, _)| *n == to) else {
+            continue;
+        };
+        let channel = seq(t.get("ports")).iter().any(|q| {
+            contract_port(q)
+                && str_at(q, &["direction"]) == Some("in")
+                && str_at(q, &["kind"]) == Some("public_channel")
+        });
+        let why = match (border.contains(to), channel) {
+            (true, true) => continue,
+            (false, true) => format!("{to} is not on the border"),
+            (true, false) => format!("{to} declares no public_channel port"),
+            (false, false) => {
+                format!("{to} is not on the border and declares no public_channel port")
+            }
+        };
+        c.add_port(
+            "frontend_use_not_public",
+            pn,
+            name,
+            xp,
+            format!("{xp}: use port {name} of {pn} reaches {to} (links[{j}]), and no public endpoint does: {why}; code in a browser reaches a provider only through a public_channel port on the border"),
+        );
     }
 }
