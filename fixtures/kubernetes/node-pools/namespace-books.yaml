@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: books
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: books
+  annotations:
+    cloudspec/part: books
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:aa6c50523542c0fbe3bcf1b980873ca532be39567c38f6126630ddd14cfef3fb
+    cloudspec/source-path: parts.books

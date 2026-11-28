@@ -681,6 +681,60 @@ The Kubernetes generator writes, in the pod template:
 The coverage entries `parts.<part>.node.arch` and `parts.<part>.node.pool` name what was written.
 The systemd generator and the weft submission refuse a service, an agent and a frontend as before.
 
+### Node pools
+
+A part of block `node_pool` (`cloud.infrastructure.NodePool`, layer 2) is a pool of the target's
+nodes, in no scope (it takes `block` alone of the fields every part has). A scope names its pool
+by `placement: {pool: <name>}` (§ Scope placement), a workload by `node.pool` (§ Node
+requirements); a workload's pool is the one it names, else the one its scope is placed on.
+
+| field | meaning | example |
+|---|---|---|
+| `autoscaled` | true: the provider adds and removes nodes; false (the default): a fixed pool | `true` |
+| `instance_families` | autoscaled: the provider's instance families it picks machines from, one or more | `[standard, compute]` |
+| `limits` | autoscaled: `{cpu?: <cores>, memory?: <GiB>}`, the ceiling summed over its nodes (`cloud.infrastructure.PoolLimits`) | `{cpu: 64, memory: 256}` |
+| `machine_type` | fixed: the provider's machine type | `standard-8` |
+| `min_size`, `max_size`, `desired_size` | whole numbers of nodes; a fixed pool names `desired_size`, an autoscaled one none | `2` |
+| `arch` | the processor of every node, `amd64` or `arm64` (`cloud.shared.CpuArch`) | `arm64` |
+| `zones` | the zones its nodes sit in, one or more | `[zone-a, zone-b]` |
+| `taints` | `[{key, value?, effect: no_schedule \| prefer_no_schedule \| no_execute}]` (`cloud.infrastructure.Taint`, `cloud.shared.TaintEffect`) | `[{key: dedicated, value: batch, effect: no_schedule}]` |
+
+A workload of kind `service`, `agent` or `frontend` may declare `tolerations: [{key, value?,
+effect?}]` (`cloud.workloads.Workload.tolerations`, `cloud.workloads.Toleration`): the taints of
+its pool it runs despite. A toleration meets a taint of its key, of its value (any value when it
+names none) and of its effect (any effect when it names none).
+
+The checker refuses:
+
+- a pool with no `arch`, with `zones` that are no non-empty list of distinct names, an
+  autoscaled pool without `instance_families` or with `machine_type` or `desired_size`, a fixed
+  pool without `machine_type` or `desired_size` or with `instance_families` or `limits`, sizes
+  that are no whole numbers or break `min_size <= desired_size <= max_size`, `limits` of another
+  form, a taint of another form (`node_pool_form`, at the field); an `arch` outside the list is
+  `unknown_value`;
+- in a document that declares a node pool, a `placement.pool` or a `node.pool` that names no
+  `node_pool` part (`unknown_node_pool`); a document that declares none names pools freely;
+- a workload whose `node.arch` is not its pool's `arch` (`node_arch_unmet`, at
+  `parts.<part>.node.arch`);
+- a taint of the workload's pool of effect `no_schedule` or `no_execute` that none of its
+  tolerations meets (`node_taint_unmet`, at `parts.<part>.tolerations`); a taint of effect
+  `prefer_no_schedule` only steers the scheduler;
+- `tolerations` of another form (`unknown_value`).
+
+The pool's zones and the workload's spread are its failure domains (§ Journeys and single points
+of failure). The Kubernetes generator writes no object for a pool, with loss: the target makes its
+nodes and labels them `cloudspec/pool: <name>`, which the pool affinity of a scope or a workload
+selects. It writes a workload's tolerations as the pod's `tolerations`, each with operator
+`Equal` (a value) or `Exists` (none) and the effect `NoSchedule`, `PreferNoSchedule` or
+`NoExecute`; the coverage entry `parts.<part>.tolerations` names them.
+`architectures/node-pools.yaml` declares an autoscaled pool, a tainted autoscaled pool of arm64
+nodes and a fixed pool of one zone (`fixtures/kubernetes/node-pools`).
+
+In `blocks/`, `cloud.infrastructure.NodePool` holds `zones` (one or more, renamed from `zone`,
+`docs/renames/2026-11-28-node-pools.json`), `autoscaled`, `instance_families`, `arch`, `limits`
+and `taints`; `machine_type` is optional, for a fixed pool. `ProvisionPoolNode` names the zone of
+the node it records, one of the pool's (`ZoneOutsidePool` otherwise).
+
 ### Checks
 
 `checks: {<name>: <check>}` on a workload (`cloud.workloads.Process.checks`,
@@ -1143,7 +1197,9 @@ journeys:
   such a link survives the failure of its target, and so of every part past it.
 - `single_point_of_failure`: a workload in the blast radius of a journey (not external) that
   - has one instance (`one_instance`; no `replicas` is one, `{value, vary}` judged by its value);
-  - has more, but no required `spread` (§ Spread) keeps them apart (`one_failure_domain`);
+  - has more, but no required `spread` (§ Spread) keeps them apart (`one_failure_domain`); in a
+    document that declares node pools (§ Node pools), on a pool of one zone whatever its spread,
+    and on a pool of several zones unless the spread required is over `zone`;
   - holds an exclusive volume (`exclusive_volume`): a `resources` volume `per` it of access
     `read_write_once` (the default) or sharing `exclusive`, which one instance alone reaches, or
     a host directory (`volumes`), which ties an instance to its host.
@@ -1152,9 +1208,11 @@ journeys:
   a warning: the file stays valid and `cloudspec check` exits 0. With `--strict` every warning is
   a violation (`gate: true`) and the file is refused.
 - Failure domains judged: the instance count, a required spread over `node` or `zone`, and
-  exclusive volumes. Not judged yet: the node pool and the zone of layer 2 each node sits in
-  (`story:node-pools-in-architecture`). The blast radius follows links, not containment: a scope
-  or a volume is in no journey's blast radius by itself.
+  exclusive volumes; in a document that declares node pools also the pool of each workload (its
+  `node.pool`, else the pool its scope is placed on) and the zones of that pool. A document that
+  declares none judges no pool and no zone; nor is a workload of no declared pool judged by
+  them. The blast radius follows links, not containment: a scope, a volume or a node pool is in
+  no journey's blast radius by itself.
 
 `cloudspec check --json` adds to the object of each file:
 
@@ -1164,7 +1222,9 @@ journeys:
   Present (empty) on every architecture and contract document.
 - `resilience`, on a document that declares `journeys`: `journeys` (the names of the journeys
   that passed the check, in document order), `judged` (`instances`, `spread`,
-  `exclusive_volume`), `not_judged` (`node_pool`, `zone`), `note` (what each word means), and
+  `exclusive_volume`, and `node_pool` and `zone` when the document declares a node pool),
+  `not_judged` (`node_pool` and `zone` when it declares none, else empty), `note` (what each word
+  means), and
   `blast_radius`: every part of the document, by name, with the sorted names of the journeys that
   fail when it fails (empty when none).
 
@@ -1181,7 +1241,8 @@ The text report prints `<file>: valid, <n> warnings` and one line per warning,
 result (`--check`) marks each finding's part at level `info` and lists the findings in the panel
 "Warnings" and the blast radius in the panel "Blast radius". `architectures/journeys.yaml` shows
 each reason once on two journeys, none on a part of two instances spread over nodes, and each
-spread in its manifests (`fixtures/kubernetes/journeys`).
+spread in its manifests (`fixtures/kubernetes/journeys`). `architectures/node-pools.yaml` shows
+a workload of two instances spread over nodes on a pool of one zone, found `one_failure_domain`.
 
 ## Rendering by layer
 

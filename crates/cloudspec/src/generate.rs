@@ -4,7 +4,8 @@
 //! A `scope` part becomes a Namespace; its `placement` constrains every pod in it: a host is a
 //! `nodeSelector` on `kubernetes.io/hostname`, with loss, a pool a required node affinity on
 //! `cloudspec/pool`, and a lease has no form (loss). A workload's `node` narrows it: `arch` a
-//! `nodeSelector` on `kubernetes.io/arch`, `pool` the same node affinity ([`node_place`]). A
+//! `nodeSelector` on `kubernetes.io/arch`, `pool` the same node affinity ([`node_place`]); its
+//! `tolerations` are the pod's ([`tolerate`]). A `node_pool` part writes no object (loss). A
 //! `workloads` part of kind `service` becomes
 //! a StatefulSet when a `resources` volume is `per` it (one volumeClaimTemplate per volume), else
 //! a Deployment, in the namespace of the scope it is `in`; a Service only for the ports it serves
@@ -455,6 +456,11 @@ pub fn generate(
                 &pp,
                 None,
                 "an actor outside the cluster has no Kubernetes form",
+            ),
+            Some("node_pool") => step.loss(
+                &pp,
+                None,
+                &format!("a node pool of the target has no object in plain manifests: the target makes its nodes (arch, zones, machines, limits, taints) and labels each cloudspec/pool: {pn}, which a workload's pool affinity selects"),
             ),
             _ => step.refuse(
                 &pp,
@@ -1337,6 +1343,7 @@ fn workload(
     place(&mut pod, placement);
     node_place(step, &mut pod, &pp, p, placement);
     spread(step, &mut pod, &pp, p, &selector);
+    tolerate(step, &mut pod, &pp, p);
     if !pod_volumes.is_empty() {
         pod.insert(s("volumes"), list(pod_volumes));
     }
@@ -2179,6 +2186,46 @@ fn node_place(step: &mut Step, pod: &mut Mapping, pp: &str, p: &Value, placement
             },
         );
     }
+}
+
+/// A workload's tolerations (`story:node-pools-in-architecture`) in its pod spec: each
+/// `{key, operator, value?, effect?}`, operator `Equal` with a value and `Exists` without one, the
+/// effect in its Kubernetes spelling (`NoSchedule`, `PreferNoSchedule`, `NoExecute`).
+fn tolerate(step: &mut Step, pod: &mut Mapping, pp: &str, p: &Value) {
+    let held = crate::arch::pools::tolerations(p);
+    if held.is_empty() {
+        return;
+    }
+    let effect = |e: &str| match e {
+        "no_schedule" => "NoSchedule",
+        "prefer_no_schedule" => "PreferNoSchedule",
+        _ => "NoExecute",
+    };
+    let items: Vec<Value> = held
+        .iter()
+        .map(|t| {
+            let mut m = Mapping::new();
+            m.insert(s("key"), s(t.key));
+            m.insert(
+                s("operator"),
+                s(if t.value.is_some() { "Equal" } else { "Exists" }),
+            );
+            if let Some(v) = t.value {
+                m.insert(s("value"), s(v));
+            }
+            if let Some(e) = t.effect {
+                m.insert(s("effect"), s(effect(e)));
+            }
+            Value::Mapping(m)
+        })
+        .collect();
+    let n = items.len();
+    pod.insert(s("tolerations"), list(items));
+    step.mapped(
+        &format!("{pp}.tolerations"),
+        &format!("tolerations ({n})"),
+        "the taints of the target's nodes the pods run despite: a value left out is operator Exists, an effect left out every effect",
+    );
 }
 
 /// The node label of a zone, the topology key of a spread over zones.

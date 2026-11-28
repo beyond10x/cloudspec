@@ -372,6 +372,13 @@ types:
   - name: cloud.shared.CpuArch
     kind: enum
     variants: [Amd64, Arm64]
+  # story:node-pools-in-architecture: what a taint of a node pool (cloud.infrastructure.Taint)
+  # does to a workload that does not tolerate it (cloud.workloads.Toleration): `NoSchedule`, no
+  # new instance lands; `PreferNoSchedule`, the scheduler avoids the node; `NoExecute`, running
+  # instances are evicted too.
+  - name: cloud.shared.TaintEffect
+    kind: enum
+    variants: [NoSchedule, PreferNoSchedule, NoExecute]
   # weft@6798e7d:ess/0-foundation/shared.yaml:433
   - name: cloud.shared.Sharing
     kind: enum

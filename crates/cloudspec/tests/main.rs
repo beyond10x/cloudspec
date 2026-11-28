@@ -22,6 +22,7 @@ mod host;
 mod journeys;
 mod nodes;
 mod packing;
+mod pools;
 mod render;
 mod spread;
 mod systemd;
