@@ -60,7 +60,7 @@ tasks:
         exit "$status"
 
   fixtures:
-    desc: Regenerate the golden outputs under fixtures/ (cloudspec/<case>, kubernetes/<case> for the bundles neutral, external, crossing, workload and network; the coverage reports alone for workstation, whose agent units are refused; kubernetes/refs; render/golden, the page models of render/shop.yaml with and without its coverage, check result and binding, the pages under target/render) with the cloudspec binary; review the diff, the tests compare bytes.
+    desc: Regenerate the golden outputs under fixtures/ (cloudspec/<case>, kubernetes/<case> for the bundles neutral, external, crossing, workload and network; workstation, its agent units run by the agent-runtime image of fixtures/cloudspec/workstation.binding.yaml; kubernetes/refs; render/golden, the page models of render/shop.yaml with and without its coverage, check result and binding, the pages under target/render) with the cloudspec binary; review the diff, the tests compare bytes.
     cmds:
       - cargo build -p cloudspec
       - rm -rf fixtures/cloudspec/neutral fixtures/kubernetes/neutral fixtures/kubernetes/refs
@@ -79,10 +79,8 @@ tasks:
         rm -rf fixtures/cloudspec/workstation fixtures/kubernetes/workstation
         mkdir -p fixtures/cloudspec/workstation
         b=fixtures/agenticspec/workstation/workstation.split.yaml
-        s=0; target/debug/cloudspec translate agenticspec --from "$b" --out fixtures/cloudspec/workstation/workstation.yaml 2> /dev/null || s=$?
-        [ "$s" = 1 ] || { echo "workstation: translate exit $s, want 1 (its refusals)"; exit 1; }
-        s=0; target/debug/cloudspec generate kubernetes --from "$b" --out fixtures/kubernetes/workstation > /dev/null 2>&1 || s=$?
-        [ "$s" = 1 ] || { echo "workstation: generate exit $s, want 1 (its refusals)"; exit 1; }
+        target/debug/cloudspec translate agenticspec --from "$b" --out fixtures/cloudspec/workstation/workstation.yaml || exit 1
+        target/debug/cloudspec generate kubernetes --from "$b" --binding fixtures/cloudspec/workstation.binding.yaml --out fixtures/kubernetes/workstation > /dev/null || exit 1
       - mkdir -p fixtures/render/golden target/render
       - target/debug/cloudspec render html --from fixtures/render/shop.yaml --coverage fixtures/render/shop.coverage.json --check fixtures/render/shop.check.json --binding fixtures/render/shop.binding.yaml --out target/render/shop.html --model fixtures/render/golden/shop.model.json
       - target/debug/cloudspec render html --from fixtures/render/shop.yaml --out target/render/shop.bare.html --model fixtures/render/golden/shop.bare.model.json

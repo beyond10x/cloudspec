@@ -1,0 +1,116 @@
+//! The accepted list (`translation/accepts.yaml`, `cloudspec-accepts/1`): the workload kinds and
+//! shapes cloudspec accepts, the roles a unit may ask for and, per inbound translator, the source
+//! kinds it maps with the refusal name of each one it does not. The file is compiled into the
+//! binary, so a translator decides by the committed list and by nothing else.
+
+use std::sync::OnceLock;
+
+use serde_norway::Value;
+
+use crate::yaml::{at, entries, seq, str_at};
+
+pub const TEXT: &str = include_str!("../../../translation/accepts.yaml");
+
+fn list() -> &'static Value {
+    static LIST: OnceLock<Value> = OnceLock::new();
+    LIST.get_or_init(|| serde_norway::from_str(TEXT).expect("translation/accepts.yaml parses"))
+}
+
+/// A role on the list: its name as listed (`model-route:<name>` for a pattern), the argument a
+/// pattern role takes, the workload kinds it is for (empty: any) and what it grants.
+pub struct Role {
+    pub listed: String,
+    pub arg: Option<String>,
+    pub kinds: Vec<String>,
+    pub grants: String,
+    /// The construct of the architecture it maps to: `package.runtime`, `needs` or nothing.
+    pub to: String,
+    /// For `to: needs`: the contract and the field that holds the argument.
+    pub contract: Option<String>,
+    pub arg_field: Option<String>,
+}
+
+/// The listed role of a name: an exact entry, or an entry `<prefix>:<name>` whose prefix matches.
+pub fn role(name: &str) -> Option<Role> {
+    let roles = entries(list().get("roles"));
+    let (listed, r, arg) = roles
+        .iter()
+        .find(|(k, _)| *k == name)
+        .map(|(k, r)| (*k, *r, None))
+        .or_else(|| {
+            let (prefix, arg) = name.split_once(':')?;
+            if arg.is_empty() {
+                return None;
+            }
+            roles
+                .iter()
+                .find(|(k, _)| k.strip_suffix(":<name>") == Some(prefix))
+                .map(|(k, r)| (*k, *r, Some(arg.to_owned())))
+        })?;
+    let grants = str_at(r, &["grants"]).unwrap_or("").to_owned();
+    Some(Role {
+        listed: listed.to_owned(),
+        grants: match &arg {
+            Some(a) => grants.replace("<name>", a),
+            None => grants,
+        },
+        arg,
+        to: str_at(r, &["to"]).unwrap_or("").to_owned(),
+        contract: str_at(r, &["contract"]).map(Into::into),
+        arg_field: str_at(r, &["arg"]).map(Into::into),
+        kinds: seq(r.get("kinds"))
+            .iter()
+            .filter_map(|k| k.as_str().map(Into::into))
+            .collect(),
+    })
+}
+
+/// The workload kind a translator maps a source unit kind to, or the refusal name and note.
+pub fn unit_kind(translator: &str, kind: &str) -> Result<String, (String, String)> {
+    let kinds = at(list(), &["translators", translator, "unit_kinds"]);
+    let mapped: Vec<&str> = entries(kinds)
+        .into_iter()
+        .filter(|(_, v)| v.get("to").is_some())
+        .map(|(k, _)| k)
+        .collect();
+    match kinds.and_then(|k| k.get(kind)) {
+        Some(v) => match (str_at(v, &["to"]), str_at(v, &["refused"])) {
+            (Some(to), _) => Ok(to.to_owned()),
+            (None, rule) => Err((
+                rule.unwrap_or("unit_kind").to_owned(),
+                str_at(v, &["note"]).unwrap_or("").to_owned(),
+            )),
+        },
+        None => Err((
+            "unit_kind".into(),
+            format!(
+                "not on translation/accepts.yaml; mapped unit kinds: {}",
+                mapped.join(", ")
+            ),
+        )),
+    }
+}
+
+/// The construct a translator maps a source check kind to, if it is on the list.
+pub fn check_kind(translator: &str, kind: &str) -> Option<&'static str> {
+    str_at(
+        list(),
+        &["translators", translator, "check_kinds", kind, "to"],
+    )
+}
+
+/// The check kinds a translator maps, for a refusal note.
+pub fn check_kinds(translator: &str) -> Vec<&'static str> {
+    entries(at(list(), &["translators", translator, "check_kinds"]))
+        .into_iter()
+        .map(|(k, _)| k)
+        .collect()
+}
+
+/// The shapes of a workload kind.
+pub fn shapes(kind: &str) -> Vec<&'static str> {
+    seq(at(list(), &["workload_kinds", kind, "shapes"]))
+        .iter()
+        .filter_map(Value::as_str)
+        .collect()
+}

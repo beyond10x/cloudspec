@@ -1,0 +1,46 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-operator
+  namespace: split
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: operator
+  annotations:
+    cloudspec/part: operator
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:87813ba898809064a75f91416da70f6ed518bfa9631babf81e8553124c0772cf
+    cloudspec/source-path: units.operator
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: operator
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: worker
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: worker
+  - to:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: gateway
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53

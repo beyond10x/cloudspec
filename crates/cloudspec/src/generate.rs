@@ -7,6 +7,19 @@
 //! address (a port bound to loopback gets none). An external part is never deployed. Every object
 //! carries its source (format, digest, object path) as annotations.
 //!
+//! A `workloads` part of kind `agent` is lowered with loss to a container of its runtime image:
+//! a Deployment or StatefulSet for shape `service`, a Job for `job`, a CronJob for `schedule`.
+//! The runtime image is the one the part names by digest, else the one the binding
+//! (`--binding <file>`, `roles.<role>.image`) gives the role it names; with neither the part is
+//! refused (`agent_runtime_unbound`, naming it). The agent document is a ConfigMap
+//! `<part>-agent`, mounted read-only at `/etc/cloudspec/agent/agent.yaml`, its digest in the
+//! annotation `cloudspec/agent-digest` and in `CLOUDSPEC_AGENT_DIGEST`; a document over the
+//! ConfigMap limit is refused (`agent_document_too_large`; an annotation holds less still). A check
+//! of kind `role` is the check the bound runtime declares for its step
+//! (`roles.<role>.checks.<step>`), else no probe, with loss. A contract need is listed by name,
+//! bound when the binding names an engine (`needs.<contract>.<name>.engine`), else unbound; it is
+//! never refused and writes no object.
+//!
 //! The network rules of the units (default deny, one allow rule per link and per addressed egress
 //! destination) are written by [`network`].
 
@@ -162,8 +175,11 @@ fn service_ports(p: &Value, ports: &[u64]) -> Vec<Value> {
         .collect()
 }
 
+/// Whether a workload serves a port on every address through a Service: a job or a schedule has
+/// none.
 fn serves(p: &Value) -> bool {
-    served(p).is_some_and(|(all, _)| !all.is_empty())
+    !matches!(str_at(p, &["shape"]), Some("job" | "schedule"))
+        && served(p).is_some_and(|(all, _)| !all.is_empty())
 }
 
 pub fn generate(
@@ -171,9 +187,20 @@ pub fn generate(
     digest: &str,
     pull: &Pull,
     net: &network::Target,
+    binding: Option<&Value>,
 ) -> Result<(Vec<Manifest>, Step), String> {
     if str_at(arch, &["format"]) != Some(FORMAT) {
         return Err(format!("the input is not {FORMAT}"));
+    }
+    if let (Some(want), Some(got)) = (
+        binding.and_then(|b| str_at(b, &["architecture"])),
+        str_at(arch, &["architecture"]),
+    ) {
+        if want != got {
+            return Err(format!(
+                "the binding is for architecture {want}, the input is {got}"
+            ));
+        }
     }
     let mut step = Step::new("generate kubernetes", FORMAT, digest);
     let to = pull
@@ -182,6 +209,26 @@ pub fn generate(
         .unwrap_or("");
     step.mapped(&pull.object, to, &pull.note);
     let parts = entries(arch.get("parts"));
+    for (r, _) in entries(binding.and_then(|b| b.get("roles"))) {
+        let users: Vec<&str> = parts
+            .iter()
+            .filter(|(_, p)| str_at(p, &["package", "runtime", "role"]) == Some(r))
+            .map(|(pn, _)| *pn)
+            .collect();
+        if users.is_empty() {
+            step.loss(
+                &format!("binding.roles.{r}"),
+                None,
+                "binds a role no workload of the architecture asks for",
+            );
+        } else {
+            step.mapped(
+                &format!("binding.roles.{r}"),
+                "",
+                &format!("the runtime of role {r}, for {}", users.join(", ")),
+            );
+        }
+    }
     let block = |name: &str| {
         parts
             .iter()
@@ -228,7 +275,10 @@ pub fn generate(
                     })
                     .map(|(vn, v)| (*vn, *v))
                     .collect();
-                workload(&mut step, &mut out, pn, p, ns, &vols, &prov, digest, pull);
+                needs(&mut step, pn, p, binding);
+                workload(
+                    &mut step, &mut out, pn, p, ns, &vols, &prov, digest, pull, binding,
+                );
             }
             Some("resources") => {
                 let owner = str_at(p, &["per"]).unwrap_or("");
@@ -303,38 +353,94 @@ fn workload(
     prov: &[(String, String)],
     digest: &str,
     pull: &Pull,
+    binding: Option<&Value>,
 ) {
     let pp = format!("parts.{pn}");
-    let kind = if vols.is_empty() {
-        "Deployment"
-    } else {
-        "StatefulSet"
+    let agent = match str_at(p, &["kind"]) {
+        Some("service") => false,
+        Some("agent") => true,
+        _ => {
+            step.refuse(
+                &pp,
+                "workload_kind",
+                "only workloads of kind service and agent map in this slice",
+            );
+            return;
+        }
     };
-    if str_at(p, &["kind"]) != Some("service") {
+    let shape = if agent {
+        str_at(p, &["shape"]).unwrap_or("service")
+    } else {
+        "service"
+    };
+    let kind = match shape {
+        "service" if vols.is_empty() => "Deployment",
+        "service" => "StatefulSet",
+        "job" => "Job",
+        "schedule" => "CronJob",
+        _ => {
+            step.refuse(
+                &format!("{pp}.shape"),
+                "shape_unknown",
+                "shapes of an agent workload: service, job, schedule",
+            );
+            return;
+        }
+    };
+    if !vols.is_empty() && shape != "service" {
         step.refuse(
             &pp,
-            "workload_kind",
-            "only workloads of kind service map in this slice",
+            "volume_per_instance_shape",
+            "a volume per instance needs shape service (a StatefulSet)",
         );
         return;
     }
-    let Some(image) = str_at(p, &["image"]) else {
+    let calendar = str_at(p, &["calendar"]);
+    if shape == "schedule" && calendar.is_none_or(|c| c.trim().is_empty()) {
         step.refuse(
-            &format!("{pp}.image"),
-            "image_missing",
-            "a workload needs an image with its digest",
+            &format!("{pp}.calendar"),
+            "shape_form",
+            "shape schedule needs `calendar`, a cron rule",
         );
         return;
+    }
+    let (image, runtime_checks, document) = if agent {
+        let Some((image, checks)) = agent_runtime(step, &pp, pn, p, binding) else {
+            return;
+        };
+        let Some(doc) = agent_document(step, &pp, p) else {
+            return;
+        };
+        (image, checks, Some(doc))
+    } else {
+        let Some(image) = str_at(p, &["image"]) else {
+            step.refuse(
+                &format!("{pp}.image"),
+                "image_missing",
+                "a workload needs an image with its digest",
+            );
+            return;
+        };
+        (image.to_owned(), None, None)
     };
-    step.mapped(
-        &pp,
-        &format!("{kind} {ns}/{pn}"),
-        if vols.is_empty() {
-            "a service"
-        } else {
-            "a service with a volume per instance"
-        },
-    );
+    let image = image.as_str();
+    if agent {
+        step.loss(
+            &pp,
+            Some(&format!("{kind} {ns}/{pn}")),
+            &format!("an agent workload of shape {shape}: the agent-runtime image runs the agent document, delivered by digest; Kubernetes has no agent kind"),
+        );
+    } else {
+        step.mapped(
+            &pp,
+            &format!("{kind} {ns}/{pn}"),
+            if vols.is_empty() {
+                "a service"
+            } else {
+                "a service with a volume per instance"
+            },
+        );
+    }
 
     let need = str_at(p, &["isolation"]).unwrap_or("none");
     match level(need) {
@@ -390,11 +496,19 @@ fn workload(
                     .collect(),
             ),
         );
-        step.mapped(
-            &format!("{pp}.ports"),
-            &format!("containerPort and Service {pn}"),
-            lo_note.trim_start_matches("; "),
-        );
+        if shape == "service" {
+            step.mapped(
+                &format!("{pp}.ports"),
+                &format!("containerPort and Service {pn}"),
+                lo_note.trim_start_matches("; "),
+            );
+        } else {
+            step.loss(
+                &format!("{pp}.ports"),
+                Some("containerPort"),
+                &format!("shape {shape}: a containerPort, no Service for a run that ends{lo_note}"),
+            );
+        }
     }
 
     let mut res = Mapping::new();
@@ -419,6 +533,27 @@ fn workload(
 
     for (cn, c) in entries(p.get("checks")) {
         let obj = format!("{pp}.checks.{cn}");
+        // A role check is the check its runtime declares for the step; without one, no probe.
+        let (c, via) = if str_at(c, &["kind"]) == Some("role") {
+            let r = str_at(c, &["role"]).unwrap_or("");
+            let st = str_at(c, &["step"]).unwrap_or("");
+            match runtime_checks.and_then(|cs| cs.get(st)) {
+                Some(d) => (
+                    d,
+                    format!("the check {st} the runtime bound to role {r} declares; "),
+                ),
+                None => {
+                    step.loss(
+                        &obj,
+                        None,
+                        &format!("the runtime bound to role {r} declares no check for step {st}: no probe written"),
+                    );
+                    continue;
+                }
+            }
+        } else {
+            (c, String::new())
+        };
         let probe = match cn {
             "ready" => "readinessProbe",
             "alive" => "livenessProbe",
@@ -434,7 +569,7 @@ fn workload(
                 continue;
             };
             container.insert(s(probe), map([("exec", map([("command", cmd.clone())]))]));
-            step.mapped(&obj, probe, "exec: runs in the container");
+            step.mapped(&obj, probe, &format!("{via}exec: runs in the container"));
             continue;
         }
         let any: Vec<u64> = ports.iter().chain(&loopback).copied().collect();
@@ -445,7 +580,11 @@ fn workload(
                 _ => None,
             });
         let Some(port) = port else {
-            step.loss(&obj, None, "probe not written: no served port declared");
+            step.loss(
+                &obj,
+                None,
+                &format!("{via}probe not written: no served port declared"),
+            );
             continue;
         };
         if loopback.contains(&port) && !ports.contains(&port) {
@@ -461,7 +600,7 @@ fn workload(
             s(probe),
             map([("httpGet", map([("path", path), ("port", n(port))]))]),
         );
-        step.mapped(&obj, probe, "");
+        step.mapped(&obj, probe, via.trim_end_matches("; "));
     }
 
     let mut mounts = Vec::new();
@@ -518,6 +657,57 @@ fn workload(
             &format!("volumeClaimTemplates.{vn}"),
             "a claim per instance, mounted at the volume's mount",
         );
+    }
+    // The agent document: a ConfigMap of the document by digest, mounted read-only, its path and
+    // digest in the environment of the runtime.
+    let mut pod_volumes = Vec::new();
+    let mut agent_digest = None;
+    if let Some((d, body)) = &document {
+        let cm = format!("{pn}-agent");
+        if body.len() > AGENT_DOCUMENT_MAX {
+            step.refuse(
+                &format!("{pp}.package.agent"),
+                "agent_document_too_large",
+                "the agent document is over the ConfigMap limit (1 MiB less room for metadata); an annotation holds less still",
+            );
+            return;
+        }
+        mounts.push(map([
+            ("name", s(AGENT_VOLUME)),
+            ("mountPath", s(AGENT_DIR)),
+            ("readOnly", Value::Bool(true)),
+        ]));
+        pod_volumes.push(map([
+            ("name", s(AGENT_VOLUME)),
+            ("configMap", map([("name", s(&cm))])),
+        ]));
+        container.insert(
+            s("env"),
+            list(vec![
+                map([
+                    ("name", s("CLOUDSPEC_AGENT_DOCUMENT")),
+                    ("value", s(&format!("{AGENT_DIR}/{AGENT_FILE}"))),
+                ]),
+                map([("name", s("CLOUDSPEC_AGENT_DIGEST")), ("value", s(d))]),
+            ]),
+        );
+        let mut cm_prov = prov.to_vec();
+        cm_prov.push((AGENT_DIGEST_KEY.into(), d.clone()));
+        out.push(Manifest {
+            file: format!("configmap-{ns}-{cm}.yaml"),
+            doc: map([
+                ("apiVersion", s("v1")),
+                ("kind", s("ConfigMap")),
+                ("metadata", meta(&cm, Some(ns), pn, &cm_prov, None)),
+                ("data", map([(AGENT_FILE, s(body))])),
+            ]),
+        });
+        step.loss(
+            &format!("{pp}.package.agent"),
+            Some(&format!("ConfigMap {ns}/{cm}")),
+            &format!("the agent document by digest, mounted read-only at {AGENT_DIR}/{AGENT_FILE} with its digest in {AGENT_DIGEST_KEY}; the file is the document as the architecture holds it, re-serialized, so its bytes need not hash to the digest"),
+        );
+        agent_digest = Some(d.clone());
     }
     if !mounts.is_empty() {
         container.insert(s("volumeMounts"), list(mounts));
@@ -576,38 +766,71 @@ fn workload(
     if let Some(d) = image_digest {
         template_prov.push(("cloudspec/image-digest".into(), d));
     }
+    if let Some(d) = agent_digest {
+        template_prov.push((AGENT_DIGEST_KEY.into(), d));
+    }
 
     let selector = map([("app.kubernetes.io/name", s(pn))]);
+    let mut pod = Mapping::new();
+    if matches!(kind, "Job" | "CronJob") {
+        pod.insert(s("restartPolicy"), s("Never"));
+    }
+    pod.insert(s("containers"), list(vec![Value::Mapping(container)]));
+    if !pod_volumes.is_empty() {
+        pod.insert(s("volumes"), list(pod_volumes));
+    }
     let template = map([
         (
             "metadata",
             meta("", None, pn, &template_prov, egress.as_deref()),
         ),
-        (
-            "spec",
-            map([("containers", list(vec![Value::Mapping(container)]))]),
-        ),
+        ("spec", Value::Mapping(pod)),
     ]);
+    let replicas = at(p, &["replicas"]).cloned().unwrap_or(n(1));
     let mut spec = Mapping::new();
-    spec.insert(s("replicas"), at(p, &["replicas"]).cloned().unwrap_or(n(1)));
-    if !vols.is_empty() {
-        spec.insert(s("serviceName"), s(pn));
+    match kind {
+        "Job" | "CronJob" => {
+            let job = map([
+                ("parallelism", replicas.clone()),
+                ("completions", replicas),
+                ("template", template),
+            ]);
+            if kind == "Job" {
+                spec = match job {
+                    Value::Mapping(m) => m,
+                    _ => Mapping::new(),
+                };
+            } else {
+                spec.insert(s("schedule"), s(calendar.unwrap_or("")));
+                spec.insert(s("jobTemplate"), map([("spec", job)]));
+            }
+        }
+        _ => {
+            spec.insert(s("replicas"), replicas);
+            if !vols.is_empty() {
+                spec.insert(s("serviceName"), s(pn));
+            }
+            spec.insert(s("selector"), map([("matchLabels", selector.clone())]));
+            spec.insert(s("template"), template);
+            if !claims.is_empty() {
+                spec.insert(s("volumeClaimTemplates"), list(claims));
+            }
+        }
     }
-    spec.insert(s("selector"), map([("matchLabels", selector.clone())]));
-    spec.insert(s("template"), template);
-    if !claims.is_empty() {
-        spec.insert(s("volumeClaimTemplates"), list(claims));
-    }
+    let api = match kind {
+        "Job" | "CronJob" => "batch/v1",
+        _ => "apps/v1",
+    };
     out.push(Manifest {
         file: format!("{}-{ns}-{pn}.yaml", kind.to_lowercase()),
         doc: map([
-            ("apiVersion", s("apps/v1")),
+            ("apiVersion", s(api)),
             ("kind", s(kind)),
             ("metadata", meta(pn, Some(ns), pn, prov, None)),
             ("spec", Value::Mapping(spec)),
         ]),
     });
-    if !ports.is_empty() {
+    if !ports.is_empty() && !matches!(kind, "Job" | "CronJob") {
         out.push(Manifest {
             file: format!("service-{ns}-{pn}.yaml"),
             doc: map([
@@ -623,6 +846,110 @@ fn workload(
                 ),
             ]),
         });
+    }
+}
+
+/// Where an agent workload's document is mounted, the name of its pod volume and the annotation
+/// that carries its digest.
+const AGENT_DIR: &str = "/etc/cloudspec/agent";
+const AGENT_FILE: &str = "agent.yaml";
+const AGENT_VOLUME: &str = "cloudspec-agent";
+const AGENT_DIGEST_KEY: &str = "cloudspec/agent-digest";
+/// A ConfigMap holds at most 1 MiB; this leaves room for its metadata.
+const AGENT_DOCUMENT_MAX: usize = 1_000_000;
+
+/// The runtime image of an agent workload and the checks its runtime declares: the image the
+/// workload names by digest, or the image the binding gives the role it names
+/// (`roles.<role>.image`, with `roles.<role>.checks.<step>`). `None` after a refusal.
+fn agent_runtime<'a>(
+    step: &mut Step,
+    pp: &str,
+    pn: &str,
+    p: &Value,
+    binding: Option<&'a Value>,
+) -> Option<(String, Option<&'a Value>)> {
+    let obj = format!("{pp}.package.runtime");
+    let to = "containers[0].image";
+    if let Some(image) = str_at(p, &["package", "runtime", "image"]) {
+        step.mapped(&obj, to, "the runtime image the workload names by digest");
+        return Some((image.to_owned(), None));
+    }
+    let Some(role) = str_at(p, &["package", "runtime", "role"]) else {
+        step.refuse(
+            &obj,
+            "agent_runtime_unbound",
+            &format!("agent workload {pn} names neither a runtime image nor a runtime role"),
+        );
+        return None;
+    };
+    let bound = binding.and_then(|b| at(b, &["roles", role]));
+    let Some(image) = bound.and_then(|r| str_at(r, &["image"])) else {
+        step.refuse(
+            &obj,
+            "agent_runtime_unbound",
+            &format!("agent workload {pn}: no binding names a runtime for role {role} (generate kubernetes --binding <file>, roles.{role}.image)"),
+        );
+        return None;
+    };
+    if split_image(image)
+        .2
+        .is_none_or(|d| !d.starts_with("sha256:"))
+    {
+        step.refuse(
+            &obj,
+            "runtime_digest_missing",
+            &format!("the binding's runtime for role {role} names no sha256 digest"),
+        );
+        return None;
+    }
+    step.mapped(
+        &obj,
+        to,
+        &format!("the image the binding gives role {role}"),
+    );
+    Some((image.to_owned(), bound.and_then(|r| r.get("checks"))))
+}
+
+/// The digest of an agent workload's document and the document as YAML text. `None` after a
+/// refusal.
+fn agent_document(step: &mut Step, pp: &str, p: &Value) -> Option<(String, String)> {
+    let a = at(p, &["package", "agent"]);
+    let digest = a.and_then(|a| str_at(a, &["digest"]));
+    let doc = a.and_then(|a| a.get("document"));
+    match (digest, doc) {
+        (Some(d), Some(doc)) if d.starts_with("sha256:") => {
+            let text = crate::yaml::to_string(doc).ok()?;
+            Some((d.to_owned(), text))
+        }
+        _ => {
+            step.refuse(
+                &format!("{pp}.package.agent"),
+                "agent_document_missing",
+                "an agent workload needs `package.agent` with a sha256 `digest` and its `document`",
+            );
+            None
+        }
+    }
+}
+
+/// The contract needs of a workload: bound when the binding names an engine for the contract and
+/// the need's name (`needs.<contract>.<name>.engine`), else listed as unbound by name. Neither
+/// writes an object in this slice, and neither is refused.
+fn needs(step: &mut Step, pn: &str, p: &Value, binding: Option<&Value>) {
+    for (i, x) in seq(p.get("needs")).iter().enumerate() {
+        let obj = format!("parts.{pn}.needs[{i}]");
+        let contract = str_at(x, &["contract"]).unwrap_or("");
+        let (field, name) = entries(Some(x))
+            .into_iter()
+            .find(|(k, _)| *k != "contract")
+            .and_then(|(k, v)| Some((k, v.as_str()?)))
+            .unwrap_or(("name", ""));
+        let engine = binding.and_then(|b| str_at(b, &["needs", contract, name, "engine"]));
+        let note = match engine {
+            Some(e) => format!("{contract} {field} {name}: bound to engine {e}; no Kubernetes object for an engine in this slice"),
+            None => format!("{contract} {field} {name}: unbound, no binding names an engine (needs.{contract}.{name}.engine); no object written"),
+        };
+        step.loss(&obj, None, &note);
     }
 }
 

@@ -43,7 +43,12 @@ new code is written before the specification of what it implements.
   `agenticspec-deployment/1` bundle to a `cloudspec-architecture/1` document), `generate kubernetes`
   (plain manifests, one file per object, and `coverage.json`) and `check kubernetes` (R68 of
   `story:generate-out-kubernetes`). The constructs it uses are listed in its `src/main.rs`.
-- `fixtures/`: `agenticspec/` (input bundles with `SHA256SUMS`), `cloudspec/` (architectures),
+- `translation/accepts.yaml` (`cloudspec-accepts/1`): the accepted workload kinds, shapes and
+  roles, and per inbound translator the source kinds it maps with the refusal name of each one it
+  does not (`story:accepted-kinds-and-roles`). It is compiled into the CLI; a translator decides
+  by it alone.
+- `fixtures/`: `agenticspec/` (input bundles with `SHA256SUMS`), `cloudspec/` (architectures, and
+  `workstation.binding.yaml`, the binding of role `agent-runtime` for the workstation bundle),
   `kubernetes/` (golden manifests; `broken/<case>/`, one manifest set per refusal of the check).
   `task fixtures` regenerates the golden files.
 

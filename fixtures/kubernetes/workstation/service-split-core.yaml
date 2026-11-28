@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: core
+  namespace: split
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: core
+  annotations:
+    cloudspec/part: core
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:87813ba898809064a75f91416da70f6ed518bfa9631babf81e8553124c0772cf
+    cloudspec/source-path: units.core
+spec:
+  selector:
+    app.kubernetes.io/name: core
+  ports:
+  - name: metrics-scrape
+    port: 9090
+    targetPort: 9090
+  - name: operator
+    port: 8080
+    targetPort: 8080
