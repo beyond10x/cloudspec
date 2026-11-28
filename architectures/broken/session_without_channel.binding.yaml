@@ -1,0 +1,4 @@
+binding: minimal-a
+architecture: minimal
+sessions:
+- {part: api, port: call, transport: http}

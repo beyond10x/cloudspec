@@ -1,0 +1,16 @@
+format: cloudspec-contract/1
+contract: job_queue
+version: 1
+summary: A queue of jobs, hosted by this repository; its ESS domain pool of the system hosting declares the operations.
+operations:
+  system: hosting
+  domain: pool
+  commands: [SubmitJob, CancelJob]
+  events: [JobQueued, JobEnded]
+  views: [JobStatus]
+refusals: [job_unknown, queue_full]
+guarantees:
+  order: [none, fifo]
+kpis:
+- {id: job_queue.queue_depth, event: JobQueued, measure: gauge, unit: jobs}
+- {id: job_queue.run_time, event: JobEnded, measure: duration, unit: s}

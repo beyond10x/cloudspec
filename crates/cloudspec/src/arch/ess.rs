@@ -12,6 +12,13 @@
 //! - `ess_runtime_need_missing`: no contract need on `ess_runtime` (a `needs` entry, or a port of
 //!   kind `need`): the runtime that runs the system is a need the binding maps, never a
 //!   transport.
+//! - the rules on its `configuration` (`[{name, type, required, value?}]`):
+//!   `ess_configuration_form` (not a list, an entry that is no map, a field outside these four,
+//!   `name` or `type` missing or no text, `required` missing or not true or false),
+//!   `ess_configuration_name_twice` (a name of an earlier entry), `ess_configuration_type` (a
+//!   type outside [`CONFIGURATION_TYPES`]), `ess_configuration_value` (a value not of its type)
+//!   and `ess_configuration_secret` (type `secret`, or a value `{secret: <name>}`: a secret
+//!   reaches the system by name through `secrets`, never as a configuration value).
 //!
 //! An external part is never deployed and is not checked here.
 
@@ -59,6 +66,9 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value) {
     }
     let pp = format!("parts.{pn}");
     package(c, pn, &format!("{pp}.package"), p.get("package"));
+    if let Some(v) = p.get("configuration") {
+        configuration(c, pn, &format!("{pp}.configuration"), v);
+    }
     let need = seq(p.get("needs")).iter().any(on_runtime)
         || seq(p.get("ports"))
             .iter()
@@ -145,5 +155,149 @@ fn package(c: &mut Checker, pn: &str, at: &str, v: Option<&Value>) {
             at,
             format!("{at}: {what}; the package names exactly one of them, the domain or the whole system it runs"),
         );
+    }
+}
+
+/// The types of a configuration entry (`cloud.workloads.EssConfigurationType`, as wire values).
+pub const CONFIGURATION_TYPES: [&str; 5] = ["string", "integer", "number", "boolean", "duration"];
+
+const CONFIGURATION_FIELDS: [&str; 4] = ["name", "type", "required", "value"];
+
+/// A duration: a whole number and `ms`, `s`, `m` or `h`.
+fn duration(s: &str) -> bool {
+    let digits = s.trim_end_matches(|c: char| c.is_ascii_alphabetic());
+    let unit = &s[digits.len()..];
+    !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit())
+        && matches!(unit, "ms" | "s" | "m" | "h")
+}
+
+/// Whether `v` is a value of the configuration type `t`.
+fn of_type(t: &str, v: &Value) -> bool {
+    match t {
+        "string" => v.is_string(),
+        "integer" => v.is_i64() || v.is_u64(),
+        "number" => v.is_number(),
+        "boolean" => v.is_bool(),
+        "duration" => v.as_str().is_some_and(duration),
+        _ => true,
+    }
+}
+
+/// The rules on a configuration `v` at `at`.
+fn configuration(c: &mut Checker, pn: &str, at: &str, v: &Value) {
+    let form = "[{name, type, required, value?}]";
+    let Some(list) = v.as_sequence() else {
+        c.add(
+            "ess_configuration_form",
+            pn,
+            at,
+            format!("{at}: a configuration is a list {form}"),
+        );
+        return;
+    };
+    let mut names: Vec<(String, usize)> = Vec::new();
+    for (i, x) in list.iter().enumerate() {
+        let xp = format!("{at}[{i}]");
+        if x.as_mapping().is_none() {
+            c.add(
+                "ess_configuration_form",
+                pn,
+                &xp,
+                format!("{xp}: an entry of the configuration {form}"),
+            );
+            continue;
+        }
+        for (k, _) in entries(Some(x)) {
+            if !CONFIGURATION_FIELDS.contains(&k) {
+                let fp = format!("{xp}.{k}");
+                c.add(
+                    "ess_configuration_form",
+                    pn,
+                    &fp,
+                    format!("{fp}: a field a configuration entry {form} does not take"),
+                );
+            }
+        }
+        match str_at(x, &["name"]).filter(|n| !n.trim().is_empty()) {
+            None => {
+                let fp = format!("{xp}.name");
+                c.add(
+                    "ess_configuration_form",
+                    pn,
+                    &fp,
+                    format!("{fp}: required, the name of the setting"),
+                );
+            }
+            Some(n) => match names.iter().find(|(m, _)| m == n) {
+                Some((_, j)) => {
+                    let fp = format!("{xp}.name");
+                    c.add(
+                        "ess_configuration_name_twice",
+                        pn,
+                        &fp,
+                        format!("{fp}: {n} is the name of {at}[{j}]; a name is unique within the configuration"),
+                    );
+                }
+                None => names.push((n.to_owned(), i)),
+            },
+        }
+        if x.get("required").and_then(Value::as_bool).is_none() {
+            let fp = format!("{xp}.required");
+            c.add(
+                "ess_configuration_form",
+                pn,
+                &fp,
+                format!(
+                    "{fp}: required, true or false: whether a deployment must give the setting"
+                ),
+            );
+        }
+        let t = str_at(x, &["type"]);
+        let tp = format!("{xp}.type");
+        match t {
+            None => c.add(
+                "ess_configuration_form",
+                pn,
+                &tp,
+                format!("{tp}: required, one of {}", CONFIGURATION_TYPES.join(", ")),
+            ),
+            Some("secret") => c.add(
+                "ess_configuration_secret",
+                pn,
+                &tp,
+                format!("{tp}: a secret is no configuration setting; it reaches the system by name through the part's secrets"),
+            ),
+            Some(t) if !CONFIGURATION_TYPES.contains(&t) => c.add(
+                "ess_configuration_type",
+                pn,
+                &tp,
+                format!("{tp}: {t} is not one of {}", CONFIGURATION_TYPES.join(", ")),
+            ),
+            Some(_) => {}
+        }
+        let Some(value) = x.get("value") else {
+            continue;
+        };
+        let vp = format!("{xp}.value");
+        if value.get("secret").is_some() {
+            c.add(
+                "ess_configuration_secret",
+                pn,
+                &vp,
+                format!("{vp}: a secret as a value; a secret reaches the system by name through the part's secrets, never as a configuration value"),
+            );
+            continue;
+        }
+        if let Some(t) = t.filter(|t| CONFIGURATION_TYPES.contains(t)) {
+            if !of_type(t, value) {
+                c.add(
+                    "ess_configuration_value",
+                    pn,
+                    &vp,
+                    format!("{vp}: not a value of type {t}"),
+                );
+            }
+        }
     }
 }

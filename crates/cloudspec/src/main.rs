@@ -13,8 +13,10 @@
 //! cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--coverage <file>]
 //! cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
 //!     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
-//! cloudspec check [--json] [--strict] [--load <profile>] <architecture-or-contract>...
-//! cloudspec check --json [--strict] --batch <architecture-or-contract>...
+//! cloudspec check [--json] [--strict] [--load <profile>] [--binding <file>] [--known <file>]
+//!     [--repositories <dir>] <architecture-or-contract>...
+//! cloudspec check --json [--strict] [--known <file>] [--repositories <dir>] --batch
+//!     [--binding-beside] <architecture-or-contract>...
 //! cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>
 //! cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
 //! cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>
@@ -50,7 +52,8 @@
 //!
 //! - top level: `format`, `architecture` (the name), `summary`, `source`, `contracts`
 //!   (`[{name, version?, from}]`, contract documents outside the packs, `from` relative to the
-//!   architecture file; `src/contracts.rs`), `parts`, `links`, `border`, `parity` (`{scopes,
+//!   architecture file, or `<repository>@<revision>:<path>` read from a local clone with `check
+//!   --repositories`; `src/contracts.rs`, `src/arch/remote.rs`), `parts`, `links`, `border`, `parity` (`{scopes,
 //!   facts}` or a list of them: facts that must match between scopes, checked by the runtime);
 //! - `provides: [{contract, port?, guarantees?}]` on a workload of kind `service`, `agent` or
 //!   `process`: a contract it serves; a need on that contract resolves to it;
@@ -116,8 +119,10 @@
 //! (an architecture image names its digest, `image_digest_missing`). `systemd: {<unit>:
 //! {<section>: {<key>: <value> | [<value>...]}}}` passes
 //! settings the architecture has no construct for to a unit `generate systemd` writes; each is
-//! listed as unmodelled (`docs/layers.md` § systemd units). The accepted kinds and roles are
-//! `translation/accepts.yaml`, compiled in.
+//! listed as unmodelled (`docs/layers.md` § systemd units). `sessions: [{part, port, transport,
+//! codecs?}]` and `certificates: {<endpoint>: entry-point | <certificate>}` are read by `check
+//! --binding` (`src/arch/binding.rs`, `docs/layers.md` § 5 Bindings in the check). The accepted
+//! kinds and roles are `translation/accepts.yaml`, compiled in.
 //!
 //! Coverage (`cloudspec-coverage/1`): every object of the input mapped, mapped with loss or
 //! refused by rule; a refused object stops the run with exit 1. The output is deterministic: the
@@ -156,8 +161,10 @@ const USAGE: &str = "usage:
   cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--coverage <file>]
   cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
       [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
-  cloudspec check [--json] [--strict] [--load <profile>] <architecture-or-contract>...
-  cloudspec check --json [--strict] --batch <architecture-or-contract>...
+  cloudspec check [--json] [--strict] [--load <profile>] [--binding <file>] [--known <file>]
+      [--repositories <dir>] <architecture-or-contract>...
+  cloudspec check --json [--strict] [--known <file>] [--repositories <dir>] --batch
+      [--binding-beside] <architecture-or-contract>...
   cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>
   cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
   cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>";
