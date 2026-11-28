@@ -1,0 +1,22 @@
+[
+  {
+    "old": "cloud.infrastructure.CreateNodePool.zone",
+    "new": "cloud.infrastructure.CreateNodePool.zones"
+  },
+  {
+    "old": "cloud.infrastructure.NodePool.in_zone",
+    "new": "cloud.infrastructure.NodePool.in_zones"
+  },
+  {
+    "old": "cloud.infrastructure.NodePool.zone",
+    "new": "cloud.infrastructure.NodePool.zones"
+  },
+  {
+    "old": "cloud.infrastructure.NodePoolCreated.zone",
+    "new": "cloud.infrastructure.NodePoolCreated.zones"
+  },
+  {
+    "old": "cloud.infrastructure.NodePools.zone",
+    "new": "cloud.infrastructure.NodePools.zones"
+  }
+]

@@ -542,6 +542,38 @@ fn each_node_sits_in_the_band_of_its_layer_in_layer_order() {
 }
 
 #[test]
+fn a_node_pool_sits_in_the_infrastructure_band_of_layer_2() {
+    let (_, model) = render_file(
+        "render-node-pools",
+        &fx("architectures/node-pools.yaml"),
+        &[],
+    );
+    let bands: Vec<&str> = model["regions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        bands,
+        ["layer-2", "layer-5", "layer-13"],
+        "the node pools in a band of their own, before the workloads"
+    );
+    assert_eq!(band(&model, "layer-2")["label"], "infrastructure");
+    assert_eq!(band(&model, "layer-2")["in"], "layer 2");
+    for pool in ["general", "arm", "fixed"] {
+        let n = model["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == pool)
+            .unwrap_or_else(|| panic!("no node {pool}"));
+        assert_eq!(n["region"], "layer-2", "{pool}");
+        assert_eq!(badge(n, "layer"), "2 infrastructure", "{pool}");
+    }
+}
+
+#[test]
 fn without_a_binding_there_is_no_binding_band() {
     let (_, model) = render_file("render-layers-bare", &fx("render/layers.yaml"), &[]);
     assert!(model["regions"]

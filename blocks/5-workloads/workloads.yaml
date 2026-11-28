@@ -342,6 +342,31 @@ types:
       - name: required
         type: Optional<Boolean>
 
+  # story:workload-node-requirements: the nodes a workload's instances may run on, narrower than
+  # the placement of its scope (cloud.scope.Placement): the processor's instruction set and the
+  # node pool of layer 2 by name. A pool is one the scope allows: none on a scope placed on a
+  # host, the scope's own on a scope placed on a pool.
+  - name: cloud.workloads.NodeRequirement
+    kind: struct
+    fields:
+      - name: arch
+        type: Optional<cloud.shared.CpuArch>
+      - name: pool
+        type: Optional<String>
+
+  # story:node-pools-in-architecture: a taint of a node pool (cloud.infrastructure.Taint) a
+  # workload runs despite: the taint of `key`, of `value` (absent: any value) and of `effect`
+  # (absent: any effect).
+  - name: cloud.workloads.Toleration
+    kind: struct
+    fields:
+      - name: key
+        type: String
+      - name: value
+        type: Optional<String>
+      - name: effect
+        type: Optional<cloud.shared.TaintEffect>
+
   # story:systemd-unit-fidelity: the share of the CPU a process gets while the host is busy,
   # relative to the host's other processes; no ceiling. `Background` yields, `Interactive` goes
   # first.
@@ -429,6 +454,23 @@ types:
       - name: path
         type: String
 
+  # story:workload-scratch-directories: a writable directory of each instance that no claim backs,
+  # at `path`, an absolute path: empty when the instance starts, gone with it. `size` is the most
+  # it may hold (`<n>Ki`, `Mi`, `Gi` or `Ti`); `medium` is where it lies, the node's disk
+  # (`Disk`, the default) or memory (`Memory`).
+  - name: cloud.workloads.ScratchMedium
+    kind: enum
+    variants: [Disk, Memory]
+  - name: cloud.workloads.ScratchDirectory
+    kind: struct
+    fields:
+      - name: path
+        type: String
+      - name: size
+        type: Optional<String>
+      - name: medium
+        type: Optional<cloud.workloads.ScratchMedium>
+
   # New in cloudspec (story:host-path-volume): a host directory mounted into a workload. `host_path`
   # is absolute; `mount` is `same` (the directory at its own path, as every node holds the
   # operating user's checkouts at one path) or an absolute path; `mode` read-only or read-write.
@@ -447,7 +489,8 @@ types:
 
   # New in cloudspec (story:socket-ports): a port a workload serves. Exactly one address: `tcp`
   # (or `port`, the form the translators write; a bare number in an architecture is the same), a
-  # `unix` socket path or a `fifo` path (both absolute). A link to a unix or fifo port names it in
+  # `unix` socket path or a `fifo` path (both absolute), or since story:l4-media-endpoints `udp`,
+  # `tcp_udp` or `udp_range` (below). A link to a unix or fifo port names it in
   # `to_port` and takes no protocol word: the protocol is the kind of the port. `bind` and
   # `protocol` apply to a TCP port.
   # story:generate-out-systemd: `activation` applies to a unix or fifo port. `None` (the default):
@@ -461,6 +504,13 @@ types:
   - name: cloud.workloads.SocketActivation
     kind: enum
     variants: [None, Socket]
+  # story:l4-media-endpoints: what a workload needs of the network of its node. `Isolated`: only
+  # the traffic its links and egress allow reaches it. `Host`: it runs on its node's own network,
+  # its ports are the node's (media relays that bind many UDP ports); a placement need the binding
+  # grants per workload, refused at admission otherwise.
+  - name: cloud.workloads.NetworkNeed
+    kind: enum
+    variants: [Isolated, Host]
   - name: cloud.workloads.ServedPort
     kind: struct
     fields:
@@ -485,6 +535,16 @@ types:
       # bound to loopback; two ports of a workload are never reached on one number.
       - name: published
         type: Optional<Integer>
+      # story:l4-media-endpoints: a port below HTTP. `udp` a UDP port, `tcp_udp` one port served
+      # on TCP and on UDP under one name, `udp_range` the UDP ports from its first number to its
+      # second, both included ([first, last], first <= last). Each is one address of the port, on
+      # every address of the host; none takes `bind` or `published`.
+      - name: udp
+        type: Optional<Integer>
+      - name: tcp_udp
+        type: Optional<Integer>
+      - name: udp_range
+        type: Optional<List<Integer>>
 
   # Sketch line 269: "never, on failure, always; with a backoff".
   # weft@6798e7d:ess/4-applications/workloads.yaml:254
@@ -690,10 +750,26 @@ entities:
         type: Optional<List<String>>
       - name: secret_files
         type: Optional<List<cloud.workloads.SecretFile>>
+      # story:workload-scratch-directories: the writable directories of each instance that no
+      # claim backs; none overlaps a secret file or a volume mount.
+      - name: scratch
+        type: Optional<List<cloud.workloads.ScratchDirectory>>
       # story:workload-spread: how the instances are spread over nodes or zones; absent: no
       # constraint, the scheduler may place every instance in one failure domain.
       - name: spread
         type: Optional<cloud.workloads.Spread>
+      # story:workload-node-requirements: the nodes its instances may run on; absent: any node
+      # the placement of its scope allows.
+      - name: node
+        type: Optional<cloud.workloads.NodeRequirement>
+      # story:node-pools-in-architecture: the taints of a node pool its instances may run on
+      # despite them; absent: none, so no node of a pool with a NoSchedule or NoExecute taint.
+      - name: tolerations
+        type: Optional<List<cloud.workloads.Toleration>>
+      # story:l4-media-endpoints: what it needs of its node's network; absent: nothing beyond
+      # what a container gets.
+      - name: network
+        type: Optional<cloud.workloads.NetworkNeed>
       # Axis 2, Shape (sketch lines 241-257).
       - name: shape
         type: cloud.workloads.ShapeKind
@@ -2016,7 +2092,11 @@ commands:
       - {name: environment, type: "Optional<Map<String, cloud.workloads.EnvironmentValue>>"}
       - {name: args, type: Optional<List<String>>}
       - {name: secret_files, type: Optional<List<cloud.workloads.SecretFile>>}
+      - {name: scratch, type: Optional<List<cloud.workloads.ScratchDirectory>>}
       - {name: spread, type: Optional<cloud.workloads.Spread>}
+      - {name: node, type: Optional<cloud.workloads.NodeRequirement>}
+      - {name: tolerations, type: Optional<List<cloud.workloads.Toleration>>}
+      - {name: network, type: Optional<cloud.workloads.NetworkNeed>}
       - {name: shape, type: cloud.workloads.ShapeKind}
       - {name: settings, type: cloud.workloads.ShapeSettings}
       - {name: claims, type: List<cloud.workloads.ClaimRequest>}
@@ -2180,7 +2260,11 @@ commands:
           environment: input.environment
           args: input.args
           secret_files: input.secret_files
+          scratch: input.scratch
           spread: input.spread
+          node: input.node
+          tolerations: input.tolerations
+          network: input.network
           shape: input.shape
           settings: input.settings
           claims: input.claims

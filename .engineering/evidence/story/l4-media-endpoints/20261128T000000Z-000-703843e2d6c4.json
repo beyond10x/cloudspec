@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-28T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:l4-media-endpoints",
+  "kind": "story",
+  "revision": 4,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "slot task check on integ/20: 338 tests passed"
+  }
+}

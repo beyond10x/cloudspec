@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: media
+  namespace: calls
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: media
+  annotations:
+    cloudspec/part: media
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:78ce4cb43ecc3ece39ec9a079e5e982f0097aa5eaa9d0e961c4ec2c72b68c5b4
+    cloudspec/source-path: parts.media
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: media
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: media
+      annotations:
+        cloudspec/part: media
+        cloudspec/source-format: cloudspec-architecture/1
+        cloudspec/source-digest: sha256:78ce4cb43ecc3ece39ec9a079e5e982f0097aa5eaa9d0e961c4ec2c72b68c5b4
+        cloudspec/source-path: parts.media
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: media
+        image: registry.example/media@sha256:0000000000000000000000000000000000000000000000000000000000000022
+        ports:
+        - containerPort: 7000
+          protocol: UDP
+        - containerPort: 20000
+          protocol: UDP
+        - containerPort: 20001
+          protocol: UDP
+        - containerPort: 20002
+          protocol: UDP
+        - containerPort: 20003
+          protocol: UDP
+        - containerPort: 20004
+          protocol: UDP
+        - containerPort: 20005
+          protocol: UDP
+        - containerPort: 20006
+          protocol: UDP
+        - containerPort: 20007
+          protocol: UDP
+        - containerPort: 20008
+          protocol: UDP
+        - containerPort: 20009
+          protocol: UDP
+        resources:
+          requests:
+            cpu: 500m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet

@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: signalling
+  namespace: calls
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: signalling
+  annotations:
+    cloudspec/part: signalling
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:78ce4cb43ecc3ece39ec9a079e5e982f0097aa5eaa9d0e961c4ec2c72b68c5b4
+    cloudspec/source-path: parts.signalling
+spec:
+  selector:
+    app.kubernetes.io/name: signalling
+  ports:
+  - name: sip-tcp
+    port: 5060
+    targetPort: 5060
+  - name: status
+    port: 8080
+    targetPort: 8080
+  - name: sip-udp
+    port: 5060
+    targetPort: 5060
+    protocol: UDP

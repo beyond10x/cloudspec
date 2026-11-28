@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: signalling
+  namespace: calls
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: signalling
+  annotations:
+    cloudspec/part: signalling
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:78ce4cb43ecc3ece39ec9a079e5e982f0097aa5eaa9d0e961c4ec2c72b68c5b4
+    cloudspec/source-path: parts.signalling
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: signalling
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: signalling
+      annotations:
+        cloudspec/part: signalling
+        cloudspec/source-format: cloudspec-architecture/1
+        cloudspec/source-digest: sha256:78ce4cb43ecc3ece39ec9a079e5e982f0097aa5eaa9d0e961c4ec2c72b68c5b4
+        cloudspec/source-path: parts.signalling
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: signalling
+        image: registry.example/signalling@sha256:0000000000000000000000000000000000000000000000000000000000000021
+        ports:
+        - containerPort: 5060
+        - containerPort: 8080
+        - containerPort: 5060
+          protocol: UDP
+        resources:
+          requests:
+            cpu: 200m
+            memory: 128Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
+        readinessProbe:
+          tcpSocket:
+            port: 5060
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
