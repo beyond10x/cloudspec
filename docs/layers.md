@@ -1626,11 +1626,13 @@ format `cloudspec-weft-submission/1`:
   placement. A scope and an external part map with nothing to run.
 - The coverage maps a workload of kind `process` (§ Hosts): weft's apply route defines it as
   package kind `Process`, shape `Daemon`, isolation `None`. Its `command`, `run_as: deployer`, each
-  `prestart` step that is not privileged, `stop` (a `grace` of at most 10 s, `kill: group`; a
-  longer grace or another kill is refused as a member, `weft_stop_unsupported`) and `restart`
-  map; so does the `environment` of a process, a service or an agent, named by its text
-  variables (a number or a Boolean is taken as its text), and the `args` of a service or an agent
-  (weft's `Process.command` after the program).
+  `prestart` step that is not privileged, `stop` and `restart` map; so does the `environment` of
+  a process, a service or an agent, named by its text variables (a number or a Boolean is taken
+  as its text), and the `args` of a service or an agent (weft's `Process.command` after the
+  program). weft (1c001f7) keeps the stop itself: any `grace` (hours for a process that drains
+  its children) and `kill: group` or `kill: mixed` (the stop signal to the main process, the
+  kill to the whole group once the grace passed). `kill: main` is refused as a member,
+  `weft_stop_unsupported`, and the grace beside it maps.
 - A process's single rules map as weft (53f0b29) runs them on the node: `limits` (weft writes
   `cpu_millis` and `memory_mib` into the process's cgroup as `cpu.max` and `memory.max` right
   after the start), `priority` (`cpu.weight`: 20, 100 or 200), each `environment_files` entry
@@ -1709,8 +1711,7 @@ format `cloudspec-weft-submission/1`:
   |---|---|---|
   | `limits.open_files` | member | weft starts it without the open-file ceiling: it runs with the node's default |
   | `upgrade.reload.new_pid (true)` | part | the hand-over to a successor process: the node keeps following the first process ID |
-  | `stop.grace (over 10 s)` | member | weft stops it after its own 10 s |
-  | `stop.kill (other than group)` | member | weft kills the whole group |
+  | `stop.kill (main)` | member | the kill of the main process alone: weft kills the whole group |
   | `checks (not ready, or of a kind other than exec)` | member | the check: the node never runs it |
   | `environment_files (optional, path naming ${instance})` | member | the variables of the file: it starts as when the file is missing |
   | `environment_files (required, path naming ${instance})` | part | variables the command reads from the file |
@@ -1762,7 +1763,7 @@ format `cloudspec-weft-submission/1`:
   | `weft_check_unsupported` | a check of a process the node does not run: one not named `ready`, or of a kind other than `exec` |
   | `weft_instance_unsupported` | each `prestart` word or `environment_files` path naming `${instance}`, and that environment file |
   | `weft_new_pid_unsupported` | `upgrade.reload.new_pid: true` (weft: `422` `ReloadNewPidUnsupported`) |
-  | `weft_stop_unsupported` | a `stop` `grace` over 10 s or a `kill` other than `group` of a process, as the member `stop.grace` or `stop.kill` (weft: `NotServed` `stop.grace`, `stop.kill`) |
+  | `weft_stop_unsupported` | a `stop` `kill: main` of a process, as the member `stop.kill` (weft: `NotServed` `stop.kill`); any `grace` and `kill: group` or `mixed` map |
   | `weft_host_network_unsupported` | the need `network: host` of a workload (§ Host network) |
 
   The table is one constant, `crates/cloudspec/src/generate/weft/runs.rs`; it shrinks as weft

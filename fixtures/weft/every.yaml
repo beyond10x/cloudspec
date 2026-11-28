@@ -100,7 +100,7 @@ parts:
     upgrade: {reload: {signal: HUP, new_pid: true}}
     limits: {open_files: 4096}
     priority: {cpu: background}
-    stop: {grace: 1h, kill: mixed}
+    stop: {grace: 1h, kill: main}
     prestart:
     - {command: [mkdir, -p, '${home}/checkouts']}
     restart: {policy: always, delay: 5s}
