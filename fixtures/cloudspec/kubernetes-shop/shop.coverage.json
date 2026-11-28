@@ -81,7 +81,7 @@
           "object": "Deployment shop/api: containers[0].ports[0]",
           "status": "mapped",
           "to": "parts.api.ports",
-          "note": "served on port 9000"
+          "note": "served on TCP port 9000"
         },
         {
           "object": "Deployment shop/api: containers[0].resources",
@@ -222,7 +222,7 @@
           "object": "StatefulSet shop/db: containers[0].ports[0]",
           "status": "mapped",
           "to": "parts.db.ports",
-          "note": "served on port 5432"
+          "note": "served on TCP port 5432"
         },
         {
           "object": "StatefulSet shop/db: containers[0].resources",
@@ -298,7 +298,7 @@
           "object": "Deployment shop/web: containers[0].ports[0]",
           "status": "mapped",
           "to": "parts.web.ports",
-          "note": "served on port 8080"
+          "note": "served on TCP port 8080"
         },
         {
           "object": "Deployment shop/web: containers[0].resources",

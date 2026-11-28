@@ -13,10 +13,14 @@ use serde_norway::Value;
 use super::{architectures, cloudspec, coverage, files, fixtures, fx, ok, scratch};
 
 mod kinds;
+mod readback;
 
 /// The rendered-manifest inputs with a golden translation: the input directory under
 /// `fixtures/`, the golden directory under `fixtures/` and the stem of the architecture in it.
-const SETS: [(&str, &str, &str); 1] = [("kubernetes-in/shop", "cloudspec/kubernetes-shop", "shop")];
+const SETS: [(&str, &str, &str); 2] = [
+    ("kubernetes-in/shop", "cloudspec/kubernetes-shop", "shop"),
+    ("kubernetes-in/media", "cloudspec/kubernetes-media", "media"),
+];
 
 const SHOP: &str = "kubernetes-in/shop";
 
@@ -386,11 +390,6 @@ const REFUSED_BY_GENERATE: [&str; 5] = [
     "workload-scratch-host",
 ];
 
-/// The hand-written architectures of the merge of node pools, scratch directories and L4 that
-/// `translate kubernetes` does not read back yet: the next change reads their constructs and
-/// empties this list.
-const NOT_READ_BACK_YET: [&str; 3] = ["l4-media", "node-pools", "workload-scratch"];
-
 /// A field of every link that does not come back, with the reason: the manifests do not carry
 /// it.
 const LINK_FIELDS_LOST: [(&str, &str); 7] = [
@@ -434,10 +433,17 @@ const MERGED: &str = "a second link between the same two workloads: a NetworkPol
 const AGENT_KIND: &str = "Kubernetes has no agent kind: the agent runs as a Job of its runtime image and comes back as a service of shape job";
 const AGENT_ENV: &str =
     "a variable generate kubernetes writes for the agent's runtime: it comes back as declared";
+const NODE_POOL: &str = "a node pool of the target: plain manifests hold no object for it, only the label cloudspec/pool its nodes carry";
+const SCOPE_POOL: &str = "the pool of its scope's placement: generate kubernetes writes it as the node affinity of each pod, which reads back as the workload's own node.pool";
+const RANGE_NAME: &str = "a range of UDP ports has no Service port, so its name is in no object";
+const MIXED_LB: &str =
+    "a load balancer of TCP and UDP ports: the endpoint's protocol is neither, so none is written";
+const FRONTEND_KIND: &str = "Kubernetes has no frontend kind: the web bundle runs as a Deployment of its static image and comes back as a service";
+const FRONTEND_ROUTE: &str = "the route of a frontend is written as the container port of its static server, which reads back as a served port";
 
 /// What one hand-written architecture does not give back, by its object path (a part, a link by
 /// index, a field of a part; for a variable the generator adds, its path in the translation).
-const LOST: [(&str, &str, &str); 26] = [
+const LOST: [(&str, &str, &str); 43] = [
     ("minimal", "parts.customer", ACTOR),
     ("minimal", "links[0]", FROM_OUTSIDE),
     ("refs", "parts.customer", ACTOR),
@@ -459,8 +465,20 @@ const LOST: [(&str, &str, &str); 26] = [
     ("groups", "links[30]", FROM_OUTSIDE),
     ("host-services", "links[1]", MERGED),
     ("host-services", "links[2]", MERGED),
+    ("host-services", "parts.runner.node", SCOPE_POOL),
     ("journeys", "parts.customer", ACTOR),
     ("journeys", "links[0]", FROM_OUTSIDE),
+    ("l4-media", "parts.caller", ACTOR),
+    ("l4-media", "links[0]", FROM_OUTSIDE),
+    ("l4-media", "links[3]", FROM_OUTSIDE),
+    ("l4-media", "parts.signalling-edge.protocol", MIXED_LB),
+    ("l4-media", "parts.media.ports[1].name", RANGE_NAME),
+    ("node-pools", "parts.general", NODE_POOL),
+    ("node-pools", "parts.arm", NODE_POOL),
+    ("node-pools", "parts.fixed", NODE_POOL),
+    ("node-pools", "parts.customer", ACTOR),
+    ("node-pools", "links[0]", FROM_OUTSIDE),
+    ("node-pools", "parts.ledger.node", SCOPE_POOL),
     ("workload-config", "parts.assistant.kind", AGENT_KIND),
     (
         "workload-config",
@@ -472,6 +490,19 @@ const LOST: [(&str, &str, &str); 26] = [
         "parts.assistant.environment.CLOUDSPEC_AGENT_DIGEST",
         AGENT_ENV,
     ),
+    ("workload-scratch", "parts.assistant.kind", AGENT_KIND),
+    (
+        "workload-scratch",
+        "parts.assistant.environment.CLOUDSPEC_AGENT_DOCUMENT",
+        AGENT_ENV,
+    ),
+    (
+        "workload-scratch",
+        "parts.assistant.environment.CLOUDSPEC_AGENT_DIGEST",
+        AGENT_ENV,
+    ),
+    ("workload-scratch", "parts.web.kind", FRONTEND_KIND),
+    ("workload-scratch", "parts.web.ports", FRONTEND_ROUTE),
 ];
 
 /// A text of an environment value as the generator reads it: a string, a number or a bool as
@@ -546,6 +577,62 @@ fn args(p: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The scratch directories of a part: path, size, medium (`disk` when none is given, the default).
+fn scratch_dirs(p: &Value) -> Vec<(String, Option<String>, String)> {
+    p.get("scratch")
+        .and_then(Value::as_sequence)
+        .map(|xs| {
+            xs.iter()
+                .map(|x| {
+                    (
+                        x["path"].as_str().unwrap().to_owned(),
+                        x.get("size").and_then(Value::as_str).map(String::from),
+                        x.get("medium")
+                            .and_then(Value::as_str)
+                            .unwrap_or("disk")
+                            .to_owned(),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The served ports of a part: the address form (`tcp` for a number, `port` or `tcp`; `udp`,
+/// `tcp_udp`, `udp_range`), its number or range, and its name. A TCP port's name, `bind`,
+/// `protocol` and `published` are not compared: the round trip of the first round holds the
+/// numbers.
+fn served(p: &Value) -> Vec<(String, String, Option<String>)> {
+    p.get("ports")
+        .and_then(Value::as_sequence)
+        .map(|xs| {
+            xs.iter()
+                .map(|x| {
+                    if let Some(n) = x.as_u64() {
+                        return ("tcp".to_owned(), n.to_string(), None);
+                    }
+                    let name = x.get("name").and_then(Value::as_str).map(String::from);
+                    for k in ["udp", "tcp_udp"] {
+                        if let Some(n) = x.get(k).and_then(Value::as_u64) {
+                            return (k.to_owned(), n.to_string(), name);
+                        }
+                    }
+                    if let Some(r) = x.get("udp_range").and_then(Value::as_sequence) {
+                        let r: Vec<String> =
+                            r.iter().map(|n| n.as_u64().unwrap().to_string()).collect();
+                        return ("udp_range".to_owned(), r.join("-"), name);
+                    }
+                    let n = x
+                        .get("port")
+                        .or_else(|| x.get("tcp"))
+                        .and_then(Value::as_u64);
+                    ("tcp".to_owned(), n.unwrap().to_string(), None)
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// The parts of an architecture as `(block, kind)` by name.
 fn parts(a: &Value) -> BTreeMap<String, (String, Option<String>)> {
     a["parts"]
@@ -584,9 +671,6 @@ fn generate_then_translate_gives_back_the_parts_links_spread_limits_and_workload
     let mut refused = Vec::new();
     let mut accepted = Vec::new();
     for name in &names {
-        if NOT_READ_BACK_YET.contains(&name.as_str()) {
-            continue;
-        }
         let from = fx(&format!("architectures/{name}.yaml"));
         let binding = architectures().join(format!("{name}.binding.yaml"));
         let out = scratch(&format!("round-{name}")).join("manifests");
@@ -676,6 +760,63 @@ fn generate_then_translate_gives_back_the_parts_links_spread_limits_and_workload
                 secret_files(b),
                 "{name}: parts.{pn}.secret_files"
             );
+
+            // Node requirements, tolerations, scratch directories, ports and the network.
+            for key in ["node", "tolerations"] {
+                let path = format!("parts.{pn}.{key}");
+                if lost(&path) {
+                    mark(&path);
+                    assert_ne!(o.get(key), b.get(key), "{name}: {path} is listed as lost");
+                } else {
+                    assert_eq!(o.get(key), b.get(key), "{name}: {path}");
+                }
+            }
+            assert_eq!(
+                scratch_dirs(o),
+                scratch_dirs(b),
+                "{name}: parts.{pn}.scratch"
+            );
+            let mut want_ports = served(o);
+            for (i, p) in want_ports.iter_mut().enumerate() {
+                let path = format!("parts.{pn}.ports[{i}].name");
+                if lost(&path) {
+                    mark(&path);
+                    assert!(p.2.take().is_some(), "{name}: {path} is listed as lost");
+                }
+            }
+            let path = format!("parts.{pn}.ports");
+            if lost(&path) {
+                mark(&path);
+                assert_ne!(want_ports, served(b), "{name}: {path} is listed as lost");
+            } else {
+                assert_eq!(want_ports, served(b), "{name}: {path}");
+            }
+            assert_eq!(
+                o.get("network")
+                    .and_then(Value::as_str)
+                    .unwrap_or("isolated"),
+                b.get("network")
+                    .and_then(Value::as_str)
+                    .unwrap_or("isolated"),
+                "{name}: parts.{pn}.network"
+            );
+        }
+
+        // Endpoints: the kind, the protocol, the layer and whether the load balancer is its own.
+        for (pn, (block, _)) in &want {
+            if block != "endpoints" {
+                continue;
+            }
+            let (o, b) = (&orig["parts"][pn.as_str()], &back["parts"][pn.as_str()]);
+            for key in ["protocol", "layer", "dedicated"] {
+                let path = format!("parts.{pn}.{key}");
+                if lost(&path) {
+                    mark(&path);
+                    assert_ne!(o.get(key), b.get(key), "{name}: {path} is listed as lost");
+                } else {
+                    assert_eq!(o.get(key), b.get(key), "{name}: {path}");
+                }
+            }
         }
 
         // Links: the same ends; every other field of a link is one the manifests do not carry.
@@ -734,7 +875,7 @@ fn generate_then_translate_gives_back_the_parts_links_spread_limits_and_workload
         refused, REFUSED_BY_GENERATE,
         "the architectures generate refuses"
     );
-    assert_eq!(accepted.len(), 9, "{accepted:?}");
+    assert_eq!(accepted.len(), 12, "{accepted:?}");
     let listed: BTreeSet<(String, String)> = LOST
         .iter()
         .map(|(a, p, _)| ((*a).to_owned(), (*p).to_owned()))

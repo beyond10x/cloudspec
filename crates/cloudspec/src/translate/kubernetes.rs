@@ -20,13 +20,20 @@
 //!   `replicas`), a Job of shape `job` (`replicas` its `parallelism`), a CronJob of shape `schedule`
 //!   with its `schedule` as `calendar`. Of the pod: the first container (a second one, a sidecar,
 //!   is a loss); its image by digest as `image`, else a need on `container_registry` by name and
-//!   tag, with loss; its container ports, its probes as checks (`readinessProbe` `ready`,
-//!   `livenessProbe` `alive`, `startupProbe` `startup`; `httpGet` `http`, `tcpSocket` `tcp`,
-//!   `exec` `exec`, a port by name resolved to its number), its requests as `claims` and each
+//!   tag, with loss; its container ports (TCP, UDP, both on one number), its probes as checks
+//!   (`readinessProbe` `ready`, `livenessProbe` `alive`, `startupProbe` `startup`; `httpGet`
+//!   `http`, `tcpSocket` `tcp`, `exec` `exec`, a port by name resolved to its number), its
+//!   requests as `claims` and each
 //!   limit above its request as `limits` (cpu in millicores, memory in MiB, rounded up with
 //!   loss), its `env` as `environment` (a text; a Secret key by name, never a value; a ConfigMap
 //!   key as the text it holds), `envFrom` Secrets as `secrets` and ConfigMaps as variables, its
-//!   `args`, its Secret volumes as `secret_files` and its host directories as `volumes`;
+//!   `args`, its Secret volumes as `secret_files`, its host directories as `volumes` and its
+//!   `emptyDir` volumes as `scratch` (`sizeLimit` as `size`, `Memory` as `medium: memory`);
+//!   `nodeSelector` and the one term of a required node affinity on `kubernetes.io/arch` as
+//!   `node.arch` and on `cloudspec/pool` (the label `generate kubernetes` writes) as `node.pool`,
+//!   any other node label (a provider's node group) a loss; its tolerations as `tolerations`;
+//!   `hostNetwork: true` as `network: host`, the binding grant it needs listed once in the
+//!   coverage (`binding: grants.host_network`, with loss: no binding is written);
 //!   `automountServiceAccountToken: true` (on the pod, else on its ServiceAccount) as a need on
 //!   `cluster_api`; a StatefulSet's claim templates as `resources` volumes `per` the workload;
 //! - `spread`: a required or preferred pod anti-affinity on `kubernetes.io/hostname` against the
@@ -34,15 +41,20 @@
 //!   `topology.kubernetes.io/zone` `{over: zone}`, required with `DoNotSchedule`;
 //! - a Service adds its ports to the workloads it selects: the number the pod serves (its
 //!   `targetPort`), the Service port as `published` when it differs, its name and its
-//!   `appProtocol`; the headless Service that governs a StatefulSet adds nothing; a `LoadBalancer`
-//!   or `NodePort` Service puts its workloads on the `border`;
+//!   `appProtocol`; a UDP port as `udp`, a number on TCP and UDP as `tcp_udp` (named `<n>` from
+//!   the pair `<n>-tcp`, `<n>-udp`); the headless Service that governs a StatefulSet adds nothing;
+//!   a `NodePort` Service puts its workloads on the `border`; a `LoadBalancer` Service is an
+//!   endpoint of its own name (`<name>-endpoint` when a workload has the name), `layer: l4`,
+//!   `dedicated: true`, `kind: public`, with the protocol its ports share, on the `border` and
+//!   linked to the workloads it selects;
 //! - an Ingress puts the workloads of the Services it routes to on the `border`; its hosts and paths
 //!   are a loss;
 //! - a PersistentVolumeClaim is a `resources` volume in its scope, mounted where its workloads
 //!   mount it;
 //! - a NetworkPolicy: a rule between the pods of two workloads is a link between them, one link
 //!   per pair whatever the number of rules; an `ipBlock` an egress gives is an `egress` entry of
-//!   the address; the cluster's resolver is no link;
+//!   the address; the cluster's resolver is no link; an ingress rule on UDP `port` to `endPort`
+//!   makes the container's UDP ports of that run one `udp_range`;
 //! - a ConfigMap, a Secret and a ServiceAccount are listed with the workloads that read them; a
 //!   Secret's values are never read.
 //!
@@ -73,6 +85,11 @@ const ZONE_LABEL: &str = "topology.kubernetes.io/zone";
 
 /// The label of a namespace's own name.
 const NS_LABEL: &str = "kubernetes.io/metadata.name";
+
+/// The node label of a node's processor, and the node label of the pool `generate kubernetes`
+/// writes (`cloudspec/pool: <name>` on the nodes of pool `<name>`).
+const ARCH_LABEL: &str = "kubernetes.io/arch";
+const POOL_LABEL: &str = "cloudspec/pool";
 
 /// One object of the input.
 pub struct Obj {
@@ -206,12 +223,93 @@ fn selects(selector: &[(String, String)], labels: &[(String, String)]) -> bool {
     selector.iter().all(|p| labels.contains(p))
 }
 
-/// A served port of a workload as the architecture writes it.
+/// A served port of a workload as the architecture writes it: TCP, UDP or both on one number, or
+/// a range of UDP ports from `port` to `end`.
+#[derive(Default)]
 struct Port {
     port: u64,
+    tcp: bool,
+    udp: bool,
+    end: Option<u64>,
+    /// The name of the TCP port (of the port, for a UDP port alone).
     name: Option<String>,
+    /// The name of the UDP port of a number served on both.
+    udp_name: Option<String>,
     protocol: Option<String>,
     published: Option<u64>,
+}
+
+impl Port {
+    /// The port of a number and a protocol.
+    fn of(port: u64, udp: bool) -> Self {
+        Port {
+            port,
+            tcp: !udp,
+            udp,
+            ..Port::default()
+        }
+    }
+}
+
+/// The entry of `ports` for a number and a protocol, added when there is none: a number served on
+/// TCP and on UDP is one entry.
+fn port_entry(ports: &mut Vec<Port>, port: u64, udp: bool) -> usize {
+    match ports.iter().position(|p| p.port == port && p.end.is_none()) {
+        Some(k) => {
+            if udp {
+                ports[k].udp = true;
+            } else {
+                ports[k].tcp = true;
+            }
+            k
+        }
+        None => {
+            ports.push(Port::of(port, udp));
+            ports.len() - 1
+        }
+    }
+}
+
+/// The UDP ports `a` to `b` of a workload made one range, at the place of the first, with the
+/// first one's name: true when each is a UDP port alone, or the range is there already.
+fn udp_range(ports: &mut Vec<Port>, a: u64, b: u64) -> bool {
+    if ports.iter().any(|p| p.port == a && p.end == Some(b)) {
+        return true;
+    }
+    if a >= b {
+        return false;
+    }
+    let member = |p: &Port| p.end.is_none() && p.udp && !p.tcp && (a..=b).contains(&p.port);
+    if !(a..=b).all(|n| ports.iter().any(|p| p.port == n && member(p))) {
+        return false;
+    }
+    let Some(first) = ports.iter().position(|p| p.port == a && member(p)) else {
+        return false;
+    };
+    let name = ports[first].name.clone();
+    let at = ports[..first].iter().filter(|p| !member(p)).count();
+    ports.retain(|p| !member(p));
+    ports.insert(
+        at,
+        Port {
+            port: a,
+            udp: true,
+            end: Some(b),
+            name,
+            ..Port::default()
+        },
+    );
+    true
+}
+
+/// The protocol of a container, Service or rule port: `Some(false)` TCP (the default),
+/// `Some(true)` UDP, `None` another (SCTP).
+fn udp_of(p: &Value) -> Option<bool> {
+    match str_at(p, &["protocol"]) {
+        None | Some("TCP") => Some(false),
+        Some("UDP") => Some(true),
+        Some(_) => None,
+    }
 }
 
 /// A workload part being built.
@@ -248,6 +346,10 @@ struct Tr<'a> {
     accounts: BTreeMap<(String, String), &'a Value>,
     /// The workloads of each Service, by namespace and name.
     services: BTreeMap<(String, String), Vec<usize>>,
+    /// The workloads on their node's network, whose binding grant is listed.
+    host_network: Vec<String>,
+    /// The endpoint parts of LoadBalancer Services.
+    endpoints: Vec<(String, Mapping)>,
 }
 
 /// The architecture of the objects and the coverage step. `name` is the architecture's name.
@@ -265,6 +367,8 @@ pub fn translate(name: &str, objs: &[Obj], digest: &str) -> Result<(Value, Step)
         configmaps: BTreeMap::new(),
         accounts: BTreeMap::new(),
         services: BTreeMap::new(),
+        host_network: Vec::new(),
+        endpoints: Vec::new(),
     };
     let table = kinds::get()?;
     t.step.mapped(
@@ -556,6 +660,10 @@ impl<'a> Tr<'a> {
             "automountServiceAccountToken",
             "serviceAccountName",
             "restartPolicy",
+            "nodeSelector",
+            "tolerations",
+            "hostNetwork",
+            "dnsPolicy",
         ];
         for (k, _) in entries(Some(pod)) {
             if !read_pod.contains(&k) {
@@ -612,22 +720,15 @@ impl<'a> Tr<'a> {
             if let Some(name) = str_at(x, &["name"]) {
                 w.named.insert(name.to_owned(), port);
             }
-            if matches!(str_at(x, &["protocol"]), Some(p) if p != "TCP") {
+            let Some(udp) = udp_of(x) else {
                 self.step.loss(
                     &obj,
                     None,
-                    "a port of another protocol than TCP: a served port of the architecture is TCP",
+                    "a port of another protocol than TCP and UDP (SCTP): the architecture serves TCP and UDP ports",
                 );
                 continue;
-            }
-            if !w.ports.iter().any(|p| p.port == port) {
-                w.ports.push(Port {
-                    port,
-                    name: None,
-                    protocol: None,
-                    published: None,
-                });
-            }
+            };
+            port_entry(&mut w.ports, port, udp);
             let host = if x.get("hostPort").is_some() {
                 "; its hostPort is not read"
             } else {
@@ -636,7 +737,10 @@ impl<'a> Tr<'a> {
             self.step.mapped(
                 &obj,
                 &format!("{pp}.ports"),
-                &format!("served on port {port}{host}"),
+                &format!(
+                    "served on {} port {port}{host}",
+                    if udp { "UDP" } else { "TCP" }
+                ),
             );
         }
         self.resources(w, c, &id, &pp);
@@ -660,7 +764,216 @@ impl<'a> Tr<'a> {
         }
         self.mounts(w, pod, c, spec, &id, &pp);
         self.spread(w, pod, &id, &pp);
+        self.node(w, pod, &id, &pp);
+        self.tolerations(w, pod, &id, &pp);
+        self.network(w, pod, &id, &pp);
         self.token(w, pod, &id, &pp);
+    }
+
+    /// The node requirement: `nodeSelector` and the one term of a required node affinity on
+    /// `kubernetes.io/arch` (`node.arch`) and on the pool label `generate kubernetes` writes
+    /// (`node.pool`). Any other node label, a preferred affinity or a term of several choices is
+    /// a loss: a provider's node-group label is not read yet.
+    fn node(&mut self, w: &mut Workload, pod: &Value, id: &str, pp: &str) {
+        let mut got: Vec<(&str, String, String)> = Vec::new();
+        let other_label = "a node label that is neither the processor (kubernetes.io/arch) nor the pool label cloudspec/pool generate kubernetes writes: a provider's node-group label is not read yet";
+        for (k, v) in entries(pod.get("nodeSelector")) {
+            let obj = format!("{id}: nodeSelector.{k}");
+            match (k, text(v)) {
+                (ARCH_LABEL, Some(a)) => got.push(("arch", a, obj)),
+                (POOL_LABEL, Some(p)) => got.push(("pool", p, obj)),
+                _ => self.step.loss(&obj, None, other_label),
+            }
+        }
+        for (side, v) in entries(at(pod, &["affinity", "nodeAffinity"])) {
+            let base = format!("{id}: affinity.nodeAffinity.{side}");
+            if side != "requiredDuringSchedulingIgnoredDuringExecution" {
+                self.step.loss(
+                    &base,
+                    None,
+                    "a preferred node affinity: the architecture names only what a workload requires of its nodes",
+                );
+                continue;
+            }
+            let terms = seq(v.get("nodeSelectorTerms"));
+            if terms.len() != 1 || entries(Some(v)).len() != 1 {
+                self.step.loss(
+                    &base,
+                    None,
+                    "a required node affinity of several terms (any one of them): the architecture names one requirement",
+                );
+                continue;
+            }
+            for (k, x) in entries(terms.first()) {
+                if k != "matchExpressions" {
+                    self.step.loss(
+                        &format!("{base}.nodeSelectorTerms[0].{k}"),
+                        None,
+                        "a node field, not a label: not read",
+                    );
+                    continue;
+                }
+                for (i, e) in seq(Some(x)).iter().enumerate() {
+                    let obj = format!("{base}.nodeSelectorTerms[0].matchExpressions[{i}]");
+                    let values = seq(e.get("values"));
+                    let one = match (str_at(e, &["operator"]), values) {
+                        (Some("In"), [v]) => text(v),
+                        _ => None,
+                    };
+                    match (str_at(e, &["key"]), one) {
+                        (Some(ARCH_LABEL), Some(a)) => got.push(("arch", a, obj)),
+                        (Some(POOL_LABEL), Some(p)) => got.push(("pool", p, obj)),
+                        (Some(ARCH_LABEL | POOL_LABEL), None) => self.step.loss(
+                            &obj,
+                            None,
+                            "not one value by In: the architecture names one processor and one pool",
+                        ),
+                        _ => self.step.loss(&obj, None, other_label),
+                    }
+                }
+            }
+        }
+        let mut node = Mapping::new();
+        for (field, value, obj) in got {
+            if field == "arch" && !["amd64", "arm64"].contains(&value.as_str()) {
+                self.step.loss(
+                    &obj,
+                    None,
+                    &format!("processor {value}: the architecture names amd64 or arm64"),
+                );
+                continue;
+            }
+            match node.get(field).and_then(Value::as_str) {
+                Some(have) if have == value => {
+                    self.step
+                        .mapped(&obj, &format!("{pp}.node.{field}"), "the same again");
+                }
+                Some(have) => {
+                    let have = have.to_owned();
+                    self.step.loss(
+                        &obj,
+                        None,
+                        &format!("{field} {value} beside {field} {have}: the first is kept"),
+                    );
+                }
+                None => {
+                    node.insert(s(field), s(&value));
+                    self.step.mapped(
+                        &obj,
+                        &format!("{pp}.node.{field}"),
+                        &if field == "arch" {
+                            format!("the pods run only on nodes whose processor is {value}")
+                        } else {
+                            format!("the pods run only on the nodes of pool {value} ({POOL_LABEL}: {value})")
+                        },
+                    );
+                }
+            }
+        }
+        if !node.is_empty() {
+            let mut sorted = Mapping::new();
+            for k in ["arch", "pool"] {
+                if let Some(v) = node.get(k) {
+                    sorted.insert(s(k), v.clone());
+                }
+            }
+            w.m.insert(s("node"), Value::Mapping(sorted));
+        }
+    }
+
+    /// The pod's tolerations: each `{key, value?, effect?}`; `Exists` has no value. A toleration
+    /// of every taint (no key) or of a time is a loss.
+    fn tolerations(&mut self, w: &mut Workload, pod: &Value, id: &str, pp: &str) {
+        let mut out = Vec::new();
+        for (i, t) in seq(pod.get("tolerations")).iter().enumerate() {
+            let obj = format!("{id}: tolerations[{i}]");
+            let Some(key) = str_at(t, &["key"]).filter(|k| !k.is_empty()) else {
+                self.step.loss(
+                    &obj,
+                    None,
+                    "a toleration of every taint (no key): the architecture names the taint it tolerates",
+                );
+                continue;
+            };
+            let value = match str_at(t, &["operator"]).unwrap_or("Equal") {
+                "Exists" => None,
+                _ => Some(str_at(t, &["value"]).unwrap_or("")),
+            };
+            let effect = match str_at(t, &["effect"]).unwrap_or("") {
+                "" => None,
+                "NoSchedule" => Some("no_schedule"),
+                "PreferNoSchedule" => Some("prefer_no_schedule"),
+                "NoExecute" => Some("no_execute"),
+                other => {
+                    self.step.loss(
+                        &obj,
+                        None,
+                        &format!(
+                            "effect {other} is none of NoSchedule, PreferNoSchedule and NoExecute"
+                        ),
+                    );
+                    continue;
+                }
+            };
+            let mut m = Mapping::new();
+            m.insert(s("key"), s(key));
+            if let Some(v) = value {
+                m.insert(s("value"), s(v));
+            }
+            if let Some(e) = effect {
+                m.insert(s("effect"), s(e));
+            }
+            out.push(Value::Mapping(m));
+            let to = format!("{pp}.tolerations[{}]", out.len() - 1);
+            if t.get("tolerationSeconds").is_some() {
+                self.step.loss(
+                    &obj,
+                    Some(&to),
+                    "the taint tolerated; how long it is tolerated (tolerationSeconds) has no field",
+                );
+            } else {
+                self.step.mapped(&obj, &to, "a taint the pods run despite");
+            }
+        }
+        if !out.is_empty() {
+            w.m.insert(s("tolerations"), list(out));
+        }
+    }
+
+    /// `hostNetwork: true` is `network: host`; the binding grant it needs is listed once in the
+    /// coverage (no binding is written). `dnsPolicy` is read beside it.
+    fn network(&mut self, w: &mut Workload, pod: &Value, id: &str, pp: &str) {
+        let host = pod.get("hostNetwork").and_then(Value::as_bool);
+        if let Some(h) = host {
+            let obj = format!("{id}: hostNetwork");
+            if h {
+                w.m.insert(s("network"), s("host"));
+                self.host_network.push(w.part.clone());
+                self.step.mapped(
+                    &obj,
+                    &format!("{pp}.network"),
+                    "the pods run on their node's own network: network host, which the binding grants (grants.host_network)",
+                );
+            } else {
+                self.step
+                    .mapped(&obj, "", "the pods' own network: isolated, the default");
+            }
+        }
+        if let Some(d) = str_at(pod, &["dnsPolicy"]) {
+            let obj = format!("{id}: dnsPolicy");
+            match (d, host == Some(true)) {
+                ("ClusterFirstWithHostNet", true) | ("ClusterFirst", false) => self.step.mapped(
+                    &obj,
+                    "",
+                    "the cluster's names, as generate kubernetes writes for the network",
+                ),
+                _ => self.step.loss(
+                    &obj,
+                    None,
+                    &format!("name resolution {d}: the architecture has no field for it"),
+                ),
+            }
+        }
     }
 
     fn image(&mut self, w: &mut Workload, c: &Value, id: &str, pp: &str) {
@@ -1007,6 +1320,7 @@ impl<'a> Tr<'a> {
         let templates = seq(spec.and_then(|x| x.get("volumeClaimTemplates")));
         let mut files = Vec::new();
         let mut host = Vec::new();
+        let mut scratch = Vec::new();
         let mut mounted = BTreeSet::new();
         for (i, mnt) in seq(c.get("volumeMounts")).iter().enumerate() {
             let obj = format!("{id}: containers[0].volumeMounts[{i}]");
@@ -1108,12 +1422,41 @@ impl<'a> Tr<'a> {
                     &format!("{pp}.volumes[{}]", host.len() - 1),
                     &format!("the host directory {hp} at {path}"),
                 );
-            } else if v.get("emptyDir").is_some() {
-                self.step.loss(
-                    &obj,
-                    None,
-                    &format!("scratch space of the pod at {path}: no construct"),
-                );
+            } else if let Some(e) = v.get("emptyDir") {
+                let mut d = Mapping::new();
+                let mut lost = Vec::new();
+                d.insert(s("path"), s(path));
+                match e.get("sizeLimit").and_then(text) {
+                    Some(z) if scratch_size(&z) => {
+                        d.insert(s("size"), s(&z));
+                    }
+                    Some(z) => lost.push(format!(
+                        "size limit {z} is no whole number of Ki, Mi, Gi or Ti: not written"
+                    )),
+                    None => {}
+                }
+                match str_at(e, &["medium"]).unwrap_or("") {
+                    "" => {}
+                    "Memory" => {
+                        d.insert(s("medium"), s("memory"));
+                    }
+                    m => lost.push(format!("medium {m}: the architecture has disk and memory")),
+                }
+                if mnt.get("readOnly").and_then(Value::as_bool) == Some(true) {
+                    lost.push("mounted read-only: a scratch directory is writable".into());
+                }
+                if sub.is_some() {
+                    lost.push("a subPath of the volume: the directory is mounted whole".into());
+                }
+                scratch.push(Value::Mapping(d));
+                let to = format!("{pp}.scratch[{}]", scratch.len() - 1);
+                let what = format!("an emptyDir at {path}: a scratch directory, empty when the instance starts, gone with it");
+                if lost.is_empty() {
+                    self.step.mapped(&obj, &to, &what);
+                } else {
+                    self.step
+                        .loss(&obj, Some(&to), &format!("{what}; {}", lost.join("; ")));
+                }
             } else {
                 self.step.loss(
                     &obj,
@@ -1145,6 +1488,9 @@ impl<'a> Tr<'a> {
         }
         if !host.is_empty() {
             w.m.insert(s("volumes"), list(host));
+        }
+        if !scratch.is_empty() {
+            w.m.insert(s("scratch"), list(scratch));
         }
     }
 
@@ -1196,6 +1542,9 @@ impl<'a> Tr<'a> {
         let mut found: Vec<(String, &str, bool)> = Vec::new();
         let mut other = Vec::new();
         for (k, v) in entries(pod.get("affinity")) {
+            if k == "nodeAffinity" {
+                continue;
+            }
             if k != "podAntiAffinity" {
                 other.push(format!("affinity.{k}"));
                 continue;
@@ -1379,15 +1728,17 @@ impl<'a> Tr<'a> {
             return;
         }
         let mut lost = Vec::new();
+        let mut protocols = BTreeSet::new();
         for (j, p) in seq(spec.and_then(|x| x.get("ports"))).iter().enumerate() {
-            if matches!(str_at(p, &["protocol"]), Some(x) if x != "TCP") {
-                lost.push(format!("ports[{j}] is not TCP"));
+            let Some(udp) = udp_of(p) else {
+                lost.push(format!("ports[{j}] is neither TCP nor UDP"));
                 continue;
-            }
+            };
             let Some(port) = p.get("port").and_then(Value::as_u64) else {
                 lost.push(format!("ports[{j}] has no number"));
                 continue;
             };
+            protocols.insert(udp);
             for &wi in &ws {
                 let w = &mut self.workloads[wi];
                 let target = match p.get("targetPort") {
@@ -1401,20 +1752,13 @@ impl<'a> Tr<'a> {
                     ));
                     continue;
                 };
-                let entry = match w.ports.iter().position(|x| x.port == target) {
-                    Some(k) => k,
-                    None => {
-                        w.ports.push(Port {
-                            port: target,
-                            name: None,
-                            protocol: None,
-                            published: None,
-                        });
-                        w.ports.len() - 1
-                    }
-                };
+                let entry = port_entry(&mut w.ports, target, udp);
                 let e = &mut w.ports[entry];
-                if port != target {
+                if port != target && udp {
+                    lost.push(format!(
+                        "ports[{j}]: UDP {target} is reached on {port}; a UDP port is reached on its own number"
+                    ));
+                } else if port != target {
                     match e.published {
                         Some(x) if x != port => {
                             lost.push(format!("ports[{j}]: {target} is published on {x} already"))
@@ -1422,10 +1766,21 @@ impl<'a> Tr<'a> {
                         _ => e.published = Some(port),
                     }
                 }
-                if e.name.is_none() {
-                    e.name = str_at(p, &["name"]).map(Into::into);
+                let slot = if udp && e.tcp {
+                    &mut e.udp_name
+                } else {
+                    &mut e.name
+                };
+                if slot.is_none() {
+                    *slot = str_at(p, &["name"]).map(Into::into);
                 }
-                if e.protocol.is_none() {
+                if udp {
+                    if p.get("appProtocol").is_some() {
+                        lost.push(format!(
+                            "ports[{j}]: the appProtocol of a UDP port has no field"
+                        ));
+                    }
+                } else if e.protocol.is_none() {
                     e.protocol = str_at(p, &["appProtocol"]).map(Into::into);
                 }
             }
@@ -1435,20 +1790,28 @@ impl<'a> Tr<'a> {
             .and_then(|x| str_at(x, &["type"]))
             .unwrap_or("ClusterIP");
         let mut note = format!("the ports of {names}: the Service port as published where it differs from the port served");
-        if matches!(kind, "LoadBalancer" | "NodePort") {
+        if kind == "NodePort" {
             for &wi in &ws {
                 let part = self.workloads[wi].part.clone();
                 if !self.border.contains(&part) {
                     self.border.push(part);
                 }
             }
-            note.push_str(&format!("; type {kind}: on the border"));
+            note.push_str("; type NodePort: on the border");
         }
-        let to = ws
+        let mut to = ws
             .iter()
             .map(|i| format!("parts.{}.ports", self.workloads[*i].part))
             .collect::<Vec<_>>()
             .join(", ");
+        if kind == "LoadBalancer" {
+            if let Some(ep) = self.endpoint(o, &ws, &protocols, &mut lost) {
+                note.push_str(&format!(
+                    "; type LoadBalancer: a load balancer of its own, the dedicated L4 endpoint {ep} on the border, linked to {names}"
+                ));
+                to.push_str(&format!(", parts.{ep}"));
+            }
+        }
         if lost.is_empty() {
             self.step.mapped(&id, &to, &note);
         } else {
@@ -1456,6 +1819,56 @@ impl<'a> Tr<'a> {
                 .loss(&id, Some(&to), &format!("{note}; {}", lost.join("; ")));
         }
         self.services.insert((ns, o.name.clone()), ws);
+    }
+
+    /// The endpoint of a LoadBalancer Service: a part of block `endpoints`, kind `public`, layer
+    /// `l4`, `dedicated`, named after the Service (`<name>-endpoint` when a workload has that
+    /// name), with the protocol its ports share, a link to each workload it selects, and on the
+    /// border. `None` when its name is taken.
+    fn endpoint(
+        &mut self,
+        o: &Obj,
+        ws: &[usize],
+        protocols: &BTreeSet<bool>,
+        lost: &mut Vec<String>,
+    ) -> Option<String> {
+        let id = o.id();
+        let name = match self.taken.get(&o.name) {
+            Some(other) if *other != id => format!("{}-endpoint", o.name),
+            _ => o.name.clone(),
+        };
+        if !self.take(&name, &id) {
+            return None;
+        }
+        let mut m = Mapping::new();
+        m.insert(s("block"), s("endpoints"));
+        m.insert(s("kind"), s("public"));
+        match protocols.iter().collect::<Vec<_>>().as_slice() {
+            [false] => {
+                m.insert(s("protocol"), s("tcp"));
+            }
+            [true] => {
+                m.insert(s("protocol"), s("udp"));
+            }
+            _ => lost.push(
+                "TCP and UDP ports on one load balancer: the endpoint's protocol is neither, not written"
+                    .into(),
+            ),
+        }
+        m.insert(s("layer"), s("l4"));
+        m.insert(s("dedicated"), Value::Bool(true));
+        m.insert(s("source"), source(self.digest, &id));
+        for &wi in ws {
+            let part = self.workloads[wi].part.clone();
+            self.links
+                .entry((name.clone(), part))
+                .or_insert_with(|| id.clone());
+        }
+        if !self.border.contains(&name) {
+            self.border.push(name.clone());
+        }
+        self.endpoints.push((name.clone(), m));
+        Some(name)
     }
 
     /// An Ingress: the workloads of the Services it routes to on the border.
@@ -1580,6 +1993,38 @@ impl<'a> Tr<'a> {
         let selected = self.selected(&ns, &labels(ps.and_then(|p| p.get("matchLabels"))));
         let mut made = Vec::new();
         let mut open = Vec::new();
+        let mut ranges = Vec::new();
+        for (i, r) in seq(spec.and_then(|x| x.get("ingress"))).iter().enumerate() {
+            for (k, p) in seq(r.get("ports")).iter().enumerate() {
+                let (Some(a), Some(b)) = (
+                    p.get("port").and_then(Value::as_u64),
+                    p.get("endPort").and_then(Value::as_u64),
+                ) else {
+                    continue;
+                };
+                let obj = format!("{id}: spec.ingress[{i}].ports[{k}]");
+                if udp_of(p) != Some(true) {
+                    self.step.loss(
+                        &obj,
+                        None,
+                        &format!("ports {a} to {b} of another protocol than UDP: the architecture has a range of UDP ports alone"),
+                    );
+                    continue;
+                }
+                for &wi in &selected {
+                    let part = self.workloads[wi].part.clone();
+                    if udp_range(&mut self.workloads[wi].ports, a, b) {
+                        ranges.push(format!("{part} {a}-{b}"));
+                    } else {
+                        self.step.loss(
+                            &obj,
+                            None,
+                            &format!("UDP {a} to {b} open on {part}, whose container serves not each of them on UDP alone: no range"),
+                        );
+                    }
+                }
+            }
+        }
         for (side, peers_key) in [("ingress", "from"), ("egress", "to")] {
             for (i, r) in seq(spec.and_then(|x| x.get(side))).iter().enumerate() {
                 let ports: Vec<u64> = seq(r.get("ports"))
@@ -1664,6 +2109,13 @@ impl<'a> Tr<'a> {
             note.push_str(&format!(
                 "; {} open to any peer on their ports: no link",
                 open.join(", ")
+            ));
+        }
+        ranges.dedup();
+        if !ranges.is_empty() {
+            note.push_str(&format!(
+                "; a rule on a run of UDP ports (endPort) makes them one udp_range: {}",
+                ranges.join(", ")
             ));
         }
         self.step
@@ -1803,6 +2255,45 @@ impl<'a> Tr<'a> {
             parts.insert(s(sn), v.clone());
         }
         for w in &mut self.workloads {
+            for p in &mut w.ports {
+                if !(p.tcp && p.udp) {
+                    continue;
+                }
+                // One number on TCP and UDP: the Service names it `<n>-tcp` and `<n>-udp`.
+                let pair = match (&p.name, &p.udp_name) {
+                    (Some(t), Some(u)) => match (t.strip_suffix("-tcp"), u.strip_suffix("-udp")) {
+                        (Some(a), Some(b)) if a == b => Some(a.to_owned()),
+                        _ if t == u => Some(t.clone()),
+                        _ => None,
+                    },
+                    (t, u) => t.clone().or_else(|| u.clone()),
+                };
+                if pair.is_none() && (p.name.is_some() || p.udp_name.is_some()) {
+                    self.step.loss(
+                        &format!("{}: port {}", w.id, p.port),
+                        Some(&format!("parts.{}.ports", w.part)),
+                        &format!(
+                            "TCP and UDP on {} under the names {} and {}: a port of both has one name, none written",
+                            p.port,
+                            p.name.as_deref().unwrap_or("-"),
+                            p.udp_name.as_deref().unwrap_or("-")
+                        ),
+                    );
+                }
+                for (what, x) in [
+                    ("published", p.published.is_some()),
+                    ("protocol", p.protocol.is_some()),
+                ] {
+                    if x {
+                        self.step.loss(
+                            &format!("{}: port {}", w.id, p.port),
+                            Some(&format!("parts.{}.ports", w.part)),
+                            &format!("the {what} of a port served on TCP and UDP has no field: not written"),
+                        );
+                    }
+                }
+                p.name = pair;
+            }
             if !w.ports.is_empty() {
                 let ports = w.ports.iter().map(port_value).collect();
                 insert_before(&mut w.m, "ports", list(ports), PORT_AFTER);
@@ -1816,8 +2307,21 @@ impl<'a> Tr<'a> {
                 parts.insert(s(vn), Value::Mapping(v.clone()));
             }
         }
+        for (en, e) in &self.endpoints {
+            parts.insert(s(en), Value::Mapping(e.clone()));
+        }
         for (vn, v) in &self.volumes {
             parts.insert(s(vn), Value::Mapping(v.clone()));
+        }
+        if !self.host_network.is_empty() {
+            self.step.loss(
+                "binding: grants.host_network",
+                None,
+                &format!(
+                    "the binding grant the host network needs, grants.host_network: [{}]; translate kubernetes writes no binding, so generate kubernetes refuses these parts (host_network_ungranted) until a binding grants them",
+                    self.host_network.join(", ")
+                ),
+            );
         }
         let links: Vec<Value> = self
             .links
@@ -1845,17 +2349,21 @@ impl<'a> Tr<'a> {
 }
 
 /// The fields a workload part's `ports` is written before, so that it follows the resources.
-const PORT_AFTER: [&str; 6] = [
+const PORT_AFTER: [&str; 10] = [
     "checks",
     "environment",
     "secrets",
     "args",
     "secret_files",
     "volumes",
+    "scratch",
+    "node",
+    "tolerations",
+    "network",
 ];
 
 /// Insert `key` before the first of `before` the mapping holds, else at its end.
-fn insert_before(m: &mut Mapping, key: &str, v: Value, before: [&str; 6]) {
+fn insert_before(m: &mut Mapping, key: &str, v: Value, before: [&str; 10]) {
     let mut out = Mapping::new();
     let mut done = false;
     for (k, x) in std::mem::take(m) {
@@ -1872,6 +2380,18 @@ fn insert_before(m: &mut Mapping, key: &str, v: Value, before: [&str; 6]) {
 }
 
 fn port_value(p: &Port) -> Value {
+    if p.udp {
+        let mut m = Mapping::new();
+        if let Some(x) = &p.name {
+            m.insert(s("name"), s(x));
+        }
+        match (p.end, p.tcp) {
+            (Some(b), _) => m.insert(s("udp_range"), list(vec![n(p.port), n(b)])),
+            (None, true) => m.insert(s("tcp_udp"), n(p.port)),
+            (None, false) => m.insert(s("udp"), n(p.port)),
+        };
+        return Value::Mapping(m);
+    }
     if p.name.is_none() && p.protocol.is_none() && p.published.is_none() {
         return n(p.port);
     }
@@ -1888,6 +2408,15 @@ fn port_value(p: &Port) -> Value {
         m.insert(s("published"), n(x));
     }
     Value::Mapping(m)
+}
+
+/// Whether a size limit has the form of a scratch directory's size: a whole number of Ki, Mi, Gi
+/// or Ti.
+fn scratch_size(z: &str) -> bool {
+    ["Ki", "Mi", "Gi", "Ti"].iter().any(|u| {
+        z.strip_suffix(u)
+            .is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
+    })
 }
 
 /// The access, size and sharing of a claim's spec.

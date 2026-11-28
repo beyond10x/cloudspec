@@ -1,0 +1,83 @@
+format: cloudspec-architecture/1
+architecture: media
+source:
+  format: kubernetes-manifests
+  digest: sha256:9bd8816f91d1875032309336ec4e7d15f9f91125fec698342df2cb4ee5373fb4
+  path: .
+parts:
+  media:
+    block: scope
+    source:
+      format: kubernetes-manifests
+      digest: sha256:9bd8816f91d1875032309336ec4e7d15f9f91125fec698342df2cb4ee5373fb4
+      path: Namespace media
+  edge:
+    block: workloads
+    kind: service
+    in: media
+    replicas: 2
+    image: registry.example/edge@sha256:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2
+    claims:
+      cpu_millis: 200
+      memory_mib: 128
+    ports:
+    - name: sip
+      tcp_udp: 5060
+    - name: control
+      udp: 7000
+    - udp_range:
+      - 30000
+      - 30003
+    - udp: 40000
+    - udp: 40001
+    scratch:
+    - path: /run/edge
+      size: 32Mi
+      medium: memory
+    - path: /var/cache/edge
+    node:
+      arch: arm64
+    tolerations:
+    - key: dedicated
+      value: media
+      effect: no_schedule
+    - key: spot
+    network: host
+    source:
+      format: kubernetes-manifests
+      digest: sha256:9bd8816f91d1875032309336ec4e7d15f9f91125fec698342df2cb4ee5373fb4
+      path: Deployment media/edge
+  worker:
+    block: workloads
+    kind: service
+    in: media
+    replicas: 1
+    image: registry.example/worker@sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    node:
+      pool: batch
+    source:
+      format: kubernetes-manifests
+      digest: sha256:9bd8816f91d1875032309336ec4e7d15f9f91125fec698342df2cb4ee5373fb4
+      path: Deployment media/worker
+  edge-lb:
+    block: endpoints
+    kind: public
+    protocol: udp
+    layer: l4
+    dedicated: true
+    source:
+      format: kubernetes-manifests
+      digest: sha256:9bd8816f91d1875032309336ec4e7d15f9f91125fec698342df2cb4ee5373fb4
+      path: Service media/edge-lb
+links:
+- from: edge-lb
+  to: edge
+  source:
+    format: kubernetes-manifests
+    digest: sha256:9bd8816f91d1875032309336ec4e7d15f9f91125fec698342df2cb4ee5373fb4
+    path: Service media/edge-lb
+border:
+- edge-lb
