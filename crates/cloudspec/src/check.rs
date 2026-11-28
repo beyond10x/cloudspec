@@ -36,6 +36,10 @@
 //!   the volumes `per` that part (access mode, size, a volume added or removed), with its `part`:
 //!   `kubectl apply` cannot change a claim template, so the StatefulSet must be replaced. Checked
 //!   with the previous output as `--dir` and the new architecture as `--declared`.
+//! - `scratch_mount_differs`: a workload object (Deployment, StatefulSet, Job or CronJob) of a
+//!   workload part whose `emptyDir` mounts differ from the part's `scratch`
+//!   (`story:workload-scratch-directories`), with its `part`: a mount at a path no entry declares,
+//!   of another medium or size limit, or read-only, and a declared entry with no mount.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -116,6 +120,8 @@ const MSG_CLAIM: &str =
     "a claim template of this StatefulSet differs from the declared volumes per its part (access mode, size, a volume added or removed); kubectl apply cannot change it in place: replace the StatefulSet";
 const MSG_WORKLOAD: &str =
     "the declared architecture needs a workload object (Deployment, StatefulSet, Job or CronJob) for this part; none is in the directory";
+const MSG_SCRATCH: &str =
+    "an emptyDir mount of this workload differs from the scratch directories declared for its part (a path added, removed or moved, its medium or size limit, or a read-only mount)";
 
 /// The kinds a `workload` need accepts.
 const WORKLOAD_KINDS: [&str; 4] = ["Deployment", "StatefulSet", "Job", "CronJob"];
@@ -151,6 +157,7 @@ pub fn check_dir(dir: &Path, cov: &Path, arch: &Value) -> Result<Report, String>
     coverage(cov, &mut out)?;
     let mut found = BTreeSet::new();
     let mut sets = Vec::new();
+    let mut pods = Vec::new();
     for f in files {
         let rel = f
             .strip_prefix(dir)
@@ -179,6 +186,23 @@ pub fn check_dir(dir: &Path, cov: &Path, arch: &Value) -> Result<Report, String>
                         ns: ns.to_owned(),
                         name: name.to_owned(),
                         claims: seq(at(&doc, &["spec", "volumeClaimTemplates"])).to_vec(),
+                    });
+                }
+                if WORKLOAD_KINDS.contains(&kind) {
+                    let prefix = if kind == "CronJob" {
+                        "spec.jobTemplate.spec.template.spec"
+                    } else {
+                        "spec.template.spec"
+                    };
+                    let path: Vec<&str> = prefix.split('.').collect();
+                    pods.push(Pod {
+                        manifest: rel.clone(),
+                        doc: i,
+                        kind: kind.to_owned(),
+                        ns: ns.to_owned(),
+                        name: name.to_owned(),
+                        prefix,
+                        spec: at(&doc, &path).cloned().unwrap_or(Value::Null),
                     });
                 }
             }
@@ -218,6 +242,9 @@ pub fn check_dir(dir: &Path, cov: &Path, arch: &Value) -> Result<Report, String>
     }
     for s in &sets {
         claim_templates(arch, s, &mut out);
+    }
+    for p in &pods {
+        scratch_mounts(arch, p, &mut out);
     }
     Ok(Report {
         format: "cloudspec-check/1",
@@ -366,6 +393,85 @@ fn claim_templates(arch: &Value, s: &Set, out: &mut Vec<Violation>) {
     }
     if vols.iter().any(|(vn, _)| !seen.contains(vn)) {
         refuse("spec.volumeClaimTemplates".into());
+    }
+}
+
+/// A workload object of the directory and its pod spec.
+struct Pod {
+    manifest: String,
+    doc: usize,
+    kind: String,
+    ns: String,
+    name: String,
+    /// The object path of the pod spec.
+    prefix: &'static str,
+    spec: Value,
+}
+
+/// `scratch_mount_differs`: the `emptyDir` mounts of a workload object of a workload part against
+/// the part's `scratch`, as `generate kubernetes` writes them (`src/generate.rs`): one emptyDir
+/// per entry, mounted read-write at its path, `medium: Memory` for memory, `sizeLimit` from
+/// `size`. A mount at a path no entry declares, of another medium or size, or read-only, and a
+/// declared entry with no mount each differ.
+fn scratch_mounts(arch: &Value, pod: &Pod, out: &mut Vec<Violation>) {
+    let parts = entries(arch.get("parts"));
+    let Some((pn, p)) = parts
+        .iter()
+        .find(|(n, _)| *n == pod.name)
+        .filter(|(_, p)| str_at(p, &["block"]) == Some("workloads"))
+    else {
+        return;
+    };
+    if str_at(p, &["in"]).is_some_and(|ns| ns != pod.ns) {
+        return;
+    }
+    let declared = crate::config::scratch(p);
+    let empty: Vec<(&str, &Value)> = seq(pod.spec.get("volumes"))
+        .iter()
+        .filter_map(|v| Some((str_at(v, &["name"])?, v.get("emptyDir")?)))
+        .collect();
+    let mut refuse = |path: String| {
+        let mut v = Violation::new(
+            &pod.manifest,
+            pod.doc,
+            path,
+            "scratch_mount_differs",
+            MSG_SCRATCH,
+        );
+        v.part = Some((*pn).to_owned());
+        v.kind = Some(pod.kind.clone());
+        out.push(v);
+    };
+    let mut seen = BTreeSet::new();
+    for (ci, c) in seq(pod.spec.get("containers")).iter().enumerate() {
+        for (mi, m) in seq(c.get("volumeMounts")).iter().enumerate() {
+            let Some((_, dir)) = empty.iter().find(|(n, _)| Some(*n) == str_at(m, &["name"]))
+            else {
+                continue;
+            };
+            let path = str_at(m, &["mountPath"]).unwrap_or("");
+            let medium = str_at(dir, &["medium"]).unwrap_or("");
+            let size = at(dir, &["sizeLimit"]).and_then(text);
+            let read_only = m.get("readOnly").and_then(Value::as_bool) == Some(true);
+            let same = declared.iter().find(|(_, d)| {
+                crate::config::trimmed(d.path) == crate::config::trimmed(path)
+                    && (medium == "Memory") == d.memory
+                    && matches!(medium, "" | "Memory")
+                    && d.size.map(str::to_owned) == size
+            });
+            match same {
+                Some((i, _)) if !read_only => {
+                    seen.insert(*i);
+                }
+                _ => refuse(format!(
+                    "{}.containers[{ci}].volumeMounts[{mi}]",
+                    pod.prefix
+                )),
+            }
+        }
+    }
+    if declared.iter().any(|(i, _)| !seen.contains(i)) {
+        refuse(format!("{}.volumes", pod.prefix));
     }
 }
 

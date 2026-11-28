@@ -824,6 +824,46 @@ the caller's browser has neither), and another member of `config` is listed as n
 - weft: refused by name with the note "weft does not run this yet", beside the refusal of the
   workload's kind.
 
+### Scratch directories
+
+A workload of kind `service`, `agent`, `frontend` or `process` declares the writable directories
+of each instance that no claim backs (`cloud.workloads.Workload.scratch`,
+`cloud.workloads.ScratchDirectory`, `cloud.workloads.ScratchMedium`): empty when the instance
+starts, gone with it. A program that writes run files beside secret files mounted read-only
+needs one. `architectures/workload-scratch.yaml` gives one to a service, an agent and a frontend;
+`architectures/workload-scratch-host.yaml` to two processes.
+
+| field | what | example |
+|---|---|---|
+| `scratch` | `[{path: <abs>, size?: <n>Ki \| Mi \| Gi \| Ti, medium?: disk \| memory}]`: `path` is absolute (on a process under `run_as: deployer` it may start with `${runtime_dir}/` or `${home}/`); `size` is the most it may hold; `medium` defaults to `disk` | `[{path: /var/run/api}, {path: /tmp, size: 64Mi, medium: memory}]` |
+
+The checker refuses, each with its file under `architectures/broken/`:
+
+- `scratch_path_form`: a `scratch` that is no list, an entry of another form (another key, a
+  `medium` other than `disk` or `memory`, a `size` that is no whole number with `Ki`, `Mi`, `Gi` or
+  `Ti`), and a path that is not absolute, is the root, or has an empty, `.` or `..` segment;
+- `scratch_path_twice`: a path an earlier entry of the workload names (a final `/` aside);
+- `scratch_path_overlaps`: a path equal to, inside or holding a `secret_files` path, a host
+  directory of `volumes` (its `mount`, or its `host_path` for `mount: same`) or the `mount` of a
+  volume per instance of the workload.
+
+A path relative to the deploying user on a workload that does not run as the deploying user is
+`deployer_path_without_deployer`, as for the other paths of § Paths of the deploying user.
+
+| target | `scratch` entry |
+|---|---|
+| Kubernetes | an `emptyDir` volume `scratch-<i>` mounted read-write at `path`; `size` as `sizeLimit`, `medium: memory` as `medium: Memory` (a tmpfs counted against the container's memory limit) |
+| systemd (process) | in memory `RuntimeDirectory=<rel>`, for a path `/run/<rel>` in a system unit or `${runtime_dir}/<rel>` in a user unit: created when the unit starts, removed when it stops; on disk `StateDirectory=<rel>`, for a path `/var/lib/<rel>` in a system unit, with loss: systemd keeps it across restarts and never empties it. A `size` is a loss: systemd limits no single directory. Refused (`scratch_no_systemd_form`): any other path, a directory on disk in a user unit (its state directory lies under `$XDG_STATE_HOME`, which the architecture cannot name) and a scratch directory of a process with `per` (one directory would serve every instance of the template unit) |
+| weft | refused, `weft_scratch_unsupported` |
+
+`<rel>` is one or more segments of letters, digits, `.`, `_` and `-`. A service, an agent and a
+frontend are refused by systemd as a whole, their scratch directories with them.
+
+The manifest check (`cloudspec check kubernetes --declared`) refuses a workload object whose
+`emptyDir` mounts differ from the part's `scratch` (`scratch_mount_differs`, with the part and the
+object's kind): a mount at a path no entry declares, of another medium or size limit, or
+read-only, and a declared entry with no mount.
+
 ## Media below HTTP
 
 Signalling and media of a call run below HTTP: UDP ports, one port on TCP and UDP, ranges of UDP
@@ -1074,6 +1114,7 @@ workloads, a template unit and settings passed through).
 | TCP port | no unit: the process binds it; below 1024 for a user other than root, loss (no `CAP_NET_BIND_SERVICE` is granted) |
 | UDP port, `tcp_udp` port, range of UDP ports (§ Ports below HTTP) | no unit: the process binds it, mapped and named with its protocol; below 1024 for a user other than root, loss |
 | host directory | `ReadOnlyPaths=` at its own path for `mode: ro`, `BindPaths=` or `BindReadOnlyPaths=` at another; read-write at its own path, `ReadWritePaths=` only when a protection setting (`ProtectSystem=`, `ProtectHome=`) is on, else no line |
+| `scratch` | `RuntimeDirectory=<rel>` in memory at `/run/<rel>` (system unit) or `${runtime_dir}/<rel>` (user unit); `StateDirectory=<rel>` on disk at `/var/lib/<rel>` (system unit), with loss: kept, never emptied; a `size` is a loss; another path is refused (`scratch_no_systemd_form`), § Scratch directories |
 | `${runtime_dir}`, `${home}`, `${instance}` in a path, a word of `command` or `prestart`, an `environment` value or an `environment_files` path | `%t`, `%h`, `%i`, wherever they stand |
 | `claims` | no line, with loss: claims are a reservation, and a ceiling would cap all the work a daemon runs as its children (a ceiling is `limits`) |
 | a check | no form (loss): systemd has no readiness probe |
@@ -1082,7 +1123,8 @@ Refused by name: a workload of kind `service` (`container_no_systemd_form`: a co
 the format gives a service no command), `agent` (`agent_no_systemd_form`) and `frontend`
 (`frontend_no_systemd_form`); a secret (`secret_no_systemd_form`), a variable from a secret
 (`environment_secret_no_systemd_form`) and a secret file (`secret_file_no_systemd_form`), § Environment,
-arguments and secret files; a `resources` part (`resource_no_systemd_form`) and any other block (`block_no_systemd_form`); a process with an
+arguments and secret files; a scratch directory with no such path (`scratch_no_systemd_form`), §
+Scratch directories; a `resources` part (`resource_no_systemd_form`) and any other block (`block_no_systemd_form`); a process with an
 isolation other than `none` (`isolation_no_systemd_form`), without `run_as` (`run_as_unset`: a
 system unit without `User=` runs as root), without `command` (`command_missing`), of another shape
 (`shape_no_systemd_form`), or whose part or port name is no unit name (`unit_name_invalid`); a
@@ -1177,6 +1219,7 @@ format `cloudspec-weft-submission/1`:
   | `weft_secret_unsupported` | a secret, a variable of an `environment` from a secret, a secret file |
   | `weft_volume_unsupported` | a volume |
   | `weft_host_path_unsupported` | a host directory in `volumes` |
+  | `weft_scratch_unsupported` | a scratch directory (§ Scratch directories) |
   | `weft_placement_unsupported` | a scope's `placement` |
   | `weft_parity_unsupported` | each `parity` |
   | `weft_shape_unsupported` | a snippet of a shape other than `job` |
@@ -1490,7 +1533,11 @@ work on either side (`vision.md` § 15).
     the volumes `per` that part in the declared architecture: a template with another access
     mode or size than its volume, a template whose volume is no longer declared, a declared
     volume with no template. With its `part`; the StatefulSet must be replaced, as `kubectl
-    apply` cannot change its claim templates.
+    apply` cannot change its claim templates;
+  - `scratch_mount_differs`: a workload object of a workload part whose `emptyDir` mounts differ
+    from the part's `scratch` (§ Scratch directories): a mount at a path no entry declares, of
+    another medium or size limit, or read-only, and a declared entry with no mount. With its
+    `part` and `kind`.
 
   Every complete set under `fixtures/kubernetes/` checks valid against the source it was
   generated from; `fixtures/kubernetes/broken/<case>/` holds the files that, laid over

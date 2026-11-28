@@ -454,6 +454,23 @@ types:
       - name: path
         type: String
 
+  # story:workload-scratch-directories: a writable directory of each instance that no claim backs,
+  # at `path`, an absolute path: empty when the instance starts, gone with it. `size` is the most
+  # it may hold (`<n>Ki`, `Mi`, `Gi` or `Ti`); `medium` is where it lies, the node's disk
+  # (`Disk`, the default) or memory (`Memory`).
+  - name: cloud.workloads.ScratchMedium
+    kind: enum
+    variants: [Disk, Memory]
+  - name: cloud.workloads.ScratchDirectory
+    kind: struct
+    fields:
+      - name: path
+        type: String
+      - name: size
+        type: Optional<String>
+      - name: medium
+        type: Optional<cloud.workloads.ScratchMedium>
+
   # New in cloudspec (story:host-path-volume): a host directory mounted into a workload. `host_path`
   # is absolute; `mount` is `same` (the directory at its own path, as every node holds the
   # operating user's checkouts at one path) or an absolute path; `mode` read-only or read-write.
@@ -733,6 +750,10 @@ entities:
         type: Optional<List<String>>
       - name: secret_files
         type: Optional<List<cloud.workloads.SecretFile>>
+      # story:workload-scratch-directories: the writable directories of each instance that no
+      # claim backs; none overlaps a secret file or a volume mount.
+      - name: scratch
+        type: Optional<List<cloud.workloads.ScratchDirectory>>
       # story:workload-spread: how the instances are spread over nodes or zones; absent: no
       # constraint, the scheduler may place every instance in one failure domain.
       - name: spread
@@ -2071,6 +2092,7 @@ commands:
       - {name: environment, type: "Optional<Map<String, cloud.workloads.EnvironmentValue>>"}
       - {name: args, type: Optional<List<String>>}
       - {name: secret_files, type: Optional<List<cloud.workloads.SecretFile>>}
+      - {name: scratch, type: Optional<List<cloud.workloads.ScratchDirectory>>}
       - {name: spread, type: Optional<cloud.workloads.Spread>}
       - {name: node, type: Optional<cloud.workloads.NodeRequirement>}
       - {name: tolerations, type: Optional<List<cloud.workloads.Toleration>>}
@@ -2238,6 +2260,7 @@ commands:
           environment: input.environment
           args: input.args
           secret_files: input.secret_files
+          scratch: input.scratch
           spread: input.spread
           node: input.node
           tolerations: input.tolerations

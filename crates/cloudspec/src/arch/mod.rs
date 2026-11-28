@@ -21,9 +21,10 @@
 //!   check with a field its kind does not take, and `port_published_twice`: two ports of one
 //!   workload callers reach on one number, in `rules.rs`;
 //! - the rules on the constructs of a host and its scopes, and on a workload's environment,
-//!   arguments and secret files (`secret_file_relative`, `secret_file_path_twice`), and on a
-//!   workload's spread (`spread_single_instance`) and its node requirement
-//!   (`node_pool_outside_scope`), in `rules.rs`;
+//!   arguments and secret files (`secret_file_relative`, `secret_file_path_twice`), on a
+//!   workload's scratch directories (`scratch_path_form`, `scratch_path_twice`,
+//!   `scratch_path_overlaps`), and on a workload's spread (`spread_single_instance`) and its
+//!   node requirement (`node_pool_outside_scope`), in `rules.rs`;
 //! - the rules on node pools (`node_pool_form`, `unknown_node_pool`, `node_arch_unmet`,
 //!   `node_taint_unmet`), in `pools.rs`;
 //! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`;
@@ -58,7 +59,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 38] = [
+pub const RULES: [&str; 41] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -83,6 +84,9 @@ pub const RULES: [&str; 38] = [
     "instance_without_per",
     "secret_file_relative",
     "secret_file_path_twice",
+    "scratch_path_form",
+    "scratch_path_twice",
+    "scratch_path_overlaps",
     "spread_single_instance",
     "node_pool_outside_scope",
     "node_pool_form",

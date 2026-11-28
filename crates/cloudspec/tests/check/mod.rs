@@ -43,6 +43,7 @@ const SETS: [(&str, &str); 24] = [
     ("node-pools", "architectures/node-pools.yaml"),
     ("l4-media", "architectures/l4-media.yaml"),
     ("workload-config", "architectures/workload-config.yaml"),
+    ("workload-scratch", "architectures/workload-scratch.yaml"),
     ("neutral", "cloudspec/neutral/control-plane-server.yaml"),
     (
         "operator-ui",

@@ -25,6 +25,7 @@ mod nodes;
 mod packing;
 mod pools;
 mod render;
+mod scratchdirs;
 mod spread;
 mod systemd;
 mod weft;

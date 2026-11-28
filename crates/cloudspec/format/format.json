@@ -393,6 +393,10 @@
             "role": {
               "note": "roles of runtimes, layer 10; not in blocks/"
             },
+            "scratch": {
+              "from": "cloud.workloads.Workload.scratch",
+              "note": "[{path: <abs>, size?: <n>Ki | Mi | Gi | Ti, medium?: disk | memory}], writable, no claim behind it (cloud.workloads.ScratchDirectory, cloud.workloads.ScratchMedium); another form or a path that is not absolute is scratch_path_form, a path given twice scratch_path_twice, a path equal to, inside or holding a secret file or a volume mount scratch_path_overlaps; generate kubernetes writes an emptyDir volume, generate systemd RuntimeDirectory= or StateDirectory= where the path is one"
+            },
             "secret_files": {
               "from": "cloud.workloads.Workload.secret_files",
               "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice"
@@ -486,6 +490,10 @@
             "route": {
               "from": "cloud.architecture.Route"
             },
+            "scratch": {
+              "from": "cloud.workloads.Workload.scratch",
+              "note": "[{path: <abs>, size?: <n>Ki | Mi | Gi | Ti, medium?: disk | memory}], writable, no claim behind it (cloud.workloads.ScratchDirectory, cloud.workloads.ScratchMedium); another form or a path that is not absolute is scratch_path_form, a path given twice scratch_path_twice, a path equal to, inside or holding a secret file or a volume mount scratch_path_overlaps; generate kubernetes writes an emptyDir volume, generate systemd RuntimeDirectory= or StateDirectory= where the path is one"
+            },
             "secrets": {
               "from": "cloud.secrets.Secret.name"
             },
@@ -573,6 +581,10 @@
             "run_as": {
               "from": "cloud.workloads.Workload.run_as",
               "note": "{user: <name> | deployer}; required under isolation none (run_as_missing)"
+            },
+            "scratch": {
+              "from": "cloud.workloads.Workload.scratch",
+              "note": "[{path: <abs>, size?: <n>Ki | Mi | Gi | Ti, medium?: disk | memory}], writable, no claim behind it (cloud.workloads.ScratchDirectory, cloud.workloads.ScratchMedium); another form or a path that is not absolute is scratch_path_form, a path given twice scratch_path_twice, a path equal to, inside or holding a secret file or a volume mount scratch_path_overlaps; generate kubernetes writes an emptyDir volume, generate systemd RuntimeDirectory= or StateDirectory= where the path is one"
             },
             "secret_files": {
               "from": "cloud.workloads.Workload.secret_files",
@@ -688,6 +700,10 @@
             },
             "scale": {
               "from": "cloud.workloads.Service.scale_rule"
+            },
+            "scratch": {
+              "from": "cloud.workloads.Workload.scratch",
+              "note": "[{path: <abs>, size?: <n>Ki | Mi | Gi | Ti, medium?: disk | memory}], writable, no claim behind it (cloud.workloads.ScratchDirectory, cloud.workloads.ScratchMedium); another form or a path that is not absolute is scratch_path_form, a path given twice scratch_path_twice, a path equal to, inside or holding a secret file or a volume mount scratch_path_overlaps; generate kubernetes writes an emptyDir volume, generate systemd RuntimeDirectory= or StateDirectory= where the path is one"
             },
             "secret_files": {
               "from": "cloud.workloads.Workload.secret_files",
