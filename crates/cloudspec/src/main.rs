@@ -3,6 +3,7 @@
 //! ```text
 //! cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
 //! cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
+//!     [--namespace <name>] [--node-group-label <key>]...
 //! cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
 //!     [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
 //!     [--coverage <file>]
@@ -21,8 +22,10 @@
 //!
 //! `check` (without `kubernetes`) is the architecture check (`src/arch/`). `translate`, `generate`
 //! and `render` run it on the architecture they write or read and exit 1 on a violation, with the
-//! check's report printed; a translation lists each violation as refused, by rule name. With
-//! `--load` it checks a `cloudspec-load/1` load profile against each architecture too. `format`
+//! check's report printed; a translation lists each violation as refused, by rule name.
+//! `translate kubernetes` leaves a refused object out and writes the architecture all the same
+//! when the check passes, with exit 1 (`story:translate-kubernetes-round-3`). With `--load`
+//! it checks a `cloudspec-load/1` load profile against each architecture too. `format`
 //! compiles `format/table.yaml` against `blocks/` (`task format`). `check --json --batch` prints
 //! one answer `{"results": [...]}`, one entry per path in argument order, each the object `check
 //! --json <path>` prints for that path alone; exit 1 when an entry is not valid; exit 2 and no
@@ -143,6 +146,7 @@ use serde_norway::{Mapping, Value};
 const USAGE: &str = "usage:
   cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
   cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
+      [--namespace <name>] [--node-group-label <key>]...
   cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
       [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
       [--coverage <file>]
@@ -255,38 +259,59 @@ fn translation_coverage(args: &[String], out: &Path) -> PathBuf {
 }
 
 /// Check a translated architecture, write its coverage, and the architecture unless an object
-/// was refused.
+/// was refused. `partial`: the translator left each refused object out of the architecture, so
+/// it is written when the check passes; the exit is 1 all the same.
 fn write_translation(
     out: &Path,
     cov: &Path,
     arch: &Value,
     mut step: cover::Step,
+    partial: bool,
 ) -> Result<ExitCode, String> {
-    checked(&out.to_string_lossy(), arch, Some(&mut step))?;
+    let valid = checked(&out.to_string_lossy(), arch, Some(&mut step))?;
     let steps = [step];
     cover::write(cov, &steps)?;
-    if cover::report_refused(&steps) {
+    let refused = cover::report_refused(&steps);
+    if refused && !(partial && valid) {
         return Ok(ExitCode::from(1));
     }
     std::fs::write(out, yaml::to_string(arch)?).map_err(|e| format!("{}: {e}", out.display()))?;
-    Ok(ExitCode::SUCCESS)
+    Ok(if refused {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    })
 }
 
 /// `translate kubernetes`: the rendered manifests of a directory; the architecture is named after
-/// the directory.
+/// the directory. A refused object is left out: the architecture is written without it, and the
+/// exit is 1.
 fn translate_kubernetes_cmd(args: &[String]) -> Result<ExitCode, String> {
     let from = PathBuf::from(need(args, "--from")?);
     let out = PathBuf::from(need(args, "--out")?);
     let cov = translation_coverage(args, &out);
-    let (objs, digest) = translate::kubernetes::read(&from)?;
+    let mut opts = translate::kubernetes::Options::default();
+    if let Some(ns) = flag(args, "--namespace") {
+        if ns.is_empty() || ns.starts_with("--") {
+            return Err(format!("--namespace <name>\n{USAGE}"));
+        }
+        opts.namespace = ns;
+    }
+    for w in args.windows(2).filter(|w| w[0] == "--node-group-label") {
+        if w[1].is_empty() || w[1].starts_with("--") {
+            return Err(format!("--node-group-label <key>\n{USAGE}"));
+        }
+        opts.node_group_labels.push(w[1].clone());
+    }
+    let (objs, digest) = translate::kubernetes::read(&from, &opts)?;
     let name = from
         .canonicalize()
         .map_err(|e| format!("{}: {e}", from.display()))?
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "architecture".into());
-    let (arch, step) = translate::kubernetes::translate(&name, &objs, &digest)?;
-    write_translation(&out, &cov, &arch, step)
+    let (arch, step) = translate::kubernetes::translate(&name, &objs, &digest, &opts)?;
+    write_translation(&out, &cov, &arch, step, true)
 }
 
 fn translate_cmd(args: &[String]) -> Result<ExitCode, String> {
@@ -295,7 +320,7 @@ fn translate_cmd(args: &[String]) -> Result<ExitCode, String> {
     let cov = translation_coverage(args, &out);
     let (bundle, _) = yaml::load(Path::new(&from))?;
     let (arch, step) = translate::translate(&bundle)?;
-    write_translation(&out, &cov, &arch, step)
+    write_translation(&out, &cov, &arch, step, false)
 }
 
 /// The architecture check on the architecture a command reads or writes. On a violation the

@@ -24,7 +24,8 @@
 //!   arguments and secret files (`secret_file_relative`, `secret_file_path_twice`), on a
 //!   workload's scratch directories (`scratch_path_form`, `scratch_path_twice`,
 //!   `scratch_path_overlaps`), and on a workload's spread (`spread_single_instance`) and its
-//!   node requirement (`node_pool_outside_scope`), in `rules.rs`;
+//!   node requirement (`node_pool_outside_scope`), and on an endpoint of kind `node_address`
+//!   (`node_address_without_host_network`), in `rules.rs`;
 //! - the rules on node pools (`node_pool_form`, `unknown_node_pool`, `node_arch_unmet`,
 //!   `node_taint_unmet`), in `pools.rs`;
 //! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`;
@@ -54,8 +55,8 @@ mod service;
 pub use journeys::link_named;
 pub use load::{DEFAULT_LENGTH_S, DEFAULT_WARM_UP_S};
 pub use rules::{
-    dedicated, deployer_prefix, deployer_words, instance_words, instances, node, parities,
-    published_port, scope_of, socket, spread, udp_port, udp_range, L4_ADDRESS,
+    dedicated, deployer_prefix, deployer_words, instance_words, instances, node, node_address,
+    parities, published_port, scope_of, socket, spread, udp_port, udp_range, L4_ADDRESS,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -68,7 +69,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 47] = [
+pub const RULES: [&str; 48] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -102,6 +103,7 @@ pub const RULES: [&str; 47] = [
     "unknown_node_pool",
     "node_arch_unmet",
     "node_taint_unmet",
+    "node_address_without_host_network",
     "contract_form",
     "contract_remote_unsupported",
     "unknown_contract",
@@ -503,6 +505,7 @@ fn check_document(doc: &Value, base: &Path) -> (Vec<Violation>, Option<journeys:
             );
         }
     }
+    rules::node_addresses(&mut c, doc, &parts);
     rules::parity(&mut c, name, doc, &parts);
     let resilience = doc.get("journeys").map(|_| {
         let valid = journeys::check(&mut c, name, doc, &parts);

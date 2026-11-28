@@ -944,6 +944,28 @@ has no Kubernetes form, as before (`block_unmapped`). The systemd generator refu
 (`block_no_systemd_form`); the weft submission refuses it (`weft_network_unsupported`), named
 with its layer and whether it is dedicated.
 
+### Endpoints at a node's address
+
+An endpoint of `kind: node_address` (`layer: l4`, `story:node-address-endpoint`) puts a workload
+on the host network on the border: callers reach it at the address of the node it runs on, on
+the ports its pods bind there, with no load balancer between. Its links lead to that workload:
+
+```yaml
+signalling-node: {block: endpoints, kind: node_address, protocol: udp, layer: l4}
+```
+
+The check refuses one whose link leads to a part that is no workload with `network: host`, or
+that no link leaves (`node_address_without_host_network`), and a `layer` other than `l4` or
+`dedicated: true` on it (`unknown_value`). A journey enters through it like through any border
+part; the single point of failure rule judges the workload behind it on its nodes: one instance
+is a finding that says the failure of its node fails the journey, and instances on the host
+network that serve a port count as apart over nodes. `generate kubernetes` writes no object for
+it and maps it, its border entry and its links (the host port is the pod's own); it names the
+endpoint on the workload's objects in the annotation `cloudspec/node-address`. `translate
+kubernetes` reads such an endpoint back from that annotation, and from a pod on the host network
+that serves a port no Service fronts (a UDP range above all), as `<workload>-node`.
+`architectures/node-address.yaml` holds the journey caller, endpoint, signalling, media.
+
 ### Host network
 
 A workload of kind `service`, `agent` or `frontend` may need `network: host`
@@ -973,22 +995,29 @@ failure).
 
 ## Rendered Kubernetes manifests
 
-`cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]`
-reads a directory of rendered manifests, a Helm chart rendered with its values before (`helm
-template`, never by cloudspec or a test), and writes a `cloudspec-architecture/1` document named
+`cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
+[--namespace <name>] [--node-group-label <key>]...` reads a directory of rendered manifests, a
+Helm chart rendered with its values before (`helm template`, never by cloudspec or a test), and
+writes a `cloudspec-architecture/1` document named
 after the directory and its coverage report (`cloudspec-coverage/1`, step `translate kubernetes`,
 source format `kubernetes-manifests`), beside the architecture as `<stem>.coverage.json` unless
 `--coverage` names another path. Every `.yaml` and `.yml` file under the directory is read, each
 document and each item of a `List`; the source digest is the sha256 of the lines `<sha256 of the
 file>  <path>` of the files, as `sha256sum` prints them. An object with no namespace is in
-namespace `default`. A refused object stops the run with exit 1 and no architecture; the same
-input gives the same bytes. Source and code: `crates/cloudspec/src/translate/kubernetes.rs`.
+namespace `default`, or the one `--namespace` names. A mapping key given twice keeps its last
+value, as the cluster's API server keeps it, and is listed as a loss (`<object>: <path of the
+key>`); an object given again with the same text is read once, with another text the second is
+refused (`declared_twice`). A field set to null, a probe above all, is absent. A refused object
+is left out: the architecture is written without it when the check passes, the coverage lists
+the refusal, and the run exits 1 (`story:translate-kubernetes-round-3`, N17). The same input
+gives the same bytes. Source and code: `crates/cloudspec/src/translate/kubernetes.rs`.
 
 | Kubernetes | architecture |
 |---|---|
 | Namespace, or a namespace objects name | a `scope` part |
 | Deployment, StatefulSet | a `workloads` part of kind `service`, named after the object, with `replicas` |
 | DaemonSet | the same of shape `daemon`, no `replicas` |
+| Pod (a bare pod, no controller) | the same of one instance, with loss: nothing replaces it when it fails |
 | Job | the same of shape `job`, `replicas` its `parallelism` |
 | CronJob | the same of shape `schedule`, its `schedule` as `calendar` |
 | the first container | `image` by digest, else a need `{contract: container_registry, image, tag}`, with loss; a second container is a loss |
@@ -1002,16 +1031,18 @@ input gives the same bytes. Source and code: `crates/cloudspec/src/translate/kub
 | a Secret volume | `secret_files`: the whole Secret at the mount, or one key (`items` and `subPath`) as the file |
 | a `hostPath` volume | `volumes` (host directories) |
 | an `emptyDir` volume | `scratch`: `{path, size?, medium?}`, `sizeLimit` as `size`, `medium: Memory` as `memory`; read-only or a `subPath` is a loss |
-| `nodeSelector`, the one term of a required node affinity | `node.arch` from `kubernetes.io/arch`, `node.pool` from `cloudspec/pool` (the label `generate kubernetes` writes); another node label (a provider's node group), a preferred affinity or a term of several choices is a loss |
+| `nodeSelector`, the one term of a required node affinity | `node.arch` from `kubernetes.io/arch`, `node.pool` from `cloudspec/pool` (the label `generate kubernetes` writes) or from a label named with `--node-group-label <key>` (a provider's node group); another node label (a provider's node group), a preferred affinity or a term of several choices is a loss |
 | `tolerations` | `tolerations`: `{key, value?, effect?}`, `Exists` without a value; no key, or `tolerationSeconds`, is a loss |
 | `hostNetwork: true` | `network: host`; the grant the binding needs (`grants.host_network`) is listed once in the coverage as `binding: grants.host_network`, with loss: no binding is written |
 | a StatefulSet's claim templates | `resources` volumes `per` the workload, with `access`, `size`, `sharing` and `mount` |
-| PersistentVolumeClaim | a `resources` volume in its scope, its `mount` where workloads mount it (which workload mounts it is a loss) |
+| PersistentVolumeClaim | a `resources` volume in its scope, its `mount` where workloads mount it (which workload mounts it is a loss); named `<workload>-<claim>` when the workload that mounts it has its name |
 | `automountServiceAccountToken: true` (the pod's, else its ServiceAccount's) | a need `{contract: cluster_api}`; not declared, a loss |
 | pod anti-affinity on `kubernetes.io/hostname` against the workload's own pods | `spread: {over: node}`, `required: true` for the required form |
 | a topology spread constraint on `topology.kubernetes.io/zone` against its own pods | `spread: {over: zone}`, `required: true` for `DoNotSchedule` |
+| a topology spread constraint on `kubernetes.io/hostname` against its own pods | `spread: {over: node}`, `required: true` for `DoNotSchedule`, preferred for `ScheduleAnyway` |
 | Ingress, a `NodePort` Service | the workloads behind it on the `border`; the hosts and paths are a loss |
 | a `LoadBalancer` Service | an endpoint `{block: endpoints, kind: public, protocol, layer: l4, dedicated: true}` named after the Service (`<name>-endpoint` when a workload has the name) on the `border`, linked to each workload it selects; `protocol` `tcp` or `udp` when every port has it, none for both |
+| a pod on the host network serving a port no Service fronts, or naming endpoints in `cloudspec/node-address` | an endpoint `{block: endpoints, kind: node_address, protocol, layer: l4}` named `<workload>-node` (or as the annotation names it) on the `border`, linked to the workload |
 | NetworkPolicy | one link `{from, to}` per pair of workloads its rules allow, whatever the number of rules; an `ipBlock` egress as an `egress` entry `<cidr>[:<port>]`; the cluster's resolver is no link |
 | ConfigMap, Secret, ServiceAccount | listed with the workloads that read them; a Secret's values are never read, a ConfigMap mounted as files is a loss |
 
@@ -1027,7 +1058,9 @@ between the same two workloads, every field of a link but its ends, the pool of 
 placement (it comes back as each workload's `node.pool`), the name of a UDP range, the protocol
 of a load balancer of TCP and UDP ports, a frontend (a service of its static image, its route a
 served port), and an agent, which comes back as a service of its runtime image with the
-variables the generator wrote for it.
+variables the generator wrote for it. It also names each part a translation adds, with the
+reason: on `l4-media.yaml`, the endpoint `media-node`, since media serves a UDP range on the host
+network that no Service fronts and the architecture puts media on the border with no endpoint.
 
 ### The kinds table
 

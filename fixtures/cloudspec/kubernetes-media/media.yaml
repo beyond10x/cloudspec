@@ -72,6 +72,15 @@ parts:
       format: kubernetes-manifests
       digest: sha256:9bd8816f91d1875032309336ec4e7d15f9f91125fec698342df2cb4ee5373fb4
       path: Service media/edge-lb
+  edge-node:
+    block: endpoints
+    kind: node_address
+    protocol: udp
+    layer: l4
+    source:
+      format: kubernetes-manifests
+      digest: sha256:9bd8816f91d1875032309336ec4e7d15f9f91125fec698342df2cb4ee5373fb4
+      path: Deployment media/edge
 links:
 - from: edge-lb
   to: edge
@@ -79,5 +88,12 @@ links:
     format: kubernetes-manifests
     digest: sha256:9bd8816f91d1875032309336ec4e7d15f9f91125fec698342df2cb4ee5373fb4
     path: Service media/edge-lb
+- from: edge-node
+  to: edge
+  source:
+    format: kubernetes-manifests
+    digest: sha256:9bd8816f91d1875032309336ec4e7d15f9f91125fec698342df2cb4ee5373fb4
+    path: Deployment media/edge
 border:
 - edge-lb
+- edge-node

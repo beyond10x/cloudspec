@@ -1,0 +1,196 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "kubernetes-manifests",
+        "digest": "sha256:24dc7dcdd1d34e6a2ab6666c36452ac4aebeb79346cfef5c311e275a89f12f42"
+      },
+      "counts": {
+        "mapped": 27,
+        "mapped_with_loss": 5,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "translation/kubernetes-kinds.yaml",
+          "status": "mapped",
+          "note": "the kinds table sha256:2e91d596010c1be2ab4e714b1ea3d2e54c529368e924805ef6facc9ca4d0c5d0, read once for this run: 21 rows"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: policy/v1 PodDisruptionBudget",
+          "status": "mapped",
+          "note": "ignored: how many pods of a workload a voluntary disruption (a drain, an upgrade) may take at once; the architecture has no disruption budget (1 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: storage.k8s.io/v1 StorageClass",
+          "status": "mapped",
+          "note": "ignored: a class of the cluster's storage, a fact of the target; a claim's class is not kept either (1 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: apiextensions.k8s.io/v1 CustomResourceDefinition",
+          "status": "mapped",
+          "note": "ignored: defines a kind of the cluster's API; it runs nothing (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 Role",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 RoleBinding",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 ClusterRole",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 ClusterRoleBinding",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "Deployment default/relay: spec.replicas",
+          "status": "mapped_with_loss",
+          "note": "the key is given twice in the manifest: the last value is kept, as the cluster's API server keeps it"
+        },
+        {
+          "object": "PodDisruptionBudget default/relay",
+          "status": "mapped",
+          "note": "ignored: how many pods of a workload a voluntary disruption (a drain, an upgrade) may take at once; the architecture has no disruption budget"
+        },
+        {
+          "object": "StorageClass fast",
+          "status": "mapped",
+          "note": "ignored: a class of the cluster's storage, a fact of the target; a claim's class is not kept either"
+        },
+        {
+          "object": "Deployment default/relay",
+          "status": "mapped",
+          "to": "parts.relay",
+          "note": "Deployment: a service of 2 replicas"
+        },
+        {
+          "object": "Deployment default/relay: containers[0].image",
+          "status": "mapped",
+          "to": "parts.relay.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "Deployment default/relay: containers[0].ports[0]",
+          "status": "mapped",
+          "to": "parts.relay.ports",
+          "note": "served on TCP port 7400"
+        },
+        {
+          "object": "Deployment default/relay: containers[0].resources",
+          "status": "mapped",
+          "to": "parts.relay.claims",
+          "note": "requests as claims, a limit above its request as limits (a request left out is the limit)"
+        },
+        {
+          "object": "Deployment default/relay: containers[0].livenessProbe",
+          "status": "mapped",
+          "to": "parts.relay.checks.alive",
+          "note": ""
+        },
+        {
+          "object": "Deployment default/relay: topologySpreadConstraints[0]",
+          "status": "mapped",
+          "to": "parts.relay.spread",
+          "note": "a required spread over nodes"
+        },
+        {
+          "object": "Deployment default/relay: nodeSelector.pool.example/group",
+          "status": "mapped_with_loss",
+          "note": "a node label that is neither the processor (kubernetes.io/arch), the pool label cloudspec/pool generate kubernetes writes, nor a node-group label named with --node-group-label <key>: not read"
+        },
+        {
+          "object": "Deployment default/relay: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "Deployment default/cache",
+          "status": "mapped",
+          "to": "parts.cache",
+          "note": "Deployment: a service of 2 replicas"
+        },
+        {
+          "object": "Deployment default/cache: containers[0].image",
+          "status": "mapped",
+          "to": "parts.cache.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "Deployment default/cache: containers[0].resources",
+          "status": "mapped",
+          "to": "parts.cache.claims",
+          "note": "requests as claims, a limit above its request as limits (a request left out is the limit)"
+        },
+        {
+          "object": "Deployment default/cache: containers[0].volumeMounts[0]",
+          "status": "mapped",
+          "to": "parts.cache-cache.mount",
+          "note": "claim cache mounted at /var/lib/cache"
+        },
+        {
+          "object": "Deployment default/cache: topologySpreadConstraints[0]",
+          "status": "mapped",
+          "to": "parts.cache.spread",
+          "note": "a preferred spread over nodes"
+        },
+        {
+          "object": "Deployment default/cache: affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0]",
+          "status": "mapped_with_loss",
+          "note": "a node label that is neither the processor (kubernetes.io/arch), the pool label cloudspec/pool generate kubernetes writes, nor a node-group label named with --node-group-label <key>: not read"
+        },
+        {
+          "object": "Deployment default/cache: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "Pod default/debug",
+          "status": "mapped_with_loss",
+          "to": "parts.debug",
+          "note": "Pod: a service of one instance; a bare pod has no controller (Deployment, StatefulSet, DaemonSet, Job) that replaces it when it fails or its node goes"
+        },
+        {
+          "object": "Pod default/debug: containers[0].image",
+          "status": "mapped",
+          "to": "parts.debug.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "Pod default/debug: containers[0].resources",
+          "status": "mapped",
+          "to": "parts.debug.claims",
+          "note": "requests as claims, a limit above its request as limits (a request left out is the limit)"
+        },
+        {
+          "object": "Pod default/debug: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "PersistentVolumeClaim default/cache",
+          "status": "mapped_with_loss",
+          "to": "parts.cache-cache",
+          "note": "a volume in scope default; mounted by cache at /var/lib/cache; the architecture names no workload that mounts a shared volume"
+        },
+        {
+          "object": "namespace default",
+          "status": "mapped",
+          "to": "parts.default",
+          "note": "the namespace of the objects that name none: one scope"
+        }
+      ]
+    }
+  ]
+}

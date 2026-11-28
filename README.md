@@ -134,7 +134,9 @@ Ingresses, claims, ServiceAccounts and NetworkPolicies add ports and UDP ranges,
 volumes, a need on the cluster API and links, and a LoadBalancer Service becomes a dedicated L4
 endpoint. A Secret is read by name, never its values. Which kind maps to what is the table
 `translation/kubernetes-kinds.yaml`; a kind it does not list, such as a custom resource, is refused
-by name in the coverage report.
+by name in the coverage report and left out of the architecture, and the run exits 1.
+`--namespace <name>` sets the scope of objects that name none, and `--node-group-label <key>`
+names a provider's node label whose value is a pool.
 
 The check also runs alone:
 

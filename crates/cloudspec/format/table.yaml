@@ -184,7 +184,7 @@ blocks:
   endpoints:
     from: cloud.edge.Endpoint
     fields:
-      kind: {note: "public or internal; not in blocks/"}
+      kind: {note: "public, internal, or node_address (layer l4: callers reach the host-network workload its links lead to at the address of the node that runs it, node_address_without_host_network otherwise; generate kubernetes writes no object for it); not in blocks/"}
       protocol: {note: "the protocol of the listener, layer 0; not in blocks/"}
       layer: {note: "l4 (a listener of a transport, udp or tcp, that forwards its packets) or l7 (the default, a listener of an application protocol); another value is unknown_value; not in blocks/"}
       dedicated: {note: "true: a load balancer of its own, which generate kubernetes writes as a Service of type LoadBalancer before the one workload the endpoint's links reach (dedicated_endpoint_unmapped otherwise); false, the default; another value is unknown_value; not in blocks/"}
