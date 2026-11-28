@@ -46,6 +46,12 @@
 //! - `secret_file_relative`: a `secret_files` path that is not absolute, and
 //!   `secret_file_path_twice`: two secret files of one workload on one path
 //!   (`story:workload-config-env-args`);
+//! - `scratch_path_form`: a `scratch` that is no list of `{path, size?, medium?: disk | memory}`
+//!   or an entry with a path that is not absolute, `scratch_path_twice`: two scratch directories
+//!   of one workload on one path, and `scratch_path_overlaps`: a scratch path equal to, inside or
+//!   holding a secret file, a host directory or the mount of a volume per instance of the
+//!   workload (`story:workload-scratch-directories`); a scratch path relative to the deploying
+//!   user is `deployer_path_without_deployer` as the other paths are;
 //! - `spread_single_instance`: a required `spread` on a service, an agent or a frontend of one
 //!   instance; a spread that is no `{over: node | zone, required?: <bool>}` is `unknown_value`
 //!   (`story:workload-spread`);
@@ -120,6 +126,9 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
         }
         if matches!(str_at(p, &["kind"]), Some("service" | "agent" | "process")) {
             config(c, pn, &pp, p);
+        }
+        if p.get("scratch").is_some() {
+            scratch(c, pn, &pp, p, parts);
         }
         ports(c, pn, &pp, p);
         checks(c, pn, &pp, p);
@@ -594,6 +603,9 @@ fn deployer_paths(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             }
         }
     }
+    for (i, s) in crate::config::scratch(p) {
+        found.push((format!("{pp}.scratch[{i}].path"), s.path));
+    }
     for (path, v) in found {
         if deployer_prefix(v).is_some() {
             c.add(
@@ -743,6 +755,119 @@ fn config(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             );
         } else {
             seen.push(path);
+        }
+    }
+}
+
+/// The paths mounted into a workload part other than its scratch directories, each with the
+/// object path that names it: its secret files, its host directories (`mount`, or `host_path`
+/// when the mount is `same`) and the `mount` of each volume per instance of it.
+fn mounted<'a>(
+    pn: &str,
+    pp: &str,
+    p: &'a Value,
+    parts: &[(&str, &'a Value)],
+) -> Vec<(String, &'a str)> {
+    let mut out: Vec<(String, &str)> = crate::config::secret_files(p)
+        .into_iter()
+        .map(|(i, f)| (format!("{pp}.secret_files[{i}].path"), f.path))
+        .collect();
+    for (i, x) in seq(p.get("volumes")).iter().enumerate() {
+        let at = match str_at(x, &["mount"]) {
+            Some("same") | None => str_at(x, &["host_path"]).map(|h| ("host_path", h)),
+            Some(m) => Some(("mount", m)),
+        };
+        if let Some((k, v)) = at {
+            out.push((format!("{pp}.volumes[{i}].{k}"), v));
+        }
+    }
+    for (vn, v) in parts {
+        if str_at(v, &["block"]) == Some("resources") && str_at(v, &["per"]) == Some(pn) {
+            if let Some(m) = str_at(v, &["mount"]) {
+                out.push((format!("parts.{vn}.mount"), m));
+            }
+        }
+    }
+    out
+}
+
+/// A path of a scratch directory: absolute (or relative to the deploying user), not the root,
+/// with no empty, `.` or `..` segment between its slashes.
+fn scratch_path(x: &str) -> bool {
+    let rest = match deployer_prefix(x) {
+        Some((_, r)) => r,
+        None if x.starts_with('/') => x,
+        None => return false,
+    };
+    let rest = crate::config::trimmed(rest);
+    !rest.is_empty()
+        && rest[1..]
+            .split('/')
+            .all(|s| !s.is_empty() && s != "." && s != "..")
+}
+
+/// The scratch directories of a workload (`story:workload-scratch-directories`): a list of
+/// `{path, size?, medium?: disk | memory}` with an absolute path (`scratch_path_form`), no path
+/// given twice (`scratch_path_twice`), and none equal to, inside or holding a secret file or a
+/// volume mount of the part (`scratch_path_overlaps`). The format admits `scratch` on a service,
+/// an agent, a frontend and a process.
+fn scratch(c: &mut Checker, pn: &str, pp: &str, p: &Value, parts: &[(&str, &Value)]) {
+    let form = "{path: <abs>, size?: <n>Ki | Mi | Gi | Ti, medium?: disk | memory}";
+    if p.get("scratch").and_then(Value::as_sequence).is_none() {
+        c.add(
+            "scratch_path_form",
+            pn,
+            &format!("{pp}.scratch"),
+            format!("{pp}.scratch: a list of {form}"),
+        );
+        return;
+    }
+    let others = mounted(pn, pp, p, parts);
+    let mut seen: Vec<&str> = Vec::new();
+    for (i, x) in seq(p.get("scratch")).iter().enumerate() {
+        let sp = format!("{pp}.scratch[{i}]");
+        let Some(s) = crate::config::scratch_entry(x) else {
+            c.add(
+                "scratch_path_form",
+                pn,
+                &sp,
+                format!("{sp}: {form}, a writable directory of each instance"),
+            );
+            continue;
+        };
+        let path = format!("{sp}.path");
+        if !scratch_path(s.path) {
+            c.add(
+                "scratch_path_form",
+                pn,
+                &path,
+                format!(
+                    "{path}: {} is no absolute path below the root (no empty, . or .. segment); a scratch directory is mounted at one",
+                    s.path
+                ),
+            );
+            continue;
+        }
+        let t = crate::config::trimmed(s.path);
+        if seen.contains(&t) {
+            c.add(
+                "scratch_path_twice",
+                pn,
+                &path,
+                format!("{path}: {} is the path of an earlier scratch directory of {pn}; one path holds one directory", s.path),
+            );
+            continue;
+        }
+        seen.push(t);
+        for (o, v) in &others {
+            if crate::config::within(s.path, v) || crate::config::within(v, s.path) {
+                c.add(
+                    "scratch_path_overlaps",
+                    pn,
+                    &path,
+                    format!("{path}: {} overlaps {o} ({v}); a scratch directory is neither inside nor around another mount", s.path),
+                );
+            }
         }
     }
 }

@@ -32,6 +32,12 @@
 //! (`secret_file_no_systemd_form`): a credential lands under `$CREDENTIALS_DIRECTORY`, not at the
 //! path the architecture names, and the architecture names no file on the host to load it from.
 //!
+//! A `scratch` entry of a process (`story:workload-scratch-directories`) is `RuntimeDirectory=`
+//! in memory (at `/run/<rel>` in a system unit, `${runtime_dir}/<rel>` in a user unit) and
+//! `StateDirectory=` on disk (at `/var/lib/<rel>` in a system unit; a loss: the directory is
+//! kept, never emptied); a `size` is a loss. Any other path, a directory on disk in a user unit
+//! and a scratch directory of a process with `per` are refused (`scratch_no_systemd_form`).
+//!
 //! A `workloads` part of kind `snippet` (one bounded command, shape `job` or none) becomes a
 //! oneshot user unit `user/<part>.service` run as the deploying user, with no `[Install]`; a
 //! snippet names no user. An environment that is no map of variable names to scalars is refused
@@ -53,7 +59,8 @@
 //! Refused by name: a workload of kind `service` (`container_no_systemd_form`), `agent`
 //! (`agent_no_systemd_form`) or `frontend` (`frontend_no_systemd_form`), a secret
 //! (`secret_no_systemd_form`), a variable from a secret (`environment_secret_no_systemd_form`), a
-//! secret file (`secret_file_no_systemd_form`), a `resources` part (`resource_no_systemd_form`),
+//! secret file (`secret_file_no_systemd_form`), a scratch directory with no such path
+//! (`scratch_no_systemd_form`), a `resources` part (`resource_no_systemd_form`),
 //! another block (`block_no_systemd_form`), a process with an isolation other than `none`
 //! (`isolation_no_systemd_form`), without `run_as` (`run_as_unset`), without `command`
 //! (`command_missing`), of another shape (`shape_no_systemd_form`), or whose unit name systemd
@@ -233,6 +240,8 @@ const MODELLED: [(&str, &[&str]); 4] = [
             "ReadWritePaths",
             "BindPaths",
             "BindReadOnlyPaths",
+            "RuntimeDirectory",
+            "StateDirectory",
         ],
     ),
     (
@@ -844,6 +853,50 @@ fn snippet(
     });
 }
 
+/// The line of a scratch directory of a process (`story:workload-scratch-directories`), or why it
+/// has none: in memory `RuntimeDirectory=<rel>`, at `/run/<rel>` in a system unit or
+/// `${runtime_dir}/<rel>` in a user unit; on disk `StateDirectory=<rel>`, at `/var/lib/<rel>`
+/// in a system unit. `<rel>` is one or more segments of letters, digits, `.`, `_` and `-`, none
+/// `.` or `..`. A user unit's state directory lies under `$XDG_STATE_HOME`, which the
+/// architecture cannot name, and one directory would serve every instance of a template unit.
+fn scratch_line(
+    at: &str,
+    memory: bool,
+    deployer: bool,
+    per: Option<&str>,
+) -> Result<String, String> {
+    if let Some(s) = per {
+        return Err(format!("the process runs per {s}: one RuntimeDirectory= or StateDirectory= would serve every instance of the template unit, and the first to stop removes or keeps it for all"));
+    }
+    let (base, key) = match (memory, deployer) {
+        (true, false) => ("/run/", "RuntimeDirectory"),
+        (true, true) => ("${runtime_dir}/", "RuntimeDirectory"),
+        (false, false) => ("/var/lib/", "StateDirectory"),
+        (false, true) => {
+            return Err("a user unit's StateDirectory= lies under $XDG_STATE_HOME, a path the architecture cannot name; give the directory in memory under ${runtime_dir}/".into())
+        }
+    };
+    let rel = at
+        .strip_prefix(base)
+        .map(crate::config::trimmed)
+        .filter(|r| {
+            !r.is_empty()
+                && r.split('/').all(|x| {
+                    !x.is_empty()
+                        && x != "."
+                        && x != ".."
+                        && x.chars()
+                            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+                })
+        });
+    match rel {
+        Some(r) => Ok(format!("{key}={r}")),
+        None => Err(format!(
+            "{key}= makes a directory below {base} only (letters, digits, . _ - in each segment); this path is none"
+        )),
+    }
+}
+
 fn process(
     step: &mut Step,
     out: &mut Vec<Unit>,
@@ -1373,6 +1426,44 @@ fn process(
                 "",
                 &format!("the host directory {host}, read-write at its own path as far as the rights of {who} allow; no protection setting is on, so no ReadWritePaths="),
             ),
+        }
+    }
+
+    for (i, d) in crate::config::scratch(p) {
+        let o = format!("{pp}.scratch[{i}]");
+        match scratch_line(d.path, d.memory, deployer, per) {
+            Err(why) => step.refuse(
+                &o,
+                "scratch_no_systemd_form",
+                &format!(
+                    "scratch {} on {}: {why}",
+                    d.path,
+                    if d.memory { "memory" } else { "disk" }
+                ),
+            ),
+            Ok(line) => {
+                let size = match d.size {
+                    Some(z) => format!(
+                        "; size {z} is not enforced: systemd sets no limit on one directory"
+                    ),
+                    None => String::new(),
+                };
+                if d.memory {
+                    let note = format!("systemd creates {} on the tmpfs of the runtime directory, owned by {who}, when the unit starts and removes it when the unit stops{size}", d.path);
+                    if d.size.is_some() {
+                        step.loss(&o, Some(&line), &note);
+                    } else {
+                        step.mapped(&o, &line, &note);
+                    }
+                } else {
+                    step.loss(
+                        &o,
+                        Some(&line),
+                        &format!("systemd creates {} on the host's disk, owned by {who}, when the unit starts; it is kept across restarts and reboots, never emptied, where a scratch directory starts empty{size}", d.path),
+                    );
+                }
+                service.push(line);
+            }
         }
     }
 

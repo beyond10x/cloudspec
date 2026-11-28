@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: assistant-agent
+  namespace: shop
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: assistant
+  annotations:
+    cloudspec/part: assistant
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:b108dfe3bede58e2c4f090f2fa9f3b5df86da5d7c8a0b3f8a191ab2703238d33
+    cloudspec/source-path: parts.assistant
+    cloudspec/agent-digest: sha256:b184e49e5b48b8b7be4fd81f831eb374cfc373795c034d1cb8dc2bc3b0ad258e
+data:
+  agent.yaml: |
+    format: loom.agent/1
+    agent:
+      id: assistant
+      name: Assistant
+      brief: Answer each request from the documents you are given, and say when they do not hold the answer.
+    model:
+      roles:
+      - role: agent
+        model: default

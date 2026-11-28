@@ -1,0 +1,63 @@
+format: cloudspec-architecture/1
+architecture: workload-scratch
+summary: A service, an agent and a frontend, each with a writable scratch directory and no claim behind it; the service reads its secret files read-only beside them.
+parts:
+  shop:
+    block: scope
+  api:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/api@sha256:0000000000000000000000000000000000000000000000000000000000000004
+    claims:
+      cpu_millis: 250
+      memory_mib: 256
+    isolation: container
+    ports:
+    - 8080
+    secret_files:
+    - {secret: tls, path: /etc/api/tls}
+    scratch:
+    - {path: /var/run/api}
+    - {path: /tmp, size: 64Mi, medium: memory}
+    - {path: /var/cache/api, size: 1Gi, medium: disk}
+  assistant:
+    block: workloads
+    kind: agent
+    shape: job
+    in: shop
+    replicas: 1
+    package:
+      agent:
+        digest: sha256:b184e49e5b48b8b7be4fd81f831eb374cfc373795c034d1cb8dc2bc3b0ad258e
+        content_base64: Zm9ybWF0OiBsb29tLmFnZW50LzEKYWdlbnQ6CiAgaWQ6IGFzc2lzdGFudAogIG5hbWU6IEFzc2lzdGFudAogIGJyaWVmOiBBbnN3ZXIgZWFjaCByZXF1ZXN0IGZyb20gdGhlIGRvY3VtZW50cyB5b3UgYXJlIGdpdmVuLCBhbmQgc2F5IHdoZW4gdGhleSBkbyBub3QgaG9sZCB0aGUgYW5zd2VyLgptb2RlbDoKICByb2xlczoKICAtIHJvbGU6IGFnZW50CiAgICBtb2RlbDogZGVmYXVsdAo=
+      runtime:
+        image: registry.example/agent-runtime@sha256:0000000000000000000000000000000000000000000000000000000000000002
+    claims:
+      cpu_millis: 250
+      memory_mib: 256
+    isolation: container
+    scratch:
+    - {path: /work, size: 512Mi}
+  web:
+    block: workloads
+    kind: frontend
+    in: shop
+    replicas: 1
+    package:
+      kind: web_bundle
+      digest: sha256:0000000000000000000000000000000000000000000000000000000000000005
+      archive: web.tar
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    route:
+      port: 8080
+      bind: all
+      name: ui
+      protocol: ui
+      path: /
+    scratch:
+    - {path: /var/cache/nginx, medium: memory}

@@ -45,6 +45,8 @@ parts:
     args: [--verbose]
     secret_files:
     - {secret: api-token, key: token, path: /etc/api/token}
+    scratch:
+    - {path: /var/run/api, medium: memory}
   helper:
     block: workloads
     kind: agent

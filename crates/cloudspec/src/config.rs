@@ -7,7 +7,9 @@
 //!   the variable name;
 //! - `args: [<text>]`: the arguments of a container's program;
 //! - `secret_files: [{secret: <name>, key?: <key>, path: <abs>}]`: a secret mounted read-only,
-//!   every key in the directory `path`, or one key as the file `path`.
+//!   every key in the directory `path`, or one key as the file `path`;
+//! - `scratch: [{path: <abs>, size?: <n>Ki | Mi | Gi | Ti, medium?: disk | memory}]`: a writable
+//!   directory of each instance that no claim backs (`story:workload-scratch-directories`).
 
 use serde_norway::Value;
 
@@ -138,6 +140,75 @@ pub fn secret_names(p: &Value) -> Vec<String> {
             .map(|(_, f)| f.secret.to_owned()),
     );
     out
+}
+
+/// One entry of `scratch` (`story:workload-scratch-directories`): a writable directory of each
+/// instance that no claim backs.
+pub struct Scratch<'a> {
+    pub path: &'a str,
+    pub size: Option<&'a str>,
+    /// In memory (`medium: memory`); on the node's disk otherwise.
+    pub memory: bool,
+}
+
+/// A size of a scratch directory: a whole number of at least 1, then `Ki`, `Mi`, `Gi` or `Ti`.
+pub fn size_form(x: &str) -> bool {
+    let n = x.trim_end_matches(['K', 'M', 'G', 'T', 'i']);
+    matches!(&x[n.len()..], "Ki" | "Mi" | "Gi" | "Ti")
+        && !n.is_empty()
+        && !n.starts_with('0')
+        && n.chars().all(|c| c.is_ascii_digit())
+}
+
+/// `{path: <path>, size?: <size>, medium?: disk | memory}` and nothing else, or `None`. The path
+/// is not checked here.
+pub fn scratch_entry(v: &Value) -> Option<Scratch<'_>> {
+    let m = v.as_mapping()?;
+    let keys: Vec<&str> = entries(Some(v)).iter().map(|(k, _)| *k).collect();
+    if keys.len() != m.len()
+        || !keys
+            .iter()
+            .all(|k| matches!(*k, "path" | "size" | "medium"))
+    {
+        return None;
+    }
+    let size = match v.get("size") {
+        None => None,
+        s => Some(word(s).filter(|s| size_form(s))?),
+    };
+    let memory = match v.get("medium") {
+        None => false,
+        Some(x) => match x.as_str()? {
+            "disk" => false,
+            "memory" => true,
+            _ => return None,
+        },
+    };
+    Some(Scratch {
+        path: word(v.get("path"))?,
+        size,
+        memory,
+    })
+}
+
+/// Each entry of a part's `scratch` with its index, read where its form is right.
+pub fn scratch(p: &Value) -> Vec<(usize, Scratch<'_>)> {
+    seq(p.get("scratch"))
+        .iter()
+        .enumerate()
+        .filter_map(|(i, x)| Some((i, scratch_entry(x)?)))
+        .collect()
+}
+
+/// A path without the slashes it ends in.
+pub fn trimmed(x: &str) -> &str {
+    x.trim_end_matches('/')
+}
+
+/// Whether the path `a` is the path `b` or lies inside it, each without a final slash.
+pub fn within(a: &str, b: &str) -> bool {
+    let (a, b) = (trimmed(a), trimmed(b));
+    a == b || a.strip_prefix(b).is_some_and(|r| r.starts_with('/'))
 }
 
 /// What the cluster must hold before the roll for one reference: the Secret in the namespace,

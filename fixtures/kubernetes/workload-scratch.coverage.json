@@ -1,0 +1,248 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:b108dfe3bede58e2c4f090f2fa9f3b5df86da5d7c8a0b3f8a191ab2703238d33"
+      },
+      "counts": {
+        "mapped": 38,
+        "mapped_with_loss": 2,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "parts.shop",
+          "status": "mapped",
+          "to": "Namespace shop",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.api",
+          "status": "mapped",
+          "to": "Deployment shop/api",
+          "note": "a service"
+        },
+        {
+          "object": "parts.api.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.api.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.api.ports",
+          "status": "mapped",
+          "to": "containerPort and Service api",
+          "note": ""
+        },
+        {
+          "object": "parts.api.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.api.secret_files[0]",
+          "status": "mapped",
+          "to": "volumes.secret-file-0 (secret)",
+          "note": "mounted read-only, every key as a file of the directory /etc/api/tls; by name, never a value; the cluster must hold Secret shop/tls (every key it holds) before the roll"
+        },
+        {
+          "object": "parts.api.scratch[0]",
+          "status": "mapped",
+          "to": "volumes.scratch-0 (emptyDir)",
+          "note": "mounted read-write at /var/run/api, on the node's disk; empty when the pod starts and removed with it, no claim"
+        },
+        {
+          "object": "parts.api.scratch[1]",
+          "status": "mapped",
+          "to": "volumes.scratch-1 (emptyDir)",
+          "note": "mounted read-write at /tmp, in memory (tmpfs), counted against the container's memory limit; empty when the pod starts and removed with it, no claim; at most 64Mi, the pod is evicted beyond it"
+        },
+        {
+          "object": "parts.api.scratch[2]",
+          "status": "mapped",
+          "to": "volumes.scratch-2 (emptyDir)",
+          "note": "mounted read-write at /var/cache/api, on the node's disk; empty when the pod starts and removed with it, no claim; at most 1Gi, the pod is evicted beyond it"
+        },
+        {
+          "object": "parts.api.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.api.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.api.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.assistant.package.runtime",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "the runtime image the workload names by digest"
+        },
+        {
+          "object": "parts.assistant",
+          "status": "mapped_with_loss",
+          "to": "Job shop/assistant",
+          "note": "an agent workload of shape job: the agent-runtime image runs the agent document, delivered by digest; Kubernetes has no agent kind"
+        },
+        {
+          "object": "parts.assistant.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.assistant.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.assistant.ports",
+          "status": "mapped",
+          "note": "no port served on every address: no containerPort, no Service"
+        },
+        {
+          "object": "parts.assistant.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.assistant.package.agent",
+          "status": "mapped",
+          "to": "ConfigMap shop/assistant-agent",
+          "note": "the agent document's exact bytes (218, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
+        },
+        {
+          "object": "parts.assistant.scratch[0]",
+          "status": "mapped",
+          "to": "volumes.scratch-0 (emptyDir)",
+          "note": "mounted read-write at /work, on the node's disk; empty when the pod starts and removed with it, no claim; at most 512Mi, the pod is evicted beyond it"
+        },
+        {
+          "object": "parts.assistant.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.assistant.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.assistant.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.web.package",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "the web_bundle package by digest sha256:0000000000000000000000000000000000000000000000000000000000000005: the image the image_build provider builds built from it (build kind static), named by the binding; no build runs"
+        },
+        {
+          "object": "parts.web",
+          "status": "mapped_with_loss",
+          "to": "Deployment shop/web",
+          "note": "lowering image: a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress"
+        },
+        {
+          "object": "parts.web.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.web.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.web.ports",
+          "status": "mapped",
+          "to": "containerPort and Service web",
+          "note": ""
+        },
+        {
+          "object": "parts.web.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.web.scratch[0]",
+          "status": "mapped",
+          "to": "volumes.scratch-0 (emptyDir)",
+          "note": "mounted read-write at /var/cache/nginx, in memory (tmpfs), counted against the container's memory limit; empty when the pod starts and removed with it, no claim"
+        },
+        {
+          "object": "parts.web.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.web.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.web.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.web.route",
+          "status": "mapped",
+          "to": "Ingress shop/web spec.rules[0].http.paths[0]",
+          "note": "the frontend's route: / to its own Service on the route port"
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.shop.network",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.api.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-api ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "parts.web.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-web ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        }
+      ]
+    }
+  ]
+}
