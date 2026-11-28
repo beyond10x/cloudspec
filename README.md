@@ -127,8 +127,9 @@ cargo run -p cloudspec -- check kubernetes --dir manifests --declared control-pl
 `render html` draws an architecture as one self-contained HTML page, with the renderer of
 agenticspec (crate `agenticspec-render`): scopes as regions, parts with their ports, links
 labelled with what they carry, and, when given, the refusals of a check result, the transports a
-binding picks for session ports and the coverage report. The panels list every part's
-properties and every link. The page holds its stylesheet, script and SVG inline and loads
+binding picks for session ports and the coverage report. Each group of parts has its own colour
+and icon; a part's kind, replicas, external and border are on its card, its other properties in
+the table Details. The page holds its stylesheet, script and SVG inline and loads
 nothing from the network:
 
 ```console

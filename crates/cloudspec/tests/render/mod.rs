@@ -167,7 +167,7 @@ fn a_refusal_of_the_check_result_is_drawn_on_its_port_and_its_part() {
         "<g class=\"port refused unresolved\" data-port=\"api.orders\">",
         "<tspan class=\"rule\">use_unresolved</tspan>",
         "<path class=\"unresolved-end\"",
-        "refused\" data-part=\"api\"><rect class=\"refusal-ring\"",
+        "refused\" style=\"--c:#2f6fb0\" data-part=\"api\"><rect class=\"refusal-ring\"",
         "<g class=\"chip refusal\"><title>public_channel_off_edge: ",
     ] {
         assert!(svg.contains(s), "the page lacks {s}");
@@ -295,10 +295,44 @@ fn parallel_links_of_one_contract_are_one_edge_with_a_count() {
         .filter(|e| e.get("count").is_some())
         .count();
     assert_eq!(others, 1, "no other edge is collapsed");
+    let (_, svg) = split(&page);
+    let at = svg
+        .find("data-from=\"agent\" data-to=\"stt-engine.audio\"")
+        .expect("the collapsed edge is drawn");
+    let tag = &svg[at..at + svg[at..].find('>').unwrap()];
+    assert!(
+        tag.contains("marker-end:url(#arrow-2)"),
+        "a count of 2 draws the heavier stroke: {tag}"
+    );
+}
+
+#[test]
+fn each_group_has_its_colour_and_icon_and_properties_go_to_details() {
+    let (page, model) = render("render-groups", true);
+    let groups = model["groups"].as_array().unwrap();
+    let names: Vec<&str> = groups.iter().map(|g| g["name"].as_str().unwrap()).collect();
+    assert_eq!(
+        names,
+        ["workload", "stream", "need", "actor", "edge"],
+        "one entry per group on the page, in a fixed order"
+    );
+    for g in groups {
+        assert!(g["colour"].is_string() && g["icon"].is_string(), "{g}");
+    }
+    let api = model["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == "api")
+        .unwrap();
+    for b in api["badges"].as_array().unwrap() {
+        let card =
+            ["kind", "replicas", "external", "border"].contains(&b["name"].as_str().unwrap());
+        assert_eq!(b.get("on").is_none(), card, "{b}");
+    }
     let (_, html) = split(&page);
-    assert!(html.contains(
-        "<th scope=\"row\">agent</th><td>stt-engine.audio</td><td>speech_to_text/1</td><td>2</td>"
-    ));
+    assert!(html.contains("aria-label=\"Details\""));
+    assert!(html.contains("<th scope=\"row\">api</th><td>role</td><td>gateway</td>"));
 }
 
 #[test]
@@ -324,7 +358,7 @@ fn the_page_shows_regions_parts_ports_transports_and_coverage() {
         .iter()
         .map(|p| p["title"].as_str().unwrap())
         .collect();
-    assert_eq!(panels, ["Parts", "Links", "Ports", "Refusals", "Coverage"]);
+    assert_eq!(panels, ["Ports", "Refusals", "Coverage"]);
     let (_, html) = split(&page);
     for s in [
         "data-region=\"sandbox\"",

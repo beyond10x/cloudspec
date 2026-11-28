@@ -6,14 +6,17 @@
 //!   that part. A part whose `in` names a scope sits in that region.
 //! - Every other part is a node of a group: `workload`, `stream`, `need` (a part whose block is a
 //!   contract of layer 1, or that has `engines` or `floor`), `resource`, `actor`, `edge`
-//!   (layer 7 endpoints), `other`. The node's badges are its `kind`, `replicas`, `external` and
-//!   `border` (a part on the `border`); its other properties (block, role, package, scale, served
-//!   ports, contract, engines, floor, ...) are rows of the panel `Parts`.
+//!   (layer 7 endpoints), `other`. Each group has a fixed colour and icon (`GROUPS`, the page's
+//!   `groups`). The node's badges on its card are its `kind`, `replicas`, `external` and `border`
+//!   (a part on the `border`); its other properties (block, role, package, scale, served ports,
+//!   contract, engines, floor, ...) are badges `on: panel`, rows of the renderer's table
+//!   "Details".
 //! - A workload's ports (`docs/layers.md` § 5) are the entries of `ports` that are mappings with
 //!   `direction`; a number or `{port, bind}` there is a served network port.
 //! - A required `use` or `usage` port that no link leaves from (`from_port`) is `unresolved`.
-//! - Links collapse by `from`, `to` and `carries` into one edge with a count. An end names the
-//!   port (`node.port`) when every collapsed link names the same declared port there.
+//! - Links collapse by `from`, `to` and `carries` into one edge with a count; the renderer draws
+//!   it heavier. An end names the port (`node.port`) when every collapsed link names the same
+//!   declared port there.
 //! - The binding's `sessions` (`[{part, port, transport}]`) set each session port's `via` to its
 //!   transport.
 //! - A check result (`cloudspec check --json`: one object or an array of them, each with
@@ -22,13 +25,12 @@
 //!   Without a check result the renderer marks each unresolved port as `use_unresolved`; with
 //!   one, only the check's refusals are drawn.
 //! - The coverage report's entries are listed by the part they produced (`to: parts.<name>...`).
-//! - The panel `Links` lists every edge: the renderer draws no edge between two nodes that sit
-//!   in the same outermost region.
 
 use std::collections::BTreeMap;
 
 use agenticspec_render::page::{
-    Badge, Direction, Edge, Level, Mark, Node, Page, Panel, Port, Region, Target, FORMAT,
+    Badge, Colour, Direction, Edge, Group, Icon, Level, Mark, Node, On, Page, Panel, Port, Region,
+    Target, FORMAT,
 };
 use serde_json::Value as Json;
 use serde_norway::Value;
@@ -51,8 +53,32 @@ const CONTRACTS: [&str; 12] = [
     "stream",
 ];
 
-/// The badges drawn on a node's card; every other property is a row of the panel `Parts`.
+/// The badges drawn on a node's card; every other property is a badge `on: panel`.
 const ON_CARD: [&str; 4] = ["kind", "replicas", "external", "border"];
+
+/// Each node group's colour and icon, in the order the page lists them.
+const GROUPS: [(&str, &str, &str); 7] = [
+    ("workload", "#2f6fb0", "chip"),
+    ("stream", "#7a4fb8", "stack"),
+    ("need", "#b8731f", "lock"),
+    ("resource", "#3d8a4f", "folder"),
+    ("actor", "#5f6670", "person"),
+    ("edge", "#b23a48", "gateway"),
+    ("other", "#808890", "circle"),
+];
+
+/// The `groups` of the page: the look of each group a node of the page is in.
+fn looks(nodes: &[Node]) -> Vec<Group> {
+    GROUPS
+        .iter()
+        .filter(|(g, ..)| nodes.iter().any(|n| n.group == *g))
+        .map(|(g, c, i)| Group {
+            name: (*g).into(),
+            colour: Colour::new(*c).ok(),
+            icon: Icon::new(*i).ok(),
+        })
+        .collect()
+}
 
 pub struct Inputs<'a> {
     pub coverage: Option<&'a Json>,
@@ -101,13 +127,19 @@ fn group(p: &Value) -> &'static str {
 }
 
 fn badge(name: &str, value: String) -> Badge {
+    let on = if ON_CARD.contains(&name) {
+        On::Card
+    } else {
+        On::Panel
+    };
     Badge {
         name: name.into(),
         value,
+        on,
     }
 }
 
-/// Every property of a part, in order; `ON_CARD` ones become badges, the rest panel rows.
+/// Every property of a part, in order; `ON_CARD` ones on the card, the rest on the panel.
 fn properties(p: &Value, border: bool) -> Vec<Badge> {
     let mut out = Vec::new();
     let block = str_at(p, &["block"]).unwrap_or("");
@@ -315,20 +347,12 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
     let links = seq(arch.get("links"));
 
     let mut nodes = Vec::new();
-    let mut part_rows: Vec<Vec<String>> = Vec::new();
     for (n, p) in &parts {
-        let props = properties(p, border.iter().any(|b| b == n));
-        for b in props.iter().filter(|b| !ON_CARD.contains(&b.name.as_str())) {
-            part_rows.push(vec![(*n).into(), b.name.clone(), b.value.clone()]);
-        }
         nodes.push(Node {
             id: (*n).into(),
             label: (*n).into(),
             group: group(p).into(),
-            badges: props
-                .into_iter()
-                .filter(|b| ON_CARD.contains(&b.name.as_str()))
-                .collect(),
+            badges: properties(p, border.iter().any(|b| b == n)),
             region: str_at(p, &["in"]).filter(|i| is_scope(i)).map(Into::into),
         });
     }
@@ -464,32 +488,6 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
     }
 
     let mut panels = Vec::new();
-    if !part_rows.is_empty() {
-        panels.push(Panel {
-            title: "Parts".into(),
-            columns: ["part", "property", "value"].map(String::from).to_vec(),
-            rows: part_rows,
-        });
-    }
-    if !edges.is_empty() {
-        panels.push(Panel {
-            title: "Links".into(),
-            columns: ["from", "to", "carries", "links"]
-                .map(String::from)
-                .to_vec(),
-            rows: edges
-                .iter()
-                .map(|e| {
-                    vec![
-                        e.from.clone(),
-                        e.to.clone(),
-                        e.label.clone(),
-                        e.count.unwrap_or(1).to_string(),
-                    ]
-                })
-                .collect(),
-        });
-    }
     if !wports.is_empty() {
         panels.push(Panel {
             title: "Ports".into(),
@@ -575,6 +573,7 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
             .filter(|s| !s.is_empty())
             .map(Into::into),
         regions: regions(&scopes, None),
+        groups: looks(&nodes),
         nodes,
         ports: model_ports,
         edges,
