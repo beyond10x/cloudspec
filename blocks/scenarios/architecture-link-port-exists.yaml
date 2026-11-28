@@ -1,0 +1,70 @@
+type: ess-scenario/6
+domain: cloud.architecture
+scenario: architecture-second-link-on-the-same-protocol-and-port-is-refused
+summary: A second link from the same caller to the same target on the same protocol and port is refused as existing.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop}
+      state: Open
+  - instance: formation
+    entity: cloud.architecture.Formation
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000f1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        name: tools
+        internal_domain: tools.internal
+        quota_slice: []
+        zones: []
+        parity: []
+        journeys: []
+      state: Active
+  - instance: session
+    entity: cloud.architecture.Component
+    setup:
+      identity: 00000000-0000-4000-8000-000000000c01
+      fields:
+        formation_id: 00000000-0000-4000-8000-0000000000f1
+        name: session
+        internal_name: session.tools.internal
+        on_border: false
+      state: Declared
+  - instance: daemon
+    entity: cloud.architecture.Component
+    setup:
+      identity: 00000000-0000-4000-8000-000000000c02
+      fields:
+        formation_id: 00000000-0000-4000-8000-0000000000f1
+        name: daemon
+        internal_name: daemon.tools.internal
+        on_border: false
+      state: Declared
+  - instance: link
+    entity: cloud.architecture.Link
+    setup:
+      identity: 00000000-0000-4000-8000-000000000101
+      fields:
+        formation_id: 00000000-0000-4000-8000-0000000000f1
+        caller_component_id: 00000000-0000-4000-8000-000000000c01
+        target_component_id: 00000000-0000-4000-8000-000000000c02
+        protocol: Http
+        port: 8080
+      state: Declared
+timeline:
+  - at: 2026-11-28T09:00:00Z
+    command: cloud.architecture.AddLink
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      formation_id: {$instance: formation}
+      scope_id: {$instance: scope}
+      caller_component_id: {$instance: session}
+      target_component_id: {$instance: daemon}
+      protocol: Http
+      port: 8080
+    outcome: exists
+    error: {name: cloud.architecture.LinkExists}
+    no_events: [cloud.architecture.LinkAdded]
