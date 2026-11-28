@@ -2,12 +2,16 @@
 format: aep.planning-md/3
 id: story:architectures-directory
 kind: story
-status: draft
+status: implemented
 title: Architectures in architectures/, broken ones by rule
 relations:
 - decomposes: epic:building-blocks
 - serves: vision:cloudspec
-revision: 1
+revision: 4
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T14:08:33Z", actor: "human:operator", revision: 2}
+- {from: "proposed", to: "active", at: "2026-11-28T14:08:33Z", actor: "human:operator", revision: 3}
+- {from: "active", to: "implemented", at: "2026-11-28T14:08:33Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 
