@@ -736,6 +736,12 @@ In `blocks/`, `cloud.infrastructure.NodePool` holds `zones` (one or more, rename
 and `taints`; `machine_type` is optional, for a fixed pool. `ProvisionPoolNode` names the zone of
 the node it records, one of the pool's (`ZoneOutsidePool` otherwise).
 
+`cloud.infrastructure.Node` holds `name`, unique among the nodes of its cloud that are not `Gone`.
+Both commands that make a node take it: `ProvisionPoolNode` (a node of a pool) and `ProvisionNode`
+(a host registered by hand); each refuses a name a live node of the same cloud holds
+(`name-taken`, `NodeNameTaken`). ESS has no uniqueness across rows other than such a guard. A
+scope's `placement: {host: <name>}` and `${instance}` resolve to this name (§ Scope placement).
+
 ### Checks
 
 `checks: {<name>: <check>}` on a workload (`cloud.workloads.Process.checks`,
@@ -1064,7 +1070,7 @@ A workload of kind `process` is a program run on its scope's host, not in a cont
 | `prestart` | `[{command, privileged?}]`: commands run in order before the process; `privileged` runs one with the host's full rights (`cloud.workloads.PrestartStep`) | `[{command: [setup], privileged: true}]` |
 | `restart` | `{policy: always \| on_failure \| never, delay?, keep_down_on_exit?: [<code>...]}` (`cloud.workloads.ProcessRestart`) | `{policy: always, delay: 10s}` |
 | `environment_files` | `[{path, optional?}]`: files of variable assignments read at start; an optional file may be missing (`cloud.workloads.EnvironmentFile`) | `[{path: /etc/poold/env, optional: true}]` |
-| `per` | a scope part: one process per instance of that scope, run in the scope of `in`; `${instance}` in `command`, an `environment` value or an `environment_files` path is the name of the instance | `per: build-node` |
+| `per` | a scope part: one process per instance of that scope, run in the scope of `in`; `${instance}` in `command`, an `environment` value or an `environment_files` path is the name of the instance, the node name (`cloud.infrastructure.Node.name`, § Scope placement) | `per: build-node` |
 
 A duration (`grace`, `delay`) is a whole number and a unit: `<n>s`, `<n>m` or `<n>h`. The new
 fields of `blocks/` live in `cloud.workloads.Workload` (`limits`, `process_priority`, `stop`,
@@ -1093,6 +1099,12 @@ and a pool or neither, a lease without a pool, and a lease of less than one whol
 `nodeSelector` on `kubernetes.io/hostname` for a host, mapped with loss (a host that is no node is
 never reached, and the namespace shares the cluster), and a required node affinity on the node
 label `cloudspec/pool` for a pool; the lease has no Kubernetes form (loss).
+
+A runtime resolves `host: <name>` to the node of that name (`cloud.infrastructure.Node.name`, one
+that is not `Gone`), `pool: <name>` to the node pool of that name (`cloud.infrastructure.NodePool.name`,
+one that is not `Deleted`), and `${instance}` of a `per` part to the name of the node the instance
+runs on. `cloud.deployments.PlanFromSource` refuses a source whose placements name no such node or
+pool, or whose `per` part names a scope without a placement, before a plan exists (§ 11).
 
 ### Host directories
 
@@ -1129,6 +1141,11 @@ apply to TCP only. A unix socket or a FIFO is reached on its host's file system:
 or FIFO port from a part outside the target's scope (`socket_cross_scope`), and a port with no
 single address, a relative socket path or a `bind` on a socket (`unknown_value`). The Kubernetes
 generator refuses unix and FIFO ports by name (`socket_no_kubernetes_form`).
+
+In `blocks/`, `cloud.architecture.Link` holds a `to_port` that names a port in `to_port` and a
+numeric one in `port`; both and `protocol` are optional. A link names exactly one of `port` and
+`to_port` (an invariant of the entity; `AddLink` refuses another form as `port-form`,
+`LinkPortForm`), so a link to a unix or FIFO port carries no port number.
 
 A unix or FIFO port may declare `activation` (`cloud.workloads.SocketActivation`): `none`, the
 default, when the process creates the path itself, or `socket`, when the service manager creates
@@ -1260,7 +1277,10 @@ format `cloudspec-weft-submission/1`:
   cloudspec-weft-submission/1`, the digest, and the submission's `digests` as
   `architecture_digest` and `binding_digest`. The DeploymentSource records both. Its
   `translator_id` is Optional: a Cloudspec source names no translator and is never translated.
-  Four outcomes check this, each before any row is read:
+  It also names `scopes`, the scope parts of the architecture as `{name, placement?,
+  per_instance}` (`cloud.deployments.SourceScope`: the part's `placement`, § Scope placement, and
+  whether a part of the architecture runs `per` instance of it), which the DeploymentSource
+  records for PlanFromSource. Five outcomes check this, each before any row is read:
 
   | outcome | refuses |
   |---|---|
@@ -1268,6 +1288,7 @@ format `cloudspec-weft-submission/1`:
   | `translator-not-allowed` | a Cloudspec source with a translator (`TranslatorNotAllowed`) |
   | `digests-required` | a Cloudspec source without both digests (`DigestsRequired`) |
   | `digests-not-cloudspec` | a source of any other kind with either digest (`DigestsOnlyForCloudspec`) |
+  | `scopes-not-cloudspec` | a source of any other kind with scope parts (`ScopesOnlyForCloudspec`) |
 
 - `cloud.deployments.PlanFromSource {source_id, scope_id, environment_id}` plans a Cloudspec
   source for an environment with no translation. The implementation copies the submitted
@@ -1283,7 +1304,15 @@ format `cloudspec-weft-submission/1`:
   | `source-not-cloudspec` | `SourceNotCloudspec`: the source is of another kind (it is translated first) |
   | `source-withdrawn` | `SourceIsWithdrawn`: the source was withdrawn |
   | `environment-foreign` | `NotFound`: the environment belongs to another formation |
+  | `unplaced-per-scope` | `UnplacedPerScope`: a part runs `per` instance of a scope of the source that has no placement |
+  | `unknown-placement-pool` | `UnknownPlacementPool`: a scope is placed on a pool no node pool that is not `Deleted` is named |
+  | `unknown-placement-host` | `UnknownPlacementHost`: a scope is placed on a host no node that is not `Gone` is named |
   | `planned` | the Plan, with `source_id` set and `translation_id` absent |
+
+  `unplaced-per-scope` is a guard on the source's `scopes`. The pool and the host are `external:`
+  in `blocks/`: ESS 0.99.2 refuses a walk over node pools or nodes inside the walk over `scopes`
+  (ESS-COMMAND-005), so the implementation looks the names up (§ Scope placement). Neither the
+  plan nor its environment names a cloud, so a pool or a node of any cloud answers.
 
 - `Plan.source_id` is the trace from a plan to its source and to the source's two digests.
   `FormationRevision` (layer 9) cannot name a source of layer 11, so the plan holds this link.

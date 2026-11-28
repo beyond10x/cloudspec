@@ -1,0 +1,71 @@
+type: ess-scenario/6
+domain: cloud.deployments
+scenario: deployments-plan-of-a-source-placing-a-scope-on-an-unknown-pool-is-refused
+summary: A cloudspec source whose architecture places a scope on a pool no live node pool is named is refused before a plan exists.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop}
+      state: Open
+  - instance: environment
+    entity: cloud.architecture.Environment
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000f2
+      fields:
+        formation_id: 00000000-0000-4000-8000-0000000000f1
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        name: prod
+        quota_slice: []
+        origin: Manual
+        protected: false
+      state: Active
+  - instance: pool
+    entity: cloud.infrastructure.NodePool
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000e1
+      fields:
+        cloud_id: 00000000-0000-4000-8000-0000000000c1
+        name: builders
+        zones: [zone-a]
+        autoscaled: false
+        instance_families: []
+        arch: Amd64
+        taints: []
+        machine_type: m-large
+        image: base-image
+        min_size: 0
+        max_size: 4
+        desired_size: 2
+      state: Active
+  - instance: source
+    entity: cloud.deployments.DeploymentSource
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000f3
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        formation_id: 00000000-0000-4000-8000-0000000000f1
+        kind: Cloudspec
+        format_version: cloudspec-weft-submission/1
+        source_digest: sha256:00
+        helm_values: []
+        architecture_digest: sha256:01
+        binding_digest: sha256:02
+        scopes:
+          - {name: build-node, placement: {pool: gpus}, per_instance: true}
+        submitted_by: 00000000-0000-4000-8000-0000000000b9
+        submitted_at: 2026-11-28T08:00:00Z
+      state: Submitted
+timeline:
+  - at: 2026-11-28T09:00:00Z
+    command: cloud.deployments.PlanFromSource
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      source_id: {$instance: source}
+      scope_id: {$instance: scope}
+      environment_id: {$instance: environment}
+    outcome: unknown-placement-pool
+    error: {name: cloud.deployments.UnknownPlacementPool}
+    no_events: [cloud.deployments.PlanCreated]
