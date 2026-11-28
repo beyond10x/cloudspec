@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:generate-out-weft
 kind: story
-status: active
+status: implemented
 title: 'Outbound generator: the input weft runs, from a cloudspec architecture'
 relations:
 - decomposes: epic:translation
@@ -16,10 +16,11 @@ scope:
   path: crates/cloudspec/src/generate/weft.rs
 - confidence: cited
   path: fixtures/weft/
-revision: 6
+revision: 7
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-28T08:50:43Z", actor: "human:operator", revision: 3}
 - {from: "proposed", to: "active", at: "2026-11-28T08:54:08Z", actor: "human:operator", revision: 5}
+- {from: "active", to: "implemented", at: "2026-11-28T11:01:50Z", actor: "human:operator", revision: 7, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 
