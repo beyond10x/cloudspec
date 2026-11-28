@@ -1,8 +1,8 @@
 # Boundary: cloudspec, weft, ESS and substrate
 
 Status: the spec-level domains of weft at `6798e7d` (`weft@6798e7d:ess/`) moved to `blocks/` as
-the ESS system `cloud` on 2026-11-28 (§ Moved). What stays in weft and the runtime code have not
-moved. The analysis below cites weft at `89cca7b`.
+the ESS system `cloud` on 2026-11-28 (§ Moved), without the run-time records (D7 A). What stays
+in weft and the runtime code have not moved. The analysis below cites weft at `89cca7b`.
 
 ## Roles
 
@@ -29,9 +29,8 @@ moved. The analysis below cites weft at `89cca7b`.
 Sources, and how they are cited:
 
 - weft: `main` at `89cca7b`, written `weft:<path>:<line>`.
-- weft's platform-ports design: `docs/platform-ports.md` on weft's branch
-  `story/platform-ports-design`, not committed on 2026-11-28; written `platform-ports:<line>`.
-  Line numbers may move before it is committed.
+- the port model: [`platform-ports.md`](platform-ports.md) in this repository, written
+  `platform-ports.md:<line>`.
 - ESS: the `ess 0.99.2` binary (command outputs), and the ESS repository at `6b5808195`
   (`0.97.1-9`), written `ess:<path>:<line>`.
 - substrate: the repository at `224e1e5ffd`, written `substrate:<path>:<line>`.
@@ -43,16 +42,18 @@ Sources, and how they are cited:
 | | count |
 |---|---|
 | weft domains (`weft:ess/ess-inputs.yaml:6-28`, `weft:ess/system.yaml:11-33`) | 23 |
-| go to cloudspec whole | 10 |
+| go to cloudspec whole | 5 |
 | stay in weft's runtime whole | 2 |
 | go to the multi-tenant example whole | 3 |
-| split | 8 |
+| split | 13 |
 
 - cloudspec takes the blocks a cloud architecture is made of: compute inventory, storage,
   artifacts, workloads, claims, scheduling, identity, secrets, observability, deployment and
   translation, managed services, node topology, entry-point certificates, consumable limits.
 - weft's runtime keeps its own control-plane and node-agent records, the state of its edge
-  gateway and its components.
+  gateway, its components, and the run-time records of the moved domains (D7 A: instances,
+  placement decisions, secret deliveries, releases and their steps, drift, alerts, engines and
+  offering plans; § Moved).
 - The multi-tenant example keeps what makes it a product: tenants and accounts, management API
   access, CI/CD pipelines, tenant clusters, the product marketplace, prices and statements, and the
   tenant actors.
@@ -65,7 +66,8 @@ Sources, and how they are cited:
 ## Moved
 
 `blocks/` holds the items § Domains sends to cloudspec, taken from `weft@6798e7d:ess/`. Each
-item names its source as `weft@6798e7d:ess/<path>:<line>`; entity names are weft's.
+item names its source as `weft@6798e7d:ess/<path>:<line>`; entity names are weft's. The counts
+below are after D7 A (§ D7 A: run-time records stay in weft).
 
 | layer | block | entities | from weft | rows of § Domains |
 |---|---|---|---|---|
@@ -76,18 +78,18 @@ item names its source as `weft@6798e7d:ess/<path>:<line>`; entity names are weft
 | 3 | `scope` | 1: `Scope` (new) | none | D1 A |
 | 4 | `resources` | 4 | `3-resources/resources.yaml` | 6 |
 | 4 | `artifacts` | 2 | `3-resources/artifacts.yaml` | 7 |
-| 5 | `workloads` | 13 | `4-applications/workloads.yaml` | 10 |
+| 5 | `workloads` | 12 | `4-applications/workloads.yaml` | 10 |
 | 5 | `claims` | 2 | `5-runtime/claims.yaml` | 11 |
-| 6 | `scheduling` | 4 | `5-runtime/scheduling.yaml` | 12 |
+| 6 | `scheduling` | 3 | `5-runtime/scheduling.yaml` | 12 |
 | 6 | `identity` | 4 | `5-runtime/identity.yaml` | 14 |
-| 6 | `secrets` | 5 | `5-runtime/secrets.yaml` | 15 |
-| 6 | `observability` | 7 | `5-runtime/observability.yaml` | 16 |
+| 6 | `secrets` | 4 | `5-runtime/secrets.yaml` | 15 |
+| 6 | `observability` | 6 | `5-runtime/observability.yaml` | 16 |
 | 6 | `limits` | 3 | `8-economy/metering.yaml` (moving part) | 22 |
 | 7 | `edge` | 3: `EdgeCertificate`, `Endpoint`, `Route` | `5-runtime/edge.yaml`, `4-applications/formations.yaml` | 18, 9 |
-| 8 | `services` | 7 | `7-services/catalog.yaml` (moving part) | 21 |
+| 8 | `services` | 5 | `7-services/catalog.yaml` (moving part) | 21 |
 | 9 | `architecture` | 9 | `4-applications/formations.yaml` (moving part) | 9 |
-| 11 | `deployments` | 8 | `6-delivery/deployments.yaml` | 19 |
-| 13 | `actors` | 9 actors: 8 system actors and `Client` | `9-actors/actors.yaml` | 23 |
+| 11 | `deployments` | 5 | `6-delivery/deployments.yaml` | 19 |
+| 13 | `actors` | 6 actors: `ClusterOperator`, `Translator`, `Instance`, `EdgeGateway`, `ReleaseController`, `Client` | `9-actors/actors.yaml` | 23 |
 
 The entity lists match § Domains. `Cloud` moves without `control_plane` and `access_mode` (row 2,
 C3). `blocks/components.yaml` holds the two `StampedAt` conversions of
@@ -97,10 +99,10 @@ Decisions:
 
 - D1 A. `cloud.scope.Scope` replaces `weft.accounts.Account`: `account_id` reads `scope_id`,
   `caller.account_id` reads `caller.scope_id`, and names with `Account` or `Tenant` read `Scope`
-  (`ScopeNotClosed`, `StopScopeInstances`, `ScopeKernelShared`, `ScopeSeparation`). The scheduler's
-  rule is "instances of different isolation scopes never share a kernel"; observability reads per
-  scope. Weft's comments keep the words account and tenant; each block's header says they read
-  scope.
+  (`ScopeNotClosed`, `ScopeSeparation`). The scheduler's rule reads "instances of different
+  isolation scopes never share a kernel"; `PlaceInstance`, which enforced it, stays in weft under
+  D7 A. Observability reads per scope. Weft's comments keep the words account and tenant; each
+  block's header says they read scope.
 - Principal: `PrincipalId` stays as a caller identifier held by value. No block holds a principal
   entity; the relations to `weft.accounts.Principal` (`Box`, `Session`, `DeploymentSource`,
   `Plan`, `Release`) are dropped, and the guards that compare `caller.principal_id` stay.
@@ -117,9 +119,9 @@ Decisions:
 - Layers: references the blocks inherit from weft's layering still point upward, mostly to
   `architecture` (weft's `formations` sat in layer 4, the composition sits in layer 9), and
   `infrastructure` and `inventory` reference each other in layer 2. `scripts/layers-known.txt`
-  lists these 84 edges (76 upward, 8 that close the cycle); `scripts/check-layers.sh` passes them
-  and fails on any other violation and on a listed edge that no longer occurs, so the list only
-  shrinks. Each edge is turned around in `epic:building-blocks`.
+  lists these edges, 78 after D7 A (70 upward, 8 that close the cycle); `scripts/check-layers.sh`
+  passes them and fails on any other violation and on a listed edge that no longer occurs, so the
+  list only shrinks. Each edge is turned around in `epic:building-blocks`.
 - D2 A: `scripts/vendor.sh <system> <out-dir>` writes the renamed copy and `cloud.lock`;
   `scripts/vendor.sh --check <out-dir>` is the digest check.
 - `LoomAgent` reads `Agent`.
@@ -143,6 +145,80 @@ Cuts that change behaviour (each names an entity that stays in weft):
 Not moved: `Export`, `Cluster`, `ClusterNodePool`, the metering and pricing entities, and the other
 items § Domains keeps in weft.
 
+### D7 A: run-time records stay in weft
+
+The owner's pick of 2026-11-28, shortly before 05:00 CET (decision D7, option A): cloudspec keeps
+what is designed before anything runs (blocks, contracts, needs, the binding format, static
+admission, the reference in-memory runtime); weft keeps what exists while it runs (run-time
+records, engines, actual bindings, run-time admission).
+
+Trimmed from `blocks/`, with every command, view, event, error, type and grant that existed only
+for them:
+
+| block | entities | commands | views |
+|---|---|---|---|
+| `workloads` | `Instance` | 19: `CreateInstance`, `ScheduleInstance`, the instance lifecycle and its records, `OpenExec`, `RestoreSnapshot`, `StopScopeInstances` | 7 |
+| `scheduling` | `PlacementDecision` | 5: `PlaceInstance`, `BindPlacement`, `PreemptPlacement`, `ReleasePlacement`, `RecordPlacementAssigned` | 6 |
+| `secrets` | `SecretDelivery` | 1: `DeliverSecret` | 1 |
+| `deployments` | `Release`, `ReleaseStep`, `Drift` | 14: `ApplyPlan`, `PlanRollback`, the release, step and drift commands | 5 |
+| `observability` | `Alert` | 4: `FireAlert`, `RecordAlertNotification`, `ResolveAlert`, `ResolveDeletedRuleAlerts` | 2 |
+| `services` | `Engine`, `OfferingPlan` | 4: `RegisterEngine`, `RetireEngine`, `AddOfferingPlan`, `RetireOfferingPlan` | 2 |
+| `actors` | `NodeAgent`, `Scheduler`, `ControlPlane` (actors) | | |
+
+The identifiers `SecretDeliveryId`, `ReleaseStepId`, `DriftId`, `AlertId` and
+`PlacementDecisionId` go with them. `InstanceId`, `ReleaseId`, `EngineId` and `OfferingPlanId`
+stay in `shared` as values.
+
+What the kept entities and commands lose or change:
+
+- Relation dropped, identifier kept by value: `IdentityDocument`, `LogStream`, `MetricSeries`,
+  `SchedulingRequest`, `Box`, `Invocation`, `Snapshot` -> `Instance`; `Plan.live_release` ->
+  `Release`; `Offering.engine`, `ServiceInstance.engine` -> `Engine`; `ServiceInstance.plan` ->
+  `OfferingPlan`.
+- Field dropped: `Plan.rollback_of` (only `PlanRollback` set it; a rollback restores a release).
+- Guards cut, because they read a trimmed row: the instance's existence, node, workload, scope
+  and liveness in `IssueIdentityDocument`, `OpenLogStream`, `CloseInstanceLogStreams`,
+  `RegisterInstanceSeries`, `RetireInstanceMetricSeries`, `SubmitSchedulingRequest`,
+  `RecordBoxStarted`, `RecordInvocationStarted`, `RecordReplicaEnded` and `TakeSnapshot`; the
+  reservation checks in `DeclareUnschedulable`, `WithdrawSchedulingRequest` and
+  `RequestScaleDown`; the engine and plan checks in `PublishOffering`, `SwapOfferingEngine`,
+  `MoveServiceInstanceEngine`, `ProvisionServiceInstance` and `ChangeServicePlan`; the
+  live-release check in `RecordPlanResult`. The scope checks among them (an instance of another
+  scope) leave with the instance; weft's run-time admission keeps them.
+- Inputs added where a value came from a trimmed row: `TakeSnapshot` takes `workload_id`, checked
+  to exist and to be of the request's scope; `RegisterInstanceSeries` takes `scope_id`;
+  `ProvisionServiceInstance` and `ChangeServicePlan` take `durability`.
+- `BindGang` and `AbandonGang` no longer move the gang's reservations, and a gang member waits
+  when it is unschedulable. No command here moves a single request to placed; weft does when it
+  binds a placement. `RecordReplicaEnded` no longer marks the instance counted out.
+- 80 commands lost their only actor with `NodeAgent`, `Scheduler` and `ControlPlane` (24 in
+  `workloads`, 13 in `observability`, 10 in `scheduling`, 7 in `services`, 5 each in `claims` and
+  `inventory`, 4 each in `identity` and `resources`, 3 each in `infrastructure` and `limits`, 1
+  each in `architecture` and `artifacts`). They still validate; which actor of a deployment runs
+  them is open with the candidates below.
+
+Open under D7: run-time or design-time. Not trimmed; each is decided on its own:
+
+- `workloads.Invocation`: one call of a function; exists only while a request runs.
+- `workloads.Wake`: one wake-up of a sleeping service, made by traffic.
+- `workloads.Session`: an interactive session a caller opens on a running box.
+- `workloads.Snapshot`: taken from a running instance; its artifact may outlive it as design input.
+- `scheduling.SchedulingRequest`: made per instance when it is created; the request of a run.
+- `scheduling.ScaleRequest`: asked of a node pool when an instance is unschedulable or a node idle.
+- `scheduling.Gang`: the members are instances; the gang's shape may be design-time.
+- `identity.TokenExchange`: one exchange of a running workload's identity document for a token.
+- `identity.IdentityDocument`: issued to one running instance and renewed while it runs.
+- `secrets.SecretVersion`: a value written while the cloud runs; the secret's name is design-time.
+- `observability.MetricSeries`: registered by a running instance or node.
+- `observability.LogStream`: opened per running instance.
+- `deployments.Translation`: one run of a translator over a source; its output is design-time.
+- `deployments.Plan`: the diff against what runs; its simulation is static admission.
+- `services.ServiceInstance`: a provisioned service; its declaration in an architecture is
+  design-time.
+- `services.Backup`, `services.Restore`: taken and run while the service runs.
+- Actors `EdgeGateway`, `ReleaseController`, `Translator`, `Instance`: each acts on records of a
+  run; `Translator` also writes design-time formation rows.
+
 ## Domains
 
 One row per domain file. "Reason" cites the file's own summary or header. Entities are cited by
@@ -159,20 +235,20 @@ the line of their `- name:`.
 | 7 | 3 | `artifacts` | to cloudspec | `Artifact` (:43), `Attestation` (:106) | the account relation (§ Coupling) | "Content-addressed, signed blobs ... code bundles, images, formation documents, model weights" (`weft:ess/3-resources/artifacts.yaml:3-5`) |
 | 8 | 3 | `cluster` | split | `Topology` (:211), `TopologyGroup` (:247), `TopologyLink` (:313): the structure of nodes (a rack, a zone, a GPU island; `weft:ess/3-resources/cluster.yaml:244-245`) | example: `Cluster` (:86), `ClusterNodePool` (:144): tenant clusters an account creates | "tenant clusters, a first-class resource an account creates, deploys into and deletes" (`weft:ess/3-resources/cluster.yaml:1`) |
 | 9 | 4 | `formations` | split | `Formation` (:79), `FormationRevision` (:146), `Environment` (:181), `Component` (:234), `Link` (:261), `Endpoint` (:290), `Route` (:361), `Config` (:392), `ConfigMount` (:413), `ConfigOverride` (:441), `ScaleSetting` (:467): the architecture as data | example: `Export` (:327): an endpoint shared to another account | topology as rows, "frozen into an immutable FormationRevision" (`weft:ess/4-applications/formations.yaml:5-8`); Export moved here from accounts (`weft:docs/layers.md:28-29`) |
-| 10 | 4 | `workloads` | to cloudspec | `Runtime` (:363), `Workload` (:394), `Instance` (:517), `Service` (:725), `Wake` (:820), `Invocation` (:855), `Job` (:931), `Box` (:1009), `Session` (:1100), `Schedule` (:1146), `Trigger` (:1187), `Snapshot` (:1233), `WarmPool` (:1288) | the account and principal relations (§ Coupling) | "The workload of one component on three independent axes (package, shape, claims) ... and every running copy of it" (`weft:ess/4-applications/workloads.yaml:9-11`) |
+| 10 | 4 | `workloads` | split | `Runtime` (:363), `Workload` (:394), `Service` (:725), `Wake` (:820), `Invocation` (:855), `Job` (:931), `Box` (:1009), `Session` (:1100), `Schedule` (:1146), `Trigger` (:1187), `Snapshot` (:1233), `WarmPool` (:1288) | runtime (D7 A): `Instance` (:517); the account and principal relations (§ Coupling) | "The workload of one component on three independent axes (package, shape, claims) ... and every running copy of it" (`weft:ess/4-applications/workloads.yaml:9-11`) |
 | 11 | 5 | `claims` | to cloudspec | `Claim` (:73), `Binding` (:166) | the account relation (§ Coupling) | "What a running instance or a component holds" (`weft:ess/5-runtime/claims.yaml:30-31`) |
-| 12 | 5 | `scheduling` | to cloudspec | `SchedulingRequest` (:56), `PlacementDecision` (:183), `Gang` (:315), `ScaleRequest` (:362) | the tenant and account relations and the tenant rule (§ Coupling) | "Placing instances on nodes ... Priority classes decide preemption ... Scale requests ask a node pool" (`weft:ess/5-runtime/scheduling.yaml:11-14`) |
+| 12 | 5 | `scheduling` | split | `SchedulingRequest` (:56), `Gang` (:315), `ScaleRequest` (:362) | runtime (D7 A): `PlacementDecision` (:183) and the placement commands; the tenant and account relations and the tenant rule (§ Coupling) | "Placing instances on nodes ... Priority classes decide preemption ... Scale requests ask a node pool" (`weft:ess/5-runtime/scheduling.yaml:11-14`) |
 | 13 | 5 | `nodes` | stays | none | `NodeSession` (:55), `Assignment` (:105), `InstanceObservation` (:192), `NodeObservation` (:251), `UsageReport` (:290), `NodeDrain` (:354), `Attachment` (:396), `ExecSession` (:436) | "the control plane's durable record of the worker plane", carried by `protocols/node-channel.yaml` (`weft:ess/5-runtime/nodes.yaml:1-7`): weft's own control-plane design |
 | 14 | 5 | `identity` | to cloudspec | `TrustDomain` (:70), `IdentityDocument` (:139), `ExchangePolicy` (:237), `TokenExchange` (:294) | the tenant and account relations (§ Coupling) | workload identity documents, a trust domain, token exchange (`weft:ess/5-runtime/identity.yaml:19-22`) |
-| 15 | 5 | `secrets` | to cloudspec | `SecretBackend` (:74), `Secret` (:97), `SecretVersion` (:159), `SecretGrant` (:186), `SecretDelivery` (:226) | the account relation (§ Coupling) | "Secret custody ... versions ... grants ... backends ... delivery" (`weft:ess/5-runtime/secrets.yaml:12-14`) |
-| 16 | 5 | `observability` | to cloudspec | `LogStream` (:92), `TelemetrySink` (:152), `NotificationTarget` (:204), `MetricSeries` (:252), `AlertRule` (:313), `Alert` (:355), `TelemetryPolicy` (:408) | the account relations and the per-account read rule (§ Coupling) | "Logs, metrics, alerts and traces of instances, nodes and weft itself" (`weft:ess/5-runtime/observability.yaml:25-27`); KPIs read these |
+| 15 | 5 | `secrets` | split | `SecretBackend` (:74), `Secret` (:97), `SecretVersion` (:159), `SecretGrant` (:186) | runtime (D7 A): `SecretDelivery` (:226); the account relation (§ Coupling) | "Secret custody ... versions ... grants ... backends ... delivery" (`weft:ess/5-runtime/secrets.yaml:12-14`) |
+| 16 | 5 | `observability` | split | `LogStream` (:92), `TelemetrySink` (:152), `NotificationTarget` (:204), `MetricSeries` (:252), `AlertRule` (:313), `TelemetryPolicy` (:408) | runtime (D7 A): `Alert` (:355); the account relations and the per-account read rule (§ Coupling) | "Logs, metrics, alerts and traces of instances, nodes and weft itself" (`weft:ess/5-runtime/observability.yaml:25-27`); KPIs read these |
 | 17 | 5 | `node` | stays | none | `LocalProcess` (:43), `LocalEndpointSession` (:124) | "the records weft-node keeps on its own node" (`weft:ess/5-runtime/node.yaml:1`): weft's node agent |
-| 18 | 5 | `edge` | split | `EdgeCertificate` (:155): the certificate of a public entry point | `RouteBackend` (:34), `HeldRequest` (:97): weft-edge's state, including requests held while a service wakes | "the records weft-edge keeps in front of the public endpoints" (`weft:ess/5-runtime/edge.yaml:1-3`); certificates are a cloud-layer port, C4 (`platform-ports:352`) |
-| 19 | 6 | `deployments` | to cloudspec | `Translator` (:297), `DeploymentSource` (:331), `Translation` (:388), `CoverageEntry` (:467), `Plan` (:502), `Release` (:580), `ReleaseStep` (:656), `Drift` (:730) | example: the account and principal relations (§ Coupling). No translator stays in weft: weft runs only cloudspec specifications, and its ESS-system and agent sources become inbound translators of cloudspec (§ Translation) | sources (Compose, Helm, Kubernetes) translated with a coverage report, plans with simulation, rollouts, drift (`weft:ess/6-delivery/deployments.yaml:12-15`): the translation path of § Translation |
+| 18 | 5 | `edge` | split | `EdgeCertificate` (:155): the certificate of a public entry point | `RouteBackend` (:34), `HeldRequest` (:97): weft-edge's state, including requests held while a service wakes | "the records weft-edge keeps in front of the public endpoints" (`weft:ess/5-runtime/edge.yaml:1-3`); certificates are a cloud-layer port, C4 (`platform-ports.md:370-380`) |
+| 19 | 6 | `deployments` | split | `Translator` (:297), `DeploymentSource` (:331), `Translation` (:388), `CoverageEntry` (:467), `Plan` (:502) | runtime (D7 A): `Release` (:580), `ReleaseStep` (:656), `Drift` (:730); example: the account and principal relations (§ Coupling). No translator stays in weft: weft runs only cloudspec specifications, and its ESS-system and agent sources become inbound translators of cloudspec (§ Translation) | sources (Compose, Helm, Kubernetes) translated with a coverage report, plans with simulation, rollouts, drift (`weft:ess/6-delivery/deployments.yaml:12-15`): the translation path of § Translation |
 | 20 | 6 | `pipelines` | example | none | example: `ForgeConnection` (:46), `RunnerPool` (:101), `RunnerJob` (:175), `BuildCache` (:267), `DeployGate` (:338), `GateCheck` (:398) | "CI/CD on weft" (`weft:ess/6-delivery/pipelines.yaml:4-5`): a product feature of the example |
-| 21 | 7 | `catalog` | split | `Engine` (:95), `Offering` (:122), `OfferingPlan` (:158), `ServiceInstance` (:198), `ServiceBinding` (:300), `Backup` (:341), `Restore` (:380): managed services as blocks (queue, stream, cache, kv, sql, object store, search, vector, scheduler, model endpoint; `weft:docs/domain-sketch.md:54-56`) | example: `Publisher` (:420), `Product` (:445), `ProductVersion` (:480), `Installation` (:537): ready-made applications offered to tenants (`weft:docs/domain-sketch.md:554`) | "Managed services weft provides by name" (`weft:ess/7-services/catalog.yaml:16-18`); price is already outside the catalog (`:11-12`) |
+| 21 | 7 | `catalog` | split | `Offering` (:122), `ServiceInstance` (:198), `ServiceBinding` (:300), `Backup` (:341), `Restore` (:380): managed services as blocks (queue, stream, cache, kv, sql, object store, search, vector, scheduler, model endpoint; `weft:docs/domain-sketch.md:54-56`) | example: `Publisher` (:420), `Product` (:445), `ProductVersion` (:480), `Installation` (:537): ready-made applications offered to tenants (`weft:docs/domain-sketch.md:554`); runtime (D7 A): `Engine` (:95), `OfferingPlan` (:158) | "Managed services weft provides by name" (`weft:ess/7-services/catalog.yaml:16-18`); price is already outside the catalog (`:11-12`) |
 | 22 | 8 | `metering` | split | `Deadline` (:376), `Concurrency` (:472), `Rate` (:513): limits a workload or an endpoint consumes, parameters of an architecture | example: `UsageRecord` (:182, rolled up the account tree), `PriceList` (:293), `Price` (:336), `Budget` (:415), `PricingModel` (:553), `PricingAssignment` (:591), `Statement` (:650) | "Usage per meter and period, append-only, rolled up the account tree; the cluster's price ...; statements of charges ...; and the limits that are consumed" (`weft:ess/8-economy/metering.yaml:9-13`); limits classes `weft:docs/domain-sketch.md:412` |
-| 23 | 9 | `actors` | split | an actor set of its own, from `ClusterOperator` (:41), `NodeAgent` (:678), `Scheduler` (:764), `Translator` (:849), `Instance` (:875), `EdgeGateway` (:900), `ReleaseController` (:926), `ControlPlane` (:966), plus clients that generate load | example: `TenantOwner` (:128), `AccountAdmin` (:226), `Deployer` (:339), `Viewer` (:487), `Billing` (:509), `Automation` (:527), `Anonymous` (:665), `ManagementApi` (:915); runtime: weft's grants of the system actors | "Every actor of weft and the commands it may run" (`weft:ess/9-actors/actors.yaml:3-4`); an actor grants commands of every layer, so each system keeps its own list |
+| 23 | 9 | `actors` | split | an actor set of its own, from `ClusterOperator` (:41), `Translator` (:849), `Instance` (:875), `EdgeGateway` (:900), `ReleaseController` (:926), plus clients that generate load | example: `TenantOwner` (:128), `AccountAdmin` (:226), `Deployer` (:339), `Viewer` (:487), `Billing` (:509), `Automation` (:527), `Anonymous` (:665), `ManagementApi` (:915); runtime: weft's grants of the system actors, and (D7 A) `NodeAgent` (:678), `Scheduler` (:764), `ControlPlane` (:966) | "Every actor of weft and the commands it may run" (`weft:ess/9-actors/actors.yaml:3-4`); an actor grants commands of every layer, so each system keeps its own list |
 
 Every "account relation" and "tenant relation" a row leaves in weft is the example's: under D1 A
 the runtime sees a `scope`, and the example maps one account to one scope. Rows 13, 17 and 18 are
@@ -340,10 +416,10 @@ and agenticspec's evaluation layer (`agenticspec:blocks/ess-inputs.yaml`, `10-ev
   (`ess:crates/infra/infra-spec/src/simulate.rs:355-360`); it runs inside the projection
   (`ess:crates/infra/infra-project/src/project.rs:565`); no `ess` subcommand runs it alone
   (`ess --help` tree read for `infra`, `generate project`, `verify`).
-- **E7-E10. Ports.** From the platform-ports design (`platform-ports:556-578`): a component cannot
-  declare a port (gap 26), an `external:` branch cannot name what answers it (27), a requested
-  effect is not linked to its observation (28), and a realization cannot pick an adapter per
-  placement (29). cloudspec's realization needs the same four.
+- **E7-E10. Ports.** From the platform-ports design (`platform-ports.md:582-606`): a component
+  cannot declare a port (gap 26), an `external:` branch cannot name what answers it (27), a
+  requested effect is not linked to its observation (28), and a realization cannot pick an adapter
+  per placement (29). cloudspec's realization needs the same four.
 
 What cloudspec would need from ESS, in order: E1 to E3 as one feature (a manifest entry that
 imports a pinned set of another system's domains, keeping their names, with relations into them
@@ -372,9 +448,9 @@ allowed); E5; E4; E7 to E10.
 - Drivers: host (shipped), Kubernetes deployment and namespace driver (active), Docker and
   Firecracker (proposed) (`substrate:ROADMAP.md:29-31`).
 - For cloudspec it is one realization target for the node-layer ports (N1 to N7,
-  `platform-ports:51-73`); the cloud-layer ports (C1 to C9) are served by adapters of the product
-  or the vendor (`platform-ports:448-472`). cloudspec specifies the ports; it does not depend on
-  substrate.
+  `platform-ports.md:68-74`); the cloud-layer ports (C1 to C9) are served by adapters of the
+  product or the vendor (`platform-ports.md:466-492`). cloudspec specifies the ports; it does not
+  depend on substrate.
 
 ## weft after the cut: a runtime and an example
 
@@ -384,8 +460,8 @@ allowed); E5; E4; E7 to E10.
 - The multi-tenant cloud becomes an example specification weft runs, kept in weft's repository:
   one cloudspec architecture document plus the example's product domains (`accounts`, `access`,
   `pipelines`, tenant clusters, products, prices, statements, the tenant actors) and its consoles.
-- weft's platform-ports design (`platform-ports:51-73`, 16 ports in two layers; adapters per
-  placement `:448-472`) becomes cloudspec's realization model; weft serves its adapters.
+- weft's platform-ports design (`platform-ports.md:64-85`, 16 ports in two layers; adapters per
+  placement `:466-492`) is cloudspec's port model; weft serves its adapters.
 - weft's lowering per placement (`weft:docs/domain-sketch.md:711-718`: local, hosts, aws,
   kubernetes) is the first set of placements weft realizes a specification on; a `memory`
   placement serves every port in one process.
