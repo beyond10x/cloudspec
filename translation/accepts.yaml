@@ -7,6 +7,9 @@ workload_kinds:
   agent:
     shapes: [service, job, schedule]
     summary: an agent document by digest, run by the runtime bound to role agent-runtime; it stays an agent and never becomes a generic process
+  snippet:
+    shapes: [job]
+    summary: one bounded command (command, environment) run to its end, package kind snippet; generated for weft only, no inbound translator maps to it
 shapes:
   service: persistent replicas, restarted when they end
   job: runs its task to the end, one run per replica

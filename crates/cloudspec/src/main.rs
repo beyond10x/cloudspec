@@ -4,6 +4,7 @@
 //! cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
 //! cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
 //!     [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
+//! cloudspec generate weft --from <bundle-or-architecture> [--binding <file>] --out <submission.json>
 //! cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>
 //! cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
 //!     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
@@ -40,7 +41,9 @@
 //! - `links`: `{from, to, carries, protocol, source}` (`protocol` when the source names a
 //!   transport); `border`: names of parts;
 //! - `source` on the document and on every part and link: `{format, digest, path}`
-//!   (`story:source-field`).
+//!   (`story:source-field`);
+//! - a `workloads` part of `kind: snippet` (`command`, `environment`), read by `generate weft`
+//!   only (`src/generate/weft.rs`).
 //!
 //! A binding (`generate kubernetes --binding <file>`, layer 10): `{binding, architecture, roles:
 //! {<role>: {image, checks: {<step>: <check>}}}, needs: {<contract>: {<name>: {engine}}}}`; it
@@ -69,6 +72,7 @@ const USAGE: &str = "usage:
   cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
   cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
       [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
+  cloudspec generate weft --from <bundle-or-architecture> [--binding <file>] --out <submission.json>
   cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>
   cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
       [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]";
@@ -101,6 +105,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     match words.as_slice() {
         ["translate", "agenticspec"] => translate_cmd(rest),
         ["generate", "kubernetes"] => generate_cmd(rest),
+        ["generate", "weft"] => generate::weft::run(rest),
         ["check", "kubernetes"] => check_cmd(rest),
         ["render", "html"] => render_cmd(rest),
         _ => Err(USAGE.into()),

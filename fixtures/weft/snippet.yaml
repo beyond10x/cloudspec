@@ -1,0 +1,18 @@
+format: cloudspec-architecture/1
+architecture: hello
+summary: One snippet, one bounded command run to its end on the local placement.
+parts:
+  jobs:
+    block: scope
+  hello:
+    block: workloads
+    kind: snippet
+    in: jobs
+    command:
+    - sh
+    - -c
+    - echo hello
+    environment:
+      GREETING: hello
+links: []
+border: []

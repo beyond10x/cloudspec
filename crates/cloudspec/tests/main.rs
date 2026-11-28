@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 
 mod agents;
 mod render;
+mod weft;
 
 const BUNDLE: &str = "agenticspec/neutral/neutral.bundle.yaml";
 const REFS: &str = "cloudspec/refs.yaml";

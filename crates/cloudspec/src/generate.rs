@@ -29,6 +29,7 @@
 //! destination) are written by [`network`].
 
 pub mod network;
+pub mod weft;
 
 use std::collections::BTreeMap;
 

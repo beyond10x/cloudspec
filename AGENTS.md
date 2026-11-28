@@ -41,7 +41,8 @@ new code is written before the specification of what it implements.
   `task check:rust` tests every crate.
 - `crates/cloudspec/`: the `cloudspec` CLI, a first slice: `translate agenticspec` (an
   `agenticspec-deployment/1` bundle to a `cloudspec-architecture/1` document), `generate kubernetes`
-  (plain manifests, one file per object, and `coverage.json`) and `check kubernetes` (R68 of
+  (plain manifests, one file per object, and `coverage.json`), `generate weft` (the
+  `cloudspec-weft-submission/1` document, `docs/layers.md` § 11) and `check kubernetes` (R68 of
   `story:generate-out-kubernetes`). The constructs it uses are listed in its `src/main.rs`.
 - `translation/accepts.yaml` (`cloudspec-accepts/1`): the accepted workload kinds, shapes and
   roles, and per inbound translator the source kinds it maps with the refusal name of each one it
@@ -49,7 +50,8 @@ new code is written before the specification of what it implements.
   by it alone.
 - `fixtures/`: `agenticspec/` (input bundles with `SHA256SUMS`), `cloudspec/` (architectures, and
   `workstation.binding.yaml`, the binding of role `agent-runtime` for the workstation bundle),
-  `kubernetes/` (golden manifests; `broken/<case>/`, one manifest set per refusal of the check).
+  `kubernetes/` (golden manifests; `broken/<case>/`, one manifest set per refusal of the check),
+  `weft/` (architectures and golden weft submissions; `every.yaml` reaches each row of the table).
   `task fixtures` regenerates the golden files.
 
 ### Planned: named here, not in the tree yet
