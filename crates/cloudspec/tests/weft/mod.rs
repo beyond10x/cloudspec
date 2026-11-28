@@ -356,6 +356,26 @@ fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and
         ("links[4]", "weft_data_link_unsupported", "data push"),
         ("links[5]", "weft_data_link_unsupported", "data pull"),
         (
+            "parts.pool-daemon.ports[0].activation",
+            "weft_socket_activation_unsupported",
+            "activation none",
+        ),
+        (
+            "parts.pool-daemon.ports[0].unix",
+            "weft_deployer_path_unsupported",
+            "${runtime_dir}/poold/jobs.sock",
+        ),
+        (
+            "parts.pool-daemon.volumes[0].host_path",
+            "weft_deployer_path_unsupported",
+            "${home}/checkouts",
+        ),
+        (
+            "parts.pool-daemon.environment",
+            "weft_process_environment_unsupported",
+            "pool-daemon",
+        ),
+        (
             "parity",
             "weft_parity_unsupported",
             "workstation, build-node",

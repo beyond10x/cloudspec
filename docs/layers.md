@@ -653,6 +653,9 @@ format `cloudspec-weft-submission/1`:
   | `weft_snippet_command` | a snippet without a command (a non-empty list of strings) |
   | `weft_snippet_environment` | a snippet environment that is not a map of scalars |
   | `weft_block_unsupported` | a part of any other block (a contract, a non-external actor) |
+  | `weft_socket_activation_unsupported` | the `activation` of a unix socket or FIFO port |
+  | `weft_deployer_path_unsupported` | a path starting with `${runtime_dir}/` or `${home}/` (a socket path, a `host_path`, a `mount`) |
+  | `weft_process_environment_unsupported` | the `environment` of a process workload |
 
   The table is one constant, `crates/cloudspec/src/generate/weft/runs.rs`; it shrinks as weft
   grows.

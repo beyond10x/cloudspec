@@ -7,7 +7,8 @@
 //! [`runs`]: a workload of kind `snippet` (one bounded command) maps; every other workload kind
 //! (service, agent, frontend, a host process), a port (TCP, contract, unix socket, FIFO), an egress
 //! destination, a link and a data link, an ingress on the border, an endpoint, a secret, a volume,
-//! a host directory, a scope placement and a parity is refused by name with the note "weft does
+//! a host directory, a scope placement, a parity, the activation of a socket port, a path of the
+//! deploying user and the environment of a host process is refused by name with the note "weft does
 //! not run this yet". The architecture check runs first and refuses as in every other command. As
 //! the Kubernetes generator does, the file is written and a refusal makes the exit code 1.
 //!
@@ -82,6 +83,16 @@ fn host_and_network(step: &mut Step, pp: &str, p: &Value) {
         if let Some(k) = crate::arch::socket(x) {
             let path = x.get(k).and_then(text).unwrap_or_default();
             cover(step, runs::SOCKET, &xp, &named(&format!("{k} {path}")));
+            if let Some(a) = x.get("activation").and_then(text) {
+                let o = format!("{xp}.activation");
+                cover(
+                    step,
+                    runs::SOCKET_ACTIVATION,
+                    &o,
+                    &named(&format!("activation {a}")),
+                );
+            }
+            deployer_path(step, &format!("{xp}.{k}"), &path);
         } else if x.get("direction").is_some() {
             let dir = x.get("direction").and_then(text).unwrap_or_default();
             cover(
@@ -109,6 +120,17 @@ fn host_and_network(step: &mut Step, pp: &str, p: &Value) {
     for (i, x) in seq(p.get("volumes")).iter().enumerate() {
         let path = x.get("host_path").and_then(text).unwrap_or_default();
         cover(step, runs::HOST_PATH, &format!("{pp}.volumes[{i}]"), &path);
+        for k in ["host_path", "mount"] {
+            let v = x.get(k).and_then(text).unwrap_or_default();
+            deployer_path(step, &format!("{pp}.volumes[{i}].{k}"), &v);
+        }
+    }
+}
+
+/// A path relative to the deploying user (`${runtime_dir}/`, `${home}/`), refused by name.
+fn deployer_path(step: &mut Step, object: &str, path: &str) {
+    if crate::arch::deployer_prefix(path).is_some() {
+        cover(step, runs::DEPLOYER_PATH, object, path);
     }
 }
 
@@ -209,6 +231,10 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
                     &format!("{pn}, workload kind {k}{shape}"),
                 );
                 host_and_network(&mut step, &pp, p);
+                if p.get("environment").is_some() {
+                    let o = format!("{pp}.environment");
+                    cover(&mut step, runs::PROCESS_ENVIRONMENT, &o, pn);
+                }
             }
             (Some("resources"), Some("volume")) => cover(&mut step, runs::VOLUME, &pp, pn),
             (Some("endpoints"), _) => cover(&mut step, runs::ENDPOINT, &pp, pn),

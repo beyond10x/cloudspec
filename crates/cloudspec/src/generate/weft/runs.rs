@@ -43,8 +43,11 @@ pub const SHAPE: usize = 23;
 pub const COMMAND_MISSING: usize = 24;
 pub const ENVIRONMENT_INVALID: usize = 25;
 pub const OTHER_BLOCK: usize = 26;
+pub const SOCKET_ACTIVATION: usize = 27;
+pub const DEPLOYER_PATH: usize = 28;
+pub const PROCESS_ENVIRONMENT: usize = 29;
 
-pub const TABLE: [Row; 27] = [
+pub const TABLE: [Row; 30] = [
     Row {
         what: "one bounded command on the local placement, package kind snippet",
         runs: Runs::Yes("cloud.workloads.Workload package_kind Snippet"),
@@ -152,5 +155,17 @@ pub const TABLE: [Row; 27] = [
     Row {
         what: "a block weft does not run",
         runs: Runs::No("weft_block_unsupported"),
+    },
+    Row {
+        what: "the activation of a unix socket or FIFO port",
+        runs: Runs::No("weft_socket_activation_unsupported"),
+    },
+    Row {
+        what: "a path in the deploying user's runtime directory or home",
+        runs: Runs::No("weft_deployer_path_unsupported"),
+    },
+    Row {
+        what: "the environment of a host process",
+        runs: Runs::No("weft_process_environment_unsupported"),
     },
 ];

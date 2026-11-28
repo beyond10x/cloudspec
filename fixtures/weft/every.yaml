@@ -54,12 +54,14 @@ parts:
     shape: daemon
     in: host
     command: [poold, serve]
+    environment:
+      POOLD_LOG: info
     isolation: none
     run_as: {user: deployer}
     ports:
-    - {name: jobs, unix: /run/poold/jobs.sock}
+    - {name: jobs, unix: /run/poold/jobs.sock, activation: socket}
     volumes:
-    - {host_path: /srv/checkouts, mount: same, mode: rw}
+    - {host_path: '${home}/checkouts', mount: same, mode: rw}
   data:
     block: resources
     kind: volume
