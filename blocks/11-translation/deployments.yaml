@@ -12,7 +12,7 @@
 domain: cloud.deployments
 
 summary: >-
-  Deployment sources (weft, Compose, Helm, Kubernetes, ESS system, agent), their
+  Deployment sources (weft, Compose, Helm, Kubernetes, ESS system, agent, cloudspec), their
   deterministic translation into formation revisions with a coverage report, and plans of a
   revision for an environment, with simulation. Releases, their steps, rollbacks and drift are
   weft's run-time records (D7 A).
@@ -37,6 +37,7 @@ types:
       - EssSystem   # ess-system: an ESS system.yaml
       - Agent       # agent: an agent document (a runtime and a task, both by digest)
       - Training    # training (later): a model program + corpus + data pipeline
+      - Cloudspec   # cloudspec: a cloudspec-weft-submission/1 document (architecture, binding, coverage)
 
   # Section 5 "Translation": "source digest". The content digest of the source's bytes (for
   # helm: the chart archive). Values files are digested apart (HelmValues).

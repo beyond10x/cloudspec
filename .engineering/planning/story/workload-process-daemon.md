@@ -2,15 +2,16 @@
 format: aep.planning-md/3
 id: story:workload-process-daemon
 kind: story
-status: active
+status: implemented
 title: 'A host process workload: kind process, shape daemon, isolation none, reload'
 relations:
 - decomposes: epic:building-blocks
 - serves: vision:cloudspec
-revision: 4
+revision: 5
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-28T09:56:26Z", actor: "human:operator", revision: 3}
 - {from: "proposed", to: "active", at: "2026-11-28T09:56:27Z", actor: "human:operator", revision: 4}
+- {from: "active", to: "implemented", at: "2026-11-28T10:28:14Z", actor: "human:operator", revision: 5, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 

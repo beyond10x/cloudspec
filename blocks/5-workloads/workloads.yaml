@@ -330,9 +330,17 @@ types:
   # `unix` socket path or a `fifo` path (both absolute). A link to a unix or fifo port names it in
   # `to_port` and takes no protocol word: the protocol is the kind of the port. `bind` and
   # `protocol` apply to a TCP port.
+  # story:generate-out-systemd: `activation` applies to a unix or fifo port. `None` (the default):
+  # the process creates the path itself. `Socket`: the service manager creates it and hands the
+  # open socket to the process (systemd socket activation). A socket path, a `host_path` and a
+  # `mount` may also start with `${runtime_dir}/` or `${home}/`, the deploying user's runtime
+  # directory or home, when the workload runs as `deployer`.
   - name: cloud.workloads.PortBind
     kind: enum
     variants: [Loopback, All]
+  - name: cloud.workloads.SocketActivation
+    kind: enum
+    variants: [None, Socket]
   - name: cloud.workloads.ServedPort
     kind: struct
     fields:
@@ -350,6 +358,8 @@ types:
         type: Optional<cloud.workloads.PortBind>
       - name: protocol
         type: Optional<String>
+      - name: activation
+        type: Optional<cloud.workloads.SocketActivation>
 
   # Sketch line 269: "never, on failure, always; with a backoff".
   # weft@6798e7d:ess/4-applications/workloads.yaml:254

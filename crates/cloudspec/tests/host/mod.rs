@@ -673,7 +673,27 @@ fn the_build_pool_daemon_is_valid_and_kubernetes_refuses_its_processes_by_name()
         refused,
         [
             ("parts.pool-daemon", "process_no_kubernetes_form"),
+            (
+                "parts.pool-daemon.volumes[0].host_path",
+                "deployer_path_no_kubernetes_form"
+            ),
+            (
+                "parts.pool-daemon.volumes[1].host_path",
+                "deployer_path_no_kubernetes_form"
+            ),
+            (
+                "parts.pool-daemon.ports[0].unix",
+                "deployer_path_no_kubernetes_form"
+            ),
+            (
+                "parts.pool-daemon.ports[1].fifo",
+                "deployer_path_no_kubernetes_form"
+            ),
             ("parts.build-job", "process_no_kubernetes_form"),
+            (
+                "parts.build-job.volumes[0].host_path",
+                "deployer_path_no_kubernetes_form"
+            ),
             ("parts.node-daemon", "process_no_kubernetes_form"),
         ]
     );

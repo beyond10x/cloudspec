@@ -1,0 +1,171 @@
+//! What weft runs today: one row per construct of an architecture, mapped (`Runs::Yes`, with the
+//! weft construct it becomes) or refused by name (`Runs::No`). The generator decides by this table
+//! alone, so it shrinks as weft grows. A refused entry's note is [`NOT_YET`], the row's `what`
+//! and the name of the object. The architecture check runs first, so a block, a kind or a field
+//! the format does not know never reaches the table.
+
+pub const NOT_YET: &str = "weft does not run this yet";
+
+pub enum Runs {
+    Yes(&'static str),
+    No(&'static str),
+}
+
+pub struct Row {
+    pub what: &'static str,
+    pub runs: Runs,
+}
+
+pub const SNIPPET: usize = 0;
+pub const COMMAND: usize = 1;
+pub const ENVIRONMENT: usize = 2;
+pub const SCOPE: usize = 3;
+pub const EXTERNAL: usize = 4;
+pub const BORDER_EXTERNAL: usize = 5;
+pub const SERVICE: usize = 6;
+pub const AGENT: usize = 7;
+pub const FRONTEND: usize = 8;
+pub const PROCESS: usize = 9;
+pub const PORT: usize = 10;
+pub const CONTRACT_PORT: usize = 11;
+pub const SOCKET: usize = 12;
+pub const EGRESS: usize = 13;
+pub const LINK: usize = 14;
+pub const DATA_LINK: usize = 15;
+pub const BORDER_INGRESS: usize = 16;
+pub const ENDPOINT: usize = 17;
+pub const SECRET: usize = 18;
+pub const VOLUME: usize = 19;
+pub const HOST_PATH: usize = 20;
+pub const PLACEMENT: usize = 21;
+pub const PARITY: usize = 22;
+pub const SHAPE: usize = 23;
+pub const COMMAND_MISSING: usize = 24;
+pub const ENVIRONMENT_INVALID: usize = 25;
+pub const OTHER_BLOCK: usize = 26;
+pub const SOCKET_ACTIVATION: usize = 27;
+pub const DEPLOYER_PATH: usize = 28;
+pub const PROCESS_ENVIRONMENT: usize = 29;
+
+pub const TABLE: [Row; 30] = [
+    Row {
+        what: "one bounded command on the local placement, package kind snippet",
+        runs: Runs::Yes("cloud.workloads.Workload package_kind Snippet"),
+    },
+    Row {
+        what: "the argv of the snippet's one process",
+        runs: Runs::Yes("cloud.workloads.Process.command"),
+    },
+    Row {
+        what: "the environment of the snippet's one process",
+        runs: Runs::Yes("cloud.workloads.Process.environment"),
+    },
+    Row {
+        what: "a scope: the containment of its parts, nothing runs of it",
+        runs: Runs::Yes(""),
+    },
+    Row {
+        what: "an external part: never deployed",
+        runs: Runs::Yes(""),
+    },
+    Row {
+        what: "an external dependency on the border: nothing to open",
+        runs: Runs::Yes(""),
+    },
+    Row {
+        what: "a long-lived service",
+        runs: Runs::No("weft_service_unsupported"),
+    },
+    Row {
+        what: "an agent",
+        runs: Runs::No("weft_kind_unsupported"),
+    },
+    Row {
+        what: "a frontend",
+        runs: Runs::No("weft_kind_unsupported"),
+    },
+    Row {
+        what: "a program run on its scope's host",
+        runs: Runs::No("weft_process_unsupported"),
+    },
+    Row {
+        what: "an inbound endpoint",
+        runs: Runs::No("weft_network_unsupported"),
+    },
+    Row {
+        what: "a contract port of a workload",
+        runs: Runs::No("weft_network_unsupported"),
+    },
+    Row {
+        what: "a unix socket or FIFO port on the host",
+        runs: Runs::No("weft_socket_unsupported"),
+    },
+    Row {
+        what: "an egress destination",
+        runs: Runs::No("weft_network_unsupported"),
+    },
+    Row {
+        what: "a network path between parts",
+        runs: Runs::No("weft_network_unsupported"),
+    },
+    Row {
+        what: "a data set moved over a link",
+        runs: Runs::No("weft_data_link_unsupported"),
+    },
+    Row {
+        what: "an ingress on the border",
+        runs: Runs::No("weft_network_unsupported"),
+    },
+    Row {
+        what: "an endpoint of the edge",
+        runs: Runs::No("weft_network_unsupported"),
+    },
+    Row {
+        what: "a secret at start",
+        runs: Runs::No("weft_secret_unsupported"),
+    },
+    Row {
+        what: "a volume",
+        runs: Runs::No("weft_volume_unsupported"),
+    },
+    Row {
+        what: "a host directory mounted into a workload",
+        runs: Runs::No("weft_host_path_unsupported"),
+    },
+    Row {
+        what: "a scope placed on a named host or a leased pool machine",
+        runs: Runs::No("weft_placement_unsupported"),
+    },
+    Row {
+        what: "a parity of facts between scopes",
+        runs: Runs::No("weft_parity_unsupported"),
+    },
+    Row {
+        what: "a snippet shape other than job",
+        runs: Runs::No("weft_shape_unsupported"),
+    },
+    Row {
+        what: "a snippet without a command (a non-empty list of strings)",
+        runs: Runs::No("weft_snippet_command"),
+    },
+    Row {
+        what: "a snippet environment that is not a map of scalars",
+        runs: Runs::No("weft_snippet_environment"),
+    },
+    Row {
+        what: "a block weft does not run",
+        runs: Runs::No("weft_block_unsupported"),
+    },
+    Row {
+        what: "the activation of a unix socket or FIFO port",
+        runs: Runs::No("weft_socket_activation_unsupported"),
+    },
+    Row {
+        what: "a path in the deploying user's runtime directory or home",
+        runs: Runs::No("weft_deployer_path_unsupported"),
+    },
+    Row {
+        what: "the environment of a host process",
+        runs: Runs::No("weft_process_environment_unsupported"),
+    },
+];

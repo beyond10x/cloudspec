@@ -1,0 +1,135 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate systemd",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:f1f1063bdf7675dec8995260b73f84bdedf8d8bbcf1d39713cc906191e8c5326"
+      },
+      "counts": {
+        "mapped": 14,
+        "mapped_with_loss": 8,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "parts.workstation",
+          "status": "mapped",
+          "note": "a scope not selected: its units are written with --scope workstation"
+        },
+        {
+          "object": "parts.build-node",
+          "status": "mapped",
+          "note": "the scope whose units are written"
+        },
+        {
+          "object": "parts.build-node.placement",
+          "status": "mapped_with_loss",
+          "note": "the units are for a machine of pool build: systemd does not choose the host its units are installed on, the runtime that leases the machine does"
+        },
+        {
+          "object": "parts.build-node.placement.lease",
+          "status": "mapped_with_loss",
+          "note": "a lease of at most 8 h has no systemd form: a unit has no lease end; the runtime that leases the machine ends it"
+        },
+        {
+          "object": "parts.pool-daemon",
+          "status": "mapped",
+          "note": "in scope workstation, not selected: its units are written with --scope workstation"
+        },
+        {
+          "object": "parts.build-job",
+          "status": "mapped",
+          "note": "in scope workstation, not selected: its units are written with --scope workstation"
+        },
+        {
+          "object": "parts.node-daemon",
+          "status": "mapped",
+          "to": "system/node-daemon.service",
+          "note": "a system unit run as user builder; ExecStart= from command; poold is looked up on systemd's fixed search path, not a user's PATH"
+        },
+        {
+          "object": "parts.node-daemon.isolation",
+          "status": "mapped",
+          "note": "none: no sandbox directive; the process has the rights of user builder"
+        },
+        {
+          "object": "parts.node-daemon.run_as",
+          "status": "mapped",
+          "to": "system/node-daemon.service",
+          "note": "User=builder: a system unit (/etc/systemd/system)"
+        },
+        {
+          "object": "parts.node-daemon.upgrade",
+          "status": "mapped",
+          "to": "Restart=on-failure",
+          "note": "not declared, restart: a new version starts with systemctl restart; systemd restarts the process when it fails"
+        },
+        {
+          "object": "parts.node-daemon.ports[0]",
+          "status": "mapped_with_loss",
+          "note": "the process binds port 22 on every address itself, no unit; a port below 1024 needs CAP_NET_BIND_SERVICE, which the architecture does not grant to user builder"
+        },
+        {
+          "object": "parts.node-daemon.claims",
+          "status": "mapped_with_loss",
+          "to": "CPUQuota=3200%, MemoryMax=65536M",
+          "note": "a claim reserves; systemd enforces it as a ceiling and reserves nothing"
+        },
+        {
+          "object": "parts.node-daemon.volumes[0]",
+          "status": "mapped",
+          "to": "ReadWritePaths=/srv/pool/work",
+          "note": "the host directory /srv/pool/work, read-write as far as the rights of user builder allow"
+        },
+        {
+          "object": "parts.session",
+          "status": "mapped",
+          "note": "in scope workstation, not selected: its units are written with --scope workstation"
+        },
+        {
+          "object": "parts.operator",
+          "status": "mapped",
+          "note": "in scope workstation, not selected: its units are written with --scope workstation"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "note": "outside the selected scope"
+        },
+        {
+          "object": "links[1]",
+          "status": "mapped",
+          "note": "outside the selected scope"
+        },
+        {
+          "object": "links[2]",
+          "status": "mapped",
+          "note": "outside the selected scope"
+        },
+        {
+          "object": "links[3]",
+          "status": "mapped_with_loss",
+          "note": "between scopes (pool-daemon in workstation to node-daemon in build-node): systemd writes no network rule; the reach is the hosts' and their firewalls'"
+        },
+        {
+          "object": "links[4]",
+          "status": "mapped_with_loss",
+          "note": "a data link (push of tree over ssh, pool-daemon to node-daemon): systemd moves no data set, the runtime does; no network rule is written"
+        },
+        {
+          "object": "links[5]",
+          "status": "mapped_with_loss",
+          "note": "a data link (pull of products over ssh, pool-daemon to node-daemon): systemd moves no data set, the runtime does; no network rule is written"
+        },
+        {
+          "object": "parity",
+          "status": "mapped_with_loss",
+          "note": "checked by the runtime: work moves between scopes workstation, build-node only when rustc_commit, rust_targets, go_version, node_version match; systemd has no constraint between hosts"
+        }
+      ]
+    }
+  ]
+}
