@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 mod agents;
 mod arch;
 mod bundles;
+mod check;
 mod contracts;
 mod host;
 mod render;
@@ -527,11 +528,23 @@ fn the_check_refuses_each_broken_set_for_its_case_alone_and_never_prints_the_val
         .collect();
     assert_eq!(dirs.len(), cases.len(), "one case per broken set: {dirs:?}");
     for (dir, rule, values) in cases {
+        // A broken set is the files that, laid over the complete set `kubernetes/refs` (its
+        // coverage and every object REFS needs), make one refusal of the check.
+        let set = scratch(&format!("broken-{dir}"));
+        for from in [
+            "kubernetes/refs".to_owned(),
+            format!("kubernetes/broken/{dir}"),
+        ] {
+            for e in std::fs::read_dir(fixtures().join(from)).unwrap() {
+                let p = e.unwrap().path();
+                std::fs::copy(&p, set.join(p.file_name().unwrap())).unwrap();
+            }
+        }
         let out = cloudspec(&[
             "check",
             "kubernetes",
             "--dir",
-            &fx(&format!("kubernetes/broken/{dir}")),
+            set.to_str().unwrap(),
             "--declared",
             &fx(REFS),
         ]);
