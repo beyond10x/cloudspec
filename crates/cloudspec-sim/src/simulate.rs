@@ -305,7 +305,38 @@ pub struct Kpis {
     pub setup_refusals: Vec<String>,
 }
 
+/// The direction of each number [`Kpis`] reports, by its field: `higher` or `lower` is better
+/// for the model under test (`docs/layers.md` § KPIs). Higher: the steps a run took, the states
+/// and outcomes it reached, the leading commands of the chain it got through; lower: every
+/// failure, breach, gap, pattern match, message and the time to converge.
+pub const DIRECTIONS: &[(&str, &str)] = &[
+    ("steps", "higher"),
+    ("setup_failures", "lower"),
+    ("violations", "lower"),
+    ("double_placements", "lower"),
+    ("quota_breaches", "lower"),
+    ("cross_tenant_reach", "lower"),
+    ("closed_link_pairs", "lower"),
+    ("duplicate_effects", "lower"),
+    ("unconverged", "lower"),
+    ("steps_to_converge", "lower"),
+    ("outcomes_reached", "higher"),
+    ("abstract_states", "higher"),
+    ("interpreter_gaps", "lower"),
+    ("pattern_matches", "lower"),
+    ("messages", "lower"),
+    ("link_crossings", "lower"),
+    ("messages_unrouted", "lower"),
+    ("chain_reached", "higher"),
+];
+
 impl Kpis {
+    /// The direction of the KPI `name` (`-` read as `_`), from [`DIRECTIONS`].
+    pub fn direction(name: &str) -> Option<&'static str> {
+        let name = name.replace('-', "_");
+        DIRECTIONS.iter().find(|(k, _)| *k == name).map(|(_, d)| *d)
+    }
+
     pub fn get(&self, name: &str) -> f64 {
         let v = serde_json::to_value(self).unwrap_or(Value::Null);
         v.get(name.replace('-', "_"))

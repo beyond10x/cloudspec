@@ -175,6 +175,7 @@ fn run(
             .collect();
         return Err(format!("refused by the check: {}", found.join("; ")));
     }
+    let doc = crate::marked::unmark(&doc);
     let model = Model::build(table.as_ref().map_err(Clone::clone)?, &doc, profile)?;
     Ok(model.run(seed).answer(&model, detail))
 }

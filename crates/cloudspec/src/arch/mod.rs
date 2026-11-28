@@ -371,13 +371,17 @@ pub struct With<'a> {
 /// The violations of one architecture document, in document order: the top level and the
 /// contracts it names (each `from` relative to `base`, the architecture file's directory), the
 /// parts, the links, the border; then those of the binding against the document and of the load
-/// profile against it, when one is given.
+/// profile against it, when one is given. Each value a search may change is judged by its
+/// `value` (`crate::marked`); the entries of its `vary` list are held to an enum field's values.
 pub fn check(
     doc: &Value,
     base: &Path,
     with: With,
 ) -> (Vec<Violation>, Option<journeys::Resilience>) {
-    let (mut found, resilience) = check_document(doc, base, with.repositories);
+    let written = doc;
+    let plain = crate::marked::unmark(doc);
+    let doc = &plain;
+    let (mut found, resilience) = check_document(doc, written, base, with.repositories);
     if let Some(b) = with.binding {
         let mut c = Checker {
             format: format::get(),
@@ -407,8 +411,15 @@ pub fn check(
     (found, resilience)
 }
 
+/// A field as written (`w`) when it is a value a search may change, else as read (`v`).
+fn as_written<'a>(w: Option<&'a Value>, v: &'a Value) -> &'a Value {
+    w.filter(|w| crate::marked::parts(w).is_some()).unwrap_or(v)
+}
+
+/// `doc` with each value a search may change at its value; `written` the document as written.
 fn check_document(
     doc: &Value,
+    written: &Value,
     base: &Path,
     repositories: Option<&Path>,
 ) -> (Vec<Violation>, Option<journeys::Resilience>) {
@@ -505,7 +516,10 @@ fn check_document(
                         format!("{fp}: a field {what} does not declare"),
                     );
                 }
-                Some(Some(f)) => c.value(f, pn, &fp, v),
+                Some(Some(f)) => {
+                    let w = written.get("parts").and_then(|ps| ps.get(*pn));
+                    c.value(f, pn, &fp, as_written(w.and_then(|p| p.get(k)), v));
+                }
                 Some(None) => {}
             }
         }
@@ -563,7 +577,10 @@ fn check_document(
                         );
                     }
                 }
-                Some(f) => c.value(f, &subject, &format!("{lp}.{k}"), v),
+                Some(f) => {
+                    let w = seq(written.get("links")).get(i).and_then(|l| l.get(k));
+                    c.value(f, &subject, &format!("{lp}.{k}"), as_written(w, v));
+                }
             }
         }
         let missing: Vec<String> = ["from", "to"]

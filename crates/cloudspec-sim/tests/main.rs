@@ -2820,3 +2820,28 @@ fn closed_link_groups_by_formation_id_or_formation_path_and_names_a_view_with_ne
         )]
     );
 }
+
+/// Every number the simulator reports among its KPIs has a direction, `higher` or `lower`, and
+/// every direction names one of them (`simulate::DIRECTIONS`, `docs/layers.md` § KPIs).
+#[test]
+fn every_kpi_the_simulator_reports_has_a_direction() {
+    use cloudspec_sim::simulate::{Kpis, DIRECTIONS};
+    let reported = serde_json::to_value(Kpis::default()).unwrap();
+    let numbers: Vec<&String> = reported
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(_, v)| v.is_number())
+        .map(|(k, _)| k)
+        .collect();
+    assert!(numbers.len() > 10, "{numbers:?}");
+    let missing: Vec<&&String> = numbers
+        .iter()
+        .filter(|k| !matches!(Kpis::direction(k), Some("higher" | "lower")))
+        .collect();
+    assert!(missing.is_empty(), "KPIs with no direction: {missing:?}");
+    for (k, _) in DIRECTIONS {
+        assert!(numbers.iter().any(|n| n == k), "{k}: no number of Kpis");
+    }
+    assert_eq!(Kpis::direction("setup-failures"), Some("lower"));
+}
