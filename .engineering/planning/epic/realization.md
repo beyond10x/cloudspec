@@ -7,6 +7,7 @@ title: 'Realization: the ports an architecture needs, and adapters per target'
 relations:
 - serves: vision:cloudspec
 - depends_on: epic:building-blocks
+- depends_on: epic:runtimes
 revision: 2
 ---
 ## Outcome

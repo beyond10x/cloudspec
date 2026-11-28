@@ -7,6 +7,7 @@ title: An agent is a workload kind of its own in cloudspec and survives translat
 relations:
 - decomposes: epic:building-blocks
 - serves: vision:cloudspec
+- informed_by: epic:runtimes
 revision: 1
 ---
 # An agent is a workload kind of its own in cloudspec and survives translation
