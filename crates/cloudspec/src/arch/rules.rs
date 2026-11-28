@@ -20,6 +20,9 @@
 //!   `run_as.user` is not `deployer` (`story:generate-out-systemd`,
 //!   `story:systemd-unit-fidelity`); such a path counts as absolute otherwise;
 //! - `activation_form`: `activation` on a port that is no unix or fifo port;
+//! - `image_digest_missing`: a workload's `image` or its package's `runtime.image` that does not
+//!   end in `@sha256:<64 hex>` (`story:image-digest-required`); a local image by tag is a matter
+//!   of the binding (`target.images: local`) or of the command line (`--image-tag`);
 //! - `instance_without_per`: `${instance}` in a word of a workload that has no `per`
 //!   (`story:systemd-unit-fidelity`);
 //! - `unknown_value` also for an `upgrade` that is neither `restart` nor `{reload: {signal,
@@ -74,6 +77,11 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
     {
         fidelity(c, pn, &pp, p, &["limits"]);
     }
+    if str_at(p, &["block"]) == Some("workloads")
+        && p.get("external").and_then(Value::as_bool) != Some(true)
+    {
+        images(c, pn, &pp, p);
+    }
     if str_at(p, &["block"]) == Some("workloads") {
         if let Some(v) = p.get("volumes") {
             volumes(c, pn, &pp, v);
@@ -94,6 +102,42 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
     if str_at(p, &["block"]) == Some("scope") {
         if let Some(v) = p.get("placement") {
             placement(c, pn, &pp, v);
+        }
+    }
+}
+
+/// An image reference that ends in its digest: a name, then `@sha256:` and 64 lower-case hex
+/// digits (a tag may stand between them).
+pub fn digested(r: &str) -> bool {
+    r.rsplit_once("@sha256:").is_some_and(|(name, hex)| {
+        !name.is_empty()
+            && hex.len() == 64
+            && hex
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
+}
+
+/// `image_digest_missing`: a workload's `image`, or the runtime image its package names
+/// (`package.runtime.image`), without its sha256 digest (`story:image-digest-required`).
+fn images(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
+    for (path, v) in [
+        ("image", p.get("image")),
+        (
+            "package.runtime.image",
+            crate::yaml::at(p, &["package", "runtime", "image"]),
+        ),
+    ] {
+        let Some(r) = v.map(given).and_then(text) else {
+            continue;
+        };
+        if !digested(&r) {
+            c.add(
+                "image_digest_missing",
+                pn,
+                &format!("{pp}.{path}"),
+                format!("{pp}.{path}: {r} names no digest; a workload image is <name>@sha256:<64 hex>, and a local image by tag is the binding's (target.images: local) or the command line's (--image-tag)"),
+            );
         }
     }
 }

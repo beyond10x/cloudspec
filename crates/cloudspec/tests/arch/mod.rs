@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use super::{cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T};
 
-const RULES: [&str; 24] = [
+const RULES: [&str; 25] = [
     "activation_form",
     "border_without_part",
     "contract_form",
@@ -20,6 +20,7 @@ const RULES: [&str; 24] = [
     "guarantee_unknown",
     "guarantee_value",
     "host_path_relative",
+    "image_digest_missing",
     "instance_without_per",
     "link_declared_twice",
     "parity_form",

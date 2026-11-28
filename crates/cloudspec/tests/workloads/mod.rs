@@ -1,10 +1,11 @@
 //! The fields of a workload that every kind running a container shares, each accepted or refused
 //! by the architecture check by name and written by the generators: `limits` on kinds `service`
-//! and `agent` (`story:workload-limits-every-kind`).
+//! and `agent` (`story:workload-limits-every-kind`); an image names its digest
+//! (`story:image-digest-required`).
 
 use serde_json::Value;
 
-use super::{cloudspec, coverage, entry, files, fx, scratch, G};
+use super::{cloudspec, coverage, entry, files, fixtures, fx, scratch, yaml_file, G, T};
 
 /// The head of every architecture of these tests: one scope `shop`.
 const HEAD: &str = "format: cloudspec-architecture/1
@@ -226,4 +227,150 @@ fn systemd_and_weft_treat_a_service_with_limits_as_before() {
         .collect();
     assert!(objects.contains(&"parts.api"), "{objects:?}");
     assert!(!objects.iter().any(|o| o.contains("limits")), "{objects:?}");
+}
+
+/// A service `api` in `shop` whose image is `image`.
+fn imaged(name: &str, image: &str) -> String {
+    arch(
+        name,
+        &format!(
+            "  api:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: {image}
+    isolation: container
+"
+        ),
+    )
+}
+
+#[test]
+fn a_workload_image_without_a_sha256_digest_is_refused_by_name() {
+    for (case, image) in [
+        ("tag", "registry.example/api:1.0"),
+        ("name", "registry.example/api"),
+        ("short", "registry.example/api@sha256:1111"),
+        (
+            "upper",
+            &format!("registry.example/api@sha256:{}", "A".repeat(64)),
+        ),
+        (
+            "sha512",
+            &format!("registry.example/api@sha512:{}", "1".repeat(128)),
+        ),
+        ("no-name", DIGEST),
+    ] {
+        refused(
+            &imaged(&format!("digest-{case}"), image),
+            "image_digest_missing",
+            "api",
+            "parts.api.image",
+        );
+    }
+    valid(&imaged(
+        "digest-tag-and-digest",
+        &format!("registry.example/api:1.0@{DIGEST}"),
+    ));
+    // The runtime image an agent names in its package is a workload image too.
+    refused(
+        &arch(
+            "digest-agent-runtime",
+            "  helper:
+    block: workloads
+    kind: agent
+    shape: job
+    in: shop
+    package: {runtime: {image: registry.example/agent-runtime:1.4}}
+",
+        ),
+        "image_digest_missing",
+        "helper",
+        "parts.helper.package.runtime.image",
+    );
+    // The message says where a local tag goes.
+    let run = cloudspec(&[
+        "check",
+        &imaged("digest-message", "registry.example/api:1.0"),
+    ]);
+    let text = String::from_utf8_lossy(&run.stdout);
+    assert!(
+        text.contains("target.images: local") && text.contains("--image-tag"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_local_image_named_by_tag_alone_stays_in_the_binding() {
+    // The jobs bundle runs its core unit on a local image by name:tag, with no digest: the
+    // translation writes no image for it, and generate reads it from the bundle's binding.
+    let dir = fixtures().join("cloudspec/jobs");
+    let arch = yaml_file(&dir.join("scheduled-loops.jobs.yaml"));
+    assert!(
+        arch["parts"]["core"].get("image").is_none(),
+        "{:?}",
+        arch["parts"]["core"]
+    );
+    let cov = coverage(&dir.join("scheduled-loops.jobs.coverage.json"));
+    let e = entry(&cov, T, "units.core.code.runtime");
+    assert_eq!(status_rule(e), ("mapped_with_loss", None));
+    assert!(e.get("to").is_none(), "{e}");
+    let note = e["note"].as_str().unwrap();
+    assert!(
+        note.contains("binding") && note.contains("image_digest_missing"),
+        "{note}"
+    );
+
+    let gen = coverage(&fixtures().join("kubernetes/jobs/coverage.json"));
+    let e = entry(&gen, G, "parts.core.image");
+    assert_eq!(status_rule(e), ("mapped_with_loss", None));
+    assert!(
+        e["note"].as_str().unwrap().contains("local_images.core"),
+        "{e}"
+    );
+
+    // --image-tag names the tag of that local image.
+    let out = scratch("digest-local-tag").join("out");
+    let run = cloudspec(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        &fx("agenticspec/jobs/scheduled-loops.jobs.yaml"),
+        "--binding",
+        &fx("cloudspec/jobs.binding.yaml"),
+        "--image-tag",
+        "core=ci-7",
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let d = deployment(&out);
+    let c = &d["spec"]["template"]["spec"]["containers"][0];
+    assert_eq!(c["image"].as_str(), Some("agenticspec-core:ci-7"));
+    assert_eq!(c["imagePullPolicy"].as_str(), Some("Never"));
+
+    // Pulled from a registry, an image by tag alone is refused.
+    let out = scratch("digest-local-pulled").join("out");
+    let run = cloudspec(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        &fx("agenticspec/jobs/scheduled-loops.jobs.yaml"),
+        "--binding",
+        &fx("cloudspec/jobs.binding.yaml"),
+        "--image-pull",
+        "always",
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    let gen = coverage(&out.join("coverage.json"));
+    let e = entry(&gen, G, "parts.core.image");
+    assert_eq!(status_rule(e), ("refused", Some("image_missing")));
 }

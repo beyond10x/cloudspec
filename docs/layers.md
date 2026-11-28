@@ -551,6 +551,25 @@ target's.
 The fields below apply to a workload of kind `service` or `agent`, the kinds that run in a
 container, and where named to kind `process` as well.
 
+### Image by digest
+
+A workload's `image`, and the runtime image an agent's package names (`package.runtime.image`),
+is an artifact digest (`cloud.workloads.Workload.artifact_digest`): `<name>[:<tag>]@sha256:<64
+hex>`, lower-case hex. The checker refuses any other reference, naming the part and the field
+(`image_digest_missing`). An image a target's own store resolves by tag is not an architecture's:
+
+- `target.images: local` (or `--image-pull never`) writes an image named by digest as
+  `<name>:<tag>`, the tag from the reference or from `--image-tag <part>=<tag>`, the digest kept
+  in `cloudspec/image-digest`;
+- a bundle unit whose code names an image by `name:tag` alone on a local target is translated
+  with no `image`, with loss; the image is the binding's `local_images: {<part>: <name>:<tag>}`,
+  which `generate kubernetes` reads from the bundle (or from a `--binding` file) and writes with
+  `imagePullPolicy: Never`, with loss; with images that are pulled it refuses the part
+  (`image_missing`).
+
+A contract need on `container_registry` names its image and its digest apart (§ Container
+registry) and is not this rule's.
+
 ### Limits
 
 `limits: {cpu_millis?, memory_mib?, open_files?}` (`cloud.workloads.Workload.limits`,

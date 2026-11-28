@@ -42,7 +42,9 @@
 //! image the part is refused (`image_build_unprovided`). An image need on `container_registry` is
 //! resolved through the target's `target.registry`, else its local form, else refused
 //! (`registry_unbound`); an image address is resolved through `target.registry` when one is
-//! declared, its registry host dropped with loss.
+//! declared, its registry host dropped with loss. A workload the architecture gives no image runs
+//! the binding's local image (`local_images.<part>`, `name:tag`, with loss) when the images are
+//! local (`imagePullPolicy: Never`), else is refused (`image_missing`).
 //!
 //! Every pod spec carries `automountServiceAccountToken: false`: a workload gets no cluster API
 //! credential unless its part declares a need `{contract: cluster_api}`; then the value is `true`.
@@ -169,6 +171,14 @@ fn container_image(
     let obj = format!("{pp}.image");
     let to = "containers[0].image";
     if pull.policy == Some("Never") {
+        if let (Some((t, from)), None) = (tag, digest) {
+            step.loss(
+                &obj,
+                Some(to),
+                &format!("local images: name:tag, the binding's local image (local_images.{pn}), the tag from {from}; no digest pins its bytes"),
+            );
+            return (format!("{name}:{t}"), None);
+        }
         if let Some((t, from)) = tag {
             step.mapped(
                 &obj,
@@ -690,6 +700,16 @@ fn workload(
         (image, None, None)
     } else if let Some(image) = str_at(p, &["image"]) {
         (image.to_owned(), None, None)
+    } else if let Some(image) = binding.and_then(|b| str_at(b, &["local_images", pn])) {
+        if pull.policy != Some("Never") {
+            step.refuse(
+                &format!("{pp}.image"),
+                "image_missing",
+                &format!("the binding's local image of {pn} (local_images.{pn}), {image}, is named by tag alone, and the images are pulled ({}): a pulled image is named by its digest", pull.object),
+            );
+            return;
+        }
+        (image.to_owned(), None, None)
     } else if let Some(n) = registry_need(p) {
         let image = n.name.to_owned();
         image_need = Some(n);
@@ -698,7 +718,7 @@ fn workload(
         step.refuse(
             &format!("{pp}.image"),
             "image_missing",
-            "a workload needs an image with its digest, a container_registry need with a digest, or a package an image_build provider built",
+            "a workload needs an image with its digest, a container_registry need with a digest, a package an image_build provider built, or a local image of the binding (local_images) on a target whose images are local",
         );
         return;
     };

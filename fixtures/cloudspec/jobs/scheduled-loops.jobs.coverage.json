@@ -305,8 +305,7 @@
         {
           "object": "units.core.code.runtime",
           "status": "mapped_with_loss",
-          "to": "parts.core.image",
-          "note": "a local image (target.images local) by name:tag, without a digest: the target's own store resolves it; nothing pins its bytes"
+          "note": "a local image (target.images local) by name:tag, agenticspec-core:dev, without a digest: not written into the architecture, where a workload image names its digest (image_digest_missing); it is the binding's, and generate kubernetes reads it from the bundle (local_images.core); nothing pins its bytes"
         },
         {
           "object": "units.core.claims",

@@ -82,7 +82,11 @@
 //! it names the runtime of a role, the engine of a need, the image an `image_build` provider built
 //! for a part, and the target's registry (`<host[:port]/prefix>`) and image store (`registry` or
 //! `local`, over a bundle's `target.images`) for one deployment, and changes nothing in the
-//! architecture. `systemd: {<unit>: {<section>: {<key>: <value> | [<value>...]}}}` passes
+//! architecture. `local_images: {<part>: <name>:<tag>}` names the image of a workload the
+//! architecture gives none, by tag alone, on a target whose images are local (`target.images:
+//! local` or `--image-pull never`); from a bundle it is each unit whose code names such an image
+//! (an architecture image names its digest, `image_digest_missing`). `systemd: {<unit>:
+//! {<section>: {<key>: <value> | [<value>...]}}}` passes
 //! settings the architecture has no construct for to a unit `generate systemd` writes; each is
 //! listed as unmodelled (`docs/layers.md` § systemd units). The accepted kinds and roles are
 //! `translation/accepts.yaml`, compiled in.
@@ -461,7 +465,8 @@ fn systemd_cmd(args: &[String]) -> Result<ExitCode, String> {
 
 /// The binding the generator reads: the `--binding` file, where the runtime of each role an agent
 /// workload names is taken from the bundle first (`runtimes.<role>`, else the binding's
-/// `runtimes.<role>`), with the member it came from as `source`. `None`: no binding at all.
+/// `runtimes.<role>`), with the member it came from as `source`, and the local image of each unit
+/// whose code names one by tag alone (`local_images.<unit>`). `None`: no binding at all.
 fn binding(source: &Value, file: Option<Value>, arch: &Value) -> Result<Option<Value>, String> {
     let had_file = file.is_some();
     let mut root = match file {
@@ -471,6 +476,18 @@ fn binding(source: &Value, file: Option<Value>, arch: &Value) -> Result<Option<V
     };
     let s = |x: &str| Value::String(x.to_owned());
     if yaml::str_at(source, &["format"]) == Some(translate::FORMAT) {
+        let local = translate::local_images(source);
+        if !local.is_empty() {
+            let images = root
+                .entry(s("local_images"))
+                .or_insert_with(|| Value::Mapping(Mapping::new()));
+            let Value::Mapping(images) = images else {
+                return Err("--binding: local_images is not a mapping".into());
+            };
+            for (unit, image) in local {
+                images.insert(s(unit), s(&image));
+            }
+        }
         let roles: std::collections::BTreeSet<&str> = yaml::entries(arch.get("parts"))
             .into_iter()
             .filter_map(|(_, p)| yaml::str_at(p, &["package", "runtime", "role"]))
