@@ -23,7 +23,8 @@
 //! - `parts`: a map from a name to `{block, ...fields}` with the blocks `scope` (layer 3),
 //!   `workloads` (layer 5; `kind: service`, `replicas`, `image` as `name@sha256:<digest>`,
 //!   `claims` `{cpu_millis, memory_mib}`, `isolation`, `ports` (a number: served on every
-//!   address; `{port, bind: loopback}`: loopback only), `checks` `{<name>: {kind: http, path,
+//!   address; `{port, bind: loopback | all, name, protocol}`: loopback only or every address, with
+//!   the Service port's name and protocol when the source names them), `checks` `{<name>: {kind: http, path,
 //!   port} | {kind: exec, command, port}}`, `secrets` by name, `egress` as a name or `{name, to,
 //!   carries, link, named, unresolved, address}` (`address`: a CIDR, an IP, host:port or
 //!   `{namespace, labels}`), `network: isolated` when the workload requires network isolation),

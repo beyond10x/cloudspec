@@ -2,15 +2,24 @@
 //!
 //! What this slice maps: units of kind `core` and `service` to `workloads` parts of kind
 //! `service`; a unit's per-instance volume claims to `resources` parts of kind `volume` with
-//! `per` and `mount`; parts listed in the bundle's `external` (or the older `packing.external`)
-//! to external parts, never deployed (a principal to an `actors` part, any other part keeping its
-//! block, with its `reach`); links and border as they are, an egress entry that crosses to another
-//! unit as a link with `protocol`; the binding's name to the one `scope` part. Served ports come
-//! only from the bundle's `ingress` (an entry with `port`, `unit` or `part`, and `bind`) and
-//! probe targets only from a check's own `port`; an `address` on a part is never read as a port.
-//! An egress entry keeps `named`, `unresolved` and its `address`; `network: isolated` on a unit,
-//! or on one of its parts in the binding or the architecture, marks the unit's workload. Everything
-//! else is listed in the coverage report as mapped with loss or refused by name.
+//! `per` and `mount`; any other part a unit packs to that unit's workload, with loss; parts listed
+//! in `packing.document.external` (`{part, kind, reach}`, `kind` the part's block), else in the
+//! bundle's `external`, else the older names of `packing.document.external`, to external parts,
+//! never deployed (a principal to an `actors` part, any other part keeping its block, with its
+//! `reach`); links and border as they are, an egress entry that crosses to another unit as a link
+//! with `protocol`; the binding's name to the one `scope` part. Served ports come only from the
+//! bundle's `ingress` (an entry with `port`, `unit` or `part`, and `bind`; in the newer format one
+//! entry per export with `ingress` and `protocol`, which name the port) and probe targets only from
+//! a check's own `port`; an `address` on a part is never read as a port. An egress entry keeps
+//! `named`, `unresolved` and its `address`; `network: isolated` on a unit, or on one of its parts
+//! in the binding or the architecture, marks the unit's workload. Everything else is listed in the
+//! coverage report as mapped with loss or refused by name.
+//!
+//! Two bundle formats: the older one (agenticspec c619edd) and the newer one (batch 2), told apart
+//! by [`newer`]. In the newer format an ingress entry with no `bind` is bound to loopback, with no
+//! `unit` it is the core unit's, with no `part` the control part's, a unit need not be named after
+//! a part, and a volume claim needs `mount`. In the older format a missing bind is every address and
+//! a volume is mounted at its part name.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -49,6 +58,94 @@ const MEMBERS: [&str; 14] = [
 
 /// Fields of an architecture part this translator reads.
 const PART_FIELDS: [&str; 5] = ["block", "kind", "network", "per", "sharing"];
+
+/// Fields of the architecture document and of a link this translator reads.
+const DOC_FIELDS: [&str; 6] = [
+    "format",
+    "architecture",
+    "summary",
+    "parts",
+    "links",
+    "border",
+];
+const LINK_FIELDS: [&str; 3] = ["from", "to", "carries"];
+
+/// The part of the core unit an ingress entry of the newer format names when it names none.
+const CONTROL: &str = "control";
+
+/// Whether the bundle is of the newer format (agenticspec batch 2), and the marker that says so: a
+/// volume claim with `mount`, an object in `packing.document.external`, or an ingress entry with
+/// `ingress` (one entry per export). `None`: the older format (agenticspec c619edd).
+pub fn newer(b: &Value) -> Option<&'static str> {
+    let units = seq(b.get("units"));
+    if units.iter().any(|u| {
+        seq(at(u, &["claims", "volumes"]))
+            .iter()
+            .any(|v| v.get("mount").is_some())
+    }) {
+        return Some("a volume claim with `mount`");
+    }
+    if seq(at(b, &["packing", "document", "external"]))
+        .iter()
+        .any(Value::is_mapping)
+    {
+        return Some("an object in packing.document.external");
+    }
+    if seq(b.get("ingress"))
+        .iter()
+        .any(|e| e.get("ingress").is_some())
+    {
+        return Some("an ingress entry with `ingress`");
+    }
+    None
+}
+
+/// One served port of a unit while the ingress entries are read: the bind and every
+/// `(ingress, protocol)` pair the entries on it name.
+struct Served {
+    port: u64,
+    loopback: bool,
+    exports: Vec<(Option<String>, Option<String>)>,
+}
+
+impl Served {
+    /// The port as written in `ports`: a number when it is bound to every address and has no
+    /// name; else `{port, bind, name, protocol}`. The name is the one protocol on the port, else
+    /// the one ingress all its protocols belong to; `protocol` is written when there is one.
+    fn value(&self) -> Value {
+        let protocols: BTreeSet<&str> = self
+            .exports
+            .iter()
+            .filter_map(|(_, p)| p.as_deref())
+            .collect();
+        let ingresses: BTreeSet<&str> = self
+            .exports
+            .iter()
+            .filter_map(|(i, _)| i.as_deref())
+            .collect();
+        let protocol = (protocols.len() == 1)
+            .then(|| protocols.iter().next().copied())
+            .flatten();
+        let name = protocol.or_else(|| {
+            (ingresses.len() == 1 && self.exports.iter().all(|(i, _)| i.is_some()))
+                .then(|| ingresses.iter().next().copied())
+                .flatten()
+        });
+        if !self.loopback && name.is_none() {
+            return n(self.port);
+        }
+        let mut m = Mapping::new();
+        m.insert(s("port"), n(self.port));
+        m.insert(s("bind"), s(if self.loopback { "loopback" } else { "all" }));
+        if let Some(x) = name {
+            m.insert(s("name"), s(x));
+        }
+        if let Some(x) = protocol {
+            m.insert(s("protocol"), s(x));
+        }
+        Value::Mapping(m)
+    }
+}
 
 fn source(digest: &str, path: &str) -> Value {
     map([
@@ -102,48 +199,15 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
         "the bundle declares no scope; its one scope (one namespace) takes the binding's name",
     );
 
-    // Served ports, from the ingress member only. A port bound to every address is a number in
-    // `ports`; a port bound to loopback is `{port, bind: loopback}`.
-    let mut served: BTreeMap<String, Vec<Value>> = BTreeMap::new();
-    let ingress = seq(b.get("ingress"));
-    if ingress.is_empty() {
-        step.mapped("ingress", "", "none declared: no served port, no Service");
-    }
-    for (i, e) in ingress.iter().enumerate() {
-        let obj = format!("ingress[{i}]");
-        let target = str_at(e, &["unit"]).or_else(|| str_at(e, &["part"]));
-        let (Some(t), Some(port)) = (target, at(e, &["port"]).and_then(Value::as_u64)) else {
-            step.refuse(
-                &obj,
-                "ingress_form",
-                "an ingress entry needs an integer `port` and `unit` or `part`",
+    let newer = newer(b);
+    for k in entries(Some(doc)).into_iter().map(|(k, _)| k) {
+        if !DOC_FIELDS.contains(&k) {
+            step.loss(
+                &format!("architecture.document.{k}"),
+                None,
+                "an architecture field this translator does not read",
             );
-            continue;
-        };
-        let to = format!("parts.{t}.ports");
-        let entry = match str_at(e, &["bind"]) {
-            Some("all") => {
-                step.mapped(&obj, &to, "served on every address: a Service port");
-                n(port)
-            }
-            Some("loopback") => {
-                step.mapped(&obj, &to, "bound to loopback: no Service");
-                map([("port", n(port)), ("bind", s("loopback"))])
-            }
-            None if e.get("bind").is_none() => {
-                step.loss(
-                    &obj,
-                    Some(&to),
-                    "no bind declared: taken as every address, a Service port",
-                );
-                n(port)
-            }
-            _ => {
-                step.refuse(&obj, "ingress_bind", "known binds: loopback, all");
-                continue;
-            }
-        };
-        served.entry(t.to_owned()).or_default().push(entry);
+        }
     }
 
     // Which unit packs which part.
@@ -156,6 +220,148 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             }
         }
     }
+    let core = units
+        .iter()
+        .find(|u| str_at(u, &["kind"]) == Some("core"))
+        .and_then(|u| str_at(u, &["name"]));
+
+    // Served ports, from the ingress member only, one entry per unit, port and bind.
+    let mut served: BTreeMap<String, Vec<Served>> = BTreeMap::new();
+    let ingress = seq(b.get("ingress"));
+    if ingress.is_empty() {
+        step.mapped("ingress", "", "none declared: no served port, no Service");
+    }
+    for (i, e) in ingress.iter().enumerate() {
+        let obj = format!("ingress[{i}]");
+        let port = at(e, &["port"]).and_then(Value::as_u64);
+        let mut defaults = String::new();
+        let target = if newer.is_some() {
+            let part = str_at(e, &["part"]);
+            let unit = str_at(e, &["unit"])
+                .or_else(|| {
+                    part.and_then(|p| owner.get(p))
+                        .and_then(|u| str_at(u, &["name"]))
+                })
+                .or_else(|| {
+                    defaults.push_str("; no unit declared: the core unit");
+                    core
+                });
+            if part.is_none() {
+                defaults.push_str("; no part declared: the control part");
+            }
+            let part = part.unwrap_or(CONTROL);
+            let packs = |u: &str| {
+                if part == CONTROL {
+                    Some(u) == core
+                } else {
+                    owner.get(part).and_then(|x| str_at(x, &["name"])) == Some(u)
+                }
+            };
+            match unit {
+                Some(u) if packs(u) => Some(u),
+                _ => {
+                    step.refuse(
+                        &obj,
+                        "ingress_target",
+                        "the entry's part is not packed in its unit (the control part is the core unit's)",
+                    );
+                    continue;
+                }
+            }
+        } else {
+            str_at(e, &["unit"]).or_else(|| str_at(e, &["part"]))
+        };
+        let Some(t) = target else {
+            step.refuse(
+                &obj,
+                "ingress_form",
+                "an ingress entry needs an integer `port` and `unit` or `part`",
+            );
+            continue;
+        };
+        let to = format!("parts.{t}.ports");
+        let mut older_default = false;
+        let loopback = match (str_at(e, &["bind"]), e.get("bind"), newer) {
+            (Some("all"), _, _) => false,
+            (Some("loopback"), _, _) => true,
+            (None, None, Some(marker)) => {
+                defaults.push_str(&format!(
+                    "; no bind declared: loopback, the default of the newer bundle format ({marker})"
+                ));
+                true
+            }
+            (None, None, None) => {
+                older_default = true;
+                false
+            }
+            _ => {
+                step.refuse(&obj, "ingress_bind", "known binds: loopback, all");
+                continue;
+            }
+        };
+        let Some(port) = port else {
+            if loopback && newer.is_some() {
+                step.loss(
+                    &obj,
+                    None,
+                    &format!("bound to loopback with no port: nothing served on the network, nothing written{defaults}"),
+                );
+            } else {
+                step.refuse(
+                    &obj,
+                    "ingress_form",
+                    "an ingress entry needs an integer `port` and `unit` or `part`",
+                );
+            }
+            continue;
+        };
+        let what = if loopback {
+            "bound to loopback: no Service"
+        } else {
+            "served on every address: a Service port"
+        };
+        let protocol = str_at(e, &["protocol"]).map(String::from);
+        let named = protocol
+            .as_deref()
+            .map(|p| format!("; protocol {p}"))
+            .unwrap_or_default();
+        if older_default {
+            step.loss(
+                &obj,
+                Some(&to),
+                "no bind declared: every address, the default of the older bundle format; a Service port",
+            );
+        } else {
+            step.mapped(&obj, &to, &format!("{what}{named}{defaults}"));
+        }
+        for k in ["audience", "authenticated"] {
+            if e.get(k).is_some() {
+                step.loss(
+                    &format!("{obj}.{k}"),
+                    None,
+                    "no construct in this slice: the unit enforces it itself",
+                );
+            }
+        }
+        let list = served.entry(t.to_owned()).or_default();
+        let export = (str_at(e, &["ingress"]).map(String::from), protocol);
+        match list
+            .iter_mut()
+            .find(|x| x.port == port && x.loopback == loopback)
+        {
+            Some(x) => x.exports.push(export),
+            None => list.push(Served {
+                port,
+                loopback,
+                exports: vec![export],
+            }),
+        }
+    }
+    let served: BTreeMap<String, Vec<Value>> = served
+        .into_iter()
+        .map(|(t, xs)| (t, xs.iter().map(Served::value).collect()))
+        .collect();
+
     for t in served.keys() {
         if !units
             .iter()
@@ -171,7 +377,7 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
     let arch_parts = entries(doc.get("parts"));
     for u in units {
         let un = str_at(u, &["name"]).unwrap_or("");
-        if !arch_parts.iter().any(|(pn, _)| *pn == un) {
+        if newer.is_none() && !arch_parts.iter().any(|(pn, _)| *pn == un) {
             step.refuse(
                 &format!("units.{un}"),
                 "unit_without_part",
@@ -179,14 +385,11 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             );
         }
     }
-    // External parts: the bundle's `external` (`{part, kind, reach}` each), else the names of
-    // `packing.external` (the older form, no reach).
-    let (ext_list, ext_base) = match b.get("external") {
-        Some(x) => (seq(Some(x)), "external"),
-        None => (
-            seq(at(b, &["packing", "document", "external"])),
-            "packing.document.external",
-        ),
+    // External parts: `packing.document.external` (`{part, kind, reach}` each, or a part name in
+    // the older form, no reach), else the bundle's `external`.
+    let (ext_list, ext_base) = match at(b, &["packing", "document", "external"]) {
+        Some(x) => (seq(Some(x)), "packing.document.external"),
+        None => (seq(b.get("external")), "external"),
     };
     let mut external: BTreeMap<&str, (Option<&Value>, String)> = BTreeMap::new();
     for (i, e) in ext_list.iter().enumerate() {
@@ -214,13 +417,8 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             );
         }
     }
-    // A bundle with no `mount` on any volume claim is of the older format: volumes are mounted at
-    // their part name.
-    let old_mounts = !units.iter().any(|u| {
-        seq(at(u, &["claims", "volumes"]))
-            .iter()
-            .any(|v| v.get("mount").is_some())
-    });
+    // In the older format volumes are mounted at their part name.
+    let old_mounts = newer.is_none();
     let mut crossings = Vec::new();
     let given = str_at(binding, &["target", "isolation"]).unwrap_or("none");
 
@@ -305,7 +503,11 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
                     .iter()
                     .find(|v| str_at(v, &["name"]) == Some(*pn));
                 let Some(claim) = claim else {
-                    step.refuse(&pp, "part_unmapped", "a part packed in a unit that is neither the unit's workload nor one of its volume claims");
+                    step.loss(
+                        &pp,
+                        Some(&format!("parts.{un}")),
+                        &format!("packed in unit {un}: runs inside its workload; the part's block has no construct of its own"),
+                    );
                     continue;
                 };
                 let cp = format!("units.{un}.claims.volumes.{pn}");
@@ -376,6 +578,35 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
         }
     }
 
+    // In the newer format a unit need not be named after a part (the core unit holds the control
+    // part): its workload takes the unit's name.
+    for u in units.iter().filter(|_| newer.is_some()) {
+        let un = str_at(u, &["name"]).unwrap_or("");
+        if arch_parts.iter().any(|(pn, _)| *pn == un) {
+            continue;
+        }
+        if un == scope {
+            step.refuse(
+                &format!("units.{un}"),
+                "scope_name_taken",
+                "the binding's name is also the name of a unit",
+            );
+            continue;
+        }
+        let w = workload(
+            &mut step,
+            b,
+            digest,
+            scope,
+            given,
+            u,
+            served.get(un),
+            isolated.contains(un),
+            &mut crossings,
+        );
+        parts.insert(s(un), w);
+    }
+
     // The architecture's links; a unit's egress entry that crosses to another unit gives its link
     // the transport as `protocol`, or a link of its own when the architecture has none like it.
     let mut links = Vec::new();
@@ -384,8 +615,17 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
         let lp = format!("architecture.document.links[{i}]");
         let field = |k: &str| at(l, &[k]).cloned().unwrap_or(Value::Null);
         let mut m = Mapping::new();
-        for k in ["from", "to", "carries"] {
+        for k in LINK_FIELDS {
             m.insert(s(k), field(k));
+        }
+        for (k, _) in entries(Some(l)) {
+            if !LINK_FIELDS.contains(&k) {
+                step.loss(
+                    &format!("{lp}.{k}"),
+                    None,
+                    "a link field this translator does not read",
+                );
+            }
         }
         let txt = format!(
             "{} -> {} carries {}",
@@ -493,7 +733,10 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
     for (rk, r) in entries(b.get("runtimes")) {
         let rp = format!("runtimes.{rk}");
         let image = str_at(r, &["image"]).unwrap_or("");
-        if image.contains("@sha256:") || rk.starts_with("sha256:") {
+        if image.contains("@sha256:")
+            || rk.starts_with("sha256:")
+            || str_at(r, &["digest"]).is_some_and(|d| d.starts_with("sha256:"))
+        {
             step.mapped(
                 &rp,
                 "",
@@ -581,7 +824,11 @@ fn external_part(
     } else if let Some(x) = p.get("block") {
         a.insert(s("block"), x.clone());
     }
-    if let Some(k) = e.and_then(|e| e.get("kind")).or_else(|| p.get("kind")) {
+    // In `packing.document.external` an entry's `kind` is the part's block, not a kind.
+    let entry_kind = e
+        .and_then(|e| e.get("kind"))
+        .filter(|_| !ep.starts_with("packing.document.external"));
+    if let Some(k) = entry_kind.or_else(|| p.get("kind")) {
         a.insert(s("kind"), k.clone());
     }
     a.insert(s("external"), Value::Bool(true));
@@ -930,17 +1177,30 @@ fn tagged(b: &Value, image: &str) -> Option<String> {
     if tag.is_some() {
         return None;
     }
-    let field = str_at(b, &["runtimes", digest, "tag"]).or_else(|| {
-        entries(at(b, &["binding", "document", "runtimes"]))
-            .into_iter()
-            .find(|(_, r)| str_at(r, &["digest"]) == Some(digest))
-            .and_then(|(_, r)| str_at(r, &["tag"]))
-    })?;
+    let field = runtime(b, digest)
+        .and_then(|r| str_at(r, &["tag"]))
+        .or_else(|| {
+            entries(at(b, &["binding", "document", "runtimes"]))
+                .into_iter()
+                .find(|(_, r)| str_at(r, &["digest"]) == Some(digest))
+                .and_then(|(_, r)| str_at(r, &["tag"]))
+        })?;
     Some(format!("{name}:{field}@{digest}"))
 }
 
+/// The bundle's `runtimes` entry of a digest: keyed by it, or (a local runtime `{image, tag,
+/// digest}` keyed by its name) whose `digest` is it.
+fn runtime<'a>(b: &'a Value, digest: &str) -> Option<&'a Value> {
+    at(b, &["runtimes", digest]).or_else(|| {
+        entries(b.get("runtimes"))
+            .into_iter()
+            .find(|(_, r)| str_at(r, &["digest"]) == Some(digest))
+            .map(|(_, r)| r)
+    })
+}
+
 /// The image of a unit as `name[:tag]@sha256:<digest>`: from the unit's code when it names one, or from
-/// the bundle's `runtimes` entry keyed by the unit's digest.
+/// the bundle's `runtimes` entry of the unit's digest.
 fn image(b: &Value, u: &Value) -> Result<(String, &'static str), String> {
     let code = str_at(u, &["code", "runtime"]).ok_or("the unit names no code.runtime")?;
     if let Some((_, d)) = code.split_once('@') {
@@ -956,7 +1216,7 @@ fn image(b: &Value, u: &Value) -> Result<(String, &'static str), String> {
     if !code.starts_with("sha256:") {
         return Err("code.runtime is neither name@sha256:<digest> nor a digest".into());
     }
-    let r = at(b, &["runtimes", code]).ok_or("no runtimes entry for the unit's digest")?;
+    let r = runtime(b, code).ok_or("no runtimes entry for the unit's digest")?;
     let image = str_at(r, &["image"]).ok_or("the runtime names no image")?;
     match image.split_once('@') {
         Some((_, d)) if d == code => Ok((

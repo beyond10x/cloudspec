@@ -81,6 +81,14 @@ file per object plus `coverage.json` (not a manifest: apply the `.yaml` files on
 its own output: no secret or egress reference the input does not declare, no secret value. A
 refused object stops the run with exit 1; `coverage.json` is still written and names the rule.
 
+`translate` reads two bundle formats of agenticspec. In the newer one (a volume claim with `mount`,
+an object in `packing.document.external` or an ingress entry per export) an ingress entry with no
+`bind` is bound to loopback, with no `unit` it belongs to the core unit and with no `part` to the
+control part, and its `protocol` names the Service port; in the older one a missing bind means
+every address. `fixtures/agenticspec/workstation/` is a bundle of the newer format written by
+agenticspec: it is refused for its agent units, their agent documents and the roles its units ask
+for, which this slice does not map yet, and its coverage report names each.
+
 Network rules are NetworkPolicies, default deny: one per namespace, plus one allow per served port
 on every address (from any source), per link between two units and per egress destination with an
 IP or CIDR address (`fixtures/agenticspec/network/`);

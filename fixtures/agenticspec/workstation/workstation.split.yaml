@@ -1,0 +1,1013 @@
+format: agenticspec-deployment/1
+generator: agenticspec 0.4.1
+architecture:
+  document:
+    architecture: workstation
+    border:
+    - operator
+    format: agenticspec-architecture/1
+    links:
+    - carries: prompt
+      from: owner
+      over: chat
+      to: operator
+    - carries: question
+      from: operator
+      over: chat
+      to: owner
+    - carries: question
+      from: worker
+      to: operator
+    - carries: order
+      from: operator
+      to: worker
+    - carries: model_call
+      from: operator
+      to: gateway
+    - carries: model_call
+      from: worker
+      to: gateway
+    - carries: model_call
+      from: gateway
+      to: model
+    - carries: claim
+      from: worker
+      to: builds
+    parts:
+      box:
+        block: sandbox
+        egress:
+        - gateway
+        isolation: process
+        per: worker
+      builds:
+        block: pool
+        capacity:
+          value: 16
+          vary:
+          - 8
+          - 16
+          - 24
+          - 32
+        job_limit: 10m
+        kind: build_slots
+      chat:
+        block: channel
+        kind: operator
+      gateway:
+        block: gateway
+        rate_limit_per_minute:
+          value: 120
+          vary:
+          - 60
+          - 120
+          - 240
+      model:
+        block: model
+        route: frontier
+      operator:
+        acts_for: owner
+        block: agent
+        harness: coding
+        role: operator
+      owner:
+        block: principal
+        kind: human
+      tree:
+        block: workspace
+        per: worker
+        sharing: exclusive
+      worker:
+        block: agent
+        count:
+          value: 12
+          vary:
+            max: 24
+            min: 2
+            step: 2
+        harness: coding
+    policies:
+      operator_answers_alone:
+        value: false
+        vary:
+        - false
+        - true
+      question_default_after:
+        value: 15m
+        vary:
+        - 5m
+        - 15m
+        - 60m
+    summary: One workstation, one owner, an operator agent acting for the owner, coding agents, a shared build pool.
+    view:
+      groups:
+      - label: People
+        name: people
+        parts:
+        - owner
+      home: overview
+      labels:
+        parts:
+          builds: build slots
+          worker: coding agents
+      order:
+        parts:
+        - owner
+        - operator
+        - worker
+  name: workstation
+  revision: sha256:1747ef6f93056c20a57ee5bdf8d6e719d74a6963f60d7f65ef6efaaba4d4ae2a
+  sha256: sha256:9f48c790a19597559396e9cb96d13e753d6d7b427c48eaf6bd9a91cd49fdfe99
+nested: {}
+contract:
+  digest: sha256:d4b6c197fa6f7d222bad887c3c4f0cfbfe6500cc50cb41f2856c2d6fcd0ca0f0
+  document:
+    architecture: workstation
+    border:
+    - operator
+    format: agenticspec-contract/1
+    ingress:
+    - audience: control.monitor
+      authenticated: false
+      exports:
+      - metrics_scrape
+      name: metrics
+      operations:
+      - kind: metric
+        name: cache_bust_count
+      - kind: metric
+        name: cache_hit_share
+      - kind: metric
+        name: context_size_p90_tokens
+      - kind: metric
+        name: cost_usd
+      - kind: metric
+        name: human_prompt_share
+      - kind: metric
+        name: owner_wait_share
+      - kind: metric
+        name: priced_message_share
+      - kind: metric
+        name: secrets_in_prompts
+      - kind: metric
+        name: secrets_in_tool_output
+      - kind: metric
+        name: secrets_left_session
+      - kind: metric
+        name: sub_agents_started
+      - kind: metric
+        name: subagent_cost_share
+    - audience: control.operator
+      authenticated: true
+      exports:
+      - http
+      - event_stream
+      - ui
+      - tool
+      name: operator
+      operations:
+      - kind: command
+        name: agentic.gateway.DetachUpstream
+      - kind: command
+        name: agentic.gateway.DrainGateway
+      - kind: command
+        name: agentic.gateway.StopGateway
+      - kind: command
+        name: agentic.question.Answer
+      - kind: command
+        name: agentic.sandbox.RetireSandbox
+      - kind: view
+        name: agentic.agent.AgentRevisions
+      - kind: view
+        name: agentic.agent.Agents
+      - kind: view
+        name: agentic.channel.ChannelMessages
+      - kind: view
+        name: agentic.channel.ChannelPosts
+      - kind: view
+        name: agentic.channel.Channels
+      - kind: view
+        name: agentic.channel.Messages
+      - kind: view
+        name: agentic.channel.Posts
+      - kind: view
+        name: agentic.channel.Subscriptions
+      - kind: view
+        name: agentic.gateway.Calls
+      - kind: view
+        name: agentic.gateway.Gateways
+      - kind: view
+        name: agentic.gateway.Upstreams
+      - kind: view
+        name: agentic.harness.HarnessSessions
+      - kind: view
+        name: agentic.harness.Harnesses
+      - kind: view
+        name: agentic.harness.PermissionModes
+      - kind: view
+        name: agentic.harness.ToolCalls
+      - kind: view
+        name: agentic.harness.Turns
+      - kind: view
+        name: agentic.model.Endpoints
+      - kind: view
+        name: agentic.model.Inferences
+      - kind: view
+        name: agentic.model.Models
+      - kind: view
+        name: agentic.model.Routes
+      - kind: view
+        name: agentic.principal.Principals
+      - kind: view
+        name: agentic.question.OpenQuestions
+      - kind: view
+        name: agentic.question.Questions
+      - kind: view
+        name: agentic.resource.Claims
+      - kind: view
+        name: agentic.resource.Pools
+      - kind: view
+        name: agentic.resource.Queue
+      - kind: view
+        name: agentic.sandbox.Sandboxes
+      - kind: view
+        name: agentic.workspace.Leases
+      - kind: view
+        name: agentic.workspace.Proposals
+      - kind: view
+        name: agentic.workspace.Workspaces
+      - kind: feed
+        name: agentic.agent.AgentDefined
+      - kind: feed
+        name: agentic.agent.AgentRetired
+      - kind: feed
+        name: agentic.agent.AgentRevisionPublished
+      - kind: feed
+        name: agentic.agent.AgentRevisionRetired
+      - kind: feed
+        name: agentic.agent.AgentRevisionUsed
+      - kind: feed
+        name: agentic.channel.ChannelClosed
+      - kind: feed
+        name: agentic.channel.ChannelOpened
+      - kind: feed
+        name: agentic.channel.HeartbeatRecorded
+      - kind: feed
+        name: agentic.channel.MessageDelivered
+      - kind: feed
+        name: agentic.channel.MessageLost
+      - kind: feed
+        name: agentic.channel.MessageRead
+      - kind: feed
+        name: agentic.channel.MessageSent
+      - kind: feed
+        name: agentic.channel.PostTaken
+      - kind: feed
+        name: agentic.channel.Posted
+      - kind: feed
+        name: agentic.channel.SharedChannelOpened
+      - kind: feed
+        name: agentic.channel.Subscribed
+      - kind: feed
+        name: agentic.channel.SubscriptionEnded
+      - kind: feed
+        name: agentic.gateway.CallCompleted
+      - kind: feed
+        name: agentic.gateway.CallDecided
+      - kind: feed
+        name: agentic.gateway.GatewayDrained
+      - kind: feed
+        name: agentic.gateway.GatewayOpened
+      - kind: feed
+        name: agentic.gateway.GatewayStopped
+      - kind: feed
+        name: agentic.gateway.UpstreamAttached
+      - kind: feed
+        name: agentic.gateway.UpstreamDetached
+      - kind: feed
+        name: agentic.gateway.UpstreamRestored
+      - kind: feed
+        name: agentic.gateway.UpstreamSaturated
+      - kind: feed
+        name: agentic.harness.ContextCompacted
+      - kind: feed
+        name: agentic.harness.HarnessRegistered
+      - kind: feed
+        name: agentic.harness.HarnessRetired
+      - kind: feed
+        name: agentic.harness.PermissionModeRegistered
+      - kind: feed
+        name: agentic.harness.PermissionModeRetired
+      - kind: feed
+        name: agentic.harness.SessionEnded
+      - kind: feed
+        name: agentic.harness.SessionOpened
+      - kind: feed
+        name: agentic.harness.SessionRestarted
+      - kind: feed
+        name: agentic.harness.SubAgentSpawned
+      - kind: feed
+        name: agentic.harness.ToolCallCompleted
+      - kind: feed
+        name: agentic.harness.ToolCallDecided
+      - kind: feed
+        name: agentic.harness.ToolCallRequested
+      - kind: feed
+        name: agentic.harness.ToolResultNotRead
+      - kind: feed
+        name: agentic.harness.TurnRecorded
+      - kind: feed
+        name: agentic.model.EndpointClosed
+      - kind: feed
+        name: agentic.model.EndpointOpened
+      - kind: feed
+        name: agentic.model.InferenceFinished
+      - kind: feed
+        name: agentic.model.InferenceStarted
+      - kind: feed
+        name: agentic.model.ModelDeclared
+      - kind: feed
+        name: agentic.model.ModelRetired
+      - kind: feed
+        name: agentic.model.ProviderRegistered
+      - kind: feed
+        name: agentic.model.RouteDefined
+      - kind: feed
+        name: agentic.model.RouteRetired
+      - kind: feed
+        name: agentic.principal.PrincipalRegistered
+      - kind: feed
+        name: agentic.principal.PrincipalRetired
+      - kind: feed
+        name: agentic.question.AnswerNotRead
+      - kind: feed
+        name: agentic.question.DefaultTaken
+      - kind: feed
+        name: agentic.question.QuestionAnswered
+      - kind: feed
+        name: agentic.question.QuestionAsked
+      - kind: feed
+        name: agentic.question.QuestionWithdrawn
+      - kind: feed
+        name: agentic.resource.ClaimExpired
+      - kind: feed
+        name: agentic.resource.ClaimGranted
+      - kind: feed
+        name: agentic.resource.ClaimKilled
+      - kind: feed
+        name: agentic.resource.ClaimQueued
+      - kind: feed
+        name: agentic.resource.ClaimReleased
+      - kind: feed
+        name: agentic.resource.ClaimWithdrawn
+      - kind: feed
+        name: agentic.resource.PoolCreated
+      - kind: feed
+        name: agentic.sandbox.SandboxDefined
+      - kind: feed
+        name: agentic.sandbox.SandboxRetired
+      - kind: feed
+        name: agentic.workspace.ChangeProposed
+      - kind: feed
+        name: agentic.workspace.LeaseExpired
+      - kind: feed
+        name: agentic.workspace.LeaseGranted
+      - kind: feed
+        name: agentic.workspace.LeaseReleased
+      - kind: feed
+        name: agentic.workspace.LeaseRequested
+      - kind: feed
+        name: agentic.workspace.PathWritten
+      - kind: feed
+        name: agentic.workspace.ProposalMerged
+      - kind: feed
+        name: agentic.workspace.ProposalRejected
+      - kind: feed
+        name: agentic.workspace.ProposalSuperseded
+      - kind: feed
+        name: agentic.workspace.WorkspaceCreated
+    invariants:
+    - link: owner -> operator carries prompt over chat
+      port: channel.message
+      predicate: every channel.message@owner to operator over chat
+    - link: operator -> owner carries question over chat
+      port: question.question
+      predicate: every question.question@operator to owner over chat
+    - link: worker -> operator carries question
+      port: question.question
+      predicate: every question.question@worker to operator
+    - link: operator -> gateway carries model_call
+      port: model.inference
+      predicate: every model.inference@operator inside gateway.call@gateway
+      within: gateway.call
+    - link: worker -> gateway carries model_call
+      port: model.inference
+      predicate: every model.inference@worker inside gateway.call@gateway
+      within: gateway.call
+    - link: gateway -> model carries model_call
+      port: gateway.call
+      predicate: every gateway.call@gateway to model
+    - link: worker -> builds carries claim
+      port: resource.claim
+      predicate: every resource.claim@worker to builds
+    ports:
+    - instances: 12
+      part: box
+      port: sandbox.sandbox
+      protocol: DefineSandbox (CheckEgress | CheckSecretRead | CheckWrite)*
+      settings:
+        egress:
+        - gateway
+        isolation: process
+    - instances: 1
+      part: builds
+      port: resource.claim
+      protocol: RequestClaim (GrantClaim (ExpireClaim | KillClaim | ReleaseClaim) | WithdrawClaim)
+      settings:
+        capacity: 16
+        job_limit: 10m
+        kind: build_slots
+    - instances: 1
+      part: chat
+      port: channel.message
+      protocol: SendMessage (MarkDelivered MarkRead? | MarkLost)
+      settings:
+        kind: operator
+    - instances: 1
+      part: gateway
+      port: gateway.call
+      protocol: AdmitCall CompleteCall
+      settings:
+        rate_limit_per_minute: 120
+    - instances: 1
+      part: model
+      port: model.inference
+      protocol: StartInference FinishInference
+      settings:
+        route: frontier
+    - instances: 1
+      part: operator
+      port: channel.message
+      protocol: SendMessage (MarkDelivered MarkRead? | MarkLost)
+      settings: {}
+    - instances: 1
+      part: operator
+      port: harness.session
+      protocol: (OpenSession | SpawnSubAgent) (CompactContext | RecordRestart | RecordTurn)* EndSession
+      settings:
+        acts_for: owner
+        harness: coding
+        role: operator
+    - instances: 1
+      part: operator
+      port: model.inference
+      protocol: StartInference FinishInference
+      settings: {}
+    - instances: 1
+      part: operator
+      port: question.question
+      protocol: Ask (Answer | RecordUnreadableAnswer | TakeDefault | Withdraw)
+      settings: {}
+    - instances: 1
+      part: owner
+      port: channel.message
+      protocol: SendMessage (MarkDelivered MarkRead? | MarkLost)
+      settings: {}
+    - instances: 1
+      part: owner
+      port: question.question
+      protocol: Ask (Answer | RecordUnreadableAnswer | TakeDefault | Withdraw)
+      settings:
+        kind: human
+    - instances: 12
+      part: tree
+      port: workspace.lease
+      protocol: RequestLease GrantLease RecordWrite* (ExpireLease | ReleaseLease)
+      settings:
+        sharing: exclusive
+    - instances: 12
+      part: tree
+      port: workspace.proposal
+      protocol: Propose (MergeProposal | RejectProposal | SupersedeProposal)
+      settings:
+        sharing: exclusive
+    - instances: 12
+      part: worker
+      port: harness.session
+      protocol: (OpenSession | SpawnSubAgent) (CompactContext | RecordRestart | RecordTurn)* EndSession
+      settings:
+        harness: coding
+    - instances: 12
+      part: worker
+      port: model.inference
+      protocol: StartInference FinishInference
+      settings: {}
+    - instances: 12
+      part: worker
+      port: question.question
+      protocol: Ask (Answer | RecordUnreadableAnswer | TakeDefault | Withdraw)
+      settings: {}
+    - instances: 12
+      part: worker
+      port: resource.claim
+      protocol: RequestClaim (GrantClaim (ExpireClaim | KillClaim | ReleaseClaim) | WithdrawClaim)
+      settings: {}
+    ports_digest: c23e3e2e67ee2eb7c6f68cbd3326c9a1060d8e718948fb8e68ed4668a512e5d4
+binding:
+  digest: sha256:e0c440db53b193935037133a96d68063f8c991fc9c7ced5c5a24e23f8742ecbe
+  document:
+    architecture: workstation
+    binding: split
+    checks:
+      core:
+        alive:
+          port: 8080
+        ready:
+          port: 8080
+      gateway:
+        alive:
+          port: 8081
+        ready:
+          port: 8081
+    claims:
+      worker:
+        cpu_millis: 2000
+        memory_mib: 4096
+    format: agenticspec-binding/1
+    ingress:
+      metrics:
+        exports:
+          metrics_scrape:
+            bind: all
+            port: 9090
+      operator:
+        exports:
+          event_stream:
+            bind: all
+            port: 8080
+          http:
+            bind: all
+            port: 8080
+          ui:
+            bind: all
+            port: 8080
+    packing:
+      parts:
+        model:
+          reach:
+            address: models.example:443
+      strategy: by_part
+    parts:
+      builds:
+        state: service
+      gateway:
+        egress:
+        - secret: model-api-key
+          to: model
+        secrets:
+        - model-api-key
+        state: service
+      operator:
+        agent: ../agents/operator.yaml
+        egress:
+        - gateway
+        - owner
+        - worker
+        - address: chat-relay.example:443
+          secret: chat-token
+          to: chat-relay
+        secrets:
+        - chat-token
+      tree:
+        size: 20Gi
+      worker:
+        agent: ../agents/coder.yaml
+        egress:
+        - builds
+        - gateway
+        - operator
+        - docs-mirror
+        network: isolated
+        volumes:
+        - mount: /workspace
+          name: tree
+    runtimes:
+      core:
+        digest: sha256:0000000000000000000000000000000000000000000000000000000000000001
+        image: registry.example/agenticspec-core
+    summary: 'The workstation with one unit per part: the operator and the coding agents run as agents of their own, the gateway and the build pool as services that keep their state in one place. The control plane serves its ingresses on two ports, the coding agents are isolated on the network and mount their trees, and the hosted model is reached at an address.'
+    target:
+      images: registry
+      isolation: container
+      network_policy: enforced
+    transports:
+      claim: http
+      model_call: http
+      order: a2a
+      question: a2a
+  name: split
+packing:
+  digest: sha256:ca420b6f6e2be3216d6c44af80a4ff572cfd10bb88026845c425304b9a574d2a
+  document:
+    external:
+    - kind: model
+      part: model
+      reach:
+        address: models.example:443
+    - kind: principal
+      part: owner
+      reach:
+        name: owner
+    units:
+    - kind: core
+      name: core
+      parts:
+      - chat
+      replicas: 1
+    - kind: service
+      name: builds
+      parts:
+      - builds
+      replicas: 1
+    - kind: service
+      name: gateway
+      parts:
+      - gateway
+      replicas: 1
+    - kind: agent
+      name: operator
+      parts:
+      - operator
+      replicas: 1
+    - kind: agent
+      name: worker
+      parts:
+      - box
+      - tree
+      - worker
+      replicas: 12
+  strategy: by_part
+units:
+- checks:
+    alive:
+      kind: http
+      path: /alive
+      port: 8080
+    ready:
+      kind: http
+      path: /ready
+      port: 8080
+  claims:
+    accelerators: 0
+    cpu_millis: 500
+    memory_mib: 512
+    volumes: []
+  code:
+    runtime: registry.example/agenticspec-core@sha256:0000000000000000000000000000000000000000000000000000000000000001
+  egress: []
+  isolation: none
+  kind: core
+  name: core
+  parts:
+  - chat
+  ports:
+  - instances: 1
+    part: chat
+    port: channel.message
+    settings:
+      kind: operator
+  replicas: 1
+  roles: []
+  secrets: []
+  source:
+    parts:
+    - chat
+    unit: core
+- checks:
+    alive:
+      kind: http
+      path: /alive
+    ready:
+      kind: http
+      path: /ready
+  claims:
+    accelerators: 0
+    cpu_millis: 500
+    memory_mib: 512
+    volumes: []
+  code:
+    runtime: registry.example/agenticspec-core@sha256:0000000000000000000000000000000000000000000000000000000000000001
+  egress: []
+  isolation: none
+  kind: service
+  name: builds
+  parts:
+  - builds
+  ports:
+  - instances: 1
+    part: builds
+    port: resource.claim
+    settings:
+      capacity: 16
+      job_limit: 10m
+      kind: build_slots
+  replicas: 1
+  roles: []
+  secrets: []
+  source:
+    parts:
+    - builds
+    unit: builds
+- checks:
+    alive:
+      kind: http
+      path: /alive
+      port: 8081
+    ready:
+      kind: http
+      path: /ready
+      port: 8081
+  claims:
+    accelerators: 0
+    cpu_millis: 500
+    memory_mib: 512
+    volumes: []
+  code:
+    runtime: registry.example/agenticspec-core@sha256:0000000000000000000000000000000000000000000000000000000000000001
+  egress:
+  - address: models.example:443
+    carries: model_call
+    external: true
+    from: gateway
+    link: gateway -> model carries model_call
+    name: models.example:443
+    secret: model-api-key
+    to: model
+  isolation: none
+  kind: service
+  name: gateway
+  parts:
+  - gateway
+  ports:
+  - instances: 1
+    part: gateway
+    port: gateway.call
+    settings:
+      rate_limit_per_minute: 120
+  replicas: 1
+  roles:
+  - model-route:frontier
+  secrets:
+  - model-api-key
+  source:
+    parts:
+    - gateway
+    unit: gateway
+- checks:
+    startup:
+      kind: role
+      role: agent-runtime
+      step: check
+  claims:
+    accelerators: 0
+    cpu_millis: 500
+    memory_mib: 512
+    volumes: []
+  code:
+    agents:
+    - agent: sha256:d8c0e5fc773801390e7d63d84585821ee37748788f2c44c3f77df1517331f04a
+      part: operator
+    role: agent-runtime
+  egress:
+  - address: chat-relay.example:443
+    from: operator
+    name: chat-relay
+    named: true
+    secret: chat-token
+    to: chat-relay
+  - carries: model_call
+    from: operator
+    link: operator -> gateway carries model_call
+    name: gateway
+    to: gateway
+    transport: http
+    unit: gateway
+  - carries: question
+    external: true
+    from: operator
+    link: operator -> owner carries question over chat
+    name: owner
+    to: owner
+  - carries: order
+    from: operator
+    link: operator -> worker carries order
+    name: worker
+    to: worker
+    transport: a2a
+    unit: worker
+  isolation: none
+  kind: agent
+  name: operator
+  parts:
+  - operator
+  ports:
+  - instances: 1
+    part: operator
+    port: channel.message
+    settings: {}
+  - instances: 1
+    part: operator
+    port: harness.session
+    settings:
+      acts_for: owner
+      harness: coding
+      role: operator
+  - instances: 1
+    part: operator
+    port: model.inference
+    settings: {}
+  - instances: 1
+    part: operator
+    port: question.question
+    settings: {}
+  replicas: 1
+  roles:
+  - agent-runtime
+  secrets:
+  - chat-token
+  source:
+    parts:
+    - operator
+    unit: operator
+- checks:
+    startup:
+      kind: role
+      role: agent-runtime
+      step: check
+  claims:
+    accelerators: 0
+    cpu_millis: 2000
+    memory_mib: 4096
+    volumes:
+    - access: read_write_once
+      mount: /workspace
+      name: tree
+      per_instance: true
+      size: 20Gi
+  code:
+    agents:
+    - agent: sha256:f07e1a0c10934468d5ba578a33346e221576eea5adba211e0d0da8cd5d0704fd
+      part: worker
+    role: agent-runtime
+  egress:
+  - from: worker
+    name: docs-mirror
+    named: true
+    to: docs-mirror
+    unresolved: true
+  - carries: claim
+    from: worker
+    link: worker -> builds carries claim
+    name: builds
+    to: builds
+    transport: http
+    unit: builds
+  - carries: model_call
+    from: worker
+    link: worker -> gateway carries model_call
+    name: gateway
+    to: gateway
+    transport: http
+    unit: gateway
+  - carries: question
+    from: worker
+    link: worker -> operator carries question
+    name: operator
+    to: operator
+    transport: a2a
+    unit: operator
+  isolation: process
+  kind: agent
+  name: worker
+  parts:
+  - box
+  - tree
+  - worker
+  ports:
+  - instances: 12
+    part: box
+    port: sandbox.sandbox
+    settings:
+      egress:
+      - gateway
+      isolation: process
+  - instances: 12
+    part: tree
+    port: workspace.lease
+    settings:
+      sharing: exclusive
+  - instances: 12
+    part: tree
+    port: workspace.proposal
+    settings:
+      sharing: exclusive
+  - instances: 12
+    part: worker
+    port: harness.session
+    settings:
+      harness: coding
+  - instances: 12
+    part: worker
+    port: model.inference
+    settings: {}
+  - instances: 12
+    part: worker
+    port: question.question
+    settings: {}
+  - instances: 12
+    part: worker
+    port: resource.claim
+    settings: {}
+  replicas: 12
+  roles:
+  - agent-runtime
+  secrets: []
+  source:
+    parts:
+    - box
+    - tree
+    - worker
+    unit: worker
+ingress:
+- audience: control.monitor
+  authenticated: false
+  bind: all
+  ingress: metrics
+  part: control
+  port: 9090
+  protocol: metrics_scrape
+  unit: core
+- audience: control.operator
+  authenticated: true
+  bind: all
+  ingress: operator
+  part: control
+  port: 8080
+  protocol: http
+  unit: core
+- audience: control.operator
+  authenticated: true
+  bind: all
+  ingress: operator
+  part: control
+  port: 8080
+  protocol: event_stream
+  unit: core
+- audience: control.operator
+  authenticated: true
+  bind: all
+  ingress: operator
+  part: control
+  port: 8080
+  protocol: ui
+  unit: core
+- audience: control.operator
+  authenticated: true
+  bind: loopback
+  ingress: operator
+  part: control
+  protocol: tool
+  unit: core
+requirements: []
+agents:
+  sha256:d8c0e5fc773801390e7d63d84585821ee37748788f2c44c3f77df1517331f04a:
+    document:
+      agent:
+        brief: You act for the owner. Take each prompt, order coding agents to do the work, answer their questions, and ask the owner only what you cannot decide.
+        id: operator
+        name: Operator
+      format: loom.agent/1
+      model:
+        roles:
+        - model: frontier
+          role: agent
+    parts:
+    - operator
+  sha256:f07e1a0c10934468d5ba578a33346e221576eea5adba211e0d0da8cd5d0704fd:
+    document:
+      agent:
+        brief: You take one task, change the code in your own workspace, build and test it, and propose the change. Ask when the task is unclear.
+        id: coder
+        name: Coding agent
+      format: loom.agent/1
+      model:
+        roles:
+        - model: frontier
+          role: agent
+    parts:
+    - worker
+runtimes:
+  sha256:0000000000000000000000000000000000000000000000000000000000000001:
+    image: registry.example/agenticspec-core@sha256:0000000000000000000000000000000000000000000000000000000000000001
+    name: core
+digest: sha256:87813ba898809064a75f91416da70f6ed518bfa9631babf81e8553124c0772cf
