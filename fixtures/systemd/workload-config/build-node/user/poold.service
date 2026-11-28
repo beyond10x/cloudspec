@@ -1,0 +1,12 @@
+[Unit]
+Description=poold (architecture workload-config-host, scope build-node)
+X-Cloudspec-Source=cloudspec-architecture/1 sha256:8e9e784eeb2676ac881e761d25115801f7afbf3b8f69573490c586ddf4d7a74b parts.poold
+
+[Service]
+Type=exec
+ExecStart=poold serve
+Restart=on-failure
+Environment=POOLD_LOG=info
+
+[Install]
+WantedBy=default.target

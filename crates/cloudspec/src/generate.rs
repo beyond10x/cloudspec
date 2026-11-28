@@ -831,6 +831,18 @@ fn workload(
     if let Some(policy) = pull.policy {
         container.insert(s("imagePullPolicy"), s(policy));
     }
+    if p.get("args").is_some() {
+        let args = crate::config::args(p);
+        step.mapped(
+            &format!("{pp}.args"),
+            "args",
+            &format!(
+                "the arguments of the image's entrypoint, in order ({})",
+                args.len()
+            ),
+        );
+        container.insert(s("args"), list(args.iter().map(|a| s(a)).collect()));
+    }
 
     for (i, x) in seq(p.get("ports")).iter().enumerate() {
         if let Some(k) = crate::arch::socket(x) {
@@ -1142,6 +1154,7 @@ fn workload(
     // The agent document: a ConfigMap of the document by digest, mounted read-only, its path and
     // digest in the environment of the runtime.
     let mut agent_digest = None;
+    let mut env = Vec::new();
     if let Some((d, bytes)) = &document {
         let cm = format!("{pn}-agent");
         let (field, stored, note) = match bytes {
@@ -1187,16 +1200,11 @@ fn workload(
             ("name", s(AGENT_VOLUME)),
             ("configMap", map([("name", s(&cm))])),
         ]));
-        container.insert(
-            s("env"),
-            list(vec![
-                map([
-                    ("name", s("CLOUDSPEC_AGENT_DOCUMENT")),
-                    ("value", s(&format!("{AGENT_DIR}/{AGENT_FILE}"))),
-                ]),
-                map([("name", s("CLOUDSPEC_AGENT_DIGEST")), ("value", s(d))]),
-            ]),
-        );
+        env.push(map([
+            ("name", s(AGENT_DOCUMENT_VAR)),
+            ("value", s(&format!("{AGENT_DIR}/{AGENT_FILE}"))),
+        ]));
+        env.push(map([("name", s(AGENT_DIGEST_VAR)), ("value", s(d))]));
         let mut cm_prov = prov.to_vec();
         cm_prov.push((AGENT_DIGEST_KEY.into(), d.clone()));
         out.push(Manifest {
@@ -1217,6 +1225,13 @@ fn workload(
         }
         agent_digest = Some(d.clone());
     }
+    if !environment(step, &pp, pn, p, ns, &mut env) {
+        return;
+    }
+    if !env.is_empty() {
+        container.insert(s("env"), list(env));
+    }
+    secret_files(step, &pp, p, ns, &mut mounts, &mut pod_volumes);
     if !mounts.is_empty() {
         container.insert(s("volumeMounts"), list(mounts));
     }
@@ -1427,8 +1442,125 @@ const AGENT_DIR: &str = "/etc/cloudspec/agent";
 const AGENT_FILE: &str = "agent.yaml";
 const AGENT_VOLUME: &str = "cloudspec-agent";
 const AGENT_DIGEST_KEY: &str = "cloudspec/agent-digest";
+/// The variables that give an agent's runtime its document's path and digest.
+const AGENT_DOCUMENT_VAR: &str = "CLOUDSPEC_AGENT_DOCUMENT";
+const AGENT_DIGEST_VAR: &str = "CLOUDSPEC_AGENT_DIGEST";
 /// A ConfigMap holds at most 1 MiB; this leaves room for its metadata.
 const AGENT_DOCUMENT_MAX: usize = 1_000_000;
+
+/// The declared `environment` of a service or an agent after the variables the generator writes
+/// itself (`story:workload-config-env-args`): a text as `value`, a secret as
+/// `valueFrom.secretKeyRef` by name and key (default the variable name), never a value; each
+/// secret listed as one the cluster must hold before the roll. A variable the generator writes
+/// itself is refused (`environment_reserved`); false then, and nothing is written.
+fn environment(
+    step: &mut Step,
+    pp: &str,
+    pn: &str,
+    p: &Value,
+    ns: &str,
+    env: &mut Vec<Value>,
+) -> bool {
+    let vars = crate::config::variables(p);
+    let written: Vec<String> = env
+        .iter()
+        .filter_map(|e| str_at(e, &["name"]).map(String::from))
+        .collect();
+    let reserved: Vec<&str> = vars
+        .iter()
+        .map(|(k, _)| *k)
+        .filter(|k| written.iter().any(|w| w == k))
+        .collect();
+    for k in &reserved {
+        step.refuse(
+            &format!("{pp}.environment.{k}"),
+            "environment_reserved",
+            &format!("{k} is a variable the generator writes for {pn} itself (the agent document's path or digest); a declared value would replace it"),
+        );
+    }
+    if !reserved.is_empty() {
+        return false;
+    }
+    let mut texts = 0;
+    for (k, v) in vars {
+        match v {
+            Some(crate::config::Var::Text(t)) => {
+                texts += 1;
+                env.push(map([("name", s(k)), ("value", s(&t))]));
+            }
+            Some(crate::config::Var::Secret { secret, key }) => {
+                env.push(map([
+                    ("name", s(k)),
+                    (
+                        "valueFrom",
+                        map([("secretKeyRef", map([("name", s(secret)), ("key", s(key))]))]),
+                    ),
+                ]));
+                step.mapped(
+                    &format!("{pp}.environment.{k}"),
+                    &format!("env[{k}].valueFrom.secretKeyRef"),
+                    &format!(
+                        "by name, never a value; {}",
+                        crate::config::required(ns, secret, Some(key))
+                    ),
+                );
+            }
+            None => {}
+        }
+    }
+    if texts > 0 {
+        step.mapped(
+            &format!("{pp}.environment"),
+            "env",
+            &format!("each text variable as env[].value, in document order ({texts})"),
+        );
+    }
+    true
+}
+
+/// The `secret_files` of a service or an agent (`story:workload-config-env-args`): a `secret`
+/// volume each, mounted read-only at its path; the whole Secret as a directory, or with `key`
+/// that one key (`items`) as the file at the path (`subPath`). Each listed as a Secret the
+/// cluster must hold before the roll.
+fn secret_files(
+    step: &mut Step,
+    pp: &str,
+    p: &Value,
+    ns: &str,
+    mounts: &mut Vec<Value>,
+    volumes: &mut Vec<Value>,
+) {
+    for (i, f) in crate::config::secret_files(p) {
+        let name = format!("secret-file-{i}");
+        let mut mount = Mapping::new();
+        mount.insert(s("name"), s(&name));
+        mount.insert(s("mountPath"), s(f.path));
+        let mut secret = Mapping::new();
+        secret.insert(s("secretName"), s(f.secret));
+        let what = match f.key {
+            Some(k) => {
+                mount.insert(s("subPath"), s(k));
+                secret.insert(s("items"), list(vec![map([("key", s(k)), ("path", s(k))])]));
+                format!("key {k} as the file {}", f.path)
+            }
+            None => format!("every key as a file of the directory {}", f.path),
+        };
+        mount.insert(s("readOnly"), Value::Bool(true));
+        mounts.push(Value::Mapping(mount));
+        volumes.push(map([
+            ("name", s(&name)),
+            ("secret", Value::Mapping(secret)),
+        ]));
+        step.mapped(
+            &format!("{pp}.secret_files[{i}]"),
+            &format!("volumes.{name} (secret)"),
+            &format!(
+                "mounted read-only, {what}; by name, never a value; {}",
+                crate::config::required(ns, f.secret, f.key)
+            ),
+        );
+    }
+}
 
 /// The runtime image of an agent workload and the checks its runtime declares: the image the
 /// workload names by digest, or the image the binding gives the role it names

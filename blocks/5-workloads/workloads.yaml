@@ -386,6 +386,33 @@ types:
       - name: optional
         type: Optional<Boolean>
 
+  # story:workload-config-env-args: the value of one variable of a workload's environment. An
+  # architecture writes a text bare (`PORT: "8080"`) and a secret as `{secret: <name>, key?:
+  # <key>}`: the secret by name, never its value; `key` defaults to the variable name. Exactly one
+  # of `text` and `secret`; `key` only beside `secret`.
+  - name: cloud.workloads.EnvironmentValue
+    kind: struct
+    fields:
+      - name: text
+        type: Optional<String>
+      - name: secret
+        type: Optional<String>
+      - name: key
+        type: Optional<String>
+
+  # story:workload-config-env-args: a secret mounted read-only into each instance at `path`, an
+  # absolute path: every key of the secret as a file of the directory `path`, or with `key` that
+  # one key as the file `path`. The secret by name, never its value.
+  - name: cloud.workloads.SecretFile
+    kind: struct
+    fields:
+      - name: secret
+        type: String
+      - name: key
+        type: Optional<String>
+      - name: path
+        type: String
+
   # New in cloudspec (story:host-path-volume): a host directory mounted into a workload. `host_path`
   # is absolute; `mount` is `same` (the directory at its own path, as every node holds the
   # operating user's checkouts at one path) or an absolute path; `mode` read-only or read-write.
@@ -638,6 +665,15 @@ entities:
         type: Optional<cloud.workloads.ProcessRestart>
       - name: environment_files
         type: Optional<List<cloud.workloads.EnvironmentFile>>
+      # story:workload-config-env-args: the environment of the workload's program (a text or a
+      # secret by name per variable), the arguments of a container's program, and the secrets
+      # mounted as files.
+      - name: environment
+        type: Optional<Map<String, cloud.workloads.EnvironmentValue>>
+      - name: args
+        type: Optional<List<String>>
+      - name: secret_files
+        type: Optional<List<cloud.workloads.SecretFile>>
       # Axis 2, Shape (sketch lines 241-257).
       - name: shape
         type: cloud.workloads.ShapeKind
@@ -1957,6 +1993,9 @@ commands:
       - {name: prestart, type: Optional<List<cloud.workloads.PrestartStep>>}
       - {name: restart, type: Optional<cloud.workloads.ProcessRestart>}
       - {name: environment_files, type: Optional<List<cloud.workloads.EnvironmentFile>>}
+      - {name: environment, type: "Optional<Map<String, cloud.workloads.EnvironmentValue>>"}
+      - {name: args, type: Optional<List<String>>}
+      - {name: secret_files, type: Optional<List<cloud.workloads.SecretFile>>}
       - {name: shape, type: cloud.workloads.ShapeKind}
       - {name: settings, type: cloud.workloads.ShapeSettings}
       - {name: claims, type: List<cloud.workloads.ClaimRequest>}
@@ -2117,6 +2156,9 @@ commands:
           prestart: input.prestart
           restart: input.restart
           environment_files: input.environment_files
+          environment: input.environment
+          args: input.args
+          secret_files: input.secret_files
           shape: input.shape
           settings: input.settings
           claims: input.claims

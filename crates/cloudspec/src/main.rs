@@ -106,6 +106,7 @@
 mod accepts;
 mod arch;
 mod check;
+mod config;
 mod contracts;
 mod cover;
 mod generate;

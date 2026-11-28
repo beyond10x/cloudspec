@@ -9,8 +9,8 @@
         "digest": "sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9"
       },
       "counts": {
-        "mapped": 135,
-        "mapped_with_loss": 42,
+        "mapped": 139,
+        "mapped_with_loss": 41,
         "refused": 0
       },
       "entries": [
@@ -29,11 +29,6 @@
           "object": "architecture.document.view",
           "status": "mapped_with_loss",
           "note": "an architecture field this translator does not read"
-        },
-        {
-          "object": "units.gateway.config",
-          "status": "mapped_with_loss",
-          "note": "not mapped: no field of workloads carries a unit's env or args; a secret an env value names is not referenced"
         },
         {
           "object": "ingress[0]",
@@ -284,6 +279,30 @@
           "status": "mapped",
           "to": "parts.gateway.secrets",
           "note": "by name, never a value"
+        },
+        {
+          "object": "units.gateway.config.env.ALLOWED_HOSTS",
+          "status": "mapped",
+          "to": "parts.gateway.environment.ALLOWED_HOSTS",
+          "note": "a text"
+        },
+        {
+          "object": "units.gateway.config.env.MODEL_CREDENTIAL",
+          "status": "mapped",
+          "to": "parts.gateway.environment.MODEL_CREDENTIAL",
+          "note": "Secret model-api-key, key MODEL_CREDENTIAL, the variable name: by name, never a value"
+        },
+        {
+          "object": "units.gateway.config.env.PORT",
+          "status": "mapped",
+          "to": "parts.gateway.environment.PORT",
+          "note": "a text"
+        },
+        {
+          "object": "units.gateway.config.args",
+          "status": "mapped",
+          "to": "parts.gateway.args",
+          "note": "the program's arguments, in order (2)"
         },
         {
           "object": "units.gateway.egress[0]",

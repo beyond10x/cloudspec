@@ -1,0 +1,209 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:6d93757341a34dd175e03bc604ab079eb4c498930196bf8426c48ccfb3239066"
+      },
+      "counts": {
+        "mapped": 32,
+        "mapped_with_loss": 1,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "parts.shop",
+          "status": "mapped",
+          "to": "Namespace shop",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.api",
+          "status": "mapped",
+          "to": "Deployment shop/api",
+          "note": "a service"
+        },
+        {
+          "object": "parts.api.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.api.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.api.args",
+          "status": "mapped",
+          "to": "args",
+          "note": "the arguments of the image's entrypoint, in order (2)"
+        },
+        {
+          "object": "parts.api.ports",
+          "status": "mapped",
+          "to": "containerPort and Service api",
+          "note": ""
+        },
+        {
+          "object": "parts.api.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.api.environment.API_TOKEN",
+          "status": "mapped",
+          "to": "env[API_TOKEN].valueFrom.secretKeyRef",
+          "note": "by name, never a value; the cluster must hold Secret shop/api-token (key API_TOKEN) before the roll"
+        },
+        {
+          "object": "parts.api.environment.DATABASE_URL",
+          "status": "mapped",
+          "to": "env[DATABASE_URL].valueFrom.secretKeyRef",
+          "note": "by name, never a value; the cluster must hold Secret shop/database (key url) before the roll"
+        },
+        {
+          "object": "parts.api.environment",
+          "status": "mapped",
+          "to": "env",
+          "note": "each text variable as env[].value, in document order (3)"
+        },
+        {
+          "object": "parts.api.secret_files[0]",
+          "status": "mapped",
+          "to": "volumes.secret-file-0 (secret)",
+          "note": "mounted read-only, every key as a file of the directory /etc/api/tls; by name, never a value; the cluster must hold Secret shop/tls (every key it holds) before the roll"
+        },
+        {
+          "object": "parts.api.secret_files[1]",
+          "status": "mapped",
+          "to": "volumes.secret-file-1 (secret)",
+          "note": "mounted read-only, key private.pem as the file /etc/api/signing/private.pem; by name, never a value; the cluster must hold Secret shop/signing (key private.pem) before the roll"
+        },
+        {
+          "object": "parts.api.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.api.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.api.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.assistant.package.runtime",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "the runtime image the workload names by digest"
+        },
+        {
+          "object": "parts.assistant",
+          "status": "mapped_with_loss",
+          "to": "Job shop/assistant",
+          "note": "an agent workload of shape job: the agent-runtime image runs the agent document, delivered by digest; Kubernetes has no agent kind"
+        },
+        {
+          "object": "parts.assistant.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.assistant.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.assistant.args",
+          "status": "mapped",
+          "to": "args",
+          "note": "the arguments of the image's entrypoint, in order (1)"
+        },
+        {
+          "object": "parts.assistant.ports",
+          "status": "mapped",
+          "note": "no port served on every address: no containerPort, no Service"
+        },
+        {
+          "object": "parts.assistant.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.assistant.package.agent",
+          "status": "mapped",
+          "to": "ConfigMap shop/assistant-agent",
+          "note": "the agent document's exact bytes (218, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
+        },
+        {
+          "object": "parts.assistant.environment.MODEL_KEY",
+          "status": "mapped",
+          "to": "env[MODEL_KEY].valueFrom.secretKeyRef",
+          "note": "by name, never a value; the cluster must hold Secret shop/model-api-key (key token) before the roll"
+        },
+        {
+          "object": "parts.assistant.environment",
+          "status": "mapped",
+          "to": "env",
+          "note": "each text variable as env[].value, in document order (1)"
+        },
+        {
+          "object": "parts.assistant.secret_files[0]",
+          "status": "mapped",
+          "to": "volumes.secret-file-0 (secret)",
+          "note": "mounted read-only, key token as the file /run/secrets/model-token; by name, never a value; the cluster must hold Secret shop/model-api-key (key token) before the roll"
+        },
+        {
+          "object": "parts.assistant.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.assistant.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.assistant.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.shop.network",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.api.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-api ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        }
+      ]
+    }
+  ]
+}

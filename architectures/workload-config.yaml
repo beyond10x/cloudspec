@@ -1,0 +1,50 @@
+format: cloudspec-architecture/1
+architecture: workload-config
+summary: A service and an agent with each form of environment, arguments and secret files; a secret is named, never given a value.
+parts:
+  shop:
+    block: scope
+  api:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/api@sha256:0000000000000000000000000000000000000000000000000000000000000004
+    claims:
+      cpu_millis: 250
+      memory_mib: 256
+    isolation: container
+    ports:
+    - 8080
+    environment:
+      ALLOWED_HOSTS: api.shop.svc,localhost
+      PORT: 8080
+      DEBUG: false
+      API_TOKEN: {secret: api-token}
+      DATABASE_URL: {secret: database, key: url}
+    args: [--log-format, json]
+    secret_files:
+    - {secret: tls, path: /etc/api/tls}
+    - {secret: signing, key: private.pem, path: /etc/api/signing/private.pem}
+  assistant:
+    block: workloads
+    kind: agent
+    shape: job
+    in: shop
+    replicas: 1
+    package:
+      agent:
+        digest: sha256:b184e49e5b48b8b7be4fd81f831eb374cfc373795c034d1cb8dc2bc3b0ad258e
+        content_base64: Zm9ybWF0OiBsb29tLmFnZW50LzEKYWdlbnQ6CiAgaWQ6IGFzc2lzdGFudAogIG5hbWU6IEFzc2lzdGFudAogIGJyaWVmOiBBbnN3ZXIgZWFjaCByZXF1ZXN0IGZyb20gdGhlIGRvY3VtZW50cyB5b3UgYXJlIGdpdmVuLCBhbmQgc2F5IHdoZW4gdGhleSBkbyBub3QgaG9sZCB0aGUgYW5zd2VyLgptb2RlbDoKICByb2xlczoKICAtIHJvbGU6IGFnZW50CiAgICBtb2RlbDogZGVmYXVsdAo=
+      runtime:
+        image: registry.example/agent-runtime@sha256:0000000000000000000000000000000000000000000000000000000000000002
+    claims:
+      cpu_millis: 250
+      memory_mib: 256
+    isolation: container
+    environment:
+      LOG_LEVEL: info
+      MODEL_KEY: {secret: model-api-key, key: token}
+    args: [--once]
+    secret_files:
+    - {secret: model-api-key, key: token, path: /run/secrets/model-token}

@@ -676,6 +676,51 @@ on the pod. The systemd generator refuses a published port by name
 (`published_no_systemd_form`): a host has no mapping from one number to the other. The weft
 submission refuses the port as before (`weft_network_unsupported`).
 
+### Environment, arguments and secret files
+
+A workload of kind `service` or `agent` declares the environment and the arguments of its
+program, and any workload of kind `service`, `agent` or `process` the secrets it reads as files
+(`cloud.workloads.Workload.environment`, `.args`, `.secret_files`; `cloud.workloads.EnvironmentValue`,
+`cloud.workloads.SecretFile`). A process takes `environment` in the same spelling; its arguments
+are its `command`. A secret is named, never given a value.
+`architectures/workload-config.yaml` uses each form.
+
+| field | what | example |
+|---|---|---|
+| `environment` | `{<NAME>: <text> \| {secret: <name>, key?: <key>}}`: a variable name is a letter or `_`, then letters, digits and `_`; a text is a string, a number or a bool; a secret's `key` defaults to the variable name | `{PORT: "8080", API_TOKEN: {secret: api-token}, DATABASE_URL: {secret: database, key: url}}` |
+| `args` | `[<text>]`: the arguments of the container's program (the image's entrypoint) | `[--log-format, json]` |
+| `secret_files` | `[{secret: <name>, key?: <key>, path: <abs>}]`: mounted read-only; every key of the secret as a file of the directory `path`, or with `key` that one key as the file `path` | `[{secret: tls, path: /etc/api/tls}]` |
+
+The checker refuses another form of each (`unknown_value`), a secret file at a path that is not
+absolute (`secret_file_relative`), and two secret files of one workload on one path
+(`secret_file_path_twice`); `args` on a process is an unknown field (`unknown_field`). The
+agenticspec translator maps a unit's `config.env` onto `environment` (`{secret: <name>}` as it
+is) and `config.args` onto `args`, each variable and the arguments listed as mapped; a name or a
+value of another form is refused (`unit_config_form`), a frontend's `config` is a loss (code in
+the caller's browser has neither), and another member of `config` is listed as not read.
+
+| target | `environment`: text | `environment`: secret | `args` | `secret_files` |
+|---|---|---|---|---|
+| Kubernetes | `env[].value`, in document order, after the variables the generator writes itself (an agent's document path and digest) | `env[].valueFrom.secretKeyRef` with the name and the key | `args` of the container | a `secret` volume mounted read-only at `path`; with `key`, `items: [{key, path: <key>}]` and `subPath: <key>`, so that one key is the file `path` |
+| systemd (process) | one `Environment=` line per variable | refused, `environment_secret_no_systemd_form` | (no field: a process's arguments are its `command`) | refused, `secret_file_no_systemd_form` |
+| weft | refused, `weft_environment_unsupported` (`weft_process_environment_unsupported` on a process) | refused, `weft_secret_unsupported` | refused, `weft_args_unsupported` | refused, `weft_secret_unsupported` |
+
+- Kubernetes: no Secret object and no value is written. The coverage lists each secret reference
+  with what the cluster must hold before the roll: `the cluster must hold Secret <namespace>/<name>
+  (key <key>) before the roll`, or `(every key it holds)` for a secret file without `key`. The
+  manifest check (`cloudspec check kubernetes`) counts a secret named in `environment` or
+  `secret_files` as declared for the part. A declared variable the generator writes itself
+  (`CLOUDSPEC_AGENT_DOCUMENT`, `CLOUDSPEC_AGENT_DIGEST` on an agent) is refused
+  (`environment_reserved`).
+- systemd: a service or an agent is refused as a whole (`container_no_systemd_form`,
+  `agent_no_systemd_form`), its environment and arguments with it. On a process the secret forms
+  are refused rather than mapped through `LoadCredential=`: systemd hands a credential to a
+  process as a file under `$CREDENTIALS_DIRECTORY`, never as a variable, and never at a path the
+  unit names; an `Environment=` line would hold the value in the unit file; and the architecture
+  names no file on the host a credential would be loaded from.
+- weft: refused by name with the note "weft does not run this yet", beside the refusal of the
+  workload's kind.
+
 ## Hosts
 
 An architecture may run on hosts rather than in a cluster: a workstation, a build host, a leased
@@ -693,7 +738,7 @@ A workload of kind `process` is a program run on its scope's host, not in a cont
 |---|---|---|
 | `shape` | `ShapeKind`; a host daemon is `daemon` | `daemon` |
 | `command` | the program and all its arguments, options included | `[poold, serve, --web, 127.0.0.1:9090]` |
-| `environment` | a map from a variable name to a scalar (`cloud.workloads.Process.environment`); never a secret | `{POOLD_LOG: info}` |
+| `environment` | a map from a variable name to a scalar or a secret by name, `{secret, key?}` (`cloud.workloads.Workload.environment`, § Environment, arguments and secret files) | `{POOLD_LOG: info}` |
 | `isolation` | `IsolationLevel`; `none` is no sandbox, the process runs as a host user | `none` |
 | `run_as` | `{user: <name> \| deployer}`; `deployer` is the user who deploys, resolved by the runtime at placement | `{user: deployer}` |
 | `upgrade` | `restart` (the default), or `{reload: {signal, new_pid?}}`: the runtime sends the signal (its name without `SIG`) and does not restart the process, which may hand open sockets and running work to the new binary; `new_pid: true` when the process continues under another process ID, else (the default) it re-executes in place | `{reload: {signal: HUP}}` |
@@ -818,7 +863,7 @@ workloads, a template unit and settings passed through).
 | process, `run_as: {user: deployer}` | `user/<part>.service`, a user unit for the deploying user's `systemd --user` |
 | process, `run_as: {user: <name>}` | `system/<part>.service` with `User=<name>` |
 | `command` | `ExecStart=`, each word quoted for systemd (a placeholder of the deploying user as its specifier, every other `%` and `$` doubled; a word with a blank, a quote or a backslash in double quotes); a bare program name is looked up on systemd's fixed search path |
-| `environment` | one `Environment=` line per variable, in document order |
+| `environment` | one `Environment=` line per text variable, in document order; a variable from a secret is refused (`environment_secret_no_systemd_form`) |
 | shape `daemon` or `service` (or none) | `Type=exec`, `WantedBy=default.target` (user) or `multi-user.target` (system) |
 | shape `job` | `Type=oneshot`, no `[Install]`: started on demand |
 | workload of kind `snippet` (shape `job` or none) | `user/<part>.service`, `Type=oneshot`, `ExecStart=` and `Environment=` as for a process, no `[Install]`: run as the deploying user (a snippet names no user) |
@@ -842,8 +887,9 @@ workloads, a template unit and settings passed through).
 
 Refused by name: a workload of kind `service` (`container_no_systemd_form`: a container image, and
 the format gives a service no command), `agent` (`agent_no_systemd_form`) and `frontend`
-(`frontend_no_systemd_form`); a secret (`secret_no_systemd_form`); a `resources` part
-(`resource_no_systemd_form`) and any other block (`block_no_systemd_form`); a process with an
+(`frontend_no_systemd_form`); a secret (`secret_no_systemd_form`), a variable from a secret
+(`environment_secret_no_systemd_form`) and a secret file (`secret_file_no_systemd_form`), § Environment,
+arguments and secret files; a `resources` part (`resource_no_systemd_form`) and any other block (`block_no_systemd_form`); a process with an
 isolation other than `none` (`isolation_no_systemd_form`), without `run_as` (`run_as_unset`: a
 system unit without `User=` runs as root), without `command` (`command_missing`), of another shape
 (`shape_no_systemd_form`), or whose part or port name is no unit name (`unit_name_invalid`); a
@@ -935,7 +981,7 @@ format `cloudspec-weft-submission/1`:
   | `weft_network_unsupported` | a TCP port, a contract port, an egress destination, a link, an ingress on the border, an `endpoints` part |
   | `weft_socket_unsupported` | a unix socket or FIFO port |
   | `weft_data_link_unsupported` | a link with `data` |
-  | `weft_secret_unsupported` | a secret |
+  | `weft_secret_unsupported` | a secret, a variable of an `environment` from a secret, a secret file |
   | `weft_volume_unsupported` | a volume |
   | `weft_host_path_unsupported` | a host directory in `volumes` |
   | `weft_placement_unsupported` | a scope's `placement` |
@@ -956,6 +1002,8 @@ format `cloudspec-weft-submission/1`:
   | `weft_per_instance_unsupported` | `per` on a process |
   | `weft_instance_unsupported` | each word naming `${instance}` |
   | `weft_new_pid_unsupported` | `upgrade.reload.new_pid` |
+  | `weft_environment_unsupported` | the `environment` of a service or an agent |
+  | `weft_args_unsupported` | the `args` of a service or an agent |
 
   The table is one constant, `crates/cloudspec/src/generate/weft/runs.rs`; it shrinks as weft
   grows.

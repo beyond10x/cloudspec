@@ -25,7 +25,12 @@
 //! optional). A process with `per: <scope>` is a template unit `<part>@.service`, one instance
 //! per instance of that scope, with `${instance}` as `%i`.
 //!
-//! `environment` is one `Environment=` line per variable.
+//! `environment` is one `Environment=` line per text variable. A variable from a secret is refused
+//! (`environment_secret_no_systemd_form`): systemd hands a credential (`LoadCredential=`) to a
+//! process as a file under `$CREDENTIALS_DIRECTORY`, never as a variable, and an `Environment=`
+//! line would hold the value. A `secret_files` entry is refused too
+//! (`secret_file_no_systemd_form`): a credential lands under `$CREDENTIALS_DIRECTORY`, not at the
+//! path the architecture names, and the architecture names no file on the host to load it from.
 //!
 //! A `workloads` part of kind `snippet` (one bounded command, shape `job` or none) becomes a
 //! oneshot user unit `user/<part>.service` run as the deploying user, with no `[Install]`; a
@@ -47,8 +52,9 @@
 //!
 //! Refused by name: a workload of kind `service` (`container_no_systemd_form`), `agent`
 //! (`agent_no_systemd_form`) or `frontend` (`frontend_no_systemd_form`), a secret
-//! (`secret_no_systemd_form`), a `resources` part (`resource_no_systemd_form`), another block
-//! (`block_no_systemd_form`), a process with an isolation other than `none`
+//! (`secret_no_systemd_form`), a variable from a secret (`environment_secret_no_systemd_form`), a
+//! secret file (`secret_file_no_systemd_form`), a `resources` part (`resource_no_systemd_form`),
+//! another block (`block_no_systemd_form`), a process with an isolation other than `none`
 //! (`isolation_no_systemd_form`), without `run_as` (`run_as_unset`), without `command`
 //! (`command_missing`), of another shape (`shape_no_systemd_form`), or whose unit name systemd
 //! does not accept (`unit_name_invalid`), `restart` policy `always` on a job
@@ -1121,10 +1127,20 @@ fn process(
     if !deployer {
         service.push(format!("User={}", plain(user)));
     }
-    let env: Vec<String> = entries(p.get("environment"))
-        .into_iter()
-        .filter_map(|(k, v)| Some(format!("Environment={}", assignment(k, &text(v)?))))
-        .collect();
+    let mut env: Vec<String> = Vec::new();
+    for (k, v) in crate::config::variables(p) {
+        match v {
+            Some(crate::config::Var::Text(t)) => {
+                env.push(format!("Environment={}", assignment(k, &t)));
+            }
+            Some(crate::config::Var::Secret { secret, key }) => step.refuse(
+                &format!("{pp}.environment.{k}"),
+                "environment_secret_no_systemd_form",
+                &format!("{k} from secret {secret}, key {key}: systemd hands a credential (LoadCredential=) to a process as a file under $CREDENTIALS_DIRECTORY, never as a variable, and an Environment= line would put the value in the unit file"),
+            ),
+            None => {}
+        }
+    }
     if !env.is_empty() {
         step.mapped(
             &format!("{pp}.environment"),
@@ -1390,6 +1406,14 @@ fn process(
             &format!("{pp}.secrets.{s}"),
             "secret_no_systemd_form",
             &format!("secret {s}: no secret store is bound to a systemd unit, and the architecture names no credential file on the host"),
+        );
+    }
+    for (i, f) in crate::config::secret_files(p) {
+        let key = f.key.map(|k| format!(", key {k}")).unwrap_or_default();
+        step.refuse(
+            &format!("{pp}.secret_files[{i}]"),
+            "secret_file_no_systemd_form",
+            &format!("secret {}{key} at {}: LoadCredential= places a credential under $CREDENTIALS_DIRECTORY, not at a path the unit names, and the architecture names no credential file on the host to load it from", f.secret, f.path),
         );
     }
     for x in seq(p.get("egress")) {

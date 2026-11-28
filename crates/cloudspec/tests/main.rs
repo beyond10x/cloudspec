@@ -14,6 +14,7 @@ mod agents;
 mod arch;
 mod bundles;
 mod check;
+mod config;
 mod contracts;
 mod frontends;
 mod groups;
