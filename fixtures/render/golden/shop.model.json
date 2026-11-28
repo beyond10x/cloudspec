@@ -649,7 +649,8 @@
           "true",
           ""
         ]
-      ]
+      ],
+      "place": "below"
     },
     {
       "title": "Refusals",
@@ -675,7 +676,8 @@
           "api: public_channel port web on a part that is not on the border",
           "check result"
         ]
-      ]
+      ],
+      "place": "below"
     },
     {
       "title": "Coverage by layer",
@@ -799,7 +801,8 @@
           "",
           "a dependency on the cache: a link carrying key_value_store.put"
         ]
-      ]
+      ],
+      "place": "below"
     }
   ],
   "groups": [
@@ -833,5 +836,6 @@
       "colour": "#2f8a86",
       "icon": "wrench"
     }
-  ]
+  ],
+  "layout": "bands"
 }

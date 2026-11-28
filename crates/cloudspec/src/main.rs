@@ -198,6 +198,8 @@ fn render_cmd(args: &[String]) -> Result<ExitCode, String> {
             binding: binding.as_ref(),
         },
     );
+    page.check()
+        .map_err(|e| format!("render: the page model is refused: {e}"))?;
     if let Some(m) = flag(args, "--model") {
         let mut text = serde_json::to_string_pretty(&page).map_err(|e| e.to_string())?;
         text.push('\n');

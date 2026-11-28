@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: worker
     cloudspec/source-format: agenticspec-deployment/1
-    cloudspec/source-digest: sha256:e52692904c4c6cb897f7e9faa41a200e60f1f843379473967f05d97237340396
+    cloudspec/source-digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
     cloudspec/source-path: units.worker
 spec:
   replicas: 12
@@ -25,7 +25,7 @@ spec:
       annotations:
         cloudspec/part: worker
         cloudspec/source-format: agenticspec-deployment/1
-        cloudspec/source-digest: sha256:e52692904c4c6cb897f7e9faa41a200e60f1f843379473967f05d97237340396
+        cloudspec/source-digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
         cloudspec/source-path: units.worker
         cloudspec/agent-digest: sha256:f07e1a0c10934468d5ba578a33346e221576eea5adba211e0d0da8cd5d0704fd
         egress.cloudspec/destinations: docs-mirror
@@ -65,7 +65,7 @@ spec:
       annotations:
         cloudspec/part: tree
         cloudspec/source-format: agenticspec-deployment/1
-        cloudspec/source-digest: sha256:e52692904c4c6cb897f7e9faa41a200e60f1f843379473967f05d97237340396
+        cloudspec/source-digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
         cloudspec/source-path: architecture.document.parts.tree
     spec:
       accessModes:

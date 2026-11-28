@@ -39,7 +39,8 @@
 //! `clock` without one is refused (`schedule_not_cron`). The older runtime key `runtimes.agent` is
 //! refused (`runtime_role_renamed`). On a local target (`target.images: local`) an image by
 //! `name:tag` without a digest is accepted with loss. When the binding's name is also a unit's or
-//! a part's, the scope is `<architecture>-<binding>`.
+//! a part's, the scope is `<architecture>-<binding>`. A unit's `config` (`env`, `args`) is listed
+//! with loss: no field of `workloads` carries it.
 //!
 //! Two bundle formats: the older one (agenticspec c619edd) and the newer one (batch 2), told apart
 //! by [`newer`]. In the newer format an ingress entry with no `bind` is bound to loopback, with no
@@ -278,6 +279,17 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             if let (Some(p), Some(_)) = (p.as_str(), str_at(u, &["name"])) {
                 owner.insert(p, u);
             }
+        }
+    }
+    // A unit's configuration (agenticspec 277e0e5: `config: {env, args}`, an env value text or
+    // `{secret: <name>}`) has no field of `workloads` to go to: listed, never dropped silently.
+    for u in units {
+        if let (Some(un), Some(_)) = (str_at(u, &["name"]), u.get("config")) {
+            step.loss(
+                &format!("units.{un}.config"),
+                None,
+                "not mapped: no field of workloads carries a unit's env or args; a secret an env value names is not referenced",
+            );
         }
     }
     let core = units

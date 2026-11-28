@@ -1,4 +1,4 @@
-//! The bundles agenticspec writes at cf83d9e (`fixtures/agenticspec/{split,operator-ui,jobs}/`):
+//! The bundles agenticspec writes at 277e0e5 (`fixtures/agenticspec/{split,operator-ui,jobs}/`):
 //! each translates and generates with its binding under `fixtures/cloudspec/`; a static UI unit is
 //! a frontend served by the image an `image_build` provider built; a scheduled unit carries its
 //! cron rule; and an image resolves through the registry the target declares
@@ -25,7 +25,7 @@ const JOBS: &str = "agenticspec/jobs/scheduled-loops.jobs.yaml";
 const AGENT: &str = "agenticspec/agent/agent.bundle.yaml";
 const REGISTRY_ARCH: &str = "cloudspec/registry.yaml";
 const REGISTRY_BINDING: &str = "cloudspec/registry.binding.yaml";
-const UI_DIGEST: &str = "sha256:d4f967e1f229cf15cabae815e8302f20a34349827b5586dc2266dd85ce6809ad";
+const UI_DIGEST: &str = "sha256:6c4d036789da7ae83303d773e60b6b84aebea56e969c6ec689654fa88eb47202";
 const BUILT: &str = "registry.example/operator-ui@sha256:0000000000000000000000000000000000000000000000000000000000000003";
 const NS: &str = "workstation-operator-ui";
 
@@ -75,9 +75,9 @@ fn image(out: &Path, file: &str) -> String {
 }
 
 #[test]
-fn the_cf83d9e_bundles_translate_and_generate_and_match_their_golden_files() {
+fn the_277e0e5_bundles_translate_and_generate_and_match_their_golden_files() {
     for (case, stem, b) in BUNDLES {
-        let dir = scratch(&format!("translate-cf83d9e-{case}"));
+        let dir = scratch(&format!("translate-277e0e5-{case}"));
         let out = dir.join(format!("{stem}.yaml"));
         let from = fx(&format!("agenticspec/{case}/{stem}.yaml"));
         ok(&[
@@ -95,7 +95,7 @@ fn the_cf83d9e_bundles_translate_and_generate_and_match_their_golden_files() {
         );
         let (run, out) = generate_with(
             &from,
-            &format!("generate-cf83d9e-{case}"),
+            &format!("generate-277e0e5-{case}"),
             &["--binding", &binding(b)],
         );
         assert_eq!(
@@ -111,6 +111,28 @@ fn the_cf83d9e_bundles_translate_and_generate_and_match_their_golden_files() {
         );
         assert_eq!(refusals(&coverage(&out.join("coverage.json"))), vec![]);
     }
+}
+
+#[test]
+fn a_unit_configuration_is_listed_as_a_loss_never_dropped_silently() {
+    for case in ["split", "operator-ui"] {
+        let stem = BUNDLES.iter().find(|b| b.0 == case).unwrap().1;
+        let cov = coverage(&fixtures().join(format!("cloudspec/{case}/{stem}.coverage.json")));
+        let e = entry(&cov, T, "units.gateway.config");
+        assert_eq!(status_rule(e), (Some("mapped_with_loss"), None), "{case}");
+        let note = e["note"].as_str().unwrap();
+        for word in ["env", "args", "secret"] {
+            assert!(note.contains(word), "{case}: the note names {word}: {note}");
+        }
+    }
+    let cov = coverage(&fixtures().join("cloudspec/jobs/scheduled-loops.jobs.coverage.json"));
+    let configured = cov["steps"][0]["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["object"].as_str().unwrap().ends_with(".config"))
+        .count();
+    assert_eq!(configured, 0, "a unit without config has no entry");
 }
 
 #[test]
@@ -353,8 +375,8 @@ fn a_frontend_with_an_unknown_upstream_or_code_kind_or_archive_digest_is_refused
         ),
         (
             "archive-digest",
-            "9ad\n    size: 322560",
-            "9ae\n    size: 322560",
+            "202\n    size: 323072",
+            "203\n    size: 323072",
             "files.operator-ui.tar",
             "archive_digest_mismatch",
         ),
@@ -549,13 +571,13 @@ fn a_unit_image_of_the_binding_is_the_image_of_its_workload() {
     let text = std::fs::read_to_string(fx(SPLIT)).unwrap();
     // The gateway's part names an image of its own, and the gateway unit runs it.
     let gw_part = format!(
-        "      gateway:\n        egress:\n        - secret: model-api-key\n          to: model\n        image:\n          digest: {one}\n"
+        "          to: model\n        env:\n          ALLOWED_HOSTS: gateway.agents.svc,localhost\n          MODEL_CREDENTIAL:\n            secret: model-api-key\n          PORT: 8081\n        image:\n          digest: {one}\n"
     );
     assert!(
         text.contains(&gw_part),
         "the split bundle names the gateway's image"
     );
-    let gw_unit = format!("  code:\n    runtime: registry.example/agenticspec-core@{one}\n  egress:\n  - address: models.example:443");
+    let gw_unit = format!("  code:\n    runtime: registry.example/agenticspec-core@{one}\n  config:\n    args:\n    - --log-format");
     assert!(text.contains(&gw_unit), "the gateway unit's code.runtime");
     let changed = text
         .replace(&gw_part, &gw_part.replace(one, own))

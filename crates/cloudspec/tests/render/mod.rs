@@ -892,6 +892,138 @@ fn no_edge_end_is_other_than_a_node_or_a_declared_port() {
 }
 
 #[test]
+fn every_render_fixture_page_passes_the_renderer_check() {
+    for (name, model) in every_page() {
+        let page: Page = serde_json::from_value(model)
+            .unwrap_or_else(|e| panic!("{name}: the renderer refuses the page: {e}"));
+        assert_eq!(page.check(), Ok(()), "{name}");
+    }
+}
+
+/// Each `data-band` of the page's SVG, in document order, with its box.
+fn band_boxes(svg: &str) -> Vec<(String, [f64; 4])> {
+    let mut out = Vec::new();
+    let mut rest = svg;
+    while let Some(at) = rest.find("data-band=\"") {
+        let tag = &rest[at..at + rest[at..].find("/>").unwrap()];
+        out.push((
+            attr(tag, "data-band").to_string(),
+            rect(attr(tag, "data-band-box")),
+        ));
+        rest = &rest[at + tag.len()..];
+    }
+    out
+}
+
+#[test]
+fn the_bands_stack_top_to_bottom_in_layer_order() {
+    let binding = fx("render/layers.binding.yaml");
+    let (page, model) = render_file(
+        "render-bands",
+        &fx("render/layers.yaml"),
+        &["--binding", &binding],
+    );
+    assert_eq!(
+        model["layout"], "bands",
+        "the page asks for one band per layer"
+    );
+    let order: Vec<&str> = model["regions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    let (_, html) = split(&page);
+    let drawn = band_boxes(&html);
+    let ids: Vec<&str> = drawn.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(ids, order, "each band drawn, in the order of the model");
+    for pair in drawn.windows(2) {
+        let ([_, y0, _, h0], [_, y1, ..]) = (pair[0].1, pair[1].1);
+        assert!(
+            y0 + h0 <= y1,
+            "band {} ends above band {} begins",
+            pair[0].0,
+            pair[1].0
+        );
+    }
+    // Each card lies inside the band of its layer.
+    let band_of = |region: &str| -> String {
+        fn holds(r: &Value, id: &str) -> bool {
+            r["id"] == id
+                || r["regions"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|c| holds(c, id))
+        }
+        model["regions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| holds(b, region))
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .into()
+    };
+    for n in nodes(&model) {
+        let id = n["id"].as_str().unwrap();
+        let band = band_of(n["region"].as_str().unwrap());
+        let [bx, by, bw, bh] = drawn.iter().find(|(b, _)| *b == band).unwrap().1;
+        let at = html
+            .find(&format!("data-part=\"{id}\">"))
+            .unwrap_or_else(|| panic!("the card of {id}"));
+        let card = &html[at..at + html[at..].find("/>").unwrap()];
+        let [x, y, w, h] = rect(attr(card, "data-box"));
+        assert!(
+            x >= bx && y >= by && x + w <= bx + bw && y + h <= by + bh,
+            "{id} ({x} {y} {w} {h}) lies inside band {band} ({bx} {by} {bw} {bh})"
+        );
+    }
+}
+
+#[test]
+fn the_lists_of_parts_ports_links_and_coverage_sit_below_the_graph() {
+    let (page, model) = render("render-below", true);
+    let place = |title: &str| {
+        panel(&model, title)
+            .unwrap_or_else(|| panic!("no panel {title}"))
+            .get("place")
+            .cloned()
+    };
+    for title in ["Ports", "Refusals", "Coverage"] {
+        assert_eq!(place(title), Some(Value::from("below")), "{title}");
+    }
+    assert_eq!(
+        place("Coverage by layer"),
+        None,
+        "a summary stays beside the graph"
+    );
+    let (_, html) = split(&page);
+    let side_at = html.find("<aside class=\"side\">").expect("a side column");
+    let side = &html[side_at..side_at + html[side_at..].find("</aside>").unwrap()];
+    let after = &html[side_at + side.len()..];
+    for title in ["Ports", "Refusals", "Coverage"] {
+        let head = format!("<h2>{title}</h2>");
+        assert!(!side.contains(&head), "{title} is not in the side column");
+        assert!(
+            after.contains(&format!(
+                "aria-label=\"{title}\"><div class=\"card\"><div class=\"card-head\">{head}"
+            )),
+            "{title} is a section under the graph"
+        );
+    }
+    assert!(side.contains("<h2>Coverage by layer</h2>"));
+
+    let (_, model) = render_file("render-below-undrawn", &fx(MANY), &[]);
+    assert_eq!(
+        panel(&model, "Links not drawn").unwrap()["place"],
+        "below",
+        "the links not drawn sit below the graph"
+    );
+}
+
+#[test]
 fn a_region_heads_its_nodes_without_naming_itself_and_shares_no_id_with_a_node() {
     fn walk<'a>(r: &'a Value, out: &mut Vec<&'a Value>) {
         out.push(r);
