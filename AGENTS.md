@@ -32,7 +32,8 @@ new code is written before the specification of what it implements.
 - `scripts/check-layers.sh`: the layer check; `scripts/layers-known.txt` lists the violations the
   blocks still carry, and it only shrinks. `scripts/test-layers.sh` runs it on `blocks/` and on
   `scripts/fixtures/layers/`.
-- `scripts/vendor.sh`: a renamed copy of the blocks for another system, with `cloud.lock`;
+- `scripts/vendor.sh`: a renamed copy of the blocks for another system (identifiers and `wire:`
+  names), with `cloud.lock`; `--exclude` leaves a file out and the lock records it.
   `scripts/test-vendor.sh` proves it.
 - `Taskfile.yml`: `task check` is the gate.
 - `crates/cloudspec-sim/`: the in-memory explorer, simulator and search over an ESS spec (from

@@ -122,7 +122,9 @@ Decisions:
   lists these edges, 78 after D7 A (70 upward, 8 that close the cycle); `scripts/check-layers.sh`
   passes them and fails on any other violation and on a listed edge that no longer occurs, so the
   list only shrinks. Each edge is turned around in `epic:building-blocks`.
-- D2 A: `scripts/vendor.sh <system> <out-dir>` writes the renamed copy and `cloud.lock`;
+- D2 A: `scripts/vendor.sh <system> <out-dir>` writes the renamed copy (`cloud.<domain>` and
+  `wire: cloud` read `<system>`) and `cloud.lock`; `--exclude <path>` leaves a file out (a
+  consumer with its own actors or components) and is recorded in the lock.
   `scripts/vendor.sh --check <out-dir>` is the digest check.
 - `LoomAgent` reads `Agent`.
 

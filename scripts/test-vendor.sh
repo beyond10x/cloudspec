@@ -1,8 +1,10 @@
 #!/bin/sh
 # Vendor blocks/ at HEAD as system `demo` into target/test-vendor, add a system.yaml and an
-# ess-inputs.yaml of the consumer, and validate the result with ess. Then `--check` must pass, and
-# must fail once one byte of an output file is changed, once an output file is missing, and once
-# an unlisted file is added.
+# ess-inputs.yaml of the consumer, and validate the result with ess; every `wire: cloud` must read
+# `wire: demo`. Then `--check` must pass, and must fail once one byte of an output file is changed,
+# once an output file is missing, once an unlisted file is added, and once a changed file has its
+# digest rewritten into the lock. A copy with `--exclude` must leave the excluded files out of the
+# output and the lock, record the excludes in the lock, and pass `--check` without repeating them.
 set -eu
 LC_ALL=C
 export LC_ALL
@@ -21,6 +23,20 @@ if grep -rqE '(^|[^A-Za-z0-9_.])cloud\.[a-z_]+\.' "$out" --include='*.yaml'; the
   grep -rnE '(^|[^A-Za-z0-9_.])cloud\.[a-z_]+\.' "$out" --include='*.yaml' | head -n 5 >&2
   exit 1
 fi
+
+# wire names follow the identifiers: every `wire: cloud` of the source reads `wire: demo`
+if grep -rqE '^[[:space:]]*wire:[[:space:]]*cloud[[:space:]]*$' "$out" --include='*.yaml'; then
+  echo "test-vendor: a \`wire: cloud\` is left in the output:" >&2
+  grep -rnE '^[[:space:]]*wire:[[:space:]]*cloud[[:space:]]*$' "$out" --include='*.yaml' | head -n 5 >&2
+  exit 1
+fi
+wire_src="$(git -C "$root" grep -lE '^[[:space:]]*wire:[[:space:]]*cloud[[:space:]]*$' HEAD -- blocks | wc -l | tr -d ' ')"
+wire_out="$(grep -rlE '^[[:space:]]*wire:[[:space:]]*demo[[:space:]]*$' "$out" --include='*.yaml' | wc -l | tr -d ' ')"
+[ "$wire_src" -gt 0 ] && [ "$wire_src" = "$wire_out" ] || {
+  echo "test-vendor: $wire_src source file(s) say \`wire: cloud\`, $wire_out output file(s) say \`wire: demo\`" >&2
+  exit 1
+}
+echo "test-vendor: $wire_out file(s) say \`wire: demo\`, none \`wire: cloud\`"
 
 files="$(sed -n 's/^output [0-9a-f]* //p' "$out/cloud.lock")"
 {
@@ -58,7 +74,7 @@ failed=0
 expect_fail() {
   key="$1"
   name="$2"
-  if sh "$vendor" --check "$out" > "$log/$key.txt" 2>&1; then
+  if sh "$vendor" --check "${3:-$out}" > "$log/$key.txt" 2>&1; then
     echo "test-vendor: --check passed after $name, but must fail" >&2
     failed=1
   elif ! grep -q "^vendor: " "$log/$key.txt"; then
@@ -96,7 +112,50 @@ expect_fail relocked "one byte of $target changed and the lock rewritten to matc
 cp "$log/saved.yaml" "$out/$target"
 cp "$log/saved.lock" "$out/cloud.lock"
 
+# `wire: demo` turned back into `wire: cloud`, lock rewritten to match: the fresh run catches it
+wired="$(grep -rlE '^  wire: demo$' "$out" --include='*.yaml' | head -n 1)"
+wired="${wired#"$out"/}"
+cp "$out/$wired" "$log/saved-wire.yaml"
+sed 's/^  wire: demo$/  wire: cloud/' "$log/saved-wire.yaml" > "$out/$wired"
+digest="$(sha256sum "$out/$wired" | cut -d' ' -f1)"
+sed "s|^output [0-9a-f]* $wired\$|output $digest $wired|" "$log/saved.lock" > "$out/cloud.lock"
+expect_fail rewired "\`wire: cloud\` written back into $wired and the lock rewritten to match"
+cp "$log/saved-wire.yaml" "$out/$wired"
+cp "$log/saved.lock" "$out/cloud.lock"
+
 sh "$vendor" --check "$out" > /dev/null
 
+# --exclude: excluded files are neither written nor listed, the lock records the excludes and
+# --check reads them from there
+ex="$root/target/test-vendor/excluded"
+sh "$vendor" --exclude 13-actors/actors.yaml --exclude components.yaml demo "$ex"
+for x in 13-actors/actors.yaml components.yaml; do
+  if [ -e "$ex/$x" ] || grep -Eq "^(source|output) [0-9a-f]+ (blocks/)?$x\$" "$ex/cloud.lock"; then
+    echo "test-vendor: excluded $x was written or listed" >&2
+    failed=1
+  fi
+  grep -qxF "exclude $x" "$ex/cloud.lock" || { echo "test-vendor: the lock does not record exclude $x" >&2; failed=1; }
+done
+[ "$(grep -c '^output ' "$ex/cloud.lock")" = "$(($(grep -c '^output ' "$out/cloud.lock") - 2))" ] || {
+  echo "test-vendor: the excluded copy does not list two files fewer" >&2
+  failed=1
+}
+sh "$vendor" --check "$ex"
+mkdir -p "$ex/13-actors"
+cp "$out/13-actors/actors.yaml" "$ex/13-actors/actors.yaml"
+expect_fail excluded-present "an excluded file added to the excluded copy" "$ex"
+rm -r "$ex/13-actors"
+cp "$ex/cloud.lock" "$log/saved-ex.lock"
+grep -vxF 'exclude components.yaml' "$log/saved-ex.lock" > "$ex/cloud.lock"
+expect_fail exclude-dropped "an exclude line removed from the lock" "$ex"
+cp "$log/saved-ex.lock" "$ex/cloud.lock"
+sh "$vendor" --check "$ex" > /dev/null
+if sh "$vendor" --exclude 13-actors/nothing.yaml demo "$root/target/test-vendor/bad" > "$log/bad-exclude.txt" 2>&1; then
+  echo "test-vendor: an exclude that names no file passed" >&2
+  failed=1
+else
+  echo "test-vendor: an exclude that names no file is refused: $(head -n 1 "$log/bad-exclude.txt")"
+fi
+
 [ "$failed" = 0 ] || exit 1
-echo "test-vendor: demo validates, --check passes on the output and fails on each change"
+echo "test-vendor: demo validates, --check passes on the output and fails on each change, excludes hold"
