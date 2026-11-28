@@ -140,7 +140,7 @@ fn input_fixtures_match_their_sha256sums() {
             n += 1;
         }
     }
-    assert_eq!(n, 10);
+    assert_eq!(n, 13);
 }
 
 #[test]

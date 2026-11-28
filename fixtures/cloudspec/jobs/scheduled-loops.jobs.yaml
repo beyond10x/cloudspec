@@ -1,0 +1,174 @@
+format: cloudspec-architecture/1
+architecture: scheduled-loops
+summary: 'Agents woken by schedules instead of a person: a nightly sweep that makes a fresh task from its template every 24 h at 02:00, and a triage loop that wakes on its own clock and works through the backlog until it is empty. Scheduled agent loops went from 2.2 to about 35 merged pull requests per day (2610.36254). The simulator fires each schedule every `every` from `next_fire_at` and applies the trigger''s policy: skip drops a firing while a run is going, queue holds it until a run ends, parallel overlaps up to `max_parallel` runs and refuses the rest. A run that finds nothing to take costs one model call. Tasks wait in the backlog between two ticks. The simulator does not model cron expressions or time zones (only a fixed interval), the restriction checks a schedule passes before it is enabled, nor what a sweep finds: a sweep is one task of the coding role, and triage does the tasks rather than sorting them.'
+source:
+  format: agenticspec-deployment/1
+  digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+  path: architecture.document
+parts:
+  jobs:
+    block: scope
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+      path: binding.name
+  model:
+    block: model
+    external: true
+    reach:
+      name: model
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+      path: architecture.document.parts.model
+  owner:
+    block: actors
+    kind: human
+    external: true
+    reach:
+      name: owner
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+      path: architecture.document.parts.owner
+  sweeper:
+    block: workloads
+    kind: agent
+    shape: schedule
+    calendar: 0 2 * * *
+    in: jobs
+    replicas: 1
+    package:
+      agent:
+        digest: sha256:dfb59051942244abdc7970effb4a67dd774bb643d7f61fe142802244ac8798b8
+        content_base64: Zm9ybWF0OiBsb29tLmFnZW50LzEKYWdlbnQ6CiAgaWQ6IHN3ZWVwZXIKICBuYW1lOiBOaWdodGx5IHN3ZWVwCiAgYnJpZWY6ID4tCiAgICBZb3UgcnVuIG9uY2UgYSBuaWdodC4gTWFrZSBvbmUgdGFzayBmcm9tIHRoZSBuaWdodGx5IHRlbXBsYXRlLCBkbyBpdCwgYW5kIHN0b3AuCm1vZGVsOgogIHJvbGVzOgogICAgLSB7cm9sZTogYWdlbnQsIG1vZGVsOiBmcm9udGllcn0K
+      runtime:
+        role: agent-runtime
+    claims:
+      cpu_millis: 500
+      memory_mib: 512
+    isolation: none
+    checks:
+      startup:
+        kind: role
+        role: agent-runtime
+        step: check
+    secrets: []
+    egress:
+    - name: owner
+      to: owner
+      carries: question
+      link: sweeper -> owner carries question
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+      path: units.sweeper
+  core:
+    block: workloads
+    kind: service
+    in: jobs
+    replicas: 1
+    image: agenticspec-core:dev
+    claims:
+      cpu_millis: 500
+      memory_mib: 512
+    isolation: none
+    checks:
+      alive:
+        kind: http
+        path: /alive
+      ready:
+        kind: http
+        path: /ready
+    secrets: []
+    egress:
+    - name: model
+      to: model
+      carries: model_call
+      link: gateway -> model carries model_call
+    - name: owner
+      to: owner
+      carries: question
+      link: triager -> owner carries question
+    needs:
+    - contract: model_endpoint
+      route: frontier
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+      path: units.core
+links:
+- from: owner
+  to: triager
+  carries: prompt
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+    path: architecture.document.links[0]
+- from: sweep
+  to: sweeper
+  carries: trigger
+  protocol: schedule
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+    path: architecture.document.links[1]
+- from: triage
+  to: triager
+  carries: trigger
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+    path: architecture.document.links[2]
+- from: triager
+  to: owner
+  carries: question
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+    path: architecture.document.links[3]
+- from: sweeper
+  to: owner
+  carries: question
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+    path: architecture.document.links[4]
+- from: sweeper
+  to: gateway
+  carries: model_call
+  protocol: http
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+    path: architecture.document.links[5]
+- from: triager
+  to: gateway
+  carries: model_call
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+    path: architecture.document.links[6]
+- from: gateway
+  to: model
+  carries: model_call
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+    path: architecture.document.links[7]
+- from: sweeper
+  to: builds
+  carries: claim
+  protocol: http
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+    path: architecture.document.links[8]
+- from: triager
+  to: builds
+  carries: claim
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+    path: architecture.document.links[9]
+border: []
