@@ -48,7 +48,11 @@
 //!   (`story:workload-config-env-args`);
 //! - `spread_single_instance`: a required `spread` on a service, an agent or a frontend of one
 //!   instance; a spread that is no `{over: node | zone, required?: <bool>}` is `unknown_value`
-//!   (`story:workload-spread`).
+//!   (`story:workload-spread`);
+//! - `node_pool_outside_scope`: a `node.pool` on a service, an agent or a frontend that its scope
+//!   does not allow: any pool in a scope placed on a host, another pool in a scope placed on a
+//!   pool; a node requirement that is no `{arch?: amd64 | arm64, pool?: <name>}` (at least one) is
+//!   `unknown_value` (`story:workload-node-requirements`).
 
 use serde_norway::Value;
 
@@ -98,6 +102,12 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
         && p.get("spread").is_some()
     {
         spread_rule(c, pn, &pp, p);
+    }
+    if str_at(p, &["block"]) == Some("workloads")
+        && matches!(str_at(p, &["kind"]), Some("service" | "agent" | "frontend"))
+        && p.get("node").is_some()
+    {
+        node_rule(c, pn, &pp, p, parts);
     }
     if str_at(p, &["block"]) == Some("workloads")
         && p.get("external").and_then(Value::as_bool) != Some(true)
@@ -201,6 +211,87 @@ fn spread_rule(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             ),
         ),
         Some(_) => {}
+    }
+}
+
+/// The instruction sets of a node's processor (`cloud.shared.CpuArch`), as the architecture writes
+/// them and Kubernetes labels a node (`kubernetes.io/arch`).
+pub const ARCHES: [&str; 2] = ["amd64", "arm64"];
+
+/// A workload's node requirement (`story:workload-node-requirements`): the processor's
+/// instruction set and the node pool its instances run on, each optional.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Node<'a> {
+    pub arch: Option<&'a str>,
+    pub pool: Option<&'a str>,
+}
+
+/// The node requirement of a part: `{arch?: amd64 | arm64, pool?: <name>}`, at least one; `None`
+/// when absent or of another form.
+pub fn node(p: &Value) -> Option<Node<'_>> {
+    let v = p.get("node")?;
+    let k = keys(v)?;
+    if k.is_empty() || !k.iter().all(|k| matches!(*k, "arch" | "pool")) {
+        return None;
+    }
+    let arch = match v.get("arch") {
+        None => None,
+        Some(a) => Some(a.as_str().filter(|a| ARCHES.contains(a))?),
+    };
+    let pool = match v.get("pool") {
+        None => None,
+        Some(x) => Some(x.as_str().filter(|x| !x.trim().is_empty())?),
+    };
+    Some(Node { arch, pool })
+}
+
+/// The placement of the scope a part is in, when it has one of a valid form.
+pub fn scope_placement<'a>(parts: &[(&'a str, &'a Value)], pn: &'a str) -> Option<&'a Value> {
+    let scope = scope_of(parts, pn)?;
+    parts
+        .iter()
+        .find(|(n, _)| *n == scope)
+        .and_then(|(_, s)| s.get("placement"))
+        .filter(|v| placement_fault(v).is_none())
+}
+
+/// `unknown_value` for a node requirement of another form; `node_pool_outside_scope` for a pool
+/// the workload's scope does not allow: any pool under a host placement, another pool under a
+/// pool placement.
+fn node_rule(c: &mut Checker, pn: &str, pp: &str, p: &Value, parts: &[(&str, &Value)]) {
+    let np = format!("{pp}.node");
+    let Some(n) = node(p) else {
+        c.add(
+            "unknown_value",
+            pn,
+            &np,
+            format!(
+                "{np}: {{arch?: amd64 | arm64, pool?: <name>}}, at least one, and nothing else"
+            ),
+        );
+        return;
+    };
+    let (Some(pool), Some(scope), Some(pl)) =
+        (n.pool, scope_of(parts, pn), scope_placement(parts, pn))
+    else {
+        return;
+    };
+    let why = match (str_at(pl, &["host"]), str_at(pl, &["pool"])) {
+        (Some(h), _) => Some(format!(
+            "scope {scope} is placed on host {h}, and a host placement allows no pool"
+        )),
+        (None, Some(sp)) if sp != pool => Some(format!(
+            "scope {scope} is placed on pool {sp}, the one pool its workloads run on"
+        )),
+        _ => None,
+    };
+    if let Some(why) = why {
+        c.add(
+            "node_pool_outside_scope",
+            pn,
+            &format!("{np}.pool"),
+            format!("{np}.pool: {pool} is a pool scope {scope} does not allow: {why}"),
+        );
     }
 }
 

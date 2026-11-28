@@ -13,7 +13,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 33] = [
+const RULES: [&str; 38] = [
     "activation_form",
     "border_without_part",
     "check_form",
@@ -30,6 +30,10 @@ const RULES: [&str; 33] = [
     "instance_without_per",
     "journey_broken",
     "link_declared_twice",
+    "node_arch_unmet",
+    "node_pool_form",
+    "node_pool_outside_scope",
+    "node_taint_unmet",
     "parity_form",
     "placement_form",
     "port_published_twice",
@@ -44,6 +48,7 @@ const RULES: [&str; 33] = [
     "unknown_contract",
     "unknown_field",
     "unknown_link_parts",
+    "unknown_node_pool",
     "unknown_parity_scope",
     "unknown_protocol",
     "unknown_value",

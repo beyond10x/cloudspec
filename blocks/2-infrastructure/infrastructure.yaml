@@ -49,6 +49,28 @@ types:
     kind: enum
     variants: [Control, Worker, Both]
 
+  # story:node-pools-in-architecture: the ceiling an autoscaled pool grows to, summed over its
+  # nodes: `cpu` in whole cores, `memory` in whole GiB; each at least 1, at least one of them.
+  - name: cloud.infrastructure.PoolLimits
+    kind: struct
+    fields:
+      - name: cpu
+        type: Optional<Integer>
+      - name: memory
+        type: Optional<Integer>
+
+  # story:node-pools-in-architecture: a mark on every node of a pool that keeps off each workload
+  # that does not tolerate it (cloud.workloads.Toleration); `PreferNoSchedule` only steers.
+  - name: cloud.infrastructure.Taint
+    kind: struct
+    fields:
+      - name: key
+        type: String
+      - name: value
+        type: Optional<String>
+      - name: effect
+        type: cloud.shared.TaintEffect
+
 entities:
   # Sketch line 438: "`Cluster`: name, placement, access mode, policy", with its ControlPlane
   # (line 440).
@@ -112,9 +134,15 @@ entities:
   # OPEN: the role (control, worker, both) of the nodes a pool makes; taken as Worker only
   # (ProvisionPoolNode), so a pool never makes a control node.
   # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:129
+  # story:node-pools-in-architecture: a pool is fixed (a machine type and sizes) or autoscaled
+  # (instance families the provider picks a machine from, up to its limits); it makes nodes of one
+  # processor arch in one or more zones, each node with the pool's taints.
+  # OPEN: CreateNodePool does not refuse an autoscaled pool without instance families, a fixed
+  # pool without a machine type, or an empty list of zones; the architecture check does
+  # (node_pool_form).
   - name: cloud.infrastructure.NodePool
     naming:
-      summary: A template for nodes of one cluster and zone, and the size the pool is asked to hold.
+      summary: A template for nodes of one cluster in one or more zones, fixed or autoscaled, and the size the pool is asked to hold.
     identity:
       name: node_pool_id
       type: cloud.shared.NodePoolId
@@ -123,11 +151,28 @@ entities:
         type: cloud.shared.CloudId
       - name: name
         type: String
-      - name: zone
-        type: cloud.shared.ZoneName
-      # The provider's machine type (an EC2 instance type on `aws`). Carried as text.
+      # The zones the pool's nodes sit in, one or more; each node sits in one of them.
+      - name: zones
+        type: List<cloud.shared.ZoneName>
+      # True: the provider adds and removes nodes within the sizes and the limits, picking a
+      # machine of one of the instance families. False: a fixed pool of one machine type.
+      - name: autoscaled
+        type: Boolean
+      # The provider's instance families an autoscaled pool picks its machines from (an EC2
+      # instance family on `aws`), carried as text. Empty on a fixed pool.
+      - name: instance_families
+        type: List<String>
+      - name: arch
+        type: cloud.shared.CpuArch
+      # The ceiling an autoscaled pool grows to; absent on a fixed pool.
+      - name: limits
+        type: Optional<cloud.infrastructure.PoolLimits>
+      - name: taints
+        type: List<cloud.infrastructure.Taint>
+      # The provider's machine type of a fixed pool (an EC2 instance type on `aws`), carried as
+      # text; absent on an autoscaled pool.
       - name: machine_type
-        type: String
+        type: Optional<String>
       # The provider's name of the machine image a pool's node boots (an AMI on `aws`), carried
       # as text. Never a weft artifact: artifacts sit in layer 3, and layer 1 names none
       # (integration 2026-11-26).
@@ -146,11 +191,11 @@ entities:
         target: cloud.infrastructure.Cloud
         cardinality: one
         via: cloud_id
-      - name: in_zone
+      - name: in_zones
         kind: references
         target: cloud.infrastructure.Zone
-        cardinality: one
-        via: zone
+        cardinality: many
+        via: zones
     invariants:
       - min_size >= 0
       - min_size <= max_size
@@ -324,6 +369,9 @@ errors:
   # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:349
   - name: cloud.infrastructure.UnknownNodePool
     summary: The named node pool does not exist or is deleted, and nothing changed.
+  # story:node-pools-in-architecture: a node of a pool sits in one of the pool's zones.
+  - name: cloud.infrastructure.ZoneOutsidePool
+    summary: The named zone is none of the node pool's zones, and nothing changed.
   # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:351
   - name: cloud.infrastructure.InvalidTokenExpiry
     summary: A join token expires in the future and within 24 hours of its issue, and nothing changed.
@@ -385,8 +433,13 @@ events:
       - {name: node_pool_id, type: cloud.shared.NodePoolId}
       - {name: cloud_id, type: cloud.shared.CloudId}
       - {name: name, type: String}
-      - {name: zone, type: cloud.shared.ZoneName}
-      - {name: machine_type, type: String}
+      - {name: zones, type: List<cloud.shared.ZoneName>}
+      - {name: autoscaled, type: Boolean}
+      - {name: instance_families, type: List<String>}
+      - {name: arch, type: cloud.shared.CpuArch}
+      - {name: limits, type: Optional<cloud.infrastructure.PoolLimits>}
+      - {name: taints, type: List<cloud.infrastructure.Taint>}
+      - {name: machine_type, type: Optional<String>}
       - {name: image, type: String}
       - {name: min_size, type: Integer}
       - {name: max_size, type: Integer}
@@ -620,7 +673,7 @@ commands:
           entity: cloud.infrastructure.NodePool
           where:
             all:
-              - zone == input.zone
+              - exists: {in: zones, as: z, that: z == input.zone}
               - state == Active
           count: {gte: 1}
         error: cloud.infrastructure.ZoneInUse
@@ -635,15 +688,25 @@ commands:
         wrong_state: true
         error: cloud.infrastructure.StateConflict
 
-  # Sketch line 444. A new pool is asked to hold its minimum size. Its cluster is its zone's.
+  # Sketch line 444. A new pool is asked to hold its minimum size. story:node-pools-in-architecture:
+  # a pool names its cluster, since its zones are a list.
+  # OPEN: neither an unknown cluster nor a zone of another cluster than the named one is refused:
+  # a command that guards on the rows of a list (input.zones) reads no other related row in this
+  # cut of ess.
   # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:692
   - name: cloud.infrastructure.CreateNodePool
     naming:
       display: Create a node pool
     input:
       - {name: name, type: String}
-      - {name: zone, type: cloud.shared.ZoneName}
-      - {name: machine_type, type: String}
+      - {name: cloud_id, type: cloud.shared.CloudId}
+      - {name: zones, type: List<cloud.shared.ZoneName>}
+      - {name: autoscaled, type: Boolean}
+      - {name: instance_families, type: List<String>}
+      - {name: arch, type: cloud.shared.CpuArch}
+      - {name: limits, type: Optional<cloud.infrastructure.PoolLimits>}
+      - {name: taints, type: List<cloud.infrastructure.Taint>}
+      - {name: machine_type, type: Optional<String>}
       - {name: image, type: String}
       - {name: min_size, type: Integer}
       - {name: max_size, type: Integer}
@@ -655,18 +718,29 @@ commands:
         when: min_size > max_size
         error: cloud.infrastructure.InvalidPoolSize
       - name: unknown-zone
-        when_related: {via: input.zone, exists: false}
+        when_related: {via: input.zones, exists: false}
         error: cloud.infrastructure.UnknownZone
       - name: zone-retired
-        when_related: {via: input.zone, predicate: state == Retired}
+        when_related:
+          entity: cloud.infrastructure.Zone
+          where:
+            all:
+              - state == Retired
+              - exists: {in: input.zones, as: z, that: zone == z}
+          count: {gte: 1}
         error: cloud.infrastructure.UnknownZone
       - name: created
         creates: cloud.infrastructure.NodePool
         instance: node_pool_id
         sets:
-          cloud_id: {related: {via: input.zone, field: cloud_id}}
+          cloud_id: input.cloud_id
           name: input.name
-          zone: input.zone
+          zones: input.zones
+          autoscaled: input.autoscaled
+          instance_families: input.instance_families
+          arch: input.arch
+          limits: input.limits
+          taints: input.taints
           machine_type: input.machine_type
           image: input.image
           min_size: input.min_size
@@ -676,9 +750,14 @@ commands:
         payload:
           cloud.infrastructure.NodePoolCreated:
             node_pool_id: {generated: true}
-            cloud_id: {related: {via: input.zone, field: cloud_id}}
+            cloud_id: input.cloud_id
             name: input.name
-            zone: input.zone
+            zones: input.zones
+            autoscaled: input.autoscaled
+            instance_families: input.instance_families
+            arch: input.arch
+            limits: input.limits
+            taints: input.taints
             machine_type: input.machine_type
             image: input.image
             min_size: input.min_size
@@ -919,8 +998,9 @@ commands:
             join_token_expires_at: input.join_token_expires_at
 
   # Sketch line 444 (a pool is a template for nodes) and line 453 (a pool is asked for a node).
-  # The pool's provider records the machine it made; the node takes the pool's cluster and zone
-  # and the role Worker (see the OPEN on NodePool).
+  # The pool's provider records the machine it made; the node takes the pool's cluster and the
+  # role Worker (see the OPEN on NodePool). story:node-pools-in-architecture: the provider names
+  # the zone the machine sits in, one of the pool's zones.
   # OPEN: whether a pool node is refused while the pool already holds its desired size of nodes
   # that are not gone (a count compared with a field of another row is not expressible here).
   # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:989
@@ -929,6 +1009,7 @@ commands:
       display: Provision a node of a node pool
     input:
       - {name: node_pool_id, type: cloud.shared.NodePoolId}
+      - {name: zone, type: cloud.shared.ZoneName}
       - {name: join_token_expires_at, type: Timestamp}
     response:
       - {name: node_id, type: cloud.shared.NodeId}
@@ -950,6 +1031,12 @@ commands:
       - name: pool-draining
         when_related: {via: input.node_pool_id, predicate: state == Draining}
         error: cloud.infrastructure.StateConflict
+      - name: zone-outside-pool
+        when_related:
+          via: input.node_pool_id
+          predicate:
+            not: {exists: {in: zones, as: z, that: z == input.zone}}
+        error: cloud.infrastructure.ZoneOutsidePool
       - name: provisioned
         creates: cloud.infrastructure.Node
         instance: node_id
@@ -957,7 +1044,7 @@ commands:
         one_time_response: [join_token]
         sets:
           cloud_id: {related: {via: input.node_pool_id, field: cloud_id}}
-          zone: {related: {via: input.node_pool_id, field: zone}}
+          zone: input.zone
           node_pool_id: input.node_pool_id
           role: Worker
           join_token_expires_at: input.join_token_expires_at
@@ -969,7 +1056,7 @@ commands:
           cloud.infrastructure.PoolNodeProvisioned:
             node_id: {response: node_id}
             cloud_id: {related: {via: input.node_pool_id, field: cloud_id}}
-            zone: {related: {via: input.node_pool_id, field: zone}}
+            zone: input.zone
             node_pool_id: input.node_pool_id
             join_token_expires_at: input.join_token_expires_at
 
@@ -1293,8 +1380,13 @@ views:
       - {name: node_pool_id, type: cloud.shared.NodePoolId}
       - {name: cloud_id, type: cloud.shared.CloudId}
       - {name: name, type: String}
-      - {name: zone, type: cloud.shared.ZoneName}
-      - {name: machine_type, type: String}
+      - {name: zones, type: List<cloud.shared.ZoneName>}
+      - {name: autoscaled, type: Boolean}
+      - {name: instance_families, type: List<String>}
+      - {name: arch, type: cloud.shared.CpuArch}
+      - {name: limits, type: Optional<cloud.infrastructure.PoolLimits>}
+      - {name: taints, type: List<cloud.infrastructure.Taint>}
+      - {name: machine_type, type: Optional<String>}
       - {name: image, type: String}
       - {name: min_size, type: Integer}
       - {name: max_size, type: Integer}

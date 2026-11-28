@@ -40,6 +40,8 @@ blocks:
         fields:
           replicas: {from: cloud.workloads.Service.replicas}
           spread: {from: cloud.workloads.Workload.spread, note: "{over: node | zone, required?: false} (cloud.workloads.Spread, cloud.workloads.SpreadOver); another form is unknown_value, required on one instance spread_single_instance; generate kubernetes writes pod anti-affinity (node) or a topology spread constraint (zone)"}
+          node: {from: cloud.workloads.Workload.node, note: "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, or another pool) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool"}
+          tolerations: {from: cloud.workloads.Workload.tolerations, note: "[{key, value?, effect?: no_schedule | prefer_no_schedule | no_execute}] (cloud.workloads.Toleration, cloud.shared.TaintEffect): the taints of its node pool it runs despite, a value or an effect left out matching any; another form is unknown_value, a no_schedule or no_execute taint of its pool none meets node_taint_unmet; generate kubernetes writes tolerations"}
           image: {from: cloud.workloads.Workload.artifact_digest}
           package: {from: cloud.workloads.Workload.package_kind, note: "an image by digest, or kind build_context (cloud.workloads.BuildContext) built by an image_build provider"}
           claims: {from: cloud.workloads.Workload.claims}
@@ -70,6 +72,8 @@ blocks:
           calendar: {from: cloud.workloads.ScheduleSettings.calendar}
           replicas: {from: cloud.workloads.Service.replicas}
           spread: {from: cloud.workloads.Workload.spread, note: "{over: node | zone, required?: false} (cloud.workloads.Spread, cloud.workloads.SpreadOver); another form is unknown_value, required on one instance spread_single_instance; generate kubernetes writes pod anti-affinity (node) or a topology spread constraint (zone)"}
+          node: {from: cloud.workloads.Workload.node, note: "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, or another pool) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool"}
+          tolerations: {from: cloud.workloads.Workload.tolerations, note: "[{key, value?, effect?: no_schedule | prefer_no_schedule | no_execute}] (cloud.workloads.Toleration, cloud.shared.TaintEffect): the taints of its node pool it runs despite, a value or an effect left out matching any; another form is unknown_value, a no_schedule or no_execute taint of its pool none meets node_taint_unmet; generate kubernetes writes tolerations"}
           package: {from: cloud.workloads.Workload.package_kind}
           claims: {from: cloud.workloads.Workload.claims}
           volumes: {from: cloud.workloads.Workload.volumes, note: "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer"}
@@ -127,6 +131,8 @@ blocks:
           forward: {note: "routes on the frontend's endpoint forwarded to a unit's port, docs/layers.md section 5 Frontends; not in blocks/"}
           replicas: {from: cloud.workloads.Service.replicas}
           spread: {from: cloud.workloads.Workload.spread, note: "{over: node | zone, required?: false} (cloud.workloads.Spread, cloud.workloads.SpreadOver); another form is unknown_value, required on one instance spread_single_instance; generate kubernetes writes pod anti-affinity (node) or a topology spread constraint (zone)"}
+          node: {from: cloud.workloads.Workload.node, note: "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, or another pool) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool"}
+          tolerations: {from: cloud.workloads.Workload.tolerations, note: "[{key, value?, effect?: no_schedule | prefer_no_schedule | no_execute}] (cloud.workloads.Toleration, cloud.shared.TaintEffect): the taints of its node pool it runs despite, a value or an effect left out matching any; another form is unknown_value, a no_schedule or no_execute taint of its pool none meets node_taint_unmet; generate kubernetes writes tolerations"}
           claims: {from: cloud.workloads.Workload.claims}
           isolation:
             from: cloud.workloads.Workload.isolation
@@ -172,6 +178,24 @@ blocks:
     part: [block, in]
     fields:
       summary: {from: cloud.architecture.Group.summary}
+  node_pool:
+    from: cloud.infrastructure.NodePool
+    note: "a node pool of the target, layer 2, in no scope; a scope names it by placement.pool, a workload by node.pool, and in a document that declares one a name of no node_pool part is unknown_node_pool. autoscaled takes instance_families (and limits, min_size, max_size), a fixed pool machine_type and desired_size (and min_size <= desired_size <= max_size); node_pool_form otherwise"
+    part: [block]
+    fields:
+      autoscaled: {from: cloud.infrastructure.NodePool.autoscaled, note: "true or false (the default, a fixed pool)"}
+      instance_families: {from: cloud.infrastructure.NodePool.instance_families, note: "the provider's instance families an autoscaled pool picks its machines from, a non-empty list of names"}
+      machine_type: {from: cloud.infrastructure.NodePool.machine_type, note: "the provider's machine type of a fixed pool"}
+      arch:
+        from: cloud.infrastructure.NodePool.arch
+        enum: cloud.shared.CpuArch
+        note: the processor of every node of the pool; a workload whose node.arch differs is node_arch_unmet
+      limits: {from: cloud.infrastructure.NodePool.limits, note: "{cpu?: <cores>, memory?: <GiB>}, at least one, each a whole number of at least 1 (cloud.infrastructure.PoolLimits); an autoscaled pool's ceiling"}
+      zones: {from: cloud.infrastructure.NodePool.zones, note: "the zones its nodes sit in, a non-empty list of distinct names; with the spread of a workload on the pool its failure domains for single_point_of_failure"}
+      taints: {from: cloud.infrastructure.NodePool.taints, note: "[{key, value?, effect: no_schedule | prefer_no_schedule | no_execute}] (cloud.infrastructure.Taint, cloud.shared.TaintEffect)"}
+      min_size: {from: cloud.infrastructure.NodePool.min_size, note: "a whole number of nodes"}
+      max_size: {from: cloud.infrastructure.NodePool.max_size, note: "a whole number of nodes"}
+      desired_size: {from: cloud.infrastructure.NodePool.desired_size, note: "the nodes a fixed pool holds, a whole number"}
   artifact_store: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}}}
   container_registry: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}}}
   graph_store: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}}}
