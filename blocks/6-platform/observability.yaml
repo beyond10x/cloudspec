@@ -25,9 +25,10 @@
 domain: cloud.observability
 
 summary: >-
-  Logs, metrics, alerts and traces of instances, nodes and the control plane itself: which log streams, metric
-  series, alert rules, alerts, notification targets, telemetry sinks and telemetry policies exist,
-  who owns them, and where telemetry is forwarded. docs/domain-sketch.md § 16.
+  Logs, metrics, alerts and traces of instances, nodes and the control plane itself: which log
+  streams, metric series, alert rules, notification targets, telemetry sinks and telemetry
+  policies exist, who owns them, and where telemetry is forwarded. A fired alert is weft's
+  run-time record (D7 A). docs/domain-sketch.md § 16.
 
 naming:
   wire: observability
@@ -89,12 +90,6 @@ types:
     kind: enum
     variants: [Webhook, Email, CatalogQueue]
 
-  # Why an alert ended.
-  # weft@6798e7d:ess/5-runtime/observability.yaml:82
-  - name: cloud.observability.AlertResolution
-    kind: enum
-    variants: [ConditionCleared, RuleDeleted]
-
 entities:
   # Line 620-622: "`LogStream`: stdout and stderr of one process of one instance, plus weft's own
   # events about the instance"; "Retention per account, bounded by the plan".
@@ -141,7 +136,6 @@ entities:
       - retention_days <= 365
     relations:
       - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
-      - {name: instance, kind: references, target: cloud.workloads.Instance, cardinality: one, via: instance_id}
       - {name: node, kind: references, target: cloud.infrastructure.Node, cardinality: one, via: node_id}
     lifecycle:
       initial: Open
@@ -303,7 +297,6 @@ entities:
           - all: [not defined(scope_id), not defined(instance_id), source == System]
     relations:
       - {name: node, kind: references, target: cloud.infrastructure.Node, cardinality: one, via: node_id}
-      - {name: instance, kind: references, target: cloud.workloads.Instance, cardinality: one, via: instance_id}
       - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
       - {name: identity_document, kind: references, target: cloud.identity.IdentityDocument, cardinality: one, via: identity_document_id}
     # OPEN: when a series ends (its instance ended, no sample for a while, its retention passed).
@@ -365,53 +358,6 @@ entities:
       terminal: [Deleted]
       transitions:
         - {name: delete, from: [Active], to: Deleted}
-
-  # Line 631-632: "`Alert` firing / resolved -> a `NotificationTarget`". One alert per firing of a
-  # rule; at most one firing alert per rule. The rule's account and target are copied at fire, so
-  # an alert reads the same after its rule is deleted.
-  # weft@6798e7d:ess/5-runtime/observability.yaml:355
-  - name: cloud.observability.Alert
-    naming:
-      summary: >-
-        One firing of an alert rule, from the moment its condition held until it cleared, and
-        whether its target was notified.
-    identity:
-      name: alert_id
-      type: cloud.shared.AlertId
-    fields:
-      - name: scope_id
-        type: cloud.shared.ScopeId
-      - name: alert_rule_id
-        type: cloud.shared.AlertRuleId
-      - name: notification_target_id
-        type: cloud.shared.NotificationTargetId
-      # The aggregated value that met the condition.
-      - name: value
-        type: Binary64
-      - name: fired_at
-        type: Timestamp
-      - name: resolved_at
-        type: Optional<Timestamp>
-      - name: resolution
-        type: Optional<cloud.observability.AlertResolution>
-      # The last confirmed notification of the target (firing or resolved).
-      - name: notified_at
-        type: Optional<Timestamp>
-      # The last failed notification's error; cleared by a later delivery.
-      - name: notification_error
-        type: Optional<String>
-    relations:
-      - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
-      - {name: rule, kind: references, target: cloud.observability.AlertRule, cardinality: one, via: alert_rule_id}
-      - {name: target, kind: references, target: cloud.observability.NotificationTarget, cardinality: one, via: notification_target_id}
-    lifecycle:
-      initial: Firing
-      states:
-        - {name: Firing, summary: The rule's condition holds.}
-        - {name: Resolved, summary: "The condition cleared, or its rule was deleted."}
-      terminal: [Resolved]
-      transitions:
-        - {name: resolve, from: [Firing], to: Resolved}
 
   # Line 636-637: "`TelemetryPolicy` per formation or environment: sampling (ratio, always on
   # error), retention, which signals go to which sink". Brief: retention per signal.
@@ -493,15 +439,6 @@ errors:
   # weft@6798e7d:ess/5-runtime/observability.yaml:472
   - name: cloud.observability.RetentionOutOfBounds
     summary: A retention is outside 1 to 365 days, and nothing changed.
-  # weft@6798e7d:ess/5-runtime/observability.yaml:474
-  - name: cloud.observability.UnknownInstance
-    summary: No instance has this identity, and nothing changed.
-  # weft@6798e7d:ess/5-runtime/observability.yaml:476
-  - name: cloud.observability.ForeignInstance
-    summary: The instance belongs to another scope, and nothing changed.
-  # weft@6798e7d:ess/5-runtime/observability.yaml:478
-  - name: cloud.observability.InstanceNotOnNode
-    summary: The instance does not run on the calling node, and nothing changed.
   # weft@6798e7d:ess/5-runtime/observability.yaml:480
   - name: cloud.observability.InvalidStreamSource
     summary: >-
@@ -555,18 +492,6 @@ errors:
   # weft@6798e7d:ess/5-runtime/observability.yaml:515
   - name: cloud.observability.TargetRemoved
     summary: The notification target is removed, and nothing changed.
-  # weft@6798e7d:ess/5-runtime/observability.yaml:517
-  - name: cloud.observability.UnknownRule
-    summary: No alert rule has this identity, so no alert fired.
-  # weft@6798e7d:ess/5-runtime/observability.yaml:519
-  - name: cloud.observability.RuleNotActive
-    summary: The alert rule is deleted, so no alert fired.
-  # weft@6798e7d:ess/5-runtime/observability.yaml:521
-  - name: cloud.observability.ConditionNotMet
-    summary: The value does not meet the rule's condition, so no alert fired.
-  # weft@6798e7d:ess/5-runtime/observability.yaml:523
-  - name: cloud.observability.AlertAlreadyFiring
-    summary: The rule already has a firing alert, so no second one fired.
   # weft@6798e7d:ess/5-runtime/observability.yaml:525
   - name: cloud.observability.InvalidSamplingRatio
     summary: The trace sampling ratio is outside 0 to 1, so no policy was written.
@@ -601,12 +526,6 @@ errors:
   # weft@6798e7d:ess/5-runtime/observability.yaml:546
   - name: cloud.observability.ScopeNotClosed
     summary: The scope does not exist or is still open, so none of its telemetry config was removed.
-  # weft@6798e7d:ess/5-runtime/observability.yaml:548
-  - name: cloud.observability.InstanceNotEnded
-    summary: The instance has not exited, failed or been evicted, so its streams and series stay open.
-  # weft@6798e7d:ess/5-runtime/observability.yaml:550
-  - name: cloud.observability.RuleNotDeleted
-    summary: The alert rule is active; its alerts are resolved by the evaluator, and nothing changed.
 
 events:
   # weft@6798e7d:ess/5-runtime/observability.yaml:554
@@ -690,32 +609,6 @@ events:
     fields:
       - {name: alert_rule_id, type: cloud.shared.AlertRuleId}
 
-  # The notifier reacts to AlertFired and AlertResolved (a binding of ess/components.yaml) and
-  # reports with RecordAlertNotification.
-  # weft@6798e7d:ess/5-runtime/observability.yaml:624
-  - name: cloud.observability.AlertFired
-    fields:
-      - {name: alert_id, type: cloud.shared.AlertId}
-      - {name: alert_rule_id, type: cloud.shared.AlertRuleId}
-      - {name: value, type: Binary64}
-
-  # weft@6798e7d:ess/5-runtime/observability.yaml:630
-  - name: cloud.observability.AlertResolved
-    fields:
-      - {name: alert_id, type: cloud.shared.AlertId}
-      - {name: resolution, type: cloud.observability.AlertResolution}
-
-  # weft@6798e7d:ess/5-runtime/observability.yaml:635
-  - name: cloud.observability.AlertNotified
-    fields:
-      - {name: alert_id, type: cloud.shared.AlertId}
-
-  # weft@6798e7d:ess/5-runtime/observability.yaml:639
-  - name: cloud.observability.AlertNotificationFailed
-    fields:
-      - {name: alert_id, type: cloud.shared.AlertId}
-      - {name: error, type: String}
-
   # weft@6798e7d:ess/5-runtime/observability.yaml:644
   - name: cloud.observability.TelemetryPolicySet
     fields:
@@ -790,22 +683,6 @@ commands:
       - name: retention-out-of-bounds
         when: {any: [retention_days < 1, retention_days > 365]}
         error: cloud.observability.RetentionOutOfBounds
-      - name: unknown-instance
-        when_related:
-          via: input.instance_id
-          exists: false
-        error: cloud.observability.UnknownInstance
-      # Default deny: a stream is filed under the instance's own account, never the caller's word.
-      - name: foreign-instance
-        when_related:
-          via: input.instance_id
-          predicate: scope_id != input.scope_id
-        error: cloud.observability.ForeignInstance
-      - name: instance-not-on-node
-        when_related:
-          via: input.instance_id
-          predicate: {any: [not defined(node_id), node_id != input.node_id]}
-        error: cloud.observability.InstanceNotOnNode
       # Two guards: `process == input.process` is unknown when both are absent, so the one Events
       # stream of an instance needs its own selector, or a second one would open.
       - name: already-open
@@ -1240,6 +1117,8 @@ commands:
     input:
       - {name: instance_id, type: cloud.shared.InstanceId}
       - {name: node_id, type: cloud.shared.NodeId}
+      # cloudspec (D7 A): the instance is held by value; the request names its scope.
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: source, type: cloud.observability.SeriesSource}
       # Required for a Custom series; ignored for a System one.
       - {name: identity_document_id, type: Optional<cloud.shared.IdentityDocumentId>}
@@ -1249,21 +1128,11 @@ commands:
       - name: custom-without-identity
         when: {all: [source == Custom, not defined(input.identity_document_id)]}
         error: cloud.observability.IdentityNotValid
-      - name: unknown-instance
-        when_related:
-          via: input.instance_id
-          exists: false
-        error: cloud.observability.UnknownInstance
       - name: unknown-identity
         when_related:
           via: input.identity_document_id
           exists: false
         error: cloud.observability.IdentityNotValid
-      - name: instance-not-on-node
-        when_related:
-          via: input.instance_id
-          predicate: {any: [not defined(node_id), node_id != input.node_id]}
-        error: cloud.observability.InstanceNotOnNode
       - name: identity-not-valid
         when_related:
           via: input.identity_document_id
@@ -1287,7 +1156,7 @@ commands:
           source: input.source
           node_id: input.node_id
           instance_id: input.instance_id
-          scope_id: {related: {via: input.instance_id, field: scope_id}}
+          scope_id: input.scope_id
           identity_document_id: input.identity_document_id
           registered_at: {generated: true}
         emits: [cloud.observability.MetricSeriesRegistered]
@@ -1432,127 +1301,6 @@ commands:
       - name: wrong-state
         wrong_state: true
         error: cloud.observability.StateConflict
-
-  # Line 631-632: "`Alert` firing". The evaluator aggregates the series over the rule's window and
-  # fires when the value meets the condition; the model checks the value against the rule's
-  # comparison and threshold, so no alert fires on a value that does not meet it.
-  # OPEN: the evaluator's actor and its period (ESS has no timer, sketch line 595-596). The
-  # integrator names it.
-  # weft@6798e7d:ess/5-runtime/observability.yaml:1343
-  - name: cloud.observability.FireAlert
-    naming:
-      display: Fire an alert
-    input:
-      - {name: alert_rule_id, type: cloud.shared.AlertRuleId}
-      - {name: value, type: Binary64}
-    outcomes:
-      - name: unknown-rule
-        when_related:
-          via: input.alert_rule_id
-          exists: false
-        error: cloud.observability.UnknownRule
-      - name: rule-deleted
-        when_related:
-          via: input.alert_rule_id
-          predicate: state == Deleted
-        error: cloud.observability.RuleNotActive
-      - name: condition-not-met
-        when_related:
-          via: input.alert_rule_id
-          predicate:
-            any:
-              - all: [comparison == Above, input.value <= threshold]
-              - all: [comparison == Below, input.value >= threshold]
-        error: cloud.observability.ConditionNotMet
-      - name: already-firing
-        when_related:
-          entity: cloud.observability.Alert
-          where:
-            all:
-              - alert_rule_id == input.alert_rule_id
-              - state == Firing
-          count: {gte: 1}
-        error: cloud.observability.AlertAlreadyFiring
-      - name: fired
-        creates: cloud.observability.Alert
-        instance: alert_id
-        sets:
-          scope_id: {related: {via: input.alert_rule_id, field: scope_id}}
-          alert_rule_id: input.alert_rule_id
-          notification_target_id: {related: {via: input.alert_rule_id, field: notification_target_id}}
-          value: input.value
-          fired_at: {generated: true}
-        emits: [cloud.observability.AlertFired]
-        payload:
-          cloud.observability.AlertFired:
-            alert_id: {generated: true}
-            alert_rule_id: input.alert_rule_id
-            value: input.value
-
-  # Line 631-632: "`Alert` ... resolved". The evaluator resolves when the condition cleared, or
-  # when the rule was deleted.
-  # weft@6798e7d:ess/5-runtime/observability.yaml:1395
-  - name: cloud.observability.ResolveAlert
-    naming:
-      display: Resolve an alert
-    input:
-      - {name: alert_id, type: cloud.shared.AlertId}
-      - {name: resolution, type: cloud.observability.AlertResolution}
-    outcomes:
-      - name: no-such-alert
-        unknown_instance: true
-        error: cloud.observability.NotFound
-      - name: resolved
-        moves: cloud.observability.Alert.resolve
-        instance: alert_id
-        sets:
-          resolved_at: {generated: true, present: true}
-          resolution: input.resolution
-        emits: [cloud.observability.AlertResolved]
-        payload:
-          cloud.observability.AlertResolved:
-            alert_id: input.alert_id
-            resolution: input.resolution
-      - name: wrong-state
-        wrong_state: true
-        error: cloud.observability.StateConflict
-
-  # Line 632: "-> a `NotificationTarget`". The notifier sends each firing and each resolution to
-  # the alert's target and reports what happened: no error is a delivery, an error a failure the
-  # alert's owner sees. A failure is recorded, never dropped (sketch line 582-583).
-  # OPEN: retries of a failed notification (count, backoff). Taken: the binding's bounded retry.
-  # weft@6798e7d:ess/5-runtime/observability.yaml:1424
-  - name: cloud.observability.RecordAlertNotification
-    naming:
-      display: Record an alert notification
-    input:
-      - {name: alert_id, type: cloud.shared.AlertId}
-      - {name: error, type: Optional<String>}
-    outcomes:
-      - name: no-such-alert
-        unknown_instance: true
-        error: cloud.observability.NotFound
-      - name: failed
-        when: defined(input.error)
-        updates: cloud.observability.Alert
-        instance: alert_id
-        sets:
-          notification_error: input.error
-        emits: [cloud.observability.AlertNotificationFailed]
-        payload:
-          cloud.observability.AlertNotificationFailed:
-            alert_id: input.alert_id
-            error: input.error
-      - name: delivered
-        updates: cloud.observability.Alert
-        instance: alert_id
-        sets:
-          notified_at: {generated: true, present: true}
-          notification_error: {cleared: true}
-        emits: [cloud.observability.AlertNotified]
-        payload:
-          cloud.observability.AlertNotified:
-            alert_id: input.alert_id
 
   # Line 636-637. One active policy per formation (no environment) and one per environment.
   # Default deny: the formation, the environment and every sink are the account's own, and each
@@ -1945,41 +1693,6 @@ commands:
           cloud.observability.NotificationTargetRemoved:
             notification_target_id: {changed: notification_target_id}
 
-  # Line 631-632, and DeleteAlertRule's comment ("a firing alert of a deleted rule is resolved
-  # with resolution RuleDeleted"). Keyed by the rule, so one binding on AlertRuleDeleted
-  # (alert_rule_id) serves DeleteAlertRule and DeleteAccountAlertRules alike. Refused while the
-  # rule is active: an active rule's alert is resolved by the evaluator (ResolveAlert,
-  # ConditionCleared).
-  # weft@6798e7d:ess/5-runtime/observability.yaml:1846
-  - name: cloud.observability.ResolveDeletedRuleAlerts
-    naming:
-      display: Resolve the firing alerts of a deleted alert rule
-    input:
-      - {name: alert_rule_id, type: cloud.shared.AlertRuleId}
-    outcomes:
-      - name: no-such-rule
-        when_related: {via: input.alert_rule_id, exists: false}
-        error: cloud.observability.UnknownRule
-      - name: rule-active
-        when_related: {via: input.alert_rule_id, predicate: state == Active}
-        error: cloud.observability.RuleNotDeleted
-      - name: resolved
-        moves: cloud.observability.Alert.resolve
-        instances:
-          where:
-            all:
-              - alert_rule_id == input.alert_rule_id
-              - state == Firing
-        sets:
-          resolved_at: {generated: true, present: true}
-          resolution: RuleDeleted
-        emits:
-          - {event: cloud.observability.AlertResolved, each: changed}
-        payload:
-          cloud.observability.AlertResolved:
-            alert_id: {changed: alert_id}
-            resolution: RuleDeleted
-
   # Line 620-621 ("closed when the process or the instance ends"). CloseLogStream takes one
   # stream's id, which no instance event carries; this form takes the instance, so one binding per
   # ending event (cloud.workloads.InstanceExited, InstanceFailed, InstanceEvicted: each carries
@@ -1992,18 +1705,6 @@ commands:
     input:
       - {name: instance_id, type: cloud.shared.InstanceId}
     outcomes:
-      - name: unknown-instance
-        when_related: {via: input.instance_id, exists: false}
-        error: cloud.observability.UnknownInstance
-      - name: instance-live
-        when_related:
-          via: input.instance_id
-          predicate:
-            all:
-              - state != Exited
-              - state != Failed
-              - state != Evicted
-        error: cloud.observability.InstanceNotEnded
       - name: closed
         moves: cloud.observability.LogStream.close
         instances:
@@ -2037,18 +1738,6 @@ commands:
     input:
       - {name: instance_id, type: cloud.shared.InstanceId}
     outcomes:
-      - name: unknown-instance
-        when_related: {via: input.instance_id, exists: false}
-        error: cloud.observability.UnknownInstance
-      - name: instance-live
-        when_related:
-          via: input.instance_id
-          predicate:
-            all:
-              - state != Exited
-              - state != Failed
-              - state != Evicted
-        error: cloud.observability.InstanceNotEnded
       - name: retired
         moves: cloud.observability.MetricSeries.retire
         instances:
@@ -2189,28 +1878,6 @@ views:
       - {name: comparison, type: cloud.observability.Comparison}
       - {name: threshold, type: Binary64}
       - {name: state, type: cloud.observability.AlertRule.State}
-
-  # Line 631-632 and `weft alerts`: an account's alerts, firing and resolved, with their
-  # notification state.
-  # weft@6798e7d:ess/5-runtime/observability.yaml:2079
-  - name: cloud.observability.Alerts
-    source: cloud.observability.Alert
-    consistency: read_your_writes
-    params:
-      - {name: scope_id, type: cloud.shared.ScopeId}
-    filter: scope_id == param.scope_id
-    fields:
-      - {name: alert_id, type: cloud.shared.AlertId}
-      - {name: scope_id, type: cloud.shared.ScopeId}
-      - {name: alert_rule_id, type: cloud.shared.AlertRuleId}
-      - {name: notification_target_id, type: cloud.shared.NotificationTargetId}
-      - {name: value, type: Binary64}
-      - {name: fired_at, type: Timestamp}
-      - {name: resolved_at, type: Optional<Timestamp>}
-      - {name: resolution, type: Optional<cloud.observability.AlertResolution>}
-      - {name: notified_at, type: Optional<Timestamp>}
-      - {name: notification_error, type: Optional<String>}
-      - {name: state, type: cloud.observability.Alert.State}
 
   # Line 632: an account's notification targets.
   # weft@6798e7d:ess/5-runtime/observability.yaml:2099
@@ -2359,24 +2026,6 @@ views:
       - {name: metric_series_id, type: cloud.shared.MetricSeriesId}
       - {name: notification_target_id, type: cloud.shared.NotificationTargetId}
       - {name: state, type: cloud.observability.AlertRule.State}
-
-  # Line 631-632: every alert, for the notifier that sends it to its target.
-  # weft@6798e7d:ess/5-runtime/observability.yaml:2239
-  - name: cloud.observability.AlertIndex
-    source: cloud.observability.Alert
-    consistency: read_your_writes
-    fields:
-      - {name: alert_id, type: cloud.shared.AlertId}
-      - {name: scope_id, type: cloud.shared.ScopeId}
-      - {name: alert_rule_id, type: cloud.shared.AlertRuleId}
-      - {name: notification_target_id, type: cloud.shared.NotificationTargetId}
-      - {name: value, type: Binary64}
-      - {name: fired_at, type: Timestamp}
-      - {name: resolved_at, type: Optional<Timestamp>}
-      - {name: resolution, type: Optional<cloud.observability.AlertResolution>}
-      - {name: notified_at, type: Optional<Timestamp>}
-      - {name: notification_error, type: Optional<String>}
-      - {name: state, type: cloud.observability.Alert.State}
 
   # Line 632: every notification target, for the notifier that calls its address.
   # weft@6798e7d:ess/5-runtime/observability.yaml:2256

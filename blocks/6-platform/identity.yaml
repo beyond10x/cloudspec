@@ -214,7 +214,6 @@ entities:
       - {name: scope_id, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
       - {name: formation_id, kind: references, target: cloud.architecture.Formation, cardinality: one, via: formation_id}
       - {name: environment_id, kind: references, target: cloud.architecture.Environment, cardinality: one, via: environment_id}
-      - {name: instance_id, kind: references, target: cloud.workloads.Instance, cardinality: one, via: instance_id}
       - {name: workload_id, kind: references, target: cloud.workloads.Workload, cardinality: one, via: workload_id}
       - {name: node_id, kind: references, target: cloud.infrastructure.Node, cardinality: one, via: node_id}
     lifecycle:
@@ -382,11 +381,6 @@ errors:
   # weft@6798e7d:ess/5-runtime/identity.yaml:362
   - name: cloud.identity.TrustDomainNotActive
     summary: The trust domain is retired and signs nothing, so no document was issued.
-  # weft@6798e7d:ess/5-runtime/identity.yaml:364
-  - name: cloud.identity.InstanceNotOnNode
-    summary: >-
-      The instance does not exist or is not assigned to the named node, so the node gets no
-      identity for it and nothing changed.
   # weft@6798e7d:ess/5-runtime/identity.yaml:368
   - name: cloud.identity.IdentityPathMismatch
     summary: >-
@@ -753,9 +747,6 @@ commands:
           via: input.trust_domain_id
           exists: false
         error: cloud.identity.UnknownTrustDomain
-      - name: no-such-instance
-        when_related: {via: input.instance_id, exists: false}
-        error: cloud.identity.InstanceNotOnNode
       - name: no-such-workload
         when_related: {via: input.workload_id, exists: false}
         error: cloud.identity.IdentityPathMismatch
@@ -769,16 +760,6 @@ commands:
         error: cloud.identity.IdentityPathMismatch
       - name: no-such-environment
         when_related: {via: input.environment_id, exists: false}
-        error: cloud.identity.IdentityPathMismatch
-      # The instance's node is set when it is scheduled (cloud.workloads.Instance.node_id); an
-      # instance with no node yet is on no node.
-      - name: instance-not-on-node
-        when_related:
-          via: input.instance_id
-          predicate: {any: [{node_id: {defined: false}}, node_id != input.node_id]}
-        error: cloud.identity.InstanceNotOnNode
-      - name: instance-of-other-workload
-        when_related: {via: input.instance_id, predicate: workload_id != input.workload_id}
         error: cloud.identity.IdentityPathMismatch
       - name: path-mismatch
         when_related:

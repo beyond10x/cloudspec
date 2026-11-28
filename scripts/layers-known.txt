@@ -49,9 +49,6 @@ cloud.observability cloud.architecture cloud.observability.TelemetryPolicies
 cloud.observability cloud.architecture cloud.observability.TelemetryPolicy
 cloud.observability cloud.architecture cloud.observability.TelemetryPolicyIndex
 cloud.observability cloud.architecture cloud.observability.TelemetryPolicySet
-cloud.scheduling cloud.architecture cloud.scheduling.PlaceInstance
-cloud.scheduling cloud.architecture cloud.scheduling.PlacementDecision
-cloud.scheduling cloud.architecture cloud.scheduling.PlacementDecisions
 cloud.scheduling cloud.architecture cloud.scheduling.SchedulingRequest
 cloud.scheduling cloud.architecture cloud.scheduling.SchedulingRequestDetail
 cloud.scheduling cloud.architecture cloud.scheduling.SchedulingRequests
@@ -71,10 +68,7 @@ cloud.services cloud.architecture cloud.services.ServiceInstanceDetail
 cloud.services cloud.architecture cloud.services.ServiceInstanceList
 cloud.services cloud.architecture cloud.services.ServiceInstancePlacement
 cloud.services cloud.architecture cloud.services.ServiceInstanceProvisioning
-cloud.workloads cloud.architecture cloud.workloads.ComponentReadyInstances
-cloud.workloads cloud.architecture cloud.workloads.CreateInstance
 cloud.workloads cloud.architecture cloud.workloads.DefineWorkload
-cloud.workloads cloud.architecture cloud.workloads.InstanceCreated
 cloud.workloads cloud.architecture cloud.workloads.Workload
 cloud.workloads cloud.architecture cloud.workloads.WorkloadDefined
 cloud.workloads cloud.architecture cloud.workloads.WorkloadDetail

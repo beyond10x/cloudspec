@@ -36,6 +36,7 @@ types:
     kind: newtype
     of: Uuid
   # weft@6798e7d:ess/0-foundation/shared.yaml:34
+  # cloudspec (D7 A): held by value; the entity it identifies is a run-time record of weft.
   - name: cloud.shared.ReleaseId
     kind: newtype
     of: Uuid
@@ -48,6 +49,7 @@ types:
     kind: newtype
     of: String
   # weft@6798e7d:ess/0-foundation/shared.yaml:44
+  # cloudspec (D7 A): held by value; the entity it identifies is a run-time record of weft.
   - name: cloud.shared.InstanceId
     kind: newtype
     of: Uuid
@@ -159,15 +161,12 @@ types:
   - name: cloud.shared.ZoneName
     kind: newtype
     of: String
-  # weft@6798e7d:ess/0-foundation/shared.yaml:143
-  - name: cloud.shared.PlacementDecisionId
-    kind: newtype
-    of: Uuid
   # weft@6798e7d:ess/0-foundation/shared.yaml:153
   - name: cloud.shared.OfferingId
     kind: newtype
     of: Uuid
   # weft@6798e7d:ess/0-foundation/shared.yaml:156
+  # cloudspec (D7 A): held by value; the entity it identifies is a run-time record of weft.
   - name: cloud.shared.EngineId
     kind: newtype
     of: Uuid
@@ -184,6 +183,7 @@ types:
     kind: newtype
     of: Uuid
   # weft@6798e7d:ess/0-foundation/shared.yaml:197
+  # cloudspec (D7 A): held by value; the entity it identifies is a run-time record of weft.
   - name: cloud.shared.OfferingPlanId
     kind: newtype
     of: Uuid
@@ -193,14 +193,6 @@ types:
     of: Uuid
   # weft@6798e7d:ess/0-foundation/shared.yaml:206
   - name: cloud.shared.CoverageEntryId
-    kind: newtype
-    of: Uuid
-  # weft@6798e7d:ess/0-foundation/shared.yaml:209
-  - name: cloud.shared.DriftId
-    kind: newtype
-    of: Uuid
-  # weft@6798e7d:ess/0-foundation/shared.yaml:212
-  - name: cloud.shared.ReleaseStepId
     kind: newtype
     of: Uuid
   # weft@6798e7d:ess/0-foundation/shared.yaml:215
@@ -291,10 +283,6 @@ types:
   - name: cloud.shared.SecretBackendId
     kind: newtype
     of: Uuid
-  # weft@6798e7d:ess/0-foundation/shared.yaml:331
-  - name: cloud.shared.SecretDeliveryId
-    kind: newtype
-    of: Uuid
   # weft@6798e7d:ess/0-foundation/shared.yaml:334
   - name: cloud.shared.RuntimeId
     kind: newtype
@@ -337,10 +325,6 @@ types:
     of: Uuid
   # weft@6798e7d:ess/0-foundation/shared.yaml:364
   - name: cloud.shared.AlertRuleId
-    kind: newtype
-    of: Uuid
-  # weft@6798e7d:ess/0-foundation/shared.yaml:367
-  - name: cloud.shared.AlertId
     kind: newtype
     of: Uuid
   # weft@6798e7d:ess/0-foundation/shared.yaml:370

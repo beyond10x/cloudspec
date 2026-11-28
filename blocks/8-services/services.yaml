@@ -4,8 +4,9 @@
 domain: cloud.services
 
 summary: >-
-  Managed services by name: engines, offerings and their plans, the service instances provisioned
-  from them, the bindings that give a workload access, and backups and restores.
+  Managed services by name: offerings, the service instances provisioned from them, the bindings
+  that give a workload access, and backups and restores. Engines and offering plans are weft's
+  run-time catalog, held here by value (D7 A).
 
 naming:
   wire: cloud
@@ -55,33 +56,6 @@ types:
     variants: [publish, consume, read, write, admin]
 
 entities:
-  # § 13 lines 529-532 Engine: the versioned implementation behind an offering (NATS JetStream
-  # behind queue and stream). Internal: only the ClusterOperator's views show it.
-  # weft@6798e7d:ess/7-services/catalog.yaml:95
-  - name: cloud.services.Engine
-    naming:
-      summary: A versioned implementation behind one or more offering kinds; never shown to scopes.
-    identity:
-      name: engine_id
-      type: cloud.shared.EngineId
-    fields:
-      - name: name
-        type: String
-      - name: version
-        type: String
-      # The offering kinds this engine can serve (JetStream: queue and stream).
-      - name: kinds
-        type: List<cloud.services.OfferingKind>
-    # OPEN: the sketch gives no engine lifecycle. Smallest answer: registered, then retired once
-    # no published offering and no live service instance runs on it.
-    lifecycle:
-      initial: Registered
-      states: [Registered, Retired]
-      terminal: [Retired]
-      transitions:
-        - name: retire
-          from: [Registered]
-          to: Retired
 
   # § 13 lines 514-526 Offering: a kind of managed service with a simplified API of its own. A
   # ClusterOperator publishes and retires it (brief; the sketch names no actor for it).
@@ -104,11 +78,6 @@ entities:
       - name: engine_id
         type: cloud.shared.EngineId
     relations:
-      - name: engine
-        kind: references
-        target: cloud.services.Engine
-        cardinality: one
-        via: engine_id
     # OPEN: what happens to live service instances when their offering is retired. Smallest
     # answer: they keep running; only new provisioning is refused.
     lifecycle:
@@ -118,46 +87,6 @@ entities:
       transitions:
         - name: retire
           from: [Published]
-          to: Retired
-
-  # § 13 lines 527-528 OfferingPlan: a size tier of an offering (limits, durability, replicas).
-  # Its price is metering's (§ 12 lines 478 and 503-504), not a field here.
-  # weft@6798e7d:ess/7-services/catalog.yaml:158
-  - name: cloud.services.OfferingPlan
-    naming:
-      summary: A size tier of an offering - its limits, durability and replicas.
-    identity:
-      name: plan_id
-      type: cloud.shared.OfferingPlanId
-    fields:
-      - name: offering_id
-        type: cloud.shared.OfferingId
-      - name: name
-        type: String
-      - name: limits
-        type: List<cloud.shared.ResourceAmount>
-      - name: durability
-        type: cloud.services.Durability
-      - name: replicas
-        type: Integer
-    relations:
-      # UNMAPPED: whether an offering owns its plans (a plan has no meaning without it) or only
-      # references them is not stated; `references` is taken because no command deletes either
-      # and an offering is retired, never removed. Open question for the owner.
-      - name: offering
-        kind: references
-        target: cloud.services.Offering
-        cardinality: one
-        via: offering_id
-    # OPEN: the sketch gives no plan lifecycle. Smallest answer: offered, then retired; a retired
-    # plan takes no new service instances.
-    lifecycle:
-      initial: Offered
-      states: [Offered, Retired]
-      terminal: [Retired]
-      transitions:
-        - name: retire
-          from: [Offered]
           to: Retired
 
   # § 13 lines 533-535 ServiceInstance: one provisioned offering in an account or a formation.
@@ -210,16 +139,6 @@ entities:
         target: cloud.services.Offering
         cardinality: one
         via: offering_id
-      - name: plan
-        kind: references
-        target: cloud.services.OfferingPlan
-        cardinality: one
-        via: plan_id
-      - name: engine
-        kind: references
-        target: cloud.services.Engine
-        cardinality: one
-        via: engine_id
       - name: scope
         kind: references
         target: cloud.scope.Scope
@@ -392,18 +311,6 @@ errors:
   # weft@6798e7d:ess/7-services/catalog.yaml:611
   - name: cloud.services.StateConflict
     summary: The addressed record is not in a state this command acts from, and nothing changed.
-  # weft@6798e7d:ess/7-services/catalog.yaml:613
-  - name: cloud.services.EngineNotFound
-    summary: The named engine does not exist.
-  # weft@6798e7d:ess/7-services/catalog.yaml:615
-  - name: cloud.services.EngineUnavailable
-    summary: The named engine is retired and serves nothing new.
-  # weft@6798e7d:ess/7-services/catalog.yaml:617
-  - name: cloud.services.EngineWrongKind
-    summary: The named engine does not serve this offering's kind.
-  # weft@6798e7d:ess/7-services/catalog.yaml:619
-  - name: cloud.services.EngineInUse
-    summary: A published offering or a live service instance still runs on this engine.
   # weft@6798e7d:ess/7-services/catalog.yaml:621
   - name: cloud.services.KindMismatch
     summary: The stated kind is not the offering's kind.
@@ -416,21 +323,6 @@ errors:
   # weft@6798e7d:ess/7-services/catalog.yaml:627
   - name: cloud.services.OfferingUnavailable
     summary: The named offering is retired and takes nothing new.
-  # weft@6798e7d:ess/7-services/catalog.yaml:629
-  - name: cloud.services.InvalidReplicas
-    summary: A plan needs at least one replica.
-  # weft@6798e7d:ess/7-services/catalog.yaml:631
-  - name: cloud.services.DurableCache
-    summary: A cache offering makes no durability promise, so it has no durable plan.
-  # weft@6798e7d:ess/7-services/catalog.yaml:633
-  - name: cloud.services.PlanNotFound
-    summary: The named plan does not exist.
-  # weft@6798e7d:ess/7-services/catalog.yaml:635
-  - name: cloud.services.PlanUnavailable
-    summary: The named plan is retired and takes no new service instances.
-  # weft@6798e7d:ess/7-services/catalog.yaml:637
-  - name: cloud.services.PlanNotOfOffering
-    summary: The named plan belongs to another offering.
   # weft@6798e7d:ess/7-services/catalog.yaml:639
   - name: cloud.services.OfferingMismatch
     summary: The stated offering is not the service instance's offering.
@@ -478,16 +370,6 @@ errors:
     summary: A restore into this service instance is still running.
 
 events:
-  # weft@6798e7d:ess/7-services/catalog.yaml:701
-  - name: cloud.services.EngineRegistered
-    fields:
-      - {name: engine_id, type: cloud.shared.EngineId}
-      - {name: name, type: String}
-      - {name: version, type: String}
-  # weft@6798e7d:ess/7-services/catalog.yaml:706
-  - name: cloud.services.EngineRetired
-    fields:
-      - {name: engine_id, type: cloud.shared.EngineId}
   # weft@6798e7d:ess/7-services/catalog.yaml:709
   - name: cloud.services.OfferingPublished
     fields:
@@ -503,17 +385,6 @@ events:
   - name: cloud.services.OfferingRetired
     fields:
       - {name: offering_id, type: cloud.shared.OfferingId}
-  # weft@6798e7d:ess/7-services/catalog.yaml:721
-  - name: cloud.services.PlanAdded
-    fields:
-      - {name: plan_id, type: cloud.shared.OfferingPlanId}
-      - {name: offering_id, type: cloud.shared.OfferingId}
-      - {name: name, type: String}
-      - {name: durability, type: cloud.services.Durability}
-  # weft@6798e7d:ess/7-services/catalog.yaml:727
-  - name: cloud.services.PlanRetired
-    fields:
-      - {name: plan_id, type: cloud.shared.OfferingPlanId}
   # weft@6798e7d:ess/7-services/catalog.yaml:730
   - name: cloud.services.ServiceInstanceProvisioning
     fields:
@@ -597,63 +468,6 @@ events:
       - {name: reason, type: String}
 
 commands:
-  # § 13 lines 529-532: an engine is registered with its version before an offering runs on it.
-  # weft@6798e7d:ess/7-services/catalog.yaml:851
-  - name: cloud.services.RegisterEngine
-    naming:
-      display: Register an engine
-    input:
-      - {name: name, type: String}
-      - {name: version, type: String}
-      - {name: kinds, type: List<cloud.services.OfferingKind>}
-    outcomes:
-      - name: registered
-        creates: cloud.services.Engine
-        instance: engine_id
-        sets:
-          name: input.name
-          version: input.version
-          kinds: input.kinds
-        emits: [cloud.services.EngineRegistered]
-        payload:
-          cloud.services.EngineRegistered:
-            engine_id: {generated: true}
-            name: input.name
-            version: input.version
-
-  # § 13 lines 529-532. Refused while anything still runs on the engine.
-  # weft@6798e7d:ess/7-services/catalog.yaml:874
-  - name: cloud.services.RetireEngine
-    naming:
-      display: Retire an engine
-    input:
-      - {name: engine_id, type: cloud.shared.EngineId}
-    outcomes:
-      - name: no-such-engine
-        unknown_instance: true
-        error: cloud.services.NotFound
-      - name: offering-on-engine
-        when_related:
-          entity: cloud.services.Offering
-          where: {all: ["engine_id == input.engine_id", "state == Published"]}
-          exists: true
-        error: cloud.services.EngineInUse
-      - name: instance-on-engine
-        when_related:
-          entity: cloud.services.ServiceInstance
-          where: {all: ["engine_id == input.engine_id", "state != Gone"]}
-          exists: true
-        error: cloud.services.EngineInUse
-      - name: retired
-        moves: cloud.services.Engine.retire
-        instance: engine_id
-        emits: [cloud.services.EngineRetired]
-        payload:
-          cloud.services.EngineRetired:
-            engine_id: input.engine_id
-      - name: wrong-state
-        wrong_state: true
-        error: cloud.services.StateConflict
 
   # § 13 lines 514-526: a ClusterOperator publishes an offering of one kind, run by one engine.
   # weft@6798e7d:ess/7-services/catalog.yaml:907
@@ -666,33 +480,6 @@ commands:
       - {name: summary, type: String}
       - {name: engine_id, type: cloud.shared.EngineId}
     outcomes:
-      - name: no-such-engine
-        when_related: {via: input.engine_id, exists: false}
-        error: cloud.services.EngineNotFound
-      - name: engine-retired
-        when_related: {via: input.engine_id, predicate: state == Retired}
-        error: cloud.services.EngineUnavailable
-      # Written one disjunct per OfferingKind variant: ess 0.99.2 synthesis finds no engine row
-      # for `not exists k in kinds: k == input.kind` beside the row-set guard `name-taken`, so
-      # `published`, and every route through an offering, had no scenario. Same meaning as the
-      # one-line form SwapOfferingEngine keeps. A new OfferingKind variant needs a disjunct here.
-      - name: engine-wrong-kind
-        when_related:
-          via: input.engine_id
-          predicate:
-            any:
-              - all: [input.kind == queue, {not: {exists: {in: kinds, as: k, that: k == queue}}}]
-              - all: [input.kind == stream, {not: {exists: {in: kinds, as: k, that: k == stream}}}]
-              - all: [input.kind == cache, {not: {exists: {in: kinds, as: k, that: k == cache}}}]
-              - all: [input.kind == kv, {not: {exists: {in: kinds, as: k, that: k == kv}}}]
-              - all: [input.kind == sql, {not: {exists: {in: kinds, as: k, that: k == sql}}}]
-              - all: [input.kind == object-store, {not: {exists: {in: kinds, as: k, that: k == object-store}}}]
-              - all: [input.kind == search, {not: {exists: {in: kinds, as: k, that: k == search}}}]
-              - all: [input.kind == vector, {not: {exists: {in: kinds, as: k, that: k == vector}}}]
-              - all: [input.kind == scheduler, {not: {exists: {in: kinds, as: k, that: k == scheduler}}}]
-              - all: [input.kind == model-endpoint, {not: {exists: {in: kinds, as: k, that: k == model-endpoint}}}]
-              - all: [input.kind == sso, {not: {exists: {in: kinds, as: k, that: k == sso}}}]
-        error: cloud.services.EngineWrongKind
       - name: name-taken
         when_related:
           entity: cloud.services.Offering
@@ -737,17 +524,6 @@ commands:
       - name: kind-mismatch
         when_subject: {predicate: kind != input.kind}
         error: cloud.services.KindMismatch
-      - name: no-such-engine
-        when_related: {via: input.engine_id, exists: false}
-        error: cloud.services.EngineNotFound
-      - name: engine-retired
-        when_related: {via: input.engine_id, predicate: state == Retired}
-        error: cloud.services.EngineUnavailable
-      - name: engine-wrong-kind
-        when_related:
-          via: input.engine_id
-          predicate: {not: {exists: {in: kinds, as: k, that: k == input.kind}}}
-        error: cloud.services.EngineWrongKind
       - name: swapped
         updates: cloud.services.Offering
         instance: offering_id
@@ -781,72 +557,6 @@ commands:
         wrong_state: true
         error: cloud.services.StateConflict
 
-  # § 13 lines 527-528: a size tier of an offering.
-  # weft@6798e7d:ess/7-services/catalog.yaml:1030
-  - name: cloud.services.AddOfferingPlan
-    naming:
-      display: Add a plan to an offering
-    input:
-      - {name: offering_id, type: cloud.shared.OfferingId}
-      - {name: name, type: String}
-      - {name: limits, type: List<cloud.shared.ResourceAmount>}
-      - {name: durability, type: cloud.services.Durability}
-      - {name: replicas, type: Integer}
-    outcomes:
-      - name: invalid-replicas
-        when: replicas < 1
-        error: cloud.services.InvalidReplicas
-      - name: no-such-offering
-        when_related: {via: input.offering_id, exists: false}
-        error: cloud.services.OfferingNotFound
-      - name: offering-retired
-        when_related: {via: input.offering_id, predicate: state == Retired}
-        error: cloud.services.OfferingUnavailable
-      # § 13 line 518: "cache: key-value with expiry, no durability promise".
-      - name: durable-cache
-        when_related:
-          via: input.offering_id
-          predicate: {all: [kind == cache, input.durability == Durable]}
-        error: cloud.services.DurableCache
-      - name: added
-        creates: cloud.services.OfferingPlan
-        instance: plan_id
-        sets:
-          offering_id: input.offering_id
-          name: input.name
-          limits: input.limits
-          durability: input.durability
-          replicas: input.replicas
-        emits: [cloud.services.PlanAdded]
-        payload:
-          cloud.services.PlanAdded:
-            plan_id: {generated: true}
-            offering_id: input.offering_id
-            name: input.name
-            durability: input.durability
-
-  # § 13 lines 527-528. A retired plan takes no new service instances; live ones keep it.
-  # weft@6798e7d:ess/7-services/catalog.yaml:1073
-  - name: cloud.services.RetireOfferingPlan
-    naming:
-      display: Retire a plan
-    input:
-      - {name: plan_id, type: cloud.shared.OfferingPlanId}
-    outcomes:
-      - name: no-such-plan
-        unknown_instance: true
-        error: cloud.services.NotFound
-      - name: retired
-        moves: cloud.services.OfferingPlan.retire
-        instance: plan_id
-        emits: [cloud.services.PlanRetired]
-        payload:
-          cloud.services.PlanRetired:
-            plan_id: input.plan_id
-      - name: wrong-state
-        wrong_state: true
-        error: cloud.services.StateConflict
-
   # § 13 lines 510-512 and 533-535: take a ready service from weft by name, in an account or one
   # of its formations. Lines 541-543: it runs as a system-owned formation, whose id is minted here.
   # weft@6798e7d:ess/7-services/catalog.yaml:1095
@@ -859,6 +569,9 @@ commands:
       - {name: name, type: String}
       - {name: offering_id, type: cloud.shared.OfferingId}
       - {name: plan_id, type: cloud.shared.OfferingPlanId}
+      # cloudspec (D7 A): the plan is held by value (OfferingPlan is weft's run-time catalog); the
+      # request states the durability weft read from the plan.
+      - {name: durability, type: cloud.services.Durability}
       - {name: sleep_policy, type: Optional<cloud.shared.SleepPolicy>}
     outcomes:
       # hardening pass 1 D3: the instance is provisioned only in the account the caller acts in;
@@ -869,9 +582,6 @@ commands:
       - name: no-such-offering
         when_related: {via: input.offering_id, exists: false}
         error: cloud.services.OfferingNotFound
-      - name: no-such-plan
-        when_related: {via: input.plan_id, exists: false}
-        error: cloud.services.PlanNotFound
       # Nothing crosses accounts (§ 1 lines 139-140): a formation of another account is refused.
       # The formation's account is `cloud.architecture.Formation.scope_id`; both formation guards
       # read the formation only when one is named.
@@ -886,12 +596,6 @@ commands:
       - name: offering-retired
         when_related: {via: input.offering_id, predicate: state == Retired}
         error: cloud.services.OfferingUnavailable
-      - name: plan-retired
-        when_related: {via: input.plan_id, predicate: state == Retired}
-        error: cloud.services.PlanUnavailable
-      - name: plan-of-other-offering
-        when_related: {via: input.plan_id, predicate: offering_id != input.offering_id}
-        error: cloud.services.PlanNotOfOffering
       - name: name-taken
         when_related:
           entity: cloud.services.ServiceInstance
@@ -916,7 +620,7 @@ commands:
           offering_id: input.offering_id
           kind: {related: {via: input.offering_id, field: kind}}
           plan_id: input.plan_id
-          durability: {related: {via: input.plan_id, field: durability}}
+          durability: input.durability
           engine_id: {related: {via: input.offering_id, field: engine_id}}
           system_formation_id: {generated: true}
           sleep_policy: input.sleep_policy
@@ -945,6 +649,9 @@ commands:
       # plan (plan-of-other-offering) are each checked against it.
       - {name: offering_id, type: cloud.shared.OfferingId}
       - {name: plan_id, type: cloud.shared.OfferingPlanId}
+      # cloudspec (D7 A): the plan is held by value (OfferingPlan is weft's run-time catalog); the
+      # request states the durability weft read from the plan.
+      - {name: durability, type: cloud.services.Durability}
     outcomes:
       - name: no-such-instance
         unknown_instance: true
@@ -957,15 +664,6 @@ commands:
       - name: offering-mismatch
         when_subject: {predicate: offering_id != input.offering_id}
         error: cloud.services.OfferingMismatch
-      - name: no-such-plan
-        when_related: {via: input.plan_id, exists: false}
-        error: cloud.services.PlanNotFound
-      - name: plan-retired
-        when_related: {via: input.plan_id, predicate: state == Retired}
-        error: cloud.services.PlanUnavailable
-      - name: plan-of-other-offering
-        when_related: {via: input.plan_id, predicate: offering_id != input.offering_id}
-        error: cloud.services.PlanNotOfOffering
       # Kept external: a walk up the account tree, as at ProvisionServiceInstance.
       - name: quota-exceeded
         external: the new plan's limits do not fit the remaining quota of the scope or a parent
@@ -975,7 +673,7 @@ commands:
         instance: service_instance_id
         sets:
           plan_id: input.plan_id
-          durability: {related: {via: input.plan_id, field: durability}}
+          durability: input.durability
         emits: [cloud.services.ServiceInstanceUpdating]
         payload:
           cloud.services.ServiceInstanceUpdating:
@@ -1038,17 +736,6 @@ commands:
       - name: kind-mismatch
         when_subject: {predicate: kind != input.kind}
         error: cloud.services.KindMismatch
-      - name: no-such-engine
-        when_related: {via: input.engine_id, exists: false}
-        error: cloud.services.EngineNotFound
-      - name: engine-retired
-        when_related: {via: input.engine_id, predicate: state == Retired}
-        error: cloud.services.EngineUnavailable
-      - name: engine-wrong-kind
-        when_related:
-          via: input.engine_id
-          predicate: {not: {exists: {in: kinds, as: k, that: k == input.kind}}}
-        error: cloud.services.EngineWrongKind
       - name: updating
         moves: cloud.services.ServiceInstance.update
         instance: service_instance_id
@@ -1561,35 +1248,6 @@ views:
       - {name: name, type: String}
       - {name: kind, type: cloud.services.OfferingKind}
       - {name: summary, type: String}
-
-  # § 13 lines 527-528 OfferingPlan: the size tiers of one offering. Prices are metering's.
-  # weft@6798e7d:ess/7-services/catalog.yaml:2271
-  - name: cloud.services.OfferingPlans
-    source: cloud.services.OfferingPlan
-    consistency: read_your_writes
-    params:
-      - {name: offering_id, type: cloud.shared.OfferingId}
-    filter: offering_id == param.offering_id
-    fields:
-      - {name: plan_id, type: cloud.shared.OfferingPlanId}
-      - {name: offering_id, type: cloud.shared.OfferingId}
-      - {name: name, type: String}
-      - {name: limits, type: List<cloud.shared.ResourceAmount>}
-      - {name: durability, type: cloud.services.Durability}
-      - {name: replicas, type: Integer}
-      - {name: state, type: cloud.services.OfferingPlan.State}
-
-  # § 13 lines 529-532 Engine (operator).
-  # weft@6798e7d:ess/7-services/catalog.yaml:2287
-  - name: cloud.services.EngineList
-    source: cloud.services.Engine
-    consistency: read_your_writes
-    fields:
-      - {name: engine_id, type: cloud.shared.EngineId}
-      - {name: name, type: String}
-      - {name: version, type: String}
-      - {name: kinds, type: List<cloud.services.OfferingKind>}
-      - {name: state, type: cloud.services.Engine.State}
 
   # § 13 lines 514-532 Offering and Engine (operator): which engine runs each offering.
   # weft@6798e7d:ess/7-services/catalog.yaml:2298

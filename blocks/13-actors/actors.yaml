@@ -1,7 +1,10 @@
 # Moved from weft@6798e7d:ess/9-actors/actors.yaml: the system actors, with their grants of the
+# moved commands and views, and one client actor in place of weft's tenant actors.
 # Comments are weft's at that commit: "sketch", "section" and "design" cite weft's documents, and
 # where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
-# moved commands and views, and one client actor in place of weft's tenant actors.
+#
+# cloudspec (D7 A): weft's NodeAgent, Scheduler and ControlPlane act on run-time records and stay
+# in weft with their grants; the commands only they ran have no actor here.
 #
 # Caller attributes (docs/boundary.md, decision D1 A): `scope_id` is the scope a request acts in;
 # the implementation sets it after it checks that the caller may act in that scope, and a guard
@@ -13,8 +16,7 @@ domain: cloud.actors
 
 summary: >-
   The actors of the cloud blocks and the commands each may run: the operator, the system actors
-  (node agent, scheduler, translator, instance, edge gateway, release controller, control plane)
-  and the clients that act in one scope.
+  (translator, instance, edge gateway, release controller) and the clients that act in one scope.
 
 naming:
   wire: actors
@@ -81,13 +83,9 @@ actors:
       - cloud.deployments.RegisterTranslator
       - cloud.deployments.RetireTranslator
       # catalog: engines, offerings, plans, publishers, products and versions.
-      - cloud.services.RegisterEngine
-      - cloud.services.RetireEngine
       - cloud.services.PublishOffering
       - cloud.services.RetireOffering
       - cloud.services.SwapOfferingEngine
-      - cloud.services.AddOfferingPlan
-      - cloud.services.RetireOfferingPlan
       - cloud.services.MoveServiceInstanceEngine
 
   # A user, a CI job or a load generator acting in one scope: the union of the moved grants of
@@ -130,10 +128,8 @@ actors:
       - cloud.artifacts.RevokeArtifact
       - cloud.claims.DeclareClaim
       - cloud.claims.ReleaseClaim
-      - cloud.deployments.ApplyPlan
       - cloud.deployments.CreatePlan
       - cloud.deployments.DiscardPlan
-      - cloud.deployments.PlanRollback
       - cloud.deployments.SubmitDeploymentSource
       - cloud.deployments.TranslateSource
       - cloud.deployments.WithdrawDeploymentSource
@@ -203,15 +199,11 @@ actors:
       - cloud.workloads.DisableTrigger
       - cloud.workloads.EnableTrigger
       - cloud.workloads.Invoke
-      - cloud.workloads.OpenExec
       - cloud.workloads.OpenSession
-      - cloud.workloads.PauseInstance
       - cloud.workloads.PauseSchedule
       - cloud.workloads.ReleaseBoxLease
       - cloud.workloads.ResizeBox
       - cloud.workloads.ResizeWarmPool
-      - cloud.workloads.RestoreSnapshot
-      - cloud.workloads.ResumeInstance
       - cloud.workloads.ResumeSchedule
       - cloud.workloads.RetireWorkload
       - cloud.workloads.ScaleService
@@ -220,149 +212,11 @@ actors:
       - cloud.workloads.SetSleepPolicy
       - cloud.workloads.StartBox
       - cloud.workloads.StopBox
-      - cloud.workloads.StopInstance
       - cloud.workloads.SubmitJob
       - cloud.workloads.SuspendBox
       - cloud.workloads.TakeSnapshot
       - cloud.workloads.UncordonBox
       - cloud.workloads.WakeService
-
-  # ----- System actors -----
-
-  # ----- System actors -----
-
-  # Sketch line 117: a joined node; reports observations about its own node only, receives
-  # assignments. Every grant below is limited to its own node and the instances assigned to it.
-  # weft@6798e7d:ess/9-actors/actors.yaml:678
-  - name: cloud.actors.NodeAgent
-    naming:
-      wire: node_agent
-      display: Node agent
-    may:
-      - cloud.workloads.RecordProcessStarted # integrator, 2026-11-26
-      - cloud.observability.OpenLogStream # integrator, 2026-11-26
-      - cloud.observability.CloseLogStream # integrator, 2026-11-26
-      - cloud.observability.RegisterNodeSeries # integrator, 2026-11-26
-      - cloud.observability.RegisterInstanceSeries # integrator, 2026-11-26
-      # cluster
-      - cloud.infrastructure.JoinNode # a node not yet joined, with a join token
-      - cloud.infrastructure.RecordNodeObservation # own node only
-      # inventory
-      - cloud.inventory.ReportDevice
-      - cloud.inventory.ReportDeviceWiped
-      - cloud.inventory.ReportDeviceSliced
-      - cloud.inventory.ReportDeviceFault
-      - cloud.inventory.ReportDeviceRemoved
-      # resources
-      - cloud.resources.ReportVolumeProvisioned
-      - cloud.resources.ReportVolumeSnapshotTaken
-      - cloud.resources.ReportFilesystemProvisioned
-      - cloud.resources.ReportBucketProvisioned
-      # workloads: every Record* observation except RecordScheduleFired (Scheduler, a calendar
-      # and no node fact).
-      # OPEN: RecordServiceAsleep and RecordServiceAwake are facts of a service, not of one node;
-      # workloads.yaml takes Scheduler for RecordServiceAwake. Granted to NodeAgent as the draft's
-      # "every Record*" says.
-      - cloud.workloads.RecordArtifactVerified
-      - cloud.workloads.RecordArtifactRejected
-      - cloud.workloads.RecordInstanceRunning
-      - cloud.workloads.RecordCheckResult
-      # RecordProcessRestarted is no grant since design:components (2026-11-26): the node records a
-      # restart in weft.node (RestartProcess), and the binding r9-record-process-restarted carries
-      # it to workloads, so the restart has one source (§ 14 line 607).
-      - cloud.workloads.RecordInstancePaused
-      - cloud.workloads.RecordInstanceResumed
-      - cloud.workloads.RecordInstanceExited
-      - cloud.workloads.RecordInstanceFailed
-      - cloud.workloads.RecordServiceAsleep
-      - cloud.workloads.RecordServiceAwake
-      - cloud.workloads.RecordInvocationStarted
-      - cloud.workloads.RecordTaskSucceeded
-      - cloud.workloads.RecordBoxStarted
-      - cloud.workloads.RecordBoxStopped
-      - cloud.workloads.RecordSnapshotTaken
-      - cloud.workloads.RecordSnapshotFailed
-      - cloud.workloads.CompleteInvocation
-      - cloud.workloads.FailInvocation
-      - cloud.workloads.RetryTask
-      # identity
-      # OPEN: the draft's identity line gives IssueIdentityDocument to NodeAgent (identity.yaml
-      # takes the same), while sketch lines 126-127 and § 11 line 472 (`IssueIdentity`, control
-      # plane to agent) and the draft's own ControlPlane line give issuing to ControlPlane. Taken:
-      # ControlPlane issues; NodeAgent renews and revokes.
-      - cloud.identity.RenewIdentityDocument
-      - cloud.identity.RevokeIdentityDocument # an instance of its node ended
-
-  # Sketch line 118: places instances, preempts; scales pools and drains idle nodes (draft,
-  # decided: the operator sets pool bounds).
-  # weft@6798e7d:ess/9-actors/actors.yaml:764
-  - name: cloud.actors.Scheduler
-    naming:
-      wire: scheduler
-      display: Scheduler
-    may:
-      - cloud.claims.BindingIndex # integrator, 2026-11-26
-      # Section 14 loops R1, R2, R4, R6 (docs/open-questions.md "workloads loops", wave 4,
-      # decided: the Scheduler runs RequestReplica, EndReplicaBackoff and the stops of
-      # PendingStopsToWithdraw; scale-in stops on ServicesAboveScale too). RecordReplicaEnded and
-      # RecordPlacementAssigned are bound in ess/components.yaml; the grant lets the Scheduler run
-      # them from a gap view as well. Bindings pass, 2026-11-26.
-      - cloud.workloads.RequestReplica
-      - cloud.workloads.EndReplicaBackoff
-      - cloud.workloads.RecordReplicaEnded
-      - cloud.workloads.StopInstance
-      - cloud.scheduling.RecordPlacementAssigned
-      # The gap views the Scheduler reads for its level and time steps (section 14, the comment
-      # block at the top of `bindings:` in ess/components.yaml). Naming a view here makes it
-      # read-granted: only the actors that name it may read it. Bindings pass, 2026-11-26.
-      - cloud.workloads.ServicesBelowScale
-      - cloud.workloads.ServicesAboveScale
-      - cloud.workloads.ServiceBackoffsDue
-      - cloud.workloads.PendingStopsToWithdraw
-      - cloud.workloads.WakesOverdue
-      - cloud.scheduling.UnassignedPlacements
-      - cloud.scheduling.OverdueUnassignedPlacements # integrator, 2026-11-26
-      # cluster (decided)
-      - cloud.infrastructure.RequestNodePoolScaleUp
-      - cloud.infrastructure.RequestNodePoolScaleDown
-      - cloud.infrastructure.DrainNode
-      # workloads
-      - cloud.workloads.CreateInstance
-      - cloud.workloads.ScheduleInstance
-      - cloud.workloads.EvictInstance
-      - cloud.workloads.StartJob
-      - cloud.workloads.CompleteJob
-      - cloud.workloads.FailJob
-      - cloud.workloads.ExpireInvocation
-      - cloud.workloads.AutoscaleService
-      - cloud.workloads.BeginSleep
-      - cloud.workloads.StartWaking
-      - cloud.workloads.MissWake
-      - cloud.workloads.RecordScheduleFired
-      - cloud.workloads.WakeService # sources other than `explicit` and `link_request`
-      # claims
-      - cloud.claims.BindClaim
-      - cloud.claims.CommitBinding
-      - cloud.claims.CommitVolumeWriter
-      - cloud.claims.ReleaseBinding
-      # scheduling
-      - cloud.scheduling.DeclareUnschedulable
-      - cloud.scheduling.RetrySchedulingRequest
-      - cloud.scheduling.WithdrawSchedulingRequest
-      - cloud.scheduling.PlaceInstance
-      - cloud.scheduling.BindPlacement
-      - cloud.scheduling.ReleasePlacement
-      - cloud.scheduling.BindGang
-      - cloud.scheduling.AbandonGang
-      - cloud.scheduling.PreemptPlacement
-      - cloud.scheduling.RequestScaleUp
-      - cloud.scheduling.RequestScaleDown
-      - cloud.scheduling.RecordScaleFulfilled
-      - cloud.scheduling.RecordScaleRefused
-      # metering
-      - cloud.limits.AdmitWork
-      - cloud.limits.AcquireConcurrency
-      - cloud.limits.ReleaseConcurrency
 
   # Sketch line 119: writes translations of deployment sources, their coverage entries and the
   # translated formation rows.
@@ -433,13 +287,8 @@ actors:
       - {name: principal_id, type: cloud.shared.PrincipalId}
       - {name: scope_id, type: cloud.shared.ScopeId}
     may:
-      - cloud.deployments.ReapplyDrift # integrator, 2026-11-26
-      - cloud.deployments.EscalateDrift # integrator, 2026-11-26
-      - cloud.deployments.CompleteRolloutStep # integrator, 2026-11-26
-      # The gap views of R1 (rollout readiness) and R7 (open drifts), section 14. Read-granted
-      # once named here. Bindings pass, 2026-11-26.
-      - cloud.deployments.RunningRolloutSteps
-      - cloud.deployments.OpenDrifts
+      # cloudspec (D7 A): weft grants it the release, step and drift commands and the views of R1
+      # and R7; those records stay in weft.
       # claims
       - cloud.claims.DeclareClaim
       - cloud.claims.ReleaseClaim
@@ -450,95 +299,3 @@ actors:
       - cloud.workloads.SetWorkloadReplicas
       # deployments
       - cloud.deployments.RecordPlanResult
-      - cloud.deployments.StartRelease
-      - cloud.deployments.AddReleaseStep
-      - cloud.deployments.StartReleaseStep
-      - cloud.deployments.CompleteReleaseStep
-      - cloud.deployments.FailReleaseStep
-      - cloud.deployments.MarkReleaseLive
-      - cloud.deployments.MarkRollbackLive
-      - cloud.deployments.RecordDrift
-      - cloud.deployments.ResolveDrift
-
-  # Sketch lines 126-127: weft-control acting on its own: issues and expires identity documents,
-  # decides secret delivery, expires leases and sessions, records usage, issues statements,
-  # reports catalog state.
-  # weft@6798e7d:ess/9-actors/actors.yaml:966
-  - name: cloud.actors.ControlPlane
-    naming:
-      wire: control_plane
-      display: Control plane
-    attributes:
-      - {name: principal_id, type: cloud.shared.PrincipalId}
-      - {name: scope_id, type: cloud.shared.ScopeId}
-    may:
-      - cloud.architecture.ExpirePreviewEnvironment # integrator, 2026-11-26
-      - cloud.artifacts.RecordAttestation # integrator, 2026-11-26
-      - cloud.claims.BindingIndex # integrator, 2026-11-26
-      - cloud.observability.LogStreamIndex # integrator, 2026-11-26
-      - cloud.observability.TelemetrySinkIndex # integrator, 2026-11-26
-      - cloud.observability.TelemetryPolicyIndex # integrator, 2026-11-26
-      - cloud.observability.MetricSeriesIndex # integrator, 2026-11-26
-      - cloud.observability.AlertRuleIndex # integrator, 2026-11-26
-      - cloud.observability.AlertIndex # integrator, 2026-11-26
-      - cloud.observability.NotificationTargetIndex # integrator, 2026-11-26
-      - cloud.observability.CloseLogStream # integrator, 2026-11-26
-      - cloud.observability.ExpireLogStream # integrator, 2026-11-26
-      - cloud.observability.RecordSinkDelivered # integrator, 2026-11-26
-      - cloud.observability.RecordSinkFailing # integrator, 2026-11-26
-      - cloud.observability.RetireMetricSeries # integrator, 2026-11-26
-      - cloud.observability.FireAlert # integrator, 2026-11-26
-      - cloud.observability.ResolveAlert # integrator, 2026-11-26
-      - cloud.observability.RecordAlertNotification # integrator, 2026-11-26
-      # Section 14 R5 and R6, many-rows commands, each invoked by a binding in
-      # ess/components.yaml (docs/open-questions.md "account close" and "scheduling and claims",
-      # wave 4). Bindings pass, 2026-11-26.
-      - cloud.workloads.StopScopeInstances
-      - cloud.workloads.RetireScopeServices
-      - cloud.observability.DeleteScopeAlertRules
-      - cloud.observability.RemoveScopeTelemetryPolicies
-      - cloud.observability.RemoveScopeTelemetrySinks
-      - cloud.observability.RemoveScopeNotificationTargets
-      - cloud.observability.ResolveDeletedRuleAlerts
-      - cloud.observability.CloseInstanceLogStreams
-      - cloud.observability.RetireInstanceMetricSeries
-      - cloud.claims.ReleaseClaimBindings
-      # The gap views of its time steps: R3 (silent sessions, expired leases) and log retention.
-      # Read-granted once named here. Bindings pass, 2026-11-26.
-      - cloud.observability.LogStreamsPastRetention
-      # Tenant cluster pools (hardening pass 4, ess/components.yaml "Tenant clusters"): the gap
-      # views of the ready, drain, nodes and delete level steps, and the infrastructure commands
-      # of the drain.
-      - cloud.infrastructure.DrainingPoolNodes
-      - cloud.infrastructure.DrainingNodePools
-      - cloud.infrastructure.DrainNodePool
-      - cloud.infrastructure.DrainNode
-      - cloud.infrastructure.RemoveNode
-      - cloud.infrastructure.DeleteNodePool
-      # claims
-      - cloud.claims.ReleaseBinding
-      # scheduling
-      - cloud.scheduling.SubmitSchedulingRequest
-      - cloud.scheduling.RegisterGang
-      - cloud.scheduling.WithdrawSchedulingRequest
-      - cloud.scheduling.ReleasePlacement
-      # pass 5, see NodeAgent).
-      # identity: see the OPEN on NodeAgent.
-      - cloud.identity.IssueIdentityDocument
-      - cloud.identity.ExpireIdentityDocument
-      # The rotation the operator asked for, with the issuer's clock (hardening pass 5).
-      - cloud.identity.RotateSigningKey
-      - cloud.identity.RequestedKeyRotations
-      # secrets
-      # OPEN: the draft's secrets line gives DeliverSecret to NodeAgent; sketch line 127, the
-      # draft's own ControlPlane line and secrets.yaml ("this command is the control plane's
-      # decision") give it to ControlPlane. Taken: ControlPlane only (deny by default).
-      - cloud.secrets.DeliverSecret
-      # catalog: every Report*.
-      - cloud.services.ReportServiceInstanceReady
-      - cloud.services.ReportServiceInstanceDegraded
-      - cloud.services.ReportServiceInstanceGone
-      - cloud.services.ReportBackupCompleted
-      - cloud.services.ReportBackupFailed
-      - cloud.services.ReportRestoreCompleted
-      - cloud.services.ReportRestoreFailed
