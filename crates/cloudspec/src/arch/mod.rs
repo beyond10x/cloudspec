@@ -14,7 +14,8 @@
 //! - `unknown_protocol`: a link `protocol` outside `LinkProtocol` (`blocks/9-composition/`);
 //! - `unknown_value`: an enum field with a value outside its list, or a `kind` the part's block
 //!   does not have;
-//! - `image_digest_missing`: a workload image without `@sha256:<64 hex>`, in `rules.rs`;
+//! - `image_digest_missing`: a workload image without `@sha256:<64 hex>`, and `check_form`: a
+//!   check with a field its kind does not take, in `rules.rs`;
 //! - the rules on the constructs of a host and its scopes, in `rules.rs`;
 //! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`.
 //!
@@ -39,7 +40,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 25] = [
+pub const RULES: [&str; 26] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -51,6 +52,7 @@ pub const RULES: [&str; 25] = [
     "run_as_missing",
     "placement_form",
     "host_path_relative",
+    "check_form",
     "image_digest_missing",
     "socket_cross_scope",
     "data_protocol",

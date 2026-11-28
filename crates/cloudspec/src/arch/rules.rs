@@ -23,6 +23,9 @@
 //! - `image_digest_missing`: a workload's `image` or its package's `runtime.image` that does not
 //!   end in `@sha256:<64 hex>` (`story:image-digest-required`); a local image by tag is a matter
 //!   of the binding (`target.images: local`) or of the command line (`--image-tag`);
+//! - `check_form`: a check with a field its kind does not take: a `path` or a `command` on a
+//!   `tcp` check (`story:check-kind-tcp`); a kind outside `http`, `tcp`, `exec` and `role` is
+//!   `unknown_value`;
 //! - `instance_without_per`: `${instance}` in a word of a workload that has no `per`
 //!   (`story:systemd-unit-fidelity`);
 //! - `unknown_value` also for an `upgrade` that is neither `restart` nor `{reload: {signal,
@@ -87,6 +90,7 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
             volumes(c, pn, &pp, v);
         }
         ports(c, pn, &pp, p);
+        checks(c, pn, &pp, p);
         deployer_paths(c, pn, &pp, p);
         if p.get("per").is_none() {
             for (path, v) in instance_words(&pp, p) {
@@ -137,6 +141,52 @@ fn images(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
                 pn,
                 &format!("{pp}.{path}"),
                 format!("{pp}.{path}: {r} names no digest; a workload image is <name>@sha256:<64 hex>, and a local image by tag is the binding's (target.images: local) or the command line's (--image-tag)"),
+            );
+        }
+    }
+}
+
+/// The kinds of a check and the fields each takes beside `kind` (`story:check-kind-tcp`): `http`
+/// a request path and a port, `tcp` a port it connects to, `exec` a command and a port, `role`
+/// the check the runtime bound to a role declares for a step.
+pub const CHECK_KINDS: [(&str, &[&str]); 4] = [
+    ("http", &["path", "port"]),
+    ("tcp", &["port"]),
+    ("exec", &["command", "port"]),
+    ("role", &["role", "step"]),
+];
+
+/// Each check of a workload: a kind outside [`CHECK_KINDS`] is `unknown_value`; a field its kind
+/// does not take (a path on a tcp check) is `check_form`. A check with no kind is an http check.
+fn checks(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
+    for (cn, x) in entries(p.get("checks")) {
+        let cp = format!("{pp}.checks.{cn}");
+        let kind = str_at(x, &["kind"]).unwrap_or("http");
+        let Some((_, takes)) = CHECK_KINDS.iter().find(|(k, _)| *k == kind) else {
+            let kinds: Vec<&str> = CHECK_KINDS.iter().map(|(k, _)| *k).collect();
+            c.add(
+                "unknown_value",
+                pn,
+                &format!("{cp}.kind"),
+                format!("{cp}.kind: {kind} is not one of {}", kinds.join(", ")),
+            );
+            continue;
+        };
+        let other: Vec<&str> = entries(Some(x))
+            .into_iter()
+            .map(|(k, _)| k)
+            .filter(|k| *k != "kind" && !takes.contains(k))
+            .collect();
+        if !other.is_empty() {
+            c.add(
+                "check_form",
+                pn,
+                &cp,
+                format!(
+                    "{cp}: a {kind} check takes {}; it does not take {}",
+                    takes.join(" and "),
+                    other.join(", ")
+                ),
             );
         }
     }

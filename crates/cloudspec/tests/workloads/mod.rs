@@ -1,7 +1,7 @@
 //! The fields of a workload that every kind running a container shares, each accepted or refused
 //! by the architecture check by name and written by the generators: `limits` on kinds `service`
 //! and `agent` (`story:workload-limits-every-kind`); an image names its digest
-//! (`story:image-digest-required`).
+//! (`story:image-digest-required`); a check of kind `tcp` (`story:check-kind-tcp`).
 
 use serde_json::Value;
 
@@ -373,4 +373,124 @@ fn a_local_image_named_by_tag_alone_stays_in_the_binding() {
     let gen = coverage(&out.join("coverage.json"));
     let e = entry(&gen, G, "parts.core.image");
     assert_eq!(status_rule(e), ("refused", Some("image_missing")));
+}
+
+#[test]
+fn a_tcp_check_names_a_port_and_no_path_and_an_unknown_kind_is_refused() {
+    valid(&arch(
+        "check-tcp",
+        &api(
+            "    ports: [8080]\n    checks: {ready: {kind: tcp, port: 8080}, alive: {kind: tcp}}\n",
+        ),
+    ));
+    for (case, check, rule, path) in [
+        (
+            "tcp-path",
+            "{kind: tcp, port: 8080, path: /ready}",
+            "check_form",
+            "parts.api.checks.ready",
+        ),
+        (
+            "tcp-command",
+            "{kind: tcp, port: 8080, command: [true]}",
+            "check_form",
+            "parts.api.checks.ready",
+        ),
+        (
+            "http-command",
+            "{kind: http, path: /ready, command: [true]}",
+            "check_form",
+            "parts.api.checks.ready",
+        ),
+        (
+            "grpc",
+            "{kind: grpc, port: 8080}",
+            "unknown_value",
+            "parts.api.checks.ready.kind",
+        ),
+        (
+            "unknown",
+            "{kind: ping, port: 8080}",
+            "unknown_value",
+            "parts.api.checks.ready.kind",
+        ),
+    ] {
+        refused(
+            &arch(
+                &format!("check-{case}"),
+                &api(&format!(
+                    "    ports: [8080]\n    checks: {{ready: {check}}}\n"
+                )),
+            ),
+            rule,
+            "api",
+            path,
+        );
+    }
+}
+
+#[test]
+fn generate_kubernetes_writes_a_tcp_check_as_a_tcp_socket_probe() {
+    let f = arch(
+        "check-tcp-k8s",
+        &api("    ports: [8080, 9090]\n    checks: {ready: {kind: tcp, port: 9090}, alive: {kind: http, path: /alive, port: 8080}}\n"),
+    );
+    let (code, cov, out) = generate("kubernetes", &f, "check-tcp-k8s-out", &[]);
+    assert_eq!(code, Some(0), "{cov:#}");
+    let d = deployment(&out);
+    let c = &d["spec"]["template"]["spec"]["containers"][0];
+    assert_eq!(
+        c["readinessProbe"],
+        serde_norway::from_str::<serde_norway::Value>("tcpSocket: {port: 9090}").unwrap()
+    );
+    assert_eq!(
+        c["livenessProbe"]["httpGet"]["path"].as_str(),
+        Some("/alive")
+    );
+    let e = entry(&cov, G, "parts.api.checks.ready");
+    assert_eq!(status_rule(e), ("mapped", None));
+    assert_eq!(e["to"], "readinessProbe");
+}
+
+#[test]
+fn systemd_lists_a_tcp_check_with_loss_and_weft_carries_it_unchanged() {
+    let f = arch(
+        "check-tcp-host",
+        "  poold:
+    block: workloads
+    kind: process
+    shape: daemon
+    in: shop
+    command: [poold, serve]
+    isolation: none
+    run_as: {user: builder}
+    ports: [{tcp: 9090}]
+    checks: {ready: {kind: tcp, port: 9090}}
+",
+    );
+    let (code, cov, _) = generate("systemd", &f, "check-tcp-systemd", &["--scope", "shop"]);
+    assert_eq!(code, Some(0), "{cov:#}");
+    let e = entry(&cov, "generate systemd", "parts.poold.checks.ready");
+    assert_eq!(status_rule(e), ("mapped_with_loss", None));
+    assert!(
+        e["note"]
+            .as_str()
+            .unwrap()
+            .contains("a TCP connect to port 9090"),
+        "{e}"
+    );
+    let out = scratch("check-tcp-weft").join("submission.json");
+    cloudspec(&[
+        "generate",
+        "weft",
+        "--from",
+        &f,
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    let sub: Value = serde_json::from_slice(&std::fs::read(&out).unwrap()).unwrap();
+    assert_eq!(
+        sub["architecture"]["parts"]["poold"]["checks"]["ready"],
+        serde_json::json!({"kind": "tcp", "port": 9090})
+    );
 }

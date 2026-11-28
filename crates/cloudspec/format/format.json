@@ -223,7 +223,8 @@
               "from": "cloud.workloads.ScheduleSettings.calendar"
             },
             "checks": {
-              "from": "cloud.workloads.Process.checks"
+              "from": "cloud.workloads.Process.checks",
+              "note": "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"
             },
             "claims": {
               "from": "cloud.workloads.Workload.claims"
@@ -300,7 +301,8 @@
         "frontend": {
           "fields": {
             "checks": {
-              "from": "cloud.workloads.Process.checks"
+              "from": "cloud.workloads.Process.checks",
+              "note": "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"
             },
             "claims": {
               "from": "cloud.workloads.Workload.claims"
@@ -353,7 +355,8 @@
         "process": {
           "fields": {
             "checks": {
-              "from": "cloud.workloads.Process.checks"
+              "from": "cloud.workloads.Process.checks",
+              "note": "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"
             },
             "claims": {
               "from": "cloud.workloads.Workload.claims"
@@ -457,7 +460,8 @@
         "service": {
           "fields": {
             "checks": {
-              "from": "cloud.workloads.Process.checks"
+              "from": "cloud.workloads.Process.checks",
+              "note": "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"
             },
             "claims": {
               "from": "cloud.workloads.Workload.claims"

@@ -1361,6 +1361,12 @@ fn process(
                     .and_then(text)
                     .unwrap_or_else(|| "(none)".into())
             ),
+            Some("tcp") => format!(
+                "a TCP connect to port {}",
+                at(c, &["port"])
+                    .and_then(text)
+                    .unwrap_or_else(|| "(none)".into())
+            ),
             Some(k) => format!("the {k} check"),
             None => "the check".into(),
         };

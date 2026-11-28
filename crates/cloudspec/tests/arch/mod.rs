@@ -9,9 +9,10 @@ use serde_json::Value;
 
 use super::{cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T};
 
-const RULES: [&str; 25] = [
+const RULES: [&str; 26] = [
     "activation_form",
     "border_without_part",
+    "check_form",
     "contract_form",
     "contract_remote_unsupported",
     "contract_version",

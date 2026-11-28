@@ -43,8 +43,8 @@
 //!   the Service port's name and protocol when the source names them; `{tcp, bind?}`, the same with
 //!   no bind on every address; `{name, unix: <path>, activation?}` and `{name, fifo: <path>,
 //!   activation?}` (`none`, the default, or `socket`), a socket on the host, linked by `to_port`
-//!   from its own scope only), `checks` `{<name>: {kind: http, path, port} | {kind: exec,
-//!   command, port}}`, `secrets` by name, `egress` as a name or `{name, to,
+//!   from its own scope only), `checks` `{<name>: {kind: http, path, port} | {kind: tcp, port} |
+//!   {kind: exec, command, port}}`, `secrets` by name, `egress` as a name or `{name, to,
 //!   carries, link, named, unresolved, address}` (`address`: a CIDR, an IP, host:port or
 //!   `{namespace, labels}`), `network: isolated` when the workload requires network isolation,
 //!   `needs` as `{contract, <field>}` (a contract need, layer 1: `{contract: model_endpoint,

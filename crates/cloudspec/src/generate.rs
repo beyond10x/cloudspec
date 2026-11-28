@@ -10,7 +10,8 @@
 //! headless Service `<part>-headless` (`serviceName`; `clusterIP: None`, the same selector and
 //! served ports) for its pods' stable names; the ClusterIP Service carries its ingress. Network
 //! rules select pods, not Services: the headless Service needs none of its own. An external part
-//! is never deployed.
+//! is never deployed. A check `ready`, `alive` or `startup` is a readiness, liveness or startup
+//! probe: kind `http` an `httpGet`, `tcp` a `tcpSocket` on its port, `exec` an `exec`.
 //! Every object carries its source (format, digest, object path) as annotations.
 //! A workload's `claims` are `resources.requests`; its `limits` (`cpu_millis`, `memory_mib`) are
 //! `resources.limits`, each ceiling it leaves out the claim, and without `limits` the claims are
@@ -952,6 +953,11 @@ fn workload(
                 None,
                 "probe not written: its port is bound to loopback and kubelet probes the pod IP",
             );
+            continue;
+        }
+        if str_at(c, &["kind"]) == Some("tcp") {
+            container.insert(s(probe), map([("tcpSocket", map([("port", n(port))]))]));
+            step.mapped(&obj, probe, &format!("{via}tcpSocket: a TCP connect"));
             continue;
         }
         let path = at(c, &["path"]).cloned().unwrap_or(s("/"));

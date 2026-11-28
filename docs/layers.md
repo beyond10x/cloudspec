@@ -583,6 +583,26 @@ refuses a service or an agent as before (`container_no_systemd_form`, `agent_no_
 writes the limits of a process (§ systemd units); the weft submission refuses the part as before
 and lists the limits of a process alone (`weft_limits_unsupported`).
 
+### Checks
+
+`checks: {<name>: <check>}` on a workload (`cloud.workloads.Process.checks`,
+`cloud.workloads.CheckKind`); the names the Kubernetes generator knows are `ready`, `alive` and
+`startup`. A check's `kind` and the fields it takes beside it:
+
+| kind | fields | Kubernetes probe |
+|---|---|---|
+| `http` (also a check with no kind) | `path?` (default `/`), `port?` | `httpGet` |
+| `tcp` | `port?`: the check passes when a TCP connection to it opens | `tcpSocket` |
+| `exec` | `command`, `port?` | `exec` |
+| `role` | `role`, `step`: the check the runtime bound to the role declares for the step | that check's probe |
+
+A check with no `port` probes the workload's one served port. The checker refuses another kind
+(`unknown_value`, at `checks.<name>.kind`) and a field its kind does not take, such as a `path`
+on a `tcp` check (`check_form`). The systemd generator runs no probe and lists every check with
+loss, a `tcp` check as a TCP connect to its port. The weft submission carries the checks in the
+architecture as they are and lists none of them (the table of § 11 has no row for a check). The
+agenticspec translator accepts the check kinds of `translation/accepts.yaml`.
+
 ## Hosts
 
 An architecture may run on hosts rather than in a cluster: a workstation, a build host, a leased
