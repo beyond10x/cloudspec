@@ -2,14 +2,16 @@
 format: aep.planning-md/3
 id: story:generate-out-weft
 kind: story
-status: draft
+status: proposed
 title: 'Outbound generator: the input weft runs, from a cloudspec architecture'
 relations:
 - decomposes: epic:translation
 - serves: vision:cloudspec
 - depends_on: story:translate-in-helm
 - depends_on: story:agent-workload-kind
-revision: 2
+revision: 3
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T08:50:43Z", actor: "human:operator", revision: 3}
 ---
 ## Epic
 
