@@ -56,8 +56,8 @@ pub use journeys::link_named;
 pub use load::{DEFAULT_LENGTH_S, DEFAULT_WARM_UP_S};
 pub use rules::{
     dedicated, deployer_prefix, deployer_word, deployer_words, instance_words, instances, node,
-    node_address, parities, published_port, scope_of, socket, spread, udp_port, udp_range, INSTANCE,
-    L4_ADDRESS,
+    node_address, parities, published_port, scope_of, socket, spread, udp_port, udp_range,
+    INSTANCE, L4_ADDRESS,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
