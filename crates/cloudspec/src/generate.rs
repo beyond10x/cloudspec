@@ -6,7 +6,11 @@
 //! `cloudspec/pool`, and a lease has no form (loss). A `workloads` part of kind `service` becomes
 //! a StatefulSet when a `resources` volume is `per` it (one volumeClaimTemplate per volume), else
 //! a Deployment, in the namespace of the scope it is `in`; a Service only for the ports it serves
-//! on every address (a port bound to loopback gets none). An external part is never deployed.
+//! on every address (a port bound to loopback gets none). A StatefulSet is also governed by a
+//! headless Service `<part>-headless` (`serviceName`; `clusterIP: None`, the same selector and
+//! served ports) for its pods' stable names; the ClusterIP Service carries its ingress. Network
+//! rules select pods, not Services: the headless Service needs none of its own. An external part
+//! is never deployed.
 //! Every object carries its source (format, digest, object path) as annotations.
 //!
 //! A `workloads` part of kind `agent` is lowered with loss to a container of its runtime image:
@@ -692,7 +696,14 @@ fn workload(
     } else {
         "; a port bound to loopback gets no containerPort and no Service"
     };
-    if ports.is_empty() {
+    let headless = format!("{pn}{HEADLESS}");
+    if ports.is_empty() && kind == "StatefulSet" {
+        step.mapped(
+            &format!("{pp}.ports"),
+            &format!("Service {headless}"),
+            &format!("no port served on every address: no containerPort, no ClusterIP Service; the governing Service {headless} of the StatefulSet has no port{lo_note}"),
+        );
+    } else if ports.is_empty() {
         step.mapped(
             &format!("{pp}.ports"),
             "",
@@ -708,7 +719,13 @@ fn workload(
                     .collect(),
             ),
         );
-        if shape == "service" {
+        if kind == "StatefulSet" {
+            step.mapped(
+                &format!("{pp}.ports"),
+                &format!("containerPort, Service {pn} and Service {headless}"),
+                &format!("Service {pn} (ClusterIP) carries the ingress; Service {headless} (clusterIP: None) is the governing Service of the StatefulSet{lo_note}"),
+            );
+        } else if shape == "service" {
             step.mapped(
                 &format!("{pp}.ports"),
                 &format!("containerPort and Service {pn}"),
@@ -1105,8 +1122,8 @@ fn workload(
         }
         _ => {
             spec.insert(s("replicas"), replicas);
-            if !vols.is_empty() {
-                spec.insert(s("serviceName"), s(pn));
+            if kind == "StatefulSet" {
+                spec.insert(s("serviceName"), s(&headless));
             }
             spec.insert(s("selector"), map([("matchLabels", selector.clone())]));
             spec.insert(s("template"), template);
@@ -1138,14 +1155,44 @@ fn workload(
                 (
                     "spec",
                     map([
-                        ("selector", selector),
+                        ("selector", selector.clone()),
                         ("ports", list(service_ports(p, &ports))),
                     ]),
                 ),
             ]),
         });
     }
+    if kind == "StatefulSet" {
+        let mut spec = Mapping::new();
+        spec.insert(s("clusterIP"), s("None"));
+        spec.insert(s("selector"), selector);
+        if !ports.is_empty() {
+            spec.insert(s("ports"), list(service_ports(p, &ports)));
+        }
+        out.push(Manifest {
+            file: format!("service-{ns}-{headless}.yaml"),
+            doc: map([
+                ("apiVersion", s("v1")),
+                ("kind", s("Service")),
+                ("metadata", meta(&headless, Some(ns), pn, prov, None)),
+                ("spec", Value::Mapping(spec)),
+            ]),
+        });
+        let ingress = if ports.is_empty() {
+            "it serves no port on every address, so no ClusterIP Service is written".to_owned()
+        } else {
+            format!("Service {ns}/{pn} (ClusterIP) carries its ingress")
+        };
+        step.mapped(
+            &pp,
+            &format!("Service {ns}/{headless}"),
+            &format!("the governing Service of StatefulSet {ns}/{pn} (serviceName): headless (clusterIP: None), the pods' stable names <pod>.{headless}.{ns}.svc; {ingress}"),
+        );
+    }
 }
+
+/// The suffix of the headless governing Service of a StatefulSet (`serviceName`).
+const HEADLESS: &str = "-headless";
 
 /// Where an agent workload's document is mounted, the name of its pod volume and the annotation
 /// that carries its digest.
