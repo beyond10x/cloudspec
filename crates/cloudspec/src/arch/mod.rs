@@ -1,0 +1,398 @@
+//! The architecture check: `cloudspec check [--json] <architecture>...` over
+//! `cloudspec-architecture/1` documents (`docs/layers.md` § Layout). What it knows about the
+//! format comes from `format/format.json` (`format.rs`). Each rule is a gate:
+//!
+//! - `unknown_block`: a part's block is no block of the format; an external part may keep the
+//!   block of its source (it is never deployed), with only the fields every part has and `kind`;
+//! - `unknown_link_parts`: a link's `from` or `to` names no part;
+//! - `unknown_container`: `in` or `per` names no part;
+//! - `border_without_part`: a name on the border is no part;
+//! - `link_declared_twice`: two links with the same `from`, `to`, `carries`, `protocol`,
+//!   `from_port` and `to_port`;
+//! - `unknown_field`: a field no block of the part's block and kind declares, named with its path
+//!   (`parts.<part>.<field>`), or an unknown top-level or link field;
+//! - `unknown_protocol`: a link `protocol` outside `LinkProtocol` (`blocks/9-composition/`);
+//! - `unknown_value`: an enum field with a value outside its list, or a `kind` the part's block
+//!   does not have.
+//!
+//! `subject` is the part, the link written `from->to:carries`, or the name on the border. Fields
+//! are checked one level deep: a part's or a link's own fields, not the members of their values.
+
+pub mod format;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+use std::process::ExitCode;
+
+use serde::Serialize;
+use serde_norway::Value;
+
+use crate::cover::Step;
+use crate::yaml::{entries, seq, str_at, text};
+
+pub const RULES: [&str; 8] = [
+    "unknown_block",
+    "unknown_link_parts",
+    "unknown_container",
+    "border_without_part",
+    "link_declared_twice",
+    "unknown_field",
+    "unknown_protocol",
+    "unknown_value",
+];
+
+const DOCUMENT: &str = "cloudspec-architecture/1";
+
+#[derive(Serialize)]
+pub struct Violation {
+    pub rule: &'static str,
+    pub gate: bool,
+    pub message: String,
+    pub subject: String,
+    /// The object path in the document (`parts.<part>.<field>`, `links[<i>]`, `border[<i>]`).
+    #[serde(skip)]
+    pub path: String,
+}
+
+#[derive(Serialize)]
+pub struct FileReport {
+    pub file: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub architecture: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parts: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub links: Option<usize>,
+    pub valid: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub violations: Option<Vec<Violation>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kpis: Option<BTreeMap<&'static str, usize>>,
+}
+
+impl FileReport {
+    fn error(file: &str, error: String) -> Self {
+        FileReport {
+            file: file.into(),
+            architecture: None,
+            parts: None,
+            links: None,
+            valid: false,
+            error: Some(error),
+            violations: None,
+            kpis: None,
+        }
+    }
+
+    pub fn violations(&self) -> &[Violation] {
+        self.violations.as_deref().unwrap_or(&[])
+    }
+}
+
+struct Checker<'a> {
+    format: &'a format::Format,
+    out: Vec<Violation>,
+}
+
+impl Checker<'_> {
+    fn add(&mut self, rule: &'static str, subject: &str, path: &str, message: String) {
+        self.out.push(Violation {
+            rule,
+            gate: true,
+            message,
+            subject: subject.into(),
+            path: path.into(),
+        });
+    }
+
+    /// `unknown_value` when the field has a list of values and `v` (or a `{value, vary}`'s value
+    /// and each of its `vary`) is outside it.
+    fn value(&mut self, f: &format::Field, subject: &str, path: &str, v: &Value) {
+        if f.values.is_empty() {
+            return;
+        }
+        let mut given: Vec<&Value> = vec![v];
+        if let Some(x) = v.get("value") {
+            given = vec![x];
+            given.extend(seq(v.get("vary")));
+        }
+        for g in given {
+            let Some(t) = text(g) else { continue };
+            if !f.values.contains(&t) {
+                self.add(
+                    "unknown_value",
+                    subject,
+                    path,
+                    format!("{path}: {t} is not one of {}", f.values.join(", ")),
+                );
+            }
+        }
+    }
+}
+
+fn link_subject(l: &Value) -> String {
+    let get = |k: &str| str_at(l, &[k]).unwrap_or("");
+    format!("{}->{}:{}", get("from"), get("to"), get("carries"))
+}
+
+/// The violations of one architecture document, in document order: the top level, the parts,
+/// the links, the border.
+pub fn check(doc: &Value) -> Vec<Violation> {
+    let mut c = Checker {
+        format: format::get(),
+        out: Vec::new(),
+    };
+    let fmt = c.format;
+    let name = str_at(doc, &["architecture"]).unwrap_or("");
+    for (k, _) in entries(Some(doc)) {
+        if !fmt.document.iter().any(|d| d == k) {
+            c.add(
+                "unknown_field",
+                name,
+                k,
+                format!("{k}: a top-level field the document form does not declare"),
+            );
+        }
+    }
+    let parts = entries(doc.get("parts"));
+    let names: BTreeSet<&str> = parts.iter().map(|(n, _)| *n).collect();
+
+    for (pn, p) in &parts {
+        let pp = format!("parts.{pn}");
+        let block = str_at(p, &["block"]);
+        let external = p.get("external").and_then(Value::as_bool) == Some(true);
+        let mut known: BTreeMap<&str, Option<&format::Field>> =
+            fmt.part.iter().map(|f| (f.as_str(), None)).collect();
+        match block.and_then(|b| fmt.blocks.get(b).map(|d| (b, d))) {
+            Some((b, def)) => {
+                known.extend(def.fields.iter().map(|(k, f)| (k.as_str(), Some(f))));
+                if !def.kinds.is_empty() {
+                    known.insert("kind", None);
+                    let kind = str_at(p, &["kind"]);
+                    match kind.and_then(|k| def.kinds.get(k)) {
+                        Some(k) => {
+                            known.extend(k.fields.iter().map(|(n, f)| (n.as_str(), Some(f))));
+                        }
+                        None => {
+                            let kinds: Vec<&str> = def.kinds.keys().map(String::as_str).collect();
+                            c.add(
+                                "unknown_value",
+                                pn,
+                                &format!("{pp}.kind"),
+                                format!(
+                                    "{pp}.kind: {} is no kind of block {b} (kinds: {})",
+                                    kind.unwrap_or("(none)"),
+                                    kinds.join(", ")
+                                ),
+                            );
+                            continue;
+                        }
+                    }
+                }
+            }
+            None if external => {
+                known.extend(fmt.external.iter().map(|f| (f.as_str(), None)));
+            }
+            None => {
+                c.add(
+                    "unknown_block",
+                    pn,
+                    &format!("{pp}.block"),
+                    format!(
+                        "{pp}.block: {} is no block of the format",
+                        block.unwrap_or("(none)")
+                    ),
+                );
+                continue;
+            }
+        }
+        for (k, v) in entries(Some(p)) {
+            let fp = format!("{pp}.{k}");
+            match known.get(k) {
+                None => {
+                    let what = match block {
+                        Some(b) if fmt.blocks.contains_key(b) => match str_at(p, &["kind"]) {
+                            Some(kind) if !fmt.blocks[b].kinds.is_empty() => {
+                                format!("block {b} of kind {kind}")
+                            }
+                            _ => format!("block {b}"),
+                        },
+                        _ => "an external part".into(),
+                    };
+                    c.add(
+                        "unknown_field",
+                        pn,
+                        &fp,
+                        format!("{fp}: a field {what} does not declare"),
+                    );
+                }
+                Some(Some(f)) => c.value(f, pn, &fp, v),
+                Some(None) => {}
+            }
+        }
+        for k in ["in", "per"] {
+            if let Some(v) = p.get(k) {
+                let target = text(v).unwrap_or_default();
+                if !names.contains(target.as_str()) {
+                    c.add(
+                        "unknown_container",
+                        pn,
+                        &format!("{pp}.{k}"),
+                        format!("{pp}.{k}: {target} is no part"),
+                    );
+                }
+            }
+        }
+    }
+
+    let mut seen = BTreeSet::new();
+    for (i, l) in seq(doc.get("links")).iter().enumerate() {
+        let lp = format!("links[{i}]");
+        let subject = link_subject(l);
+        for (k, v) in entries(Some(l)) {
+            match fmt.link.get(k) {
+                None => c.add(
+                    "unknown_field",
+                    &subject,
+                    &format!("{lp}.{k}"),
+                    format!("{lp}.{k}: a field a link does not declare"),
+                ),
+                Some(f) if k == "protocol" => {
+                    let t = text(v).unwrap_or_default();
+                    if !f.values.is_empty() && !f.values.contains(&t) {
+                        c.add(
+                            "unknown_protocol",
+                            &subject,
+                            &format!("{lp}.protocol"),
+                            format!("{lp}.protocol: {t} is not one of {}", f.values.join(", ")),
+                        );
+                    }
+                }
+                Some(f) => c.value(f, &subject, &format!("{lp}.{k}"), v),
+            }
+        }
+        let missing: Vec<String> = ["from", "to"]
+            .into_iter()
+            .filter_map(|k| {
+                let n = str_at(l, &[k]).unwrap_or("");
+                (!names.contains(n)).then(|| format!("{k} {n:?}"))
+            })
+            .collect();
+        if !missing.is_empty() {
+            c.add(
+                "unknown_link_parts",
+                &subject,
+                &lp,
+                format!("{lp}: {} names no part", missing.join(" and ")),
+            );
+        }
+        let key: Vec<String> = ["from", "to", "carries", "protocol", "from_port", "to_port"]
+            .into_iter()
+            .map(|k| l.get(k).and_then(text).unwrap_or_default())
+            .collect();
+        if !seen.insert(key) {
+            c.add(
+                "link_declared_twice",
+                &subject,
+                &lp,
+                format!("{lp}: the same link (from, to, carries, protocol and ports) is declared before"),
+            );
+        }
+    }
+
+    for (i, b) in seq(doc.get("border")).iter().enumerate() {
+        let n = text(b).unwrap_or_default();
+        if !names.contains(n.as_str()) {
+            c.add(
+                "border_without_part",
+                &n,
+                &format!("border[{i}]"),
+                format!("border[{i}]: {n} is no part"),
+            );
+        }
+    }
+    c.out
+}
+
+/// The report of one document already read.
+pub fn report(file: &str, doc: &Value) -> FileReport {
+    if doc.as_mapping().is_none() {
+        return FileReport::error(file, "the document is not a mapping".into());
+    }
+    match str_at(doc, &["format"]) {
+        Some(DOCUMENT) => {}
+        other => {
+            return FileReport::error(file, format!("format {other:?} is not {DOCUMENT}"));
+        }
+    }
+    let violations = check(doc);
+    let mut kpis: BTreeMap<&'static str, usize> = RULES.iter().map(|r| (*r, 0)).collect();
+    for v in &violations {
+        *kpis.entry(v.rule).or_default() += 1;
+    }
+    FileReport {
+        file: file.into(),
+        architecture: str_at(doc, &["architecture"]).map(Into::into),
+        parts: Some(entries(doc.get("parts")).len()),
+        links: Some(seq(doc.get("links")).len()),
+        valid: violations.is_empty(),
+        error: None,
+        violations: Some(violations),
+        kpis: Some(kpis),
+    }
+}
+
+/// The report of one file: unreadable or not YAML gives `{file, valid: false, error}`.
+pub fn report_file(file: &str) -> FileReport {
+    match crate::yaml::load(Path::new(file)) {
+        Ok((doc, _)) => report(file, &doc),
+        Err(e) => FileReport::error(file, e),
+    }
+}
+
+/// Each violation as a refused entry of `step`, by rule name.
+pub fn refuse(report: &FileReport, step: &mut Step) {
+    for v in report.violations() {
+        step.refuse(&v.path, v.rule, &v.message);
+    }
+}
+
+pub fn print_json(reports: &[FileReport]) -> Result<(), String> {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(reports).map_err(|e| e.to_string())?
+    );
+    Ok(())
+}
+
+/// `cloudspec check [--json] <architecture>...`: exit 0 when every file is valid, 1 otherwise.
+pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
+    let json = args.iter().any(|a| a == "--json");
+    let files: Vec<&String> = args.iter().filter(|a| *a != "--json").collect();
+    if files.is_empty() {
+        return Err(crate::USAGE.into());
+    }
+    let reports: Vec<FileReport> = files.iter().map(|f| report_file(f)).collect();
+    if json {
+        print_json(&reports)?;
+    } else {
+        for r in &reports {
+            match &r.error {
+                Some(e) => println!("{}: error: {e}", r.file),
+                None if r.valid => println!("{}: valid", r.file),
+                None => {
+                    for v in r.violations() {
+                        println!("{}: {} [{}]: {}", r.file, v.subject, v.rule, v.message);
+                    }
+                }
+            }
+        }
+    }
+    Ok(if reports.iter().all(|r| r.valid) {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    })
+}

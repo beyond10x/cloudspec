@@ -431,6 +431,18 @@ work on either side (`vision.md` § 15).
   file: `file`, `architecture`, `parts`, `links`, `valid`, `violations` (each `{rule, gate,
   message, subject}`; `subject` is a part name, or a link written `from->to:carries`), and `kpis`,
   the count per rule. An unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
-  when a gate counts a violation. Reference: `orgspec check --json`.
+  when a gate counts a violation. Reference: `orgspec check --json`. `parts` and `links` are
+  counts. The rules are in `crates/cloudspec/src/arch/mod.rs`; one broken architecture per rule
+  is under `fixtures/cloudspec/broken/`, and `fixtures/cloudspec/minimal.yaml` is the valid
+  example they are made from.
+- What the checker knows about the format: `crates/cloudspec/format/table.yaml` lists the fields
+  of the document, of a link and of a part by block and kind. Each field cites where `blocks/`
+  declares it (`from`) or says that `blocks/` does not declare it yet (`note`); an enum field names
+  its type in `blocks/`, and `extra` lists values the CLI accepts that the type lacks. `task format`
+  compiles the table against `ess specify compile --path blocks --format json` into
+  `format/format.json`, compiled into the CLI: it refuses a citation that resolves to nothing, and
+  an `extra` value that the type has gained. `format/SHA256SUMS` holds the digests of the table
+  and of every file under `blocks/`; `task check:format` compares them without a build, so a
+  change of `blocks/` fails the gate until `task format` has run and its diff was reviewed.
 - Unknown: whether metaspec's manifest declares two containment fields (`in` and `per`) for one
   document class; orgspec uses `in` and agenticspec `per`.

@@ -43,11 +43,18 @@ new code is written before the specification of what it implements.
   `agenticspec-deployment/1` bundle to a `cloudspec-architecture/1` document), `generate kubernetes`
   (plain manifests, one file per object, and `coverage.json`) and `check kubernetes` (R68 of
   `story:generate-out-kubernetes`). The constructs it uses are listed in its `src/main.rs`.
+  `check [--json] <architecture>...` is the architecture check (`src/arch/`, `docs/layers.md`
+  § Layout); `translate`, `generate` and `render` run it and refuse on a violation. What it knows
+  about the format is `crates/cloudspec/format/table.yaml`, compiled against `blocks/` into
+  `format/format.json` by `task format`; `task check:format` fails when `blocks/` or the table
+  changed since, so a change of `blocks/` runs `task format` in the same change.
 - `translation/accepts.yaml` (`cloudspec-accepts/1`): the accepted workload kinds, shapes and
   roles, and per inbound translator the source kinds it maps with the refusal name of each one it
   does not (`story:accepted-kinds-and-roles`). It is compiled into the CLI; a translator decides
   by it alone.
-- `fixtures/`: `agenticspec/` (input bundles with `SHA256SUMS`), `cloudspec/` (architectures, and
+- `fixtures/`: `agenticspec/` (input bundles with `SHA256SUMS`), `cloudspec/` (architectures;
+  `minimal.yaml` and `broken/<rule>.yaml`, one architecture per rule of the architecture check,
+  refused for that rule alone; and
   `workstation.binding.yaml`, the binding of role `agent-runtime` for the workstation bundle),
   `kubernetes/` (golden manifests; `broken/<case>/`, one manifest set per refusal of the check).
   `task fixtures` regenerates the golden files.
@@ -63,11 +70,6 @@ path or a field below is a change for metaspec too.
 - `architectures/` (`cloudspec-architecture/1`): composed documents: `parts` (a map from a name to
   `{block, ...fields}`), `links` (`{from, to, carries, ...fields}`), `border` (names of parts),
   containment by `in` or `per`, a value a search may change as `{value, vary}`.
-- `architectures/broken/<rule_id>.yaml`: one architecture per rule of the checker, refused for
-  that rule alone.
-- The checker, in `crates/cloudspec/`: `cloudspec check --json` prints, per file, `valid`,
-  `violations` (each `{rule, gate, message, subject}`; `subject` is a part name or a link
-  `from->to:carries`) and `kpis` (the count per rule), as `orgspec check --json` does.
 - `profiles/`: load and behaviour profiles a simulation draws from.
 - `experiments/`: an architecture, a profile, faults, a horizon and the search over its open
   choices.

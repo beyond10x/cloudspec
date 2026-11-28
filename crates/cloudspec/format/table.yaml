@@ -1,0 +1,95 @@
+format: cloudspec-format-table/1
+summary: The fields of a cloudspec-architecture/1 document that cloudspec check knows, by block and kind. Each field names where blocks/ declares it (from), or says in note that blocks/ does not declare it yet; an enum field names its type in blocks/, and extra lists values the CLI accepts that the type lacks. task format compiles this table and blocks/ into format.json.
+document: [format, architecture, summary, source, parts, links, border]
+part: [block, in, per, external, reach, source]
+external: [kind]
+link:
+  from: {from: cloud.architecture.Link.caller_component_id}
+  to: {from: cloud.architecture.Link.target_component_id}
+  carries: {note: "a protocol or a contract operation; blocks/ has no protocol block (layer 0) and no contract (layer 1) yet"}
+  protocol:
+    from: cloud.architecture.Link.protocol
+    enum: cloud.architecture.LinkProtocol
+    extra: [a2a]
+    note: a2a is a transport the agenticspec translator writes as a link protocol; LinkProtocol lacks it
+  from_port: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
+  to_port: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
+  source: {note: "story:source-field; not in blocks/"}
+blocks:
+  scope:
+    from: cloud.scope.Scope
+  workloads:
+    from: cloud.workloads.Workload
+    kinds:
+      service:
+        fields:
+          replicas: {from: cloud.workloads.Service.replicas}
+          image: {from: cloud.workloads.Workload.artifact_digest}
+          package: {from: cloud.workloads.Workload.package_kind}
+          claims: {from: cloud.workloads.Workload.claims}
+          isolation:
+            from: cloud.workloads.Workload.isolation
+            enum: cloud.shared.IsolationLevel
+            extra: [none, process, vm]
+            note: none, process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
+          checks: {from: cloud.workloads.Process.checks}
+          secrets: {from: cloud.secrets.Secret.name}
+          egress: {from: cloud.claims.Claim.egress_allow}
+          scale: {from: cloud.workloads.Service.scale_rule}
+          ports: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
+          network: {note: "network isolation of a workload; not in blocks/"}
+          needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
+          role: {note: "roles of runtimes, layer 10; not in blocks/"}
+      agent:
+        fields:
+          shape:
+            from: cloud.workloads.Workload.shape
+            enum: cloud.workloads.ShapeKind
+          calendar: {from: cloud.workloads.ScheduleSettings.calendar}
+          replicas: {from: cloud.workloads.Service.replicas}
+          package: {from: cloud.workloads.Workload.package_kind}
+          claims: {from: cloud.workloads.Workload.claims}
+          isolation:
+            from: cloud.workloads.Workload.isolation
+            enum: cloud.shared.IsolationLevel
+            extra: [none, process, vm]
+            note: none, process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
+          checks: {from: cloud.workloads.Process.checks}
+          secrets: {from: cloud.secrets.Secret.name}
+          egress: {from: cloud.claims.Claim.egress_allow}
+          ports: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
+          network: {note: "network isolation of a workload; not in blocks/"}
+          needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
+          role: {note: "roles of runtimes, layer 10; not in blocks/"}
+  resources:
+    from: cloud.resources.Volume
+    kinds:
+      volume:
+        fields:
+          size: {from: cloud.resources.Volume.size_bytes}
+          sharing:
+            from: cloud.workloads.ClaimRequest.sharing
+            enum: cloud.shared.Sharing
+          access: {note: "the access mode of a volume; not in blocks/"}
+          mount: {note: "the mount path of a volume; not in blocks/"}
+  actors:
+    from: cloud.actors
+    fields:
+      kind: {note: "the kind of an actor; not in blocks/"}
+  endpoints:
+    from: cloud.edge.Endpoint
+    fields:
+      kind: {note: "public or internal; not in blocks/"}
+      protocol: {note: "the protocol of the listener, layer 0; not in blocks/"}
+  artifact_store: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}}}
+  container_registry: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}}}
+  graph_store: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}}}
+  key_value_store: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}}}
+  model_endpoint: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}}}
+  pubsub: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}, retention: {}}}
+  queue: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}, retention: {}}}
+  record_store: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}}}
+  semantic_store: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}}}
+  sip_outbound_proxy: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}}}
+  sip_registrar: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}}}
+  stream: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}, retention: {}}}
