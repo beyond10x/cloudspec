@@ -7,12 +7,14 @@ title: 'Studio: explore, evaluate and search architectures in one app'
 relations:
 - serves: vision:cloudspec
 - depends_on: epic:simulation-and-search
-revision: 1
+- depends_on: epic:memory-runtime
+revision: 2
 ---
 ## Outcome
 
 One app in which a user explores architectures, runs evaluations, watches a simulation and drives
-a search, on top of the same operations an agent uses. Serves objective 6 of `vision:cloudspec`.
+a search, on top of the same operations an agent uses; the in-memory runtime (`epic:memory-runtime`)
+is its live backend. Serves objective 6 of `vision:cloudspec`.
 
 ## Scope
 

@@ -8,13 +8,15 @@ relations:
 - serves: vision:cloudspec
 - depends_on: epic:building-blocks
 - depends_on: epic:kpis
-revision: 1
+- depends_on: epic:memory-runtime
+revision: 2
 ---
 ## Outcome
 
-An architecture is simulated under a load profile and faults, its KPIs are read from the run, and
-a search over its open choices finds a better variant for a stated use case. weft-sim's engine
-moves here and weft runs its experiments through it. Serves objective 3 of `vision:cloudspec`.
+An architecture is simulated under a load profile and faults on the in-memory runtime
+(`epic:memory-runtime`), its KPIs are read from the run, and a search over its open choices finds
+a better variant for a stated use case. weft-sim's engine moves here as the start of the in-memory
+runtime and weft runs its experiments through it. Serves objective 3 of `vision:cloudspec`.
 
 ## Scope
 

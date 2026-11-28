@@ -5,17 +5,28 @@ kind: vision
 status: draft
 title: 'cloudspec: cloud and infrastructure architectures as specifications'
 summary: Layered building blocks, architectures, KPIs, simulation and search, ingestion, ports to a target
-revision: 1
+revision: 2
 ---
 ## Vision
 
 cloudspec is the specification level for infrastructure and cloud architectures, as agenticspec is
-for agent sessions: layered building blocks written in ESS, architecture documents composed from
-them, KPIs on every block and component, simulation and search, ingestion of a live Kubernetes
-cluster into an architecture, and the ports a target must serve to realize one. weft is the first
-product built on it (`docs/boundary.md`).
+for agent sessions, and their intermediate representation, as codespec is for code: layered
+building blocks written in ESS, architecture documents composed from them, KPIs on every block and
+component, translation of every source into cloudspec and generation of every target out of it, an
+in-memory runtime, simulation and search, ingestion of a live Kubernetes cluster into an
+architecture, and the ports a runtime must serve to realize one. An agenticspec architecture or a
+single agent is a workload kind an architecture can contain; agenticspec renders it.
 
-Origin: the owner's request of 2026-11-28 (condensed in `docs/vision.md`).
+weft is the runtime that realizes a cloudspec specification on a placement through ports and
+adapters; the enterprise multi-tenant cloud is one example specification weft runs, and its product
+layers are that example's (`docs/boundary.md` § Roles).
+
+Origin: the owner's request of 2026-11-28 (condensed in `docs/vision.md`). The owner, 2026-11-28
+about 02:08 CET: "weft is the runtime for a cloudspec. In weft there is one use case of that, one
+example: the enterprise multi-tenant cloud." About 02:14 CET (decision D5): cloudspec is the lowest
+common point, the intermediate representation; every source translates into it, every target is
+generated out of it. About 02:17 CET: "what must not be missing is an in-memory runtime, which is
+also the thing we typically would use for the simulations."
 
 ## Objectives
 
@@ -27,6 +38,12 @@ Origin: the owner's request of 2026-11-28 (condensed in `docs/vision.md`).
    and improved by a search over its open choices for a stated use case (`docs/vision.md` 4, 5, 7).
 4. Ingestion and remodelling: a live Kubernetes cluster becomes an architecture, which can be
    changed and projected back as changes a target applies (`docs/vision.md` 6, 8).
-5. Realization: an architecture and a configuration name the ports a target must serve; adapters
-   deploy it to plain Kubernetes, to substrate or to a vendor's managed services (`docs/vision.md` 10).
+5. Realization: an architecture and a configuration name the ports a runtime must serve; weft's
+   adapters realize it on a placement, substrate serves the node layer (`docs/vision.md` 10).
 6. Studio: architectures are explored, evaluated and searched in one app (`docs/vision.md` 9).
+7. Translation: every source translates into cloudspec and every target is generated out of it,
+   and a translation counts only when source and target pass the same check (`docs/vision.md` 12,
+   14).
+8. In-memory runtime: any architecture runs in one process, deterministic under a seed, as the
+   engine of simulation and search, the reference of the equivalence check and the studio's
+   backend (`docs/vision.md` 13).

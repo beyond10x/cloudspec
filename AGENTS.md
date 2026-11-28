@@ -47,8 +47,8 @@ implements.
 - Actors live in one domain file only; components and bindings in `blocks/components.yaml` only.
 - One domain file has one owner at a time. A session that writes `blocks/<layer>/<name>.yaml`
   edits no other domain file.
-- A block carries no product concept: no tenant, no account, no price, no management API. A
-  product built on cloudspec (weft) adds those in its own repository.
+- A block carries no product concept: no tenant, no account, no price, no management API. An
+  example specification (the multi-tenant cloud weft runs) adds those in its own repository.
 - Isolation, secrets and identity default to deny: a guard refuses, never a silent fallback.
 - Every block, command and view that comes from weft names its source as
   `weft@<commit>:<path>:<line>` in a comment, until the move is complete.

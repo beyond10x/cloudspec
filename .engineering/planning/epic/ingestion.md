@@ -7,7 +7,8 @@ title: 'Ingestion: a live Kubernetes cluster becomes an architecture'
 relations:
 - serves: vision:cloudspec
 - depends_on: epic:building-blocks
-revision: 1
+- informed_by: epic:translation
+revision: 2
 ---
 ## Outcome
 
@@ -21,6 +22,10 @@ outside services it uses, each element citing the observed object it came from. 
 - Input: `infra-ir` as `ess import kubernetes` writes it (`--context` for a live scan,
   `--path` for a recorded bundle; `docs/boundary.md` § ESS). cloudspec does not scan a cluster
   itself.
+- The lifter is the inbound translator of a live cluster (`epic:translation`): it follows that
+  epic's rules (deterministic, coverage report, a `foreign` element and a refusal for what it
+  cannot express, no grant beyond the source), and its result passes the equivalence harness
+  against the recorded cluster.
 - A lifter from `infra-ir` to an architecture: namespaces to scopes, workloads to workload blocks,
   services, ingresses and gateways to endpoints and routes, claims to volumes, jobs and cronjobs
   to jobs and schedules, autoscalers to scale settings, configmaps and secrets to config and
@@ -29,8 +34,8 @@ outside services it uses, each element citing the observed object it came from. 
   image and port, each classification with its evidence and a confidence.
 - What `infra-ir` does not observe (E4: managed services, outside dependencies, call edges):
   marked unknown in the architecture, and filed as ESS stories.
-- Remodelling: a diff between two architectures and its projection to Kubernetes changes, on top
-  of `ess generate project kubernetes`.
+- Remodelling: a diff between two architectures and its projection to Kubernetes changes, with
+  the Kubernetes generator of `epic:translation` on top of `ess generate project kubernetes`.
 - Fixtures: sanitized recorded bundles only (ESS's `examples/k3d-dev-cluster` is the first).
 
 ## Out of Scope

@@ -2,10 +2,18 @@
 
 cloudspec is the specification level for infrastructure and cloud architectures. It declares the
 building blocks a cloud architecture is made of (zones, node pools, nodes, workloads, volumes,
-buckets, endpoints, secrets, identity, managed services such as queues and databases) as an
+buckets, endpoints, secrets, identity, managed services such as queues and databases, agents) as an
 executable specification, composes them into architecture documents, and scores each
 architecture with KPIs per block: the throughput of a queue, the failure rate of an endpoint, the
 cost of a node pool.
+
+cloudspec is also the intermediate representation between formats: cloudspec is to infrastructure
+what [codespec](https://github.com/beyond10x/codespec) is to code. Every source translates into a
+cloudspec specification and every target is generated out of one:
+
+```
+source --inbound translator--> cloudspec --outbound generator--> target
+```
 
 Status: planning. No specification and no code exist yet. The plan is in `.engineering/`, the
 vision in [`docs/vision.md`](docs/vision.md), and what moves here from other repositories in
@@ -15,32 +23,43 @@ vision in [`docs/vision.md`](docs/vision.md), and what moves here from other rep
 
 - Describe an architecture from building blocks in layers, with the actors that use it.
 - Check an architecture against the blocks before anything is built.
-- Simulate it, including load tests and faults, and search for a better variant (hill climbing
-  over the choices an architecture leaves open).
+- Translate a source into an architecture: a Helm chart, Kubernetes manifests, a live cluster, a
+  Docker Compose file, an agenticspec deployment bundle, an ESS system. Generate a target from one:
+  Kubernetes manifests, Helm, a Nomad job, Amazon ECS task definitions, Compose, systemd units,
+  Terraform, or weft, which runs it. Each translation is deterministic, reports what it mapped,
+  mapped with loss or refused, and counts only when source and target pass the same check.
+- Run any architecture in one process with the in-memory runtime, deterministic under a seed: the
+  engine of simulations, load tests and search, the reference of the equivalence check, and the
+  studio's live backend.
+- Simulate an architecture, including load tests and faults, and search for a better variant (hill
+  climbing over the choices an architecture leaves open).
 - Read a running Kubernetes cluster and derive its architecture: entry points, every service,
   workload and job, databases, hosted and managed services, and what lies outside the cluster.
 - Remodel an existing environment: change the derived architecture and get the changes to apply.
-- From one architecture and a configuration, name the ports a target must serve, and deploy to a
-  runtime (plain Kubernetes, substrate) or to a vendor's managed services.
+- From one architecture and a configuration, name the ports a runtime must serve.
+- Hold agents as workloads: an agenticspec architecture or a single agent (a job, a scheduled job,
+  a persistent service) is a workload kind of an architecture; agenticspec draws it.
 - A studio to explore architectures, run evaluations and search.
 
 ## What it is not
 
-- Not a cloud and not a runtime. It runs nothing in production; a target does.
+- Not a production runtime. weft realizes a cloudspec specification on a placement; the in-memory
+  runtime is for simulation and tests.
 - Not a vendor's infrastructure-as-code tool. It hands a target the ports and the configuration
-  it needs and records what the target observed.
+  it needs, or generates the target's files, and records what the target observed.
 - Not a multi-tenant product. Tenants, accounts, billing and a management API belong to the
-  product built on it.
+  multi-tenant example specification weft runs.
 
 ## Where it sits
 
 | repository | role |
 |---|---|
 | [ESS](https://github.com/beyond10x/ess) | the specification language and toolchain cloudspec is written in; also reads a live Kubernetes cluster into `infra-ir` (`ess import kubernetes`) |
-| cloudspec | building blocks, architecture documents, KPIs, simulation and search, ingestion, ports |
-| [weft](https://github.com/beyond10x/weft) | a product built on cloudspec: one cloud architecture, deployed to a target, that runs a multi-tenant service where operators run the cloud and tenants deploy their workloads |
-| [substrate](https://github.com/beyond10x/substrate) | a runtime on one node (confined processes and workspaces) that a realization may target |
-| [agenticspec](https://github.com/beyond10x/agenticspec) | the same approach for agent sessions; cloudspec follows its layout |
+| cloudspec | building blocks, architecture documents, KPIs, translation in and out, the in-memory runtime, simulation and search, ingestion, ports |
+| [weft](https://github.com/beyond10x/weft) | the runtime that realizes a cloudspec specification on a placement through ports and adapters; its first example specification is the enterprise multi-tenant cloud, whose tenancy, access, catalog, metering and consoles are the example's, not weft's core |
+| [substrate](https://github.com/beyond10x/substrate) | a runtime on one node (confined processes and workspaces) that weft's node-layer adapters use |
+| [agenticspec](https://github.com/beyond10x/agenticspec) | the same approach for agent sessions; its architectures and deployment bundles are workloads a cloudspec architecture contains, and it renders them |
+| [codespec](https://github.com/beyond10x/codespec) | the same intermediate-representation approach for code: source to `cir/1` to source, checked by running both |
 
 ## Develop
 

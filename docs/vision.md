@@ -5,9 +5,14 @@ Status: draft, 2026-11-28. Citations as in [`boundary.md`](boundary.md) (`weft:`
 today, in any repository; "Missing" is what cloudspec has to add.
 
 cloudspec is the specification level for infrastructure and cloud architectures, as agenticspec
-is for agent sessions. weft is the first product built on it: one cloud architecture, deployed to a
-target such as AWS, that runs a multi-tenant service where operators run the cloud and tenants
-deploy their workloads.
+is for agent sessions, and their intermediate representation: cloudspec is to infrastructure what
+codespec is to code. Every source translates into a cloudspec specification, every target is
+generated out of one (§ 12), and an in-memory runtime runs any of them in one process (§ 13).
+
+weft is the runtime that realizes a cloudspec specification on a placement through ports and
+adapters. The enterprise multi-tenant cloud, where operators run the cloud and tenants deploy their
+workloads, is one example specification weft runs; its product layers (tenancy, access, catalog,
+metering, consoles) are that example's, not weft's core (`boundary.md` § Roles).
 
 ## 1. Layered building blocks
 
@@ -53,8 +58,8 @@ links, and is checked against the blocks before anything is built.
 - Exists: weft's formations, topology as rows frozen into revisions
   (`weft:ess/4-applications/formations.yaml:5-11`). agenticspec's architecture documents and
   `agenticspec sim check <architecture.yaml>` (`agenticspec:README.md` § Use).
-- Missing: an architecture format of cloudspec, its check, and weft's own architecture written in
-  it as the first example.
+- Missing: an architecture format of cloudspec, its check, and the multi-tenant cloud weft runs
+  written in it as the first example.
 
 ## 5. The best architecture for a use case
 
@@ -119,8 +124,9 @@ Explore architectures, run evaluations and searches, and watch a simulation.
 
 ## 10. Realization: ports and targets
 
-Given an architecture and a configuration, extract the ports a target must serve, and deploy to a
-runtime (plain Kubernetes, substrate) or to a vendor's managed services.
+Given an architecture and a configuration, extract the ports a runtime must serve. weft serves
+them with an adapter per port and placement (local, hosts, aws, kubernetes, memory); substrate
+serves the node layer on a host. Files for other orchestrators come from the generators of § 12.
 
 - Exists: weft's platform-ports design: 7 node-layer and 9 cloud-layer ports, rules every port
   follows, adapters per placement (`platform-ports:51-73`, `:86-116`, `:448-472`); weft's lowering
@@ -130,8 +136,55 @@ runtime (plain Kubernetes, substrate) or to a vendor's managed services.
 - Missing: ports declared in the specification (E7-E10); a command that reads an architecture and
   a configuration and lists the ports and operations it needs; adapters per target.
 
-## 11. weft as the first product
+## 11. weft: the runtime, and its first example
 
-- Exists: weft (`weft:README.md`, `weft:docs/implementation.md`).
-- Missing: weft built from cloudspec's blocks plus its product domains (`boundary.md`
-  § weft after the cut).
+- Exists: weft (`weft:README.md`, `weft:docs/implementation.md`), its specification still holding
+  the runtime and the multi-tenant example in one system.
+- Missing: weft as the runtime of cloudspec specifications, and the multi-tenant cloud as an
+  example specification it runs, built from cloudspec's blocks plus the example's product domains
+  (`boundary.md` § weft after the cut).
+
+## 12. Translation in and out
+
+cloudspec is the intermediate representation: inbound translators read a source into a cloudspec
+specification, outbound generators write a target from one.
+
+- Inbound: Helm chart, Kubernetes manifests, a live cluster, Docker Compose,
+  `agenticspec-deployment/1`, an ESS system. Outbound: Kubernetes manifests, Helm, Nomad job,
+  Amazon ECS task definitions, Docker Compose, systemd units, Terraform, `memory`, weft.
+- Every translation is deterministic, keyed by source digest and translator version, writes a
+  coverage report (mapped, mapped with loss, refused), keeps what it cannot express verbatim as a
+  `foreign` element listed as a refusal, and grants nothing the source does not declare.
+- A translation counts when the source and the generated target pass the same check: the same
+  seeded simulation on the in-memory runtime gives the same KPIs within stated tolerances, and the
+  same structural facts hold (entry points, links, grants, claims). codespec does the same for
+  code: the original and every output print the same bytes on the same seeded inputs
+  (`codespec:README.md`).
+- Exists: weft's translator model with coverage reports (`weft:docs/domain-sketch.md:354-366`,
+  `weft:ess/6-delivery/deployments.yaml`), specified, not built. ESS's path for Kubernetes only:
+  `infra-observation/1` to `infra-ir/1`, projected back with `ess generate project kubernetes`
+  (`ess:examples/k3d-dev-cluster/README.md:3`, `:13`, `:137`). agenticspec's design of its
+  deployment bundle (`boundary.md` § Agents).
+- Missing: the architecture format (§ 4), every translator and generator, the equivalence check.
+
+## 13. In-memory runtime
+
+One process runs any cloudspec architecture, deterministic under a seed: each component a
+behavioural model (a queue with capacity and throughput, an endpoint with latency and failure rate,
+a store, a job, an agent unit), each port served in memory (machines, exec, edge, objects,
+secrets). It is the engine of § 5 and § 7, the reference runtime of the equivalence check (§ 12),
+the live backend of the studio (§ 9) and the `memory` target.
+
+- Exists: `weft-sim simulate` on the interpreted model with invariants after every step
+  (`weft:tools/sim/src/simulate.rs:1-3`); weft-testkit's in-process control host
+  (`weft:product/cloud/crates/weft-testkit/src/in_process.rs:1-4`).
+- Missing: behavioural models per block, in-memory ports, a seeded scheduler of events.
+
+## 14. Agents as workloads
+
+An agenticspec architecture or a single agent (a job, a scheduled job, a persistent service) is a
+workload kind a cloudspec architecture can contain; agenticspec draws it (`boundary.md` § Agents).
+
+- Exists: agenticspec's architectures and renderer (`agenticspec:architectures/`,
+  `agenticspec sim render`); weft's `Agent` package kind (`weft:ess/4-applications/workloads.yaml:35`).
+- Missing: the agent workload in the blocks, the inbound translator of agenticspec's bundle.
