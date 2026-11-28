@@ -9,7 +9,7 @@ relations:
 - serves: vision:cloudspec
 - depends_on: story:translate-in-helm
 - depends_on: story:agent-workload-kind
-revision: 2
+revision: 3
 ---
 ## Epic
 
@@ -33,3 +33,19 @@ Decomposes `epic:translation`, first outbound generator.
 From the architecture of the Helm fixture and from the example architecture with an agent workload,
 the generator writes manifests equal to committed golden files, and every construct with no
 Kubernetes form is named in the generator's coverage report.
+
+Secret and egress references (a consumer's requirement R68, relayed 2026-11-28):
+
+- The generator writes only the secret names and egress destinations its input declares per part,
+  by name, never a value.
+- A check of generated manifests (part of the generator's command, run on its own output and on a
+  given manifest set) refuses, each case naming the manifest, the object path and the rule, never
+  the refused value:
+  - a reference to a secret the input does not declare, including a kustomize `secretGenerator`
+    entry;
+  - a secret value: `literals` of a `secretGenerator`, a `Secret` with `data` or `stringData`;
+  - an egress destination the input does not declare;
+  - an unknown key in the egress annotation namespace (a misspelled key is refused, not read as
+    "no reference").
+- One broken manifest set per case under `fixtures/`, each refused for that case alone; the
+  refusal output of each holds no byte of the refused value.
