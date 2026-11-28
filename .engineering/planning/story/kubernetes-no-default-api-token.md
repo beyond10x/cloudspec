@@ -2,11 +2,15 @@
 format: aep.planning-md/3
 id: story:kubernetes-no-default-api-token
 kind: story
-status: draft
+status: active
 title: No cluster API token in a generated workload unless declared
 relations:
 - decomposes: epic:translation
-revision: 1
+- serves: vision:cloudspec
+revision: 3
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T09:18:11Z", actor: "human:operator", revision: 2}
+- {from: "proposed", to: "active", at: "2026-11-28T09:18:11Z", actor: "human:operator", revision: 3}
 ---
 ## Epic
 
