@@ -6,11 +6,11 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/1",
-        "digest": "sha256:8683712f764888be82e7d86bbfe9974b7f14396203ceb84620326361e3dd0fd4"
+        "digest": "sha256:a267d65b7809a634cb0db5b30a84c082da267e38570594bdeec84a71e584426f"
       },
       "counts": {
-        "mapped": 28,
-        "mapped_with_loss": 4,
+        "mapped": 30,
+        "mapped_with_loss": 6,
         "refused": 0
       },
       "entries": [
@@ -157,6 +157,18 @@
           "note": "reaches the target's served ports"
         },
         {
+          "object": "links[1]",
+          "status": "mapped_with_loss",
+          "to": "Service runner",
+          "note": "a data link (push of tree over ssh, queue to runner): Kubernetes moves no data set between workloads, the runtime does; reaches the target's served ports"
+        },
+        {
+          "object": "links[2]",
+          "status": "mapped_with_loss",
+          "to": "Service runner",
+          "note": "a data link (pull of products over ssh, queue to runner): Kubernetes moves no data set between workloads, the runtime does; reaches the target's served ports"
+        },
+        {
           "object": "network_policy",
           "status": "mapped",
           "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
@@ -192,9 +204,21 @@
           "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
         },
         {
+          "object": "links[1].network",
+          "status": "mapped",
+          "to": "NetworkPolicy build-node/allow-runner ingress[2], NetworkPolicy workstation/allow-queue egress[1]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "links[2].network",
+          "status": "mapped",
+          "to": "NetworkPolicy build-node/allow-runner ingress[3], NetworkPolicy workstation/allow-queue egress[2]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
           "object": "parts.queue.network.dns",
           "status": "mapped",
-          "to": "NetworkPolicy workstation/allow-queue egress[1]",
+          "to": "NetworkPolicy workstation/allow-queue egress[3]",
           "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
         }
       ]

@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: queue
     cloudspec/source-format: cloudspec-architecture/1
-    cloudspec/source-digest: sha256:8683712f764888be82e7d86bbfe9974b7f14396203ceb84620326361e3dd0fd4
+    cloudspec/source-digest: sha256:a267d65b7809a634cb0db5b30a84c082da267e38570594bdeec84a71e584426f
     cloudspec/source-path: parts.queue
 spec:
   replicas: 1
@@ -24,7 +24,7 @@ spec:
       annotations:
         cloudspec/part: queue
         cloudspec/source-format: cloudspec-architecture/1
-        cloudspec/source-digest: sha256:8683712f764888be82e7d86bbfe9974b7f14396203ceb84620326361e3dd0fd4
+        cloudspec/source-digest: sha256:a267d65b7809a634cb0db5b30a84c082da267e38570594bdeec84a71e584426f
         cloudspec/source-path: parts.queue
     spec:
       automountServiceAccountToken: false

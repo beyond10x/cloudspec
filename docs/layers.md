@@ -520,6 +520,19 @@ or FIFO port from a part outside the target's scope (`socket_cross_scope`), and 
 single address, a relative socket path or a `bind` on a socket (`unknown_value`). The Kubernetes
 generator refuses unix and FIFO ports by name (`socket_no_kubernetes_form`).
 
+### Data links
+
+`LinkProtocol` is a closed list: `http`, `grpc`, `tcp`, `udp`, `ssh` (and `a2a`, `schedule`, which
+the agenticspec translator writes; the format table lists them as `extra`). A link that moves a data
+set declares `data: push | pull | both` (`cloud.architecture.DataDirection`), seen from the caller,
+and names the data set in `carries`: a tree synced to a build node is `{from: daemon, to: node,
+carries: tree, protocol: ssh, data: push}`, its products copied back `{..., carries: products,
+data: pull}`. The checker refuses a protocol outside the list (`unknown_protocol`) and `data` on a
+protocol that moves no data set (`udp`, `a2a`, `schedule`) or on none (`data_protocol`); `data` is
+part of a link's identity, so two links that differ only in it are both declared. The Kubernetes
+generator lists each data link in coverage, mapped with loss: the reach between the ends is kept,
+the data set is moved by the runtime.
+
 ## Layout
 
 The layout is the one orgspec and agenticspec share, so metaspec reads cloudspec as a pack with no

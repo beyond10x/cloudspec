@@ -7,7 +7,7 @@
 //! - `unknown_link_parts`: a link's `from` or `to` names no part;
 //! - `unknown_container`: `in` or `per` names no part;
 //! - `border_without_part`: a name on the border is no part;
-//! - `link_declared_twice`: two links with the same `from`, `to`, `carries`, `protocol`,
+//! - `link_declared_twice`: two links with the same `from`, `to`, `carries`, `protocol`, `data`,
 //!   `from_port` and `to_port`;
 //! - `unknown_field`: a field no block of the part's block and kind declares, named with its path
 //!   (`parts.<part>.<field>`), or an unknown top-level or link field;
@@ -34,7 +34,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 12] = [
+pub const RULES: [&str; 13] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -47,6 +47,7 @@ pub const RULES: [&str; 12] = [
     "placement_form",
     "host_path_relative",
     "socket_cross_scope",
+    "data_protocol",
 ];
 
 const DOCUMENT: &str = "cloudspec-architecture/1";
@@ -298,7 +299,7 @@ pub fn check(doc: &Value) -> Vec<Violation> {
             );
         }
         rules::link(&mut c, &lp, &subject, l, &parts);
-        let key: Vec<String> = ["from", "to", "carries", "protocol", "from_port", "to_port"]
+        let key: Vec<String> = ["from", "to", "carries", "protocol", "data", "from_port", "to_port"]
             .into_iter()
             .map(|k| l.get(k).and_then(text).unwrap_or_default())
             .collect();
@@ -307,7 +308,7 @@ pub fn check(doc: &Value) -> Vec<Violation> {
                 "link_declared_twice",
                 &subject,
                 &lp,
-                format!("{lp}: the same link (from, to, carries, protocol and ports) is declared before"),
+                format!("{lp}: the same link (from, to, carries, protocol, data and ports) is declared before"),
             );
         }
     }

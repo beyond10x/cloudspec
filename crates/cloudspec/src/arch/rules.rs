@@ -10,6 +10,8 @@
 //! - `socket_cross_scope`: a link whose `to_port` names a `unix` or `fifo` port of its target,
 //!   from a part outside the target's scope (`story:socket-ports`); such a link needs no
 //!   `protocol`;
+//! - `data_protocol`: a link with `data` (push, pull or both) on a protocol that moves no data
+//!   set, or on none (`story:data-links`);
 //! - `unknown_value` also for an `upgrade` that is neither `restart` nor `{reload: {signal}}`,
 //!   and for a `volumes` entry that is no `{host_path, mount, mode: ro | rw}`, and
 //!   for a served port with no single address (`tcp`, `port`, `unix`, `fifo`), a relative
@@ -177,7 +179,11 @@ fn scope_of<'a>(parts: &[(&'a str, &'a Value)], name: &'a str) -> Option<&'a str
     None
 }
 
-/// The rules on one link: a link to a unix or fifo port comes from a part in the target's scope.
+/// The protocols that move a data set: a stream of bytes both ways. udp, a2a and schedule do not.
+const DATA_PROTOCOLS: [&str; 4] = ["ssh", "tcp", "http", "grpc"];
+
+/// The rules on one link: `data` only on a protocol that moves data; a link to a unix or fifo port
+/// comes from a part in the target's scope.
 pub(super) fn link(
     c: &mut Checker,
     lp: &str,
@@ -185,6 +191,21 @@ pub(super) fn link(
     l: &Value,
     parts: &[(&str, &Value)],
 ) {
+    if l.get("data").is_some() {
+        let protocol = str_at(l, &["protocol"]);
+        if !protocol.is_some_and(|x| DATA_PROTOCOLS.contains(&x)) {
+            c.add(
+                "data_protocol",
+                subject,
+                &format!("{lp}.data"),
+                format!(
+                    "{lp}.data: {} moves no data set; data needs one of {}",
+                    protocol.map_or("a link with no protocol".to_owned(), |x| format!("protocol {x}")),
+                    DATA_PROTOCOLS.join(", ")
+                ),
+            );
+        }
+    }
     let (Some(from), Some(to)) = (str_at(l, &["from"]), str_at(l, &["to"])) else {
         return;
     };

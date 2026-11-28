@@ -37,11 +37,19 @@ types:
   - name: cloud.architecture.ConfigName
     kind: newtype
     of: String
-  # OPEN: the sketch names a link's protocol but no list. Taken: the four below.
+  # OPEN: the sketch names a link's protocol but no list. Taken: the four below, and Ssh
+  # (story:data-links, new in cloudspec): a closed list.
   # weft@6798e7d:ess/4-applications/formations.yaml:58
   - name: cloud.architecture.LinkProtocol
     kind: enum
-    variants: [Http, Grpc, Tcp, Udp]
+    variants: [Http, Grpc, Tcp, Udp, Ssh]
+
+  # New in cloudspec (story:data-links): the way a link moves a named data set (its `carries`),
+  # seen from the caller: `Push` copies from the caller to the target, `Pull` from the target to the
+  # caller, `Both` either way.
+  - name: cloud.architecture.DataDirection
+    kind: enum
+    variants: [Push, Pull, Both]
 
   # Section 3, `Formation` "a quota slice" and `Environment` "its own ... quotas": a list of
   # cloud.shared.ResourceAmount, one amount of one resource class (section 6). The shared type
@@ -263,6 +271,9 @@ entities:
         type: cloud.architecture.LinkProtocol
       - name: port
         type: cloud.edge.Port
+      # story:data-links: absent on a link that moves no data set.
+      - name: data
+        type: Optional<cloud.architecture.DataDirection>
     relations:
       - {name: caller, kind: references, target: cloud.architecture.Component, cardinality: one, via: caller_component_id}
       - {name: target, kind: references, target: cloud.architecture.Component, cardinality: one, via: target_component_id}
@@ -1273,6 +1284,7 @@ commands:
       - {name: target_component_id, type: cloud.shared.ComponentId}
       - {name: protocol, type: cloud.architecture.LinkProtocol}
       - {name: port, type: cloud.edge.Port}
+      - {name: data, type: Optional<cloud.architecture.DataDirection>}
     outcomes:
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
@@ -1301,6 +1313,7 @@ commands:
               - target_component_id == input.target_component_id
               - protocol == input.protocol
               - port == input.port
+              - data == input.data
           exists: true
         error: cloud.architecture.LinkExists
       - name: added
@@ -1312,6 +1325,7 @@ commands:
           target_component_id: input.target_component_id
           protocol: input.protocol
           port: input.port
+          data: input.data
         emits: [cloud.architecture.LinkAdded]
         payload:
           cloud.architecture.LinkAdded:

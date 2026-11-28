@@ -6,12 +6,16 @@ external: [kind]
 link:
   from: {from: cloud.architecture.Link.caller_component_id}
   to: {from: cloud.architecture.Link.target_component_id}
-  carries: {note: "a protocol or a contract operation; blocks/ has no protocol block (layer 0) and no contract (layer 1) yet"}
+  carries: {note: "a protocol, a contract operation, or the data set a link with data moves; blocks/ has no protocol block (layer 0) and no contract (layer 1) yet"}
   protocol:
     from: cloud.architecture.Link.protocol
     enum: cloud.architecture.LinkProtocol
     extra: [a2a, schedule]
     note: a2a and schedule are transports the agenticspec translator writes as a link protocol (schedule, a clock of one unit starting a scheduled unit); LinkProtocol lacks them
+  data:
+    from: cloud.architecture.Link.data
+    enum: cloud.architecture.DataDirection
+    note: push, pull or both, of the data set the link carries; only on a protocol that moves data (data_protocol)
   from_port: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
   to_port: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
   source: {note: "story:source-field; not in blocks/"}

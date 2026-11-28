@@ -45,6 +45,8 @@
 //! A workload's `volumes` (host directories) are `hostPath` volumes of type `Directory`,
 //! mounted at their own path for `mount: same`, read-only for `mode: ro`, mapped with loss
 //! (node-local data).
+//! A link with `data` (push, pull or both of the data set it carries) is mapped with loss: the
+//! reach between its ends is kept, the data set is moved by the runtime.
 //!
 //! The network rules of the units (default deny, one allow rule per link and per addressed egress
 //! destination) are written by [`network`].
@@ -405,24 +407,35 @@ pub fn generate(
 
     for (i, l) in seq(arch.get("links")).iter().enumerate() {
         let to = str_at(l, &["to"]).unwrap_or("");
-        if parts.iter().any(|(pn, p)| *pn == to && serves(p)) {
-            step.mapped(
-                &format!("links[{i}]"),
-                &format!("Service {to}"),
-                "reaches the target's served ports",
-            );
+        let obj = format!("links[{i}]");
+        let service = format!("Service {to}");
+        let (reach, note) = if parts.iter().any(|(pn, p)| *pn == to && serves(p)) {
+            (Some(service.as_str()), "reaches the target's served ports")
         } else if network::between_units(arch, l) {
-            step.loss(
-                &format!("links[{i}]"),
+            (
                 None,
                 "the target serves no port: no Service; its network rule allows the whole unit",
-            );
+            )
         } else {
-            step.loss(
-                &format!("links[{i}]"),
+            (
                 None,
                 "the target serves no port: no Service, the link has no Kubernetes form",
+            )
+        };
+        // A data link moves a data set; Kubernetes keeps only the reach between the two ends.
+        if let Some(d) = str_at(l, &["data"]) {
+            let carries = str_at(l, &["carries"]).unwrap_or("");
+            let protocol = str_at(l, &["protocol"]).unwrap_or("");
+            let from = str_at(l, &["from"]).unwrap_or("");
+            step.loss(
+                &obj,
+                reach,
+                &format!("a data link ({d} of {carries} over {protocol}, {from} to {to}): Kubernetes moves no data set between workloads, the runtime does; {note}"),
             );
+        } else if let Some(r) = reach {
+            step.mapped(&obj, r, note);
+        } else {
+            step.loss(&obj, None, note);
         }
     }
     for x in seq(arch.get("border")) {

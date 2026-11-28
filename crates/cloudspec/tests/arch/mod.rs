@@ -9,8 +9,9 @@ use serde_json::Value;
 
 use super::{cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T};
 
-const RULES: [&str; 12] = [
+const RULES: [&str; 13] = [
     "border_without_part",
+    "data_protocol",
     "host_path_relative",
     "link_declared_twice",
     "placement_form",
@@ -125,7 +126,11 @@ fn each_broken_architecture_is_refused_for_its_rule_alone() {
             let subject = v["subject"].as_str().unwrap();
             let link = matches!(
                 rule,
-                "unknown_link_parts" | "link_declared_twice" | "unknown_protocol" | "socket_cross_scope"
+                "unknown_link_parts"
+                    | "link_declared_twice"
+                    | "unknown_protocol"
+                    | "socket_cross_scope"
+                    | "data_protocol"
             );
             if link {
                 let (ends, carries) = subject.split_once(':').unwrap();

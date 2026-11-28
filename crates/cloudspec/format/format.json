@@ -23,7 +23,17 @@
   ],
   "link": {
     "carries": {
-      "note": "a protocol or a contract operation; blocks/ has no protocol block (layer 0) and no contract (layer 1) yet"
+      "note": "a protocol, a contract operation, or the data set a link with data moves; blocks/ has no protocol block (layer 0) and no contract (layer 1) yet"
+    },
+    "data": {
+      "from": "cloud.architecture.Link.data",
+      "enum": "cloud.architecture.DataDirection",
+      "note": "push, pull or both, of the data set the link carries; only on a protocol that moves data (data_protocol)",
+      "values": [
+        "push",
+        "pull",
+        "both"
+      ]
     },
     "from": {
       "from": "cloud.architecture.Link.caller_component_id"
@@ -44,6 +54,7 @@
         "grpc",
         "tcp",
         "udp",
+        "ssh",
         "a2a",
         "schedule"
       ]

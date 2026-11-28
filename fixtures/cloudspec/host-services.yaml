@@ -1,6 +1,6 @@
 format: cloudspec-architecture/1
 architecture: host-services
-summary: Two placed scopes, a workstation host and a leased build node of a pool, each with one service mounting a host directory; the Kubernetes golden of the host constructs a cluster can hold, under fixtures/kubernetes/host-services.
+summary: Two placed scopes, a workstation host and a leased build node of a pool, each with one service mounting a host directory, a tree pushed to the build node and its products pulled back over ssh; the Kubernetes golden of the host constructs a cluster can hold, under fixtures/kubernetes/host-services.
 parts:
   workstation:
     block: scope
@@ -41,3 +41,13 @@ links:
   to: runner
   carries: job
   protocol: tcp
+- from: queue
+  to: runner
+  carries: tree
+  protocol: ssh
+  data: push
+- from: queue
+  to: runner
+  carries: products
+  protocol: ssh
+  data: pull

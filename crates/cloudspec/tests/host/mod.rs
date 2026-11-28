@@ -451,3 +451,91 @@ fn generate_kubernetes_refuses_unix_and_fifo_ports_by_name_and_maps_the_tcp_form
     let d = std::fs::read_to_string(out.join("deployment-ws-api.yaml")).unwrap();
     assert!(d.contains("containerPort: 8080"), "{d}");
 }
+
+/// Two scopes `ws` and `node`, a daemon in each, and the links `links` (YAML lines).
+fn data_links(name: &str, links: &str) -> String {
+    arch(
+        name,
+        &format!(
+            "{}  node:
+    block: scope
+  sshd:
+    block: workloads
+    kind: process
+    shape: daemon
+    in: node
+    command: [sshd]
+    isolation: none
+    run_as: {{user: builder}}
+    ports:
+    - {{name: ssh, tcp: 22}}
+links:
+{links}",
+            daemon("    isolation: none\n    run_as: {user: deployer}\n")
+        ),
+    )
+}
+
+#[test]
+fn a_link_over_ssh_may_push_pull_or_both_a_named_data_set() {
+    let f = data_links(
+        "host-data-links",
+        "- {from: poold, to: sshd, carries: tree, protocol: ssh, data: push}
+- {from: poold, to: sshd, carries: tree, protocol: ssh, data: pull}
+- {from: poold, to: sshd, carries: cache, protocol: tcp, data: both}
+- {from: poold, to: sshd, carries: job, protocol: ssh}
+- {from: poold, to: sshd, carries: logs, protocol: http, data: pull}
+- {from: poold, to: sshd, carries: state, protocol: grpc, data: push}
+",
+    );
+    valid(&f);
+}
+
+#[test]
+fn data_on_a_protocol_that_moves_none_is_refused_as_data_protocol() {
+    for (name, link) in [
+        ("udp", "{from: poold, to: sshd, carries: tree, protocol: udp, data: push}"),
+        ("schedule", "{from: poold, to: sshd, carries: tree, protocol: schedule, data: push}"),
+        ("a2a", "{from: poold, to: sshd, carries: tree, protocol: a2a, data: both}"),
+        ("none", "{from: poold, to: sshd, carries: tree, data: pull}"),
+    ] {
+        let f = data_links(&format!("host-data-{name}"), &format!("- {link}\n"));
+        refused(&f, "data_protocol", "poold->sshd:tree", "links[0].data");
+    }
+    let f = data_links(
+        "host-data-value",
+        "- {from: poold, to: sshd, carries: tree, protocol: ssh, data: sideways}\n",
+    );
+    refused(&f, "unknown_value", "poold->sshd:tree", "links[0].data");
+    let f = data_links(
+        "host-data-rsync",
+        "- {from: poold, to: sshd, carries: tree, protocol: rsync}\n",
+    );
+    refused(&f, "unknown_protocol", "poold->sshd:tree", "links[0].protocol");
+    let f = data_links(
+        "host-data-twice",
+        "- {from: poold, to: sshd, carries: tree, protocol: ssh, data: push}
+- {from: poold, to: sshd, carries: tree, protocol: ssh, data: push}
+",
+    );
+    refused(&f, "link_declared_twice", "poold->sshd:tree", "links[1]");
+}
+
+#[test]
+fn two_data_links_between_the_same_scopes_with_opposite_data_both_appear_in_coverage() {
+    let cov = coverage(&fixtures().join("kubernetes/host-services/coverage.json"));
+    for (i, d, carries) in [(1, "push", "tree"), (2, "pull", "products")] {
+        let e = entry(&cov, G, &format!("links[{i}]"));
+        assert_eq!(e["status"], "mapped_with_loss", "{e}");
+        assert_eq!(e["to"], "Service runner", "{e}");
+        let note = e["note"].as_str().unwrap();
+        assert!(
+            note.starts_with(&format!("a data link ({d} of {carries} over ssh, queue to runner)")),
+            "{e}"
+        );
+        assert_eq!(
+            entry(&cov, G, &format!("links[{i}].network"))["status"],
+            "mapped"
+        );
+    }
+}
