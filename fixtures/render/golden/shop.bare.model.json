@@ -4,24 +4,45 @@
   "summary": "A hand-written neutral architecture for the page renderer. An operator scope holds a tenant scope, which holds one sandbox per agent; a public endpoint on the border reaches the shop API, which calls the agent, publishes to a stream and needs a key-value store; the agent uses a speech engine over two parallel links; one use port has no link.",
   "regions": [
     {
-      "id": "operator",
-      "label": "operator",
+      "id": "layer-1",
+      "label": "1 contracts",
+      "regions": []
+    },
+    {
+      "id": "layer-5",
+      "label": "5 workloads",
       "regions": [
         {
-          "id": "tenant-a",
-          "label": "tenant-a",
-          "in": "operator",
+          "id": "operator",
+          "label": "operator",
           "regions": [
             {
-              "id": "sandbox",
-              "label": "sandbox",
-              "in": "tenant-a",
-              "per": "agent",
-              "regions": []
+              "id": "tenant-a",
+              "label": "tenant-a",
+              "in": "operator",
+              "regions": [
+                {
+                  "id": "sandbox",
+                  "label": "sandbox",
+                  "in": "tenant-a",
+                  "per": "agent",
+                  "regions": []
+                }
+              ]
             }
           ]
         }
       ]
+    },
+    {
+      "id": "layer-7",
+      "label": "7 edge",
+      "regions": []
+    },
+    {
+      "id": "layer-13",
+      "label": "13 actors",
+      "regions": []
     }
   ],
   "nodes": [
@@ -30,6 +51,16 @@
       "label": "customer",
       "group": "actor",
       "badges": [
+        {
+          "name": "block",
+          "value": "actors",
+          "on": "panel"
+        },
+        {
+          "name": "layer",
+          "value": "13 actors",
+          "on": "panel"
+        },
         {
           "name": "kind",
           "value": "human"
@@ -42,7 +73,8 @@
           "name": "border",
           "value": "faces outside"
         }
-      ]
+      ],
+      "region": "layer-13"
     },
     {
       "id": "public",
@@ -50,14 +82,30 @@
       "group": "edge",
       "badges": [
         {
+          "name": "block",
+          "value": "endpoints",
+          "on": "panel"
+        },
+        {
+          "name": "layer",
+          "value": "7 edge",
+          "on": "panel"
+        },
+        {
           "name": "kind",
           "value": "public"
+        },
+        {
+          "name": "protocol",
+          "value": "https",
+          "on": "panel"
         },
         {
           "name": "border",
           "value": "faces outside"
         }
-      ]
+      ],
+      "region": "layer-7"
     },
     {
       "id": "api",
@@ -65,12 +113,37 @@
       "group": "workload",
       "badges": [
         {
+          "name": "block",
+          "value": "workloads",
+          "on": "panel"
+        },
+        {
+          "name": "layer",
+          "value": "5 workloads",
+          "on": "panel"
+        },
+        {
           "name": "kind",
           "value": "service"
         },
         {
+          "name": "role",
+          "value": "gateway",
+          "on": "panel"
+        },
+        {
+          "name": "package",
+          "value": "shop-api",
+          "on": "panel"
+        },
+        {
           "name": "replicas",
           "value": "2"
+        },
+        {
+          "name": "scale",
+          "value": "min 2, max 6, signal cloud.requests_per_second",
+          "on": "panel"
         }
       ],
       "region": "tenant-a"
@@ -81,8 +154,28 @@
       "group": "workload",
       "badges": [
         {
+          "name": "block",
+          "value": "workloads",
+          "on": "panel"
+        },
+        {
+          "name": "layer",
+          "value": "5 workloads",
+          "on": "panel"
+        },
+        {
           "name": "kind",
           "value": "agent"
+        },
+        {
+          "name": "role",
+          "value": "assistant",
+          "on": "panel"
+        },
+        {
+          "name": "package",
+          "value": "shop-agent",
+          "on": "panel"
         },
         {
           "name": "replicas",
@@ -97,8 +190,28 @@
       "group": "workload",
       "badges": [
         {
+          "name": "block",
+          "value": "workloads",
+          "on": "panel"
+        },
+        {
+          "name": "layer",
+          "value": "5 workloads",
+          "on": "panel"
+        },
+        {
           "name": "kind",
           "value": "service"
+        },
+        {
+          "name": "role",
+          "value": "speech_to_text",
+          "on": "panel"
+        },
+        {
+          "name": "package",
+          "value": "stt",
+          "on": "panel"
         },
         {
           "name": "replicas",
@@ -113,8 +226,28 @@
       "group": "workload",
       "badges": [
         {
+          "name": "block",
+          "value": "workloads",
+          "on": "panel"
+        },
+        {
+          "name": "layer",
+          "value": "5 workloads",
+          "on": "panel"
+        },
+        {
           "name": "kind",
           "value": "service"
+        },
+        {
+          "name": "role",
+          "value": "fulfilment",
+          "on": "panel"
+        },
+        {
+          "name": "package",
+          "value": "shop-worker",
+          "on": "panel"
         },
         {
           "name": "replicas",
@@ -127,15 +260,82 @@
       "id": "events",
       "label": "events",
       "group": "stream",
-      "badges": [],
-      "region": "tenant-a"
+      "badges": [
+        {
+          "name": "block",
+          "value": "stream",
+          "on": "panel"
+        },
+        {
+          "name": "layer",
+          "value": "1 contracts",
+          "on": "panel"
+        },
+        {
+          "name": "scope",
+          "value": "tenant-a",
+          "on": "panel"
+        },
+        {
+          "name": "contract",
+          "value": "stream",
+          "on": "panel"
+        },
+        {
+          "name": "floor",
+          "value": "order per_key, delivery at_least_once",
+          "on": "panel"
+        },
+        {
+          "name": "retention",
+          "value": "7d",
+          "on": "panel"
+        }
+      ],
+      "region": "layer-1"
     },
     {
       "id": "cache",
       "label": "cache",
       "group": "need",
-      "badges": [],
-      "region": "tenant-a"
+      "badges": [
+        {
+          "name": "block",
+          "value": "key_value_store",
+          "on": "panel"
+        },
+        {
+          "name": "layer",
+          "value": "1 contracts",
+          "on": "panel"
+        },
+        {
+          "name": "scope",
+          "value": "tenant-a",
+          "on": "panel"
+        },
+        {
+          "name": "contract",
+          "value": "key_value_store",
+          "on": "panel"
+        },
+        {
+          "name": "engines required",
+          "value": "valkey",
+          "on": "panel"
+        },
+        {
+          "name": "engines refused",
+          "value": "memcached",
+          "on": "panel"
+        },
+        {
+          "name": "floor",
+          "value": "durability zone, consistency strong",
+          "on": "panel"
+        }
+      ],
+      "region": "layer-1"
     }
   ],
   "ports": [
@@ -282,194 +482,6 @@
     }
   ],
   "panels": [
-    {
-      "title": "Parts",
-      "columns": [
-        "part",
-        "property",
-        "value"
-      ],
-      "rows": [
-        [
-          "customer",
-          "block",
-          "actors"
-        ],
-        [
-          "public",
-          "block",
-          "endpoints"
-        ],
-        [
-          "public",
-          "protocol",
-          "https"
-        ],
-        [
-          "api",
-          "block",
-          "workloads"
-        ],
-        [
-          "api",
-          "role",
-          "gateway"
-        ],
-        [
-          "api",
-          "package",
-          "shop-api"
-        ],
-        [
-          "api",
-          "scale",
-          "min 2, max 6, signal cloud.requests_per_second"
-        ],
-        [
-          "agent",
-          "block",
-          "workloads"
-        ],
-        [
-          "agent",
-          "role",
-          "assistant"
-        ],
-        [
-          "agent",
-          "package",
-          "shop-agent"
-        ],
-        [
-          "stt-engine",
-          "block",
-          "workloads"
-        ],
-        [
-          "stt-engine",
-          "role",
-          "speech_to_text"
-        ],
-        [
-          "stt-engine",
-          "package",
-          "stt"
-        ],
-        [
-          "worker",
-          "block",
-          "workloads"
-        ],
-        [
-          "worker",
-          "role",
-          "fulfilment"
-        ],
-        [
-          "worker",
-          "package",
-          "shop-worker"
-        ],
-        [
-          "events",
-          "block",
-          "stream"
-        ],
-        [
-          "events",
-          "contract",
-          "stream"
-        ],
-        [
-          "events",
-          "floor",
-          "order per_key, delivery at_least_once"
-        ],
-        [
-          "events",
-          "retention",
-          "7d"
-        ],
-        [
-          "cache",
-          "block",
-          "key_value_store"
-        ],
-        [
-          "cache",
-          "contract",
-          "key_value_store"
-        ],
-        [
-          "cache",
-          "engines required",
-          "valkey"
-        ],
-        [
-          "cache",
-          "engines refused",
-          "memcached"
-        ],
-        [
-          "cache",
-          "floor",
-          "durability zone, consistency strong"
-        ]
-      ]
-    },
-    {
-      "title": "Links",
-      "columns": [
-        "from",
-        "to",
-        "carries",
-        "links"
-      ],
-      "rows": [
-        [
-          "customer",
-          "public",
-          "https",
-          "1"
-        ],
-        [
-          "public",
-          "api.web",
-          "http/1",
-          "1"
-        ],
-        [
-          "api.assist",
-          "agent.assist",
-          "shop.assist/1",
-          "1"
-        ],
-        [
-          "api.placed",
-          "events",
-          "stream.append",
-          "1"
-        ],
-        [
-          "worker",
-          "events",
-          "stream.read",
-          "1"
-        ],
-        [
-          "api.cache",
-          "cache",
-          "key_value_store.put",
-          "1"
-        ],
-        [
-          "agent",
-          "stt-engine.audio",
-          "speech_to_text/1",
-          "2"
-        ]
-      ]
-    },
     {
       "title": "Ports",
       "columns": [
@@ -619,6 +631,33 @@
           "renderer"
         ]
       ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "workload",
+      "colour": "#2f6fb0",
+      "icon": "chip"
+    },
+    {
+      "name": "stream",
+      "colour": "#7a4fb8",
+      "icon": "stack"
+    },
+    {
+      "name": "need",
+      "colour": "#b8731f",
+      "icon": "lock"
+    },
+    {
+      "name": "actor",
+      "colour": "#5f6670",
+      "icon": "person"
+    },
+    {
+      "name": "edge",
+      "colour": "#b23a48",
+      "icon": "gateway"
     }
   ]
 }

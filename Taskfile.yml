@@ -5,12 +5,13 @@ tasks:
     cmds: [{task: check}]
 
   check:
-    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, validate the planning store, then each ESS specification that exists, the layer rule of blocks/, the vendoring script and the digest of the architecture check's format table, then test the Rust crates.
+    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, validate the planning store, then each ESS specification that exists (no warning), the layer rule of blocks/, the rename lists of docs/renames/, the vendoring script and the digest of the architecture check's format table, then test the Rust crates.
     cmds:
       - task: check:ci-paths
       - task: check:plan
       - task: check:spec
       - task: check:layers
+      - task: check:renames
       - task: check:vendor
       - task: check:format
       - task: check:rust
@@ -41,14 +42,29 @@ tasks:
       - aep plan artifact validate
 
   check:spec:
-    desc: Validate blocks/ (system cloud) and studio/ (system studio) with ess specify validate --strict-requires; a directory without ess-inputs.yaml is reported and skipped.
+    desc: Validate blocks/ (system cloud) and studio/ (system studio) with ess specify validate --strict-requires; an error or a warning fails; a directory without ess-inputs.yaml is reported and skipped.
     cmds:
-      - for d in blocks studio; do if [ -f "$d/ess-inputs.yaml" ]; then ess specify validate --path "$d" --strict-requires || exit 1; else echo "$d/ess-inputs.yaml absent, no specification to validate"; fi; done
+      - |
+        mkdir -p target
+        for d in blocks studio; do
+          if [ -f "$d/ess-inputs.yaml" ]; then
+            ess specify validate --path "$d" --strict-requires > target/check-spec.log 2>&1 || { cat target/check-spec.log; exit 1; }
+            cat target/check-spec.log
+            if grep -q '^warning' target/check-spec.log; then echo "check:spec: $d has a warning"; exit 1; fi
+          else
+            echo "$d/ess-inputs.yaml absent, no specification to validate"
+          fi
+        done
 
   check:layers:
-    desc: Refuse an upward reference, a cycle inside a layer and a domain outside a numbered layer directory in blocks/, and prove each refusal on scripts/fixtures/layers/.
+    desc: Refuse any upward reference, cycle inside a layer or domain outside a numbered layer directory in blocks/ (no list of accepted violations), and prove each refusal on scripts/fixtures/layers/.
     cmds:
       - sh scripts/test-layers.sh
+
+  check:renames:
+    desc: Every list under docs/renames/ is sorted by old, each old qualified name is gone from the compiled blocks/ and each new one exists; prove the refusals on scripts/fixtures/renames/broken.json.
+    cmds:
+      - sh scripts/test-renames.sh
 
   check:vendor:
     desc: Vendor blocks/ as system demo into target/, validate it, and prove that scripts/vendor.sh --check refuses a changed output.
@@ -70,7 +86,7 @@ tasks:
         exit "$status"
 
   fixtures:
-    desc: Regenerate the golden outputs under fixtures/ (cloudspec/<case>, kubernetes/<case> for the bundles neutral, external, crossing, workload, network and agent; workstation, its agent units run by the agent-runtime image of fixtures/cloudspec/workstation.binding.yaml; the agenticspec 9bb5998 bundles split, operator-ui and jobs, each generated with its binding under fixtures/cloudspec/ (split.registry, operator-ui, jobs); kubernetes/refs; kubernetes/registry, the hand-written cloudspec/registry.yaml with its binding; kubernetes/cluster-api, the hand-written cloudspec/cluster-api.yaml; kubernetes/host-services, the hand-written cloudspec/host-services.yaml (placed scopes, host directories, data links, parity); kubernetes/host-daemon, the coverage of cloudspec/host-daemon.yaml, refused (exit 1) for its process workloads, no manifest; systemd/host-daemon/<scope>, the units of cloudspec/host-daemon.yaml for each of its scopes (--scope workstation, --scope build-node); systemd/snippet, the oneshot user unit of weft/snippet.yaml; weft/snippet.submission.json, weft/workstation.submission.json and weft/host-daemon.submission.json, the weft submissions of weft/snippet.yaml, of the workstation bundle with its binding and of cloudspec/host-daemon.yaml (the last two refuse, exit 1); render/golden, the page models of render/shop.yaml with and without its coverage, check result and binding, the pages under target/render) with the cloudspec binary; review the diff, the tests compare bytes.
+    desc: Regenerate the golden outputs under fixtures/ (cloudspec/<case>, kubernetes/<case> for the bundles neutral, external, crossing, workload, network and agent; workstation, its agent units run by the agent-runtime image of fixtures/cloudspec/workstation.binding.yaml; the agenticspec cf83d9e bundles split, operator-ui and jobs, each generated with its binding under fixtures/cloudspec/ (split.registry, operator-ui, jobs); kubernetes/refs; kubernetes/registry, the hand-written cloudspec/registry.yaml with its binding; kubernetes/cluster-api, the hand-written cloudspec/cluster-api.yaml; kubernetes/host-services, the hand-written cloudspec/host-services.yaml (placed scopes, host directories, data links, parity); kubernetes/host-daemon, the coverage of cloudspec/host-daemon.yaml, refused (exit 1) for its process workloads, no manifest; systemd/host-daemon/<scope>, the units of cloudspec/host-daemon.yaml for each of its scopes (--scope workstation, --scope build-node); systemd/host-pool/<scope>, the units of cloudspec/host-pool.yaml with its binding cloudspec/host-pool.binding.yaml for each of its scopes; systemd/snippet, the oneshot user unit of weft/snippet.yaml; weft/snippet.submission.json, weft/workstation.submission.json and weft/host-daemon.submission.json, the weft submissions of weft/snippet.yaml, of the workstation bundle with its binding and of cloudspec/host-daemon.yaml (the last two refuse, exit 1); render/golden, the page models of render/shop.yaml with and without its coverage, check result and binding, the pages under target/render) with the cloudspec binary; review the diff, the tests compare bytes.
     cmds:
       - cargo build -p cloudspec
       - rm -rf fixtures/cloudspec/neutral fixtures/kubernetes/neutral fixtures/kubernetes/refs
@@ -123,6 +139,10 @@ tasks:
         rm -rf fixtures/systemd/host-daemon
         for s in workstation build-node; do
           target/debug/cloudspec generate systemd --from fixtures/cloudspec/host-daemon.yaml --scope "$s" --out "fixtures/systemd/host-daemon/$s" || exit 1
+        done
+        rm -rf fixtures/systemd/host-pool
+        for s in workstation build-node; do
+          target/debug/cloudspec generate systemd --from fixtures/cloudspec/host-pool.yaml --binding fixtures/cloudspec/host-pool.binding.yaml --scope "$s" --out "fixtures/systemd/host-pool/$s" || exit 1
         done
         rm -rf fixtures/systemd/snippet
         target/debug/cloudspec generate systemd --from fixtures/weft/snippet.yaml --out fixtures/systemd/snippet || exit 1

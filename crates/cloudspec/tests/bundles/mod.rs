@@ -1,4 +1,4 @@
-//! The bundles agenticspec writes at 9bb5998 (`fixtures/agenticspec/{split,operator-ui,jobs}/`):
+//! The bundles agenticspec writes at cf83d9e (`fixtures/agenticspec/{split,operator-ui,jobs}/`):
 //! each translates and generates with its binding under `fixtures/cloudspec/`; a static UI unit is
 //! a frontend served by the image an `image_build` provider built; a scheduled unit carries its
 //! cron rule; and an image resolves through the registry the target declares
@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use super::{
     coverage, entry, files, fixtures, fx, generate_with, ok, scratch, status_rule,
-    translate_variant, variant_of, yaml_file, G, T,
+    translate_variant, translate_yaml, variant_of, yaml_file, G, T,
 };
 
 /// The case directory, the bundle's file stem and the binding it generates with.
@@ -25,7 +25,7 @@ const JOBS: &str = "agenticspec/jobs/scheduled-loops.jobs.yaml";
 const AGENT: &str = "agenticspec/agent/agent.bundle.yaml";
 const REGISTRY_ARCH: &str = "cloudspec/registry.yaml";
 const REGISTRY_BINDING: &str = "cloudspec/registry.binding.yaml";
-const UI_DIGEST: &str = "sha256:bc91b328a6f976c61d841dd4d3ed70afeba4111d646f8b1ec8185f0918dac5d0";
+const UI_DIGEST: &str = "sha256:d4f967e1f229cf15cabae815e8302f20a34349827b5586dc2266dd85ce6809ad";
 const BUILT: &str = "registry.example/operator-ui@sha256:0000000000000000000000000000000000000000000000000000000000000003";
 const NS: &str = "workstation-operator-ui";
 
@@ -75,9 +75,9 @@ fn image(out: &Path, file: &str) -> String {
 }
 
 #[test]
-fn the_9bb5998_bundles_translate_and_generate_and_match_their_golden_files() {
+fn the_cf83d9e_bundles_translate_and_generate_and_match_their_golden_files() {
     for (case, stem, b) in BUNDLES {
-        let dir = scratch(&format!("translate-9bb5998-{case}"));
+        let dir = scratch(&format!("translate-cf83d9e-{case}"));
         let out = dir.join(format!("{stem}.yaml"));
         let from = fx(&format!("agenticspec/{case}/{stem}.yaml"));
         ok(&[
@@ -95,7 +95,7 @@ fn the_9bb5998_bundles_translate_and_generate_and_match_their_golden_files() {
         );
         let (run, out) = generate_with(
             &from,
-            &format!("generate-9bb5998-{case}"),
+            &format!("generate-cf83d9e-{case}"),
             &["--binding", &binding(b)],
         );
         assert_eq!(
@@ -226,10 +226,12 @@ fn image_build_unprovided_names_the_unit_without_a_built_image() {
     let cov = coverage(&out.join("coverage.json"));
     assert_eq!(
         refusals(&cov),
-        vec![(
-            "parts.operator-ui.package".to_owned(),
-            "image_build_unprovided".to_owned()
-        )]
+        ["operator-ui", "control-plane-ui", "console"]
+            .map(|u| (
+                format!("parts.{u}.package"),
+                "image_build_unprovided".to_owned()
+            ))
+            .to_vec()
     );
     assert!(note(&cov, G, "parts.operator-ui.package").contains("workload operator-ui"));
     assert_eq!(files(&out).len(), 1, "only coverage.json is written");
@@ -351,8 +353,8 @@ fn a_frontend_with_an_unknown_upstream_or_code_kind_or_archive_digest_is_refused
         ),
         (
             "archive-digest",
-            "5d0\n    size: 313856",
-            "5d1\n    size: 313856",
+            "9ad\n    size: 322560",
+            "9ae\n    size: 322560",
             "files.operator-ui.tar",
             "archive_digest_mismatch",
         ),
@@ -475,5 +477,120 @@ fn a_bundle_image_with_a_registry_host_is_mapped_with_loss_and_the_host_dropped(
     assert_eq!(
         image(&o, "deployment-split-core.yaml"),
         "registry.example/agenticspec-core:dev"
+    );
+}
+
+#[test]
+fn the_control_plane_ui_and_a_consumer_ui_are_frontends_on_the_ports_the_binding_gives() {
+    let arch = yaml_file(&fixtures().join("cloudspec/operator-ui/workstation.operator-ui.yaml"));
+    let cov =
+        coverage(&fixtures().join("cloudspec/operator-ui/workstation.operator-ui.coverage.json"));
+    for (unit, key, port, archive) in [
+        (
+            "control-plane-ui",
+            "control-plane",
+            8090,
+            "control-plane-ui.tar",
+        ),
+        ("console", "console", 8091, "console.tar"),
+    ] {
+        let ui = &arch["parts"][unit];
+        assert_eq!(ui["kind"].as_str(), Some("frontend"), "{unit}");
+        assert_eq!(ui["package"]["archive"].as_str(), Some(archive), "{unit}");
+        let route = &ui["route"];
+        assert_eq!(
+            (
+                route["port"].as_u64(),
+                route["bind"].as_str(),
+                route["protocol"].as_str()
+            ),
+            (Some(port), Some("loopback"), Some("ui")),
+            "{unit}: the port of binding.document.ui.{key}, loopback by agenticspec's default"
+        );
+        assert_eq!(ui["forward"][0]["to"].as_str(), Some("core"), "{unit}");
+        assert_eq!(
+            entry(&cov, T, &format!("binding.document.ui.{key}.port"))["to"],
+            format!("parts.{unit}.route")
+        );
+        assert_eq!(
+            entry(&cov, T, &format!("units.{unit}.roles[0]"))["to"],
+            format!("parts.{unit}.kind")
+        );
+    }
+    let gen = coverage(&fixtures().join("kubernetes/operator-ui/coverage.json"));
+    assert_eq!(
+        status_rule(entry(&gen, G, "parts.console.route")),
+        (Some("mapped_with_loss"), None),
+        "a loopback route has no Ingress"
+    );
+
+    // Without the binding's port a UI that serves no export has no route.
+    let b = variant_of(
+        UI,
+        "ui-no-port",
+        "      control-plane:\n        port: 8090\n",
+        "      control-plane: {}\n",
+    );
+    let (code, cov, _) = translate_variant(&b);
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        refusals(&cov),
+        vec![(
+            "units.control-plane-ui.ingress".to_owned(),
+            "route_form".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn a_unit_image_of_the_binding_is_the_image_of_its_workload() {
+    let own = "sha256:00000000000000000000000000000000000000000000000000000000000000aa";
+    let one = "sha256:0000000000000000000000000000000000000000000000000000000000000001";
+    let text = std::fs::read_to_string(fx(SPLIT)).unwrap();
+    // The gateway's part names an image of its own, and the gateway unit runs it.
+    let gw_part = format!(
+        "      gateway:\n        egress:\n        - secret: model-api-key\n          to: model\n        image:\n          digest: {one}\n"
+    );
+    assert!(
+        text.contains(&gw_part),
+        "the split bundle names the gateway's image"
+    );
+    let gw_unit = format!("  code:\n    runtime: registry.example/agenticspec-core@{one}\n  egress:\n  - address: models.example:443");
+    assert!(text.contains(&gw_unit), "the gateway unit's code.runtime");
+    let changed = text
+        .replace(&gw_part, &gw_part.replace(one, own))
+        .replace(&gw_unit, &gw_unit.replace(one, own));
+    let path = scratch("unit-image-own").join("bundle.yaml");
+    std::fs::write(&path, &changed).unwrap();
+    let (code, cov, arch) = translate_variant(path.to_str().unwrap());
+    assert_eq!(code, Some(0), "{:?}", refusals(&cov));
+    let arch = translate_yaml(arch);
+    let parts = &arch["parts"];
+    assert_eq!(
+        parts["gateway"]["image"].as_str(),
+        Some(format!("registry.example/agenticspec-core@{own}").as_str())
+    );
+    assert_eq!(
+        parts["core"]["image"].as_str(),
+        Some(format!("registry.example/agenticspec-core@{one}").as_str()),
+        "the core unit keeps its own image"
+    );
+    assert_eq!(
+        entry(&cov, T, "binding.document.parts.gateway.image")["to"],
+        "parts.gateway.image"
+    );
+
+    // The binding names another image than the unit runs: refused by name.
+    let mismatch = text.replace(&gw_part, &gw_part.replace(one, own));
+    let path = scratch("unit-image-mismatch").join("bundle.yaml");
+    std::fs::write(&path, &mismatch).unwrap();
+    let (code, cov, _) = translate_variant(path.to_str().unwrap());
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        refusals(&cov),
+        vec![(
+            "binding.document.parts.gateway.image".to_owned(),
+            "unit_image_mismatch".to_owned()
+        )]
     );
 }

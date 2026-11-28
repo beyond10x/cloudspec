@@ -9,7 +9,7 @@
         "digest": "sha256:f1f1063bdf7675dec8995260b73f84bdedf8d8bbcf1d39713cc906191e8c5326"
       },
       "counts": {
-        "mapped": 14,
+        "mapped": 15,
         "mapped_with_loss": 8,
         "refused": 0
       },
@@ -64,8 +64,13 @@
         {
           "object": "parts.node-daemon.upgrade",
           "status": "mapped",
+          "note": "not declared, restart: a new version starts with systemctl restart"
+        },
+        {
+          "object": "parts.node-daemon.restart",
+          "status": "mapped",
           "to": "Restart=on-failure",
-          "note": "not declared, restart: a new version starts with systemctl restart; systemd restarts the process when it fails"
+          "note": "not declared: systemd starts the process again when it fails"
         },
         {
           "object": "parts.node-daemon.ports[0]",
@@ -75,14 +80,12 @@
         {
           "object": "parts.node-daemon.claims",
           "status": "mapped_with_loss",
-          "to": "CPUQuota=3200%, MemoryMax=65536M",
-          "note": "a claim reserves; systemd enforces it as a ceiling and reserves nothing"
+          "note": "claims are a reservation (32000m CPU, 65536 MiB): systemd reserves nothing, and a ceiling would cap all the work the process runs as its children; no directive (a ceiling is limits)"
         },
         {
           "object": "parts.node-daemon.volumes[0]",
           "status": "mapped",
-          "to": "ReadWritePaths=/srv/pool/work",
-          "note": "the host directory /srv/pool/work, read-write as far as the rights of user builder allow"
+          "note": "the host directory /srv/pool/work, read-write at its own path as far as the rights of user builder allow; no protection setting is on, so no ReadWritePaths="
         },
         {
           "object": "parts.session",

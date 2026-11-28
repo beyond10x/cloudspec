@@ -5,4 +5,3 @@ X-Cloudspec-Source=cloudspec-architecture/1 sha256:f1f1063bdf7675dec8995260b73f8
 [Service]
 Type=oneshot
 ExecStart=make all
-ReadWritePaths=%h/checkouts

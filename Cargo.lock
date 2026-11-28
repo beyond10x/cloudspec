@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "agenticspec-render"
 version = "0.4.1"
-source = "git+https://github.com/beyond10x/agenticspec?rev=9bb5998fce6324c1edf514fea6e7ad9e1b6543a8#9bb5998fce6324c1edf514fea6e7ad9e1b6543a8"
+source = "git+https://github.com/beyond10x/agenticspec?rev=cf83d9efc3138b5f345b86634b8fcb9110a58fc1#cf83d9efc3138b5f345b86634b8fcb9110a58fc1"
 dependencies = [
  "serde",
  "serde_json",

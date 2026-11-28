@@ -27,7 +27,11 @@
 //!
 //! A unit with static code (`code: {kind: static, archive, digest}`) and a role whose `to` is
 //! frontend is a `frontend` workload: package `web_bundle`, its one ingress entry as `route`, its
-//! `upstream` as a `forward` and a `use` port. A scheduled unit's `schedule` is its cron rule; a
+//! `upstream` as a `forward` and a `use` port; a UI unit with no ingress entry (it serves no
+//! export) is served on the port `binding.document.ui.<key>.port` gives it, `<key>` from its
+//! role's `ui.key`. A core or service unit's image is its own `code.runtime`; the binding's
+//! `packing.units[].image` or `parts.<part>.image` it came from is listed as that image's source,
+//! and refused (`unit_image_mismatch`) when its digest differs. A scheduled unit's `schedule` is its cron rule; a
 //! `clock` without one is refused (`schedule_not_cron`). The older runtime key `runtimes.agent` is
 //! refused (`runtime_role_renamed`). On a local target (`target.images: local`) an image by
 //! `name:tag` without a digest is accepted with loss. When the binding's name is also a unit's or
@@ -419,6 +423,74 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             }),
         }
     }
+    // A UI unit that serves no export of the ingress (another UI serves it) listens on the port
+    // the binding's `ui.<key>` gives it; `<key>` from its role's `ui.key` (translation/accepts.yaml).
+    for u in units.iter().filter(|u| static_code(u)) {
+        let Some(un) = str_at(u, &["name"]) else {
+            continue;
+        };
+        if served.contains_key(un) {
+            continue;
+        }
+        let Some(role) = seq(u.get("roles"))
+            .iter()
+            .filter_map(Value::as_str)
+            .filter_map(accepts::role)
+            .find(|r| r.ui_key.is_some())
+        else {
+            continue;
+        };
+        let key = role.ui_key.unwrap_or_default().replace("<unit>", un);
+        let ui = at(binding, &["ui", key.as_str()]);
+        let Some(port) = ui.and_then(|x| at(x, &["port"])).and_then(Value::as_u64) else {
+            continue;
+        };
+        let (loopback, how) = match ui.and_then(|x| str_at(x, &["bind"])) {
+            Some("all") => (false, "served on every address"),
+            Some("loopback") => (true, "bound to loopback"),
+            None => (
+                true,
+                "no bind declared: loopback, the default of an agenticspec binding",
+            ),
+            Some(_) => {
+                step.refuse(
+                    &format!("binding.document.ui.{key}.bind"),
+                    "ingress_bind",
+                    "known binds: loopback, all",
+                );
+                continue;
+            }
+        };
+        let export = ui
+            .and_then(|x| str_at(x, &["export"]))
+            .map(String::from)
+            .or(role.ui_export)
+            .unwrap_or_default();
+        let (ingress, protocol) = export.split_once('.').unwrap_or(("", ""));
+        step.mapped(
+            &format!("binding.document.ui.{key}.port"),
+            &format!("parts.{un}.route"),
+            &format!(
+                "the frontend's route: the port the binding gives UI {key}, which serves no export of the ingress itself (export {export}); {how}"
+            ),
+        );
+        served.entry(un.to_owned()).or_default().push(Served {
+            port,
+            loopback,
+            exports: vec![(
+                Some(ingress.to_owned()).filter(|x| !x.is_empty()),
+                Some(protocol.to_owned()).filter(|x| !x.is_empty()),
+            )],
+        });
+    }
+    if at(binding, &["ui"]).is_some() {
+        step.mapped(
+            "binding.document.ui",
+            "",
+            "the UIs of the bundle: units with static code, read through units[]; the port of a UI that serves no export from ui.<key>.port",
+        );
+    }
+
     let served: BTreeMap<String, Vec<Value>> = served
         .into_iter()
         .map(|(t, xs)| (t, xs.iter().map(Served::value).collect()))
@@ -1183,6 +1255,7 @@ fn workload(
                 } else {
                     step.mapped(&obj, &to, &note);
                 }
+                unit_image(step, b, u, un, &r);
             }
             Err(note) => step.refuse(
                 &format!("{up}.code.runtime"),
@@ -1746,6 +1819,62 @@ fn tagged(b: &Value, image: &str) -> Option<String> {
                 .and_then(|(_, r)| str_at(r, &["tag"]))
         })?;
     Some(format!("{name}:{field}@{digest}"))
+}
+
+/// The image a core or service unit's binding names for it: its own (`packing.units[].image`),
+/// else the one its parts name (`parts.<part>.image`), as agenticspec picks it. Listed as the
+/// source of the workload's image when its digest is the one of the unit's `code.runtime`
+/// (`image`); refused `unit_image_mismatch` when it differs.
+fn unit_image(step: &mut Step, b: &Value, u: &Value, un: &str, image: &str) {
+    let digest_of = |v: &Value| -> Option<String> {
+        match v {
+            Value::String(x) => x.split_once('@').map(|(_, d)| d.to_owned()),
+            _ => str_at(v, &["digest"]).map(String::from),
+        }
+    };
+    let listed = seq(at(b, &["binding", "document", "packing", "units"]))
+        .iter()
+        .enumerate()
+        .find(|(_, x)| str_at(x, &["name"]) == Some(un))
+        .and_then(|(i, x)| {
+            x.get("image").map(|v| {
+                (
+                    format!("binding.document.packing.units[{i}].image"),
+                    "the unit's own image",
+                    v,
+                )
+            })
+        });
+    let named = || {
+        seq(u.get("parts"))
+            .iter()
+            .filter_map(Value::as_str)
+            .find_map(|p| {
+                at(b, &["binding", "document", "parts", p, "image"]).map(|v| {
+                    (
+                        format!("binding.document.parts.{p}.image"),
+                        "the image the unit's part names",
+                        v,
+                    )
+                })
+            })
+    };
+    let Some((obj, what, v)) = listed.or_else(named) else {
+        return;
+    };
+    let ours = image.split_once('@').map(|(_, d)| d);
+    match (digest_of(v), ours) {
+        (Some(d), Some(o)) if d != o => step.refuse(
+            &obj,
+            "unit_image_mismatch",
+            &format!("{what} has digest {d}; the unit's code.runtime has {o}"),
+        ),
+        _ => step.mapped(
+            &obj,
+            &format!("parts.{un}.image"),
+            &format!("{what}: the image of this workload, the same as the unit's code.runtime"),
+        ),
+    }
 }
 
 /// The bundle's `runtimes` entry of a digest: keyed by it, or (a local runtime `{image, tag,

@@ -2,18 +2,31 @@
 //! when given, as agenticspec's render model (`agenticspec_render::page::Page`). This is the only
 //! module that knows cloudspec terms; the page is drawn from the model alone.
 //!
-//! - `scope` parts are regions, nested by `in`; a scope with `per` is one copy per instance of
-//!   that part. A part whose `in` names a scope sits in that region.
+//! - The top-level regions are bands, one per layer present, in layer order (`layers`): each
+//!   node sits in the band of its block's layer: 1 for a contract of a pack, else from one table
+//!   (`layers::BLOCKS`); a part whose block is in no layer sits in a last band, "outside the
+//!   layers". The badge `layer` (`on: panel`) names each node's layer.
+//! - `scope` parts are regions, nested by `in`, inside the band of the workloads (layer 5), or of
+//!   layer 3 when no workload is drawn; a scope with `per` is one copy per instance of that part.
+//!   A workload whose `in` names a scope sits in that region; a part of another layer sits in
+//!   its own band and names the scope in a badge `scope`.
+//! - With a binding, one node of group `binding` in the band of layer 10: its name, the runtime
+//!   of each role, the image_build provider, the target's registry or images.
 //! - Every other part is a node of a group: `workload`, `stream`, `need` (a part whose block is a
 //!   contract of a pack, `contracts/<pack>/`, or that has `engines` or `floor`), `resource`,
-//!   `actor`, `edge` (layer 7 endpoints), `other`. The node's badges are its `kind`, `replicas`, `external` and
-//!   `border` (a part on the `border`); its other properties (block, role, package, scale, served
-//!   ports, contract, engines, floor, ...) are rows of the panel `Parts`.
+//!   `actor`, `edge` (layer 7 endpoints), `other`. Each group has a fixed colour and icon
+//!   (`GROUPS`, the page's `groups`). The node's badges on its card are its `kind`, `replicas`, `external` and `border`
+//!   (a part on the `border`); its other properties (block, role, package, scale, served ports,
+//!   contract, engines, floor, ...) are badges `on: panel`, rows of the renderer's table
+//!   "Details".
 //! - A workload's ports (`docs/layers.md` § 5) are the entries of `ports` that are mappings with
 //!   `direction`; a number or `{port, bind}` there is a served network port.
 //! - A required `use` or `usage` port that no link leaves from (`from_port`) is `unresolved`.
-//! - Links collapse by `from`, `to` and `carries` into one edge with a count. An end names the
-//!   port (`node.port`) when every collapsed link names the same declared port there.
+//! - Links collapse by `from`, `to` and `carries` into one edge with a count; the renderer draws
+//!   it heavier. An end names the port (`node.port`) when every collapsed link names the same
+//!   declared port there, so no end names a port its node lacks. A link with an end that is no
+//!   node (a scope, or a name of no part) is no edge: the renderer would drop it silently, so it
+//!   is a row of the panel "Links not drawn".
 //! - The binding's `sessions` (`[{part, port, transport}]`) set each session port's `via` to its
 //!   transport.
 //! - A check result (`cloudspec check --json`: one object or an array of them, each with
@@ -21,22 +34,48 @@
 //!   port when the violation names one in `port`; a link subject `from->to:carries` marks `from`.
 //!   Without a check result the renderer marks each unresolved port as `use_unresolved`; with
 //!   one, only the check's refusals are drawn.
-//! - The coverage report's entries are listed by the part they produced (`to: parts.<name>...`).
-//! - The panel `Links` lists every edge: the renderer draws no edge between two nodes that sit
-//!   in the same outermost region.
+//! - The coverage report's entries are listed by the part they produced (`to: parts.<name>...`),
+//!   and totalled per layer of that part by status (panel "Coverage by layer").
 
 use std::collections::BTreeMap;
 
 use agenticspec_render::page::{
-    Badge, Direction, Edge, Level, Mark, Node, Page, Panel, Port, Region, Target, FORMAT,
+    Badge, Colour, Direction, Edge, Group, Icon, Level, Mark, Node, On, Page, Panel, Port, Region,
+    Target, FORMAT,
 };
 use serde_json::Value as Json;
 use serde_norway::Value;
 
+use super::layers;
 use crate::yaml::{entries, seq, str_at, text};
 
-/// The badges drawn on a node's card; every other property is a row of the panel `Parts`.
+/// The badges drawn on a node's card; every other property is a badge `on: panel`.
 const ON_CARD: [&str; 4] = ["kind", "replicas", "external", "border"];
+
+/// Each node group's colour and icon, in the order the page lists them.
+const GROUPS: [(&str, &str, &str); 8] = [
+    ("workload", "#2f6fb0", "chip"),
+    ("stream", "#7a4fb8", "stack"),
+    ("need", "#b8731f", "lock"),
+    ("resource", "#3d8a4f", "folder"),
+    ("actor", "#5f6670", "person"),
+    ("edge", "#b23a48", "gateway"),
+    ("binding", "#2f8a86", "wrench"),
+    ("other", "#808890", "circle"),
+];
+
+/// The `groups` of the page: the look of each group a node of the page is in.
+fn looks(nodes: &[Node]) -> Vec<Group> {
+    GROUPS
+        .iter()
+        .filter(|(g, ..)| nodes.iter().any(|n| n.group == *g))
+        .map(|(g, c, i)| Group {
+            name: (*g).into(),
+            colour: Colour::new(*c).ok(),
+            icon: Icon::new(*i).ok(),
+        })
+        .collect()
+}
 
 pub struct Inputs<'a> {
     pub coverage: Option<&'a Json>,
@@ -88,13 +127,19 @@ fn group(p: &Value) -> &'static str {
 }
 
 fn badge(name: &str, value: String) -> Badge {
+    let on = if ON_CARD.contains(&name) {
+        On::Card
+    } else {
+        On::Panel
+    };
     Badge {
         name: name.into(),
         value,
+        on,
     }
 }
 
-/// Every property of a part, in order; `ON_CARD` ones become badges, the rest panel rows.
+/// Every property of a part, in order; `ON_CARD` ones on the card, the rest on the panel.
 fn properties(p: &Value, border: bool) -> Vec<Badge> {
     let mut out = Vec::new();
     let block = str_at(p, &["block"]).unwrap_or("");
@@ -285,6 +330,75 @@ fn agree(seen: &mut Option<Option<String>>, port: Option<&str>) {
     };
 }
 
+/// The node of a binding, in the band of layer 10: its name, and on the panel the runtime of each
+/// role, the image_build provider, the target's registry or images and the number of sessions.
+fn binding_node(b: &Value) -> Node {
+    let name = str_at(b, &["binding"]).unwrap_or("binding");
+    let mut badges = vec![badge("layer", layers::band_label(Some(layers::BINDING)))];
+    for (role, r) in entries(b.get("roles")) {
+        if let Some(img) = str_at(r, &["image"]) {
+            badges.push(badge(&format!("role {role}"), img.into()));
+        }
+    }
+    if let Some(p) = str_at(b, &["image_build", "provider"]) {
+        badges.push(badge("image_build", p.into()));
+    }
+    for k in ["registry", "images"] {
+        if let Some(v) = str_at(b, &["target", k]) {
+            badges.push(badge(&format!("target {k}"), v.into()));
+        }
+    }
+    let sessions = seq(b.get("sessions")).len();
+    if sessions > 0 {
+        badges.push(badge("sessions", sessions.to_string()));
+    }
+    Node {
+        id: format!("binding:{name}"),
+        label: name.into(),
+        group: "binding".into(),
+        badges,
+        region: Some(layers::band_id(Some(layers::BINDING))),
+    }
+}
+
+/// The panel "Coverage by layer": per layer, in layer order, its parts and the coverage entries
+/// of the parts they produced by status; a last row for the entries that produced no part.
+fn by_layer(layer_by_node: &BTreeMap<String, Option<u32>>, rows: &[Vec<String>]) -> Panel {
+    const STATUSES: [&str; 3] = ["mapped", "mapped_with_loss", "refused"];
+    let mut layers: Vec<Option<u32>> = layer_by_node.values().copied().collect();
+    layers.sort_by_key(|l| l.unwrap_or(u32::MAX));
+    layers.dedup();
+    let count = |of: &dyn Fn(&str) -> bool, status: &str| {
+        rows.iter()
+            .filter(|r| of(&r[0]) && r[3] == status)
+            .count()
+            .to_string()
+    };
+    let mut out: Vec<Vec<String>> = layers
+        .iter()
+        .map(|&l| {
+            let of = |p: &str| layer_by_node.get(p) == Some(&l);
+            let parts = layer_by_node.values().filter(|x| **x == l).count();
+            let mut row = vec![layers::band_label(l), parts.to_string()];
+            row.extend(STATUSES.iter().map(|s| count(&of, s)));
+            row
+        })
+        .collect();
+    let none = |p: &str| !layer_by_node.contains_key(p);
+    if rows.iter().any(|r| none(&r[0])) {
+        let mut row = vec!["no part".to_string(), String::new()];
+        row.extend(STATUSES.iter().map(|s| count(&none, s)));
+        out.push(row);
+    }
+    Panel {
+        title: "Coverage by layer".into(),
+        columns: ["layer", "parts", "mapped", "mapped_with_loss", "refused"]
+            .map(String::from)
+            .to_vec(),
+        rows: out,
+    }
+}
+
 pub fn page(arch: &Value, inputs: &Inputs) -> Page {
     let all = entries(arch.get("parts"));
     let border: Vec<String> = seq(arch.get("border")).iter().filter_map(text).collect();
@@ -301,24 +415,72 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
     let is_scope = |n: &str| scopes.iter().any(|(s, _)| *s == n);
     let links = seq(arch.get("links"));
 
+    let layer_of = |p: &Value| layers::of(str_at(p, &["block"]).unwrap_or(""));
+    let workloads = parts
+        .iter()
+        .any(|(_, p)| layer_of(p) == Some(layers::WORKLOADS));
+    let scope_layer = if workloads {
+        layers::WORKLOADS
+    } else {
+        layers::SCOPE
+    };
     let mut nodes = Vec::new();
-    let mut part_rows: Vec<Vec<String>> = Vec::new();
     for (n, p) in &parts {
-        let props = properties(p, border.iter().any(|b| b == n));
-        for b in props.iter().filter(|b| !ON_CARD.contains(&b.name.as_str())) {
-            part_rows.push(vec![(*n).into(), b.name.clone(), b.value.clone()]);
-        }
+        let layer = layer_of(p);
+        let mut badges = properties(p, border.iter().any(|b| b == n));
+        badges.insert(1, badge("layer", layers::band_label(layer)));
+        let scope = str_at(p, &["in"]).filter(|i| is_scope(i));
+        let region = match scope {
+            Some(s) if layer == Some(layers::WORKLOADS) => s.to_string(),
+            Some(s) => {
+                badges.insert(2, badge("scope", s.into()));
+                layers::band_id(layer)
+            }
+            None => layers::band_id(layer),
+        };
         nodes.push(Node {
             id: (*n).into(),
             label: (*n).into(),
             group: group(p).into(),
-            badges: props
-                .into_iter()
-                .filter(|b| ON_CARD.contains(&b.name.as_str()))
-                .collect(),
-            region: str_at(p, &["in"]).filter(|i| is_scope(i)).map(Into::into),
+            badges,
+            region: Some(region),
         });
     }
+    if let Some(b) = inputs.binding {
+        nodes.push(binding_node(b));
+    }
+    let layer_by_node: BTreeMap<String, Option<u32>> = parts
+        .iter()
+        .map(|(n, p)| ((*n).to_string(), layer_of(p)))
+        .chain(
+            scopes
+                .iter()
+                .map(|(n, _)| ((*n).to_string(), Some(layers::SCOPE))),
+        )
+        .collect();
+    let mut present: Vec<Option<u32>> = parts.iter().map(|(_, p)| layer_of(p)).collect();
+    if !scopes.is_empty() {
+        present.push(Some(scope_layer));
+    }
+    if inputs.binding.is_some() {
+        present.push(Some(layers::BINDING));
+    }
+    present.sort_by_key(|l| l.unwrap_or(u32::MAX));
+    present.dedup();
+    let bands: Vec<Region> = present
+        .iter()
+        .map(|&l| Region {
+            id: layers::band_id(l),
+            label: layers::band_label(l),
+            r#in: None,
+            per: None,
+            regions: if l == Some(scope_layer) {
+                regions(&scopes, None)
+            } else {
+                Vec::new()
+            },
+        })
+        .collect();
 
     let wports = ports(&parts);
     let transport = transports(inputs.binding);
@@ -376,15 +538,41 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
         Some(p) if declared(node, &p) => format!("{node}.{p}"),
         _ => node.to_string(),
     };
-    let edges: Vec<Edge> = collapsed
-        .into_iter()
-        .map(|e| Edge {
-            from: end(&e.from, e.from_port),
-            to: end(&e.to, e.to_port),
-            label: e.label,
-            count: (e.count > 1).then_some(e.count),
-        })
-        .collect();
+    // The renderer drops an edge whose end is no node (a scope, a band, a name of nothing): such a
+    // link is listed in the panel "Links not drawn" instead, never an edge.
+    let is_node = |x: &str| nodes.iter().any(|n| n.id == x);
+    let why = |x: &str| {
+        if is_scope(x) {
+            format!("{x} is a scope, drawn as a region")
+        } else {
+            format!("{x} is no part")
+        }
+    };
+    let mut edges: Vec<Edge> = Vec::new();
+    let mut undrawn: Vec<Vec<String>> = Vec::new();
+    for e in collapsed {
+        let bad: Vec<String> = [&e.from, &e.to]
+            .into_iter()
+            .filter(|x| !is_node(x))
+            .map(|x| why(x))
+            .collect();
+        if bad.is_empty() {
+            edges.push(Edge {
+                from: end(&e.from, e.from_port),
+                to: end(&e.to, e.to_port),
+                label: e.label,
+                count: (e.count > 1).then_some(e.count),
+            });
+        } else {
+            undrawn.push(vec![
+                e.from,
+                e.to,
+                e.label,
+                e.count.to_string(),
+                bad.join("; "),
+            ]);
+        }
+    }
 
     let mut marks = Vec::new();
     let mut refusals: Vec<Vec<String>> = Vec::new();
@@ -451,30 +639,13 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
     }
 
     let mut panels = Vec::new();
-    if !part_rows.is_empty() {
+    if !undrawn.is_empty() {
         panels.push(Panel {
-            title: "Parts".into(),
-            columns: ["part", "property", "value"].map(String::from).to_vec(),
-            rows: part_rows,
-        });
-    }
-    if !edges.is_empty() {
-        panels.push(Panel {
-            title: "Links".into(),
-            columns: ["from", "to", "carries", "links"]
+            title: "Links not drawn".into(),
+            columns: ["from", "to", "carries", "links", "why"]
                 .map(String::from)
                 .to_vec(),
-            rows: edges
-                .iter()
-                .map(|e| {
-                    vec![
-                        e.from.clone(),
-                        e.to.clone(),
-                        e.label.clone(),
-                        e.count.unwrap_or(1).to_string(),
-                    ]
-                })
-                .collect(),
+            rows: undrawn,
         });
     }
     if !wports.is_empty() {
@@ -544,6 +715,7 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                 ]);
             }
         }
+        panels.push(by_layer(&layer_by_node, &rows));
         panels.push(Panel {
             title: "Coverage".into(),
             columns: ["part", "step", "object", "status", "to", "rule", "note"]
@@ -561,7 +733,8 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
         summary: str_at(arch, &["summary"])
             .filter(|s| !s.is_empty())
             .map(Into::into),
-        regions: regions(&scopes, None),
+        regions: bands,
+        groups: looks(&nodes),
         nodes,
         ports: model_ports,
         edges,

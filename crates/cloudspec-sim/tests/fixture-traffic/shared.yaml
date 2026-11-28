@@ -40,3 +40,6 @@ types:
   - name: demo.shared.InstanceId
     kind: newtype
     of: Uuid
+  - name: demo.shared.ComponentWorkloadId
+    kind: newtype
+    of: Uuid

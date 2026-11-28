@@ -35,9 +35,9 @@ plays a contract on a placement. A part that uses a contract holds a **contract 
 | 4 | resources | `resources` (volumes, snapshots, filesystems, buckets), `artifacts` | 0-4 | `epic:building-blocks` |
 | 5 | workloads | `workloads` (with the kind `agent` and the workload ports), `claims` | 0-5 | `epic:building-blocks`, `story:agent-workload-kind`, `story:workload-ports` |
 | 6 | platform | `scheduling`, `identity`, `secrets`, `observability`, `limits` | 0-6 | `epic:building-blocks` |
-| 7 | edge | `edge` (endpoints, routes, entry-point certificates) | 0-7 | `epic:building-blocks`; certificate port C4: `epic:realization` |
+| 7 | edge | `edge` (endpoints, entry-point certificates) | 0-7 | `epic:building-blocks`; certificate port C4: `epic:realization` |
 | 8 | services | `services` (engines, offerings, service instances, service bindings, backups, restores) | 0-8 | `epic:building-blocks`, `epic:service-contracts` |
-| 9 | composition | `architecture` (architecture, revision, environment, component, link, config, scale setting) | 0-9 | `epic:simulation-and-search` (format and check), `epic:translation` (constructs) |
+| 9 | composition | `architecture` (architecture, revision, environment, component, link, config, scale setting, route, component workload) | 0-9 | `epic:simulation-and-search` (format and check), `epic:translation` (constructs) |
 | 10 | runtimes | `runtime`, `binding` (role or contract to runtime or service, admission) | 0-10 | `epic:runtimes` |
 | 11 | translation | `deployments` (translator, source, translation, coverage entry, plan, release, drift) | 0-11 | `epic:translation`, `epic:ingestion` |
 | 12 | evaluation | `kpi`, `experiment` | 0-12 | `epic:kpis`, `epic:simulation-and-search` |
@@ -49,7 +49,7 @@ Outside the blocks: the in-memory runtime (`epic:memory-runtime`), the port mode
 Where the blocks of layers 2-13 come from in weft: `boundary.md` § Domains. Against weft's layers
 (`weft:docs/layers.md:51-60`): protocols and contracts are new at the bottom; `shared` sits in
 layer 0 beside the protocols; tenancy is replaced by `scope`; endpoints and routes leave
-`formations` for `edge`; the
+`formations` for `edge`, and routes then move up into the composition (layer rule, 2026-11-28); the
 composition (`architecture`) sits above everything it composes, as orgspec's `design` and
 agenticspec's `architecture` do; runtimes and bindings get their own layer, because a binding names
 both a component of the composition and a runtime.
@@ -392,13 +392,18 @@ domain; nothing checks today that the named commands, events and views exist the
   workload declares its ports (§ 5 Workload ports).
 - **6 platform**: placing instances on nodes and scaling (`scheduling`), workload identity,
   secrets, logs, metrics and alerts, and the limits a workload or an endpoint consumes.
-- **7 edge**: endpoints and routes, each on a listener of a protocol block, and the certificates of
-  public entry points. An ingress of an architecture is an endpoint on its border.
+- **7 edge**: endpoints of a scope, each on a listener of a protocol block, and the certificates
+  of public entry points. An ingress of an architecture is an endpoint on its border; the route
+  from an endpoint to a component is the composition's.
 - **8 services**: managed services by name. An offering or a service instance names the
   contracts it fulfils, the guarantees it meets per contract and its engine; a service binding
   gives a workload access to it.
 - **9 composition**: the architecture as data; the block behind the composed documents of
-  `architectures/` (§ Layout). A part whose block is a contract is a contract need.
+  `architectures/` (§ Layout). A part whose block is a contract is a contract need. It owns the
+  records that tie lower blocks to its parts: the routes of its border and the workload that
+  realizes a component in a revision and environment. Below it, a block names a formation,
+  environment or component by its workload-identity path (`cloud.shared.WorkloadIdentity`),
+  never by a record of the composition.
 - **10 runtimes**: the runtimes, the roles and workload ports each serves, and the engines it can
   bind per contract (`epic:runtimes`); per deployment, the binding of each role, workload port and
   contract need to a runtime, service or engine, and of each session port to a transport;
@@ -514,12 +519,16 @@ caller's browser, not on a node of the architecture.
   input by digest, and `source` and `build` are provenance.
 
 From an agenticspec deployment bundle, a unit of `kind: service` with `code: {kind: static,
-archive, digest}` and a UI role (`operator-ui`, `control-plane-ui`; `translation/accepts.yaml`) is a
-frontend:
+archive, digest}` and a UI role (`operator-ui`, `control-plane-ui`, or `ui` for a UI of the
+consumer's own; `translation/accepts.yaml`) is a frontend:
 
 - `package: {kind: web_bundle, digest, archive}`: the unit's digest, its archive name as provenance;
-- `route: {port, bind, path: /, name, protocol}`: from its one ingress entry; a frontend served on
-  no port or on several is refused (`route_form`);
+- `route: {port, bind, path: /, name, protocol}`: from its one ingress entry. A UI that serves no
+  export of the ingress (another UI serves it) has no ingress entry; its route is the port the
+  bundle's binding gives it, `binding.document.ui.<key>.port`, with `bind` from there, else
+  loopback (agenticspec's default); `<key>` is the role's `ui.key` in the accepted list
+  (`operator`, `control-plane`, or the unit's own name for `ui`). A frontend served on no port or
+  on several is refused (`route_form`);
 - the unit's `upstream: {unit, port, path}` becomes `forward: [{path, to, port}]`, a route on the
   same endpoint at `path` forwarded to that unit's port, and the use port `{name, direction: out,
   kind: use, to, port, exposed_by: forward}`. The forward exposes its provider through the
@@ -557,12 +566,30 @@ A workload of kind `process` is a program run on its scope's host, not in a cont
 | `environment` | a map from a variable name to a scalar (`cloud.workloads.Process.environment`); never a secret | `{POOLD_LOG: info}` |
 | `isolation` | `IsolationLevel`; `none` is no sandbox, the process runs as a host user | `none` |
 | `run_as` | `{user: <name> \| deployer}`; `deployer` is the user who deploys, resolved by the runtime at placement | `{user: deployer}` |
-| `upgrade` | `restart` (the default), or `{reload: {signal}}`: the runtime sends the signal (its name without `SIG`) and does not restart the process, which may hand open sockets and running work to the new binary | `{reload: {signal: HUP}}` |
+| `upgrade` | `restart` (the default), or `{reload: {signal, new_pid?}}`: the runtime sends the signal (its name without `SIG`) and does not restart the process, which may hand open sockets and running work to the new binary; `new_pid: true` when the process continues under another process ID, else (the default) it re-executes in place | `{reload: {signal: HUP}}` |
+| `limits` | ceilings the host enforces: `{cpu_millis?, memory_mib?, open_files?}` (`cloud.workloads.Limits`); unlike `claims`, a reservation | `{open_files: 65536}` |
+| `priority` | `{cpu: background \| normal \| interactive}`, the CPU share while the host is busy (`cloud.workloads.ProcessPriority`) | `{cpu: background}` |
+| `stop` | `{grace?, kill?: main \| group \| mixed}`: the time between the stop signal and the kill, and what the stop reaches; `kill` defaults to `group` (`cloud.workloads.Stop`) | `{grace: 2h, kill: mixed}` |
+| `prestart` | `[{command, privileged?}]`: commands run in order before the process; `privileged` runs one with the host's full rights (`cloud.workloads.PrestartStep`) | `[{command: [setup], privileged: true}]` |
+| `restart` | `{policy: always \| on_failure \| never, delay?, keep_down_on_exit?: [<code>...]}` (`cloud.workloads.ProcessRestart`) | `{policy: always, delay: 10s}` |
+| `environment_files` | `[{path, optional?}]`: files of variable assignments read at start; an optional file may be missing (`cloud.workloads.EnvironmentFile`) | `[{path: /etc/poold/env, optional: true}]` |
+| `per` | a scope part: one process per instance of that scope, run in the scope of `in`; `${instance}` in `command`, an `environment` value or an `environment_files` path is the name of the instance | `per: build-node` |
 
-The checker refuses isolation `none` on a process without `run_as: {user}` (`run_as_missing`) and
-an `upgrade` or an `environment` of another form (`unknown_value`). The Kubernetes generator
-refuses a process workload by name (`process_no_kubernetes_form`): a pod runs containers, not a
-host's programs. The systemd generator writes a unit for it (§ systemd units).
+A duration (`grace`, `delay`) is a whole number and a unit: `<n>s`, `<n>m` or `<n>h`. The new
+fields of `blocks/` live in `cloud.workloads.Workload` (`limits`, `process_priority`, `stop`,
+`prestart`, `restart`, `environment_files`) and `cloud.workloads.Upgrade.new_pid`.
+
+The checker refuses isolation `none` on a process without `run_as: {user}` (`run_as_missing`); an
+`upgrade`, an `environment`, `limits`, `priority`, `stop`, `prestart`, `restart` or
+`environment_files` of another form, and a `per` on a process that names no scope part
+(`unknown_value`); and `${instance}` on a workload with no `per` (`instance_without_per`). The
+Kubernetes generator refuses a process workload by name (`process_no_kubernetes_form`): a pod runs
+containers, not a host's programs; beside it, each host setting by name: `limits_no_kubernetes_form`,
+`priority_no_kubernetes_form`, `stop_no_kubernetes_form`, `prestart_no_kubernetes_form`,
+`restart_no_kubernetes_form`, `environment_files_no_kubernetes_form`,
+`new_pid_no_kubernetes_form`, `per_process_no_kubernetes_form` and, for each word naming
+`${instance}`, `instance_no_kubernetes_form`. The systemd generator writes a unit for it
+(§ systemd units).
 
 ### Scope placement
 
@@ -590,12 +617,16 @@ node the pod lands on holds.
 
 A socket path (`unix`, `fifo`), a `host_path` and a `mount` other than `same` may start with
 `${runtime_dir}/` or `${home}/`: the runtime directory or the home of the user who deploys,
-resolved where the workload is installed. The checker counts such a path as absolute, and refuses
-it on a workload whose `run_as.user` is not `deployer` (`deployer_path_without_deployer`); any
-other `${…}` start is a relative path (`host_path_relative`, `unknown_value`). The systemd
-generator writes them as the specifiers `%t/…` and `%h/…` of the user manager. The Kubernetes
-generator refuses each by name (`deployer_path_no_kubernetes_form`), beside the refusal of its
-process workload: a node has no deploying user.
+resolved where the workload is installed. Any word of `command` (the program included) and any
+`environment` value may name `${runtime_dir}` or `${home}` anywhere in it. The checker counts such
+a path as absolute, and refuses a path, a word or a value naming one on a workload whose
+`run_as.user` is not `deployer` (`deployer_path_without_deployer`); any other `${…}` start of a
+path is a relative path (`host_path_relative`, `unknown_value`). The systemd generator writes them
+as the specifiers `%t` and `%h` of the user manager, wherever they stand. The Kubernetes generator
+refuses each by name (`deployer_path_no_kubernetes_form`), beside the refusal of its process
+workload: a node has no deploying user. In a YAML flow sequence (`[…]`) a word starting with `${`
+is quoted (`['${home}/bin/d', serve]`); unquoted, the document is no YAML, and the error says to
+quote it.
 
 ### Socket ports
 
@@ -647,25 +678,36 @@ a workload; with several such scopes and no `--scope` the run stops (exit 2), as
 different hosts. A part of another scope is listed as not selected. The scope's `placement` is
 only noted (loss): systemd does not choose the host its units are installed on.
 `fixtures/systemd/host-daemon/<scope>` holds the units of `fixtures/cloudspec/host-daemon.yaml`
-for each of its scopes.
+for each of its scopes. `fixtures/systemd/host-pool/<scope>` holds those of
+`fixtures/cloudspec/host-pool.yaml` with its binding: the units a build-pool daemon runs with,
+written by hand once and reproduced from the architecture (each host setting of § Process
+workloads, a template unit and settings passed through).
 
 | construct | unit |
 |---|---|
 | process, `run_as: {user: deployer}` | `user/<part>.service`, a user unit for the deploying user's `systemd --user` |
 | process, `run_as: {user: <name>}` | `system/<part>.service` with `User=<name>` |
-| `command` | `ExecStart=`, each word quoted for systemd (`%` and `$` doubled; a word with a blank, a quote or a backslash in double quotes); a bare program name is looked up on systemd's fixed search path |
+| `command` | `ExecStart=`, each word quoted for systemd (a placeholder of the deploying user as its specifier, every other `%` and `$` doubled; a word with a blank, a quote or a backslash in double quotes); a bare program name is looked up on systemd's fixed search path |
 | `environment` | one `Environment=` line per variable, in document order |
 | shape `daemon` or `service` (or none) | `Type=exec`, `WantedBy=default.target` (user) or `multi-user.target` (system) |
 | shape `job` | `Type=oneshot`, no `[Install]`: started on demand |
 | workload of kind `snippet` (shape `job` or none) | `user/<part>.service`, `Type=oneshot`, `ExecStart=` and `Environment=` as for a process, no `[Install]`: run as the deploying user (a snippet names no user) |
-| `upgrade: restart` (the default) | `Restart=on-failure` |
-| `upgrade: {reload: {signal}}` | `ExecReload=/bin/kill -<signal> $MAINPID`, `KillMode=process`, `Restart=on-failure`: a reload restarts nothing, a clean exit of the old process after a hand-over starts no second copy and does not kill its successor (loss: a successor with another process ID is not tracked) |
+| `upgrade: restart` (the default) | no line: a new version starts with `systemctl restart` |
+| `upgrade: {reload: {signal}}` | `ExecReload=/bin/kill -<signal> $MAINPID`: a reload restarts nothing; the process re-executes in place and systemd keeps tracking it |
+| `upgrade: {reload: {signal, new_pid: true}}` | also `KillMode=process`: a clean exit of the old process after a hand-over does not kill its successor (loss: the successor is not tracked, and a stop reaches the main process only) |
+| `restart` | `Restart=always`, `on-failure` or `no` by `policy`, `RestartSec=<delay>`, `RestartPreventExitStatus=<codes>`; not declared, `Restart=on-failure` on a daemon or service and no line on a job; policy `always` on a job is refused (`restart_no_systemd_form`) |
+| `stop` | `TimeoutStopSec=<grace>`; `KillMode=process`, `control-group` or `mixed` for `kill` `main`, `group` or `mixed` (not declared: no line, systemd's default is `control-group`) |
+| `limits` | `CPUQuota=` (1000 millicores = 100 %), `MemoryMax=<n>M`, `LimitNOFILE=` |
+| `priority` | `CPUWeight=` 20, 100 or 1000 for `background`, `normal` or `interactive` |
+| `prestart` | one `ExecStartPre=` per command, in order, `+` before a privileged one (in a user unit, loss: `+` lifts the sandbox only, the user manager has no more rights than its user) |
+| `environment_files` | one `EnvironmentFile=` per entry, `-` before an optional one |
+| `per: <scope>` | a template unit `<part>@.service`; loss: which instances run is not written, whoever installs starts one per instance of the scope; socket activation on it is refused (`socket_per_instance_no_systemd_form`) |
 | unix or FIFO port, `activation: socket` | `<part>-<port>.socket` with `ListenStream=` or `ListenFIFO=`, `Accept=no`, `FileDescriptorName=<port>`, and the service's `Sockets=` |
 | unix or FIFO port, `activation: none` | no unit: bound by the process |
 | TCP port | no unit: the process binds it; below 1024 for a user other than root, loss (no `CAP_NET_BIND_SERVICE` is granted) |
-| host directory | `ReadWritePaths=` or `ReadOnlyPaths=` at its own path, `BindPaths=` or `BindReadOnlyPaths=` at another |
-| `${runtime_dir}/…`, `${home}/…` | `%t/…`, `%h/…` |
-| `claims` | `CPUQuota=` (1000 millicores = 100 %) and `MemoryMax=`, with loss: a ceiling, not a reservation |
+| host directory | `ReadOnlyPaths=` at its own path for `mode: ro`, `BindPaths=` or `BindReadOnlyPaths=` at another; read-write at its own path, `ReadWritePaths=` only when a protection setting (`ProtectSystem=`, `ProtectHome=`) is on, else no line |
+| `${runtime_dir}`, `${home}`, `${instance}` in a path, a word of `command` or `prestart`, an `environment` value or an `environment_files` path | `%t`, `%h`, `%i`, wherever they stand |
+| `claims` | no line, with loss: claims are a reservation, and a ceiling would cap all the work a daemon runs as its children (a ceiling is `limits`) |
 | a check | no form (loss): systemd has no readiness probe |
 
 Refused by name: a workload of kind `service` (`container_no_systemd_form`: a container image, and
@@ -681,6 +723,19 @@ snippet of a shape other than `job` (`shape_no_systemd_form`), without a command
 workload in no scope (`scope_missing`). Mapped with loss: a data link (the runtime moves the data
 set), a link between scopes and egress (no network rule is written), a contract need, the border,
 and `parity` (checked by the runtime).
+
+A setting the architecture has no construct for is passed through by the binding, never written
+into the architecture (the lower layers stay vendor-free): `systemd: {<unit>: {<section>: {<key>:
+<value> | [<value>...]}}}`, where `<unit>` is the name of a unit the run writes
+(`pool-daemon.service`, `refresh@.service`). Each key is appended to its section (a section the
+unit lacks is added before `[Install]`), one line per value, and listed in coverage as mapped with
+the note "unmodelled: passed through by the binding". A key the generator writes from the
+architecture (`ExecStart=`, `KillMode=`, `CPUQuota=` and the others of the table above, or one the
+unit already has) is refused (`systemd_setting_modelled`), and so is a section, key or value that
+is no single line of a unit file (`systemd_setting_invalid`) and a unit the run does not write
+(`systemd_unit_unknown`); a unit of a part in another scope is listed as not selected.
+`ProtectSystem=` or `ProtectHome=` passed to a service (other than `no` or `false`) is the
+protection setting that brings `ReadWritePaths=` for its read-write host directories. `generate kubernetes` maps each passed unit with loss: it writes no unit.
 
 Unlike `generate kubernetes`, which writes nothing when a part is refused, `generate systemd`
 writes every unit it can and exits 1 when anything was refused: a host target typically refuses
@@ -760,14 +815,43 @@ format `cloudspec-weft-submission/1`:
   | `weft_snippet_environment` | a snippet environment that is not a map of scalars |
   | `weft_block_unsupported` | a part of any other block (a contract, a non-external actor) |
   | `weft_socket_activation_unsupported` | the `activation` of a unix socket or FIFO port |
-  | `weft_deployer_path_unsupported` | a path starting with `${runtime_dir}/` or `${home}/` (a socket path, a `host_path`, a `mount`) |
+  | `weft_deployer_path_unsupported` | a path starting with `${runtime_dir}/` or `${home}/` (a socket path, a `host_path`, a `mount`), and a word of a `command` or `prestart` command, an `environment` value or an `environment_files` path naming one of them |
   | `weft_process_environment_unsupported` | the `environment` of a process workload |
+  | `weft_limits_unsupported` | the `limits` of a process |
+  | `weft_priority_unsupported` | the `priority` of a process |
+  | `weft_stop_unsupported` | the `stop` of a process |
+  | `weft_prestart_unsupported` | each `prestart` command of a process |
+  | `weft_restart_unsupported` | the `restart` of a process |
+  | `weft_environment_files_unsupported` | each `environment_files` entry of a process |
+  | `weft_per_instance_unsupported` | `per` on a process |
+  | `weft_instance_unsupported` | each word naming `${instance}` |
+  | `weft_new_pid_unsupported` | `upgrade.reload.new_pid` |
 
   The table is one constant, `crates/cloudspec/src/generate/weft/runs.rs`; it shrinks as weft
   grows.
 - The architecture check runs first: an architecture it refuses, or a bundle whose translation
   refuses, writes nothing. Otherwise, as with the Kubernetes generator, a refusal makes the exit
   code 1; the file is still written and each refusal is listed.
+
+## Rendering by layer
+
+`cloudspec render html` draws the stack: the top-level regions of the page model are bands, one
+per layer present, in layer order (1 contracts, 3 scope, 4 resources, 5 workloads, 6 platform,
+7 edge, 8 service instances, 10 binding with `--binding`, 13 actors), and a last band "outside the
+layers" for an external part that keeps a block of its source. A node sits in the band of its
+block's layer: layer 1 for a contract of a pack (`contracts/<pack>/`), else from one table of
+block and `blocks/` directory (`crates/cloudspec/src/render/layers.rs`); the badge `layer` names
+it in the model. Scope regions nest inside the workload band (inside a scope band when no workload
+is drawn); a part of another layer in a scope names that scope in a badge. Links cross bands. The
+panel "Coverage by layer" totals the coverage entries per layer of the part they produced. A link
+with an end that is no node (a scope, or a name of no part) is no edge, which the renderer would
+drop silently; it is listed in the panel "Links not drawn".
+
+Limitation: agenticspec's renderer (`agenticspec-render` at cf83d9e) reads the regions in the
+given order but places each by the layout of its nodes (rows by the longest chain of edges), so
+the bands are not guaranteed to come out stacked in layer order on the page. The model names the
+layer of each node; a field that makes the renderer draw top-level regions as ordered bands is
+for agenticspec to add.
 
 ## Layout
 

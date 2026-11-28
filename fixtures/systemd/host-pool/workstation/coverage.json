@@ -1,0 +1,194 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate systemd",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:e0ef0d885edbf082a9c0168ba55cb3596d7942a755bab1407ce7fe91e358fee9"
+      },
+      "counts": {
+        "mapped": 25,
+        "mapped_with_loss": 7,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "parts.workstation",
+          "status": "mapped",
+          "note": "the scope whose units are written"
+        },
+        {
+          "object": "parts.workstation.placement",
+          "status": "mapped_with_loss",
+          "note": "the units are for host workstation: systemd does not choose the host its units are installed on, whoever installs them does"
+        },
+        {
+          "object": "parts.build-node",
+          "status": "mapped",
+          "note": "a scope not selected: its units are written with --scope build-node"
+        },
+        {
+          "object": "parts.pool-daemon",
+          "status": "mapped",
+          "to": "user/pool-daemon.service",
+          "note": "a user unit run as the deploying user; ExecStart= from command"
+        },
+        {
+          "object": "parts.pool-daemon.isolation",
+          "status": "mapped",
+          "note": "none: no sandbox directive; the process has the rights of the deploying user"
+        },
+        {
+          "object": "parts.pool-daemon.run_as",
+          "status": "mapped",
+          "to": "user/pool-daemon.service",
+          "note": "deployer: a user unit, installed in the deploying user's systemd --user (~/.config/systemd/user)"
+        },
+        {
+          "object": "parts.pool-daemon.upgrade",
+          "status": "mapped",
+          "to": "ExecReload=/bin/kill -HUP $MAINPID",
+          "note": "systemctl reload sends SIGHUP to the main process and restarts nothing; the process re-executes in place under the same process ID, which systemd keeps tracking"
+        },
+        {
+          "object": "parts.pool-daemon.restart",
+          "status": "mapped",
+          "to": "Restart=on-failure",
+          "note": "not declared: systemd starts the process again when it fails"
+        },
+        {
+          "object": "parts.pool-daemon.stop.grace",
+          "status": "mapped",
+          "to": "TimeoutStopSec=2h",
+          "note": "the time between the stop signal and the kill"
+        },
+        {
+          "object": "parts.pool-daemon.stop.kill",
+          "status": "mapped",
+          "to": "KillMode=mixed",
+          "note": "kill mixed: a stop reaches the stop signal to the main process, the kill to every process of the unit"
+        },
+        {
+          "object": "parts.pool-daemon.environment",
+          "status": "mapped",
+          "to": "Environment=",
+          "note": "one Environment= line per variable, in document order (1)"
+        },
+        {
+          "object": "parts.pool-daemon.ports[0]",
+          "status": "mapped",
+          "note": "activation none: bound by the process, which creates the unix ${runtime_dir}/poold/jobs.sock itself; no socket unit"
+        },
+        {
+          "object": "parts.pool-daemon.ports[1]",
+          "status": "mapped",
+          "note": "the process binds 127.0.0.1:9090 itself: no unit, no firewall rule"
+        },
+        {
+          "object": "parts.pool-daemon.claims",
+          "status": "mapped_with_loss",
+          "note": "claims are a reservation (1000m CPU, 1024 MiB): systemd reserves nothing, and a ceiling would cap all the work the process runs as its children; no directive (a ceiling is limits)"
+        },
+        {
+          "object": "parts.pool-daemon.priority",
+          "status": "mapped",
+          "to": "CPUWeight=20",
+          "note": "cpu background: the unit's share of the CPU while the host is busy (100 is the default weight); no ceiling"
+        },
+        {
+          "object": "parts.pool-daemon.volumes[0]",
+          "status": "mapped",
+          "note": "the host directory ${home}/checkouts, read-write at its own path as far as the rights of the deploying user allow; no protection setting is on, so no ReadWritePaths="
+        },
+        {
+          "object": "parts.node-daemon",
+          "status": "mapped",
+          "note": "in scope build-node, not selected: its units are written with --scope build-node"
+        },
+        {
+          "object": "parts.node-refresh",
+          "status": "mapped",
+          "to": "user/node-refresh@.service",
+          "note": "a user unit run as the deploying user; ExecStart= from command; sh is looked up on systemd's fixed search path, not a user's PATH"
+        },
+        {
+          "object": "parts.node-refresh.per",
+          "status": "mapped_with_loss",
+          "to": "user/node-refresh@.service",
+          "note": "a template unit, one instance per instance of scope build-node (node-refresh@<instance>.service; ${instance} is %i); which instances run is not written: whoever installs the unit starts or enables one per instance of build-node"
+        },
+        {
+          "object": "parts.node-refresh.isolation",
+          "status": "mapped",
+          "note": "none: no sandbox directive; the process has the rights of the deploying user"
+        },
+        {
+          "object": "parts.node-refresh.run_as",
+          "status": "mapped",
+          "to": "user/node-refresh@.service",
+          "note": "deployer: a user unit, installed in the deploying user's systemd --user (~/.config/systemd/user)"
+        },
+        {
+          "object": "parts.node-refresh.upgrade",
+          "status": "mapped",
+          "note": "not declared, restart: a new version starts with systemctl restart"
+        },
+        {
+          "object": "parts.node-refresh.restart",
+          "status": "mapped",
+          "to": "Restart=always, RestartSec=10s, RestartPreventExitStatus=2",
+          "note": "policy always: systemd starts the process again by it, after the delay; an exit with a code in keep_down_on_exit keeps it down"
+        },
+        {
+          "object": "parts.node-refresh.environment_files[0]",
+          "status": "mapped",
+          "to": "EnvironmentFile=-%h/.config/poold/nodes/%i.env",
+          "note": "read at start; a missing file is no error"
+        },
+        {
+          "object": "binding.systemd.node-refresh@.service.Service.Nice",
+          "status": "mapped",
+          "to": "node-refresh@.service [Service] Nice=10",
+          "note": "unmodelled: passed through by the binding; the architecture has no construct for it"
+        },
+        {
+          "object": "parts.session",
+          "status": "mapped",
+          "note": "an actor: a principal, never deployed, no unit"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "note": "reaches the unix port ${runtime_dir}/poold/jobs.sock that pool-daemon creates on the host's file system; no unit"
+        },
+        {
+          "object": "links[1]",
+          "status": "mapped_with_loss",
+          "note": "between scopes (pool-daemon in workstation to node-daemon in build-node): systemd writes no network rule; the reach is the hosts' and their firewalls'"
+        },
+        {
+          "object": "links[2]",
+          "status": "mapped_with_loss",
+          "note": "a data link (push of tree over ssh, pool-daemon to node-daemon): systemd moves no data set, the runtime does; no network rule is written"
+        },
+        {
+          "object": "links[3]",
+          "status": "mapped_with_loss",
+          "note": "a data link (push of toolchains over ssh, node-refresh to node-daemon): systemd moves no data set, the runtime does; no network rule is written"
+        },
+        {
+          "object": "parity",
+          "status": "mapped_with_loss",
+          "note": "checked by the runtime: work moves between scopes workstation, build-node only when rustc_commit, rust_targets, go_version match; systemd has no constraint between hosts"
+        },
+        {
+          "object": "binding.systemd.node-daemon.service",
+          "status": "mapped",
+          "note": "a unit of node-daemon, in scope build-node, not selected: its settings are written with --scope build-node"
+        }
+      ]
+    }
+  ]
+}

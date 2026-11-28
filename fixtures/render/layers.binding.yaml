@@ -1,0 +1,8 @@
+binding: local
+architecture: layers
+target:
+  images: local
+image_build:
+  provider: builds
+  images:
+    api: api@sha256:1111111111111111111111111111111111111111111111111111111111111111

@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: core
     cloudspec/source-format: agenticspec-deployment/1
-    cloudspec/source-digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+    cloudspec/source-digest: sha256:dffe1b0bec4d84c98717b2341a9223ac34dd747b425bf4e329e2f51212b9055f
     cloudspec/source-path: units.core
 spec:
   replicas: 1
@@ -24,7 +24,7 @@ spec:
       annotations:
         cloudspec/part: core
         cloudspec/source-format: agenticspec-deployment/1
-        cloudspec/source-digest: sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35
+        cloudspec/source-digest: sha256:dffe1b0bec4d84c98717b2341a9223ac34dd747b425bf4e329e2f51212b9055f
         cloudspec/source-path: units.core
     spec:
       automountServiceAccountToken: false

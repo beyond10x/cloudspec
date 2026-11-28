@@ -62,6 +62,24 @@ parts:
     - {name: jobs, unix: /run/poold/jobs.sock, activation: socket}
     volumes:
     - {host_path: '${home}/checkouts', mount: same, mode: rw}
+    upgrade: {reload: {signal: HUP, new_pid: true}}
+    limits: {open_files: 4096}
+    priority: {cpu: background}
+    stop: {grace: 1h, kill: mixed}
+    prestart:
+    - {command: [mkdir, -p, '${home}/checkouts']}
+    restart: {policy: always, delay: 5s}
+    environment_files:
+    - {path: /etc/poold/env, optional: true}
+  refresh:
+    block: workloads
+    kind: process
+    shape: job
+    in: host
+    per: shop
+    command: [poold, refresh, '${instance}']
+    isolation: none
+    run_as: {user: deployer}
   data:
     block: resources
     kind: volume

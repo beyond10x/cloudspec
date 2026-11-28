@@ -122,6 +122,18 @@ pub fn invariant_views(name: &str) -> &'static [&'static str] {
     }
 }
 
+/// The fields of a row of `PlacementDecisions` that name the formation a placement belongs to,
+/// in the order they are looked for: weft's `formation_id`, or the formation's workload-identity
+/// prefix `formation_path`, as blocks/ names a formation below the composition (layer 9).
+pub const PLACEMENT_KEYS: [&str; 2] = ["formation_id", "formation_path"];
+
+/// The first of [`PLACEMENT_KEYS`] that `decisions` declares as a field.
+pub fn placement_key(decisions: &View) -> Option<&'static str> {
+    PLACEMENT_KEYS
+        .into_iter()
+        .find(|k| decisions.fields.iter().any(|f| f == k))
+}
+
 /// The views `invariant` reads, by short name, or every reason it cannot run. Each view is read
 /// whole, so it may take no parameter; `TopologyLinks` (closed-link) takes its parameters from a
 /// row of `PlacementDecisions` by name (an `account_id` or a `topology_id` both rows carry).
@@ -141,6 +153,17 @@ pub fn invariant_reads(
     }
     for name in invariant_views(invariant) {
         let Some(v) = views.get(name) else { continue };
+        if *name == "PlacementDecisions" && placement_key(v).is_none() {
+            lacks.push(Lack::Unusable(format!(
+                "view {} declares none of {}, which closed-link groups placements by",
+                v.name,
+                PLACEMENT_KEYS
+                    .iter()
+                    .map(|k| format!("`{k}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )));
+        }
         let problem = if *name == "TopologyLinks" {
             match views.get("PlacementDecisions") {
                 Some(d) => unbound(
@@ -170,7 +193,7 @@ pub fn invariant_reads(
 pub const TRAFFIC_VIEWS: [&str; 8] = [
     "FormationComponents",
     "FormationLinks",
-    "WorkloadList",
+    "FormationWorkloads",
     "InstanceList",
     "Topologies",
     "TopologyGroups",
@@ -222,9 +245,10 @@ pub fn routing_views(ir: &EssIr) -> (Routing, Vec<String>, Vec<String>) {
 
 /// The parameters of the routing views that a traffic giving the names `scope` (its `scope:`
 /// keys, `account_id` for `account:`) cannot bind, a sentence each. A view's parameters are bound
-/// by name: the formation's views from `formation_id` and the scope, `InstanceList` from a row of
-/// `WorkloadList`, `Topologies`, `Nodes` and `ClusterNodePools` from the scope, `TopologyGroups`
-/// and `TopologyLinks` from a row of `Topologies` and the scope.
+/// by name: the formation's views (`FormationComponents`, `FormationLinks`, `FormationWorkloads`)
+/// from `formation_id` and the scope, `InstanceList` from a row of `FormationWorkloads`,
+/// `Topologies`, `Nodes` and `ClusterNodePools` from the scope, `TopologyGroups` and
+/// `TopologyLinks` from a row of `Topologies` and the scope.
 pub fn routing_unbound(routing: &Routing, scope: &BTreeSet<String>) -> Vec<String> {
     let fields_of = |name: &str| -> BTreeSet<String> {
         routing
@@ -239,13 +263,13 @@ pub fn routing_unbound(routing: &Routing, scope: &BTreeSet<String>) -> Vec<Strin
     let mut out = Vec::new();
     for (name, view) in &routing.views {
         let (given, by) = match *name {
-            "FormationComponents" | "FormationLinks" | "WorkloadList" => (
+            "FormationComponents" | "FormationLinks" | "FormationWorkloads" => (
                 with(["formation_id".to_owned()].into()),
                 "the traffic's formation or scope".to_owned(),
             ),
             "InstanceList" => (
-                with(fields_of("WorkloadList")),
-                "a row of WorkloadList or the traffic's scope".to_owned(),
+                with(fields_of("FormationWorkloads")),
+                "a row of FormationWorkloads or the traffic's scope".to_owned(),
             ),
             "TopologyGroups" | "TopologyLinks" => (
                 with(fields_of("Topologies")),

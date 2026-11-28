@@ -595,7 +595,8 @@ pub fn system_checks(sess: &Session, invariants: &BTreeSet<String>) -> Vec<(Chec
 /// `closed-link` (weft's design:tenant-clusters, Step 2b scheduling): no two active placements of
 /// one formation sit in topology groups that a Declared link with `crossable == false` joins,
 /// either direction. Reads the view `PlacementDecisions` (a decision that is not in a terminal
-/// state, with a group) and, for a formation placed in two groups or more, the view
+/// state, with a group; its formation is the first of [`needs::PLACEMENT_KEYS`] the view
+/// declares) and, for a formation placed in two groups or more, the view
 /// `TopologyLinks`, its parameters bound by name from the formation's decisions (an `account_id`,
 /// a `topology_id`; [`needs::invariant_reads`]).
 fn closed_link_check(
@@ -608,14 +609,15 @@ fn closed_link_check(
         Some(n) => key_text(&to_value(n)),
     };
     let links_view = needs::find_view(&sess.cat.ir, "TopologyLinks").ok();
-    let (Some(decisions_view), Some(decisions), Some(links_view)) =
-        (decisions_view, decisions, links_view)
+    let key = decisions_view.and_then(needs::placement_key);
+    let (Some(decisions_view), Some(decisions), Some(links_view), Some(key)) =
+        (decisions_view, decisions, links_view, key)
     else {
         return (
             Check {
                 name: "closed-link".into(),
                 ok: true,
-                detail: "views PlacementDecisions and TopologyLinks not readable".into(),
+                detail: "views PlacementDecisions (with a formation field) and TopologyLinks not readable".into(),
             },
             0,
         );
@@ -628,7 +630,7 @@ fn closed_link_check(
         if terminal(sess, &decisions_view.source, r.get("state")) {
             continue;
         }
-        let (formation, group) = (text(r, "formation_id"), text(r, "topology_group_id"));
+        let (formation, group) = (text(r, key), text(r, "topology_group_id"));
         if formation.is_empty() || group.is_empty() {
             continue;
         }
@@ -1451,10 +1453,14 @@ impl<'a, 'c> Sim<'a, 'c> {
                 )
             })
             .collect();
-        // Running instances per component, in replica order, by node.
+        // Running instances per component, in replica order, by node. The composition records
+        // which workload realizes which component (blocks/: architecture.FormationWorkloads);
+        // the component's name comes from its id through FormationComponents.
         let mut nodes_of: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for w in self.routing_rows("WorkloadList", &[&of_formation, &scope]) {
-            let name = text(&w, "component");
+        for w in self.routing_rows("FormationWorkloads", &[&of_formation, &scope]) {
+            let Some(name) = component.get(&text(&w, "component_id")).cloned() else {
+                continue;
+            };
             let mut running: Vec<(i64, String)> = self
                 .routing_rows("InstanceList", &[&w, &scope])
                 .iter()

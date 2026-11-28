@@ -47,7 +47,8 @@
 //!
 //! A `workloads` part of kind `process` (a program on its scope's host, run as a host user) has no
 //! Kubernetes form and is refused by name (`process_no_kubernetes_form`), and each of its paths
-//! relative to the deploying user (`${runtime_dir}/…`, `${home}/…`) with it
+//! relative to the deploying user (`${runtime_dir}/…`, `${home}/…`), and each word of its
+//! `command` and value of its `environment` naming one of them, with it
 //! (`deployer_path_no_kubernetes_form`).
 //! A workload's `volumes` (host directories) are `hostPath` volumes of type `Directory`,
 //! mounted at their own path for `mount: same`, read-only for `mode: ro`, mapped with loss
@@ -312,6 +313,13 @@ pub fn generate(
         .unwrap_or("");
     step.mapped(&pull.object, to, &pull.note);
     let parts = entries(arch.get("parts"));
+    for (u, _) in entries(binding.and_then(|b| b.get("systemd"))) {
+        step.loss(
+            &format!("binding.systemd.{u}"),
+            None,
+            "settings passed to a systemd unit: Kubernetes writes no unit",
+        );
+    }
     for (r, _) in entries(binding.and_then(|b| b.get("roles"))) {
         let users: Vec<&str> = parts
             .iter()
@@ -486,8 +494,9 @@ pub fn generate(
 }
 
 /// Each path of a process workload relative to the deploying user (`${runtime_dir}/…`,
-/// `${home}/…`; the check allows it only under `run_as: deployer`), refused by name: a node has
-/// no deploying user.
+/// `${home}/…`), and each word of its `command` and value of its `environment` naming one of
+/// them (the check allows both only under `run_as: deployer`), refused by name: a node has no
+/// deploying user.
 fn deployer_paths(step: &mut Step, pp: &str, p: &Value) {
     let mut found = Vec::new();
     for (i, x) in seq(p.get("volumes")).iter().enumerate() {
@@ -500,14 +509,86 @@ fn deployer_paths(step: &mut Step, pp: &str, p: &Value) {
             found.push((format!("{pp}.ports[{i}].{k}"), str_at(x, &[k])));
         }
     }
+    let mut found: Vec<(String, &str)> = found
+        .into_iter()
+        .filter_map(|(o, v)| Some((o, v.filter(|v| crate::arch::deployer_prefix(v).is_some())?)))
+        .collect();
+    found.extend(crate::arch::deployer_words(pp, p));
     for (obj, v) in found {
-        let Some(v) = v.filter(|v| crate::arch::deployer_prefix(v).is_some()) else {
-            continue;
-        };
         step.refuse(
             &obj,
             "deployer_path_no_kubernetes_form",
             &format!("{v} is relative to the deploying user; a pod runs on a node, where no deploying user and no home or runtime directory of one is known"),
+        );
+    }
+}
+
+/// The host settings of a process workload (`story:systemd-unit-fidelity`), each refused by
+/// name beside the refusal of the process: a pod has no host process to apply them to.
+pub const HOST_SETTINGS: [(&str, &str, &str); 6] = [
+    (
+        "limits",
+        "limits_no_kubernetes_form",
+        "ceilings of a host process",
+    ),
+    (
+        "priority",
+        "priority_no_kubernetes_form",
+        "the CPU share of a host process",
+    ),
+    (
+        "stop",
+        "stop_no_kubernetes_form",
+        "the stop of a host process",
+    ),
+    (
+        "prestart",
+        "prestart_no_kubernetes_form",
+        "commands run on the host before a process starts",
+    ),
+    (
+        "restart",
+        "restart_no_kubernetes_form",
+        "the restart of a host process",
+    ),
+    (
+        "environment_files",
+        "environment_files_no_kubernetes_form",
+        "files of the host read into a process's environment",
+    ),
+];
+
+/// [`HOST_SETTINGS`], `per` on a process (one host process per instance of a scope), a word
+/// naming `${instance}`, and `upgrade.reload.new_pid`, each refused by name.
+fn host_settings(step: &mut Step, pp: &str, p: &Value) {
+    for (field, rule, what) in HOST_SETTINGS {
+        if p.get(field).is_some() {
+            step.refuse(
+                &format!("{pp}.{field}"),
+                rule,
+                &format!("{what}: Kubernetes runs containers in pods and has no host process to apply it to"),
+            );
+        }
+    }
+    if let Some(s) = str_at(p, &["per"]) {
+        step.refuse(
+            &format!("{pp}.per"),
+            "per_process_no_kubernetes_form",
+            &format!("one host process per instance of scope {s}: a namespace has no instances, and a pod runs no host process"),
+        );
+    }
+    for (obj, v) in crate::arch::instance_words(pp, p) {
+        step.refuse(
+            &obj,
+            "instance_no_kubernetes_form",
+            &format!("{v} names the instance of a scope; Kubernetes has no instance of a scope to fill in"),
+        );
+    }
+    if at(p, &["upgrade", "reload", "new_pid"]).is_some() {
+        step.refuse(
+            &format!("{pp}.upgrade.reload.new_pid"),
+            "new_pid_no_kubernetes_form",
+            "the process ID a reloaded host process continues under: a container has no reload, a new version is a new pod",
         );
     }
 }
@@ -538,6 +619,7 @@ fn workload(
                 &format!("process workload {pn} runs on its scope's host as a host user (isolation, run_as, upgrade); Kubernetes runs containers in pods and has no form for a host process"),
             );
             deployer_paths(step, &pp, p);
+            host_settings(step, &pp, p);
             return;
         }
         _ => {

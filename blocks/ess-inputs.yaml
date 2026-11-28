@@ -22,4 +22,6 @@ specification:
   - 9-composition/architecture.yaml
   - 11-translation/deployments.yaml
   - 13-actors/actors.yaml
-scenarios: []
+scenarios:
+  - scenarios/scheduling-instance-of-other-scope.yaml
+  - scenarios/scheduling-identity-not-instances.yaml
