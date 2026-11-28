@@ -22,20 +22,34 @@ implements.
 - `docs/vision.md`: the capabilities, each with what exists today and what is missing.
 - `docs/boundary.md`: what moves here from weft, what stays in weft, what cloudspec takes from ESS
   and substrate, and the coupling that blocks a clean cut.
+- `docs/layers.md`: the layer stack, bottom up (protocols, contracts of managed services, then
+  the blocks from weft), and the formats of the layout below.
 - `Taskfile.yml`: `task check` is the gate.
 
 ### Planned: named here, not in the tree yet
 
-- `blocks/`: the building blocks, an ESS system `cloud`, one domain per block, one directory per
-  layer (`<n>-<layer>/<block>.yaml`). The proposed layers are in `docs/boundary.md` § Layers.
-- `architectures/`: architecture documents composed from blocks.
+The layout is the one orgspec and agenticspec share; metaspec reads a pack by it, so a change of a
+path or a field below is a change for metaspec too.
+
+- `blocks/`: one ESS system `cloud`: `blocks/system.yaml`, `blocks/ess-inputs.yaml`, one domain
+  per block in `blocks/<N>-<layer>/<block>.yaml`, dependencies downward only. The layers are in
+  `docs/layers.md`.
+- `kpis/catalogue.yaml` (`cloudspec-kpis/1`): one row per KPI with `id`, `block`, `measures` (the
+  measure kind), `over`, `unit`, `summary`, `how`, `direction`, `gate` (bool), `reads` (events of
+  the blocks), `status`.
+- `architectures/` (`cloudspec-architecture/1`): composed documents: `parts` (a map from a name to
+  `{block, ...fields}`), `links` (`{from, to, carries, ...fields}`), `border` (names of parts),
+  containment by `in` or `per`, a value a search may change as `{value, vary}`.
+- `architectures/broken/<rule_id>.yaml`: one architecture per rule of the checker, refused for
+  that rule alone.
+- `crates/cloudspec/`: the checker. `cloudspec check --json` prints, per file, `valid`,
+  `violations` (each `{rule, gate, message, subject}`; `subject` is a part name or a link
+  `from->to:carries`) and `kpis` (the count per rule), as `orgspec check --json` does.
 - `profiles/`: load and behaviour profiles a simulation draws from.
 - `experiments/`: an architecture, a profile, faults, a horizon and the search over its open
   choices.
-- `kpis/catalogue.yaml`: every KPI of every block: what it measures, its unit, its direction,
-  whether it is a gate, and the events it reads.
 - `studio/`: a second ESS system for what only the studio app has (drafts, sessions, evaluations).
-- `crates/`: the Rust workspace (simulator, ingestion, ports).
+- `crates/`: the Rust workspace (checker, simulator, ingestion, ports).
 
 ## Rules for the specification
 
@@ -44,8 +58,11 @@ implements.
   one, turn the edge around: the higher block holds the identifier of the lower one. A layer check
   in the gate refuses an upward reference, a cycle inside one layer and a domain outside a
   numbered layer directory.
-- `blocks/0-foundation/shared.yaml` holds every entity identifier and the value types more than
+- `blocks/0-protocols/shared.yaml` holds every entity identifier and the value types more than
   one block uses. A new identifier goes there in the same change as the entity it identifies.
+- A protocol (layer 0) says how bytes reach a part; a contract (layer 1) says what a managed
+  service promises: operations, guarantees, KPIs. A contract names no product; what plays it is a
+  binding.
 - Actors live in one domain file only; components and bindings in `blocks/components.yaml` only.
 - One domain file has one owner at a time. A session that writes `blocks/<layer>/<name>.yaml`
   edits no other domain file.

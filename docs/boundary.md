@@ -173,10 +173,10 @@ engine is not.
 
 ### Proposed cut (decision D1, default A)
 
-- **A. A `scope` block in cloudspec (default).** Layer 2 of `cloud` holds one `Scope`: an
-  ownership and isolation boundary (a Kubernetes namespace, a vendor account or project, a weft
-  account). Every owned entity carries `scope_id`; guards compare `caller.scope_id`; the scheduler's
-  rule becomes "instances of different isolation scopes never share a kernel". The multi-tenant
+- **A. A `scope` block in cloudspec (default).** Layer 3 of `cloud` (`layers.md`) holds one
+  `Scope`: an ownership and isolation boundary (a Kubernetes namespace, a vendor account or
+  project, a weft account). Every owned entity carries `scope_id`; guards compare
+  `caller.scope_id`; the scheduler's rule becomes "instances of different isolation scopes never share a kernel". The multi-tenant
   example maps one `Account` to one `Scope` and keeps nesting, roles, quotas and the management
   API. Ingestion needs it anyway: a namespace is the first thing `infra-ir` holds
   (`ess:examples/k3d-dev-cluster/cluster.ir.json`, key `namespaces`).
@@ -190,21 +190,14 @@ C2 under A: a tenant cluster is a weft concept over a cloudspec `NodePool` and `
 `Formation.cluster_id` and `SchedulingRequest.cluster_id` become a reference to a cloudspec pool
 set or topology, or move to weft. Open. C3 under A: `access_mode` stays on weft's side of `Cloud`.
 
-## Layers (proposal)
+## Layers
 
-From `weft:docs/layers.md:51-60` with tenancy replaced by `scope`, and agenticspec's evaluation
-layer (`agenticspec:blocks/ess-inputs.yaml`, `10-evaluation`):
-
-0. foundation: `shared`
-1. infrastructure: `infrastructure`, `inventory`, `topology`
-2. scope: `scope` (D1 A)
-3. resources: `resources`, `artifacts`
-4. applications: `architecture` (from formations), `workloads`
-5. runtime: `claims`, `scheduling`, `identity`, `secrets`, `observability`, `certificates`, `limits`
-6. delivery: `deployments`
-7. services: `services` (from catalog)
-8. evaluation: `kpi`, `experiment`
-9. actors: `actors`
+The stack, with the blocks of each layer and what each may depend on, is
+[`layers.md`](layers.md). In short, bottom up: 0 protocols (with `shared`), 1 contracts of managed
+services, 2 infrastructure, 3 scope (D1 A), 4 resources, 5 workloads, 6 platform, 7 edge,
+8 services, 9 composition, 10 runtimes, 11 translation, 12 evaluation, 13 actors. Layers 2-13
+take the blocks of § Domains, from `weft:docs/layers.md:51-60` with tenancy replaced by `scope`,
+and agenticspec's evaluation layer (`agenticspec:blocks/ess-inputs.yaml`, `10-evaluation`).
 
 ## ESS
 
@@ -379,14 +372,18 @@ process, and the test decides when controllers and bindings act
 
 ## Layout
 
+The layout orgspec and agenticspec share, so that metaspec reads cloudspec as a pack by its layout
+alone. The fields of each format are in [`layers.md`](layers.md) § Layout.
+
 | directory | holds | note |
 |---|---|---|
-| `blocks/` | the ESS system `cloud`, layers 0-9 | |
-| `architectures/` | architecture documents | weft's architecture is the first one |
+| `blocks/` | the ESS system `cloud`: `system.yaml`, `ess-inputs.yaml`, `<N>-<layer>/<block>.yaml` for layers 0-13, `components.yaml`, `scenarios/<block>/` | dependencies downward only |
+| `kpis/catalogue.yaml` | every KPI: `id`, `block`, `measures`, `over`, `unit`, `summary`, `how`, `direction`, `gate`, `reads`, `status` | format `cloudspec-kpis/1` |
+| `architectures/` | composed documents: `parts`, `links`, `border`, containment by `in` or `per` | format `cloudspec-architecture/1`; weft's architecture is the first one |
+| `architectures/broken/` | one architecture per rule, refused for that rule alone | `<rule_id>.yaml` |
 | `profiles/` | load and behaviour profiles per block | |
 | `experiments/` | an architecture, a profile, faults, a horizon and the search | |
-| `kpis/catalogue.yaml` | every KPI, per block | |
 | `studio/` | the studio's own ESS system | |
 | `ui/`, `website/` | later | with the studio |
-| a CLI crate | not yet | added with the first CLI |
+| `crates/cloudspec/` | the CLI; `cloudspec check --json` prints `valid`, `violations` (`rule`, `gate`, `message`, `subject`) and the count per rule, as `orgspec check --json` | added with `story:checker-json` |
 | `docs/` | design notes and end-user pages until a site exists | notes move to `design/` with the first site page |

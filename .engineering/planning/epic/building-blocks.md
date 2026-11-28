@@ -6,7 +6,9 @@ status: draft
 title: 'Building blocks: the ESS system cloud, with the blocks moved from weft'
 relations:
 - serves: vision:cloudspec
-revision: 2
+- depends_on: epic:protocols
+- informed_by: epic:service-contracts
+revision: 3
 ---
 ## Outcome
 
@@ -18,12 +20,14 @@ Serves objective 1 of `vision:cloudspec`.
 ## Scope
 
 - The ESS system `cloud`: the 10 weft domains that move whole and the cloudspec parts of the 8
-  that split (`docs/boundary.md` § Domains), each block naming its weft source.
+  that split (`docs/boundary.md` § Domains), each block naming its weft source. They fill layers
+  2-13 of `docs/layers.md`; layers 0 and 1, the system files and `shared` come from
+  `epic:protocols` and `epic:service-contracts`.
 - The tenancy cut, decision D1 (`docs/boundary.md` § Proposed cut; default A, a `scope` block at
-  layer 2): every relation and guard of C1 (44 entities in 13 domains) rewritten against it; C2
+  layer 3): every relation and guard of C1 (44 entities in 13 domains) rewritten against it; C2
   (tenant clusters under formations and scheduling) and C3 (access mode) resolved.
-- The layers of `docs/boundary.md` § Layers and a layer check (POSIX sh or Rust) with negative
-  fixtures, in `task check`.
+- The layers of `docs/layers.md` and a layer check (POSIX sh or Rust) with negative fixtures, in
+  `task check`.
 - The actor set of cloudspec (`docs/boundary.md` row 23).
 - The binding-by-binding decision on `weft:ess/components.yaml` (57 bindings): which move with a
   block.
