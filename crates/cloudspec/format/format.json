@@ -112,6 +112,19 @@
         "floor": {}
       }
     },
+    "group": {
+      "from": "cloud.architecture.Group",
+      "note": "a group of parts, layer 9, with no runtime meaning; parts and groups name it with in, and its own in (cloud.architecture.Group.parent) names a scope or another group",
+      "part": [
+        "block",
+        "in"
+      ],
+      "fields": {
+        "summary": {
+          "from": "cloud.architecture.Group.summary"
+        }
+      }
+    },
     "key_value_store": {
       "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
       "fields": {

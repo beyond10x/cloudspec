@@ -37,6 +37,10 @@ types:
   - name: cloud.architecture.ConfigName
     kind: newtype
     of: String
+  # story:subsystem-groups: the name of a group of parts, unique in its formation.
+  - name: cloud.architecture.GroupName
+    kind: newtype
+    of: String
   # OPEN: the sketch names a link's protocol but no list. Taken: the four below, and Ssh
   # (story:data-links, new in cloudspec): a closed list.
   # weft@6798e7d:ess/4-applications/formations.yaml:58
@@ -146,6 +150,7 @@ entities:
       - {name: config_mounts, kind: owns, target: cloud.architecture.ConfigMount, cardinality: many, via: formation_id}
       - {name: config_overrides, kind: owns, target: cloud.architecture.ConfigOverride, cardinality: many, via: formation_id}
       - {name: scale_settings, kind: owns, target: cloud.architecture.ScaleSetting, cardinality: many, via: formation_id}
+      - {name: groups, kind: owns, target: cloud.architecture.Group, cardinality: many, via: formation_id}
 
   # Section 3: "`FormationRevision`: immutable snapshot of the formation's document."
   # Section 5 "Translation" has a Translation produce one; the Translation (`weft.deployments`)
@@ -473,6 +478,31 @@ entities:
       states: [Declared]
       terminal: [Declared]
 
+  # New in cloudspec (story:subsystem-groups): a group of parts of the formation's document,
+  # drawn as one region (a subsystem) that can be opened on demand. It has no runtime meaning: no
+  # generator reads it, and a part's scope is still its innermost scope. `parent` is the name of
+  # the part of the document it sits in (a scope or another group), none at the top; a part names
+  # its group with `in:` (docs/layers.md section Groups).
+  - name: cloud.architecture.Group
+    naming:
+      summary: A named group of parts of a formation, with a summary and the part it sits in; it has no runtime meaning.
+    identity:
+      name: group_id
+      type: cloud.shared.GroupId
+    fields:
+      - name: formation_id
+        type: cloud.shared.FormationId
+      - name: name
+        type: cloud.architecture.GroupName
+      - name: summary
+        type: String
+      - name: parent
+        type: Optional<String>
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
 errors:
   # weft@6798e7d:ess/4-applications/formations.yaml:496
   - name: cloud.architecture.NoSuchFormation
@@ -578,6 +608,12 @@ errors:
     summary: The formation has no component, so no revision was recorded.
   - name: cloud.architecture.ParityForm
     summary: A parity names fewer than two scopes or no fact, and nothing was created.
+
+  # story:subsystem-groups
+  - name: cloud.architecture.NoSuchGroup
+    summary: No group of this formation has this id, and nothing changed.
+  - name: cloud.architecture.GroupNameTaken
+    summary: The formation already has a group of this name, and nothing was created.
 
 events:
   # weft@6798e7d:ess/4-applications/formations.yaml:582
@@ -746,6 +782,17 @@ events:
   - name: cloud.architecture.ScaleRemoved
     fields:
       - {name: scale_setting_id, type: cloud.shared.ScaleSettingId}
+      - {name: formation_id, type: cloud.shared.FormationId}
+
+  # story:subsystem-groups
+  - name: cloud.architecture.GroupCreated
+    fields:
+      - {name: group_id, type: cloud.shared.GroupId}
+      - {name: formation_id, type: cloud.shared.FormationId}
+      - {name: name, type: cloud.architecture.GroupName}
+  - name: cloud.architecture.GroupRemoved
+    fields:
+      - {name: group_id, type: cloud.shared.GroupId}
       - {name: formation_id, type: cloud.shared.FormationId}
 
 commands:
@@ -2401,6 +2448,94 @@ commands:
             scale_setting_id: input.scale_setting_id
             formation_id: input.formation_id
 
+  # story:subsystem-groups: a group of parts, with a summary and the part it sits in.
+  - name: cloud.architecture.CreateGroup
+    naming:
+      display: Create a group
+    input:
+      - {name: formation_id, type: cloud.shared.FormationId}
+      # The scope the request acts in, so the formation can be tied to the caller.
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: name, type: cloud.architecture.GroupName}
+      - {name: summary, type: String}
+      - {name: parent, type: Optional<String>}
+    outcomes:
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
+        error: cloud.architecture.NoSuchFormation
+      - name: no-such-formation
+        when_related: {via: input.formation_id, exists: false}
+        error: cloud.architecture.NoSuchFormation
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
+        error: cloud.architecture.NoSuchFormation
+      - name: retired
+        when_related: {via: input.formation_id, predicate: state == Retired}
+        error: cloud.architecture.FormationStateConflict
+      - name: name-taken
+        when_related:
+          entity: cloud.architecture.Group
+          where:
+            all:
+              - formation_id == input.formation_id
+              - name == input.name
+          exists: true
+        error: cloud.architecture.GroupNameTaken
+      - name: created
+        creates: cloud.architecture.Group
+        instance: group_id
+        sets:
+          formation_id: input.formation_id
+          name: input.name
+          summary: input.summary
+          parent: input.parent
+        emits: [cloud.architecture.GroupCreated]
+        payload:
+          cloud.architecture.GroupCreated:
+            group_id: {generated: true}
+            formation_id: input.formation_id
+            name: input.name
+
+  # story:subsystem-groups: removing a group changes nothing that runs; the parts that sat in it
+  # are the document's to move.
+  - name: cloud.architecture.RemoveGroup
+    naming:
+      display: Remove a group
+    input:
+      - {name: formation_id, type: cloud.shared.FormationId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: group_id, type: cloud.shared.GroupId}
+    outcomes:
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
+        error: cloud.architecture.NoSuchFormation
+      - name: no-such-formation
+        when_related: {via: input.formation_id, exists: false}
+        error: cloud.architecture.NoSuchFormation
+      - name: unknown-group
+        unknown_instance: true
+        error: cloud.architecture.NoSuchGroup
+      - name: no-such-group
+        when_related: {via: input.group_id, exists: false}
+        error: cloud.architecture.NoSuchGroup
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
+        error: cloud.architecture.NoSuchFormation
+      - name: retired
+        when_related: {via: input.formation_id, predicate: state == Retired}
+        error: cloud.architecture.FormationStateConflict
+      - name: foreign-group
+        when_related: {via: input.group_id, predicate: formation_id != input.formation_id}
+        error: cloud.architecture.NoSuchGroup
+      - name: removed
+        deletes: cloud.architecture.Group
+        instance: group_id
+        emits: [cloud.architecture.GroupRemoved]
+        payload:
+          cloud.architecture.GroupRemoved:
+            group_id: input.group_id
+            formation_id: input.formation_id
+
 views:
   # Section 3, `Formation`.
   # weft@6798e7d:ess/4-applications/formations.yaml:2453
@@ -2626,3 +2761,17 @@ views:
       - {name: component_id, type: cloud.shared.ComponentId}
       - {name: min_replicas, type: Integer}
       - {name: max_replicas, type: Integer}
+
+  # story:subsystem-groups: the groups of a formation.
+  - name: cloud.architecture.FormationGroups
+    source: cloud.architecture.Group
+    consistency: read_your_writes
+    params:
+      - {name: formation_id, type: cloud.shared.FormationId}
+    filter: formation_id == param.formation_id
+    fields:
+      - {name: group_id, type: cloud.shared.GroupId}
+      - {name: formation_id, type: cloud.shared.FormationId}
+      - {name: name, type: cloud.architecture.GroupName}
+      - {name: summary, type: String}
+      - {name: parent, type: Optional<String>}

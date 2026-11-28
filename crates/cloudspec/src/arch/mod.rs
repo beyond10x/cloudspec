@@ -6,11 +6,14 @@
 //!   block of its source (it is never deployed), with only the fields every part has and `kind`;
 //! - `unknown_link_parts`: a link's `from` or `to` names no part;
 //! - `unknown_container`: `in` or `per` names no part;
+//! - `container_cycle`: a part whose chain of `in` comes back to it, one violation per part on the
+//!   cycle (`groups.rs`);
 //! - `border_without_part`: a name on the border is no part;
 //! - `link_declared_twice`: two links with the same `from`, `to`, `carries`, `protocol`, `data`,
 //!   `from_port` and `to_port`;
 //! - `unknown_field`: a field no block of the part's block and kind declares, named with its path
-//!   (`parts.<part>.<field>`), or an unknown top-level or link field;
+//!   (`parts.<part>.<field>`), or an unknown top-level or link field; a block may take only some
+//!   of the fields every part has (a group takes `block`, `in` and `summary`);
 //! - `unknown_protocol`: a link `protocol` outside `LinkProtocol` (`blocks/9-composition/`);
 //! - `unknown_value`: an enum field with a value outside its list, or a `kind` the part's block
 //!   does not have;
@@ -27,6 +30,7 @@
 
 mod contracts;
 pub mod format;
+pub mod groups;
 mod rules;
 
 pub use rules::{
@@ -43,10 +47,11 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 27] = [
+pub const RULES: [&str; 28] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
+    "container_cycle",
     "border_without_part",
     "link_declared_twice",
     "unknown_field",
@@ -201,8 +206,12 @@ pub fn check(doc: &Value, base: &Path) -> Vec<Violation> {
         let pp = format!("parts.{pn}");
         let block = str_at(p, &["block"]);
         let external = p.get("external").and_then(Value::as_bool) == Some(true);
+        let common = block
+            .and_then(|b| fmt.blocks.get(b))
+            .and_then(|d| d.part.as_ref())
+            .unwrap_or(&fmt.part);
         let mut known: BTreeMap<&str, Option<&format::Field>> =
-            fmt.part.iter().map(|f| (f.as_str(), None)).collect();
+            common.iter().map(|f| (f.as_str(), None)).collect();
         match block.and_then(|b| fmt.blocks.get(b).map(|d| (b, d))) {
             Some((b, def)) => {
                 known.extend(def.fields.iter().map(|(k, f)| (k.as_str(), Some(f))));
@@ -284,6 +293,14 @@ pub fn check(doc: &Value, base: &Path) -> Vec<Violation> {
                     );
                 }
             }
+        }
+        if let Err(cycle) = groups::chain(&parts, pn) {
+            c.add(
+                "container_cycle",
+                pn,
+                &format!("{pp}.in"),
+                format!("{pp}.in: {pn} sits in itself: {}", cycle.join(" in ")),
+            );
         }
     }
 

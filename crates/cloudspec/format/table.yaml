@@ -147,6 +147,12 @@ blocks:
     fields:
       kind: {note: "public or internal; not in blocks/"}
       protocol: {note: "the protocol of the listener, layer 0; not in blocks/"}
+  group:
+    from: cloud.architecture.Group
+    note: "a group of parts, layer 9, with no runtime meaning; parts and groups name it with in, and its own in (cloud.architecture.Group.parent) names a scope or another group"
+    part: [block, in]
+    fields:
+      summary: {from: cloud.architecture.Group.summary}
   artifact_store: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}}}
   container_registry: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}}}
   graph_store: {note: "contract of layer 1 (docs/layers.md section 1); not in blocks/", fields: {engines: {}, floor: {}}}

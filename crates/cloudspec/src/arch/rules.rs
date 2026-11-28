@@ -39,7 +39,8 @@
 //!   socket path, a `bind` on a socket or an `activation` other than `none` or `socket`, a
 //!   `published` on a socket or a loopback port or outside 1-65535, a link `to_port` naming the
 //!   served number of a port published on another, and
-//!   for an `environment` that is no map from a variable name to a scalar.
+//!   for an `environment` that is no map from a variable name to a scalar, and for a group whose
+//!   `in` names a part that is neither a scope nor a group (`story:subsystem-groups`).
 
 use serde_norway::Value;
 
@@ -110,6 +111,21 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
     if str_at(p, &["block"]) == Some("scope") {
         if let Some(v) = p.get("placement") {
             placement(c, pn, &pp, v);
+        }
+    }
+    if super::groups::is_group(p) {
+        if let Some(i) = str_at(p, &["in"]) {
+            let holder = parts.iter().find(|(n, _)| *n == i).map(|(_, x)| *x);
+            if let Some(h) = holder {
+                if str_at(h, &["block"]) != Some("scope") && !super::groups::is_group(h) {
+                    c.add(
+                        "unknown_value",
+                        pn,
+                        &format!("{pp}.in"),
+                        format!("{pp}.in: {i} is no scope and no group; a group sits in a scope, in another group or at the top"),
+                    );
+                }
+            }
         }
     }
 }
@@ -674,7 +690,8 @@ fn published_twice(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
     }
 }
 
-/// The scope part a part is in, following `in`; `None` outside every scope.
+/// The scope part a part is in, following `in` past every group and other container: its
+/// innermost scope; `None` outside every scope (or on a cycle of `in`, which the check refuses).
 pub fn scope_of<'a>(parts: &[(&'a str, &'a Value)], name: &'a str) -> Option<&'a str> {
     let mut at = name;
     for _ in 0..=parts.len() {

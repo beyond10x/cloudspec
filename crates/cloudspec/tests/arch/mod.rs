@@ -13,10 +13,11 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 27] = [
+const RULES: [&str; 28] = [
     "activation_form",
     "border_without_part",
     "check_form",
+    "container_cycle",
     "contract_form",
     "contract_remote_unsupported",
     "contract_version",

@@ -207,6 +207,10 @@ types:
   - name: cloud.shared.ComponentWorkloadId
     kind: newtype
     of: Uuid
+  # cloudspec (story:subsystem-groups): the identifier of cloud.architecture.Group.
+  - name: cloud.shared.GroupId
+    kind: newtype
+    of: Uuid
   # weft@6798e7d:ess/0-foundation/shared.yaml:218
   - name: cloud.shared.ConfigMountId
     kind: newtype
