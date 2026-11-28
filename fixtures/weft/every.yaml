@@ -7,6 +7,9 @@ parts:
   host:
     block: scope
     placement: {host: workstation}
+  leased:
+    block: scope
+    placement: {pool: build, lease: {max_hours: 8}}
   hello:
     block: workloads
     kind: snippet
@@ -18,6 +21,11 @@ parts:
     - echo hello
     environment:
       GREETING: hello
+  pinned:
+    block: workloads
+    kind: snippet
+    in: host
+    command: [echo, pinned]
   broken:
     block: workloads
     kind: snippet
@@ -87,8 +95,27 @@ parts:
     in: host
     per: shop
     command: [poold, refresh, '${instance}']
+    prestart:
+    - {command: [mkdir, -p, '/srv/${instance}']}
     isolation: none
     run_as: {user: deployer}
+  nightly:
+    block: workloads
+    kind: process
+    shape: daemon
+    in: shop
+    per: host
+    command: [poold, nightly, '${instance}']
+    isolation: none
+    run_as: {user: builder}
+  tuned:
+    block: workloads
+    kind: process
+    in: shop
+    command: [poold, check]
+    isolation: none
+    run_as: {user: builder}
+    limits: {open_files: 4096}
   plain:
     block: workloads
     kind: process

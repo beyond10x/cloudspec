@@ -5,23 +5,24 @@
 //! as JSON, and each digest is the sha256 of the canonical JSON of its member ([`canonical`]:
 //! keys sorted, no white space). The coverage says which parts weft runs today, by the table of
 //! [`runs`]: a workload of kind `snippet` (one bounded command) maps; a host process maps with
-//! its command, `run_as`, `prestart`, `stop` and `restart`, unless weft would run it otherwise
-//! than written ([`process_row`]); the text variables of an environment and the arguments of a
-//! service or an agent map. Every other workload kind (service, agent, frontend), a port (TCP,
-//! contract, unix socket, FIFO), an egress destination, a link and a data link, an ingress on
-//! the border, an endpoint, a secret, a volume, a host directory, a scope placement, a parity,
-//! the activation of a socket port, a path of the deploying user, a variable from a secret, a
-//! secret file, a scratch directory and the other host settings of a process (limits, priority,
-//! environment files, per, `${instance}`, `new_pid`) is refused by name with the note "weft does
-//! not run this yet". The
-//! architecture check runs first and refuses as in every other command. As the Kubernetes
-//! generator does, the file is written and a refusal makes the exit code 1.
+//! its command, `run_as`, `prestart`, `stop`, `restart`, `per` and each `${instance}` of its
+//! command or environment, unless weft would run it otherwise than written ([`process_row`]);
+//! a scope's placement maps (its lease with loss); the text variables of an environment and the
+//! arguments of a service or an agent map. Every other workload kind (service, agent,
+//! frontend), a port (TCP, contract, unix socket, FIFO), an egress destination, a link and a
+//! data link, an ingress on the border, an endpoint, a secret, a volume, a host directory, a
+//! parity, the activation of a socket port, a path of the deploying user, a variable from a
+//! secret, a secret file, a scratch directory and the other host settings of a process (limits,
+//! priority, environment files, `new_pid`, a prestart `${instance}`) is refused by name with the
+//! note "weft does not run this yet". The architecture check runs first and refuses as in every
+//! other command. As the Kubernetes generator does, the file is written and a refusal makes the
+//! exit code 1.
 //!
 //! A snippet part: `{block: workloads, kind: snippet, command: [<argv>...], environment?: {<name>:
 //! <value>}, shape?: job, in?: <scope part>, source?}` (`blocks/5-workloads/workloads.yaml`:
 //! `PackageKind::Snippet`, `Process.command`, `Process.environment`). A process part: `{block:
 //! workloads, kind: process, command, environment?, isolation?: none, run_as: {user}, shape?:
-//! daemon, prestart?, stop?, restart?, in?}`.
+//! daemon, prestart?, stop?, restart?, in?, per?}`.
 
 pub mod runs;
 
@@ -75,6 +76,7 @@ fn cover(step: &mut Step, row: usize, object: &str, name: &str) {
             rule,
             &format!("{}: {} ({name})", runs::NOT_YET, r.what),
         ),
+        Runs::Loss => step.loss(object, None, &format!("{} ({name})", r.what)),
     }
 }
 
@@ -161,10 +163,12 @@ fn deployer_words(step: &mut Step, pp: &str, p: &Value) {
 }
 
 /// The host settings of a process (`story:systemd-unit-fidelity`): `stop`, each `prestart`
-/// command and `restart` map (weft takes them); `limits`, `priority`, each `environment_files`
-/// entry, `per` on a process, each word naming `${instance}` and `upgrade.reload.new_pid` are
-/// refused by name.
-fn host_settings(step: &mut Step, pp: &str, pn: &str, p: &Value) {
+/// command and `restart` map (weft takes them); `per` on a placed scope and each word of the
+/// command or environment naming `${instance}` map (the Daemon's node_selector, the scope
+/// node's name); `limits`, `priority`, each `environment_files` entry, `per` on a scope with no
+/// placement, a `${instance}` weft does not resolve and `upgrade.reload.new_pid` are refused by
+/// name.
+fn host_settings(step: &mut Step, pp: &str, pn: &str, p: &Value, parts: &[(&str, &Value)]) {
     for (field, row) in [
         ("limits", runs::LIMITS),
         ("priority", runs::PRIORITY),
@@ -188,15 +192,20 @@ fn host_settings(step: &mut Step, pp: &str, pn: &str, p: &Value) {
         );
     }
     if let Some(s) = str_at(p, &["per"]) {
-        cover(
-            step,
-            runs::PER_PROCESS,
-            &format!("{pp}.per"),
-            &format!("{pn} per {s}"),
-        );
+        let row = if placed(parts, s) {
+            runs::PER_PROCESS
+        } else {
+            runs::PER_UNPLACED
+        };
+        cover(step, row, &format!("{pp}.per"), &format!("{pn} per {s}"));
     }
     for (o, v) in crate::arch::instance_words(pp, p) {
-        cover(step, runs::INSTANCE, &o, v);
+        let row = if unresolved_instance(&o) {
+            runs::INSTANCE
+        } else {
+            runs::INSTANCE_MAPPED
+        };
+        cover(step, row, &o, v);
     }
     if yaml::at(p, &["upgrade", "reload", "new_pid"]).is_some() {
         cover(
@@ -222,15 +231,66 @@ fn environment(step: &mut Step, row: usize, pp: &str, p: &Value) {
     }
 }
 
-/// The row of a process part. weft's apply route defines a workload for each process part
-/// whose own entry is not refused, as package kind Process, shape Daemon, isolation None, with
-/// its `command`, `environment`, `run_as`, `prestart`, `stop` and `restart`
-/// (weft@b6642a6:product/cloud/crates/weft-bin/src/cloudspec_apply.rs). A part weft would run
-/// otherwise than written is refused as a whole, so the route skips it: an isolation other
-/// than none, no `run_as` (`DefineWorkload` answers 422 `run-as-missing`), a shape other than
-/// daemon, no command, a variable from a secret (passed as its text), or a word weft reads
-/// naming `${home}`, `${runtime_dir}` or `${instance}`.
-fn process_row(pp: &str, p: &Value) -> usize {
+/// Whether `scope` names a scope part placed on a host or a pool by name: what weft's reader
+/// answers as its placement (weft@b6642a6:product/cloud/crates/weft-cloudspec/src/lib.rs,
+/// `Submission::placement`).
+fn placed(parts: &[(&str, &Value)], scope: &str) -> bool {
+    parts.iter().any(|(n, x)| {
+        *n == scope
+            && str_at(x, &["block"]) == Some("scope")
+            && (yaml::at(x, &["placement", "host"])
+                .and_then(Value::as_str)
+                .is_some()
+                || yaml::at(x, &["placement", "pool"])
+                    .and_then(Value::as_str)
+                    .is_some())
+    })
+}
+
+/// Whether the word at `object` names `${instance}` where weft does not write the scope node's
+/// name: weft replaces it in the words of the command and the values of the environment only
+/// (weft@b6642a6:product/cloud/crates/weft-impl/src/placement.rs, `with_instance`).
+fn unresolved_instance(object: &str) -> bool {
+    object.contains(".prestart[") || object.contains(".environment_files[")
+}
+
+/// The fields of a process weft does not apply and would drop without skipping the part:
+/// `limits`, `priority`, `environment_files`, `upgrade.reload.new_pid` and a socket port.
+fn dropped_fields(p: &Value) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if p.get("limits").is_some() {
+        out.push("limits");
+    }
+    if p.get("priority").is_some() {
+        out.push("priority");
+    }
+    if !seq(p.get("environment_files")).is_empty() {
+        out.push("environment_files");
+    }
+    if yaml::at(p, &["upgrade", "reload", "new_pid"]).is_some() {
+        out.push("upgrade.reload.new_pid");
+    }
+    if seq(p.get("ports"))
+        .iter()
+        .any(|x| crate::arch::socket(x).is_some())
+    {
+        out.push("a socket port");
+    }
+    out
+}
+
+/// The row of a process part, and what the note adds to its name. weft's apply route defines
+/// a workload for each process part whose own entry is not refused, as package kind Process,
+/// shape Daemon, isolation None, with its `command`, `environment`, `run_as`, `prestart`, `stop`
+/// and `restart`, and the placement of its scope and its `per` scope in the node_selector
+/// (weft@b6642a6:product/cloud/crates/weft-bin/src/cloudspec_apply.rs). It skips no refused
+/// object inside a part, so a part weft would run otherwise than written is refused as a whole:
+/// an isolation other than none, no `run_as` (`DefineWorkload` answers 422 `run-as-missing`), a
+/// shape other than daemon, no command, a variable from a secret (passed as its text), `per` a
+/// scope with no placement (422 `UnplacedPerScope` for the whole apply), a word weft reads naming
+/// `${home}` or `${runtime_dir}` or a prestart word naming `${instance}`, or a field weft drops
+/// ([`dropped_fields`]).
+fn process_row(pp: &str, p: &Value, parts: &[(&str, &Value)]) -> (usize, String) {
     let isolation = p
         .get("isolation")
         .map(|v| v.get("value").unwrap_or(v))
@@ -240,11 +300,15 @@ fn process_row(pp: &str, p: &Value) -> usize {
     let secret = crate::config::variables(p)
         .iter()
         .any(|(_, v)| matches!(v, Some(crate::config::Var::Secret { .. })));
+    let unplaced = str_at(p, &["per"]).is_some_and(|s| !placed(parts, s));
     let placeholder = crate::arch::deployer_words(pp, p)
         .into_iter()
-        .chain(crate::arch::instance_words(pp, p))
-        .any(|(o, _)| !o.contains(".environment_files["));
-    if isolation.as_deref().is_some_and(|i| i != "none") {
+        .any(|(o, _)| !o.contains(".environment_files["))
+        || crate::arch::instance_words(pp, p)
+            .into_iter()
+            .any(|(o, _)| o.contains(".prestart["));
+    let dropped = dropped_fields(p);
+    let row = if isolation.as_deref().is_some_and(|i| i != "none") {
         runs::PROCESS_ISOLATION
     } else if user.is_none() {
         runs::RUN_AS_MISSING
@@ -254,11 +318,16 @@ fn process_row(pp: &str, p: &Value) -> usize {
         runs::PROCESS_COMMAND_MISSING
     } else if secret {
         runs::PROCESS_SECRET
+    } else if unplaced {
+        runs::PER_UNPLACED
     } else if placeholder {
         runs::PROCESS_PLACEHOLDER
+    } else if !dropped.is_empty() {
+        return (runs::PROCESS_FIELDS, format!("; {}", dropped.join(", ")));
     } else {
         runs::PROCESS
-    }
+    };
+    (row, String::new())
 }
 
 /// The command and the host user of a process, mapped where given.
@@ -319,9 +388,15 @@ fn config(step: &mut Step, pp: &str, p: &Value) {
 }
 
 /// A snippet part: the part, its command and environment mapped; a shape other than job
-/// refused. The architecture check admits no other field on a snippet.
-fn snippet(step: &mut Step, pp: &str, pn: &str, p: &Value) {
-    cover(step, runs::SNIPPET, pp, pn);
+/// refused. The architecture check admits no other field on a snippet. A snippet in a placed
+/// scope is refused as a part: weft runs a snippet as a Job, whose settings name no node, so it
+/// would run off its placement (weft@b6642a6:product/cloud/crates/weft-bin/src/cloudspec_apply.rs).
+fn snippet(step: &mut Step, pp: &str, pn: &str, p: &Value, parts: &[(&str, &Value)]) {
+    let row = match str_at(p, &["in"]) {
+        Some(s) if placed(parts, s) => runs::SNIPPET_PLACED,
+        _ => runs::SNIPPET,
+    };
+    cover(step, row, pp, pn);
     deployer_words(step, pp, p);
     let command = seq(p.get("command"));
     if command.is_empty() || command.iter().any(|a| a.as_str().is_none()) {
@@ -396,15 +471,26 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
                         &format!("{pp}.placement"),
                         &format!("{pn} on {on}"),
                     );
+                    if pl.get("lease").is_some() {
+                        let h = yaml::at(pl, &["lease", "max_hours"])
+                            .and_then(text)
+                            .unwrap_or_default();
+                        cover(
+                            &mut step,
+                            runs::LEASE,
+                            &format!("{pp}.placement.lease"),
+                            &format!("{pn}, at most {h} h"),
+                        );
+                    }
                 }
             }
-            (Some("workloads"), Some("snippet")) => snippet(&mut step, &pp, pn, p),
+            (Some("workloads"), Some("snippet")) => snippet(&mut step, &pp, pn, p, &parts),
             (Some("workloads"), Some(k @ ("service" | "agent" | "frontend" | "process"))) => {
-                let row = match k {
-                    "service" => runs::SERVICE,
-                    "agent" => runs::AGENT,
-                    "frontend" => runs::FRONTEND,
-                    _ => process_row(&pp, p),
+                let (row, more) = match k {
+                    "service" => (runs::SERVICE, String::new()),
+                    "agent" => (runs::AGENT, String::new()),
+                    "frontend" => (runs::FRONTEND, String::new()),
+                    _ => process_row(&pp, p, &parts),
                 };
                 let shape = str_at(p, &["shape"])
                     .map(|s| format!(", shape {s}"))
@@ -413,13 +499,13 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
                     &mut step,
                     row,
                     &pp,
-                    &format!("{pn}, workload kind {k}{shape}"),
+                    &format!("{pn}, workload kind {k}{shape}{more}"),
                 );
                 host_and_network(&mut step, &pp, p);
                 deployer_words(&mut step, &pp, p);
                 let env = if k == "process" {
                     process_fields(&mut step, &pp, pn, p);
-                    host_settings(&mut step, &pp, pn, p);
+                    host_settings(&mut step, &pp, pn, p, &parts);
                     runs::PROCESS_ENVIRONMENT
                 } else {
                     runs::CONTAINER_ENVIRONMENT

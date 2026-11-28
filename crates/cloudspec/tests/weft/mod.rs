@@ -265,6 +265,7 @@ fn every_row_of_the_weft_table_is_reached() {
                     runs::Runs::Yes(to) => {
                         e["status"] == "mapped" && e["to"].as_str().unwrap_or("") == to
                     }
+                    runs::Runs::Loss => e["status"] == "mapped_with_loss",
                     runs::Runs::No(rule) => {
                         e["status"] == "refused"
                             && e["rule"] == rule
@@ -285,6 +286,55 @@ fn every_row_of_the_weft_table_is_reached() {
     );
 }
 
+/// weft runs a snippet as a Job, whose settings name no node: a snippet in a placed scope would
+/// run off its placement, so it is refused as a part and the placement still maps.
+#[test]
+fn a_snippet_in_a_placed_scope_is_refused_as_a_part() {
+    let arch = super::variant_of(
+        "weft/snippet.yaml",
+        "weft-snippet-placed",
+        "  jobs:\n    block: scope\n",
+        "  jobs:\n    block: scope\n    placement: {host: workstation}\n",
+    );
+    let (run, _, doc) = weft("weft-snippet-placed-out", &["--from", &arch]);
+    assert_eq!(run.status.code(), Some(1));
+    let e = entry(&doc, "parts.hello");
+    assert_eq!(
+        (e["status"].as_str(), e["rule"].as_str()),
+        (Some("refused"), Some("weft_snippet_placement_unsupported"))
+    );
+    assert_eq!(entry(&doc, "parts.jobs.placement")["status"], "mapped");
+}
+
+/// The refusal table of `docs/layers.md` § 11 names each rule the weft table can refuse with,
+/// and no rule the table no longer has.
+#[test]
+fn the_layers_document_names_exactly_the_refusals_of_the_weft_table() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/layers.md");
+    let doc = std::fs::read_to_string(&path).unwrap();
+    let section = doc
+        .split("\n## 11. Weft submission\n")
+        .nth(1)
+        .and_then(|s| s.split("\n## ").next())
+        .expect("docs/layers.md has § 11");
+    let named: std::collections::BTreeSet<&str> = section
+        .lines()
+        .filter_map(|l| l.trim_start().strip_prefix("| `weft_"))
+        .filter_map(|l| l.split('`').next())
+        .collect();
+    let rules: std::collections::BTreeSet<&str> = runs::TABLE
+        .iter()
+        .filter_map(|r| match r.runs {
+            runs::Runs::No(rule) => rule.strip_prefix("weft_"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        named, rules,
+        "docs/layers.md § 11 against src/generate/weft/runs.rs"
+    );
+}
+
 #[test]
 fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and_parity_by_name() {
     let from = fx("architectures/host-daemon.yaml");
@@ -298,14 +348,9 @@ fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and
     assert_digests(&doc, &bytes, &run);
     for (object, rule, name) in [
         (
-            "parts.workstation.placement",
-            "weft_placement_unsupported",
-            "host workstation",
-        ),
-        (
-            "parts.build-node.placement",
-            "weft_placement_unsupported",
-            "pool build",
+            "parts.pool-daemon",
+            "weft_process_field_unsupported",
+            "a socket port",
         ),
         (
             "parts.build-job",
@@ -385,15 +430,22 @@ fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and
     for part in ["workstation", "build-node", "session", "operator"] {
         assert_eq!(entry(&doc, &format!("parts.{part}"))["status"], "mapped");
     }
-    // weft (b6642a6) applies a process part: the daemons map with their user and environment.
+    // weft (b6642a6) applies a process part on its scope's placement: node-daemon maps on the
+    // leased pool (the lease with loss); pool-daemon is refused as a whole for its sockets.
     for object in [
-        "parts.pool-daemon",
         "parts.node-daemon",
+        "parts.node-daemon.run_as",
         "parts.pool-daemon.run_as",
         "parts.pool-daemon.environment",
+        "parts.workstation.placement",
+        "parts.build-node.placement",
     ] {
         assert_eq!(entry(&doc, object)["status"], "mapped", "{object}");
     }
+    assert_eq!(
+        entry(&doc, "parts.build-node.placement.lease")["status"],
+        "mapped_with_loss"
+    );
 }
 
 const PROCESS: &str = "weft/process.yaml";
@@ -419,7 +471,33 @@ fn a_process_architecture_gives_the_golden_submission_with_every_field_mapped() 
     assert_digests(&doc, &bytes, &run);
     assert_eq!(doc["binding"], Value::Null);
     for e in entries(&doc) {
-        assert_eq!(e["status"], "mapped", "{e}");
+        if e["object"] == "parts.node.placement.lease" {
+            assert_eq!(e["status"], "mapped_with_loss", "{e}");
+            let note = e["note"].as_str().unwrap();
+            assert!(note.contains("8 h"), "{note}");
+        } else {
+            assert_eq!(e["status"], "mapped", "{e}");
+        }
+    }
+    // `story:weft-placement-and-part-refusals`: weft (b6642a6) writes a placed scope and a
+    // part's `per` into the Daemon's node_selector and `${instance}` of a command or an
+    // environment value as the scope node's name.
+    let placement =
+        "cloud.workloads.DaemonSettings.node_selector weft.placement/host or weft.placement/pool";
+    let per = "cloud.workloads.DaemonSettings.node_selector weft.placement/per-host or weft.placement/per-pool";
+    let instance = "cloud.workloads.Process ${instance}: the name of the instance's scope node";
+    for (object, to) in [
+        ("parts.node.placement", placement),
+        ("parts.workstation.placement", placement),
+        ("parts.sweeper.per", per),
+        ("parts.sweeper.command[3]", instance),
+        ("parts.sweeper.environment.POOLD_NODE", instance),
+        (
+            "parts.sweeper",
+            "cloud.workloads.Workload package_kind Process, shape Daemon, isolation None",
+        ),
+    ] {
+        assert_eq!(entry(&doc, object)["to"], to, "{object}");
     }
     for (object, to) in [
         (
@@ -458,45 +536,56 @@ fn a_process_architecture_gives_the_golden_submission_with_every_field_mapped() 
 /// under an isolation other than none (weft runs it with none), of a shape other than daemon
 /// (weft supervises it as a Daemon), without a command, with a variable from a secret (weft
 /// would pass the reference as its text), or with a word weft reads naming a placeholder it does
-/// not resolve as written.
+/// not resolve as written. weft's apply route does not skip a refused sub-object, so a part
+/// carrying `limits`, `priority`, `environment_files`, `upgrade.reload.new_pid` or a socket
+/// port is refused as a whole, and so is one `per` a scope with no placement (weft answers 422
+/// `UnplacedPerScope` to the whole apply).
 #[test]
 fn a_process_weft_would_run_otherwise_than_written_is_refused_as_a_part_by_name() {
-    /// A case: its name, the text replacements of `fixtures/weft/process.yaml`, the rule of the
-    /// part's refusal and a word of its note.
-    type Case<'a> = (&'a str, &'a [(&'a str, &'a str)], &'a str, &'a str);
-    let cases: [Case; 6] = [
+    /// A case: its name, the part, the text replacements of `fixtures/weft/process.yaml`, the
+    /// rule of the part's refusal and a word of its note.
+    type Case<'a> = (&'a str, &'a str, &'a [(&'a str, &'a str)], &'a str, &'a str);
+    const STOP: &str = "    stop: {grace: 30s, kill: mixed}\n";
+    const FIELD: &str = "weft_process_field_unsupported";
+    let cases: [Case; 12] = [
         (
             "run-as",
+            "poold",
             &[("    isolation: none\n    run_as: {user: builder}\n", "")],
             "weft_run_as_missing",
             "without run_as",
         ),
         (
             "isolation",
+            "poold",
             &[("isolation: none", "isolation: container")],
             "weft_process_isolation_unsupported",
             "an isolation other than none",
         ),
         (
             "shape",
+            "poold",
             &[("shape: daemon", "shape: job")],
             "weft_process_shape_unsupported",
             "a shape other than daemon",
         ),
         (
             "command",
+            "poold",
             &[("    command: [poold, serve, --slots, '8']\n", "")],
             "weft_process_command",
             "without a command",
         ),
         (
             "secret",
+            "poold",
             &[("POOLD_LOG: info", "POOLD_LOG: {secret: pool-log}")],
             "weft_secret_unsupported",
             "from a secret",
         ),
         (
             "placeholder",
+            "poold",
             &[
                 ("{user: builder}", "{user: deployer}"),
                 ("[mkdir, -p, /srv/pool/work]", "[mkdir, -p, '${home}/work']"),
@@ -504,8 +593,59 @@ fn a_process_weft_would_run_otherwise_than_written_is_refused_as_a_part_by_name(
             "weft_process_placeholder_unsupported",
             "${home}",
         ),
+        (
+            "limits",
+            "poold",
+            &[(STOP, "    stop: {grace: 30s, kill: mixed}\n    limits: {open_files: 4096}\n")],
+            FIELD,
+            "limits",
+        ),
+        (
+            "priority",
+            "poold",
+            &[(STOP, "    stop: {grace: 30s, kill: mixed}\n    priority: {cpu: background}\n")],
+            FIELD,
+            "priority",
+        ),
+        (
+            "environment-files",
+            "poold",
+            &[(
+                STOP,
+                "    stop: {grace: 30s, kill: mixed}\n    environment_files:\n    - {path: /etc/poold/env}\n",
+            )],
+            FIELD,
+            "environment_files",
+        ),
+        (
+            "new-pid",
+            "poold",
+            &[(
+                STOP,
+                "    stop: {grace: 30s, kill: mixed}\n    upgrade: {reload: {signal: HUP, new_pid: true}}\n",
+            )],
+            FIELD,
+            "new_pid",
+        ),
+        (
+            "socket",
+            "poold",
+            &[(
+                STOP,
+                "    stop: {grace: 30s, kill: mixed}\n    ports:\n    - {name: jobs, unix: /run/poold/jobs.sock}\n",
+            )],
+            FIELD,
+            "a socket port",
+        ),
+        (
+            "per-unplaced",
+            "sweeper",
+            &[("    placement: {pool: build, lease: {max_hours: 8}}\n", "")],
+            "weft_per_unplaced",
+            "UnplacedPerScope",
+        ),
     ];
-    for (case, edits, rule, named) in cases {
+    for (case, part, edits, rule, named) in cases {
         let name = format!("weft-process-{case}");
         let mut text = std::fs::read_to_string(fx(PROCESS)).unwrap();
         for (from, to) in edits {
@@ -521,7 +661,8 @@ fn a_process_weft_would_run_otherwise_than_written_is_refused_as_a_part_by_name(
             "{case}: {}",
             String::from_utf8_lossy(&run.stderr)
         );
-        let e = entry(&doc, "parts.poold");
+        let object = format!("parts.{part}");
+        let e = entry(&doc, &object);
         assert_eq!(
             (e["status"].as_str(), e["rule"].as_str()),
             (Some("refused"), Some(rule)),
@@ -529,17 +670,16 @@ fn a_process_weft_would_run_otherwise_than_written_is_refused_as_a_part_by_name(
         );
         let note = e["note"].as_str().unwrap();
         assert!(
-            note.starts_with(runs::NOT_YET) && note.contains(named) && note.contains("poold"),
+            note.starts_with(runs::NOT_YET) && note.contains(named) && note.contains(part),
             "{case}: {note}"
         );
         let parts: Vec<&Value> = entries(&doc)
             .into_iter()
-            .filter(|e| e["object"] == "parts.poold")
+            .filter(|e| e["object"] == object.as_str())
             .collect();
         assert_eq!(parts.len(), 1, "{case}: one entry for the part");
         assert!(
-            String::from_utf8_lossy(&run.stderr)
-                .contains(&format!("refused: parts.poold [{rule}]")),
+            String::from_utf8_lossy(&run.stderr).contains(&format!("refused: {object} [{rule}]")),
             "{case} not listed"
         );
     }
