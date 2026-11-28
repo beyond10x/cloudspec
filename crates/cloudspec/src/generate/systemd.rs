@@ -58,7 +58,8 @@
 //! readiness probe).
 //!
 //! Refused by name: a workload of kind `service` (`container_no_systemd_form`), `agent`
-//! (`agent_no_systemd_form`) or `frontend` (`frontend_no_systemd_form`), a secret
+//! (`agent_no_systemd_form`), `frontend` (`frontend_no_systemd_form`) or `ess_system`
+//! (`ess_system_no_systemd_form`), a secret
 //! (`secret_no_systemd_form`), a variable from a secret (`environment_secret_no_systemd_form`), a
 //! secret file (`secret_file_no_systemd_form`), a scratch directory with no such path
 //! (`scratch_no_systemd_form`), a `resources` part (`resource_no_systemd_form`),
@@ -534,6 +535,11 @@ pub fn generate(
                         &pp,
                         "frontend_no_systemd_form",
                         &format!("frontend workload {pn} is a web bundle served from a built image behind an ingress; systemd has no form for either"),
+                    ),
+                    Some(crate::arch::ess::KIND) => step.refuse(
+                        &pp,
+                        "ess_system_no_systemd_form",
+                        &format!("ess_system workload {pn} is an ESS system run by the runtime bound to its need on ess_runtime; a systemd unit runs a host program, and no runtime that serves ESS systems has a unit yet"),
                     ),
                     k => step.refuse(
                         &pp,

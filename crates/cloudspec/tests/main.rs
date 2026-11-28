@@ -17,6 +17,7 @@ mod bundles;
 mod check;
 mod config;
 mod contracts;
+mod esssystem;
 mod frontends;
 mod groups;
 mod host;
