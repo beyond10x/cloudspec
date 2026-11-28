@@ -1,9 +1,10 @@
 //! `cloudspec render html` on the hand-written fixture of `fixtures/render/`: the page model
 //! equals the golden JSON and is a valid `agenticspec-render-model/1` document by the renderer
 //! crate's own type, the page is the same bytes on every run and loads nothing from the network,
-//! refusals, unresolved ports, transports, regions and collapsed links are drawn.
+//! refusals, unresolved ports, transports, regions and collapsed links are drawn, top-level groups
+//! are collapsed regions and a wide band wraps into rows.
 
-use agenticspec_render::page::Page;
+use agenticspec_render::page::{Page, WRAP_WIDTH};
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -933,6 +934,30 @@ fn no_edge_end_is_other_than_a_node_or_a_declared_port() {
     );
 }
 
+/// The renderer drops a port whose node is no node, and is to refuse it in `Page::check`: every
+/// port of every page names a node of that page.
+#[test]
+fn every_port_names_a_node_of_its_page() {
+    let mut seen = 0;
+    for (name, model) in every_page() {
+        let ids: Vec<&str> = nodes(&model)
+            .iter()
+            .map(|n| n["id"].as_str().unwrap())
+            .collect();
+        let ports = model["ports"].as_array().unwrap();
+        for p in ports {
+            let node = p["node"].as_str().unwrap();
+            assert!(
+                ids.contains(&node),
+                "{name}: port {} names {node}, no node of the page",
+                p["name"]
+            );
+            seen += 1;
+        }
+    }
+    assert!(seen > 0, "the pages declare ports");
+}
+
 #[test]
 fn every_render_fixture_page_passes_the_renderer_check() {
     for (name, model) in every_page() {
@@ -1022,6 +1047,80 @@ fn the_bands_stack_top_to_bottom_in_layer_order() {
             "{id} ({x} {y} {w} {h}) lies inside band {band} ({bx} {by} {bw} {bh})"
         );
     }
+}
+
+#[test]
+fn a_band_of_many_workloads_wraps_into_rows_and_opens_readable() {
+    // 24 service workloads in no scope, so all of them are cards of one band (layer 5); one
+    // actor reaches the first, so the page has two bands.
+    let mut text = String::from(
+        "format: cloudspec-architecture/1\narchitecture: wide\nsummary: A neutral band of 24 services.\nparts:\n  customer:\n    block: actors\n",
+    );
+    for i in 0..24 {
+        text.push_str(&format!(
+            "  w{i:02}:\n    block: workloads\n    kind: service\n    replicas: 1\n    image: registry.example/w{i:02}@sha256:{}\n",
+            format!("{:02}", i + 1).repeat(32)
+        ));
+    }
+    text.push_str("links:\n- {from: customer, to: w00, carries: http, protocol: http}\n");
+    let dir = scratch("render-wide-arch");
+    let arch = dir.join("wide.yaml");
+    std::fs::write(&arch, text).unwrap();
+    let (page, model) = render_file("render-wide", arch.to_str().unwrap(), &[]);
+    let ids: Vec<String> = (0..24).map(|i| format!("w{i:02}")).collect();
+    for id in &ids {
+        assert_eq!(node(&model, id)["region"], "layer-5", "{id}");
+    }
+
+    let (_, html) = split(&page);
+    let start = html.find("<svg class=\"graph\"").expect("the graph");
+    let svg = &html[start..start + html[start..].find("</svg>").unwrap()];
+    let mut rows: Vec<(f64, Vec<[f64; 4]>)> = Vec::new();
+    for id in &ids {
+        let at = svg
+            .find(&format!("data-part=\"{id}\">"))
+            .unwrap_or_else(|| panic!("the card of {id}"));
+        let card = &svg[at..at + svg[at..].find("/>").unwrap()];
+        let b = rect(attr(card, "data-box"));
+        match rows.iter_mut().find(|(y, _)| (y - b[1]).abs() < 1.0) {
+            Some((_, r)) => r.push(b),
+            None => rows.push((b[1], vec![b])),
+        }
+    }
+    assert!(rows.len() >= 2, "24 cards in {} row(s)", rows.len());
+    for (y, r) in &rows {
+        let left = r.iter().map(|b| b[0]).fold(f64::INFINITY, f64::min);
+        let right = r
+            .iter()
+            .map(|b| b[0] + b[2])
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!(
+            right - left <= WRAP_WIDTH,
+            "the row at y {y} spans {} px, over the wrap width {WRAP_WIDTH}",
+            right - left
+        );
+    }
+    let (_, [_, _, bw, _]) = band_boxes(&html)
+        .into_iter()
+        .find(|(id, _)| id == "layer-5")
+        .expect("the band of the workloads");
+    assert!(
+        bw <= WRAP_WIDTH + 2.0 * 18.0,
+        "the band is {bw} px wide, over the wrap width {WRAP_WIDTH} and its margins"
+    );
+    // The zoom the page opens at (`data-initial="fit"`) in the renderer's reference view: 1200 px
+    // wide, 638 px high.
+    let view: Vec<f64> = attr(svg, "viewBox")
+        .split(' ')
+        .map(|x| x.parse().unwrap())
+        .collect();
+    let fit = (1200.0 / view[2]).min(638.0 / view[3]).min(1.0);
+    assert!(
+        fit >= 0.45,
+        "the page is {} x {} px and opens at {fit:.2}",
+        view[2],
+        view[3]
+    );
 }
 
 #[test]
@@ -1250,6 +1349,77 @@ fn each_group_is_a_region_nested_where_it_sits() {
     let volume = node(&model, "orders-data");
     assert_eq!(badge(volume, "scope"), "shop");
     assert_eq!(badge(volume, "group"), "checkout");
+}
+
+/// The value of `collapsed` of a region of the model: absent is false.
+fn collapsed(model: &Value, id: &str) -> bool {
+    let (r, _) = region_at(model, id);
+    match r.get("collapsed") {
+        None => false,
+        Some(v) => v
+            .as_bool()
+            .unwrap_or_else(|| panic!("{id}: collapsed is {v}")),
+    }
+}
+
+#[test]
+fn each_top_level_group_is_collapsed_and_a_group_with_no_node_is_not() {
+    let (page, model) = render_file("render-groups-collapsed", &groups_arch(), &[]);
+    for (id, want) in [
+        ("storefront", true),
+        ("checkout", true),
+        ("accounts", true),
+        ("operations", true),
+        ("catalog", false),
+        ("reporting", false),
+        ("shop", false),
+        ("back-office", false),
+        ("layer-5", false),
+    ] {
+        assert_eq!(collapsed(&model, id), want, "{id}");
+    }
+    let checked: Page =
+        serde_json::from_value(model.clone()).expect("the renderer reads the model");
+    assert_eq!(checked.check(), Ok(()));
+    for (group, n) in [
+        ("storefront", 9),
+        ("checkout", 5),
+        ("accounts", 6),
+        ("operations", 6),
+    ] {
+        assert!(
+            page.contains(&format!("Open region {group}, {n} nodes")),
+            "the served page draws {group} as one card of {n} nodes"
+        );
+    }
+
+    // A top-level group with no part, and one whose only part (a volume) sits in the band of its
+    // layer: neither holds a node, so neither is collapsed (the renderer refuses a collapsed
+    // region that holds no node, region_collapsed_empty).
+    let dir = scratch("render-groups-empty-arch");
+    let arch = dir.join("arch.yaml");
+    let text = std::fs::read_to_string(groups_arch()).unwrap();
+    let text = text
+        .replacen(
+            "  operations:\n    block: group\n",
+            "  idle:\n    block: group\n    summary: Nothing yet\n  vault:\n    block: group\n    summary: Kept data\n    in: shop\n  operations:\n    block: group\n",
+            1,
+        )
+        .replacen("    in: checkout\n    per: orders\n", "    in: vault\n    per: orders\n", 1);
+    assert!(text.contains("  idle:\n") && text.contains("    in: vault\n"));
+    std::fs::write(&arch, text).unwrap();
+    let (_, model) = render_file("render-groups-empty", arch.to_str().unwrap(), &[]);
+    assert!(
+        !collapsed(&model, "idle"),
+        "a group with no part is not collapsed"
+    );
+    assert!(
+        !collapsed(&model, "vault"),
+        "a group whose parts sit in other bands is not collapsed"
+    );
+    assert!(collapsed(&model, "checkout"));
+    let checked: Page = serde_json::from_value(model).expect("the renderer reads the model");
+    assert_eq!(checked.check(), Ok(()));
 }
 
 #[test]
