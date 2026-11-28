@@ -259,7 +259,7 @@
             },
             "ports": {
               "from": "cloud.workloads.Workload.ports",
-              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>} or {name, fifo: <path>} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"
             },
             "replicas": {
               "from": "cloud.workloads.Service.replicas"
@@ -285,7 +285,7 @@
             },
             "volumes": {
               "from": "cloud.workloads.Workload.volumes",
-              "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]"
+              "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer"
             }
           }
         },
@@ -356,6 +356,10 @@
             "egress": {
               "from": "cloud.claims.Claim.egress_allow"
             },
+            "environment": {
+              "from": "cloud.workloads.Process.environment",
+              "note": "a map from a variable name to a scalar, not secret"
+            },
             "isolation": {
               "from": "cloud.workloads.Workload.isolation",
               "enum": "cloud.shared.IsolationLevel",
@@ -383,7 +387,7 @@
             },
             "ports": {
               "from": "cloud.workloads.Workload.ports",
-              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>} or {name, fifo: <path>} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"
             },
             "run_as": {
               "from": "cloud.workloads.Workload.run_as",
@@ -411,7 +415,7 @@
             },
             "volumes": {
               "from": "cloud.workloads.Workload.volumes",
-              "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]"
+              "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer"
             }
           }
         },
@@ -459,7 +463,7 @@
             },
             "ports": {
               "from": "cloud.workloads.Workload.ports",
-              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>} or {name, fifo: <path>} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"
             },
             "replicas": {
               "from": "cloud.workloads.Service.replicas"
@@ -475,7 +479,7 @@
             },
             "volumes": {
               "from": "cloud.workloads.Workload.volumes",
-              "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]"
+              "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer"
             }
           }
         },

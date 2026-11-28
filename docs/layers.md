@@ -480,14 +480,16 @@ A workload of kind `process` is a program run on its scope's host, not in a cont
 | field | what | example |
 |---|---|---|
 | `shape` | `ShapeKind`; a host daemon is `daemon` | `daemon` |
-| `command` | the program and its arguments | `[poold, serve]` |
+| `command` | the program and all its arguments, options included | `[poold, serve, --web, 127.0.0.1:9090]` |
+| `environment` | a map from a variable name to a scalar (`cloud.workloads.Process.environment`); never a secret | `{POOLD_LOG: info}` |
 | `isolation` | `IsolationLevel`; `none` is no sandbox, the process runs as a host user | `none` |
 | `run_as` | `{user: <name> \| deployer}`; `deployer` is the user who deploys, resolved by the runtime at placement | `{user: deployer}` |
 | `upgrade` | `restart` (the default), or `{reload: {signal}}`: the runtime sends the signal (its name without `SIG`) and does not restart the process, which may hand open sockets and running work to the new binary | `{reload: {signal: HUP}}` |
 
 The checker refuses isolation `none` on a process without `run_as: {user}` (`run_as_missing`) and
-an `upgrade` of another form (`unknown_value`). The Kubernetes generator refuses a process
-workload by name (`process_no_kubernetes_form`): a pod runs containers, not a host's programs.
+an `upgrade` or an `environment` of another form (`unknown_value`). The Kubernetes generator
+refuses a process workload by name (`process_no_kubernetes_form`): a pod runs containers, not a
+host's programs. The systemd generator writes a unit for it (§ systemd units).
 
 ### Scope placement
 
@@ -511,6 +513,17 @@ checkouts at the same path on every node. The checker refuses a relative `host_p
 writes a `hostPath` volume of type `Directory`, mapped with loss: node-local data, whatever the
 node the pod lands on holds.
 
+### Paths of the deploying user
+
+A socket path (`unix`, `fifo`), a `host_path` and a `mount` other than `same` may start with
+`${runtime_dir}/` or `${home}/`: the runtime directory or the home of the user who deploys,
+resolved where the workload is installed. The checker counts such a path as absolute, and refuses
+it on a workload whose `run_as.user` is not `deployer` (`deployer_path_without_deployer`); any
+other `${…}` start is a relative path (`host_path_relative`, `unknown_value`). The systemd
+generator writes them as the specifiers `%t/…` and `%h/…` of the user manager. The Kubernetes
+generator refuses each by name (`deployer_path_no_kubernetes_form`), beside the refusal of its
+process workload: a node has no deploying user.
+
 ### Socket ports
 
 A served port (`cloud.workloads.ServedPort`) has one address: `{tcp: <n>}` (or `{port: <n>}`, the
@@ -521,6 +534,12 @@ or a FIFO is reached on its host's file system: a link to one names it in `to_po
 or FIFO port from a part outside the target's scope (`socket_cross_scope`), and a port with no
 single address, a relative socket path or a `bind` on a socket (`unknown_value`). The Kubernetes
 generator refuses unix and FIFO ports by name (`socket_no_kubernetes_form`).
+
+A unix or FIFO port may declare `activation` (`cloud.workloads.SocketActivation`): `none`, the
+default, when the process creates the path itself, or `socket`, when the service manager creates
+it and hands the open socket to the process (systemd socket activation, `sd_listen_fds`). The
+checker refuses `activation` on a TCP port (`activation_form`) and any other value
+(`unknown_value`).
 
 ### Data links
 
@@ -544,6 +563,52 @@ of them. The constraint is design-time; checking it at run time is the runtime's
 refuses a parity naming a name that is no scope part (`unknown_parity_scope`) and one with fewer
 than two distinct scopes, no fact or another form (`parity_form`). The Kubernetes generator maps
 it with loss: checked by the runtime.
+
+### systemd units
+
+`cloudspec generate systemd --from <bundle | architecture> --out <dir> [--scope <scope>]
+[--binding <file>]` writes the units of one scope, one file per unit, and `coverage.json`
+(`cloudspec-coverage/1`, step `generate systemd`). The architecture check runs first: on a
+violation no unit is written. The scope is the one `--scope` names, else the one scope that holds
+a workload; with several such scopes and no `--scope` the run stops (exit 2), as their units go to
+different hosts. A part of another scope is listed as not selected. The scope's `placement` is
+only noted (loss): systemd does not choose the host its units are installed on.
+`fixtures/systemd/host-daemon/<scope>` holds the units of `fixtures/cloudspec/host-daemon.yaml`
+for each of its scopes.
+
+| construct | unit |
+|---|---|
+| process, `run_as: {user: deployer}` | `user/<part>.service`, a user unit for the deploying user's `systemd --user` |
+| process, `run_as: {user: <name>}` | `system/<part>.service` with `User=<name>` |
+| `command` | `ExecStart=`, each word quoted for systemd (`%` and `$` doubled; a word with a blank, a quote or a backslash in double quotes); a bare program name is looked up on systemd's fixed search path |
+| `environment` | one `Environment=` line per variable, in document order |
+| shape `daemon` or `service` (or none) | `Type=exec`, `WantedBy=default.target` (user) or `multi-user.target` (system) |
+| shape `job` | `Type=oneshot`, no `[Install]`: started on demand |
+| `upgrade: restart` (the default) | `Restart=on-failure` |
+| `upgrade: {reload: {signal}}` | `ExecReload=/bin/kill -<signal> $MAINPID`, `KillMode=process`, `Restart=on-failure`: a reload restarts nothing, a clean exit of the old process after a hand-over starts no second copy and does not kill its successor (loss: a successor with another process ID is not tracked) |
+| unix or FIFO port, `activation: socket` | `<part>-<port>.socket` with `ListenStream=` or `ListenFIFO=`, `Accept=no`, `FileDescriptorName=<port>`, and the service's `Sockets=` |
+| unix or FIFO port, `activation: none` | no unit: bound by the process |
+| TCP port | no unit: the process binds it; below 1024 for a user other than root, loss (no `CAP_NET_BIND_SERVICE` is granted) |
+| host directory | `ReadWritePaths=` or `ReadOnlyPaths=` at its own path, `BindPaths=` or `BindReadOnlyPaths=` at another |
+| `${runtime_dir}/…`, `${home}/…` | `%t/…`, `%h/…` |
+| `claims` | `CPUQuota=` (1000 millicores = 100 %) and `MemoryMax=`, with loss: a ceiling, not a reservation |
+| a check | no form (loss): systemd has no readiness probe |
+
+Refused by name: a workload of kind `service` (`container_no_systemd_form`: a container image, and
+the format gives a service no command), `agent` (`agent_no_systemd_form`) and `frontend`
+(`frontend_no_systemd_form`); a secret (`secret_no_systemd_form`); a `resources` part
+(`resource_no_systemd_form`) and any other block (`block_no_systemd_form`); a process with an
+isolation other than `none` (`isolation_no_systemd_form`), without `run_as` (`run_as_unset`: a
+system unit without `User=` runs as root), without `command` (`command_missing`), of another shape
+(`shape_no_systemd_form`), or whose part or port name is no unit name (`unit_name_invalid`); a
+workload in no scope (`scope_missing`). Mapped with loss: a data link (the runtime moves the data
+set), a link between scopes and egress (no network rule is written), a contract need, the border,
+and `parity` (checked by the runtime).
+
+Unlike `generate kubernetes`, which writes nothing when a part is refused, `generate systemd`
+writes every unit it can and exits 1 when anything was refused: a host target typically refuses
+the constructs of a cluster beside the processes it does run, and each refusal is named in
+`coverage.json` and on stderr.
 
 ## 11. Weft submission
 

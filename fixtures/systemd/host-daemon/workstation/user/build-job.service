@@ -1,0 +1,8 @@
+[Unit]
+Description=build-job (architecture host-daemon, scope workstation)
+X-Cloudspec-Source=cloudspec-architecture/1 sha256:f1f1063bdf7675dec8995260b73f84bdedf8d8bbcf1d39713cc906191e8c5326 parts.build-job
+
+[Service]
+Type=oneshot
+ExecStart=make all
+ReadWritePaths=%h/checkouts
