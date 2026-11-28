@@ -5,16 +5,19 @@
   "regions": [
     {
       "id": "layer-1",
-      "label": "1 contracts",
+      "label": "contracts",
+      "in": "layer 1",
       "regions": []
     },
     {
       "id": "layer-5",
-      "label": "5 workloads",
+      "label": "workloads",
+      "in": "layer 5",
       "regions": [
         {
           "id": "operator",
           "label": "operator",
+          "in": "workloads",
           "regions": [
             {
               "id": "tenant-a",
@@ -36,12 +39,14 @@
     },
     {
       "id": "layer-7",
-      "label": "7 edge",
+      "label": "edge",
+      "in": "layer 7",
       "regions": []
     },
     {
       "id": "layer-13",
-      "label": "13 actors",
+      "label": "actors",
+      "in": "layer 13",
       "regions": []
     }
   ],
@@ -316,8 +321,7 @@
         },
         {
           "name": "contract",
-          "value": "key_value_store",
-          "on": "panel"
+          "value": "key_value_store"
         },
         {
           "name": "engines required",

@@ -15,10 +15,21 @@
 //! - Every other part is a node of a group: `workload`, `stream`, `need` (a part whose block is a
 //!   contract of a pack, `contracts/<pack>/`, or that has `engines` or `floor`), `resource`,
 //!   `actor`, `edge` (layer 7 endpoints), `other`. Each group has a fixed colour and icon
-//!   (`GROUPS`, the page's `groups`). The node's badges on its card are its `kind`, `replicas`, `external` and `border`
-//!   (a part on the `border`); its other properties (block, role, package, scale, served ports,
-//!   contract, engines, floor, ...) are badges `on: panel`, rows of the renderer's table
-//!   "Details".
+//!   (`GROUPS`, the page's `groups`). The node's badges on its card are what tells parts apart
+//!   (`ON_CARD`): its `kind`, `replicas`, served ports (`serves`), `provides`, the contracts of its
+//!   `needs`, the `contract` of a need, `external` and `border` (a part on the `border`); its
+//!   other properties (block, role, package, scale, engines, floor, ...) are badges `on: panel`,
+//!   rows of the renderer's table "Details", every value kept.
+//! - A card badge whose value is the same on every card of a group of two or more nodes is dropped
+//!   from those cards and named once, with the number of cards, in the panel "Same on every card
+//!   of a group". The renderer's legend lists group names only, and a group's name is also the
+//!   subtitle of each of its cards, so the value cannot go into the legend without being drawn on
+//!   every card again.
+//! - Every region has `in` or `per`: the renderer heads a region with neither `in <its label>`,
+//!   which printed a band's label twice. A band is labelled with its layer's name and is `in`
+//!   `layer <n>` (`no layer` for the last band, labelled `other blocks`); a top-level scope is `in`
+//!   its band, a nested one in its parent. A band's id is `layer-<n>`, with `-2`, `-3`, ... after it
+//!   when a part has that name, so no node shares an id with a region.
 //! - A workload's ports (`docs/layers.md` § 5) are the entries of `ports` that are mappings with
 //!   `direction`; a number or `{port, bind}` there is a served network port.
 //! - A required `use` or `usage` port that no link leaves from (`from_port`) is `unresolved`.
@@ -49,8 +60,14 @@ use serde_norway::Value;
 use super::layers;
 use crate::yaml::{entries, seq, str_at, text};
 
-/// The badges drawn on a node's card; every other property is a badge `on: panel`.
-const ON_CARD: [&str; 4] = ["kind", "replicas", "external", "border"];
+/// The badges drawn on a node's card, what tells the parts of a group apart; every other property
+/// is a badge `on: panel`. `contract` is on the card for a need only.
+const ON_CARD: [&str; 7] = [
+    "kind", "replicas", "serves", "provides", "needs", "external", "border",
+];
+
+/// The title of the panel that names a card badge the same on every card of its group.
+const SHARED: &str = "Same on every card of a group";
 
 /// Each node group's colour and icon, in the order the page lists them.
 const GROUPS: [(&str, &str, &str); 8] = [
@@ -187,9 +204,33 @@ fn properties(p: &Value, border: bool) -> Vec<Badge> {
             if !served.is_empty() {
                 out.push(badge("serves", served.join(", ")));
             }
+            let provides: Vec<String> = seq(p.get("provides"))
+                .iter()
+                .filter_map(|x| {
+                    let c = str_at(x, &["contract"])?;
+                    Some(match str_at(x, &["port"]) {
+                        Some(port) => format!("{c} on {port}"),
+                        None => c.into(),
+                    })
+                })
+                .collect();
+            if !provides.is_empty() {
+                out.push(badge("provides", provides.join(", ")));
+            }
+            let needs: Vec<&str> = seq(p.get("needs"))
+                .iter()
+                .filter_map(|x| str_at(x, &["contract"]))
+                .collect();
+            if !needs.is_empty() {
+                out.push(badge("needs", needs.join(", ")));
+            }
         }
-        "need" | "stream" => {
-            out.push(badge("contract", block.into()));
+        g @ ("need" | "stream") => {
+            out.push(Badge {
+                name: "contract".into(),
+                value: block.into(),
+                on: if g == "need" { On::Card } else { On::Panel },
+            });
             for k in ["required", "refused"] {
                 let v = seq(p.get("engines").and_then(|e| e.get(k)));
                 if !v.is_empty() {
@@ -223,8 +264,9 @@ fn properties(p: &Value, border: bool) -> Vec<Badge> {
     out
 }
 
-/// The region tree below `parent`, in document order.
-fn regions(scopes: &[(&str, &Value)], parent: Option<&str>) -> Vec<Region> {
+/// The region tree below `parent`, in document order. A top-level scope is `in` its band (`band`,
+/// the band's label), so no region is headed by its own label.
+fn regions(scopes: &[(&str, &Value)], parent: Option<&str>, band: &str) -> Vec<Region> {
     let names: Vec<&str> = scopes.iter().map(|(n, _)| *n).collect();
     scopes
         .iter()
@@ -232,11 +274,62 @@ fn regions(scopes: &[(&str, &Value)], parent: Option<&str>) -> Vec<Region> {
         .map(|(n, p)| Region {
             id: (*n).into(),
             label: (*n).into(),
-            r#in: parent.map(Into::into),
+            r#in: Some(parent.unwrap_or(band).into()),
             per: str_at(p, &["per"]).map(Into::into),
-            regions: regions(scopes, Some(n)),
+            regions: regions(scopes, Some(n), band),
         })
         .collect()
+}
+
+/// Drops from the cards each badge whose value is the same on every card of a group of two or
+/// more nodes; the rows of the panel [`SHARED`]: group, badge, value and the number of cards.
+fn shared(nodes: &mut [Node]) -> Vec<Vec<String>> {
+    let mut rows = Vec::new();
+    for (g, ..) in GROUPS {
+        let members: Vec<usize> = (0..nodes.len()).filter(|&i| nodes[i].group == g).collect();
+        let Some(&first) = members.first() else {
+            continue;
+        };
+        if members.len() < 2 {
+            continue;
+        }
+        let common: Vec<(String, String)> = nodes[first]
+            .badges
+            .iter()
+            .filter(|b| b.on == On::Card)
+            .filter(|b| {
+                members.iter().all(|&i| {
+                    nodes[i]
+                        .badges
+                        .iter()
+                        .any(|x| x.on == On::Card && x.name == b.name && x.value == b.value)
+                })
+            })
+            .map(|b| (b.name.clone(), b.value.clone()))
+            .collect();
+        for (name, value) in common {
+            for &i in &members {
+                nodes[i]
+                    .badges
+                    .retain(|x| !(x.on == On::Card && x.name == name));
+            }
+            rows.push(vec![g.into(), name, value, members.len().to_string()]);
+        }
+    }
+    rows
+}
+
+/// An id for the band of `layer` that no node and no scope has: `layer-<n>`, else with `-2`,
+/// `-3`, ... after it.
+fn free_id(layer: Option<u32>, taken: &[&str]) -> String {
+    let base = layers::band_id(layer);
+    let mut id = base.clone();
+    let mut i = 2;
+    while taken.contains(&id.as_str()) {
+        id = format!("{base}-{i}");
+        i += 1;
+    }
+    id
 }
 
 struct WPort {
@@ -332,7 +425,7 @@ fn agree(seen: &mut Option<Option<String>>, port: Option<&str>) {
 
 /// The node of a binding, in the band of layer 10: its name, and on the panel the runtime of each
 /// role, the image_build provider, the target's registry or images and the number of sessions.
-fn binding_node(b: &Value) -> Node {
+fn binding_node(b: &Value, band: String) -> Node {
     let name = str_at(b, &["binding"]).unwrap_or("binding");
     let mut badges = vec![badge("layer", layers::band_label(Some(layers::BINDING)))];
     for (role, r) in entries(b.get("roles")) {
@@ -357,7 +450,7 @@ fn binding_node(b: &Value) -> Node {
         label: name.into(),
         group: "binding".into(),
         badges,
-        region: Some(layers::band_id(Some(layers::BINDING))),
+        region: Some(band),
     }
 }
 
@@ -424,6 +517,27 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
     } else {
         layers::SCOPE
     };
+    let mut present: Vec<Option<u32>> = parts.iter().map(|(_, p)| layer_of(p)).collect();
+    if !scopes.is_empty() {
+        present.push(Some(scope_layer));
+    }
+    if inputs.binding.is_some() {
+        present.push(Some(layers::BINDING));
+    }
+    present.sort_by_key(|l| l.unwrap_or(u32::MAX));
+    present.dedup();
+    let binding_id = inputs
+        .binding
+        .map(|b| format!("binding:{}", str_at(b, &["binding"]).unwrap_or("binding")));
+    let taken: Vec<&str> = all
+        .iter()
+        .map(|(n, _)| *n)
+        .chain(binding_id.as_deref())
+        .collect();
+    let band_ids: BTreeMap<Option<u32>, String> =
+        present.iter().map(|&l| (l, free_id(l, &taken))).collect();
+    let band_of = |l: Option<u32>| band_ids[&l].clone();
+
     let mut nodes = Vec::new();
     for (n, p) in &parts {
         let layer = layer_of(p);
@@ -434,9 +548,9 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
             Some(s) if layer == Some(layers::WORKLOADS) => s.to_string(),
             Some(s) => {
                 badges.insert(2, badge("scope", s.into()));
-                layers::band_id(layer)
+                band_of(layer)
             }
-            None => layers::band_id(layer),
+            None => band_of(layer),
         };
         nodes.push(Node {
             id: (*n).into(),
@@ -447,8 +561,9 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
         });
     }
     if let Some(b) = inputs.binding {
-        nodes.push(binding_node(b));
+        nodes.push(binding_node(b, band_of(Some(layers::BINDING))));
     }
+    let common = shared(&mut nodes);
     let layer_by_node: BTreeMap<String, Option<u32>> = parts
         .iter()
         .map(|(n, p)| ((*n).to_string(), layer_of(p)))
@@ -458,24 +573,15 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                 .map(|(n, _)| ((*n).to_string(), Some(layers::SCOPE))),
         )
         .collect();
-    let mut present: Vec<Option<u32>> = parts.iter().map(|(_, p)| layer_of(p)).collect();
-    if !scopes.is_empty() {
-        present.push(Some(scope_layer));
-    }
-    if inputs.binding.is_some() {
-        present.push(Some(layers::BINDING));
-    }
-    present.sort_by_key(|l| l.unwrap_or(u32::MAX));
-    present.dedup();
     let bands: Vec<Region> = present
         .iter()
         .map(|&l| Region {
-            id: layers::band_id(l),
-            label: layers::band_label(l),
-            r#in: None,
+            id: band_of(l),
+            label: layers::band_name(l),
+            r#in: Some(layers::band_in(l)),
             per: None,
             regions: if l == Some(scope_layer) {
-                regions(&scopes, None)
+                regions(&scopes, None, &layers::band_name(l))
             } else {
                 Vec::new()
             },
@@ -639,6 +745,15 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
     }
 
     let mut panels = Vec::new();
+    if !common.is_empty() {
+        panels.push(Panel {
+            title: SHARED.into(),
+            columns: ["group", "badge", "value", "cards"]
+                .map(String::from)
+                .to_vec(),
+            rows: common,
+        });
+    }
     if !undrawn.is_empty() {
         panels.push(Panel {
             title: "Links not drawn".into(),

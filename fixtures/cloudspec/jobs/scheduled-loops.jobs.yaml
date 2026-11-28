@@ -68,7 +68,6 @@ parts:
     kind: service
     in: jobs
     replicas: 1
-    image: agenticspec-core:dev
     claims:
       cpu_millis: 500
       memory_mib: 512

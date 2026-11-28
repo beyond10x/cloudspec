@@ -68,7 +68,7 @@
       "from": "cloud.architecture.Link.target_component_id"
     },
     "to_port": {
-      "note": "workload ports, docs/layers.md section 5; not in blocks/"
+      "note": "workload ports, docs/layers.md section 5: a port by its name, or a TCP port by the number callers name (published, else served); not in blocks/"
     }
   },
   "blocks": {
@@ -223,7 +223,8 @@
               "from": "cloud.workloads.ScheduleSettings.calendar"
             },
             "checks": {
-              "from": "cloud.workloads.Process.checks"
+              "from": "cloud.workloads.Process.checks",
+              "note": "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"
             },
             "claims": {
               "from": "cloud.workloads.Workload.claims"
@@ -249,6 +250,10 @@
                 "vm"
               ]
             },
+            "limits": {
+              "from": "cloud.workloads.Workload.limits",
+              "note": "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits); generate kubernetes writes resources.limits"
+            },
             "needs": {
               "note": "contract needs, block contract_need of layer 1; not in blocks/"
             },
@@ -260,7 +265,7 @@
             },
             "ports": {
               "from": "cloud.workloads.Workload.ports",
-              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"
             },
             "provides": {
               "note": "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"
@@ -296,7 +301,8 @@
         "frontend": {
           "fields": {
             "checks": {
-              "from": "cloud.workloads.Process.checks"
+              "from": "cloud.workloads.Process.checks",
+              "note": "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"
             },
             "claims": {
               "from": "cloud.workloads.Workload.claims"
@@ -349,7 +355,8 @@
         "process": {
           "fields": {
             "checks": {
-              "from": "cloud.workloads.Process.checks"
+              "from": "cloud.workloads.Process.checks",
+              "note": "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"
             },
             "claims": {
               "from": "cloud.workloads.Workload.claims"
@@ -399,7 +406,7 @@
             },
             "ports": {
               "from": "cloud.workloads.Workload.ports",
-              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"
             },
             "prestart": {
               "from": "cloud.workloads.Workload.prestart",
@@ -453,7 +460,8 @@
         "service": {
           "fields": {
             "checks": {
-              "from": "cloud.workloads.Process.checks"
+              "from": "cloud.workloads.Process.checks",
+              "note": "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"
             },
             "claims": {
               "from": "cloud.workloads.Workload.claims"
@@ -482,6 +490,10 @@
                 "vm"
               ]
             },
+            "limits": {
+              "from": "cloud.workloads.Workload.limits",
+              "note": "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits); generate kubernetes writes resources.limits"
+            },
             "needs": {
               "note": "contract needs, block contract_need of layer 1; not in blocks/"
             },
@@ -494,7 +506,7 @@
             },
             "ports": {
               "from": "cloud.workloads.Workload.ports",
-              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"
             },
             "provides": {
               "note": "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"

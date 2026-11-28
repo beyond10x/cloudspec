@@ -17,7 +17,7 @@ link:
     enum: cloud.architecture.DataDirection
     note: push, pull or both, of the data set the link carries; only on a protocol that moves data (data_protocol)
   from_port: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
-  to_port: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
+  to_port: {note: "workload ports, docs/layers.md section 5: a port by its name, or a TCP port by the number callers name (published, else served); not in blocks/"}
   source: {note: "story:source-field; not in blocks/"}
 blocks:
   scope:
@@ -39,11 +39,12 @@ blocks:
             enum: cloud.shared.IsolationLevel
             extra: [process, vm]
             note: process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
-          checks: {from: cloud.workloads.Process.checks}
+          limits: {from: cloud.workloads.Workload.limits, note: "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits); generate kubernetes writes resources.limits"}
+          checks: {from: cloud.workloads.Process.checks, note: "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"}
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
           scale: {from: cloud.workloads.Service.scale_rule}
-          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
+          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"}
           network: {note: "network isolation of a workload; not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
           provides: {note: "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"}
@@ -63,10 +64,11 @@ blocks:
             enum: cloud.shared.IsolationLevel
             extra: [process, vm]
             note: process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
-          checks: {from: cloud.workloads.Process.checks}
+          limits: {from: cloud.workloads.Workload.limits, note: "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits); generate kubernetes writes resources.limits"}
+          checks: {from: cloud.workloads.Process.checks, note: "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"}
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
-          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
+          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"}
           network: {note: "network isolation of a workload; not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
           provides: {note: "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"}
@@ -94,10 +96,10 @@ blocks:
           prestart: {from: cloud.workloads.Workload.prestart, note: "[{command: [<argv>...], privileged?: false}], run in order before the process (cloud.workloads.PrestartStep)"}
           restart: {from: cloud.workloads.Workload.restart, note: "{policy: always | on_failure | never, delay?: <n>s | <n>m | <n>h, keep_down_on_exit?: [<exit code 0-255>...]} (cloud.workloads.ProcessRestart, cloud.workloads.RestartMode)"}
           environment_files: {from: cloud.workloads.Workload.environment_files, note: "[{path: <abs>, optional?: false}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer (cloud.workloads.EnvironmentFile)"}
-          checks: {from: cloud.workloads.Process.checks}
+          checks: {from: cloud.workloads.Process.checks, note: "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"}
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
-          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
+          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
           provides: {note: "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"}
       frontend:
@@ -112,7 +114,7 @@ blocks:
             enum: cloud.shared.IsolationLevel
             extra: [process, vm]
             note: process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
-          checks: {from: cloud.workloads.Process.checks}
+          checks: {from: cloud.workloads.Process.checks, note: "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"}
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
           ports: {note: "workload ports, docs/layers.md section 5; not in blocks/"}

@@ -16,8 +16,11 @@
 //! in `packing.document.external` (`{part, kind, reach}`, `kind` the part's block), else in the
 //! bundle's `external`, else the older names of `packing.document.external`, to external parts,
 //! never deployed (a principal to an `actors` part, any other part keeping its block, with its
-//! `reach`); links and border as they are, an egress entry that crosses to another unit as a link
-//! with `protocol`; the binding's name to the one `scope` part. Served ports come only from the
+//! `reach`); links and border as they are, but that a part packed in a unit not named after it is
+//! named by that unit (on a link, and on the border once, with loss), a link between two parts of
+//! one unit stays inside it, and two links that meet once so named are merged into the first,
+//! whichever of them moved (two the document declares alike stay, and the check refuses them); an
+//! egress entry that crosses to another unit as a link with `protocol`; the binding's name to the one `scope` part. Served ports come only from the
 //! bundle's `ingress` (an entry with `port`, `unit` or `part`, and `bind`; in the newer format one
 //! entry per export with `ingress` and `protocol`, which name the port) and probe targets only from
 //! a check's own `port`; an `address` on a part is never read as a port. An egress entry keeps
@@ -750,6 +753,8 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
         _ => x.to_owned(),
     };
     let mut links: Vec<Value> = Vec::new();
+    // Whether each link of `links` had an end moved onto the unit that packs it.
+    let mut moved_links: Vec<bool> = Vec::new();
     let mut used = vec![false; crossings.len()];
     for (i, l) in seq(doc.get("links")).iter().enumerate() {
         let lp = format!("architecture.document.links[{i}]");
@@ -810,16 +815,23 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
                 .iter()
                 .all(|k| x.get(k) == m.get(*k))
         };
-        if let Some(k) = links.iter().position(same).filter(|_| moved) {
+        // Two links that meet once their ends name the units that pack them are one link,
+        // whichever of them moved; two the document itself declares alike stay for the check.
+        if let Some(k) = links
+            .iter()
+            .position(same)
+            .filter(|&k| moved || moved_links[k])
+        {
             step.loss(
                 &lp,
                 Some(&format!("links[{k}]")),
-                "the same link as one before once its ends name the units that pack them",
+                &format!("merged into links[{k}]: the same link (from, to, carries, protocol) once its ends name the units that pack them; links[{k}] keeps its source"),
             );
             continue;
         }
         m.insert(s("source"), source(digest, &lp));
         links.push(Value::Mapping(m));
+        moved_links.push(moved);
         let note = if moved {
             "an end packed in a unit not named after it names that unit"
         } else {
@@ -848,9 +860,46 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             ("source", source(digest, obj)),
         ]));
     }
-    let border = at(doc, &["border"])
-        .cloned()
-        .unwrap_or(Value::Sequence(vec![]));
+    // A border part packed in a unit not named after it is served by that unit's workload: the
+    // border names the unit, once. A name that is no part stays for the check to refuse.
+    let mut border: Vec<Value> = Vec::new();
+    let mut rewritten: BTreeSet<String> = BTreeSet::new();
+    for (i, x) in seq(doc.get("border")).iter().enumerate() {
+        let bp = format!("architecture.document.border[{i}]");
+        let Some(pn) = x.as_str() else {
+            border.push(x.clone());
+            continue;
+        };
+        let to = end(pn);
+        let present = border.iter().position(|b| b.as_str() == Some(to.as_str()));
+        if to == pn {
+            match present.filter(|_| rewritten.contains(pn)) {
+                Some(j) => step.loss(
+                    &bp,
+                    Some(&format!("border[{j}]")),
+                    &format!("unit {pn} is on the border already, for a part it packs"),
+                ),
+                None => border.push(x.clone()),
+            }
+            continue;
+        }
+        let j = present.unwrap_or(border.len());
+        if present.is_none() {
+            border.push(s(&to));
+        }
+        rewritten.insert(to.clone());
+        let once = if present.is_some() {
+            "; the unit is on the border once"
+        } else {
+            ""
+        };
+        step.loss(
+            &bp,
+            Some(&format!("border[{j}]")),
+            &format!("packed in unit {to}: the border names the unit, whose workload serves the part{once}"),
+        );
+    }
+    let border = Value::Sequence(border);
     step.mapped("architecture.document.border", "border", "");
 
     // Members read through the units, and members with no construct in this slice.
@@ -1080,6 +1129,23 @@ pub fn role_runtime<'a>(b: &'a Value, role: &str) -> Option<(String, &'static st
     Some((format!("{name}{tag}@{digest}"), from, r))
 }
 
+/// The local images of a bundle's units by unit name: each image a unit's code names by
+/// `name:tag` alone on a local target (`target.images: local`). The architecture holds none of
+/// them (`image_digest_missing`); the generator reads them as the binding's `local_images`.
+pub fn local_images(b: &Value) -> Vec<(&str, String)> {
+    seq(b.get("units"))
+        .iter()
+        .filter_map(|u| {
+            let name = str_at(u, &["name"])?;
+            let (r, _, _) = image(b, u).ok()?;
+            crate::generate::split_image(&r)
+                .2
+                .is_none()
+                .then_some((name, r))
+        })
+        .collect()
+}
+
 /// The binding's `target.images` (`registry` or `local`): where the target pulls images from.
 pub fn images(b: &Value) -> Result<Option<&str>, String> {
     match at(b, &["binding", "document", "target", "images"]) {
@@ -1243,6 +1309,11 @@ fn workload(
         web_bundle(step, u, &up, un, &mut w);
     } else {
         match image(b, u) {
+            Ok((r, _, _)) if crate::generate::split_image(&r).2.is_none() => step.loss(
+                &format!("{up}.code.runtime"),
+                None,
+                &format!("a local image (target.images local) by name:tag, {r}, without a digest: not written into the architecture, where a workload image names its digest (image_digest_missing); it is the binding's, and generate kubernetes reads it from the bundle (local_images.{un}); nothing pins its bytes"),
+            ),
             Ok((r, note, loss)) => {
                 let (r, note) = match tagged(b, &r) {
                     Some(t) => (t, format!("{note}; the tag from the runtime's `tag` field")),

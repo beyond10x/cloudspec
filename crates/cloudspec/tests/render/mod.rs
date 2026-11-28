@@ -485,11 +485,18 @@ fn each_node_sits_in_the_band_of_its_layer_in_layer_order() {
         ],
         "one band per layer present, in layer order; the scope nests in the workload band"
     );
-    assert_eq!(band(&model, "layer-8")["label"], "8 service instances");
+    assert_eq!(band(&model, "layer-8")["label"], "service instances");
+    assert_eq!(band(&model, "layer-8")["in"], "layer 8");
+    assert_eq!(band(&model, "layer-none")["label"], "other blocks");
+    assert_eq!(band(&model, "layer-none")["in"], "no layer");
     let shop = &band(&model, "layer-5")["regions"][0];
     assert_eq!(
         shop["id"], "shop",
         "the scope region nests in the workload band"
+    );
+    assert_eq!(
+        shop["in"], "workloads",
+        "a top-level scope is headed by its band"
     );
     for (node, region, layer) in [
         ("orders", "layer-1", "1 contracts"),
@@ -666,4 +673,266 @@ fn no_edge_end_names_a_missing_port_or_a_region() {
     assert_eq!(undrawn["rows"][0][1], "shop");
     assert!(undrawn["rows"][0][4].as_str().unwrap().contains("scope"));
     assert_eq!(split(&page).1.matches("<path class=\"edge").count(), 3);
+}
+
+const MANY: &str = "render/many.yaml";
+const SHARED: &str = "Same on every card of a group";
+
+fn nodes(model: &Value) -> &Vec<Value> {
+    model["nodes"].as_array().unwrap()
+}
+
+fn node<'a>(model: &'a Value, id: &str) -> &'a Value {
+    nodes(model)
+        .iter()
+        .find(|n| n["id"] == id)
+        .unwrap_or_else(|| panic!("no node {id}"))
+}
+
+/// The `name value` of each badge a node shows on its card.
+fn on_card(node: &Value) -> Vec<String> {
+    node["badges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|b| b.get("on").is_none())
+        .map(|b| {
+            format!(
+                "{} {}",
+                b["name"].as_str().unwrap(),
+                b["value"].as_str().unwrap()
+            )
+        })
+        .collect()
+}
+
+fn panel<'a>(model: &'a Value, title: &str) -> Option<&'a Value> {
+    model["panels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["title"] == title)
+}
+
+#[test]
+fn a_badge_the_same_on_every_card_of_a_group_is_named_once_not_on_each_card() {
+    let (page, model) = render_file("render-many", &fx(MANY), &[]);
+    let shop: Vec<&Value> = nodes(&model)
+        .iter()
+        .filter(|n| n["region"] == "shop")
+        .collect();
+    assert!(shop.len() >= 20, "{} nodes in the one scope", shop.len());
+    let mut groups: std::collections::BTreeMap<&str, Vec<&Value>> = Default::default();
+    for n in nodes(&model) {
+        groups
+            .entry(n["group"].as_str().unwrap())
+            .or_default()
+            .push(n);
+    }
+    for (group, members) in &groups {
+        if members.len() < 2 {
+            continue;
+        }
+        for b in on_card(members[0]) {
+            assert!(
+                !members.iter().all(|m| on_card(m).contains(&b)),
+                "`{b}` is drawn on every card of group {group}"
+            );
+        }
+    }
+    for (id, shown) in [
+        ("search", "replicas 3"),
+        ("web", "replicas 1"),
+        ("web", "serves 8080"),
+        ("api", "serves 8081"),
+        ("sessions", "provides graph_store on graph"),
+        ("users", "needs record_store"),
+        ("cache", "contract key_value_store"),
+        ("jobs", "contract queue"),
+        ("files", "contract artifact_store"),
+    ] {
+        assert!(
+            on_card(node(&model, id)).contains(&shown.to_string()),
+            "{id} shows `{shown}` on its card: {:?}",
+            on_card(node(&model, id))
+        );
+    }
+    let shared = panel(&model, SHARED).expect("the values common to a group are named");
+    assert_eq!(
+        shared["columns"],
+        serde_json::json!(["group", "badge", "value", "cards"])
+    );
+    assert_eq!(
+        shared["rows"],
+        serde_json::json!([["workload", "kind", "service", "20"]]),
+        "named once, with the number of cards it holds for"
+    );
+    let (_, html) = split(&page);
+    let svg = &html[html.find("<svg").unwrap()..html.find("</svg>").unwrap()];
+    assert!(
+        svg.contains("data-part=\"stock\""),
+        "the graph holds the cards"
+    );
+    assert!(!svg.contains("kind service"), "no card says kind service");
+}
+
+#[test]
+fn badges_on_the_panel_keep_every_value() {
+    let (page, model) = render_file("render-many-panel", &fx(MANY), &[]);
+    for n in nodes(&model) {
+        let on_panel: Vec<&str> = n["badges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|b| b["on"] == "panel")
+            .map(|b| b["name"].as_str().unwrap())
+            .collect();
+        for name in ["block", "layer"] {
+            assert!(on_panel.contains(&name), "{} keeps {name}", n["id"]);
+        }
+    }
+    let package = nodes(&model)
+        .iter()
+        .filter(|n| n["group"] == "workload")
+        .filter(|n| badge(n, "block") == "workloads")
+        .count();
+    assert_eq!(
+        package, 20,
+        "the same block on every workload stays on the panel"
+    );
+    let (_, html) = split(&page);
+    assert!(html.contains("<th scope=\"row\">web</th><td>block</td><td>workloads</td>"));
+    assert!(html.contains("<th scope=\"row\">stock</th><td>block</td><td>workloads</td>"));
+}
+
+/// Every page model the render fixtures give, by name, and one with a link to its scope, a port
+/// its node lacks and a part named like a band.
+fn every_page() -> Vec<(String, Value)> {
+    let binding = fx("render/layers.binding.yaml");
+    let mut out = vec![
+        ("shop full".to_string(), render("render-every-full", true).1),
+        (
+            "shop bare".to_string(),
+            render("render-every-bare", false).1,
+        ),
+        (
+            "layers".to_string(),
+            render_file(
+                "render-every-layers",
+                &fx("render/layers.yaml"),
+                &["--binding", &binding],
+            )
+            .1,
+        ),
+        (
+            "one-scope".to_string(),
+            render_file("render-every-one", &fx("render/one-scope.yaml"), &[]).1,
+        ),
+        (
+            "many".to_string(),
+            render_file("render-every-many", &fx(MANY), &[]).1,
+        ),
+    ];
+    let dir = scratch("render-every-odd");
+    let arch = dir.join("odd.yaml");
+    let text = std::fs::read_to_string(fx("render/one-scope.yaml"))
+        .unwrap()
+        .replace("  cache:\n", "  layer-1:\n")
+        .replace("to: cache,", "to: layer-1,")
+        .replace(
+            "carries: http, protocol: http}",
+            "carries: http, protocol: http, to_port: nowhere}\n- {from: web, to: shop, carries: tcp, protocol: tcp}",
+        );
+    std::fs::write(&arch, text).unwrap();
+    out.push((
+        "odd".to_string(),
+        render_file("render-every-odd-out", arch.to_str().unwrap(), &[]).1,
+    ));
+    out
+}
+
+#[test]
+fn no_edge_end_is_other_than_a_node_or_a_declared_port() {
+    for (name, model) in every_page() {
+        let ids: Vec<&str> = nodes(&model)
+            .iter()
+            .map(|n| n["id"].as_str().unwrap())
+            .collect();
+        let ports: Vec<(&str, &str)> = model["ports"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| (p["node"].as_str().unwrap(), p["name"].as_str().unwrap()))
+            .collect();
+        for e in model["edges"].as_array().unwrap() {
+            for end in [e["from"].as_str().unwrap(), e["to"].as_str().unwrap()] {
+                let known = ids.contains(&end)
+                    || end
+                        .split_once('.')
+                        .is_some_and(|(n, p)| ids.contains(&n) && ports.contains(&(n, p)));
+                assert!(
+                    known,
+                    "{name}: edge end {end} is no node and no declared port"
+                );
+            }
+        }
+    }
+    let (_, model) = render_file("render-many-undrawn", &fx(MANY), &[]);
+    let undrawn = panel(&model, "Links not drawn").expect("the link to the scope is listed");
+    assert_eq!(
+        undrawn["rows"],
+        serde_json::json!([[
+            "admin",
+            "shop",
+            "http",
+            "1",
+            "shop is a scope, drawn as a region"
+        ]])
+    );
+}
+
+#[test]
+fn a_region_heads_its_nodes_without_naming_itself_and_shares_no_id_with_a_node() {
+    fn walk<'a>(r: &'a Value, out: &mut Vec<&'a Value>) {
+        out.push(r);
+        for inner in r["regions"].as_array().into_iter().flatten() {
+            walk(inner, out);
+        }
+    }
+    for (name, model) in every_page() {
+        let mut regions = Vec::new();
+        for r in model["regions"].as_array().unwrap() {
+            walk(r, &mut regions);
+        }
+        let mut ids: Vec<&str> = regions.iter().map(|r| r["id"].as_str().unwrap()).collect();
+        for r in &regions {
+            let (id, label) = (&r["id"], &r["label"]);
+            assert!(
+                r.get("per").is_some() || r.get("in").is_some(),
+                "{name}: region {id} has neither per nor in, so the renderer heads it `in {label}`"
+            );
+            if let Some(i) = r.get("in") {
+                assert!(
+                    i != id && i != label,
+                    "{name}: region {id} names itself as its region"
+                );
+            }
+        }
+        for n in nodes(&model) {
+            let id = n["id"].as_str().unwrap();
+            assert!(
+                !ids.contains(&id),
+                "{name}: node {id} shares its id with a region"
+            );
+            let region = n["region"].as_str().unwrap();
+            assert!(
+                ids.contains(&region),
+                "{name}: node {id} sits in no region of the page"
+            );
+        }
+        let all = ids.len();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), all, "{name}: two regions share an id");
+    }
 }

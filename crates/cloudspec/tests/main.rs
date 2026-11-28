@@ -13,11 +13,14 @@ use sha2::{Digest, Sha256};
 mod agents;
 mod arch;
 mod bundles;
+mod check;
 mod contracts;
 mod host;
+mod packing;
 mod render;
 mod systemd;
 mod weft;
+mod workloads;
 
 const BUNDLE: &str = "agenticspec/neutral/neutral.bundle.yaml";
 const REFS: &str = "cloudspec/refs.yaml";
@@ -31,14 +34,42 @@ fn fx(rel: &str) -> String {
     fixtures().join(rel).to_string_lossy().into_owned()
 }
 
-/// A fresh, empty directory under the target directory, one per test.
+/// The name of the running test: `NEXTEST_TEST_NAME` under cargo-nextest (one process per
+/// test), else the name of the thread libtest runs it on.
+fn test_name() -> String {
+    std::env::var("NEXTEST_TEST_NAME")
+        .ok()
+        .or_else(|| std::thread::current().name().map(String::from))
+        .unwrap_or_else(|| "main".into())
+        .replace("::", "-")
+}
+
+/// A fresh, empty directory under the target directory, below one directory per test, so no
+/// test removes a directory another test running beside it writes, whatever name both pass.
 fn scratch(name: &str) -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join("cloudspec-tests")
+        .join(test_name())
         .join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
+}
+
+#[test]
+fn a_scratch_directory_lies_in_a_directory_of_its_own_test() {
+    let dir = scratch("probe");
+    let parent = dir
+        .parent()
+        .unwrap()
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(
+        parent, "a_scratch_directory_lies_in_a_directory_of_its_own_test",
+        "two tests passing one name get two directories"
+    );
 }
 
 fn cloudspec(args: &[&str]) -> Output {
@@ -105,7 +136,7 @@ fn entry<'a>(cov: &'a Value, step: &str, object: &str) -> &'a Value {
 /// The bundles with golden outputs: the case directory, the bundle file and the stem of the
 /// translated architecture under `fixtures/cloudspec/<case>/`. `neutral` is the older bundle
 /// format (no `external`, no `mount`, no `bind`).
-const CASES: [(&str, &str, &str); 6] = [
+const CASES: [(&str, &str, &str); 7] = [
     ("neutral", BUNDLE, "control-plane-server"),
     (
         "external",
@@ -124,6 +155,11 @@ const CASES: [(&str, &str, &str); 6] = [
     ),
     ("network", NETWORK, "network"),
     ("agent", "agenticspec/agent/agent.bundle.yaml", "agent"),
+    (
+        "packing",
+        "agenticspec/packing/packing.bundle.yaml",
+        "packing",
+    ),
 ];
 const EXTERNAL: &str = "agenticspec/external/external.bundle.yaml";
 const CROSSING: &str = "agenticspec/crossing/crossing.bundle.yaml";
@@ -147,7 +183,7 @@ fn input_fixtures_match_their_sha256sums() {
             n += 1;
         }
     }
-    assert_eq!(n, 13);
+    assert_eq!(n, 14);
 }
 
 #[test]
@@ -386,6 +422,7 @@ fn every_generated_object_carries_its_source() {
         "kubernetes/crossing",
         "kubernetes/workload",
         "kubernetes/network",
+        "kubernetes/packing",
         "kubernetes/split",
         "kubernetes/operator-ui",
         "kubernetes/jobs",
@@ -527,11 +564,23 @@ fn the_check_refuses_each_broken_set_for_its_case_alone_and_never_prints_the_val
         .collect();
     assert_eq!(dirs.len(), cases.len(), "one case per broken set: {dirs:?}");
     for (dir, rule, values) in cases {
+        // A broken set is the files that, laid over the complete set `kubernetes/refs` (its
+        // coverage and every object REFS needs), make one refusal of the check.
+        let set = scratch(&format!("broken-{dir}"));
+        for from in [
+            "kubernetes/refs".to_owned(),
+            format!("kubernetes/broken/{dir}"),
+        ] {
+            for e in std::fs::read_dir(fixtures().join(from)).unwrap() {
+                let p = e.unwrap().path();
+                std::fs::copy(&p, set.join(p.file_name().unwrap())).unwrap();
+            }
+        }
         let out = cloudspec(&[
             "check",
             "kubernetes",
             "--dir",
-            &fx(&format!("kubernetes/broken/{dir}")),
+            set.to_str().unwrap(),
             "--declared",
             &fx(REFS),
         ]);

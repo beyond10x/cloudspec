@@ -1,0 +1,403 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate agenticspec",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "agenticspec-deployment/1",
+        "digest": "sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6"
+      },
+      "counts": {
+        "mapped": 32,
+        "mapped_with_loss": 8,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "binding.name",
+          "status": "mapped",
+          "to": "parts.desk",
+          "note": "the bundle declares no scope; its one scope (one namespace) takes the binding's name"
+        },
+        {
+          "object": "ingress[0]",
+          "status": "mapped",
+          "to": "parts.assistant.ports",
+          "note": "served on every address: a Service port; protocol http"
+        },
+        {
+          "object": "ingress[1]",
+          "status": "mapped",
+          "to": "parts.assistant.ports",
+          "note": "served on every address: a Service port; protocol websocket"
+        },
+        {
+          "object": "units.assistant",
+          "status": "mapped",
+          "to": "parts.assistant",
+          "note": "a unit of kind core: a workload of kind service"
+        },
+        {
+          "object": "units.assistant.code.runtime",
+          "status": "mapped",
+          "to": "parts.assistant.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime"
+        },
+        {
+          "object": "units.assistant.claims",
+          "status": "mapped",
+          "to": "parts.assistant.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.assistant.isolation",
+          "status": "mapped",
+          "to": "parts.assistant.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.assistant.checks.ready",
+          "status": "mapped",
+          "to": "parts.assistant.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.assistant.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.assistant.egress[0]",
+          "status": "mapped",
+          "to": "parts.assistant.egress",
+          "note": "a destination by name, with its address; carries and link kept as provenance"
+        },
+        {
+          "object": "units.assistant.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "architecture.document.parts.assistant",
+          "status": "mapped",
+          "to": "parts.assistant",
+          "note": "the part its unit is named after: a workload"
+        },
+        {
+          "object": "architecture.document.parts.loop",
+          "status": "mapped_with_loss",
+          "to": "parts.assistant",
+          "note": "packed in unit assistant: runs inside its workload; the part's block has no construct of its own"
+        },
+        {
+          "object": "architecture.document.parts.page",
+          "status": "mapped_with_loss",
+          "to": "parts.assistant",
+          "note": "packed in unit assistant: runs inside its workload; the part's block has no construct of its own"
+        },
+        {
+          "object": "architecture.document.parts.chat",
+          "status": "mapped_with_loss",
+          "to": "parts.assistant",
+          "note": "packed in unit assistant: runs inside its workload; the part's block has no construct of its own"
+        },
+        {
+          "object": "architecture.document.parts.model",
+          "status": "mapped",
+          "to": "parts.model",
+          "note": "an external dependency: never deployed, keeps its block"
+        },
+        {
+          "object": "packing.document.external[0]",
+          "status": "mapped",
+          "to": "parts.model.reach",
+          "note": "reached at an address"
+        },
+        {
+          "object": "architecture.document.parts.user",
+          "status": "mapped",
+          "to": "parts.user",
+          "note": "an external principal: an actor"
+        },
+        {
+          "object": "packing.document.external[1]",
+          "status": "mapped",
+          "to": "parts.user.reach",
+          "note": "reached by a destination name"
+        },
+        {
+          "object": "architecture.document.links[0]",
+          "status": "mapped",
+          "to": "links[0]",
+          "note": "an end packed in a unit not named after it names that unit"
+        },
+        {
+          "object": "architecture.document.links[1]",
+          "status": "mapped",
+          "to": "links[1]",
+          "note": "an end packed in a unit not named after it names that unit"
+        },
+        {
+          "object": "architecture.document.links[2]",
+          "status": "mapped_with_loss",
+          "to": "parts.assistant",
+          "note": "a link between two parts packed in unit assistant: inside its workload, no link"
+        },
+        {
+          "object": "architecture.document.links[3]",
+          "status": "mapped",
+          "to": "links[2]",
+          "note": "an end packed in a unit not named after it names that unit"
+        },
+        {
+          "object": "architecture.document.links[4]",
+          "status": "mapped_with_loss",
+          "to": "links[2]",
+          "note": "merged into links[2]: the same link (from, to, carries, protocol) once its ends name the units that pack them; links[2] keeps its source"
+        },
+        {
+          "object": "architecture.document.border[0]",
+          "status": "mapped_with_loss",
+          "to": "border[0]",
+          "note": "packed in unit assistant: the border names the unit, whose workload serves the part"
+        },
+        {
+          "object": "architecture.document.border[1]",
+          "status": "mapped_with_loss",
+          "to": "border[0]",
+          "note": "packed in unit assistant: the border names the unit, whose workload serves the part; the unit is on the border once"
+        },
+        {
+          "object": "architecture.document.border",
+          "status": "mapped",
+          "to": "border",
+          "note": ""
+        },
+        {
+          "object": "architecture.name",
+          "status": "mapped",
+          "to": "architecture",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.summary",
+          "status": "mapped",
+          "to": "summary",
+          "note": ""
+        },
+        {
+          "object": "packing",
+          "status": "mapped",
+          "note": "units and external parts, read through units[], external and the parts"
+        },
+        {
+          "object": "binding.document.target.isolation",
+          "status": "mapped",
+          "note": "what the target gives; each unit's isolation (what its parts need) is checked against it"
+        },
+        {
+          "object": "binding.document.target.network_policy",
+          "status": "mapped",
+          "note": "whether the target enforces network rules: a target fact, not in the architecture; read by generate kubernetes"
+        },
+        {
+          "object": "binding.document.claims",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.parts",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.packing",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "runtimes.sha256:abababababababababababababababababababababababababababababababab",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "contract",
+          "status": "mapped_with_loss",
+          "note": "ports, protocols and invariants of the contract have no construct in this slice"
+        },
+        {
+          "object": "requirements",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "nested",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "agents",
+          "status": "mapped",
+          "note": "none declared"
+        }
+      ]
+    },
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:311267ef657020c3651818ffd5aad70c20a8539774766ea7869534181e27d754"
+      },
+      "counts": {
+        "mapped": 22,
+        "mapped_with_loss": 3,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "parts.desk",
+          "status": "mapped",
+          "to": "Namespace desk",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.assistant",
+          "status": "mapped",
+          "to": "Deployment desk/assistant",
+          "note": "a service"
+        },
+        {
+          "object": "parts.assistant.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.assistant.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.assistant.ports",
+          "status": "mapped",
+          "to": "containerPort and Service assistant",
+          "note": ""
+        },
+        {
+          "object": "parts.assistant.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.assistant.checks.ready",
+          "status": "mapped",
+          "to": "readinessProbe",
+          "note": ""
+        },
+        {
+          "object": "parts.assistant.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.assistant.egress",
+          "status": "mapped",
+          "to": "egress.cloudspec/destinations",
+          "note": "by destination, on the pod template"
+        },
+        {
+          "object": "parts.assistant.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.model",
+          "status": "mapped",
+          "note": "an external dependency: never deployed, no object written"
+        },
+        {
+          "object": "parts.user",
+          "status": "mapped_with_loss",
+          "note": "an actor outside the cluster has no Kubernetes form"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "to": "Service assistant",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[1]",
+          "status": "mapped",
+          "to": "Service assistant",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[2]",
+          "status": "mapped_with_loss",
+          "note": "the target serves no port: no Service, the link has no Kubernetes form"
+        },
+        {
+          "object": "border.assistant",
+          "status": "mapped",
+          "to": "Service assistant",
+          "note": ""
+        },
+        {
+          "object": "binding.document.target.network_policy",
+          "status": "mapped",
+          "note": "the target enforces network rules"
+        },
+        {
+          "object": "parts.desk.network",
+          "status": "mapped",
+          "to": "NetworkPolicy desk/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.assistant.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy desk/allow-assistant ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "parts.assistant.ports[1]",
+          "status": "mapped",
+          "to": "NetworkPolicy desk/allow-assistant ingress[1]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8081"
+        },
+        {
+          "object": "links[0].network",
+          "status": "mapped",
+          "to": "NetworkPolicy desk/allow-assistant ingress[0], NetworkPolicy desk/allow-assistant ingress[1]",
+          "note": "from outside the cluster: allowed by the target's declared ingress"
+        },
+        {
+          "object": "links[1].network",
+          "status": "mapped",
+          "to": "NetworkPolicy desk/allow-assistant ingress[0], NetworkPolicy desk/allow-assistant ingress[1]",
+          "note": "from outside the cluster: allowed by the target's declared ingress"
+        },
+        {
+          "object": "links[2].network",
+          "status": "mapped",
+          "note": "to a part that is no unit: no rule from the link; an egress entry of the source decides"
+        },
+        {
+          "object": "parts.assistant.egress[0]",
+          "status": "mapped_with_loss",
+          "note": "address is a host name: a NetworkPolicy holds no host name; no rule written"
+        }
+      ]
+    }
+  ]
+}
