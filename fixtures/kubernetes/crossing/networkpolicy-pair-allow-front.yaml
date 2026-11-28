@@ -16,7 +16,12 @@ spec:
     matchLabels:
       app.kubernetes.io/name: front
   policyTypes:
+  - Ingress
   - Egress
+  ingress:
+  - ports:
+    - protocol: TCP
+      port: 8080
   egress:
   - to:
     - podSelector:

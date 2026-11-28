@@ -9,8 +9,8 @@
         "digest": "sha256:7bfae8ed85d32469379c3e66afbf8945d112b407dfbd19b12486dd3877fab88e"
       },
       "counts": {
-        "mapped": 15,
-        "mapped_with_loss": 3,
+        "mapped": 17,
+        "mapped_with_loss": 2,
         "refused": 0
       },
       "entries": [
@@ -107,9 +107,16 @@
           "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
         },
         {
+          "object": "parts.api.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-api ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
           "object": "links[0].network",
-          "status": "mapped_with_loss",
-          "note": "from outside the cluster: no rule written, the default deny blocks it"
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-api ingress[0]",
+          "note": "from outside the cluster: allowed by the target's declared ingress"
         },
         {
           "object": "parts.api.egress[0]",

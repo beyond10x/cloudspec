@@ -19,6 +19,9 @@ spec:
   - Ingress
   - Egress
   ingress:
+  - ports:
+    - protocol: TCP
+      port: 9000
   - from:
     - podSelector:
         matchLabels:

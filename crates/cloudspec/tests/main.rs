@@ -1071,11 +1071,17 @@ fn network_rules_deny_by_default_and_allow_each_link_and_addressed_destination()
     assert_eq!(deny["spec"]["policyTypes"].as_sequence().unwrap().len(), 2);
     assert!(deny["spec"].get("ingress").is_none() && deny["spec"].get("egress").is_none());
 
-    // web -> api on api's served port: ingress on api, egress on web.
     let api = yaml_file(&dir.join("networkpolicy-relay-allow-api.yaml"));
     let web = yaml_file(&dir.join("networkpolicy-relay-allow-web.yaml"));
     let worker = yaml_file(&dir.join("networkpolicy-relay-allow-worker.yaml"));
-    let ing = &api["spec"]["ingress"][0];
+
+    // api's declared ingress first: from any source on its served port.
+    let open = &api["spec"]["ingress"][0];
+    assert!(open.get("from").is_none());
+    assert_eq!(open["ports"][0]["port"].as_u64(), Some(9000));
+
+    // web -> api on api's served port: ingress on api, egress on web.
+    let ing = &api["spec"]["ingress"][1];
     assert_eq!(
         ing["from"][0]["podSelector"]["matchLabels"]["app.kubernetes.io/name"].as_str(),
         Some("web")
@@ -1126,7 +1132,13 @@ fn network_rules_deny_by_default_and_allow_each_link_and_addressed_destination()
     // Every rule is mapped: the target enforces network rules.
     let cov = coverage(&dir.join("coverage.json"));
     let rules = rule_entries(&cov);
-    assert_eq!(rules.len(), 6, "{rules:?}");
+    assert_eq!(rules.len(), 8, "{rules:?}");
+    let open = entry(&cov, G, "parts.api.ports[0]");
+    assert_eq!(open["status"], "mapped");
+    assert!(open["note"]
+        .as_str()
+        .unwrap()
+        .starts_with("declared ingress"));
     assert_eq!(
         status_rule(entry(&cov, G, "parts.api.network")),
         (Some("mapped"), None)
@@ -1181,7 +1193,7 @@ fn a_target_that_does_not_enforce_network_rules_gets_every_rule_with_loss() {
     assert_eq!(got, want, "every rule is still written");
     let cov = coverage(&out.join("coverage.json"));
     let rules = rule_entries(&cov);
-    assert_eq!(rules.len(), 6);
+    assert_eq!(rules.len(), 8);
     for e in rules {
         assert_eq!(e["status"], "mapped_with_loss", "{e}");
         assert!(e["note"]
@@ -1263,4 +1275,42 @@ fn an_egress_address_becomes_an_ip_block_or_a_pod_selector_and_a_host_name_none(
             }
         }
     }
+}
+
+#[test]
+fn declared_ingress_opens_its_port_to_any_source_and_maps_a_link_from_outside() {
+    // crossing: user -> front (border), front serves 8080 on every address.
+    let front =
+        yaml_file(&fixtures().join("kubernetes/crossing/networkpolicy-pair-allow-front.yaml"));
+    let open = &front["spec"]["ingress"][0];
+    assert!(open.get("from").is_none());
+    assert_eq!(open["ports"][0]["port"].as_u64(), Some(8080));
+    let cov = coverage(&fixtures().join("kubernetes/crossing/coverage.json"));
+    let link = entry(&cov, G, "links[0].network");
+    assert_eq!(link["status"], "mapped");
+    assert_eq!(link["to"], "NetworkPolicy pair/allow-front ingress[0]");
+    assert!(entry(&cov, G, "parts.front.ports[0]")["note"]
+        .as_str()
+        .unwrap()
+        .starts_with("declared ingress"));
+
+    // workload: 8080 on every address gets a rule, 9090 on loopback none.
+    let worker =
+        yaml_file(&fixtures().join("kubernetes/workload/networkpolicy-local-allow-worker.yaml"));
+    let ingress = worker["spec"]["ingress"].as_sequence().unwrap();
+    assert_eq!(ingress.len(), 1);
+    assert!(ingress[0].get("from").is_none());
+    assert_eq!(ingress[0]["ports"][0]["port"].as_u64(), Some(8080));
+
+    // neutral: the operator's link to a server that declares no ingress stays blocked.
+    let cov = coverage(&fixtures().join("kubernetes/neutral/coverage.json"));
+    let link = entry(&cov, G, "links[0].network");
+    assert_eq!(link["status"], "mapped_with_loss");
+    assert!(link["note"]
+        .as_str()
+        .unwrap()
+        .contains("declares no ingress"));
+    assert!(!files(&fixtures().join("kubernetes/neutral"))
+        .keys()
+        .any(|f| f.contains("allow-")));
 }

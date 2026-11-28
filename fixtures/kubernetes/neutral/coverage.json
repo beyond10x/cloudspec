@@ -319,7 +319,7 @@
         {
           "object": "links[0].network",
           "status": "mapped_with_loss",
-          "note": "from outside the cluster: no rule written, the default deny blocks it"
+          "note": "from outside the cluster: the target declares no ingress; no rule written, the default deny blocks it"
         }
       ]
     }

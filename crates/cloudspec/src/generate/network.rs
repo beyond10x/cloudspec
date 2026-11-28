@@ -2,6 +2,9 @@
 //! architecture, default deny.
 //!
 //! - Every namespace gets `default-deny`: every pod, no ingress, no egress.
+//! - A served port on every address (an `ingress` entry with `bind: all`, or with no bind) is
+//!   declared ingress, open to callers outside the unit: an ingress allow from any source on that
+//!   port (TCP). A port bound to loopback gets no rule.
 //! - A link between two units (both `workloads` parts, neither external) allows ingress on the
 //!   target from the source's pods and egress on the source to the target's pods, on the target's
 //!   served ports (TCP). A target that serves no port on every address gets a rule for the whole
@@ -14,7 +17,8 @@
 //!   by name, a bare name) gets no rule. Both are mapped with loss.
 //! - A unit with any egress rule may also reach the cluster's resolver (kube-dns in kube-system,
 //!   UDP and TCP 53).
-//! - A link from outside the cluster gets no rule: the default deny blocks it, mapped with loss.
+//! - A link from outside the cluster is mapped by the target's declared ingress rules; to a
+//!   target with none it gets no rule: the default deny blocks it, mapped with loss.
 //!
 //! Pods are selected by the label every workload carries, `app.kubernetes.io/name: <unit>`. The
 //! rules of one unit are one NetworkPolicy, `allow-<unit>`. The binding's
@@ -489,6 +493,29 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
     }
 
     let mut rules: BTreeMap<&str, Rules> = BTreeMap::new();
+    let mut open: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for (un, (ns, p)) in &units {
+        let (all, _) = served(p).unwrap_or_default();
+        for (k, port) in all.iter().enumerate() {
+            let r = rules.entry(un).or_default();
+            r.ingress
+                .push(map([("ports", ports("TCP", std::slice::from_ref(port)))]));
+            let to = format!(
+                "NetworkPolicy {ns}/{} ingress[{}]",
+                policy_name(un),
+                r.ingress.len() - 1
+            );
+            written(
+                step,
+                net,
+                &format!("parts.{un}.ports[{k}]"),
+                &to,
+                &format!("declared ingress: served on every address, open to any source on TCP port {port}"),
+                None,
+            );
+            open.entry(un).or_default().push(to);
+        }
+    }
     for (i, l) in seq(arch.get("links")).iter().enumerate() {
         let obj = format!("links[{i}].network");
         let from = str_at(l, &["from"]).unwrap_or("");
@@ -525,11 +552,21 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
                 "",
                 "to a part that is no unit: no rule from the link; an egress entry of the source decides",
             ),
-            (None, Some(_)) => step.loss(
-                &obj,
-                None,
-                "from outside the cluster: no rule written, the default deny blocks it",
-            ),
+            (None, Some(_)) => match open.get(to) {
+                Some(tos) => written(
+                    step,
+                    net,
+                    &obj,
+                    &tos.join(", "),
+                    "from outside the cluster: allowed by the target's declared ingress",
+                    None,
+                ),
+                None => step.loss(
+                    &obj,
+                    None,
+                    "from outside the cluster: the target declares no ingress; no rule written, the default deny blocks it",
+                ),
+            },
             (None, None) => step.mapped(&obj, "", "neither end is a unit: no network rule"),
         }
     }

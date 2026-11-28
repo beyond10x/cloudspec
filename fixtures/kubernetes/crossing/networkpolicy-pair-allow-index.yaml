@@ -18,6 +18,9 @@ spec:
   policyTypes:
   - Ingress
   ingress:
+  - ports:
+    - protocol: TCP
+      port: 7000
   - from:
     - podSelector:
         matchLabels:

@@ -327,7 +327,7 @@
         "digest": "sha256:fd8c5c65779136eb40b93989d28141910de6385c4ef28406fceddbc15c4a820c"
       },
       "counts": {
-        "mapped": 37,
+        "mapped": 39,
         "mapped_with_loss": 4,
         "refused": 0
       },
@@ -517,9 +517,21 @@
           "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
         },
         {
+          "object": "parts.api.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy relay/allow-api ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 9000"
+        },
+        {
+          "object": "parts.web.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy relay/allow-web ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
           "object": "links[0].network",
           "status": "mapped",
-          "to": "NetworkPolicy relay/allow-api ingress[0], NetworkPolicy relay/allow-web egress[0]",
+          "to": "NetworkPolicy relay/allow-api ingress[1], NetworkPolicy relay/allow-web egress[0]",
           "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
         },
         {

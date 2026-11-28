@@ -81,8 +81,9 @@ file per object plus `coverage.json` (not a manifest: apply the `.yaml` files on
 its own output: no secret or egress reference the input does not declare, no secret value. A
 refused object stops the run with exit 1; `coverage.json` is still written and names the rule.
 
-Network rules are NetworkPolicies, default deny: one per namespace, plus one allow per link between
-two units and per egress destination with an IP or CIDR address (`fixtures/agenticspec/network/`);
+Network rules are NetworkPolicies, default deny: one per namespace, plus one allow per served port
+on every address (from any source), per link between two units and per egress destination with an
+IP or CIDR address (`fixtures/agenticspec/network/`);
 `coverage.json` names each link and destination that got no rule, and why.
 
 For an image built on the cluster's nodes and never pushed (a k3d cluster with an imported image),
