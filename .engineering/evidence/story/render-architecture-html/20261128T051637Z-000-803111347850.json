@@ -1,0 +1,13 @@
+{
+  "at": "2026-11-28T05:16:37Z",
+  "actor": "human:operator",
+  "artifact": "story:render-architecture-html",
+  "kind": "story",
+  "revision": 4,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "task check (gate.yml, cloudspec#7 head 6a4c28c)",
+    "reference": "https://github.com/beyond10x/cloudspec/actions/runs/46110583382"
+  }
+}

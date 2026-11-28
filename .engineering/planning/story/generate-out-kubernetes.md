@@ -2,14 +2,22 @@
 format: aep.planning-md/3
 id: story:generate-out-kubernetes
 kind: story
-status: draft
+status: active
 title: 'Outbound generator: Kubernetes manifests from a cloudspec architecture'
 relations:
 - decomposes: epic:translation
 - serves: vision:cloudspec
 - depends_on: story:translate-in-helm
 - depends_on: story:agent-workload-kind
-revision: 4
+scope:
+- confidence: cited
+  path: crates/cloudspec/src/
+- confidence: cited
+  path: fixtures/
+revision: 7
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T08:50:43Z", actor: "human:operator", revision: 5}
+- {from: "proposed", to: "active", at: "2026-11-28T08:50:43Z", actor: "human:operator", revision: 6}
 ---
 ## Epic
 

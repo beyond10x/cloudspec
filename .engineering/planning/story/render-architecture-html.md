@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:render-architecture-html
 kind: story
-status: draft
+status: implemented
 title: 'cloudspec render html: one self-contained page per architecture, in agenticspec''s visual language'
 summary: Scopes as regions, parts by block, ports, links by carries, refusals and coverage on the page; look shared with agenticspec-render
 relations:
@@ -11,7 +11,16 @@ relations:
 - informed_by: story:workload-ports
 - informed_by: story:checker-json
 - informed_by: story:port-resolution-check
-revision: 2
+scope:
+- confidence: cited
+  path: crates/cloudspec/src/render/
+- confidence: cited
+  path: fixtures/render/
+revision: 6
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T08:38:29Z", actor: "human:operator", revision: 3}
+- {from: "proposed", to: "active", at: "2026-11-28T08:38:29Z", actor: "human:operator", revision: 4}
+- {from: "active", to: "implemented", at: "2026-11-28T08:38:39Z", actor: "human:operator", revision: 5, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 

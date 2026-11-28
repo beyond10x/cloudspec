@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:checker-json
 kind: story
-status: draft
+status: proposed
 title: 'cloudspec check --json: parts, links, border, in and per, one broken architecture per rule'
 relations:
 - serves: vision:cloudspec
@@ -24,7 +24,9 @@ scope:
   path: crates/cloudspec
 - confidence: inferred
   path: rust-toolchain.toml
-revision: 2
+revision: 4
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T08:52:30Z", actor: "human:operator", revision: 4}
 ---
 ## Epic
 
@@ -70,3 +72,17 @@ top.
   the link `from->to:carries`, and exits 1.
 - Given a file that is not YAML, the object is `{file, valid: false, error}` and the exit code is 1.
 - Given the test step, no test runs over 60 s and the step ends within 120 s.
+
+## Consumer defects (relayed 2026-11-28)
+
+A consumer's hand-written architecture passed `generate kubernetes` with `valid: true` while it
+held: a link to an undeclared part; a link protocol outside any list (`carrier-pigeon`, `unix`,
+`rsync`); unknown fields (`placement` on a scope, `run_as` on a workload, `shape` on a service).
+There is no architecture check command at `0b1cd02`: only `check kubernetes`.
+
+- Add rules `unknown_field` (a field no block of the part's kind declares, named with its path) and
+  `unknown_protocol` (a link protocol outside `LinkProtocol` in `blocks/9-composition/`).
+- `generate`, `render` and `translate` run the check on their architecture and refuse on a
+  violation, so no command reports `valid: true` for such a file.
+- Acceptance adds: each of the three defect files gives `"valid": false` with its rule and exit 1.
+- The layout above predates `docs/layers.md`; fixtures go under `fixtures/cloudspec/broken/`.
