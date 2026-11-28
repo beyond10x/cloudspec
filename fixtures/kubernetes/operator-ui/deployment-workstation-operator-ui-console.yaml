@@ -1,0 +1,44 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: console
+  namespace: workstation-operator-ui
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: console
+  annotations:
+    cloudspec/part: console
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:e52692904c4c6cb897f7e9faa41a200e60f1f843379473967f05d97237340396
+    cloudspec/source-path: units.console
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: console
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: console
+      annotations:
+        cloudspec/part: console
+        cloudspec/source-format: agenticspec-deployment/1
+        cloudspec/source-digest: sha256:e52692904c4c6cb897f7e9faa41a200e60f1f843379473967f05d97237340396
+        cloudspec/source-path: units.console
+        cloudspec/package-kind: web_bundle
+        cloudspec/package-digest: sha256:879ecfbd367fa94f9f585c9065a74bde9b3415dbf0b36d8de8d8b8f483ad734e
+        cloudspec/package-archive: console.tar
+        cloudspec/image-build-provider: static-builds
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: console
+        image: registry.example/console@sha256:0000000000000000000000000000000000000000000000000000000000000005
+        resources:
+          requests:
+            cpu: 500m
+            memory: 512Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi

@@ -6,10 +6,10 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "agenticspec-deployment/1",
-        "digest": "sha256:6339e4d2b09389d8f6aa48db3094b3d665f04f09282f71d7f9cbab7e9b907d35"
+        "digest": "sha256:dffe1b0bec4d84c98717b2341a9223ac34dd747b425bf4e329e2f51212b9055f"
       },
       "counts": {
-        "mapped": 94,
+        "mapped": 96,
         "mapped_with_loss": 41,
         "refused": 0
       },
@@ -144,6 +144,12 @@
           "note": "the unit's code names the image with its digest"
         },
         {
+          "object": "binding.document.parts.builds.image",
+          "status": "mapped",
+          "to": "parts.builds.image",
+          "note": "the image the unit's part names: the image of this workload, the same as the unit's code.runtime"
+        },
+        {
           "object": "units.builds.claims",
           "status": "mapped",
           "to": "parts.builds.claims",
@@ -215,6 +221,12 @@
           "status": "mapped",
           "to": "parts.gateway.image",
           "note": "the unit's code names the image with its digest"
+        },
+        {
+          "object": "binding.document.parts.gateway.image",
+          "status": "mapped",
+          "to": "parts.gateway.image",
+          "note": "the image the unit's part names: the image of this workload, the same as the unit's code.runtime"
         },
         {
           "object": "units.gateway.claims",
@@ -774,7 +786,7 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/1",
-        "digest": "sha256:85ba38f540a8f5b913c2dea4ea1e0a7684e0bae9f3c74fcaf5c953a9fbbd956a"
+        "digest": "sha256:ef0ef792f720fcb8017781c6c0032b42f093f16ca2ed1bbe0824ef20280fe010"
       },
       "counts": {
         "mapped": 56,

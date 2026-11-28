@@ -514,12 +514,16 @@ caller's browser, not on a node of the architecture.
   input by digest, and `source` and `build` are provenance.
 
 From an agenticspec deployment bundle, a unit of `kind: service` with `code: {kind: static,
-archive, digest}` and a UI role (`operator-ui`, `control-plane-ui`; `translation/accepts.yaml`) is a
-frontend:
+archive, digest}` and a UI role (`operator-ui`, `control-plane-ui`, or `ui` for a UI of the
+consumer's own; `translation/accepts.yaml`) is a frontend:
 
 - `package: {kind: web_bundle, digest, archive}`: the unit's digest, its archive name as provenance;
-- `route: {port, bind, path: /, name, protocol}`: from its one ingress entry; a frontend served on
-  no port or on several is refused (`route_form`);
+- `route: {port, bind, path: /, name, protocol}`: from its one ingress entry. A UI that serves no
+  export of the ingress (another UI serves it) has no ingress entry; its route is the port the
+  bundle's binding gives it, `binding.document.ui.<key>.port`, with `bind` from there, else
+  loopback (agenticspec's default); `<key>` is the role's `ui.key` in the accepted list
+  (`operator`, `control-plane`, or the unit's own name for `ui`). A frontend served on no port or
+  on several is refused (`route_form`);
 - the unit's `upstream: {unit, port, path}` becomes `forward: [{path, to, port}]`, a route on the
   same endpoint at `path` forwarded to that unit's port, and the use port `{name, direction: out,
   kind: use, to, port, exposed_by: forward}`. The forward exposes its provider through the
@@ -768,6 +772,26 @@ format `cloudspec-weft-submission/1`:
 - The architecture check runs first: an architecture it refuses, or a bundle whose translation
   refuses, writes nothing. Otherwise, as with the Kubernetes generator, a refusal makes the exit
   code 1; the file is still written and each refusal is listed.
+
+## Rendering by layer
+
+`cloudspec render html` draws the stack: the top-level regions of the page model are bands, one
+per layer present, in layer order (1 contracts, 3 scope, 4 resources, 5 workloads, 6 platform,
+7 edge, 8 service instances, 10 binding with `--binding`, 13 actors), and a last band "outside the
+layers" for an external part that keeps a block of its source. A node sits in the band of its
+block's layer: layer 1 for a contract of a pack (`contracts/<pack>/`), else from one table of
+block and `blocks/` directory (`crates/cloudspec/src/render/layers.rs`); the badge `layer` names
+it in the model. Scope regions nest inside the workload band (inside a scope band when no workload
+is drawn); a part of another layer in a scope names that scope in a badge. Links cross bands. The
+panel "Coverage by layer" totals the coverage entries per layer of the part they produced. A link
+with an end that is no node (a scope, or a name of no part) is no edge, which the renderer would
+drop silently; it is listed in the panel "Links not drawn".
+
+Limitation: agenticspec's renderer (`agenticspec-render` at cf83d9e) reads the regions in the
+given order but places each by the layout of its nodes (rows by the longest chain of edges), so
+the bands are not guaranteed to come out stacked in layer order on the page. The model names the
+layer of each node; a field that makes the renderer draw top-level regions as ordered bands is
+for agenticspec to add.
 
 ## Layout
 

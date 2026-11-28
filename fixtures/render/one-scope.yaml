@@ -1,0 +1,25 @@
+format: cloudspec-architecture/1
+architecture: one-scope
+summary: A hand-written neutral architecture with one scope that holds everything; two workloads call each other and both use one key-value store.
+parts:
+  shop:
+    block: scope
+  web:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/web@sha256:1111111111111111111111111111111111111111111111111111111111111111
+  api:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/api@sha256:2222222222222222222222222222222222222222222222222222222222222222
+  cache:
+    block: key_value_store
+    in: shop
+links:
+- {from: web, to: api, carries: http, protocol: http}
+- {from: api, to: cache, carries: key_value_store.put}
+- {from: web, to: cache, carries: key_value_store.get}

@@ -28,6 +28,10 @@ pub struct Role {
     /// For `to: needs`: the contract and the field that holds the argument.
     pub contract: Option<String>,
     pub arg_field: Option<String>,
+    /// For a UI role (`ui: {key, export?}`): the key of the bundle binding's `ui:` that names
+    /// the unit (`<unit>`: the unit's name), and the export a built-in UI serves.
+    pub ui_key: Option<String>,
+    pub ui_export: Option<String>,
 }
 
 /// The listed role of a name: an exact entry, or an entry `<prefix>:<name>` whose prefix matches.
@@ -58,6 +62,8 @@ pub fn role(name: &str) -> Option<Role> {
         to: str_at(r, &["to"]).unwrap_or("").to_owned(),
         contract: str_at(r, &["contract"]).map(Into::into),
         arg_field: str_at(r, &["arg"]).map(Into::into),
+        ui_key: str_at(r, &["ui", "key"]).map(Into::into),
+        ui_export: str_at(r, &["ui", "export"]).map(Into::into),
         kinds: seq(r.get("kinds"))
             .iter()
             .filter_map(|k| k.as_str().map(Into::into))
