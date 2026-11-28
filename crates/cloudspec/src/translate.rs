@@ -1080,6 +1080,23 @@ pub fn role_runtime<'a>(b: &'a Value, role: &str) -> Option<(String, &'static st
     Some((format!("{name}{tag}@{digest}"), from, r))
 }
 
+/// The local images of a bundle's units by unit name: each image a unit's code names by
+/// `name:tag` alone on a local target (`target.images: local`). The architecture holds none of
+/// them (`image_digest_missing`); the generator reads them as the binding's `local_images`.
+pub fn local_images(b: &Value) -> Vec<(&str, String)> {
+    seq(b.get("units"))
+        .iter()
+        .filter_map(|u| {
+            let name = str_at(u, &["name"])?;
+            let (r, _, _) = image(b, u).ok()?;
+            crate::generate::split_image(&r)
+                .2
+                .is_none()
+                .then_some((name, r))
+        })
+        .collect()
+}
+
 /// The binding's `target.images` (`registry` or `local`): where the target pulls images from.
 pub fn images(b: &Value) -> Result<Option<&str>, String> {
     match at(b, &["binding", "document", "target", "images"]) {
@@ -1243,6 +1260,11 @@ fn workload(
         web_bundle(step, u, &up, un, &mut w);
     } else {
         match image(b, u) {
+            Ok((r, _, _)) if crate::generate::split_image(&r).2.is_none() => step.loss(
+                &format!("{up}.code.runtime"),
+                None,
+                &format!("a local image (target.images local) by name:tag, {r}, without a digest: not written into the architecture, where a workload image names its digest (image_digest_missing); it is the binding's, and generate kubernetes reads it from the bundle (local_images.{un}); nothing pins its bytes"),
+            ),
             Ok((r, note, loss)) => {
                 let (r, note) = match tagged(b, &r) {
                     Some(t) => (t, format!("{note}; the tag from the runtime's `tag` field")),

@@ -546,6 +546,86 @@ Service. A forward to a part that serves no such port on every address is refuse
 `image_build_unprovided`. An Ingress needs an ingress controller on the target; which one is the
 target's.
 
+## Container workloads
+
+The fields below apply to a workload of kind `service` or `agent`, the kinds that run in a
+container, and where named to kind `process` as well.
+
+### Image by digest
+
+A workload's `image`, and the runtime image an agent's package names (`package.runtime.image`),
+is an artifact digest (`cloud.workloads.Workload.artifact_digest`): `<name>[:<tag>]@sha256:<64
+hex>`, lower-case hex. The checker refuses any other reference, naming the part and the field
+(`image_digest_missing`). An image a target's own store resolves by tag is not an architecture's:
+
+- `target.images: local` (or `--image-pull never`) writes an image named by digest as
+  `<name>:<tag>`, the tag from the reference or from `--image-tag <part>=<tag>`, the digest kept
+  in `cloudspec/image-digest`;
+- a bundle unit whose code names an image by `name:tag` alone on a local target is translated
+  with no `image`, with loss; the image is the binding's `local_images: {<part>: <name>:<tag>}`,
+  which `generate kubernetes` reads from the bundle (or from a `--binding` file) and writes with
+  `imagePullPolicy: Never`, with loss; with images that are pulled it refuses the part
+  (`image_missing`).
+
+A contract need on `container_registry` names its image and its digest apart (§ Container
+registry) and is not this rule's.
+
+### Limits
+
+`limits: {cpu_millis?, memory_mib?, open_files?}` (`cloud.workloads.Workload.limits`,
+`cloud.workloads.Limits`) is declared on kinds `service`, `agent` and `process`: the ceilings of
+the workload's processes, each a whole number of at least 1; `claims` stays the reservation. The
+checker refuses another form (`unknown_value`). The Kubernetes generator writes `claims` as
+`resources.requests` and `limits` as `resources.limits` (cpu in millicores `<n>m`, memory
+`<n>Mi`); a ceiling that `limits` leaves out is the claim, and a workload without `limits` gets its
+claims as both. `open_files` has no form in a pod spec: mapped with loss. The systemd generator
+refuses a service or an agent as before (`container_no_systemd_form`, `agent_no_systemd_form`) and
+writes the limits of a process (§ systemd units); the weft submission refuses the part as before
+and lists the limits of a process alone (`weft_limits_unsupported`).
+
+### Checks
+
+`checks: {<name>: <check>}` on a workload (`cloud.workloads.Process.checks`,
+`cloud.workloads.CheckKind`); the names the Kubernetes generator knows are `ready`, `alive` and
+`startup`. A check's `kind` and the fields it takes beside it:
+
+| kind | fields | Kubernetes probe |
+|---|---|---|
+| `http` (also a check with no kind) | `path?` (default `/`), `port?` | `httpGet` |
+| `tcp` | `port?`: the check passes when a TCP connection to it opens | `tcpSocket` |
+| `exec` | `command`, `port?` | `exec` |
+| `role` | `role`, `step`: the check the runtime bound to the role declares for the step | that check's probe |
+
+A check with no `port` probes the workload's one served port. The checker refuses another kind
+(`unknown_value`, at `checks.<name>.kind`) and a field its kind does not take, such as a `path`
+on a `tcp` check (`check_form`). The systemd generator runs no probe and lists every check with
+loss, a `tcp` check as a TCP connect to its port. The weft submission carries the checks in the
+architecture as they are and lists none of them (the table of § 11 has no row for a check). The
+agenticspec translator accepts the check kinds of `translation/accepts.yaml`.
+
+### Published ports
+
+A served TCP port (`{port, bind}` or `{tcp, bind?}`, § Socket ports) may declare `published:
+<n>` (`cloud.workloads.ServedPort.published`): the number callers name when it differs from the
+number the process binds, as a Service on port 80 in front of a process on 8082. Callers name the
+published number: a link's numeric `to_port` and a frontend's `forward` port (a link may also
+name the port by its `name`). A check's `port` names the served number, which the probe reaches
+in the pod. The checker refuses:
+
+- `published` on a unix or FIFO port, on a port bound to loopback, or outside 1-65535
+  (`unknown_value`);
+- two TCP ports of one workload reached on one number (`published`, else the served number), one
+  of them published (`port_published_twice`);
+- a link whose numeric `to_port` is the served number of a port published on another
+  (`unknown_value`).
+
+The Kubernetes generator writes the containerPort and the Service `targetPort` as the served
+number and the Service `port` as the published one; an Ingress forward reaches the Service on
+the published number; the network rules match the served number, the port a NetworkPolicy sees
+on the pod. The systemd generator refuses a published port by name
+(`published_no_systemd_form`): a host has no mapping from one number to the other. The weft
+submission refuses the port as before (`weft_network_unsupported`).
+
 ## Hosts
 
 An architecture may run on hosts rather than in a cluster: a workstation, a build host, a leased

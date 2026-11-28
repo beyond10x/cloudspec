@@ -6,12 +6,18 @@
 //! `cloudspec/pool`, and a lease has no form (loss). A `workloads` part of kind `service` becomes
 //! a StatefulSet when a `resources` volume is `per` it (one volumeClaimTemplate per volume), else
 //! a Deployment, in the namespace of the scope it is `in`; a Service only for the ports it serves
-//! on every address (a port bound to loopback gets none). A StatefulSet is also governed by a
+//! on every address (a port bound to loopback gets none); a port's Service port is its
+//! `published` number when it has one, its `targetPort` and containerPort the number it is served
+//! on, and a frontend's `forward` names the published number. A StatefulSet is also governed by a
 //! headless Service `<part>-headless` (`serviceName`; `clusterIP: None`, the same selector and
 //! served ports) for its pods' stable names; the ClusterIP Service carries its ingress. Network
 //! rules select pods, not Services: the headless Service needs none of its own. An external part
-//! is never deployed.
+//! is never deployed. A check `ready`, `alive` or `startup` is a readiness, liveness or startup
+//! probe: kind `http` an `httpGet`, `tcp` a `tcpSocket` on its port, `exec` an `exec`.
 //! Every object carries its source (format, digest, object path) as annotations.
+//! A workload's `claims` are `resources.requests`; its `limits` (`cpu_millis`, `memory_mib`) are
+//! `resources.limits`, each ceiling it leaves out the claim, and without `limits` the claims are
+//! both; `limits.open_files` has no form in a pod spec (loss).
 //!
 //! A `workloads` part of kind `agent` is lowered with loss to a container of its runtime image:
 //! a Deployment or StatefulSet for shape `service`, a Job for `job`, a CronJob for `schedule`.
@@ -39,7 +45,9 @@
 //! image the part is refused (`image_build_unprovided`). An image need on `container_registry` is
 //! resolved through the target's `target.registry`, else its local form, else refused
 //! (`registry_unbound`); an image address is resolved through `target.registry` when one is
-//! declared, its registry host dropped with loss.
+//! declared, its registry host dropped with loss. A workload the architecture gives no image runs
+//! the binding's local image (`local_images.<part>`, `name:tag`, with loss) when the images are
+//! local (`imagePullPolicy: Never`), else is refused (`image_missing`).
 //!
 //! Every pod spec carries `automountServiceAccountToken: false`: a workload gets no cluster API
 //! credential unless its part declares a need `{contract: cluster_api}`; then the value is `true`.
@@ -166,6 +174,14 @@ fn container_image(
     let obj = format!("{pp}.image");
     let to = "containers[0].image";
     if pull.policy == Some("Never") {
+        if let (Some((t, from)), None) = (tag, digest) {
+            step.loss(
+                &obj,
+                Some(to),
+                &format!("local images: name:tag, the binding's local image (local_images.{pn}), the tag from {from}; no digest pins its bytes"),
+            );
+            return (format!("{name}:{t}"), None);
+        }
         if let Some((t, from)) = tag {
             step.mapped(
                 &obj,
@@ -236,7 +252,9 @@ fn served(p: &Value) -> Option<(Vec<u64>, Vec<u64>)> {
 /// The Service ports of a workload: `port` and `targetPort`, a `name` from the port's own name
 /// (lower case, any other character than a letter, a digit or `-` as `-`; unique, else with the
 /// port appended; `port-<n>` when the Service has several ports and the port has no name), and
-/// `appProtocol` when the port's protocol is `http` or `https`.
+/// `appProtocol` when the port's protocol is `http` or `https`. The Service port is the number
+/// callers name, `published` when the port declares it (`story:port-published`), and
+/// `targetPort` the number it is served on.
 fn service_ports(p: &Value, ports: &[u64]) -> Vec<Value> {
     let own = |port: u64, k: &str| {
         serving(p)
@@ -248,6 +266,11 @@ fn service_ports(p: &Value, ports: &[u64]) -> Vec<Value> {
     ports
         .iter()
         .map(|&x| {
+            let pubn = serving(p)
+                .into_iter()
+                .filter(|y| tcp(y) == Some(x))
+                .find_map(crate::arch::published_port)
+                .unwrap_or(x);
             let mut m = Mapping::new();
             let label: Option<String> = own(x, "name")
                 .map(|v| {
@@ -261,14 +284,14 @@ fn service_ports(p: &Value, ports: &[u64]) -> Vec<Value> {
                 .filter(|v| !v.is_empty() && v.len() <= 50);
             let name = match label {
                 Some(v) if !used.contains(&v) => Some(v),
-                Some(v) => Some(format!("{v}-{x}")),
-                None => (ports.len() > 1).then(|| format!("port-{x}")),
+                Some(v) => Some(format!("{v}-{pubn}")),
+                None => (ports.len() > 1).then(|| format!("port-{pubn}")),
             };
             if let Some(v) = name {
                 used.insert(v.clone());
                 m.insert(s("name"), s(&v));
             }
-            m.insert(s("port"), n(x));
+            m.insert(s("port"), n(pubn));
             m.insert(s("targetPort"), n(x));
             if let Some(proto @ ("http" | "https")) = own(x, "protocol") {
                 m.insert(s("appProtocol"), s(proto));
@@ -687,6 +710,16 @@ fn workload(
         (image, None, None)
     } else if let Some(image) = str_at(p, &["image"]) {
         (image.to_owned(), None, None)
+    } else if let Some(image) = binding.and_then(|b| str_at(b, &["local_images", pn])) {
+        if pull.policy != Some("Never") {
+            step.refuse(
+                &format!("{pp}.image"),
+                "image_missing",
+                &format!("the binding's local image of {pn} (local_images.{pn}), {image}, is named by tag alone, and the images are pulled ({}): a pulled image is named by its digest", pull.object),
+            );
+            return;
+        }
+        (image.to_owned(), None, None)
     } else if let Some(n) = registry_need(p) {
         let image = n.name.to_owned();
         image_need = Some(n);
@@ -695,7 +728,7 @@ fn workload(
         step.refuse(
             &format!("{pp}.image"),
             "image_missing",
-            "a workload needs an image with its digest, a container_registry need with a digest, or a package an image_build provider built",
+            "a workload needs an image with its digest, a container_registry need with a digest, a package an image_build provider built, or a local image of the binding (local_images) on a target whose images are local",
         );
         return;
     };
@@ -780,6 +813,14 @@ fn workload(
     } else {
         "; a port bound to loopback gets no containerPort and no Service"
     };
+    let published: Vec<String> = serving(p)
+        .into_iter()
+        .filter(|x| x.get("published").is_some())
+        .filter_map(|x| Some((tcp(x)?, crate::arch::published_port(x)?)))
+        .map(|(t, q)| format!("; port {t} published on {q}: Service port {q}, targetPort {t}"))
+        .collect();
+    let lo_note = format!("{lo_note}{}", published.concat());
+    let lo_note = lo_note.as_str();
     let headless = format!("{pn}{HEADLESS}");
     if ports.is_empty() && kind == "StatefulSet" {
         step.mapped(
@@ -824,25 +865,48 @@ fn workload(
         }
     }
 
-    let mut res = Mapping::new();
-    if let Some(c) = at(p, &["claims", "cpu_millis"]).and_then(Value::as_u64) {
-        res.insert(s("cpu"), s(&format!("{c}m")));
+    // Claims are the request; `limits` the ceiling, each one it leaves out the claim.
+    let (mut req, mut lim) = (Mapping::new(), Mapping::new());
+    for (k, unit, key) in [("cpu_millis", "m", "cpu"), ("memory_mib", "Mi", "memory")] {
+        let claim = at(p, &["claims", k]).and_then(Value::as_u64);
+        if let Some(c) = claim {
+            req.insert(s(key), s(&format!("{c}{unit}")));
+        }
+        if let Some(l) = at(p, &["limits", k]).and_then(Value::as_u64).or(claim) {
+            lim.insert(s(key), s(&format!("{l}{unit}")));
+        }
     }
-    if let Some(m) = at(p, &["claims", "memory_mib"]).and_then(Value::as_u64) {
-        res.insert(s("memory"), s(&format!("{m}Mi")));
+    let mut res = Mapping::new();
+    if !req.is_empty() {
+        res.insert(s("requests"), Value::Mapping(req));
+    }
+    if !lim.is_empty() {
+        res.insert(s("limits"), Value::Mapping(lim));
     }
     if !res.is_empty() {
-        let res = Value::Mapping(res);
-        container.insert(
-            s("resources"),
-            map([("requests", res.clone()), ("limits", res)]),
+        container.insert(s("resources"), Value::Mapping(res));
+    }
+    if p.get("limits").is_some() {
+        step.mapped(&format!("{pp}.claims"), "resources.requests", "");
+        step.mapped(
+            &format!("{pp}.limits"),
+            "resources.limits",
+            "cpu_millis and memory_mib; a ceiling left out is the claim",
+        );
+        if at(p, &["limits", "open_files"]).is_some() {
+            step.loss(
+                &format!("{pp}.limits.open_files"),
+                None,
+                "a container has no ceiling on its open files in a pod spec; the node's container runtime sets it",
+            );
+        }
+    } else {
+        step.mapped(
+            &format!("{pp}.claims"),
+            "resources.requests and resources.limits",
+            "",
         );
     }
-    step.mapped(
-        &format!("{pp}.claims"),
-        "resources.requests and resources.limits",
-        "",
-    );
 
     for (cn, c) in entries(p.get("checks")) {
         let obj = format!("{pp}.checks.{cn}");
@@ -906,6 +970,11 @@ fn workload(
                 None,
                 "probe not written: its port is bound to loopback and kubelet probes the pod IP",
             );
+            continue;
+        }
+        if str_at(c, &["kind"]) == Some("tcp") {
+            container.insert(s(probe), map([("tcpSocket", map([("port", n(port))]))]));
+            step.mapped(&obj, probe, &format!("{via}tcpSocket: a TCP connect"));
             continue;
         }
         let path = at(c, &["path"]).cloned().unwrap_or(s("/"));
@@ -1649,7 +1718,12 @@ fn ingress(
             str_at(t, &["block"]) == Some("workloads")
                 && str_at(t, &["in"]) == Some(ns)
                 && serves(t)
-                && fport.is_some_and(|fp| served(t).is_some_and(|(all, _)| all.contains(&fp)))
+                && fport.is_some_and(|fp| {
+                    serving(t).into_iter().any(|x| {
+                        str_at(x, &["bind"]) != Some("loopback")
+                            && crate::arch::published_port(x) == Some(fp)
+                    })
+                })
         });
         let (Some(fport), Some(fpath), true) = (fport, fpath, ok) else {
             step.refuse(

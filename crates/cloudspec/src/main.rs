@@ -38,17 +38,18 @@
 //! - `parts`: a map from a name to `{block, ...fields}` with the blocks `scope` (layer 3; with
 //!   `placement` `{host}` or `{pool, lease: {max_hours}}`),
 //!   `workloads` (layer 5; `kind: service`, `replicas`, `image` as `name@sha256:<digest>`,
-//!   `claims` `{cpu_millis, memory_mib}`, `isolation`, `ports` (a number: served on every
+//!   `claims` `{cpu_millis, memory_mib}`, `limits`, `isolation`, `ports` (a number: served on every
 //!   address; `{port, bind: loopback | all, name, protocol}`: loopback only or every address, with
 //!   the Service port's name and protocol when the source names them; `{tcp, bind?}`, the same with
-//!   no bind on every address; `{name, unix: <path>, activation?}` and `{name, fifo: <path>,
-//!   activation?}` (`none`, the default, or `socket`), a socket on the host, linked by `to_port`
-//!   from its own scope only), `checks` `{<name>: {kind: http, path, port} | {kind: exec,
-//!   command, port}}`, `secrets` by name, `egress` as a name or `{name, to,
-//!   carries, link, named, unresolved, address}` (`address`: a CIDR, an IP, host:port or
-//!   `{namespace, labels}`), `network: isolated` when the workload requires network isolation,
-//!   `needs` as `{contract, <field>}` (a contract need, layer 1: `{contract: model_endpoint,
-//!   route}`)); `workloads` of `kind: agent` with `shape` (`service`, `job`, `schedule` with
+//!   no bind on every address; either with `published: <n>`, the number callers name (the
+//!   Service port; the process binds the other); `{name, unix: <path>, activation?}` and `{name,
+//!   fifo: <path>, activation?}` (`none`, the default, or `socket`), a socket on the host, linked
+//!   by `to_port` from its own scope only), `checks` `{<name>: {kind: http, path, port} | {kind:
+//!   tcp, port} | {kind: exec, command, port}}`, `secrets` by name, `egress` as a name or
+//!   `{name, to, carries, link, named, unresolved, address}` (`address`: a CIDR, an IP,
+//!   host:port or `{namespace, labels}`), `network: isolated` when the workload requires network
+//!   isolation, `needs` as `{contract, <field>}` (a contract need, layer 1: `{contract:
+//!   model_endpoint, route}`)); `workloads` of `kind: agent` with `shape` (`service`, `job`, `schedule` with
 //!   `calendar`) and `package` `{agent: {digest, content_base64 | document}, runtime: {role} | {image}}` in place
 //!   of `image`, and checks also of `{kind: role, role, step}`; `workloads` of `kind: frontend`
 //!   with `package` `{kind: web_bundle, digest, archive}`, `route` `{port, bind, path, name,
@@ -69,7 +70,8 @@
 //! - containment: `in: <scope part>` on a workload, `per: <workload part>` on a volume (one copy
 //!   per instance), `per: <scope part>` on a process (one process per instance of the scope);
 //! - `links`: `{from, to, carries, protocol, data, source}` (`protocol` when the source names a
-//!   transport; `data: push | pull | both` when the link moves the data set it carries);
+//!   transport; `data: push | pull | both` when the link moves the data set it carries; `to_port`
+//!   a port of `to` by name, or a TCP port by the number callers name, its `published`);
 //!   `border`: names of parts;
 //! - `source` on the document and on every part and link: `{format, digest, path}`
 //!   (`story:source-field`);
@@ -82,7 +84,11 @@
 //! it names the runtime of a role, the engine of a need, the image an `image_build` provider built
 //! for a part, and the target's registry (`<host[:port]/prefix>`) and image store (`registry` or
 //! `local`, over a bundle's `target.images`) for one deployment, and changes nothing in the
-//! architecture. `systemd: {<unit>: {<section>: {<key>: <value> | [<value>...]}}}` passes
+//! architecture. `local_images: {<part>: <name>:<tag>}` names the image of a workload the
+//! architecture gives none, by tag alone, on a target whose images are local (`target.images:
+//! local` or `--image-pull never`); from a bundle it is each unit whose code names such an image
+//! (an architecture image names its digest, `image_digest_missing`). `systemd: {<unit>:
+//! {<section>: {<key>: <value> | [<value>...]}}}` passes
 //! settings the architecture has no construct for to a unit `generate systemd` writes; each is
 //! listed as unmodelled (`docs/layers.md` § systemd units). The accepted kinds and roles are
 //! `translation/accepts.yaml`, compiled in.
@@ -461,7 +467,8 @@ fn systemd_cmd(args: &[String]) -> Result<ExitCode, String> {
 
 /// The binding the generator reads: the `--binding` file, where the runtime of each role an agent
 /// workload names is taken from the bundle first (`runtimes.<role>`, else the binding's
-/// `runtimes.<role>`), with the member it came from as `source`. `None`: no binding at all.
+/// `runtimes.<role>`), with the member it came from as `source`, and the local image of each unit
+/// whose code names one by tag alone (`local_images.<unit>`). `None`: no binding at all.
 fn binding(source: &Value, file: Option<Value>, arch: &Value) -> Result<Option<Value>, String> {
     let had_file = file.is_some();
     let mut root = match file {
@@ -471,6 +478,18 @@ fn binding(source: &Value, file: Option<Value>, arch: &Value) -> Result<Option<V
     };
     let s = |x: &str| Value::String(x.to_owned());
     if yaml::str_at(source, &["format"]) == Some(translate::FORMAT) {
+        let local = translate::local_images(source);
+        if !local.is_empty() {
+            let images = root
+                .entry(s("local_images"))
+                .or_insert_with(|| Value::Mapping(Mapping::new()));
+            let Value::Mapping(images) = images else {
+                return Err("--binding: local_images is not a mapping".into());
+            };
+            for (unit, image) in local {
+                images.insert(s(unit), s(&image));
+            }
+        }
         let roles: std::collections::BTreeSet<&str> = yaml::entries(arch.get("parts"))
             .into_iter()
             .filter_map(|(_, p)| yaml::str_at(p, &["package", "runtime", "role"]))

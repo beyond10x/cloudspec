@@ -305,8 +305,7 @@
         {
           "object": "units.core.code.runtime",
           "status": "mapped_with_loss",
-          "to": "parts.core.image",
-          "note": "a local image (target.images local) by name:tag, without a digest: the target's own store resolves it; nothing pins its bytes"
+          "note": "a local image (target.images local) by name:tag, agenticspec-core:dev, without a digest: not written into the architecture, where a workload image names its digest (image_digest_missing); it is the binding's, and generate kubernetes reads it from the bundle (local_images.core); nothing pins its bytes"
         },
         {
           "object": "units.core.claims",
@@ -569,11 +568,11 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/1",
-        "digest": "sha256:2979be8a733ef7bf0359e87a1dd462b264cb7ea0455f949c38471cb0b05f1534"
+        "digest": "sha256:09a60ff381c5bd433c1103c858591971f298e07e17eddd593c94efdccf4ef3bc"
       },
       "counts": {
-        "mapped": 28,
-        "mapped_with_loss": 20,
+        "mapped": 27,
+        "mapped_with_loss": 21,
         "refused": 0
       },
       "entries": [
@@ -684,9 +683,9 @@
         },
         {
           "object": "parts.core.image",
-          "status": "mapped",
+          "status": "mapped_with_loss",
           "to": "containers[0].image",
-          "note": "local images: name:tag, the tag from the image reference; the digest kept in cloudspec/image-digest"
+          "note": "local images: name:tag, the binding's local image (local_images.core), the tag from the image reference; no digest pins its bytes"
         },
         {
           "object": "parts.core.ports",

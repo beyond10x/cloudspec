@@ -20,14 +20,25 @@
 //!   `run_as.user` is not `deployer` (`story:generate-out-systemd`,
 //!   `story:systemd-unit-fidelity`); such a path counts as absolute otherwise;
 //! - `activation_form`: `activation` on a port that is no unix or fifo port;
+//! - `image_digest_missing`: a workload's `image` or its package's `runtime.image` that does not
+//!   end in `@sha256:<64 hex>` (`story:image-digest-required`); a local image by tag is a matter
+//!   of the binding (`target.images: local`) or of the command line (`--image-tag`);
+//! - `check_form`: a check with a field its kind does not take: a `path` or a `command` on a
+//!   `tcp` check (`story:check-kind-tcp`); a kind outside `http`, `tcp`, `exec` and `role` is
+//!   `unknown_value`;
+//! - `port_published_twice`: two TCP ports of one workload that callers reach on one number
+//!   (`published`, else the served number), one of them published (`story:port-published`);
 //! - `instance_without_per`: `${instance}` in a word of a workload that has no `per`
 //!   (`story:systemd-unit-fidelity`);
 //! - `unknown_value` also for an `upgrade` that is neither `restart` nor `{reload: {signal,
 //!   new_pid?}}`, for `limits`, `priority`, `stop`, `prestart`, `restart` or `environment_files`
-//!   of another form and a `per` on a process that names no scope part,
+//!   of another form (`limits` also on a service or an agent) and a `per` on a process that
+//!   names no scope part,
 //!   and for a `volumes` entry that is no `{host_path, mount, mode: ro | rw}`, and
 //!   for a served port with no single address (`tcp`, `port`, `unix`, `fifo`), a relative
-//!   socket path, a `bind` on a socket or an `activation` other than `none` or `socket`, and
+//!   socket path, a `bind` on a socket or an `activation` other than `none` or `socket`, a
+//!   `published` on a socket or a loopback port or outside 1-65535, a link `to_port` naming the
+//!   served number of a port published on another, and
 //!   for an `environment` that is no map from a variable name to a scalar.
 
 use serde_norway::Value;
@@ -68,11 +79,22 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
             }
         }
     }
+    if str_at(p, &["block"]) == Some("workloads")
+        && matches!(str_at(p, &["kind"]), Some("service" | "agent"))
+    {
+        fidelity(c, pn, &pp, p, &["limits"]);
+    }
+    if str_at(p, &["block"]) == Some("workloads")
+        && p.get("external").and_then(Value::as_bool) != Some(true)
+    {
+        images(c, pn, &pp, p);
+    }
     if str_at(p, &["block"]) == Some("workloads") {
         if let Some(v) = p.get("volumes") {
             volumes(c, pn, &pp, v);
         }
         ports(c, pn, &pp, p);
+        checks(c, pn, &pp, p);
         deployer_paths(c, pn, &pp, p);
         if p.get("per").is_none() {
             for (path, v) in instance_words(&pp, p) {
@@ -88,6 +110,88 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
     if str_at(p, &["block"]) == Some("scope") {
         if let Some(v) = p.get("placement") {
             placement(c, pn, &pp, v);
+        }
+    }
+}
+
+/// An image reference that ends in its digest: a name, then `@sha256:` and 64 lower-case hex
+/// digits (a tag may stand between them).
+pub fn digested(r: &str) -> bool {
+    r.rsplit_once("@sha256:").is_some_and(|(name, hex)| {
+        !name.is_empty()
+            && hex.len() == 64
+            && hex
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
+}
+
+/// `image_digest_missing`: a workload's `image`, or the runtime image its package names
+/// (`package.runtime.image`), without its sha256 digest (`story:image-digest-required`).
+fn images(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
+    for (path, v) in [
+        ("image", p.get("image")),
+        (
+            "package.runtime.image",
+            crate::yaml::at(p, &["package", "runtime", "image"]),
+        ),
+    ] {
+        let Some(r) = v.map(given).and_then(text) else {
+            continue;
+        };
+        if !digested(&r) {
+            c.add(
+                "image_digest_missing",
+                pn,
+                &format!("{pp}.{path}"),
+                format!("{pp}.{path}: {r} names no digest; a workload image is <name>@sha256:<64 hex>, and a local image by tag is the binding's (target.images: local) or the command line's (--image-tag)"),
+            );
+        }
+    }
+}
+
+/// The kinds of a check and the fields each takes beside `kind` (`story:check-kind-tcp`): `http`
+/// a request path and a port, `tcp` a port it connects to, `exec` a command and a port, `role`
+/// the check the runtime bound to a role declares for a step.
+pub const CHECK_KINDS: [(&str, &[&str]); 4] = [
+    ("http", &["path", "port"]),
+    ("tcp", &["port"]),
+    ("exec", &["command", "port"]),
+    ("role", &["role", "step"]),
+];
+
+/// Each check of a workload: a kind outside [`CHECK_KINDS`] is `unknown_value`; a field its kind
+/// does not take (a path on a tcp check) is `check_form`. A check with no kind is an http check.
+fn checks(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
+    for (cn, x) in entries(p.get("checks")) {
+        let cp = format!("{pp}.checks.{cn}");
+        let kind = str_at(x, &["kind"]).unwrap_or("http");
+        let Some((_, takes)) = CHECK_KINDS.iter().find(|(k, _)| *k == kind) else {
+            let kinds: Vec<&str> = CHECK_KINDS.iter().map(|(k, _)| *k).collect();
+            c.add(
+                "unknown_value",
+                pn,
+                &format!("{cp}.kind"),
+                format!("{cp}.kind: {kind} is not one of {}", kinds.join(", ")),
+            );
+            continue;
+        };
+        let other: Vec<&str> = entries(Some(x))
+            .into_iter()
+            .map(|(k, _)| k)
+            .filter(|k| *k != "kind" && !takes.contains(k))
+            .collect();
+        if !other.is_empty() {
+            c.add(
+                "check_form",
+                pn,
+                &cp,
+                format!(
+                    "{cp}: a {kind} check takes {}; it does not take {}",
+                    takes.join(" and "),
+                    other.join(", ")
+                ),
+            );
         }
     }
 }
@@ -144,7 +248,7 @@ fn process(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             );
         }
     }
-    fidelity(c, pn, pp, p);
+    fidelity(c, pn, pp, p, &[]);
 }
 
 /// A duration of the format: a whole number and a unit, `s`, `m` or `h` (`90s`, `2h`).
@@ -189,11 +293,16 @@ fn flag(v: Option<&Value>) -> bool {
     v.is_none_or(Value::is_bool)
 }
 
+/// A field, the form it takes in words, and the test of that form.
+type Form = (&'static str, &'static str, fn(&Value) -> bool);
+
 /// The forms of the host settings of a process (`story:systemd-unit-fidelity`): `limits`,
 /// `priority`, `stop`, `prestart`, `restart` and `environment_files`; each fault is
-/// `unknown_value`, named with the field and the form it takes.
-fn fidelity(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
-    let checks: [(&str, &str, fn(&Value) -> bool); 6] = [
+/// `unknown_value`, named with the field and the form it takes. `only` names the fields to
+/// check, all when empty: a service or an agent declares `limits` alone
+/// (`story:workload-limits-every-kind`).
+fn fidelity(c: &mut Checker, pn: &str, pp: &str, p: &Value, only: &[&str]) {
+    let checks: [Form; 6] = [
         (
             "limits",
             "{cpu_millis?, memory_mib?, open_files?}, at least one, each a whole number of at least 1",
@@ -265,6 +374,9 @@ fn fidelity(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
         ),
     ];
     for (field, want, ok) in checks {
+        if !only.is_empty() && !only.contains(&field) {
+            continue;
+        }
         if let Some(v) = p.get(field) {
             if !ok(v) {
                 c.add(
@@ -475,6 +587,26 @@ fn ports(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             ([_], _) => None,
             _ => Some("a port names one of tcp, unix and fifo (or port, the TCP form)".into()),
         };
+        let fault = fault.or_else(|| {
+            let v = x.get("published")?;
+            if socket(x).is_some() {
+                Some(
+                    "published applies to a TCP port; a unix or fifo port is reached by its path"
+                        .into(),
+                )
+            } else if str_at(x, &["bind"]) == Some("loopback") {
+                Some(
+                    "a port bound to loopback is reached on its host alone and is not published"
+                        .into(),
+                )
+            } else if !v.as_u64().is_some_and(|n| (1..=65535).contains(&n)) {
+                Some(
+                    "published is the TCP port callers name, a whole number from 1 to 65535".into(),
+                )
+            } else {
+                None
+            }
+        });
         if let Some(why) = fault {
             c.add("unknown_value", pn, &xp, format!("{xp}: {why}"));
         }
@@ -494,6 +626,50 @@ fn ports(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
                     format!("{xp}.activation: none (the process creates the path) or socket (the service manager creates it and hands it over)"),
                 );
             }
+        }
+    }
+    published_twice(c, pn, pp, p);
+}
+
+/// The TCP port of a served port: a bare number, `tcp` or `port`; `None` for a socket or a
+/// contract port.
+pub fn tcp_port(x: &Value) -> Option<u64> {
+    if x.get("direction").is_some() || socket(x).is_some() {
+        return None;
+    }
+    x.as_u64()
+        .or_else(|| x.get("tcp").and_then(Value::as_u64))
+        .or_else(|| x.get("port").and_then(Value::as_u64))
+}
+
+/// The number callers name for a served TCP port (`story:port-published`): its `published`
+/// number, else the number it is served on.
+pub fn published_port(x: &Value) -> Option<u64> {
+    let served = tcp_port(x)?;
+    Some(x.get("published").and_then(Value::as_u64).unwrap_or(served))
+}
+
+/// `port_published_twice`: two TCP ports of one workload that callers reach on one number, where
+/// at least one of them declares `published`.
+fn published_twice(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
+    let mut seen: Vec<(u64, usize, bool)> = Vec::new();
+    for (i, x) in crate::yaml::seq(p.get("ports")).iter().enumerate() {
+        if str_at(x, &["bind"]) == Some("loopback") {
+            continue;
+        }
+        let Some(n) = published_port(x) else { continue };
+        let declared = x.get("published").is_some();
+        match seen.iter().find(|(m, _, _)| *m == n) {
+            Some((_, j, other)) if declared || *other => {
+                let xp = format!("{pp}.ports[{i}]");
+                c.add(
+                    "port_published_twice",
+                    pn,
+                    &xp,
+                    format!("{xp}: callers reach it on {n}, the number {pp}.ports[{j}] is reached on; each port is published on a number of its own"),
+                );
+            }
+            _ => seen.push((n, i, declared)),
         }
     }
 }
@@ -538,6 +714,22 @@ pub(super) fn link(c: &mut Checker, lp: &str, subject: &str, l: &Value, parts: &
         return;
     };
     let target = parts.iter().find(|(n, _)| *n == to).map(|(_, p)| *p);
+    if let (Some(t), Some(n)) = (target, l.get("to_port").and_then(Value::as_u64)) {
+        let ports = crate::yaml::seq(t.get("ports"));
+        let named = ports.iter().any(|x| published_port(x) == Some(n));
+        let moved = ports
+            .iter()
+            .find(|x| tcp_port(x) == Some(n))
+            .and_then(|x| published_port(x).filter(|m| *m != n));
+        if let (false, Some(m)) = (named, moved) {
+            c.add(
+                "unknown_value",
+                subject,
+                &format!("{lp}.to_port"),
+                format!("{lp}.to_port: {to} serves {n} published on {m}; a caller names the published port"),
+            );
+        }
+    }
     if let (Some(t), Some(port)) = (target, str_at(l, &["to_port"])) {
         let served = crate::yaml::seq(t.get("ports"))
             .iter()

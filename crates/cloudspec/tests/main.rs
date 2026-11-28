@@ -18,6 +18,7 @@ mod host;
 mod render;
 mod systemd;
 mod weft;
+mod workloads;
 
 const BUNDLE: &str = "agenticspec/neutral/neutral.bundle.yaml";
 const REFS: &str = "cloudspec/refs.yaml";
