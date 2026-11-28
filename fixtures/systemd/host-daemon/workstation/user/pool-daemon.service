@@ -6,14 +6,9 @@ X-Cloudspec-Source=cloudspec-architecture/1 sha256:f1f1063bdf7675dec8995260b73f8
 Type=exec
 ExecStart=poold serve --web 127.0.0.1:9090
 ExecReload=/bin/kill -HUP $MAINPID
-KillMode=process
 Restart=on-failure
 Environment=POOLD_LOG=info
 Environment=POOLD_SLOTS=8
-CPUQuota=50%
-MemoryMax=256M
-ReadWritePaths=%h/checkouts
-ReadWritePaths=%h/.local/state/poold
 
 [Install]
 WantedBy=default.target

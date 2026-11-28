@@ -9,8 +9,8 @@
         "digest": "sha256:f1f1063bdf7675dec8995260b73f84bdedf8d8bbcf1d39713cc906191e8c5326"
       },
       "counts": {
-        "mapped": 22,
-        "mapped_with_loss": 8,
+        "mapped": 24,
+        "mapped_with_loss": 7,
         "refused": 0
       },
       "entries": [
@@ -48,9 +48,15 @@
         },
         {
           "object": "parts.pool-daemon.upgrade",
-          "status": "mapped_with_loss",
-          "to": "ExecReload=/bin/kill -HUP $MAINPID, KillMode=process, Restart=on-failure",
-          "note": "systemctl reload sends SIGHUP to the main process and restarts nothing; a clean exit of the old process after a hand-over starts no second copy, and KillMode=process leaves its successor running; a successor with another process ID is no longer tracked by systemd (the format declares no hand-over notification)"
+          "status": "mapped",
+          "to": "ExecReload=/bin/kill -HUP $MAINPID",
+          "note": "systemctl reload sends SIGHUP to the main process and restarts nothing; the process re-executes in place under the same process ID, which systemd keeps tracking"
+        },
+        {
+          "object": "parts.pool-daemon.restart",
+          "status": "mapped",
+          "to": "Restart=on-failure",
+          "note": "not declared: systemd starts the process again when it fails"
         },
         {
           "object": "parts.pool-daemon.environment",
@@ -76,20 +82,17 @@
         {
           "object": "parts.pool-daemon.claims",
           "status": "mapped_with_loss",
-          "to": "CPUQuota=50%, MemoryMax=256M",
-          "note": "a claim reserves; systemd enforces it as a ceiling and reserves nothing"
+          "note": "claims are a reservation (500m CPU, 256 MiB): systemd reserves nothing, and a ceiling would cap all the work the process runs as its children; no directive (a ceiling is limits)"
         },
         {
           "object": "parts.pool-daemon.volumes[0]",
           "status": "mapped",
-          "to": "ReadWritePaths=%h/checkouts",
-          "note": "the host directory ${home}/checkouts, read-write as far as the rights of the deploying user allow; in a user unit the directive needs unprivileged user namespaces"
+          "note": "the host directory ${home}/checkouts, read-write at its own path as far as the rights of the deploying user allow; no protection setting is on, so no ReadWritePaths="
         },
         {
           "object": "parts.pool-daemon.volumes[1]",
           "status": "mapped",
-          "to": "ReadWritePaths=%h/.local/state/poold",
-          "note": "the host directory ${home}/.local/state/poold, read-write as far as the rights of the deploying user allow; in a user unit the directive needs unprivileged user namespaces"
+          "note": "the host directory ${home}/.local/state/poold, read-write at its own path as far as the rights of the deploying user allow; no protection setting is on, so no ReadWritePaths="
         },
         {
           "object": "parts.pool-daemon.checks.ready",
@@ -116,8 +119,7 @@
         {
           "object": "parts.build-job.volumes[0]",
           "status": "mapped",
-          "to": "ReadWritePaths=%h/checkouts",
-          "note": "the host directory ${home}/checkouts, read-write as far as the rights of the deploying user allow; in a user unit the directive needs unprivileged user namespaces"
+          "note": "the host directory ${home}/checkouts, read-write at its own path as far as the rights of the deploying user allow; no protection setting is on, so no ReadWritePaths="
         },
         {
           "object": "parts.build-job.shape",

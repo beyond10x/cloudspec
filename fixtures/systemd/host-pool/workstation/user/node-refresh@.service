@@ -1,0 +1,15 @@
+[Unit]
+Description=node-refresh (architecture host-pool, scope workstation)
+X-Cloudspec-Source=cloudspec-architecture/1 sha256:e0ef0d885edbf082a9c0168ba55cb3596d7942a755bab1407ce7fe91e358fee9 parts.node-refresh
+
+[Service]
+Type=exec
+ExecStart=sh %h/.local/share/poold/refresh.sh %i 60
+Restart=always
+RestartSec=10s
+RestartPreventExitStatus=2
+EnvironmentFile=-%h/.config/poold/nodes/%i.env
+Nice=10
+
+[Install]
+WantedBy=default.target

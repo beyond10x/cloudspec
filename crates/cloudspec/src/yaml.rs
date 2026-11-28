@@ -9,8 +9,30 @@ use sha2::{Digest, Sha256};
 
 pub fn load(path: &Path) -> Result<(Value, String), String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let value = serde_norway::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    let value = serde_norway::from_str(&text).map_err(|e| {
+        let hint = unquoted_placeholder(&text)
+            .map(|line| format!("; line {line}: an unquoted ${{…}} in a YAML flow sequence ([…]) is no plain scalar, quote it ('${{home}}/…')"))
+            .unwrap_or_default();
+        format!("{}: {e}{hint}", path.display())
+    })?;
     Ok((value, text))
+}
+
+/// The line (from 1) of the first `${` that starts an item of a flow sequence unquoted: after
+/// `[` or `,` and blanks, on a line that opens a `[`.
+fn unquoted_placeholder(text: &str) -> Option<usize> {
+    text.lines().enumerate().find_map(|(i, line)| {
+        let open = line.find('[')?;
+        let mut prev = '[';
+        for c in line[open + 1..].chars() {
+            match c {
+                '$' if matches!(prev, '[' | ',') => return Some(i + 1),
+                ' ' | '\t' => continue,
+                c => prev = c,
+            }
+        }
+        None
+    })
 }
 
 pub fn to_string(value: &Value) -> Result<String, String> {

@@ -58,15 +58,16 @@
 //!   container_registry, image, digest, tag}` in place of `image` (docs/layers.md § Container
 //!   registry, § Image build, § 5 Frontends); `workloads` of `kind: process` (a program on its
 //!   scope's host; `shape`, `command`, `environment`, `isolation`, `run_as` `{user: <name> |
-//!   deployer}`, required under isolation `none`, and `upgrade` `restart | {reload: {signal}}`; a
-//!   path may start with `${runtime_dir}/` or `${home}/` under `run_as` `deployer`;
-//!   docs/layers.md § Hosts);
+//!   deployer}`, required under isolation `none`, `upgrade` `restart | {reload: {signal,
+//!   new_pid?}}`, `limits`, `priority`, `stop`, `prestart`, `restart`, `environment_files` and
+//!   `per: <scope>` (`${instance}` in its words); a path may start with `${runtime_dir}/` or
+//!   `${home}/` under `run_as` `deployer`; docs/layers.md § Hosts);
 //!   `resources` (layer 4; `kind: volume`, `access`, `size`, `sharing`, `mount`) and `actors`
 //!   (layer 13; `kind`, `external`);
 //! - an external part: `external: true`, never deployed, with `reach` `{address}` or `{name}`
 //!   when declared; a principal is an `actors` part, any other keeps its source block;
 //! - containment: `in: <scope part>` on a workload, `per: <workload part>` on a volume (one copy
-//!   per instance);
+//!   per instance), `per: <scope part>` on a process (one process per instance of the scope);
 //! - `links`: `{from, to, carries, protocol, data, source}` (`protocol` when the source names a
 //!   transport; `data: push | pull | both` when the link moves the data set it carries);
 //!   `border`: names of parts;
@@ -81,7 +82,10 @@
 //! it names the runtime of a role, the engine of a need, the image an `image_build` provider built
 //! for a part, and the target's registry (`<host[:port]/prefix>`) and image store (`registry` or
 //! `local`, over a bundle's `target.images`) for one deployment, and changes nothing in the
-//! architecture. The accepted kinds and roles are `translation/accepts.yaml`, compiled in.
+//! architecture. `systemd: {<unit>: {<section>: {<key>: <value> | [<value>...]}}}` passes
+//! settings the architecture has no construct for to a unit `generate systemd` writes; each is
+//! listed as unmodelled (`docs/layers.md` § systemd units). The accepted kinds and roles are
+//! `translation/accepts.yaml`, compiled in.
 //!
 //! Coverage (`cloudspec-coverage/1`): every object of the input mapped, mapped with loss or
 //! refused by rule; a refused object stops the run with exit 1. The output is deterministic: the

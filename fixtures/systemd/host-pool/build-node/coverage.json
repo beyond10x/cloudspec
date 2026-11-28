@@ -1,0 +1,154 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate systemd",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:e0ef0d885edbf082a9c0168ba55cb3596d7942a755bab1407ce7fe91e358fee9"
+      },
+      "counts": {
+        "mapped": 18,
+        "mapped_with_loss": 7,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "parts.workstation",
+          "status": "mapped",
+          "note": "a scope not selected: its units are written with --scope workstation"
+        },
+        {
+          "object": "parts.build-node",
+          "status": "mapped",
+          "note": "the scope whose units are written"
+        },
+        {
+          "object": "parts.build-node.placement",
+          "status": "mapped_with_loss",
+          "note": "the units are for a machine of pool build: systemd does not choose the host its units are installed on, the runtime that leases the machine does"
+        },
+        {
+          "object": "parts.build-node.placement.lease",
+          "status": "mapped_with_loss",
+          "note": "a lease of at most 12 h has no systemd form: a unit has no lease end; the runtime that leases the machine ends it"
+        },
+        {
+          "object": "parts.pool-daemon",
+          "status": "mapped",
+          "note": "in scope workstation, not selected: its units are written with --scope workstation"
+        },
+        {
+          "object": "parts.node-daemon.prestart[0]",
+          "status": "mapped",
+          "to": "ExecStartPre=+/usr/local/libexec/poold-prepare /srv/pool",
+          "note": "privileged: + runs it as root, not as user builder, before the process starts"
+        },
+        {
+          "object": "parts.node-daemon",
+          "status": "mapped",
+          "to": "system/node-daemon.service",
+          "note": "a system unit run as user builder; ExecStart= from command"
+        },
+        {
+          "object": "parts.node-daemon.isolation",
+          "status": "mapped",
+          "note": "none: no sandbox directive; the process has the rights of user builder"
+        },
+        {
+          "object": "parts.node-daemon.run_as",
+          "status": "mapped",
+          "to": "system/node-daemon.service",
+          "note": "User=builder: a system unit (/etc/systemd/system)"
+        },
+        {
+          "object": "parts.node-daemon.upgrade",
+          "status": "mapped",
+          "to": "ExecReload=/bin/kill -HUP $MAINPID",
+          "note": "systemctl reload sends SIGHUP to the main process and restarts nothing; the process re-executes in place under the same process ID, which systemd keeps tracking"
+        },
+        {
+          "object": "parts.node-daemon.restart",
+          "status": "mapped",
+          "to": "Restart=on-failure",
+          "note": "not declared: systemd starts the process again when it fails"
+        },
+        {
+          "object": "parts.node-daemon.stop.kill",
+          "status": "mapped",
+          "to": "KillMode=control-group",
+          "note": "kill group: a stop reaches every process the unit started"
+        },
+        {
+          "object": "parts.node-daemon.ports[0]",
+          "status": "mapped_with_loss",
+          "note": "the process binds port 22 on every address itself, no unit; a port below 1024 needs CAP_NET_BIND_SERVICE, which the architecture does not grant to user builder"
+        },
+        {
+          "object": "parts.node-daemon.limits",
+          "status": "mapped",
+          "to": "LimitNOFILE=65536",
+          "note": "ceilings: systemd enforces each on the unit's processes together"
+        },
+        {
+          "object": "parts.node-daemon.volumes[0]",
+          "status": "mapped",
+          "note": "the host directory /srv/pool, read-write at its own path as far as the rights of user builder allow; no protection setting is on, so no ReadWritePaths="
+        },
+        {
+          "object": "binding.systemd.node-daemon.service.Unit.Wants",
+          "status": "mapped",
+          "to": "node-daemon.service [Unit] Wants=network-online.target",
+          "note": "unmodelled: passed through by the binding; the architecture has no construct for it"
+        },
+        {
+          "object": "binding.systemd.node-daemon.service.Unit.After",
+          "status": "mapped",
+          "to": "node-daemon.service [Unit] After=network-online.target",
+          "note": "unmodelled: passed through by the binding; the architecture has no construct for it"
+        },
+        {
+          "object": "parts.node-refresh",
+          "status": "mapped",
+          "note": "in scope workstation, not selected: its units are written with --scope workstation"
+        },
+        {
+          "object": "parts.session",
+          "status": "mapped",
+          "note": "in scope workstation, not selected: its units are written with --scope workstation"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "note": "outside the selected scope"
+        },
+        {
+          "object": "links[1]",
+          "status": "mapped_with_loss",
+          "note": "between scopes (pool-daemon in workstation to node-daemon in build-node): systemd writes no network rule; the reach is the hosts' and their firewalls'"
+        },
+        {
+          "object": "links[2]",
+          "status": "mapped_with_loss",
+          "note": "a data link (push of tree over ssh, pool-daemon to node-daemon): systemd moves no data set, the runtime does; no network rule is written"
+        },
+        {
+          "object": "links[3]",
+          "status": "mapped_with_loss",
+          "note": "a data link (push of toolchains over ssh, node-refresh to node-daemon): systemd moves no data set, the runtime does; no network rule is written"
+        },
+        {
+          "object": "parity",
+          "status": "mapped_with_loss",
+          "note": "checked by the runtime: work moves between scopes workstation, build-node only when rustc_commit, rust_targets, go_version match; systemd has no constraint between hosts"
+        },
+        {
+          "object": "binding.systemd.node-refresh@.service",
+          "status": "mapped",
+          "note": "a unit of node-refresh, in scope workstation, not selected: its settings are written with --scope workstation"
+        }
+      ]
+    }
+  ]
+}

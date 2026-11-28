@@ -7,9 +7,6 @@ Type=exec
 ExecStart=poold node
 Restart=on-failure
 User=builder
-CPUQuota=3200%
-MemoryMax=65536M
-ReadWritePaths=/srv/pool/work
 
 [Install]
 WantedBy=multi-user.target

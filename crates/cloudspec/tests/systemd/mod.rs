@@ -10,6 +10,8 @@ use serde_json::Value;
 
 use super::{cloudspec, coverage, entry, fixtures, fx, scratch};
 
+mod host;
+
 const S: &str = "generate systemd";
 
 /// Every file under a directory, by its path below it, with its bytes.
@@ -107,16 +109,17 @@ fn each_scope_of_the_build_pool_daemon_gives_its_golden_units() {
         "Type=exec",
         "ExecStart=poold serve --web 127.0.0.1:9090",
         "ExecReload=/bin/kill -HUP $MAINPID",
-        "KillMode=process",
         "Restart=on-failure",
         "Environment=POOLD_LOG=info",
         "Environment=POOLD_SLOTS=8",
-        "CPUQuota=50%",
-        "MemoryMax=256M",
-        "ReadWritePaths=%h/checkouts",
         "WantedBy=default.target",
     ] {
         assert!(daemon.lines().any(|l| l == line), "{line} in\n{daemon}");
+    }
+    // A reload in place keeps the main process; claims are no ceiling; with no protection
+    // setting a read-write host directory needs no directive.
+    for word in ["KillMode=", "CPUQuota=", "MemoryMax=", "ReadWritePaths="] {
+        assert!(!daemon.contains(word), "{word} in\n{daemon}");
     }
     assert!(
         !daemon.contains("User="),
@@ -131,17 +134,20 @@ fn each_scope_of_the_build_pool_daemon_gives_its_golden_units() {
     for line in [
         "User=builder",
         "Restart=on-failure",
-        "CPUQuota=3200%",
         "WantedBy=multi-user.target",
     ] {
         assert!(node.lines().any(|l| l == line), "{line} in\n{node}");
     }
-    assert!(!node.contains("ExecReload"), "{node}");
+    assert!(
+        !node.contains("ExecReload") && !node.contains("CPUQuota"),
+        "{node}"
+    );
 
     let cov = coverage(&ws.join("coverage.json"));
     for (object, status) in [
         ("parts.workstation.placement", "mapped_with_loss"),
-        ("parts.pool-daemon.upgrade", "mapped_with_loss"),
+        ("parts.pool-daemon.upgrade", "mapped"),
+        ("parts.pool-daemon.volumes[0]", "mapped"),
         ("parts.pool-daemon.ports[0]", "mapped"),
         ("parts.pool-daemon.ports[1]", "mapped"),
         ("parts.pool-daemon.checks.ready", "mapped_with_loss"),
@@ -508,6 +514,139 @@ fn a_path_relative_to_the_deploying_user_needs_run_as_deployer() {
     );
 }
 
+/// A process run as the deploying user whose program, arguments and environment name its home
+/// and runtime directory.
+const PLACEHOLDERS: &str = "    environment:
+      PATH: '${home}/.local/bin:/usr/bin'
+      PLAIN: '$HOME'
+";
+
+/// The command of the process `d` of [`process`]: one flow sequence of words.
+const PLACEHOLDER_COMMAND: &str =
+    "command: ['${home}/.local/bin/d', serve, '--state=${runtime_dir}/d', '50%', '$X']";
+
+/// [`process`] with the command `[d]` replaced by `command`.
+fn process_command(name: &str, user: &str, extra: &str, command: &str) -> String {
+    let f = process(name, user, extra);
+    let body = std::fs::read_to_string(&f)
+        .unwrap()
+        .replace("command: [d]", command);
+    std::fs::write(&f, body).unwrap();
+    f
+}
+
+#[test]
+fn home_and_runtime_dir_are_specifiers_in_every_word_of_command_and_in_environment_values() {
+    let from = process_command(
+        "systemd-placeholders",
+        "deployer",
+        PLACEHOLDERS,
+        PLACEHOLDER_COMMAND,
+    );
+    let (code, err, out) = systemd(&from, "systemd-placeholders-out", &[]);
+    assert_eq!(code, Some(0), "{err}");
+    let d = text(&out.join("user/d.service"));
+    for line in [
+        "ExecStart=%h/.local/bin/d serve --state=%t/d 50%% $$X",
+        "Environment=PATH=%h/.local/bin:/usr/bin",
+        "Environment=PLAIN=$HOME",
+    ] {
+        assert!(d.lines().any(|l| l == line), "{line} in\n{d}");
+    }
+    assert!(!d.contains("${"), "{d}");
+    let cov = coverage(&out.join("coverage.json"));
+    let note = entry(&cov, S, "parts.d")["note"].as_str().unwrap();
+    assert!(!note.contains("looked up"), "a path, not a name: {note}");
+
+    // Under another user they are refused by the check, as a path is.
+    let named = process_command(
+        "systemd-placeholders-named",
+        "builder",
+        PLACEHOLDERS,
+        PLACEHOLDER_COMMAND,
+    );
+    let rule = "deployer_path_without_deployer".to_owned();
+    assert_eq!(
+        violations(&named),
+        (
+            Some(1),
+            vec![
+                (rule.clone(), "parts.d.command[0]".into()),
+                (rule.clone(), "parts.d.command[2]".into()),
+                (rule, "parts.d.environment.PATH".into()),
+            ]
+        )
+    );
+
+    // Kubernetes and weft refuse each by name.
+    let dir = scratch("systemd-placeholders-others");
+    let k8s = dir.join("k8s");
+    let run = cloudspec(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        &from,
+        "--out",
+        k8s.to_str().unwrap(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    let weft = dir.join("weft.json");
+    let run = cloudspec(&[
+        "generate",
+        "weft",
+        "--from",
+        &from,
+        "--out",
+        weft.to_str().unwrap(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    let weft: Value = serde_json::from_slice(&std::fs::read(&weft).unwrap()).unwrap();
+    for (cov, step, rule) in [
+        (
+            coverage(&k8s.join("coverage.json")),
+            "generate kubernetes",
+            "deployer_path_no_kubernetes_form",
+        ),
+        (
+            weft["coverage"].clone(),
+            "generate weft",
+            "weft_deployer_path_unsupported",
+        ),
+    ] {
+        for object in [
+            "parts.d.command[0]",
+            "parts.d.command[2]",
+            "parts.d.environment.PATH",
+        ] {
+            let e = entry(&cov, step, object);
+            assert_eq!(
+                (&e["status"], &e["rule"]),
+                (&"refused".into(), &rule.into())
+            );
+        }
+    }
+}
+
+#[test]
+fn an_unquoted_placeholder_in_a_flow_sequence_is_an_error_that_says_to_quote_it() {
+    let from = process_command(
+        "systemd-unquoted",
+        "deployer",
+        "",
+        "command: [${home}/bin/d, serve]",
+    );
+    let (code, err, _) = systemd(&from, "systemd-unquoted-out", &[]);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(
+        err.contains("line 10: an unquoted ${…} in a YAML flow sequence")
+            && err.contains("quote it"),
+        "{err}"
+    );
+    let run = cloudspec(&["check", &from]);
+    let out = String::from_utf8_lossy(&run.stdout);
+    assert!(out.contains("quote it"), "{out}");
+}
+
 #[test]
 fn activation_is_none_or_socket_and_only_on_a_unix_or_fifo_port() {
     let tcp = process(
@@ -560,7 +699,8 @@ fn an_environment_is_a_map_from_a_variable_name_to_a_scalar() {
 
 /// `systemd-analyze verify` on the golden units and the socket-activated ones, when it is on
 /// PATH. A bare program name is resolved on the host, where `poold` is not installed: each
-/// `ExecStart=` program is replaced by `/bin/sh` in the copy that is verified. A user unit is
+/// `ExecStart=` and `ExecStartPre=` program is replaced by `/bin/sh` (its prefix kept) in the copy
+/// that is verified. A user unit is
 /// verified in the session's runtime directory, else in one of its own under the target
 /// directory. Each mode (`--user`, `--system`) first verifies a probe: a service that runs
 /// `/bin/true` and a socket under the runtime directory. When the probe fails (no user manager can
@@ -582,11 +722,20 @@ fn systemd_analyze_verify_accepts_the_units_when_it_is_installed() {
         &[],
     )
     .2;
+    let settings = systemd(
+        &arch("systemd-verify-host", host::HOST),
+        "systemd-verify-host-out",
+        &[],
+    )
+    .2;
     let sources = [
         fixtures().join("systemd/host-daemon/workstation"),
         fixtures().join("systemd/host-daemon/build-node"),
         fixtures().join("systemd/snippet"),
         activated,
+        settings,
+        fixtures().join("systemd/host-pool/workstation"),
+        fixtures().join("systemd/host-pool/build-node"),
     ];
     for (i, src) in sources.iter().enumerate() {
         for (rel, bytes) in tree(src) {
@@ -596,12 +745,14 @@ fn systemd_analyze_verify_accepts_the_units_when_it_is_installed() {
             let body: String = String::from_utf8(bytes)
                 .unwrap()
                 .lines()
-                .map(|l| match l.strip_prefix("ExecStart=") {
-                    Some(cmd) => {
+                .map(|l| match l.split_once('=') {
+                    Some((key @ ("ExecStart" | "ExecStartPre"), cmd)) => {
+                        let prefix: String =
+                            cmd.chars().take_while(|c| "+-@:!".contains(*c)).collect();
                         let rest = cmd.split_once(' ').map_or("", |(_, r)| r);
-                        format!("ExecStart=/bin/sh {rest}\n")
+                        format!("{key}={prefix}/bin/sh {rest}\n")
                     }
-                    None => format!("{l}\n"),
+                    _ => format!("{l}\n"),
                 })
                 .collect();
             let path = dir.join(i.to_string()).join(&rel);
