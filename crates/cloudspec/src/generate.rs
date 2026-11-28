@@ -42,7 +42,11 @@
 //! binding's `image_build` provider built from its web bundle, a Service on its route port and an
 //! Ingress that forwards each `forward` path to its unit's Service and `/` to its own; a `service`
 //! with a `build_context` package runs the image built from it. Without the provider and the built
-//! image the part is refused (`image_build_unprovided`). An image need on `container_registry` is
+//! image the part is refused (`image_build_unprovided`). With the binding's `frontend: {lowering:
+//! files}` a frontend is lowered as files instead ([`files`]): its bundle's files in ConfigMaps,
+//! one projected volume over them, and a Deployment of the static-file server
+//! `images.static_server`; the Service, the Ingress and the network rules stay the same. The
+//! coverage entry of the part says which lowering was written. An image need on `container_registry` is
 //! resolved through the target's `target.registry`, else its local form, else refused
 //! (`registry_unbound`); an image address is resolved through `target.registry` when one is
 //! declared, its registry host dropped with loss. A workload the architecture gives no image runs
@@ -68,6 +72,7 @@
 //! The network rules of the units (default deny, one allow rule per link and per addressed egress
 //! destination) are written by [`network`].
 
+pub mod files;
 pub mod network;
 pub mod systemd;
 pub mod weft;
@@ -315,6 +320,7 @@ pub fn generate(
     pull: &Pull,
     net: &network::Target,
     binding: Option<&Value>,
+    files: Option<&Value>,
 ) -> Result<(Vec<Manifest>, Step), String> {
     if str_at(arch, &["format"]) != Some(FORMAT) {
         return Err(format!("the input is not {FORMAT}"));
@@ -335,6 +341,12 @@ pub fn generate(
         .map(|_| "containers[].imagePullPolicy")
         .unwrap_or("");
     step.mapped(&pull.object, to, &pull.note);
+    let lowering = files::lowering(&mut step, binding)?;
+    let src = Sources {
+        binding,
+        files,
+        lowering,
+    };
     let parts = entries(arch.get("parts"));
     for (u, _) in entries(binding.and_then(|b| b.get("systemd"))) {
         step.loss(
@@ -419,7 +431,7 @@ pub fn generate(
                     .find(|(x, _)| *x == ns)
                     .and_then(|(_, sp)| sp.get("placement"));
                 workload(
-                    &mut step, &mut out, pn, p, ns, &vols, &prov, digest, pull, binding, placement,
+                    &mut step, &mut out, pn, p, ns, &vols, &prov, digest, pull, &src, placement,
                 );
                 if str_at(p, &["kind"]) == Some("frontend") {
                     ingress(&mut step, &mut out, &parts, pn, p, ns, &prov);
@@ -616,6 +628,14 @@ fn host_settings(step: &mut Step, pp: &str, p: &Value) {
     }
 }
 
+/// What a workload is lowered from beside the architecture: the binding, the bundle's `files`
+/// (none when the input is an architecture) and the binding's frontend lowering.
+struct Sources<'a> {
+    binding: Option<&'a Value>,
+    files: Option<&'a Value>,
+    lowering: files::Lowering,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn workload(
     step: &mut Step,
@@ -627,9 +647,10 @@ fn workload(
     prov: &[(String, String)],
     digest: &str,
     pull: &Pull,
-    binding: Option<&Value>,
+    src: &Sources,
     placement: Option<&Value>,
 ) {
+    let binding = src.binding;
     let pp = format!("parts.{pn}");
     let (agent, frontend) = match str_at(p, &["kind"]) {
         Some("service") => (false, false),
@@ -691,9 +712,24 @@ fn workload(
         return;
     }
     let mut build: Option<Built> = None;
+    let mut as_files: Option<files::Served> = None;
     let mut image_need: Option<Need> = None;
     let package = str_at(p, &["package", "kind"]);
-    let (image, runtime_checks, document) = if agent {
+    let lowering = if frontend {
+        src.lowering
+    } else {
+        files::Lowering::Image
+    };
+    let (image, runtime_checks, document) = if lowering == files::Lowering::Refused {
+        return;
+    } else if lowering == files::Lowering::Files {
+        let Some(f) = files::served(step, &pp, pn, p, binding, src.files) else {
+            return;
+        };
+        let image = f.image.clone();
+        as_files = Some(f);
+        (image, None, None)
+    } else if agent {
         let Some((image, checks)) = agent_runtime(step, &pp, pn, p, binding) else {
             return;
         };
@@ -739,11 +775,17 @@ fn workload(
             Some(&format!("{kind} {ns}/{pn}")),
             &format!("an agent workload of shape {shape}: the agent-runtime image runs the agent document, delivered by digest; Kubernetes has no agent kind"),
         );
+    } else if as_files.is_some() {
+        step.loss(
+            &pp,
+            Some(&format!("{kind} {ns}/{pn}")),
+            "lowering files: a frontend: its web bundle's files in ConfigMaps, served by the static-file server the binding names (images.static_server); the edge's route is an Ingress",
+        );
     } else if frontend {
         step.loss(
             &pp,
             Some(&format!("{kind} {ns}/{pn}")),
-            "a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress",
+            "lowering image: a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress",
         );
     } else {
         step.mapped(
@@ -1070,6 +1112,33 @@ fn workload(
             &format!("node-local data: the directory {host} of whichever node the pod lands on, mounted at {at_path} {}; another node holds other data or none", if ro { "read-only" } else { "read-write" }),
         );
     }
+    // The files of a frontend lowered as files: its ConfigMaps, one projected volume over them,
+    // mounted read-only at the root the static-file server serves.
+    if let Some(f) = &as_files {
+        mounts.push(map([
+            ("name", s(files::VOLUME)),
+            ("mountPath", s(&f.root)),
+            ("readOnly", Value::Bool(true)),
+        ]));
+        pod_volumes.push(f.volume.clone());
+        if let Some(args) = &f.args {
+            container.insert(s("args"), list(args.iter().map(|a| s(a)).collect()));
+        }
+        let mut cm_prov = prov.to_vec();
+        cm_prov.push(("cloudspec/package-digest".into(), f.digest.clone()));
+        for (name, data) in &f.configmaps {
+            out.push(Manifest {
+                file: format!("configmap-{ns}-{name}.yaml"),
+                doc: map([
+                    ("apiVersion", s("v1")),
+                    ("kind", s("ConfigMap")),
+                    ("metadata", meta(name, Some(ns), pn, &cm_prov, None)),
+                    ("immutable", Value::Bool(true)),
+                    ("binaryData", Value::Mapping(data.clone())),
+                ]),
+            });
+        }
+    }
     // The agent document: a ConfigMap of the document by digest, mounted read-only, its path and
     // digest in the environment of the runtime.
     let mut agent_digest = None;
@@ -1231,6 +1300,11 @@ fn workload(
             template_prov.push(("cloudspec/package-archive".into(), a.clone()));
         }
         template_prov.push(("cloudspec/image-build-provider".into(), b.provider.clone()));
+    }
+    if let Some(f) = &as_files {
+        template_prov.push(("cloudspec/package-kind".into(), f.kind.clone()));
+        template_prov.push(("cloudspec/package-digest".into(), f.digest.clone()));
+        template_prov.push(("cloudspec/package-archive".into(), f.archive.clone()));
     }
 
     let selector = map([("app.kubernetes.io/name", s(pn))]);

@@ -1,0 +1,84 @@
+format: cloudspec-architecture/1
+architecture: shop
+summary: A shop API and its web UI, a static bundle served as files on a local cluster that imports images and runs no image build.
+source:
+  format: agenticspec-deployment/1
+  digest: sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7
+  path: architecture.document
+parts:
+  local:
+    block: scope
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7
+      path: binding.name
+  api:
+    block: workloads
+    kind: service
+    in: local
+    replicas: 1
+    image: shop-api:dev@sha256:6666666666666666666666666666666666666666666666666666666666666666
+    claims:
+      cpu_millis: 500
+      memory_mib: 256
+    isolation: none
+    ports:
+    - port: 9000
+      bind: all
+      name: http
+      protocol: http
+    checks:
+      ready:
+        kind: http
+        path: /ready
+        port: 9000
+    secrets: []
+    egress: []
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7
+      path: units.api
+  web:
+    block: workloads
+    kind: frontend
+    in: local
+    replicas: 1
+    package:
+      kind: web_bundle
+      digest: sha256:062c7004282280a27b4310fb10eedfbb35fbce4c7cd89f87297509b73e1190df
+      archive: web.tar
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: none
+    route:
+      port: 8080
+      bind: all
+      name: ui
+      protocol: ui
+      path: /
+    forward:
+    - path: /api/
+      to: api
+      port: 9000
+    ports:
+    - name: api
+      direction: out
+      kind: use
+      to: api
+      port: 9000
+      exposed_by: forward
+    checks:
+      ready:
+        kind: http
+        path: /
+        port: 8080
+    secrets: []
+    egress: []
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7
+      path: units.web
+links: []
+border:
+- api

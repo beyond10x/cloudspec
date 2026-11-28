@@ -9,7 +9,8 @@
 //! its exact bytes from `agents.<digest>.content_base64`, refused as `agent_digest_mismatch` when
 //! their sha256 is not the digest, else its `document`) and the runtime (`code.role`, bound at
 //! generation, or an image
-//! by digest); a check of kind `role` as `{kind: role, role, step}`; the role `model-route:<name>`
+//! by digest); a check of kind `role` as `{kind: role, role, step}`, one of kind `tcp` as `{kind:
+//! tcp, port}` (a `path` or `command` on it refused, `check_form`); the role `model-route:<name>`
 //! to a contract need `{contract: model_endpoint, route: <name>}` in `needs`; a role not on the
 //! list is refused (`role_unknown`); a unit's per-instance volume claims to `resources` parts of kind `volume` with
 //! `per` and `mount`; any other part a unit packs to that unit's workload, with loss; parts listed
@@ -1072,7 +1073,7 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
         step.mapped(
             &fp,
             &format!("parts.{un}.package.digest"),
-            "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them",
+            "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them, or generate kubernetes with the files lowering writes them into ConfigMaps",
         );
     }
 
@@ -1435,6 +1436,17 @@ fn workload(
                 if let Some(p) = c.get("path") {
                     m.insert(s("path"), p.clone());
                 }
+            }
+            (Some("tcp"), _) => {
+                if c.get("path").is_some() || c.get("command").is_some() {
+                    step.refuse(
+                        &obj,
+                        "check_form",
+                        "a tcp check takes only `port`: it passes when a TCP connection opens",
+                    );
+                    continue;
+                }
+                m.insert(s("kind"), s("tcp"));
             }
             (Some("exec"), Some(cmd)) => {
                 m.insert(s("kind"), s("exec"));

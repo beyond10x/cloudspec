@@ -992,19 +992,19 @@
           "object": "files.console.tar",
           "status": "mapped",
           "to": "parts.console.package.digest",
-          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them"
+          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them, or generate kubernetes with the files lowering writes them into ConfigMaps"
         },
         {
           "object": "files.control-plane-ui.tar",
           "status": "mapped",
           "to": "parts.control-plane-ui.package.digest",
-          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them"
+          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them, or generate kubernetes with the files lowering writes them into ConfigMaps"
         },
         {
           "object": "files.operator-ui.tar",
           "status": "mapped",
           "to": "parts.operator-ui.package.digest",
-          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them"
+          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them, or generate kubernetes with the files lowering writes them into ConfigMaps"
         }
       ]
     },
@@ -1369,7 +1369,7 @@
           "object": "parts.operator-ui",
           "status": "mapped_with_loss",
           "to": "Deployment workstation-operator-ui/operator-ui",
-          "note": "a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress"
+          "note": "lowering image: a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress"
         },
         {
           "object": "parts.operator-ui.isolation",
@@ -1449,7 +1449,7 @@
           "object": "parts.control-plane-ui",
           "status": "mapped_with_loss",
           "to": "Deployment workstation-operator-ui/control-plane-ui",
-          "note": "a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress"
+          "note": "lowering image: a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress"
         },
         {
           "object": "parts.control-plane-ui.isolation",
@@ -1514,7 +1514,7 @@
           "object": "parts.console",
           "status": "mapped_with_loss",
           "to": "Deployment workstation-operator-ui/console",
-          "note": "a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress"
+          "note": "lowering image: a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress"
         },
         {
           "object": "parts.console.isolation",

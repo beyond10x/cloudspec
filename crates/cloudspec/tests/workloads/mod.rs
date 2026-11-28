@@ -2,11 +2,73 @@
 //! by the architecture check by name and written by the generators: `limits` on kinds `service`
 //! and `agent` (`story:workload-limits-every-kind`); an image names its digest
 //! (`story:image-digest-required`); a check of kind `tcp` (`story:check-kind-tcp`); a port
-//! published on another number than the one it is served on (`story:port-published`).
+//! published on another number than the one it is served on (`story:port-published`). The
+//! agenticspec translator carries a `tcp` check of a bundle.
 
 use serde_json::Value;
 
-use super::{cloudspec, coverage, entry, files, fixtures, fx, scratch, yaml_file, G, T};
+use super::{
+    cloudspec, coverage, entry, files, fixtures, fx, scratch, translate_variant, variant_of,
+    yaml_file, G, T,
+};
+
+const WORKLOAD_BUNDLE: &str = "agenticspec/workload/workload.bundle.yaml";
+const HTTP_READY: &str = "    ready: {kind: http, path: /ready, port: 8080}\n";
+
+#[test]
+fn the_translator_carries_a_tcp_check_and_refuses_one_with_a_path() {
+    let b = variant_of(
+        WORKLOAD_BUNDLE,
+        "translate-tcp-check",
+        HTTP_READY,
+        "    ready: {kind: tcp, port: 8080}\n",
+    );
+    let (code, cov, arch) = translate_variant(&b);
+    assert_eq!(code, Some(0), "{cov}");
+    let arch: serde_norway::Value = serde_norway::from_str(&arch.unwrap()).unwrap();
+    assert_eq!(
+        arch["parts"]["worker"]["checks"]["ready"],
+        serde_norway::from_str::<serde_norway::Value>("{kind: tcp, port: 8080}").unwrap()
+    );
+    assert_eq!(
+        status_rule(entry(&cov, T, "units.worker.checks.ready")),
+        ("mapped", None)
+    );
+    // Generated from the bundle, it is a tcpSocket probe.
+    let out = scratch("translate-tcp-check-gen").join("out");
+    let run = cloudspec(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        &b,
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let set = yaml_file(&out.join("statefulset-local-worker.yaml"));
+    assert_eq!(
+        set["spec"]["template"]["spec"]["containers"][0]["readinessProbe"],
+        serde_norway::from_str::<serde_norway::Value>("tcpSocket: {port: 8080}").unwrap()
+    );
+
+    let b = variant_of(
+        WORKLOAD_BUNDLE,
+        "translate-tcp-check-path",
+        HTTP_READY,
+        "    ready: {kind: tcp, path: /ready, port: 8080}\n",
+    );
+    let (code, cov, _) = translate_variant(&b);
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        status_rule(entry(&cov, T, "units.worker.checks.ready")),
+        ("refused", Some("check_form"))
+    );
+}
 
 /// The head of every architecture of these tests: one scope `shop`.
 const HEAD: &str = "format: cloudspec-architecture/1

@@ -109,6 +109,24 @@ pub fn sha256(bytes: &[u8]) -> String {
     out
 }
 
+/// Standard base64 (RFC 4648, `+` and `/`, `=` padding), on one line.
+pub fn base64_encode(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let b = |i: usize| u32::from(c.get(i).copied().unwrap_or(0));
+        let n = (b(0) << 16) | (b(1) << 8) | b(2);
+        for i in 0..4 {
+            if i <= c.len() {
+                out.push(char::from(ALPHABET[(n >> (18 - 6 * i) & 63) as usize]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
 /// Standard base64 (RFC 4648, `+` and `/`, `=` padding) decoded; white space is skipped. `None`
 /// when the text is no valid base64.
 pub fn base64_decode(text: &str) -> Option<Vec<u8>> {
