@@ -505,8 +505,12 @@ fn an_environment_is_a_map_from_a_variable_name_to_a_scalar() {
 /// `systemd-analyze verify` on the golden units and the socket-activated ones, when it is on
 /// PATH. A bare program name is resolved on the host, where `poold` is not installed: each
 /// `ExecStart=` program is replaced by `/bin/sh` in the copy that is verified. A user unit is
-/// verified in the session's runtime directory, else in a short one of its own (a socket path
-/// holds at most 107 bytes).
+/// verified in the session's runtime directory, else in one of its own under the target
+/// directory. Each mode (`--user`, `--system`) first verifies a probe: a service that runs
+/// `/bin/true` and a socket under the runtime directory. When the probe fails (no user manager can
+/// start, the runtime directory is too long for a socket path, which holds at most 107 bytes, or
+/// the host's own units do not load), the mode is skipped with the reason printed, so only a fault
+/// of the generated units fails the test.
 #[test]
 fn systemd_analyze_verify_accepts_the_units_when_it_is_installed() {
     let found = std::env::var_os("PATH")
@@ -558,8 +562,46 @@ fn systemd_analyze_verify_accepts_the_units_when_it_is_installed() {
                 .unwrap();
             rt
         });
+    let verify = |mode: &str, units: &[String]| {
+        std::process::Command::new("systemd-analyze")
+            .arg(mode)
+            .arg("verify")
+            .args(units)
+            .env("XDG_RUNTIME_DIR", &runtime)
+            .output()
+            .unwrap()
+    };
+    let probe_dir = dir.join("probe");
+    std::fs::create_dir_all(&probe_dir).unwrap();
+    let service = probe_dir.join("cloudspec-probe.service");
+    std::fs::write(&service, "[Service]\nType=oneshot\nExecStart=/bin/true\n").unwrap();
+    let socket = probe_dir.join("cloudspec-probe.socket");
+    std::fs::write(
+        &socket,
+        "[Socket]\nListenStream=%t/cloudspec-probe/probe.sock\nService=cloudspec-probe.service\n",
+    )
+    .unwrap();
+    let probe: Vec<String> = [service, socket]
+        .iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    let mut runs = Vec::new();
+    for mode in ["--user", "--system"] {
+        let run = verify(mode, &probe);
+        if run.status.success() {
+            runs.push(mode);
+        } else {
+            eprintln!(
+                "systemd-analyze {mode} verify cannot run here, not verified: {}",
+                String::from_utf8_lossy(&run.stderr).trim()
+            );
+        }
+    }
     for i in 0..sources.len() {
         for (mode, sub) in [("--user", "user"), ("--system", "system")] {
+            if !runs.contains(&mode) {
+                continue;
+            }
             let d = dir.join(i.to_string()).join(sub);
             if !d.is_dir() {
                 continue;
@@ -568,13 +610,7 @@ fn systemd_analyze_verify_accepts_the_units_when_it_is_installed() {
                 .into_keys()
                 .map(|k| d.join(k).to_string_lossy().into_owned())
                 .collect();
-            let run = std::process::Command::new("systemd-analyze")
-                .arg(mode)
-                .arg("verify")
-                .args(&units)
-                .env("XDG_RUNTIME_DIR", &runtime)
-                .output()
-                .unwrap();
+            let run = verify(mode, &units);
             assert!(
                 run.status.success(),
                 "systemd-analyze {mode} verify {units:?}:\n{}{}",
