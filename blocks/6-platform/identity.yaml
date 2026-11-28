@@ -112,6 +112,9 @@ entities:
     invariants:
       - document_ttl_seconds >= 60
       - document_ttl_seconds <= 3600
+    # The cloud whose trust domain this is; the cloud stands on its own: references.
+    relations:
+      - {name: cloud, kind: references, target: cloud.infrastructure.Cloud, cardinality: one, via: cloud_id}
     # OPEN: how peers get the trust bundle (the public keys of current and previous signing key);
     # SPIFFE calls this the trust bundle and distributes it to workloads (unverified). Taken: the
     # node agent receives it on the node channel; this domain records only the key references.

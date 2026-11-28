@@ -23,14 +23,6 @@ cloud.identity cloud.architecture cloud.identity.ExchangeToken
 cloud.identity cloud.architecture cloud.identity.IdentityDocument
 cloud.identity cloud.architecture cloud.identity.IdentityDocuments
 cloud.identity cloud.architecture cloud.identity.IssueIdentityDocument
-cloud.infrastructure cloud.inventory cloud.infrastructure.CloudNodes
-cloud.infrastructure cloud.inventory cloud.infrastructure.Node
-cloud.infrastructure cloud.inventory cloud.infrastructure.NodeObserved
-cloud.infrastructure cloud.inventory cloud.infrastructure.NodeReady
-cloud.infrastructure cloud.inventory cloud.infrastructure.Nodes
-cloud.infrastructure cloud.inventory cloud.infrastructure.ProvisionNode
-cloud.infrastructure cloud.inventory cloud.infrastructure.ProvisionPoolNode
-cloud.infrastructure cloud.inventory cloud.infrastructure.RecordNodeObservation
 cloud.limits cloud.architecture cloud.limits.AdmitWork
 cloud.limits cloud.architecture cloud.limits.Concurrencies
 cloud.limits cloud.architecture cloud.limits.Concurrency
