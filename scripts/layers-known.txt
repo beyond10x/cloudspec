@@ -16,6 +16,3 @@ cloud.observability cloud.architecture cloud.observability.TelemetryPolicies
 cloud.observability cloud.architecture cloud.observability.TelemetryPolicy
 cloud.observability cloud.architecture cloud.observability.TelemetryPolicyIndex
 cloud.observability cloud.architecture cloud.observability.TelemetryPolicySet
-cloud.secrets cloud.architecture cloud.secrets.CreateSecret
-cloud.secrets cloud.architecture cloud.secrets.Secret
-cloud.secrets cloud.architecture cloud.secrets.Secrets
