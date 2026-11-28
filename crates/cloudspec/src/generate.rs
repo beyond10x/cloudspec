@@ -1,11 +1,13 @@
 //! Outbound generator: `cloudspec-architecture/1` to plain Kubernetes manifests, one file per
 //! object, never applied.
 //!
-//! A `scope` part becomes a Namespace. A `workloads` part of kind `service` becomes a StatefulSet
-//! when a `resources` volume is `per` it (one volumeClaimTemplate per volume), else a Deployment,
-//! in the namespace of the scope it is `in`; a Service only for the ports it serves on every
-//! address (a port bound to loopback gets none). An external part is never deployed. Every object
-//! carries its source (format, digest, object path) as annotations.
+//! A `scope` part becomes a Namespace; its `placement` constrains every pod in it: a host is a
+//! `nodeSelector` on `kubernetes.io/hostname`, with loss, a pool a required node affinity on
+//! `cloudspec/pool`, and a lease has no form (loss). A `workloads` part of kind `service` becomes
+//! a StatefulSet when a `resources` volume is `per` it (one volumeClaimTemplate per volume), else
+//! a Deployment, in the namespace of the scope it is `in`; a Service only for the ports it serves
+//! on every address (a port bound to loopback gets none). An external part is never deployed.
+//! Every object carries its source (format, digest, object path) as annotations.
 //!
 //! A `workloads` part of kind `agent` is lowered with loss to a container of its runtime image:
 //! a Deployment or StatefulSet for shape `service`, a Job for `job`, a CronJob for `schedule`.
@@ -335,6 +337,9 @@ pub fn generate(
                     ]),
                 });
                 step.mapped(&pp, &format!("Namespace {pn}"), "one namespace per scope");
+                if let Some(v) = p.get("placement") {
+                    placement_coverage(&mut step, pn, v);
+                }
             }
             Some("workloads") => {
                 let ns = str_at(p, &["in"]).unwrap_or("");
@@ -351,8 +356,12 @@ pub fn generate(
                     .map(|(vn, v)| (*vn, *v))
                     .collect();
                 needs(&mut step, pn, p, binding);
+                let placement = parts
+                    .iter()
+                    .find(|(x, _)| *x == ns)
+                    .and_then(|(_, sp)| sp.get("placement"));
                 workload(
-                    &mut step, &mut out, pn, p, ns, &vols, &prov, digest, pull, binding,
+                    &mut step, &mut out, pn, p, ns, &vols, &prov, digest, pull, binding, placement,
                 );
                 if str_at(p, &["kind"]) == Some("frontend") {
                     ingress(&mut step, &mut out, &parts, pn, p, ns, &prov);
@@ -432,6 +441,7 @@ fn workload(
     digest: &str,
     pull: &Pull,
     binding: Option<&Value>,
+    placement: Option<&Value>,
 ) {
     let pp = format!("parts.{pn}");
     let (agent, frontend) = match str_at(p, &["kind"]) {
@@ -946,6 +956,7 @@ fn workload(
         pod.insert(s("restartPolicy"), s("Never"));
     }
     pod.insert(s("containers"), list(vec![Value::Mapping(container)]));
+    place(&mut pod, placement);
     if !pod_volumes.is_empty() {
         pod.insert(s("volumes"), list(pod_volumes));
     }
@@ -1477,6 +1488,68 @@ fn needs(step: &mut Step, pn: &str, p: &Value, binding: Option<&Value>) {
             None => format!("{contract} {field} {name}: unbound, no binding names an engine (needs.{contract}.{name}.engine); no object written"),
         };
         step.loss(&obj, None, &note);
+    }
+}
+
+/// The node label a pool placement selects on: the target's nodes of pool `<name>` carry
+/// `cloudspec/pool: <name>`.
+const POOL_LABEL: &str = "cloudspec/pool";
+/// The node label a host placement selects on.
+const HOST_LABEL: &str = "kubernetes.io/hostname";
+
+/// The coverage of a scope's placement (the architecture check has refused any other form): a
+/// host is a node selector, with loss; a pool is a node affinity; a lease has no form.
+fn placement_coverage(step: &mut Step, pn: &str, v: &Value) {
+    let obj = format!("parts.{pn}.placement");
+    if let Some(h) = str_at(v, &["host"]) {
+        step.loss(
+            &obj,
+            Some(&format!("nodeSelector {HOST_LABEL}: {h} on every pod of namespace {pn}")),
+            &format!("host {h} is matched against the node label {HOST_LABEL}: a host that is no node of the cluster is never reached, and the scope shares the cluster's nodes and control plane with every other namespace"),
+        );
+    }
+    if let Some(pool) = str_at(v, &["pool"]) {
+        step.mapped(
+            &obj,
+            &format!("nodeAffinity {POOL_LABEL} In [{pool}] on every pod of namespace {pn}"),
+            &format!("required node affinity: the target's nodes of pool {pool} carry the label {POOL_LABEL}: {pool}"),
+        );
+        if let Some(l) = v.get("lease") {
+            let hours = at(l, &["max_hours"]).and_then(text).unwrap_or_default();
+            step.loss(
+                &format!("{obj}.lease"),
+                None,
+                &format!("a lease of at most {hours} h has no Kubernetes form: a node has no lease end; the runtime that leases the pool's machines ends them"),
+            );
+        }
+    }
+}
+
+/// The scheduling constraint of a pod in a placed scope: `nodeSelector` for a host, a required
+/// `nodeAffinity` for a pool.
+fn place(pod: &mut Mapping, placement: Option<&Value>) {
+    let Some(v) = placement else { return };
+    if let Some(h) = str_at(v, &["host"]) {
+        pod.insert(s("nodeSelector"), map([(HOST_LABEL, s(h))]));
+    } else if let Some(pool) = str_at(v, &["pool"]) {
+        let term = map([(
+            "matchExpressions",
+            list(vec![map([
+                ("key", s(POOL_LABEL)),
+                ("operator", s("In")),
+                ("values", list(vec![s(pool)])),
+            ])]),
+        )]);
+        pod.insert(
+            s("affinity"),
+            map([(
+                "nodeAffinity",
+                map([(
+                    "requiredDuringSchedulingIgnoredDuringExecution",
+                    map([("nodeSelectorTerms", list(vec![term]))]),
+                )]),
+            )]),
+        );
     }
 }
 

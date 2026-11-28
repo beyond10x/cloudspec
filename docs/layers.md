@@ -487,6 +487,18 @@ The checker refuses isolation `none` on a process without `run_as: {user}` (`run
 an `upgrade` of another form (`unknown_value`). The Kubernetes generator refuses a process
 workload by name (`process_no_kubernetes_form`): a pod runs containers, not a host's programs.
 
+### Scope placement
+
+A scope part may carry `placement` (`cloud.scope.Placement`, `blocks/3-scope/scope.yaml`), the
+constraint on where it runs: `{host: <name>}`, a named host, or `{pool: <name>, lease:
+{max_hours}}`, a machine leased from a node pool, held at most `max_hours` (the lease is optional).
+The runtime decides the placement within it. The checker refuses a placement naming both a host
+and a pool or neither, a lease without a pool, and a lease of less than one whole hour
+(`placement_form`). The Kubernetes generator writes on every pod of the scope's namespace a
+`nodeSelector` on `kubernetes.io/hostname` for a host, mapped with loss (a host that is no node is
+never reached, and the namespace shares the cluster), and a required node affinity on the node
+label `cloudspec/pool` for a pool; the lease has no Kubernetes form (loss).
+
 ## Layout
 
 The layout is the one orgspec and agenticspec share, so metaspec reads cloudspec as a pack with no

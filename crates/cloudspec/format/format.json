@@ -164,7 +164,13 @@
       }
     },
     "scope": {
-      "from": "cloud.scope.Scope"
+      "from": "cloud.scope.Scope",
+      "fields": {
+        "placement": {
+          "from": "cloud.scope.Scope.placement",
+          "note": "{host: <name>} or {pool: <name>, lease: {max_hours}}; placement_form otherwise"
+        }
+      }
     },
     "semantic_store": {
       "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",

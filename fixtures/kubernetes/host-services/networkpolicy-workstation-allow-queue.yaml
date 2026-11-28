@@ -1,0 +1,47 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-queue
+  namespace: workstation
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: queue
+  annotations:
+    cloudspec/part: queue
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:4384cc3bd0619dce68642b1b62e645ff079baa3232d2b56b72b9f81ba532d132
+    cloudspec/source-path: parts.queue
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: queue
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - ports:
+    - protocol: TCP
+      port: 8080
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: runner
+      namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: build-node
+    ports:
+    - protocol: TCP
+      port: 2222
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53

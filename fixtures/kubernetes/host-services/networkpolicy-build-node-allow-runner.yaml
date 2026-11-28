@@ -1,0 +1,33 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-runner
+  namespace: build-node
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: runner
+  annotations:
+    cloudspec/part: runner
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:4384cc3bd0619dce68642b1b62e645ff079baa3232d2b56b72b9f81ba532d132
+    cloudspec/source-path: parts.runner
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: runner
+  policyTypes:
+  - Ingress
+  ingress:
+  - ports:
+    - protocol: TCP
+      port: 2222
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: queue
+      namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: workstation
+    ports:
+    - protocol: TCP
+      port: 2222

@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: runner
+  namespace: build-node
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: runner
+  annotations:
+    cloudspec/part: runner
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:4384cc3bd0619dce68642b1b62e645ff079baa3232d2b56b72b9f81ba532d132
+    cloudspec/source-path: parts.runner
+spec:
+  selector:
+    app.kubernetes.io/name: runner
+  ports:
+  - port: 2222
+    targetPort: 2222

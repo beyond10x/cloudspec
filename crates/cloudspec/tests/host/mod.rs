@@ -1,10 +1,11 @@
 //! The constructs of a host and its scopes: a process workload (kind `process`, isolation `none`
-//! with `run_as`, `upgrade`), each accepted or refused by the architecture check by name, and
-//! what `generate kubernetes` makes of it.
+//! with `run_as`, `upgrade`), a scope's `placement`, each accepted or refused by the architecture
+//! check by name, and what `generate kubernetes` makes of it (golden:
+//! `fixtures/kubernetes/host-services`).
 
 use serde_json::Value;
 
-use super::{cloudspec, coverage, entry, files, scratch, G};
+use super::{cloudspec, coverage, entry, files, fixtures, fx, ok, scratch, G};
 
 /// The head of every architecture of these tests: one scope `ws`.
 const HEAD: &str = "format: cloudspec-architecture/1
@@ -167,4 +168,83 @@ fn generate_kubernetes_refuses_a_process_workload_by_name_and_writes_no_manifest
         .filter_map(|e| e["rule"].as_str())
         .collect();
     assert_eq!(refusals, ["process_no_kubernetes_form"]);
+}
+
+/// An architecture whose scope `ws` has the placement `p`.
+fn placed(name: &str, p: &str) -> String {
+    let path = scratch(name).join("arch.yaml");
+    let text = format!("{HEAD}    placement: {p}\n");
+    std::fs::write(&path, text).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+#[test]
+fn a_scope_is_placed_on_a_host_or_on_a_leased_pool() {
+    for (name, p) in [
+        ("host", "{host: workstation}"),
+        ("pool", "{pool: build}"),
+        ("lease", "{pool: build, lease: {max_hours: 8}}"),
+    ] {
+        valid(&placed(&format!("host-placement-{name}"), p));
+    }
+}
+
+#[test]
+fn a_placement_of_another_form_is_refused_as_placement_form() {
+    for (name, p) in [
+        ("both", "{host: workstation, pool: build}"),
+        ("neither", "{}"),
+        ("lease-on-host", "{host: workstation, lease: {max_hours: 8}}"),
+        ("zero-hours", "{pool: build, lease: {max_hours: 0}}"),
+        ("lease-form", "{pool: build, lease: {hours: 8}}"),
+        ("unknown-key", "{pool: build, zone: a}"),
+        ("empty-host", "{host: ''}"),
+        ("scalar", "workstation"),
+    ] {
+        let f = placed(&format!("host-placement-bad-{name}"), p);
+        refused(&f, "placement_form", "ws", "parts.ws.placement");
+    }
+}
+
+#[test]
+fn a_host_placement_is_a_node_selector_with_loss_and_a_pool_a_node_affinity() {
+    let from = fx("cloudspec/host-services.yaml");
+    let out = scratch("host-services").join("out");
+    ok(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        &from,
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    let golden = fixtures().join("kubernetes/host-services");
+    assert_eq!(files(&out), files(&golden));
+    let read = |f: &str| -> serde_norway::Value {
+        serde_norway::from_slice(&std::fs::read(golden.join(f)).unwrap()).unwrap()
+    };
+    let queue = read("deployment-workstation-queue.yaml");
+    let pod = &queue["spec"]["template"]["spec"];
+    assert_eq!(
+        pod["nodeSelector"]["kubernetes.io/hostname"].as_str(),
+        Some("workstation")
+    );
+    assert!(pod.get("affinity").is_none());
+    let runner = read("deployment-build-node-runner.yaml");
+    let pod = &runner["spec"]["template"]["spec"];
+    let expr = &pod["affinity"]["nodeAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]
+        ["nodeSelectorTerms"][0]["matchExpressions"][0];
+    assert_eq!(expr["key"].as_str(), Some("cloudspec/pool"));
+    assert_eq!(expr["operator"].as_str(), Some("In"));
+    assert_eq!(expr["values"][0].as_str(), Some("build"));
+    assert!(pod.get("nodeSelector").is_none());
+    let cov = coverage(&golden.join("coverage.json"));
+    assert_eq!(
+        entry(&cov, G, "parts.workstation.placement")["status"],
+        "mapped_with_loss"
+    );
+    assert_eq!(entry(&cov, G, "parts.build-node.placement")["status"], "mapped");
+    let lease = entry(&cov, G, "parts.build-node.placement.lease");
+    assert_eq!(lease["status"], "mapped_with_loss");
+    assert!(lease["note"].as_str().unwrap().contains("8 h"), "{lease}");
 }

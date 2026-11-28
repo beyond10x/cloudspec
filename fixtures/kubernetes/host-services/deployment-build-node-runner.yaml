@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: runner
+  namespace: build-node
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: runner
+  annotations:
+    cloudspec/part: runner
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:4384cc3bd0619dce68642b1b62e645ff079baa3232d2b56b72b9f81ba532d132
+    cloudspec/source-path: parts.runner
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: runner
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: runner
+      annotations:
+        cloudspec/part: runner
+        cloudspec/source-format: cloudspec-architecture/1
+        cloudspec/source-digest: sha256:4384cc3bd0619dce68642b1b62e645ff079baa3232d2b56b72b9f81ba532d132
+        cloudspec/source-path: parts.runner
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: runner
+        image: registry.example/runner@sha256:5555555555555555555555555555555555555555555555555555555555555555
+        ports:
+        - containerPort: 2222
+        resources:
+          requests:
+            cpu: 4000m
+            memory: 8192Mi
+          limits:
+            cpu: 4000m
+            memory: 8192Mi
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: cloudspec/pool
+                operator: In
+                values:
+                - build

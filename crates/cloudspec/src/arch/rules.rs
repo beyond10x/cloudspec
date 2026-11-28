@@ -3,6 +3,8 @@
 //!
 //! - `run_as_missing`: a workload of kind `process` under isolation `none` with no
 //!   `run_as: {user}` (`story:workload-process-daemon`);
+//! - `placement_form`: a scope `placement` that is not `{host: <name>}` or `{pool: <name>,
+//!   lease: {max_hours: <n >= 1>}}` (lease optional) (`story:scope-placement`);
 //! - `unknown_value` also for an `upgrade` that is neither `restart` nor `{reload: {signal}}`.
 
 use serde_norway::Value;
@@ -27,6 +29,11 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value) {
     let pp = format!("parts.{pn}");
     if str_at(p, &["block"]) == Some("workloads") && str_at(p, &["kind"]) == Some("process") {
         process(c, pn, &pp, p);
+    }
+    if str_at(p, &["block"]) == Some("scope") {
+        if let Some(v) = p.get("placement") {
+            placement(c, pn, &pp, v);
+        }
     }
 }
 
@@ -64,5 +71,51 @@ fn process(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
                 format!("{pp}.upgrade: restart, or {{reload: {{signal: <NAME>}}}} with the signal's name without SIG (HUP, USR2)"),
             );
         }
+    }
+}
+
+/// A non-empty string.
+fn name(v: Option<&Value>) -> bool {
+    v.and_then(Value::as_str).is_some_and(|x| !x.trim().is_empty())
+}
+
+/// What is wrong with a scope's placement, if anything.
+pub fn placement_fault(v: &Value) -> Option<&'static str> {
+    if v.as_mapping().is_none() {
+        return Some("a placement is a mapping");
+    }
+    let keys: Vec<&str> = entries(Some(v)).iter().map(|(k, _)| *k).collect();
+    if keys.iter().any(|k| !matches!(*k, "host" | "pool" | "lease")) {
+        return Some("a placement holds host, or pool with an optional lease, and nothing else");
+    }
+    match (v.get("host"), v.get("pool")) {
+        (Some(_), Some(_)) => return Some("a placement names a host or a pool, not both"),
+        (None, None) => return Some("a placement names a host or a pool"),
+        (Some(h), None) if !name(Some(h)) => return Some("host is a name"),
+        (None, Some(p)) if !name(Some(p)) => return Some("pool is a name"),
+        _ => {}
+    }
+    if let Some(l) = v.get("lease") {
+        if v.get("pool").is_none() {
+            return Some("a lease is of a pool's machine; a host placement has none");
+        }
+        let keys: Vec<&str> = entries(Some(l)).iter().map(|(k, _)| *k).collect();
+        let hours = l.get("max_hours").and_then(Value::as_u64);
+        if keys != ["max_hours"] || hours.is_none_or(|h| h < 1) {
+            return Some("a lease is {max_hours: <whole hours, at least 1>}");
+        }
+    }
+    None
+}
+
+/// `placement_form` for a placement that is neither `{host}` nor `{pool, lease?}`.
+fn placement(c: &mut Checker, pn: &str, pp: &str, v: &Value) {
+    if let Some(why) = placement_fault(v) {
+        c.add(
+            "placement_form",
+            pn,
+            &format!("{pp}.placement"),
+            format!("{pp}.placement: {why}"),
+        );
     }
 }

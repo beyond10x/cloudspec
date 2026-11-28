@@ -9,9 +9,10 @@ use serde_json::Value;
 
 use super::{cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T};
 
-const RULES: [&str; 9] = [
+const RULES: [&str; 10] = [
     "border_without_part",
     "link_declared_twice",
+    "placement_form",
     "run_as_missing",
     "unknown_block",
     "unknown_container",
@@ -149,7 +150,7 @@ fn an_unknown_field_is_named_with_its_path() {
     assert_eq!(
         got,
         [
-            ("shop", "parts.shop.placement"),
+            ("shop", "parts.shop.region"),
             ("api", "parts.api.run_as"),
             ("api", "parts.api.shape"),
         ]

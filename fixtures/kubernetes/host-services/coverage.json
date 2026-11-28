@@ -1,0 +1,191 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:4384cc3bd0619dce68642b1b62e645ff079baa3232d2b56b72b9f81ba532d132"
+      },
+      "counts": {
+        "mapped": 28,
+        "mapped_with_loss": 2,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "parts.workstation",
+          "status": "mapped",
+          "to": "Namespace workstation",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.workstation.placement",
+          "status": "mapped_with_loss",
+          "to": "nodeSelector kubernetes.io/hostname: workstation on every pod of namespace workstation",
+          "note": "host workstation is matched against the node label kubernetes.io/hostname: a host that is no node of the cluster is never reached, and the scope shares the cluster's nodes and control plane with every other namespace"
+        },
+        {
+          "object": "parts.build-node",
+          "status": "mapped",
+          "to": "Namespace build-node",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.build-node.placement",
+          "status": "mapped",
+          "to": "nodeAffinity cloudspec/pool In [build] on every pod of namespace build-node",
+          "note": "required node affinity: the target's nodes of pool build carry the label cloudspec/pool: build"
+        },
+        {
+          "object": "parts.build-node.placement.lease",
+          "status": "mapped_with_loss",
+          "note": "a lease of at most 8 h has no Kubernetes form: a node has no lease end; the runtime that leases the pool's machines ends them"
+        },
+        {
+          "object": "parts.queue",
+          "status": "mapped",
+          "to": "Deployment workstation/queue",
+          "note": "a service"
+        },
+        {
+          "object": "parts.queue.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.queue.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.queue.ports",
+          "status": "mapped",
+          "to": "containerPort and Service queue",
+          "note": ""
+        },
+        {
+          "object": "parts.queue.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.queue.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.queue.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.queue.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.runner",
+          "status": "mapped",
+          "to": "Deployment build-node/runner",
+          "note": "a service"
+        },
+        {
+          "object": "parts.runner.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.runner.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.runner.ports",
+          "status": "mapped",
+          "to": "containerPort and Service runner",
+          "note": ""
+        },
+        {
+          "object": "parts.runner.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.runner.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.runner.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.runner.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "to": "Service runner",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.workstation.network",
+          "status": "mapped",
+          "to": "NetworkPolicy workstation/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.build-node.network",
+          "status": "mapped",
+          "to": "NetworkPolicy build-node/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.queue.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy workstation/allow-queue ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "parts.runner.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy build-node/allow-runner ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 2222"
+        },
+        {
+          "object": "links[0].network",
+          "status": "mapped",
+          "to": "NetworkPolicy build-node/allow-runner ingress[1], NetworkPolicy workstation/allow-queue egress[0]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "parts.queue.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy workstation/allow-queue egress[1]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
+        }
+      ]
+    }
+  ]
+}

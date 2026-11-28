@@ -1,0 +1,18 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: workstation
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: workstation
+  annotations:
+    cloudspec/part: workstation
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:4384cc3bd0619dce68642b1b62e645ff079baa3232d2b56b72b9f81ba532d132
+    cloudspec/source-path: parts.workstation
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress
