@@ -1,0 +1,21 @@
+version: '3'
+
+tasks:
+  default:
+    cmds: [{task: check}]
+
+  check:
+    desc: The gate, locally and in CI. Validate the planning store, then each ESS specification that exists.
+    cmds:
+      - task: check:plan
+      - task: check:spec
+
+  check:plan:
+    desc: Validate the AEP planning store under .engineering/.
+    cmds:
+      - aep plan artifact validate
+
+  check:spec:
+    desc: Validate blocks/ (system cloud) and studio/ (system studio) with ess specify validate --strict-requires; a directory without ess-inputs.yaml is reported and skipped.
+    cmds:
+      - for d in blocks studio; do if [ -f "$d/ess-inputs.yaml" ]; then ess specify validate --path "$d" --strict-requires || exit 1; else echo "$d/ess-inputs.yaml absent, no specification to validate"; fi; done
