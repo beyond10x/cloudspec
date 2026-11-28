@@ -1,5 +1,5 @@
-//! The one integration-test binary of cloudspec-sim. No test reads the weft spec (it changes under
-//! other sessions); the fixture under `tests/fixture` is a two-command model.
+//! The one integration-test binary of cloudspec-sim. Every test reads only files of this crate:
+//! the fixtures under `tests/` (`tests/fixture` is a two-command model).
 
 use std::path::PathBuf;
 
@@ -10,8 +10,6 @@ use cloudspec_sim::explore::{self, Config};
 use cloudspec_sim::gen::Candidates;
 use cloudspec_sim::rng::Rng;
 use cloudspec_sim::walk::{bound_emits, Session};
-
-mod ratchet;
 
 fn fixture() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixture")
@@ -132,9 +130,11 @@ fn a_session_keeps_a_shadow_row_per_answer_and_reads_views() {
     assert!(pattern.matches(&sess).is_some());
 }
 
+/// Two experiments of the multi-tenant example (weft's `sim/experiments` at 6798e7d), kept under
+/// the old format name `weft-sim-experiment/1`, which the loader still reads.
 #[test]
 fn the_committed_experiments_parse() {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sim/experiments");
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/experiments");
     let mut n = 0;
     for entry in std::fs::read_dir(&dir).unwrap() {
         let path = entry.unwrap().path();
@@ -1592,10 +1592,10 @@ fn replay_refuses_an_unknown_walk_and_fails_on_a_kpi_that_differs() {
 
 // ---- the page's search player -----------------------------------------------------------------
 
-/// The command that writes the fixture pages again (`website/ux/fixtures/sim-player*.html`), named by
-/// the tests that compare them; the browser checks of the player read them.
+/// The command that writes the fixture pages again (`tests/pages/sim-player*.html`), named by
+/// the tests that compare them.
 const WRITE_PLAYER_FIXTURE: &str =
-    "cd tools/sim && CLOUDSPEC_SIM_WRITE_PLAYER_FIXTURE=1 cargo nextest run the_player_page";
+    "CLOUDSPEC_SIM_WRITE_PLAYER_FIXTURE=1 cargo nextest run -p cloudspec-sim the_player_page";
 
 /// The snapshot the fixture page inlines: the counters, hits and search of a fit run of the search
 /// fixture, and the spec and output paths it was given (relative). Times, the command line and the
@@ -1654,11 +1654,11 @@ fn inlined(page: &str, name: &str) -> serde_json::Value {
         .expect("the inlined value is JSON")
 }
 
-/// Writes `page` to the committed fixture `name` under `website/ux/fixtures/` when asked, else
+/// Writes `page` to the committed fixture `name` under `tests/pages/` when asked, else
 /// compares it byte for byte.
 fn hold_fixture(name: &str, page: &str) {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../website/ux/fixtures")
+        .join("tests/pages")
         .join(name);
     if std::env::var_os("CLOUDSPEC_SIM_WRITE_PLAYER_FIXTURE").is_some() {
         std::fs::write(&path, page).unwrap();
@@ -1671,7 +1671,7 @@ fn hold_fixture(name: &str, page: &str) {
             .take_while(|(a, b)| a == b)
             .count();
         panic!(
-            "website/ux/fixtures/{name} differs from the page rendered from the fixture search at byte {at} ({} bytes committed, {} rendered); write it again with: {WRITE_PLAYER_FIXTURE}",
+            "tests/pages/{name} differs from the page rendered from the fixture search at byte {at} ({} bytes committed, {} rendered); write it again with: {WRITE_PLAYER_FIXTURE}",
             committed.len(),
             page.len()
         );
@@ -1724,7 +1724,7 @@ fn the_player_page_of_the_fixture_search_is_the_committed_fixture() {
 /// script: `<!--<script` there would put the HTML parser into the double-escaped script state, and
 /// the page's own `</script>` would no longer end the script. The inlined values hold no comment
 /// opener or script tag, read back unchanged, and the committed page
-/// `website/ux/fixtures/sim-player-markup.html` shows them as text (`sim-player.spec.ts`).
+/// `tests/pages/sim-player-markup.html` shows them as text.
 #[test]
 fn the_player_page_inlines_markup_in_recorded_values_as_data() {
     const AXIS_VALUE: &str = "<!--<script>";
