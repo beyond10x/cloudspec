@@ -1,0 +1,94 @@
+format: cloudspec-architecture/1
+architecture: helpdesk
+summary: One core unit that packs a runtime, a loop and the two border channels a user reaches (a page and a chat); the loop and the runtime both call one external model.
+source:
+  format: agenticspec-deployment/1
+  digest: sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6
+  path: architecture.document
+parts:
+  desk:
+    block: scope
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6
+      path: binding.name
+  assistant:
+    block: workloads
+    kind: service
+    in: desk
+    replicas: 1
+    image: registry.example/assistant@sha256:abababababababababababababababababababababababababababababababab
+    claims:
+      cpu_millis: 500
+      memory_mib: 256
+    isolation: none
+    ports:
+    - port: 8080
+      bind: all
+      name: http
+      protocol: http
+    - port: 8081
+      bind: all
+      name: websocket
+      protocol: websocket
+    checks:
+      ready:
+        kind: http
+        path: /ready
+        port: 8080
+    secrets: []
+    egress:
+    - name: model
+      to: model
+      carries: model_call
+      link: loop -> model carries model_call
+      named: true
+      address: models.example:443
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6
+      path: units.assistant
+  model:
+    block: model
+    kind: hosted
+    external: true
+    reach:
+      address: models.example:443
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6
+      path: architecture.document.parts.model
+  user:
+    block: actors
+    kind: human
+    external: true
+    reach:
+      name: user
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6
+      path: architecture.document.parts.user
+links:
+- from: user
+  to: assistant
+  carries: request
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6
+    path: architecture.document.links[0]
+- from: user
+  to: assistant
+  carries: message
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6
+    path: architecture.document.links[1]
+- from: assistant
+  to: model
+  carries: model_call
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6
+    path: architecture.document.links[3]
+border:
+- assistant

@@ -1,0 +1,63 @@
+format: agenticspec-deployment/1
+generator: agenticspec 0.5.0
+architecture:
+  name: helpdesk
+  document:
+    format: agenticspec-architecture/1
+    architecture: helpdesk
+    summary: One core unit that packs a runtime, a loop and the two border channels a user reaches (a page and a chat); the loop and the runtime both call one external model.
+    parts:
+      assistant: {block: runtime}
+      loop: {block: loop}
+      page: {block: channel, kind: page}
+      chat: {block: channel, kind: chat}
+      model: {block: model, kind: hosted}
+      user: {block: principal, kind: human}
+    links:
+    - {from: user, to: page, carries: request}
+    - {from: user, to: chat, carries: message}
+    - {from: page, to: loop, carries: task}
+    - {from: loop, to: model, carries: model_call}
+    - {from: assistant, to: model, carries: model_call}
+    border: [page, chat]
+binding:
+  name: desk
+  document:
+    format: agenticspec-binding/1
+    binding: desk
+    architecture: helpdesk
+    target: {isolation: container, network_policy: enforced}
+packing:
+  strategy: units
+  document:
+    units:
+    - {name: assistant, kind: core, parts: [assistant, loop, page, chat], replicas: 1}
+    external:
+    - {part: model, kind: model, reach: {address: "models.example:443"}}
+    - {part: user, kind: principal, reach: {name: user}}
+external: []
+units:
+- name: assistant
+  kind: core
+  parts: [assistant, loop, page, chat]
+  replicas: 1
+  code: {runtime: "sha256:abababababababababababababababababababababababababababababababab"}
+  claims: {accelerators: 0, cpu_millis: 500, memory_mib: 256, volumes: []}
+  isolation: none
+  checks:
+    ready: {kind: http, path: /ready, port: 8080}
+  egress:
+  - {name: model, link: loop -> model carries model_call, to: model, carries: model_call, named: true, address: "models.example:443"}
+  secrets: []
+  roles: []
+ingress:
+- {unit: assistant, part: page, ingress: web, protocol: http, port: 8080, bind: all}
+- {unit: assistant, part: chat, ingress: chat, protocol: websocket, port: 8081, bind: all}
+requirements: []
+nested: {}
+agents: {}
+runtimes:
+  sha256:abababababababababababababababababababababababababababababababab:
+    image: registry.example/assistant
+    name: assistant
+digest: sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6
