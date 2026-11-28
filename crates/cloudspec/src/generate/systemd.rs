@@ -12,9 +12,18 @@
 //! doubled, a word with blanks, quotes or a backslash in double quotes).
 //! Shape `daemon` or `service` (or none) is `Type=exec`, wanted by `default.target` (user) or
 //! `multi-user.target` (system); shape `job` is `Type=oneshot` with no `[Install]`: started on
-//! demand. `upgrade: restart` (the default) is `Restart=on-failure`; `upgrade: {reload: {signal}}`
-//! adds `ExecReload=/bin/kill -<signal> $MAINPID` and `KillMode=process`, so a clean exit of the
-//! old process after a hand-over starts no second copy and does not kill its successor.
+//! demand. `upgrade: {reload: {signal}}` adds `ExecReload=/bin/kill -<signal> $MAINPID`: the
+//! process re-executes in place; with `new_pid: true` it hands over to a successor with another
+//! process ID, and `KillMode=process` keeps the successor running when the old process exits.
+//!
+//! The host settings of a process (`story:systemd-unit-fidelity`): `restart` is `Restart=`,
+//! `RestartSec=` and `RestartPreventExitStatus=` (not declared: `Restart=on-failure` on a daemon
+//! or service); `stop` is `TimeoutStopSec=` and `KillMode=` (`main` process, `group`
+//! control-group, `mixed`); `limits` are `CPUQuota=`, `MemoryMax=` and `LimitNOFILE=`;
+//! `priority.cpu` is `CPUWeight=` (20, 100, 1000); each `prestart` command is `ExecStartPre=`
+//! (`+` when privileged); each `environment_files` entry is `EnvironmentFile=` (`-` when
+//! optional). A process with `per: <scope>` is a template unit `<part>@.service`, one instance
+//! per instance of that scope, with `${instance}` as `%i`.
 //!
 //! `environment` is one `Environment=` line per variable.
 //!
@@ -27,13 +36,14 @@
 //! `ListenStream=<path>` or `ListenFIFO=<path>`, `Accept=no`, named by `FileDescriptorName=` and
 //! listed in the service's `Sockets=` (socket activation); with `activation: none` (the default)
 //! the process creates the path itself and no unit is written. A TCP port gets no unit: the
-//! process binds it. A host directory is `ReadWritePaths=` or `ReadOnlyPaths=` by `mode` at its
-//! own path, `BindPaths=` or `BindReadOnlyPaths=` at another. `${runtime_dir}` and `${home}` (a
-//! user unit only; the check refuses them elsewhere) are written as the specifiers `%t` and `%h`
-//! wherever they stand: in a path, in any word of `command` and in an `environment` value.
-//! `claims` are `CPUQuota=` and `MemoryMax=`, with loss (a
-//! ceiling, not a reservation); a check has no systemd form (loss: systemd has no readiness
-//! probe).
+//! process binds it. A host directory is `ReadOnlyPaths=` at its own path for `mode: ro`,
+//! `BindPaths=` or `BindReadOnlyPaths=` at another; read-write at its own path it is
+//! `ReadWritePaths=` only when a protection setting is on. `${runtime_dir}`, `${home}` (a user
+//! unit only; the check refuses them elsewhere) and `${instance}` are written as the specifiers
+//! `%t`, `%h` and `%i` wherever they stand: in a path, in any word of a command, in an
+//! `environment` value. `claims` have no line (loss: a reservation, and a ceiling would cap all
+//! the work a daemon runs as its children); a check has no systemd form (loss: systemd has no
+//! readiness probe).
 //!
 //! Refused by name: a workload of kind `service` (`container_no_systemd_form`), `agent`
 //! (`agent_no_systemd_form`) or `frontend` (`frontend_no_systemd_form`), a secret
@@ -41,7 +51,9 @@
 //! (`block_no_systemd_form`), a process with an isolation other than `none`
 //! (`isolation_no_systemd_form`), without `run_as` (`run_as_unset`), without `command`
 //! (`command_missing`), of another shape (`shape_no_systemd_form`), or whose unit name systemd
-//! does not accept (`unit_name_invalid`). Mapped with loss: data links and links between scopes
+//! does not accept (`unit_name_invalid`), `restart` policy `always` on a job
+//! (`restart_no_systemd_form`), socket activation on a process with `per`
+//! (`socket_per_instance_no_systemd_form`). Mapped with loss: data links and links between scopes
 //! (no network rule is written), egress, contract needs, the border and `parity`.
 //!
 //! Unlike the Kubernetes generator, the units that can be written are written when other parts are
@@ -78,8 +90,14 @@ fn plain(x: &str) -> String {
     x.replace('%', "%%")
 }
 
-/// The placeholders of the deploying user and the specifiers of the user manager they become.
-const SPECIFIERS: [(&str, &str); 2] = [("${runtime_dir}", "%t"), ("${home}", "%h")];
+/// The placeholders and the specifiers they become: the deploying user's runtime directory and
+/// home (of the user manager), and the instance of a template unit (a workload with `per`; the
+/// check refuses `${instance}` elsewhere).
+const SPECIFIERS: [(&str, &str); 3] = [
+    ("${runtime_dir}", "%t"),
+    ("${home}", "%h"),
+    ("${instance}", "%i"),
+];
 
 /// A value with each placeholder of the deploying user (`${runtime_dir}`, `${home}`) written as
 /// its specifier (`%t`, `%h`) wherever it stands, and every other `%` doubled; with `exec` (a word
@@ -488,12 +506,17 @@ fn cpu_quota(millis: u64) -> String {
 
 /// `ExecStart=` of a command, each word quoted.
 fn exec_start(argv: &[&str]) -> String {
+    format!("ExecStart={}", exec_line(argv))
+}
+
+/// A command line: each word quoted, the first as a program.
+fn exec_line(argv: &[&str]) -> String {
     let exec: Vec<String> = argv
         .iter()
         .enumerate()
         .map(|(i, w)| quote(w, i == 0))
         .collect();
-    format!("ExecStart={}", exec.join(" "))
+    exec.join(" ")
 }
 
 /// The note on a program named without a path.
@@ -666,11 +689,52 @@ fn process(
     } else {
         format!("user {user}")
     };
+    let per = str_at(p, &["per"]);
+    let stem = match per {
+        Some(_) => format!("{pn}@"),
+        None => pn.to_owned(),
+    };
+    let unit = format!("{dir}/{stem}.service");
+    // A protection setting (ProtectSystem=, ProtectHome=) makes the host read-only to the unit;
+    // only then does a read-write host directory need ReadWritePaths=.
+    let protected = false;
     let mut service = Vec::new();
     service.push(format!("Type={}", if job { "oneshot" } else { "exec" }));
+    for (j, s) in seq(p.get("prestart")).iter().enumerate() {
+        let words: Vec<&str> = seq(s.get("command"))
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        let privileged = s.get("privileged").and_then(Value::as_bool) == Some(true);
+        let line = format!(
+            "ExecStartPre={}{}",
+            if privileged { "+" } else { "" },
+            exec_line(&words)
+        );
+        let o = format!("{pp}.prestart[{j}]");
+        if privileged && deployer {
+            step.loss(
+                &o,
+                Some(&line),
+                "privileged: + lifts the sandbox only; a user manager has no more rights than the deploying user, so the command runs as that user",
+            );
+        } else if privileged {
+            step.mapped(
+                &o,
+                &line,
+                &format!("privileged: + runs it as root, not as {who}, before the process starts"),
+            );
+        } else {
+            step.mapped(
+                &o,
+                &line,
+                &format!("run as {who} before the process starts, in list order"),
+            );
+        }
+        service.push(line);
+    }
     service.push(exec_start(&argv));
     let lookup = lookup(&argv);
-    let unit = format!("{dir}/{pn}.service");
     step.mapped(
         &pp,
         &unit,
@@ -679,6 +743,13 @@ fn process(
             if deployer { "user" } else { "system" }
         ),
     );
+    if let Some(s) = per {
+        step.loss(
+            &format!("{pp}.per"),
+            Some(&unit),
+            &format!("a template unit, one instance per instance of scope {s} ({stem}<instance>.service; ${{instance}} is %i); which instances run is not written: whoever installs the unit starts or enables one per instance of {s}"),
+        );
+    }
     if let Some(i) = isolation {
         step.mapped(
             &format!("{pp}.isolation"),
@@ -695,38 +766,140 @@ fn process(
             format!("User={user}: a system unit (/etc/systemd/system)")
         },
     );
+
     let signal = str_at(p, &["upgrade", "reload", "signal"]);
-    let upgrade = p.get("upgrade").map(|_| format!("{pp}.upgrade"));
+    let new_pid = at(p, &["upgrade", "reload", "new_pid"]).and_then(Value::as_bool) == Some(true);
+    let upgrade = format!("{pp}.upgrade");
+    let mut kill_process = false;
     if job {
-        if let Some(o) = &upgrade {
+        if p.get("upgrade").is_some() {
             step.loss(
-                o,
+                &upgrade,
                 None,
                 "shape job: a run ends; systemd neither reloads nor restarts it, the next start runs the new version",
             );
         }
     } else if let Some(sig) = signal {
-        service.push(format!("ExecReload=/bin/kill -{sig} $MAINPID"));
-        service.push("KillMode=process".into());
-        service.push("Restart=on-failure".into());
-        step.loss(
-            upgrade.as_deref().unwrap_or(&pp),
-            Some(&format!("ExecReload=/bin/kill -{sig} $MAINPID, KillMode=process, Restart=on-failure")),
-            &format!("systemctl reload sends SIG{sig} to the main process and restarts nothing; a clean exit of the old process after a hand-over starts no second copy, and KillMode=process leaves its successor running; a successor with another process ID is no longer tracked by systemd (the format declares no hand-over notification)"),
-        );
+        let reload = format!("ExecReload=/bin/kill -{sig} $MAINPID");
+        service.push(reload.clone());
+        if new_pid {
+            kill_process = true;
+            step.loss(
+                &upgrade,
+                Some(&format!("{reload}, KillMode=process")),
+                &format!("systemctl reload sends SIG{sig} to the main process and restarts nothing; new_pid: the process hands over to a successor with another process ID, so KillMode=process leaves the successor running when the old process exits, and a stop reaches the main process only; the successor is no longer tracked by systemd (the format declares no hand-over notification)"),
+            );
+        } else {
+            step.mapped(
+                &upgrade,
+                &reload,
+                &format!("systemctl reload sends SIG{sig} to the main process and restarts nothing; the process re-executes in place under the same process ID, which systemd keeps tracking"),
+            );
+        }
     } else {
-        service.push("Restart=on-failure".into());
-        let o = upgrade.unwrap_or(format!("{pp}.upgrade"));
         step.mapped(
-            &o,
-            "Restart=on-failure",
+            &upgrade,
+            "",
             if p.get("upgrade").is_some() {
-                "restart: a new version starts with systemctl restart; systemd restarts the process when it fails"
+                "restart: a new version starts with systemctl restart"
             } else {
-                "not declared, restart: a new version starts with systemctl restart; systemd restarts the process when it fails"
+                "not declared, restart: a new version starts with systemctl restart"
             },
         );
     }
+
+    let restart = format!("{pp}.restart");
+    match p.get("restart") {
+        Some(r) => {
+            let policy = str_at(r, &["policy"]).unwrap_or("on_failure");
+            if job && policy == "always" {
+                step.refuse(
+                    &restart,
+                    "restart_no_systemd_form",
+                    "policy always on shape job: a oneshot unit is started again only on failure (Restart=on-failure)",
+                );
+            } else {
+                let mut lines = vec![format!(
+                    "Restart={}",
+                    match policy {
+                        "always" => "always",
+                        "never" => "no",
+                        _ => "on-failure",
+                    }
+                )];
+                if let Some(d) = str_at(r, &["delay"]) {
+                    lines.push(format!("RestartSec={}", plain(d)));
+                }
+                let codes: Vec<String> = seq(r.get("keep_down_on_exit"))
+                    .iter()
+                    .filter_map(text)
+                    .collect();
+                if !codes.is_empty() {
+                    lines.push(format!("RestartPreventExitStatus={}", codes.join(" ")));
+                }
+                step.mapped(
+                    &restart,
+                    &lines.join(", "),
+                    &format!("policy {policy}: systemd starts the process again by it, after the delay; an exit with a code in keep_down_on_exit keeps it down"),
+                );
+                service.extend(lines);
+            }
+        }
+        None if !job => {
+            service.push("Restart=on-failure".into());
+            step.mapped(
+                &restart,
+                "Restart=on-failure",
+                "not declared: systemd starts the process again when it fails",
+            );
+        }
+        None => {}
+    }
+
+    let stop = format!("{pp}.stop");
+    if let Some(g) = str_at(p, &["stop", "grace"]) {
+        let line = format!("TimeoutStopSec={}", plain(g));
+        step.mapped(
+            &format!("{stop}.grace"),
+            &line,
+            "the time between the stop signal and the kill",
+        );
+        service.push(line);
+    }
+    let kill = str_at(p, &["stop", "kill"]);
+    if kill_process {
+        service.push("KillMode=process".into());
+        if let Some(k) = kill.filter(|k| *k != "main") {
+            step.loss(
+                &format!("{stop}.kill"),
+                Some("KillMode=process"),
+                &format!("kill {k}: the hand-over of upgrade (new_pid) needs KillMode=process, so a stop reaches the main process only"),
+            );
+        } else if kill.is_some() {
+            step.mapped(
+                &format!("{stop}.kill"),
+                "KillMode=process",
+                "kill main: a stop reaches the main process only",
+            );
+        }
+    } else if let Some(k) = kill {
+        let (mode, what) = match k {
+            "main" => ("process", "the main process only"),
+            "mixed" => (
+                "mixed",
+                "the stop signal to the main process, the kill to every process of the unit",
+            ),
+            _ => ("control-group", "every process the unit started"),
+        };
+        let line = format!("KillMode={mode}");
+        step.mapped(
+            &format!("{stop}.kill"),
+            &line,
+            &format!("kill {k}: a stop reaches {what}"),
+        );
+        service.push(line);
+    }
+
     if !deployer {
         service.push(format!("User={}", plain(user)));
     }
@@ -745,6 +918,24 @@ fn process(
         );
         service.extend(env);
     }
+    for (i, f) in seq(p.get("environment_files")).iter().enumerate() {
+        let optional = f.get("optional").and_then(Value::as_bool) == Some(true);
+        let line = format!(
+            "EnvironmentFile={}{}",
+            if optional { "-" } else { "" },
+            path(str_at(f, &["path"]).unwrap_or(""))
+        );
+        step.mapped(
+            &format!("{pp}.environment_files[{i}]"),
+            &line,
+            if optional {
+                "read at start; a missing file is no error"
+            } else {
+                "read at start; a missing file fails the start"
+            },
+        );
+        service.push(line);
+    }
 
     let mut sockets = Vec::new();
     for (i, x) in seq(p.get("ports")).iter().enumerate() {
@@ -759,6 +950,14 @@ fn process(
                     &xp,
                     "",
                     &format!("activation none: bound by the process, which creates the {k} {sock} itself; no socket unit"),
+                );
+                continue;
+            }
+            if let Some(s) = per {
+                step.refuse(
+                    &xp,
+                    "socket_per_instance_no_systemd_form",
+                    &format!("activation socket on a process per {s}: one socket unit would serve every instance of the template unit at one path; the generator writes no socket template"),
                 );
                 continue;
             }
@@ -840,27 +1039,56 @@ fn process(
         service.push(format!("Sockets={}", sockets.join(" ")));
     }
 
-    let mut claims = Vec::new();
-    if let Some(c) = at(p, &["claims", "cpu_millis"]).and_then(Value::as_u64) {
-        claims.push(format!("CPUQuota={}", cpu_quota(c)));
-    }
-    if let Some(m) = at(p, &["claims", "memory_mib"]).and_then(Value::as_u64) {
-        claims.push(format!("MemoryMax={m}M"));
-    }
-    if !claims.is_empty() {
+    if let Some(c) = p.get("claims") {
+        let what: Vec<String> = [("cpu_millis", "m CPU"), ("memory_mib", " MiB")]
+            .iter()
+            .filter_map(|(k, u)| Some(format!("{}{u}", at(c, &[k]).and_then(text)?)))
+            .collect();
         step.loss(
             &format!("{pp}.claims"),
-            Some(&claims.join(", ")),
-            "a claim reserves; systemd enforces it as a ceiling and reserves nothing",
+            None,
+            &format!("claims are a reservation ({}): systemd reserves nothing, and a ceiling would cap all the work the process runs as its children; no directive (a ceiling is limits)", what.join(", ")),
         );
-        service.extend(claims);
+    }
+    let mut limits = Vec::new();
+    if let Some(c) = at(p, &["limits", "cpu_millis"]).and_then(Value::as_u64) {
+        limits.push(format!("CPUQuota={}", cpu_quota(c)));
+    }
+    if let Some(m) = at(p, &["limits", "memory_mib"]).and_then(Value::as_u64) {
+        limits.push(format!("MemoryMax={m}M"));
+    }
+    if let Some(n) = at(p, &["limits", "open_files"]).and_then(Value::as_u64) {
+        limits.push(format!("LimitNOFILE={n}"));
+    }
+    if !limits.is_empty() {
+        step.mapped(
+            &format!("{pp}.limits"),
+            &limits.join(", "),
+            "ceilings: systemd enforces each on the unit's processes together",
+        );
+        service.extend(limits);
+    }
+    if let Some(cpu) = str_at(p, &["priority", "cpu"]) {
+        let weight = match cpu {
+            "background" => 20,
+            "interactive" => 1000,
+            _ => 100,
+        };
+        let line = format!("CPUWeight={weight}");
+        step.mapped(
+            &format!("{pp}.priority"),
+            &line,
+            &format!("cpu {cpu}: the unit's share of the CPU while the host is busy (100 is the default weight); no ceiling"),
+        );
+        service.push(line);
     }
 
     for (i, x) in seq(p.get("volumes")).iter().enumerate() {
         let host = str_at(x, &["host_path"]).unwrap_or("");
         let ro = str_at(x, &["mode"]) == Some("ro");
         let line = match str_at(x, &["mount"]) {
-            Some("same") | None => format!(
+            Some("same") | None if !ro && !protected => None,
+            Some("same") | None => Some(format!(
                 "{}={}",
                 if ro {
                     "ReadOnlyPaths"
@@ -868,27 +1096,37 @@ fn process(
                     "ReadWritePaths"
                 },
                 path_word(host)
-            ),
-            Some(m) => format!(
+            )),
+            Some(m) => Some(format!(
                 "{}={}",
                 if ro { "BindReadOnlyPaths" } else { "BindPaths" },
                 quoted(&format!("{}:{}", path(host), path(m)), false)
-            ),
+            )),
         };
         let ns = if deployer {
             "; in a user unit the directive needs unprivileged user namespaces"
         } else {
             ""
         };
-        step.mapped(
-            &format!("{pp}.volumes[{i}]"),
-            &line,
-            &format!(
-                "the host directory {host}, {} as far as the rights of {who} allow{ns}",
-                if ro { "read-only" } else { "read-write" }
+        let o = format!("{pp}.volumes[{i}]");
+        match line {
+            Some(line) => {
+                step.mapped(
+                    &o,
+                    &line,
+                    &format!(
+                        "the host directory {host}, {} as far as the rights of {who} allow{ns}",
+                        if ro { "read-only" } else { "read-write" }
+                    ),
+                );
+                service.push(line);
+            }
+            None => step.mapped(
+                &o,
+                "",
+                &format!("the host directory {host}, read-write at its own path as far as the rights of {who} allow; no protection setting is on, so no ReadWritePaths="),
             ),
-        );
-        service.push(line);
+        }
     }
 
     for (cn, c) in entries(p.get("checks")) {

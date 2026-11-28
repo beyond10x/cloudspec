@@ -20,7 +20,11 @@
 //!   `run_as.user` is not `deployer` (`story:generate-out-systemd`,
 //!   `story:systemd-unit-fidelity`); such a path counts as absolute otherwise;
 //! - `activation_form`: `activation` on a port that is no unix or fifo port;
-//! - `unknown_value` also for an `upgrade` that is neither `restart` nor `{reload: {signal}}`,
+//! - `instance_without_per`: `${instance}` in a word of a workload that has no `per`
+//!   (`story:systemd-unit-fidelity`);
+//! - `unknown_value` also for an `upgrade` that is neither `restart` nor `{reload: {signal,
+//!   new_pid?}}`, for `limits`, `priority`, `stop`, `prestart`, `restart` or `environment_files`
+//!   of another form and a `per` on a process that names no scope part,
 //!   and for a `volumes` entry that is no `{host_path, mount, mode: ro | rw}`, and
 //!   for a served port with no single address (`tcp`, `port`, `unix`, `fifo`), a relative
 //!   socket path, a `bind` on a socket or an `activation` other than `none` or `socket`, and
@@ -45,10 +49,24 @@ fn signal(s: &str) -> bool {
 }
 
 /// The rules on one part whose block and kind the format knows.
-pub(super) fn part(c: &mut Checker, pn: &str, p: &Value) {
+pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)]) {
     let pp = format!("parts.{pn}");
     if str_at(p, &["block"]) == Some("workloads") && str_at(p, &["kind"]) == Some("process") {
         process(c, pn, &pp, p);
+        if let Some(s) = str_at(p, &["per"]) {
+            let scope = parts
+                .iter()
+                .any(|(n, x)| *n == s && str_at(x, &["block"]) == Some("scope"));
+            let known = parts.iter().any(|(n, _)| *n == s);
+            if known && !scope {
+                c.add(
+                    "unknown_value",
+                    pn,
+                    &format!("{pp}.per"),
+                    format!("{pp}.per: {s} is no scope part; a process runs once per instance of a scope"),
+                );
+            }
+        }
     }
     if str_at(p, &["block"]) == Some("workloads") {
         if let Some(v) = p.get("volumes") {
@@ -56,6 +74,16 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value) {
         }
         ports(c, pn, &pp, p);
         deployer_paths(c, pn, &pp, p);
+        if p.get("per").is_none() {
+            for (path, v) in instance_words(&pp, p) {
+                c.add(
+                    "instance_without_per",
+                    pn,
+                    &path,
+                    format!("{path}: {v} names ${{instance}}, the instance of the scope a workload runs per; this workload declares no per"),
+                );
+            }
+        }
     }
     if str_at(p, &["block"]) == Some("scope") {
         if let Some(v) = p.get("placement") {
@@ -99,7 +127,9 @@ fn process(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             Value::Mapping(_) => match entries(Some(u)).as_slice() {
                 [("reload", r)] => {
                     let keys: Vec<&str> = entries(Some(r)).iter().map(|(k, _)| *k).collect();
-                    keys == ["signal"] && str_at(r, &["signal"]).is_some_and(signal)
+                    keys.iter().all(|k| matches!(*k, "signal" | "new_pid"))
+                        && str_at(r, &["signal"]).is_some_and(signal)
+                        && r.get("new_pid").is_none_or(Value::is_bool)
                 }
                 _ => false,
             },
@@ -110,8 +140,140 @@ fn process(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
                 "unknown_value",
                 pn,
                 &format!("{pp}.upgrade"),
-                format!("{pp}.upgrade: restart, or {{reload: {{signal: <NAME>}}}} with the signal's name without SIG (HUP, USR2)"),
+                format!("{pp}.upgrade: restart, or {{reload: {{signal: <NAME>, new_pid?: <bool>}}}} with the signal's name without SIG (HUP, USR2)"),
             );
+        }
+    }
+    fidelity(c, pn, pp, p);
+}
+
+/// A duration of the format: a whole number and a unit, `s`, `m` or `h` (`90s`, `2h`).
+pub fn duration(v: &Value) -> Option<u64> {
+    let x = v.as_str()?;
+    let (n, unit) = x.split_at(x.find(|c: char| !c.is_ascii_digit())?);
+    let n: u64 = (!n.is_empty() && (n == "0" || !n.starts_with('0')))
+        .then(|| n.parse().ok())
+        .flatten()?;
+    match unit {
+        "s" => Some(n),
+        "m" => n.checked_mul(60),
+        "h" => n.checked_mul(3600),
+        _ => None,
+    }
+}
+
+/// The keys of a mapping, or `None` for a value that is no mapping.
+fn keys(v: &Value) -> Option<Vec<&str>> {
+    v.as_mapping()?;
+    Some(entries(Some(v)).iter().map(|(k, _)| *k).collect())
+}
+
+/// A mapping with at least one key, each of them in `allowed`.
+fn form(v: &Value, allowed: &[&str]) -> bool {
+    keys(v).is_some_and(|k| !k.is_empty() && k.iter().all(|k| allowed.contains(k)))
+}
+
+/// A whole number of at least 1.
+fn positive(v: Option<&Value>) -> bool {
+    v.is_none_or(|v| v.as_u64().is_some_and(|n| n >= 1))
+}
+
+/// A non-empty list of strings.
+fn argv(v: Option<&Value>) -> bool {
+    v.and_then(Value::as_sequence)
+        .is_some_and(|a| !a.is_empty() && a.iter().all(Value::is_string))
+}
+
+/// An optional bool.
+fn flag(v: Option<&Value>) -> bool {
+    v.is_none_or(Value::is_bool)
+}
+
+/// The forms of the host settings of a process (`story:systemd-unit-fidelity`): `limits`,
+/// `priority`, `stop`, `prestart`, `restart` and `environment_files`; each fault is
+/// `unknown_value`, named with the field and the form it takes.
+fn fidelity(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
+    let checks: [(&str, &str, fn(&Value) -> bool); 6] = [
+        (
+            "limits",
+            "{cpu_millis?, memory_mib?, open_files?}, at least one, each a whole number of at least 1",
+            |v| {
+                form(v, &["cpu_millis", "memory_mib", "open_files"])
+                    && ["cpu_millis", "memory_mib", "open_files"]
+                        .iter()
+                        .all(|k| positive(v.get(k)))
+            },
+        ),
+        ("priority", "{cpu: background | normal | interactive}", |v| {
+            form(v, &["cpu"])
+                && v.get("cpu")
+                    .and_then(Value::as_str)
+                    .is_some_and(|x| matches!(x, "background" | "normal" | "interactive"))
+        }),
+        (
+            "stop",
+            "{grace?: <n>s | <n>m | <n>h, kill?: main | group | mixed}, at least one",
+            |v| {
+                form(v, &["grace", "kill"])
+                    && v.get("grace").is_none_or(|g| duration(g).is_some())
+                    && v.get("kill")
+                        .is_none_or(|k| matches!(k.as_str(), Some("main" | "group" | "mixed")))
+            },
+        ),
+        (
+            "prestart",
+            "a list of {command: [<word>...], privileged?: <bool>}",
+            |v| {
+                v.as_sequence().is_some_and(|l| {
+                    l.iter().all(|s| {
+                        keys(s).is_some_and(|k| {
+                            k.iter().all(|k| matches!(*k, "command" | "privileged"))
+                        }) && argv(s.get("command"))
+                            && flag(s.get("privileged"))
+                    })
+                })
+            },
+        ),
+        (
+            "restart",
+            "{policy: always | on_failure | never, delay?: <n>s | <n>m | <n>h, keep_down_on_exit?: [<exit code 0-255>...]}",
+            |v| {
+                form(v, &["policy", "delay", "keep_down_on_exit"])
+                    && v.get("policy")
+                        .and_then(Value::as_str)
+                        .is_some_and(|x| matches!(x, "always" | "on_failure" | "never"))
+                    && v.get("delay").is_none_or(|d| duration(d).is_some())
+                    && v.get("keep_down_on_exit").is_none_or(|k| {
+                        k.as_sequence().is_some_and(|l| {
+                            !l.is_empty() && l.iter().all(|x| x.as_u64().is_some_and(|n| n <= 255))
+                        })
+                    })
+            },
+        ),
+        (
+            "environment_files",
+            "a list of {path: <absolute path>, optional?: <bool>}; a path may start with ${runtime_dir}/ or ${home}/",
+            |v| {
+                v.as_sequence().is_some_and(|l| {
+                    l.iter().all(|f| {
+                        keys(f).is_some_and(|k| k.iter().all(|k| matches!(*k, "path" | "optional")))
+                            && absolute(f.get("path"))
+                            && flag(f.get("optional"))
+                    })
+                })
+            },
+        ),
+    ];
+    for (field, want, ok) in checks {
+        if let Some(v) = p.get(field) {
+            if !ok(v) {
+                c.add(
+                    "unknown_value",
+                    pn,
+                    &format!("{pp}.{field}"),
+                    format!("{pp}.{field}: {want}"),
+                );
+            }
         }
     }
 }
@@ -183,22 +345,55 @@ pub fn deployer_word(x: &str) -> bool {
         .any(|p| x.contains(&p[..p.len() - 1]))
 }
 
-/// The words of a workload's `command` and the values of its `environment` that name a
-/// placeholder of the deploying user, each with its path (`<pp>.command[<i>]`,
-/// `<pp>.environment.<name>`).
-pub fn deployer_words<'a>(pp: &str, p: &'a Value) -> Vec<(String, &'a str)> {
+/// The words a placeholder may stand in, each with its path: the words of `command`
+/// (`<pp>.command[<i>]`) and of each `prestart` command (`<pp>.prestart[<j>].command[<i>]`), the
+/// values of `environment` (`<pp>.environment.<name>`) and the paths of `environment_files`
+/// (`<pp>.environment_files[<i>].path`).
+fn words<'a>(pp: &str, p: &'a Value) -> Vec<(String, &'a str)> {
+    let seq = crate::yaml::seq;
     let mut found = Vec::new();
-    for (i, w) in crate::yaml::seq(p.get("command")).iter().enumerate() {
-        if let Some(w) = w.as_str().filter(|w| deployer_word(w)) {
+    for (i, w) in seq(p.get("command")).iter().enumerate() {
+        if let Some(w) = w.as_str() {
             found.push((format!("{pp}.command[{i}]"), w));
         }
     }
+    for (j, s) in seq(p.get("prestart")).iter().enumerate() {
+        for (i, w) in seq(s.get("command")).iter().enumerate() {
+            if let Some(w) = w.as_str() {
+                found.push((format!("{pp}.prestart[{j}].command[{i}]"), w));
+            }
+        }
+    }
     for (k, v) in entries(p.get("environment")) {
-        if let Some(v) = v.as_str().filter(|v| deployer_word(v)) {
+        if let Some(v) = v.as_str() {
             found.push((format!("{pp}.environment.{k}"), v));
         }
     }
+    for (i, f) in seq(p.get("environment_files")).iter().enumerate() {
+        if let Some(v) = str_at(f, &["path"]) {
+            found.push((format!("{pp}.environment_files[{i}].path"), v));
+        }
+    }
     found
+}
+
+/// The words of [`words`] that name a placeholder of the deploying user.
+pub fn deployer_words<'a>(pp: &str, p: &'a Value) -> Vec<(String, &'a str)> {
+    words(pp, p)
+        .into_iter()
+        .filter(|(_, w)| deployer_word(w))
+        .collect()
+}
+
+/// The placeholder of the instance of the scope a workload runs `per`.
+pub const INSTANCE: &str = "${instance}";
+
+/// The words of [`words`] that name `${instance}`.
+pub fn instance_words<'a>(pp: &str, p: &'a Value) -> Vec<(String, &'a str)> {
+    words(pp, p)
+        .into_iter()
+        .filter(|(_, w)| w.contains(INSTANCE))
+        .collect()
 }
 
 /// A variable name of an environment: a letter or `_`, then letters, digits and `_`.

@@ -510,6 +510,76 @@ fn deployer_paths(step: &mut Step, pp: &str, p: &Value) {
     }
 }
 
+/// The host settings of a process workload (`story:systemd-unit-fidelity`), each refused by
+/// name beside the refusal of the process: a pod has no host process to apply them to.
+pub const HOST_SETTINGS: [(&str, &str, &str); 6] = [
+    (
+        "limits",
+        "limits_no_kubernetes_form",
+        "ceilings of a host process",
+    ),
+    (
+        "priority",
+        "priority_no_kubernetes_form",
+        "the CPU share of a host process",
+    ),
+    (
+        "stop",
+        "stop_no_kubernetes_form",
+        "the stop of a host process",
+    ),
+    (
+        "prestart",
+        "prestart_no_kubernetes_form",
+        "commands run on the host before a process starts",
+    ),
+    (
+        "restart",
+        "restart_no_kubernetes_form",
+        "the restart of a host process",
+    ),
+    (
+        "environment_files",
+        "environment_files_no_kubernetes_form",
+        "files of the host read into a process's environment",
+    ),
+];
+
+/// [`HOST_SETTINGS`], `per` on a process (one host process per instance of a scope), a word
+/// naming `${instance}`, and `upgrade.reload.new_pid`, each refused by name.
+fn host_settings(step: &mut Step, pp: &str, p: &Value) {
+    for (field, rule, what) in HOST_SETTINGS {
+        if p.get(field).is_some() {
+            step.refuse(
+                &format!("{pp}.{field}"),
+                rule,
+                &format!("{what}: Kubernetes runs containers in pods and has no host process to apply it to"),
+            );
+        }
+    }
+    if let Some(s) = str_at(p, &["per"]) {
+        step.refuse(
+            &format!("{pp}.per"),
+            "per_process_no_kubernetes_form",
+            &format!("one host process per instance of scope {s}: a namespace has no instances, and a pod runs no host process"),
+        );
+    }
+    for (obj, v) in crate::arch::instance_words(pp, p) {
+        step.refuse(
+            &obj,
+            "instance_no_kubernetes_form",
+            &format!("{v} names the instance of a scope; Kubernetes has no instance of a scope to fill in"),
+        );
+    }
+    if at(p, &["upgrade", "reload", "new_pid"]).is_some() {
+        step.refuse(
+            &format!("{pp}.upgrade.reload.new_pid"),
+            "new_pid_no_kubernetes_form",
+            "the process ID a reloaded host process continues under: a container has no reload, a new version is a new pod",
+        );
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn workload(
     step: &mut Step,
@@ -536,6 +606,7 @@ fn workload(
                 &format!("process workload {pn} runs on its scope's host as a host user (isolation, run_as, upgrade); Kubernetes runs containers in pods and has no form for a host process"),
             );
             deployer_paths(step, &pp, p);
+            host_settings(step, &pp, p);
             return;
         }
         _ => {

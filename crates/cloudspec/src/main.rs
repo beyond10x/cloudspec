@@ -55,15 +55,16 @@
 //!   container_registry, image, digest, tag}` in place of `image` (docs/layers.md § Container
 //!   registry, § Image build, § 5 Frontends); `workloads` of `kind: process` (a program on its
 //!   scope's host; `shape`, `command`, `environment`, `isolation`, `run_as` `{user: <name> |
-//!   deployer}`, required under isolation `none`, and `upgrade` `restart | {reload: {signal}}`; a
-//!   path may start with `${runtime_dir}/` or `${home}/` under `run_as` `deployer`;
-//!   docs/layers.md § Hosts);
+//!   deployer}`, required under isolation `none`, `upgrade` `restart | {reload: {signal,
+//!   new_pid?}}`, `limits`, `priority`, `stop`, `prestart`, `restart`, `environment_files` and
+//!   `per: <scope>` (`${instance}` in its words); a path may start with `${runtime_dir}/` or
+//!   `${home}/` under `run_as` `deployer`; docs/layers.md § Hosts);
 //!   `resources` (layer 4; `kind: volume`, `access`, `size`, `sharing`, `mount`) and `actors`
 //!   (layer 13; `kind`, `external`);
 //! - an external part: `external: true`, never deployed, with `reach` `{address}` or `{name}`
 //!   when declared; a principal is an `actors` part, any other keeps its source block;
 //! - containment: `in: <scope part>` on a workload, `per: <workload part>` on a volume (one copy
-//!   per instance);
+//!   per instance), `per: <scope part>` on a process (one process per instance of the scope);
 //! - `links`: `{from, to, carries, protocol, data, source}` (`protocol` when the source names a
 //!   transport; `data: push | pull | both` when the link moves the data set it carries);
 //!   `border`: names of parts;

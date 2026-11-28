@@ -8,9 +8,11 @@
 //! (service, agent, frontend, a host process), a port (TCP, contract, unix socket, FIFO), an egress
 //! destination, a link and a data link, an ingress on the border, an endpoint, a secret, a volume,
 //! a host directory, a scope placement, a parity, the activation of a socket port, a path of the
-//! deploying user and the environment of a host process is refused by name with the note "weft does
-//! not run this yet". The architecture check runs first and refuses as in every other command. As
-//! the Kubernetes generator does, the file is written and a refusal makes the exit code 1.
+//! deploying user, the environment of a host process and each host setting of a process (limits,
+//! priority, stop, prestart, restart, environment files, per, `${instance}`, `new_pid`) is
+//! refused by name with the note "weft does not run this yet". The architecture check runs first
+//! and refuses as in every other command. As the Kubernetes generator does, the file is written
+//! and a refusal makes the exit code 1.
 //!
 //! A snippet part: `{block: workloads, kind: snippet, command: [<argv>...], environment?: {<name>:
 //! <value>}, shape?: job, in?: <scope part>, source?}` (`blocks/5-workloads/workloads.yaml`:
@@ -142,6 +144,53 @@ fn deployer_words(step: &mut Step, pp: &str, p: &Value) {
     }
 }
 
+/// The host settings of a process (`story:systemd-unit-fidelity`): `limits`, `priority`, `stop`,
+/// each `prestart` command, `restart`, each `environment_files` entry, `per` on a process, each
+/// word naming `${instance}` and `upgrade.reload.new_pid`, refused by name.
+fn host_settings(step: &mut Step, pp: &str, pn: &str, p: &Value) {
+    for (field, row) in [
+        ("limits", runs::LIMITS),
+        ("priority", runs::PRIORITY),
+        ("stop", runs::STOP),
+        ("restart", runs::RESTART),
+    ] {
+        if p.get(field).is_some() {
+            cover(step, row, &format!("{pp}.{field}"), pn);
+        }
+    }
+    for (i, _) in seq(p.get("prestart")).iter().enumerate() {
+        cover(step, runs::PRESTART, &format!("{pp}.prestart[{i}]"), pn);
+    }
+    for (i, f) in seq(p.get("environment_files")).iter().enumerate() {
+        let path = str_at(f, &["path"]).unwrap_or("");
+        cover(
+            step,
+            runs::ENVIRONMENT_FILES,
+            &format!("{pp}.environment_files[{i}]"),
+            path,
+        );
+    }
+    if let Some(s) = str_at(p, &["per"]) {
+        cover(
+            step,
+            runs::PER_PROCESS,
+            &format!("{pp}.per"),
+            &format!("{pn} per {s}"),
+        );
+    }
+    for (o, v) in crate::arch::instance_words(pp, p) {
+        cover(step, runs::INSTANCE, &o, v);
+    }
+    if yaml::at(p, &["upgrade", "reload", "new_pid"]).is_some() {
+        cover(
+            step,
+            runs::NEW_PID,
+            &format!("{pp}.upgrade.reload.new_pid"),
+            pn,
+        );
+    }
+}
+
 /// A snippet part: the part, its command and environment mapped; a shape other than job
 /// refused. The architecture check admits no other field on a snippet.
 fn snippet(step: &mut Step, pp: &str, pn: &str, p: &Value) {
@@ -241,6 +290,9 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
                 );
                 host_and_network(&mut step, &pp, p);
                 deployer_words(&mut step, &pp, p);
+                if k == "process" {
+                    host_settings(&mut step, &pp, pn, p);
+                }
                 if p.get("environment").is_some() {
                     let o = format!("{pp}.environment");
                     cover(&mut step, runs::PROCESS_ENVIRONMENT, &o, pn);

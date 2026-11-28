@@ -10,6 +10,8 @@ use serde_json::Value;
 
 use super::{cloudspec, coverage, entry, fixtures, fx, scratch};
 
+mod host;
+
 const S: &str = "generate systemd";
 
 /// Every file under a directory, by its path below it, with its bytes.
@@ -107,16 +109,17 @@ fn each_scope_of_the_build_pool_daemon_gives_its_golden_units() {
         "Type=exec",
         "ExecStart=poold serve --web 127.0.0.1:9090",
         "ExecReload=/bin/kill -HUP $MAINPID",
-        "KillMode=process",
         "Restart=on-failure",
         "Environment=POOLD_LOG=info",
         "Environment=POOLD_SLOTS=8",
-        "CPUQuota=50%",
-        "MemoryMax=256M",
-        "ReadWritePaths=%h/checkouts",
         "WantedBy=default.target",
     ] {
         assert!(daemon.lines().any(|l| l == line), "{line} in\n{daemon}");
+    }
+    // A reload in place keeps the main process; claims are no ceiling; with no protection
+    // setting a read-write host directory needs no directive.
+    for word in ["KillMode=", "CPUQuota=", "MemoryMax=", "ReadWritePaths="] {
+        assert!(!daemon.contains(word), "{word} in\n{daemon}");
     }
     assert!(
         !daemon.contains("User="),
@@ -131,17 +134,20 @@ fn each_scope_of_the_build_pool_daemon_gives_its_golden_units() {
     for line in [
         "User=builder",
         "Restart=on-failure",
-        "CPUQuota=3200%",
         "WantedBy=multi-user.target",
     ] {
         assert!(node.lines().any(|l| l == line), "{line} in\n{node}");
     }
-    assert!(!node.contains("ExecReload"), "{node}");
+    assert!(
+        !node.contains("ExecReload") && !node.contains("CPUQuota"),
+        "{node}"
+    );
 
     let cov = coverage(&ws.join("coverage.json"));
     for (object, status) in [
         ("parts.workstation.placement", "mapped_with_loss"),
-        ("parts.pool-daemon.upgrade", "mapped_with_loss"),
+        ("parts.pool-daemon.upgrade", "mapped"),
+        ("parts.pool-daemon.volumes[0]", "mapped"),
         ("parts.pool-daemon.ports[0]", "mapped"),
         ("parts.pool-daemon.ports[1]", "mapped"),
         ("parts.pool-daemon.checks.ready", "mapped_with_loss"),
@@ -693,7 +699,8 @@ fn an_environment_is_a_map_from_a_variable_name_to_a_scalar() {
 
 /// `systemd-analyze verify` on the golden units and the socket-activated ones, when it is on
 /// PATH. A bare program name is resolved on the host, where `poold` is not installed: each
-/// `ExecStart=` program is replaced by `/bin/sh` in the copy that is verified. A user unit is
+/// `ExecStart=` and `ExecStartPre=` program is replaced by `/bin/sh` (its prefix kept) in the copy
+/// that is verified. A user unit is
 /// verified in the session's runtime directory, else in one of its own under the target
 /// directory. Each mode (`--user`, `--system`) first verifies a probe: a service that runs
 /// `/bin/true` and a socket under the runtime directory. When the probe fails (no user manager can
@@ -715,11 +722,18 @@ fn systemd_analyze_verify_accepts_the_units_when_it_is_installed() {
         &[],
     )
     .2;
+    let settings = systemd(
+        &arch("systemd-verify-host", host::HOST),
+        "systemd-verify-host-out",
+        &[],
+    )
+    .2;
     let sources = [
         fixtures().join("systemd/host-daemon/workstation"),
         fixtures().join("systemd/host-daemon/build-node"),
         fixtures().join("systemd/snippet"),
         activated,
+        settings,
     ];
     for (i, src) in sources.iter().enumerate() {
         for (rel, bytes) in tree(src) {
@@ -729,12 +743,14 @@ fn systemd_analyze_verify_accepts_the_units_when_it_is_installed() {
             let body: String = String::from_utf8(bytes)
                 .unwrap()
                 .lines()
-                .map(|l| match l.strip_prefix("ExecStart=") {
-                    Some(cmd) => {
+                .map(|l| match l.split_once('=') {
+                    Some((key @ ("ExecStart" | "ExecStartPre"), cmd)) => {
+                        let prefix: String =
+                            cmd.chars().take_while(|c| "+-@:!".contains(*c)).collect();
                         let rest = cmd.split_once(' ').map_or("", |(_, r)| r);
-                        format!("ExecStart=/bin/sh {rest}\n")
+                        format!("{key}={prefix}/bin/sh {rest}\n")
                     }
-                    None => format!("{l}\n"),
+                    _ => format!("{l}\n"),
                 })
                 .collect();
             let path = dir.join(i.to_string()).join(&rel);

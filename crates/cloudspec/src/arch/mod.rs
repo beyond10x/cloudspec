@@ -22,7 +22,7 @@
 pub mod format;
 mod rules;
 
-pub use rules::{deployer_prefix, deployer_words, parities, scope_of, socket};
+pub use rules::{deployer_prefix, deployer_words, instance_words, parities, scope_of, socket};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -34,7 +34,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 17] = [
+pub const RULES: [&str; 18] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -52,6 +52,7 @@ pub const RULES: [&str; 17] = [
     "parity_form",
     "deployer_path_without_deployer",
     "activation_form",
+    "instance_without_per",
 ];
 
 const DOCUMENT: &str = "cloudspec-architecture/1";
@@ -245,7 +246,7 @@ pub fn check(doc: &Value) -> Vec<Violation> {
                 Some(None) => {}
             }
         }
-        rules::part(&mut c, pn, p);
+        rules::part(&mut c, pn, p, &parts);
         for k in ["in", "per"] {
             if let Some(v) = p.get(k) {
                 let target = text(v).unwrap_or_default();

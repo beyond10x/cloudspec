@@ -46,8 +46,17 @@ pub const OTHER_BLOCK: usize = 26;
 pub const SOCKET_ACTIVATION: usize = 27;
 pub const DEPLOYER_PATH: usize = 28;
 pub const PROCESS_ENVIRONMENT: usize = 29;
+pub const LIMITS: usize = 30;
+pub const PRIORITY: usize = 31;
+pub const STOP: usize = 32;
+pub const PRESTART: usize = 33;
+pub const RESTART: usize = 34;
+pub const ENVIRONMENT_FILES: usize = 35;
+pub const PER_PROCESS: usize = 36;
+pub const INSTANCE: usize = 37;
+pub const NEW_PID: usize = 38;
 
-pub const TABLE: [Row; 30] = [
+pub const TABLE: [Row; 39] = [
     Row {
         what: "one bounded command on the local placement, package kind snippet",
         runs: Runs::Yes("cloud.workloads.Workload package_kind Snippet"),
@@ -167,5 +176,41 @@ pub const TABLE: [Row; 30] = [
     Row {
         what: "the environment of a host process",
         runs: Runs::No("weft_process_environment_unsupported"),
+    },
+    Row {
+        what: "ceilings of a host process (limits)",
+        runs: Runs::No("weft_limits_unsupported"),
+    },
+    Row {
+        what: "the CPU share of a host process (priority)",
+        runs: Runs::No("weft_priority_unsupported"),
+    },
+    Row {
+        what: "the stop of a host process (grace, kill)",
+        runs: Runs::No("weft_stop_unsupported"),
+    },
+    Row {
+        what: "a command run before a host process starts (prestart)",
+        runs: Runs::No("weft_prestart_unsupported"),
+    },
+    Row {
+        what: "the restart of a host process (policy, delay, exit codes)",
+        runs: Runs::No("weft_restart_unsupported"),
+    },
+    Row {
+        what: "a file of the host read into a process's environment",
+        runs: Runs::No("weft_environment_files_unsupported"),
+    },
+    Row {
+        what: "a host process per instance of a scope",
+        runs: Runs::No("weft_per_instance_unsupported"),
+    },
+    Row {
+        what: "the instance of a scope named in a word",
+        runs: Runs::No("weft_instance_unsupported"),
+    },
+    Row {
+        what: "the process ID a reloaded host process continues under",
+        runs: Runs::No("weft_new_pid_unsupported"),
     },
 ];
