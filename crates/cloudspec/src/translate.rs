@@ -8,9 +8,11 @@
 //! unit as a link with `protocol`; the binding's name to the one `scope` part. Served ports come
 //! only from the bundle's `ingress` (an entry with `port`, `unit` or `part`, and `bind`) and
 //! probe targets only from a check's own `port`; an `address` on a part is never read as a port.
-//! Everything else is listed in the coverage report as mapped with loss or refused by name.
+//! An egress entry keeps `named`, `unresolved` and its `address`; `network: isolated` on a unit,
+//! or on one of its parts in the binding or the architecture, marks the unit's workload. Everything
+//! else is listed in the coverage report as mapped with loss or refused by name.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_norway::{Mapping, Value};
 
@@ -46,7 +48,7 @@ const MEMBERS: [&str; 14] = [
 ];
 
 /// Fields of an architecture part this translator reads.
-const PART_FIELDS: [&str; 4] = ["block", "kind", "per", "sharing"];
+const PART_FIELDS: [&str; 5] = ["block", "kind", "network", "per", "sharing"];
 
 fn source(digest: &str, path: &str) -> Value {
     map([
@@ -222,10 +224,48 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
     let mut crossings = Vec::new();
     let given = str_at(binding, &["target", "isolation"]).unwrap_or("none");
 
+    // Required network isolation: `network: isolated` on a unit, or on one of its parts in the
+    // binding's `parts` or in the architecture.
+    let mut isolated: BTreeSet<&str> = BTreeSet::new();
+    for u in units {
+        let un = str_at(u, &["name"]).unwrap_or("");
+        let mut places = vec![(format!("units.{un}.network"), u.get("network"))];
+        for p in seq(u.get("parts")).iter().filter_map(Value::as_str) {
+            places.push((
+                format!("binding.document.parts.{p}.network"),
+                at(binding, &["parts", p, "network"]),
+            ));
+            places.push((
+                format!("architecture.document.parts.{p}.network"),
+                at(doc, &["parts", p, "network"]),
+            ));
+        }
+        for (obj, v) in places {
+            match v.map(Value::as_str) {
+                None => {}
+                Some(Some("isolated")) => {
+                    isolated.insert(un);
+                    step.mapped(
+                        &obj,
+                        &format!("parts.{un}.network"),
+                        "requires network isolation: its unit does",
+                    );
+                }
+                Some(_) => step.refuse(&obj, "network_form", "known value: isolated"),
+            }
+        }
+    }
+
     for (pn, p) in &arch_parts {
         let pp = format!("architecture.document.parts.{pn}");
         for (k, _) in entries(Some(p)) {
-            if k == "address" {
+            if k == "network" && !owner.contains_key(pn) {
+                step.loss(
+                    &format!("{pp}.network"),
+                    None,
+                    "a part in no unit is never deployed: no network rule isolates it",
+                );
+            } else if k == "address" {
                 step.loss(
                     &format!("{pp}.address"),
                     None,
@@ -249,6 +289,7 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
                     given,
                     u,
                     served.get(*pn),
+                    isolated.contains(pn),
                     &mut crossings,
                 );
                 step.mapped(
@@ -414,6 +455,19 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
         ),
         Err(e) => step.refuse("binding.document.target.images", "images_unknown", &e),
     }
+    match crate::generate::network::policy(b) {
+        Ok(None) => {}
+        Ok(Some(_)) => step.mapped(
+            "binding.document.target.network_policy",
+            "",
+            "whether the target enforces network rules: a target fact, not in the architecture; read by generate kubernetes",
+        ),
+        Err(e) => step.refuse(
+            "binding.document.target.network_policy",
+            "network_policy_unknown",
+            &e,
+        ),
+    }
     for k in ["claims", "parts", "packing"] {
         step.mapped(
             &format!("binding.document.{k}"),
@@ -577,6 +631,7 @@ fn workload(
     given: &str,
     u: &Value,
     served: Option<&Vec<Value>>,
+    isolated: bool,
     crossings: &mut Vec<Value>,
 ) -> Value {
     let un = str_at(u, &["name"]).unwrap_or("");
@@ -670,6 +725,9 @@ fn workload(
         ),
     }
     w.insert(s("isolation"), s(need));
+    if isolated {
+        w.insert(s("network"), s("isolated"));
+    }
 
     let served = served.cloned().unwrap_or_default();
     if !served.is_empty() {
@@ -845,11 +903,19 @@ fn egress(step: &mut Step, un: &str, u: &Value, crossings: &mut Vec<Value>) -> V
                 d.insert(s(k), s(v));
             }
         }
-        step.mapped(
-            &obj,
-            &to,
-            "a destination by name; carries and link kept as provenance",
-        );
+        for k in ["named", "unresolved"] {
+            if let Some(v) = x.get(k).filter(|v| v.is_bool()) {
+                d.insert(s(k), v.clone());
+            }
+        }
+        let note = match x.get("address") {
+            Some(a) => {
+                d.insert(s("address"), a.clone());
+                "a destination by name, with its address; carries and link kept as provenance"
+            }
+            None => "a destination by name; carries and link kept as provenance",
+        };
+        step.mapped(&obj, &to, note);
         out.push(Value::Mapping(d));
     }
     out

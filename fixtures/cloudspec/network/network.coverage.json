@@ -1,0 +1,323 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate agenticspec",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "agenticspec-deployment/1",
+        "digest": "sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4"
+      },
+      "counts": {
+        "mapped": 53,
+        "mapped_with_loss": 1,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "binding.name",
+          "status": "mapped",
+          "to": "parts.relay",
+          "note": "the bundle declares no scope; its one scope (one namespace) takes the binding's name"
+        },
+        {
+          "object": "ingress[0]",
+          "status": "mapped",
+          "to": "parts.web.ports",
+          "note": "served on every address: a Service port"
+        },
+        {
+          "object": "ingress[1]",
+          "status": "mapped",
+          "to": "parts.api.ports",
+          "note": "served on every address: a Service port"
+        },
+        {
+          "object": "units.api.network",
+          "status": "mapped",
+          "to": "parts.api.network",
+          "note": "requires network isolation: its unit does"
+        },
+        {
+          "object": "units.web",
+          "status": "mapped",
+          "to": "parts.web",
+          "note": "a unit of kind service: a workload of kind service"
+        },
+        {
+          "object": "units.web.code.runtime",
+          "status": "mapped",
+          "to": "parts.web.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime"
+        },
+        {
+          "object": "units.web.claims",
+          "status": "mapped",
+          "to": "parts.web.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.web.isolation",
+          "status": "mapped",
+          "to": "parts.web.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.web.checks.ready",
+          "status": "mapped",
+          "to": "parts.web.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.web.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.web.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.web.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "architecture.document.parts.web",
+          "status": "mapped",
+          "to": "parts.web",
+          "note": "the part its unit is named after: a workload"
+        },
+        {
+          "object": "units.api",
+          "status": "mapped",
+          "to": "parts.api",
+          "note": "a unit of kind service: a workload of kind service"
+        },
+        {
+          "object": "units.api.code.runtime",
+          "status": "mapped",
+          "to": "parts.api.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime"
+        },
+        {
+          "object": "units.api.claims",
+          "status": "mapped",
+          "to": "parts.api.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.api.isolation",
+          "status": "mapped",
+          "to": "parts.api.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.api.checks.ready",
+          "status": "mapped",
+          "to": "parts.api.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.api.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.api.egress[1]",
+          "status": "mapped",
+          "to": "parts.api.egress",
+          "note": "a destination by name, with its address; carries and link kept as provenance"
+        },
+        {
+          "object": "units.api.egress[2]",
+          "status": "mapped",
+          "to": "parts.api.egress",
+          "note": "a destination by name; carries and link kept as provenance"
+        },
+        {
+          "object": "units.api.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "architecture.document.parts.api",
+          "status": "mapped",
+          "to": "parts.api",
+          "note": "the part its unit is named after: a workload"
+        },
+        {
+          "object": "units.worker",
+          "status": "mapped",
+          "to": "parts.worker",
+          "note": "a unit of kind service: a workload of kind service"
+        },
+        {
+          "object": "units.worker.code.runtime",
+          "status": "mapped",
+          "to": "parts.worker.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime"
+        },
+        {
+          "object": "units.worker.claims",
+          "status": "mapped",
+          "to": "parts.worker.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.worker.isolation",
+          "status": "mapped",
+          "to": "parts.worker.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.worker.checks.alive",
+          "status": "mapped",
+          "to": "parts.worker.checks.alive",
+          "note": "the check names no port"
+        },
+        {
+          "object": "units.worker.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.worker.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.worker.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "architecture.document.parts.worker",
+          "status": "mapped",
+          "to": "parts.worker",
+          "note": "the part its unit is named after: a workload"
+        },
+        {
+          "object": "architecture.document.parts.archive",
+          "status": "mapped",
+          "to": "parts.archive",
+          "note": "an external dependency: never deployed, keeps its block"
+        },
+        {
+          "object": "external[0]",
+          "status": "mapped",
+          "to": "parts.archive.reach",
+          "note": "reached at an address"
+        },
+        {
+          "object": "architecture.document.links[0]",
+          "status": "mapped",
+          "to": "links[0]",
+          "note": ""
+        },
+        {
+          "object": "units.api.egress[0]",
+          "status": "mapped",
+          "to": "links[1].protocol",
+          "note": "a link between two units: the transport is the link's protocol; no egress"
+        },
+        {
+          "object": "architecture.document.links[1]",
+          "status": "mapped",
+          "to": "links[1]",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.links[2]",
+          "status": "mapped",
+          "to": "links[2]",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.border",
+          "status": "mapped",
+          "to": "border",
+          "note": ""
+        },
+        {
+          "object": "architecture.name",
+          "status": "mapped",
+          "to": "architecture",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.summary",
+          "status": "mapped",
+          "to": "summary",
+          "note": ""
+        },
+        {
+          "object": "packing",
+          "status": "mapped",
+          "note": "units and external parts, read through units[], external and the parts"
+        },
+        {
+          "object": "binding.document.target.isolation",
+          "status": "mapped",
+          "note": "what the target gives; each unit's isolation (what its parts need) is checked against it"
+        },
+        {
+          "object": "binding.document.target.network_policy",
+          "status": "mapped",
+          "note": "whether the target enforces network rules: a target fact, not in the architecture; read by generate kubernetes"
+        },
+        {
+          "object": "binding.document.claims",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.parts",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.packing",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "runtimes.sha256:6666666666666666666666666666666666666666666666666666666666666666",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "runtimes.sha256:7777777777777777777777777777777777777777777777777777777777777777",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "runtimes.sha256:8888888888888888888888888888888888888888888888888888888888888888",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "contract",
+          "status": "mapped_with_loss",
+          "note": "ports, protocols and invariants of the contract have no construct in this slice"
+        },
+        {
+          "object": "requirements",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "nested",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "agents",
+          "status": "mapped",
+          "note": "none declared"
+        }
+      ]
+    }
+  ]
+}

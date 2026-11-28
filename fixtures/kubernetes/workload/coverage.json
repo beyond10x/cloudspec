@@ -196,7 +196,7 @@
         "digest": "sha256:fb7dd93c2a3eff069cfee2dcbd0e01be52b83f5be79ff0808cbef95370c1668c"
       },
       "counts": {
-        "mapped": 13,
+        "mapped": 15,
         "mapped_with_loss": 1,
         "refused": 0
       },
@@ -280,6 +280,17 @@
           "status": "mapped",
           "to": "Service worker",
           "note": ""
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.local.network",
+          "status": "mapped",
+          "to": "NetworkPolicy local/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
         }
       ]
     }

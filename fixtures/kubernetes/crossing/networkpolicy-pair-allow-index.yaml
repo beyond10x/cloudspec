@@ -1,0 +1,27 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-index
+  namespace: pair
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: index
+  annotations:
+    cloudspec/part: index
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2
+    cloudspec/source-path: units.index
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: index
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: front
+    ports:
+    - protocol: TCP
+      port: 7000

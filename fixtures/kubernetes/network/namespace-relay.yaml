@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: relay
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: relay
+  annotations:
+    cloudspec/part: relay
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4
+    cloudspec/source-path: binding.name

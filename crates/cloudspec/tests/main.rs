@@ -95,7 +95,7 @@ fn entry<'a>(cov: &'a Value, step: &str, object: &str) -> &'a Value {
 /// The bundles with golden outputs: the case directory, the bundle file and the stem of the
 /// translated architecture under `fixtures/cloudspec/<case>/`. `neutral` is the older bundle
 /// format (no `external`, no `mount`, no `bind`).
-const CASES: [(&str, &str, &str); 4] = [
+const CASES: [(&str, &str, &str); 5] = [
     ("neutral", BUNDLE, "control-plane-server"),
     (
         "external",
@@ -112,11 +112,13 @@ const CASES: [(&str, &str, &str); 4] = [
         "agenticspec/workload/workload.bundle.yaml",
         "workload",
     ),
+    ("network", NETWORK, "network"),
 ];
 const EXTERNAL: &str = "agenticspec/external/external.bundle.yaml";
 const CROSSING: &str = "agenticspec/crossing/crossing.bundle.yaml";
 const WORKLOAD: &str = "agenticspec/workload/workload.bundle.yaml";
 const REFUSED: &str = "agenticspec/refused/refused.bundle.yaml";
+const NETWORK: &str = "agenticspec/network/network.bundle.yaml";
 
 #[test]
 fn input_fixtures_match_their_sha256sums() {
@@ -134,7 +136,7 @@ fn input_fixtures_match_their_sha256sums() {
             n += 1;
         }
     }
-    assert_eq!(n, 7);
+    assert_eq!(n, 8);
 }
 
 #[test]
@@ -287,6 +289,7 @@ fn every_generated_object_carries_its_source() {
         "kubernetes/external",
         "kubernetes/crossing",
         "kubernetes/workload",
+        "kubernetes/network",
     ] {
         for (name, bytes) in files(&fixtures().join(set)) {
             if !name.ends_with(".yaml") {
@@ -409,6 +412,11 @@ fn the_check_refuses_each_broken_set_for_its_case_alone_and_never_prints_the_val
             "egress-unknown-key",
             "egress_unknown_key",
             vec!["payments.example"],
+        ),
+        (
+            "egress-rule-undeclared",
+            "egress_undeclared",
+            vec!["192.0.2"],
         ),
     ];
     let dirs: Vec<String> = std::fs::read_dir(fixtures().join("kubernetes/broken"))
@@ -1002,5 +1010,257 @@ fn a_registry_image_is_written_by_digest_and_its_tag_ignored() {
             note.contains(&format!("the tag from {from} is ignored")),
             "{name}: {note}"
         );
+    }
+}
+
+/// A fixture file with several text replacements, written to the scratch directory.
+fn variant_many(src: &str, name: &str, pairs: &[(&str, &str)]) -> String {
+    let mut text = std::fs::read_to_string(fx(src)).unwrap();
+    for (from, to) in pairs {
+        assert!(text.contains(from), "{from}");
+        text = text.replacen(from, to, 1);
+    }
+    let path = scratch(name).join("bundle.yaml");
+    std::fs::write(&path, text).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+fn yaml_file(path: &Path) -> serde_norway::Value {
+    serde_norway::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+/// Every entry of the generator step whose `to` names a NetworkPolicy.
+fn rule_entries(cov: &Value) -> Vec<&Value> {
+    cov["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["step"] == G)
+        .flat_map(|s| s["entries"].as_array().unwrap())
+        .filter(|e| {
+            e["to"]
+                .as_str()
+                .is_some_and(|t| t.starts_with("NetworkPolicy "))
+        })
+        .collect()
+}
+
+const ENFORCED: &str = "network_policy: enforced";
+
+#[test]
+fn network_rules_deny_by_default_and_allow_each_link_and_addressed_destination() {
+    let dir = fixtures().join("kubernetes/network");
+    let names: Vec<String> = files(&dir)
+        .into_keys()
+        .filter(|f| f.starts_with("networkpolicy-"))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "networkpolicy-relay-allow-api.yaml",
+            "networkpolicy-relay-allow-web.yaml",
+            "networkpolicy-relay-allow-worker.yaml",
+            "networkpolicy-relay-default-deny.yaml",
+        ]
+    );
+    let deny = yaml_file(&dir.join("networkpolicy-relay-default-deny.yaml"));
+    assert_eq!(
+        deny["spec"]["podSelector"],
+        serde_norway::Value::Mapping(Default::default())
+    );
+    assert_eq!(deny["spec"]["policyTypes"].as_sequence().unwrap().len(), 2);
+    assert!(deny["spec"].get("ingress").is_none() && deny["spec"].get("egress").is_none());
+
+    // web -> api on api's served port: ingress on api, egress on web.
+    let api = yaml_file(&dir.join("networkpolicy-relay-allow-api.yaml"));
+    let web = yaml_file(&dir.join("networkpolicy-relay-allow-web.yaml"));
+    let worker = yaml_file(&dir.join("networkpolicy-relay-allow-worker.yaml"));
+    let ing = &api["spec"]["ingress"][0];
+    assert_eq!(
+        ing["from"][0]["podSelector"]["matchLabels"]["app.kubernetes.io/name"].as_str(),
+        Some("web")
+    );
+    assert_eq!(ing["ports"][0]["port"].as_u64(), Some(9000));
+    let out = &web["spec"]["egress"][0];
+    assert_eq!(
+        out["to"][0]["podSelector"]["matchLabels"]["app.kubernetes.io/name"].as_str(),
+        Some("api")
+    );
+    assert_eq!(out["ports"][0]["port"].as_u64(), Some(9000));
+
+    // api -> worker: worker serves no port, the rule allows the whole unit.
+    let ing = &worker["spec"]["ingress"][0];
+    assert_eq!(
+        ing["from"][0]["podSelector"]["matchLabels"]["app.kubernetes.io/name"].as_str(),
+        Some("api")
+    );
+    assert!(ing.get("ports").is_none());
+    assert!(worker["spec"].get("egress").is_none());
+
+    // api's egress: worker, the addressed archive, then DNS; nothing for the name-only audit.
+    let egress = api["spec"]["egress"].as_sequence().unwrap();
+    assert_eq!(egress.len(), 3);
+    assert_eq!(
+        egress[1]["to"][0]["ipBlock"]["cidr"].as_str(),
+        Some("198.51.100.7/32")
+    );
+    assert_eq!(egress[1]["ports"][0]["port"].as_u64(), Some(5432));
+    let dns = &egress[2];
+    assert_eq!(
+        dns["to"][0]["namespaceSelector"]["matchLabels"]["kubernetes.io/metadata.name"].as_str(),
+        Some("kube-system")
+    );
+    assert_eq!(
+        dns["to"][0]["podSelector"]["matchLabels"]["k8s-app"].as_str(),
+        Some("kube-dns")
+    );
+    let ports: Vec<(&str, u64)> = dns["ports"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .map(|p| (p["protocol"].as_str().unwrap(), p["port"].as_u64().unwrap()))
+        .collect();
+    assert_eq!(ports, [("UDP", 53), ("TCP", 53)]);
+    assert_eq!(web["spec"]["egress"].as_sequence().unwrap().len(), 2);
+
+    // Every rule is mapped: the target enforces network rules.
+    let cov = coverage(&dir.join("coverage.json"));
+    let rules = rule_entries(&cov);
+    assert_eq!(rules.len(), 6, "{rules:?}");
+    assert_eq!(
+        status_rule(entry(&cov, G, "parts.api.network")),
+        (Some("mapped"), None)
+    );
+}
+
+#[test]
+fn network_rules_give_the_same_bytes_twice() {
+    let a = generate(&fx(NETWORK), "network-determinism-a");
+    let b = generate(&fx(NETWORK), "network-determinism-b");
+    assert_eq!(files(&a), files(&b));
+}
+
+#[test]
+fn coverage_names_the_link_with_no_served_port_and_the_destination_with_no_address() {
+    let cov = coverage(&fixtures().join("kubernetes/network/coverage.json"));
+    let link = entry(&cov, G, "links[1].network");
+    assert_eq!(link["status"], "mapped_with_loss");
+    assert!(link["note"].as_str().unwrap().starts_with("no served port"));
+    let audit = entry(&cov, G, "parts.api.egress[1]");
+    assert_eq!(audit["status"], "mapped_with_loss");
+    assert!(audit.get("to").is_none());
+    assert!(audit["note"]
+        .as_str()
+        .unwrap()
+        .starts_with("destination has no address"));
+    assert_eq!(entry(&cov, G, "parts.api.egress[0]")["status"], "mapped");
+    // A host name has no NetworkPolicy form.
+    let cov = coverage(&fixtures().join("kubernetes/crossing/coverage.json"));
+    assert!(entry(&cov, G, "parts.front.egress[0]")["note"]
+        .as_str()
+        .unwrap()
+        .starts_with("address is a host name"));
+}
+
+#[test]
+fn a_target_that_does_not_enforce_network_rules_gets_every_rule_with_loss() {
+    let b = variant_many(
+        NETWORK,
+        "network-not-enforced",
+        &[
+            (ENFORCED, "network_policy: not_enforced"),
+            ("  network: isolated\n", ""),
+        ],
+    );
+    let (run, out) = generate_with(&b, "network-not-enforced-out", &[]);
+    assert_eq!(run.status.code(), Some(0));
+    let mut want = files(&fixtures().join("kubernetes/network"));
+    let mut got = files(&out);
+    want.remove("coverage.json");
+    got.remove("coverage.json");
+    assert_eq!(got, want, "every rule is still written");
+    let cov = coverage(&out.join("coverage.json"));
+    let rules = rule_entries(&cov);
+    assert_eq!(rules.len(), 6);
+    for e in rules {
+        assert_eq!(e["status"], "mapped_with_loss", "{e}");
+        assert!(e["note"]
+            .as_str()
+            .unwrap()
+            .contains("the target does not enforce network rules"));
+    }
+}
+
+#[test]
+fn required_network_isolation_on_a_target_that_does_not_enforce_it_is_refused() {
+    let b = variant_of(
+        NETWORK,
+        "network-isolation-unmet",
+        ENFORCED,
+        "network_policy: not_enforced",
+    );
+    let (run, out) = generate_with(&b, "network-isolation-unmet-out", &[]);
+    assert_eq!(run.status.code(), Some(1));
+    assert_eq!(files(&out).len(), 1, "no manifest on a refusal");
+    let cov = coverage(&out.join("coverage.json"));
+    assert_eq!(
+        status_rule(entry(&cov, G, "parts.api.network")),
+        (Some("refused"), Some("network_isolation_unmet"))
+    );
+}
+
+#[test]
+fn an_egress_address_becomes_an_ip_block_or_a_pod_selector_and_a_host_name_none() {
+    let from = "named: true, address: \"198.51.100.7:5432\"";
+    for (case, to, cidr) in [
+        (
+            "cidr",
+            "named: true, address: \"192.0.2.9/24\"",
+            Some("192.0.2.0/24"),
+        ),
+        (
+            "pods",
+            "named: true, address: {namespace: data, labels: {app: store}}",
+            None,
+        ),
+        (
+            "host",
+            "named: true, address: \"archive.example:5432\"",
+            None,
+        ),
+    ] {
+        let b = variant_of(NETWORK, &format!("address-{case}"), from, to);
+        let (run, out) = generate_with(&b, &format!("address-{case}-out"), &[]);
+        assert_eq!(run.status.code(), Some(0), "{case}");
+        let api = yaml_file(&out.join("networkpolicy-relay-allow-api.yaml"));
+        let egress = api["spec"]["egress"].as_sequence().unwrap();
+        let cov = coverage(&out.join("coverage.json"));
+        let e = entry(&cov, G, "parts.api.egress[0]");
+        match case {
+            "cidr" => {
+                assert_eq!(egress[1]["to"][0]["ipBlock"]["cidr"].as_str(), cidr);
+                assert!(egress[1].get("ports").is_none());
+            }
+            "pods" => {
+                let peer = &egress[1]["to"][0];
+                assert_eq!(
+                    peer["namespaceSelector"]["matchLabels"]["kubernetes.io/metadata.name"]
+                        .as_str(),
+                    Some("data")
+                );
+                assert_eq!(
+                    peer["podSelector"]["matchLabels"]["app"].as_str(),
+                    Some("store")
+                );
+            }
+            _ => {
+                assert_eq!(egress.len(), 2, "worker and DNS only");
+                assert_eq!(e["status"], "mapped_with_loss");
+                assert!(e["note"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("address is a host name"));
+            }
+        }
     }
 }
