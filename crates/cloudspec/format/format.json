@@ -307,6 +307,10 @@
             "network": {
               "note": "network isolation of a workload; not in blocks/"
             },
+            "node": {
+              "from": "cloud.workloads.Workload.node",
+              "note": "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, or another pool) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool"
+            },
             "package": {
               "from": "cloud.workloads.Workload.package_kind"
             },
@@ -388,6 +392,10 @@
             },
             "network": {
               "note": "network isolation of a workload; not in blocks/"
+            },
+            "node": {
+              "from": "cloud.workloads.Workload.node",
+              "note": "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, or another pool) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool"
             },
             "package": {
               "from": "cloud.workloads.WebBundle",
@@ -570,6 +578,10 @@
             },
             "network": {
               "note": "network isolation of a workload; not in blocks/"
+            },
+            "node": {
+              "from": "cloud.workloads.Workload.node",
+              "note": "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, or another pool) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool"
             },
             "package": {
               "from": "cloud.workloads.Workload.package_kind",

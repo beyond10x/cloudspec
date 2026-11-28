@@ -659,6 +659,28 @@ weft submission refuse a service, an agent and a frontend as before. The archite
 a required spread as instances in distinct failure domains (§ Journeys and single points of
 failure).
 
+### Node requirements
+
+`node: {arch?: amd64 | arm64, pool?: <name>}` (`cloud.workloads.Workload.node`,
+`cloud.workloads.NodeRequirement`, `cloud.shared.CpuArch`) is declared on kinds `service`, `agent`
+and `frontend`: the nodes the workload's instances may run on, narrower than the placement of its
+scope (§ Scope placement). `arch` is the instruction set of the node's processor; `pool` names a
+node pool of layer 2. The checker refuses another form (`unknown_value`, at
+`parts.<part>.node`; at least one of the two) and a pool the scope does not allow
+(`node_pool_outside_scope`, at `parts.<part>.node.pool`): any pool in a scope placed on a host,
+and another pool than the scope's own in a scope placed on a pool. A scope with no placement allows
+every pool. A process takes no node requirement (`unknown_field`).
+
+The Kubernetes generator writes, in the pod template:
+
+| node | pod spec |
+|---|---|
+| `arch` | `nodeSelector` `kubernetes.io/arch: <arch>`, beside the host of a scope placed on a host |
+| `pool` | the required node affinity on `cloudspec/pool` of § Scope placement; one term when the scope is placed on the same pool |
+
+The coverage entries `parts.<part>.node.arch` and `parts.<part>.node.pool` name what was written.
+The systemd generator and the weft submission refuse a service, an agent and a frontend as before.
+
 ### Checks
 
 `checks: {<name>: <check>}` on a workload (`cloud.workloads.Process.checks`,

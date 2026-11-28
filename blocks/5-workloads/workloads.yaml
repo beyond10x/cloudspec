@@ -342,6 +342,18 @@ types:
       - name: required
         type: Optional<Boolean>
 
+  # story:workload-node-requirements: the nodes a workload's instances may run on, narrower than
+  # the placement of its scope (cloud.scope.Placement): the processor's instruction set and the
+  # node pool of layer 2 by name. A pool is one the scope allows: none on a scope placed on a
+  # host, the scope's own on a scope placed on a pool.
+  - name: cloud.workloads.NodeRequirement
+    kind: struct
+    fields:
+      - name: arch
+        type: Optional<cloud.shared.CpuArch>
+      - name: pool
+        type: Optional<String>
+
   # story:systemd-unit-fidelity: the share of the CPU a process gets while the host is busy,
   # relative to the host's other processes; no ceiling. `Background` yields, `Interactive` goes
   # first.
@@ -694,6 +706,10 @@ entities:
       # constraint, the scheduler may place every instance in one failure domain.
       - name: spread
         type: Optional<cloud.workloads.Spread>
+      # story:workload-node-requirements: the nodes its instances may run on; absent: any node
+      # the placement of its scope allows.
+      - name: node
+        type: Optional<cloud.workloads.NodeRequirement>
       # Axis 2, Shape (sketch lines 241-257).
       - name: shape
         type: cloud.workloads.ShapeKind
@@ -2017,6 +2033,7 @@ commands:
       - {name: args, type: Optional<List<String>>}
       - {name: secret_files, type: Optional<List<cloud.workloads.SecretFile>>}
       - {name: spread, type: Optional<cloud.workloads.Spread>}
+      - {name: node, type: Optional<cloud.workloads.NodeRequirement>}
       - {name: shape, type: cloud.workloads.ShapeKind}
       - {name: settings, type: cloud.workloads.ShapeSettings}
       - {name: claims, type: List<cloud.workloads.ClaimRequest>}
@@ -2181,6 +2198,7 @@ commands:
           args: input.args
           secret_files: input.secret_files
           spread: input.spread
+          node: input.node
           shape: input.shape
           settings: input.settings
           claims: input.claims

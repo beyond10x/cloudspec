@@ -366,6 +366,12 @@ types:
     kind: enum
     ordered: true
     variants: [None, ProcessSandbox, Container, UserKernel, MicroVm]
+  # story:workload-node-requirements: the instruction set of a node's processor, as a workload
+  # requires it (cloud.workloads.NodeRequirement) and a node pool makes it
+  # (story:node-pools-in-architecture).
+  - name: cloud.shared.CpuArch
+    kind: enum
+    variants: [Amd64, Arm64]
   # weft@6798e7d:ess/0-foundation/shared.yaml:433
   - name: cloud.shared.Sharing
     kind: enum

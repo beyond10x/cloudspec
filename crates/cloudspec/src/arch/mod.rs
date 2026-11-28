@@ -22,7 +22,8 @@
 //!   workload callers reach on one number, in `rules.rs`;
 //! - the rules on the constructs of a host and its scopes, and on a workload's environment,
 //!   arguments and secret files (`secret_file_relative`, `secret_file_path_twice`), and on a
-//!   workload's spread (`spread_single_instance`), in `rules.rs`;
+//!   workload's spread (`spread_single_instance`) and its node requirement
+//!   (`node_pool_outside_scope`), in `rules.rs`;
 //! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`;
 //! - `journey_broken`, the rules on a link's `on_failure` and `fallback`, and the findings
 //!   `single_point_of_failure` with each part's blast radius, in `journeys.rs`. A finding is a
@@ -40,8 +41,8 @@ pub mod journeys;
 mod rules;
 
 pub use rules::{
-    deployer_prefix, deployer_words, instance_words, parities, published_port, scope_of, socket,
-    spread,
+    deployer_prefix, deployer_words, instance_words, node, parities, published_port, scope_of,
+    socket, spread,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -54,7 +55,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 33] = [
+pub const RULES: [&str; 34] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -80,6 +81,7 @@ pub const RULES: [&str; 33] = [
     "secret_file_relative",
     "secret_file_path_twice",
     "spread_single_instance",
+    "node_pool_outside_scope",
     "contract_form",
     "contract_remote_unsupported",
     "unknown_contract",

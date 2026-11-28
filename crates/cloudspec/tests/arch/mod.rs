@@ -13,7 +13,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 33] = [
+const RULES: [&str; 34] = [
     "activation_form",
     "border_without_part",
     "check_form",
@@ -30,6 +30,7 @@ const RULES: [&str; 33] = [
     "instance_without_per",
     "journey_broken",
     "link_declared_twice",
+    "node_pool_outside_scope",
     "parity_form",
     "placement_form",
     "port_published_twice",

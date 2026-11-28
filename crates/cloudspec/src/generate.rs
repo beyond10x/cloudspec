@@ -3,7 +3,9 @@
 //!
 //! A `scope` part becomes a Namespace; its `placement` constrains every pod in it: a host is a
 //! `nodeSelector` on `kubernetes.io/hostname`, with loss, a pool a required node affinity on
-//! `cloudspec/pool`, and a lease has no form (loss). A `workloads` part of kind `service` becomes
+//! `cloudspec/pool`, and a lease has no form (loss). A workload's `node` narrows it: `arch` a
+//! `nodeSelector` on `kubernetes.io/arch`, `pool` the same node affinity ([`node_place`]). A
+//! `workloads` part of kind `service` becomes
 //! a StatefulSet when a `resources` volume is `per` it (one volumeClaimTemplate per volume), else
 //! a Deployment, in the namespace of the scope it is `in`; a Service only for the ports it serves
 //! on every address (a port bound to loopback gets none); a port's Service port is its
@@ -1333,6 +1335,7 @@ fn workload(
     }
     pod.insert(s("containers"), list(vec![Value::Mapping(container)]));
     place(&mut pod, placement);
+    node_place(step, &mut pod, &pp, p, placement);
     spread(step, &mut pod, &pp, p, &selector);
     if !pod_volumes.is_empty() {
         pod.insert(s("volumes"), list(pod_volumes));
@@ -2112,23 +2115,68 @@ fn place(pod: &mut Mapping, placement: Option<&Value>) {
     if let Some(h) = str_at(v, &["host"]) {
         pod.insert(s("nodeSelector"), map([(HOST_LABEL, s(h))]));
     } else if let Some(pool) = str_at(v, &["pool"]) {
-        let term = map([(
-            "matchExpressions",
-            list(vec![map([
-                ("key", s(POOL_LABEL)),
-                ("operator", s("In")),
-                ("values", list(vec![s(pool)])),
-            ])]),
-        )]);
-        pod.insert(
-            s("affinity"),
-            map([(
-                "nodeAffinity",
-                map([(
-                    "requiredDuringSchedulingIgnoredDuringExecution",
-                    map([("nodeSelectorTerms", list(vec![term]))]),
-                )]),
-            )]),
+        pod.insert(s("affinity"), pool_affinity(pool));
+    }
+}
+
+/// The required node affinity on the pool label for one pool.
+fn pool_affinity(pool: &str) -> Value {
+    let term = map([(
+        "matchExpressions",
+        list(vec![map([
+            ("key", s(POOL_LABEL)),
+            ("operator", s("In")),
+            ("values", list(vec![s(pool)])),
+        ])]),
+    )]);
+    map([(
+        "nodeAffinity",
+        map([(
+            "requiredDuringSchedulingIgnoredDuringExecution",
+            map([("nodeSelectorTerms", list(vec![term]))]),
+        )]),
+    )])
+}
+
+/// The node label of a node's processor architecture.
+const ARCH_LABEL: &str = "kubernetes.io/arch";
+
+/// A workload's node requirement (`story:workload-node-requirements`) in its pod spec, narrowing
+/// the placement of its scope: `arch` a node selector on [`ARCH_LABEL`] beside the host of a host
+/// placement, `pool` the required node affinity on the pool (written once when the scope is
+/// placed on the same pool; the check refuses another).
+fn node_place(step: &mut Step, pod: &mut Mapping, pp: &str, p: &Value, placement: Option<&Value>) {
+    let Some(req) = crate::arch::node(p) else {
+        return;
+    };
+    if let Some(a) = req.arch {
+        match pod.get_mut("nodeSelector") {
+            Some(Value::Mapping(m)) => {
+                m.insert(s(ARCH_LABEL), s(a));
+            }
+            _ => {
+                pod.insert(s("nodeSelector"), map([(ARCH_LABEL, s(a))]));
+            }
+        }
+        step.mapped(
+            &format!("{pp}.node.arch"),
+            &format!("nodeSelector {ARCH_LABEL}: {a}"),
+            &format!("the pods run only on nodes whose processor is {a}"),
+        );
+    }
+    if let Some(pool) = req.pool {
+        let scoped = placement.and_then(|v| str_at(v, &["pool"])) == Some(pool);
+        if !scoped {
+            pod.insert(s("affinity"), pool_affinity(pool));
+        }
+        step.mapped(
+            &format!("{pp}.node.pool"),
+            &format!("nodeAffinity {POOL_LABEL} In [{pool}]"),
+            &if scoped {
+                format!("the pool of the scope's placement, written once: the target's nodes of pool {pool} carry the label {POOL_LABEL}: {pool}")
+            } else {
+                format!("required node affinity: the target's nodes of pool {pool} carry the label {POOL_LABEL}: {pool}")
+            },
         );
     }
 }
