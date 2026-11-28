@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: shop
+  annotations:
+    cloudspec/part: shop
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:25fcd0d9dc0df0c9f4a93267f6e2c416cc209487b04927f59c40aca4c0b65763
+    cloudspec/source-path: parts.shop

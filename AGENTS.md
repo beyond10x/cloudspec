@@ -47,10 +47,12 @@ new code is written before the specification of what it implements.
   roles, and per inbound translator the source kinds it maps with the refusal name of each one it
   does not (`story:accepted-kinds-and-roles`). It is compiled into the CLI; a translator decides
   by it alone.
-- `fixtures/`: `agenticspec/` (input bundles with `SHA256SUMS`), `cloudspec/` (architectures, and
-  `workstation.binding.yaml`, the binding of role `agent-runtime` for the workstation bundle),
-  `kubernetes/` (golden manifests; `broken/<case>/`, one manifest set per refusal of the check).
-  `task fixtures` regenerates the golden files.
+- `fixtures/`: `agenticspec/` (input bundles with `SHA256SUMS`; a bundle copied from agenticspec
+  has a `SOURCE` file with the repository and commit), `cloudspec/` (architectures, and the
+  `--binding` files `<name>.binding.yaml`: the runtime of role `agent-runtime`, an `image_build`
+  provider with its built images, the target's registry), `kubernetes/` (golden manifests;
+  `broken/<case>/`, one manifest set per refusal of the check). `task fixtures` regenerates the
+  golden files.
 
 ### Planned: named here, not in the tree yet
 

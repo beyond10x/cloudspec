@@ -31,7 +31,13 @@
 //!   `needs` as `{contract, <field>}` (a contract need, layer 1: `{contract: model_endpoint,
 //!   route}`)); `workloads` of `kind: agent` with `shape` (`service`, `job`, `schedule` with
 //!   `calendar`) and `package` `{agent: {digest, content_base64 | document}, runtime: {role} | {image}}` in place
-//!   of `image`, and checks also of `{kind: role, role, step}`; `resources` (layer 4; `kind: volume`, `access`, `size`, `sharing`, `mount`) and `actors`
+//!   of `image`, and checks also of `{kind: role, role, step}`; `workloads` of `kind: frontend`
+//!   with `package` `{kind: web_bundle, digest, archive}`, `route` `{port, bind, path, name,
+//!   protocol}`, `forward` `[{path, to, port}]` and out ports `{name, direction: out, kind: use, to,
+//!   port, exposed_by}` in place of `image` and served `ports`; a `service` with `package` `{kind:
+//!   build_context, archive, build}` in place of `image`, or with a need `{contract:
+//!   container_registry, image, digest, tag}` in place of `image` (docs/layers.md § Container
+//!   registry, § Image build, § 5 Frontends); `resources` (layer 4; `kind: volume`, `access`, `size`, `sharing`, `mount`) and `actors`
 //!   (layer 13; `kind`, `external`);
 //! - an external part: `external: true`, never deployed, with `reach` `{address}` or `{name}`
 //!   when declared; a principal is an `actors` part, any other keeps its source block;
@@ -43,9 +49,12 @@
 //!   (`story:source-field`).
 //!
 //! A binding (`generate kubernetes --binding <file>`, layer 10): `{binding, architecture, roles:
-//! {<role>: {image, checks: {<step>: <check>}}}, needs: {<contract>: {<name>: {engine}}}}`; it
-//! names the runtime of a role and the engine of a need for one deployment and changes nothing
-//! in the architecture. The accepted kinds and roles are `translation/accepts.yaml`, compiled in.
+//! {<role>: {image, checks: {<step>: <check>}}}, needs: {<contract>: {<name>: {engine}}},
+//! image_build: {provider, images: {<part>: <name>@sha256:<digest>}}, target: {registry, images}}`;
+//! it names the runtime of a role, the engine of a need, the image an `image_build` provider built
+//! for a part, and the target's registry (`<host[:port]/prefix>`) and image store (`registry` or
+//! `local`, over a bundle's `target.images`) for one deployment, and changes nothing in the
+//! architecture. The accepted kinds and roles are `translation/accepts.yaml`, compiled in.
 //!
 //! Coverage (`cloudspec-coverage/1`): every object of the input mapped, mapped with loss or
 //! refused by rule; a refused object stops the run with exit 1. The output is deterministic: the
@@ -198,8 +207,9 @@ fn architecture(
 /// no field is written.
 fn pull(
     flag_value: Option<&str>,
-    images: Option<&str>,
+    images: Option<(&str, &str)>,
     tags: BTreeMap<String, String>,
+    registry: Option<(String, String)>,
 ) -> Result<generate::Pull, String> {
     let (policy, object, note) = match (flag_value, images) {
         (Some(v), _) => {
@@ -211,9 +221,9 @@ fn pull(
             };
             (Some(policy), "--image-pull", format!("decided by --image-pull {v}"))
         }
-        (None, Some(i)) => (
+        (None, Some((i, from))) => (
             (i == "local").then_some("Never"),
-            "binding.document.target.images",
+            from,
             format!("decided by the binding's target.images ({i}): local images are never pulled, registry images get no field"),
         ),
         (None, None) => (
@@ -227,7 +237,40 @@ fn pull(
         object: object.into(),
         note,
         tags,
+        registry,
     })
+}
+
+/// The target's facts a `--binding` file may give (`target.images`, `target.registry`), else the
+/// bundle's binding (`binding.document.target.<key>`): the value and the object it came from.
+fn target_fact(
+    file: Option<&Value>,
+    source: &Value,
+    key: &str,
+) -> Result<Option<(String, String)>, String> {
+    let given = file
+        .and_then(|f| yaml::at(f, &["target", key]))
+        .map(|v| (v, format!("binding.target.{key}")))
+        .or_else(|| {
+            yaml::at(source, &["binding", "document", "target", key])
+                .filter(|_| yaml::str_at(source, &["format"]) == Some(translate::FORMAT))
+                .map(|v| (v, format!("binding.document.target.{key}")))
+        });
+    let Some((v, from)) = given else {
+        return Ok(None);
+    };
+    let x = v.as_str().ok_or(format!("{from}: a string"))?.to_owned();
+    let ok = match key {
+        "images" => matches!(x.as_str(), "registry" | "local"),
+        _ => !x.is_empty() && !x.ends_with('/') && !x.contains(['@', ' ']) && !x.contains("://"),
+    };
+    if !ok {
+        return Err(match key {
+            "images" => format!("{from}: known values: registry, local"),
+            _ => format!("{from}: a registry is <host[:port]/prefix>, with no scheme, digest or trailing slash"),
+        });
+    }
+    Ok(Some((x, from)))
 }
 
 /// Every `--image-tag <unit>=<tag>`, by unit.
@@ -249,7 +292,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
     let out = PathBuf::from(need(args, "--out")?);
     let image_pull = flag(args, "--image-pull");
     let tags = image_tags(args)?;
-    pull(image_pull.as_deref(), None, BTreeMap::new())?;
+    pull(image_pull.as_deref(), None, BTreeMap::new(), None)?;
     if out.read_dir().is_ok_and(|mut d| d.next().is_some()) {
         return Err(format!(
             "{}: the output directory is not empty",
@@ -258,7 +301,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
     }
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
     let mut steps = Vec::new();
-    let (arch, text, images) = architecture(&from, &mut steps)?;
+    let (arch, text, _) = architecture(&from, &mut steps)?;
     if steps.iter().any(|s| s.refused().next().is_some()) {
         cover::write(&out.join("coverage.json"), &steps)?;
         cover::report_refused(&steps);
@@ -271,12 +314,19 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
             ));
         }
     }
-    let pull = pull(image_pull.as_deref(), images.as_deref(), tags)?;
     let source = yaml::load(Path::new(&from))?.0;
     let net = generate::network::target(&source)?;
     let file = flag(args, "--binding")
         .map(|p| yaml::load(Path::new(&p)).map(|(v, _)| v))
         .transpose()?;
+    let images = target_fact(file.as_ref(), &source, "images")?;
+    let registry = target_fact(file.as_ref(), &source, "registry")?;
+    let pull = pull(
+        image_pull.as_deref(),
+        images.as_ref().map(|(v, o)| (v.as_str(), o.as_str())),
+        tags,
+        registry,
+    )?;
     let binding = binding(&source, file, &arch)?;
     let (manifests, step) = generate::generate(
         &arch,

@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: builds
+  namespace: workstation-operator-ui
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: builds
+  annotations:
+    cloudspec/part: builds
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:e0e6abc21665863ab6bbf11f77d4ae679d87c234e30e90e8b9293a4e8ebaf476
+    cloudspec/source-path: units.builds
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: builds
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: builds
+      annotations:
+        cloudspec/part: builds
+        cloudspec/source-format: agenticspec-deployment/1
+        cloudspec/source-digest: sha256:e0e6abc21665863ab6bbf11f77d4ae679d87c234e30e90e8b9293a4e8ebaf476
+        cloudspec/source-path: units.builds
+    spec:
+      containers:
+      - name: builds
+        image: registry.example/agenticspec-core@sha256:0000000000000000000000000000000000000000000000000000000000000001
+        resources:
+          requests:
+            cpu: 500m
+            memory: 512Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi

@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: core
+  namespace: jobs
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: core
+  annotations:
+    cloudspec/part: core
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+    cloudspec/source-path: units.core
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: core
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: core
+      annotations:
+        cloudspec/part: core
+        cloudspec/source-format: agenticspec-deployment/1
+        cloudspec/source-digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+        cloudspec/source-path: units.core
+        egress.cloudspec/destinations: model,owner
+    spec:
+      containers:
+      - name: core
+        image: agenticspec-core:dev
+        imagePullPolicy: Never
+        resources:
+          requests:
+            cpu: 500m
+            memory: 512Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi

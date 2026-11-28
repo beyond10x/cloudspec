@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: shop
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: worker
+  annotations:
+    cloudspec/part: worker
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:25fcd0d9dc0df0c9f4a93267f6e2c416cc209487b04927f59c40aca4c0b65763
+    cloudspec/source-path: parts.worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: worker
+      annotations:
+        cloudspec/part: worker
+        cloudspec/source-format: cloudspec-architecture/1
+        cloudspec/source-digest: sha256:25fcd0d9dc0df0c9f4a93267f6e2c416cc209487b04927f59c40aca4c0b65763
+        cloudspec/source-path: parts.worker
+        cloudspec/package-kind: build_context
+        cloudspec/package-digest: sha256:2222222222222222222222222222222222222222222222222222222222222222
+        cloudspec/image-build-provider: builds
+    spec:
+      containers:
+      - name: worker
+        image: registry.example:5000/shop/shop-worker@sha256:3333333333333333333333333333333333333333333333333333333333333333
+        resources:
+          requests:
+            cpu: 250m
+            memory: 256Mi
+          limits:
+            cpu: 250m
+            memory: 256Mi

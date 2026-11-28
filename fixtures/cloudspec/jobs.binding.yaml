@@ -1,0 +1,5 @@
+binding: jobs
+architecture: scheduled-loops
+roles:
+  agent-runtime:
+    image: agent-runtime:dev@sha256:0000000000000000000000000000000000000000000000000000000000000002
