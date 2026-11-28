@@ -50,6 +50,15 @@
 //! `scratch`, field by field (agenticspec d34ea91; `mount` becomes `path`); an entry of another
 //! form is refused (`unit_config_form`, `unit_scratch_form`).
 //!
+//! agenticspec 033f7f9: a unit that serves an export lists its Interface ports under `ports`
+//! (`{port, part, instances: 1, settings: {ingress, protocol}}`); each maps onto the served port
+//! of the ingress entry that gives it, and a unit whose Interface ports disagree with its ingress
+//! entries is refused (`unit_ports_mismatch`, [`interface_ports`]). An environment value
+//! `{served_names: host_port}` reaches the bundle as the text agenticspec filled in, and maps as
+//! that text. A UI unit's `upstream.secret` is refused (`upstream_secret_unsupported`): a frontend
+//! holds no secret and a forward presents none; another member of `upstream` is listed as not
+//! read.
+//!
 //! Two bundle formats: the older one (agenticspec c619edd) and the newer one (batch 2), told apart
 //! by [`newer`]. In the newer format an ingress entry with no `bind` is bound to loopback, with no
 //! `unit` it is the core unit's, with no `part` the control part's, a unit need not be named after
@@ -202,6 +211,150 @@ impl Served {
     }
 }
 
+/// One ingress entry the translator accepted: its index, the unit that serves it, its part, its
+/// ingress and protocol (the export), and its port and bind.
+struct Export<'a> {
+    index: usize,
+    unit: &'a str,
+    part: &'a str,
+    ingress: Option<&'a str>,
+    protocol: Option<&'a str>,
+    port: Option<u64>,
+    loopback: bool,
+}
+
+/// Whether a port of a unit is an Interface port (agenticspec 033f7f9): its name is under
+/// `interface_ports` of translation/accepts.yaml, or its settings name an `ingress`.
+fn is_interface(p: &Value) -> bool {
+    let name = str_at(p, &["port"]);
+    at(p, &["settings", "ingress"]).is_some()
+        || accepts::interface_ports(TRANSLATOR)
+            .iter()
+            .any(|x| Some(x.name) == name)
+}
+
+/// The Interface ports of the units (agenticspec 033f7f9: `{port, part, instances: 1, settings:
+/// {ingress, protocol}}` on the unit that serves an export) against the ingress entries. An
+/// entry gives its unit each port of `interface_ports` (translation/accepts.yaml) whose protocol
+/// is the entry's and whose operation kind its ingress's interface has
+/// (`contract.document.ingress[].operations[].kind`). A listed port an entry gives is the served
+/// port of that entry (`parts.<unit>.ports[<k>]`, a frontend's `route`); bound to loopback with
+/// no port it serves nothing on the network, a loss. A listed port no entry gives, and one an
+/// entry gives that is not listed, is refused (`unit_ports_mismatch`). A bundle that lists no
+/// Interface port is of an older agenticspec, and its entries give none.
+fn interface_ports(
+    step: &mut Step,
+    b: &Value,
+    exports: &[Export],
+    served: &BTreeMap<String, Vec<Served>>,
+) {
+    let units = seq(b.get("units"));
+    if !units
+        .iter()
+        .any(|u| seq(u.get("ports")).iter().any(is_interface))
+    {
+        return;
+    }
+    let table = accepts::interface_ports(TRANSLATOR);
+    let kinds = |ingress: &str| -> BTreeSet<&str> {
+        seq(at(b, &["contract", "document", "ingress"]))
+            .iter()
+            .filter(|x| str_at(x, &["name"]) == Some(ingress))
+            .flat_map(|x| seq(x.get("operations")))
+            .filter_map(|o| str_at(o, &["kind"]))
+            .collect()
+    };
+    // What each entry gives: (unit, port, export).
+    let mut given: Vec<(&str, &str, &Export)> = Vec::new();
+    for e in exports {
+        let (Some(ingress), Some(protocol)) = (e.ingress, e.protocol) else {
+            continue;
+        };
+        let has = kinds(ingress);
+        for row in &table {
+            if row.protocol == protocol && row.needs.is_none_or(|k| has.contains(k)) {
+                given.push((e.unit, row.name, e));
+            }
+        }
+    }
+    for u in units {
+        let un = str_at(u, &["name"]).unwrap_or("");
+        let up = format!("units.{un}");
+        for (i, p) in seq(u.get("ports")).iter().enumerate() {
+            if !is_interface(p) {
+                continue;
+            }
+            let obj = format!("{up}.ports[{i}]");
+            let port = str_at(p, &["port"]).unwrap_or("");
+            let part = str_at(p, &["part"]).unwrap_or("");
+            let ingress = str_at(p, &["settings", "ingress"]).unwrap_or("");
+            let protocol = str_at(p, &["settings", "protocol"]).unwrap_or("");
+            let found = given.iter().position(|(gu, gp, e)| {
+                *gu == un
+                    && *gp == port
+                    && e.part == part
+                    && e.ingress == Some(ingress)
+                    && e.protocol == Some(protocol)
+            });
+            let Some(k) = found else {
+                step.refuse(
+                    &obj,
+                    "unit_ports_mismatch",
+                    &format!("unit {un} lists the Interface port {port} (part {part}, export {ingress}.{protocol}), which no ingress entry of the unit gives it (interface_ports of translation/accepts.yaml)"),
+                );
+                continue;
+            };
+            let (_, _, e) = given.remove(k);
+            let what = format!(
+                "{port}: an operation of the runtime UI interface on export {ingress}.{protocol} of part {part} (ingress[{}])",
+                e.index
+            );
+            let frontend = units
+                .iter()
+                .any(|x| str_at(x, &["name"]) == Some(un) && static_code(x));
+            let at_port = e.port.and_then(|n| {
+                served
+                    .get(un)?
+                    .iter()
+                    .position(|x| x.port == n && x.loopback == e.loopback)
+                    .map(|k| (n, k))
+            });
+            match at_port {
+                Some((n, k)) => {
+                    let to = if frontend {
+                        format!("parts.{un}.route")
+                    } else {
+                        format!("parts.{un}.ports[{k}]")
+                    };
+                    step.mapped(
+                        &obj,
+                        &to,
+                        &format!("{what}: the served port {n}; the operation and its protocol stay in the package"),
+                    );
+                }
+                None => step.loss(
+                    &obj,
+                    None,
+                    &format!("{what}; the export is bound to loopback with no port: nothing served on the network"),
+                ),
+            }
+        }
+    }
+    for (un, port, e) in given {
+        step.refuse(
+            &format!("units.{un}.ports"),
+            "unit_ports_mismatch",
+            &format!(
+                "unit {un} lacks the Interface port {port} (part {}, export {}.{}) that ingress[{}] gives it (interface_ports of translation/accepts.yaml)",
+                e.part,
+                e.ingress.unwrap_or(""),
+                e.protocol.unwrap_or(""),
+                e.index
+            ),
+        );
+    }
+}
+
 fn source(digest: &str, path: &str) -> Value {
     map([
         ("format", s(FORMAT)),
@@ -300,6 +453,7 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
 
     // Served ports, from the ingress member only, one entry per unit, port and bind.
     let mut served: BTreeMap<String, Vec<Served>> = BTreeMap::new();
+    let mut exports: Vec<Export> = Vec::new();
     let ingress = seq(b.get("ingress"));
     if ingress.is_empty() {
         step.mapped("ingress", "", "none declared: no served port, no Service");
@@ -381,6 +535,15 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
                 continue;
             }
         };
+        exports.push(Export {
+            index: i,
+            unit: t,
+            part: str_at(e, &["part"]).unwrap_or(CONTROL),
+            ingress: str_at(e, &["ingress"]),
+            protocol: str_at(e, &["protocol"]),
+            port,
+            loopback,
+        });
         let Some(port) = port else {
             if loopback && newer.is_some() {
                 step.loss(
@@ -507,6 +670,8 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             "the UIs of the bundle: units with static code, read through units[]; the port of a UI that serves no export from ui.<key>.port",
         );
     }
+
+    interface_ports(&mut step, b, &exports, &served);
 
     let served: BTreeMap<String, Vec<Value>> = served
         .into_iter()
@@ -1649,7 +1814,11 @@ fn workload(
     }
     w.insert(s("checks"), Value::Mapping(checks));
 
+    // An Interface port is read with the ingress entries ([`interface_ports`]).
     for (i, p) in seq(u.get("ports")).iter().enumerate() {
+        if is_interface(p) {
+            continue;
+        }
         let port = str_at(p, &["port"]).unwrap_or("");
         step.loss(
             &format!("{up}.ports[{i}]"),
@@ -1686,7 +1855,7 @@ fn workload(
         }
     }
     w.insert(s("secrets"), list(names));
-    config(step, u, &up, un, frontend, &mut w);
+    config(step, b, u, &up, un, frontend, &mut w);
     scratch(step, u, &up, un, &mut w);
     w.insert(s("egress"), list(egress(step, un, u, crossings)));
     if seq(u.get("roles")).is_empty() {
@@ -1756,14 +1925,56 @@ fn workload(
     Value::Mapping(w)
 }
 
+/// Where the bundle's binding gives a unit's variable `name` as `{served_names: host_port}`
+/// (agenticspec 033f7f9, R129), in agenticspec's order of the unit's sources: its entry of
+/// `packing.units`, then each of its parts by name.
+fn served_names(b: &Value, u: &Value, name: &str) -> Option<String> {
+    let binding = at(b, &["binding", "document"])?;
+    let un = str_at(u, &["name"])?;
+    let is = |v: Option<&Value>| {
+        v.and_then(Value::as_mapping).is_some_and(|m| m.len() == 1)
+            && v.and_then(|v| str_at(v, &["served_names"])) == Some("host_port")
+    };
+    let mut sources = Vec::new();
+    for (i, x) in seq(at(binding, &["packing", "units"])).iter().enumerate() {
+        if str_at(x, &["name"]) == Some(un) {
+            sources.push((format!("packing.units[{i}]"), x));
+        }
+    }
+    let mut parts: Vec<&str> = seq(u.get("parts"))
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    parts.sort_unstable();
+    for p in parts {
+        if let Some(x) = at(binding, &["parts", p]) {
+            sources.push((format!("parts.{p}"), x));
+        }
+    }
+    sources
+        .into_iter()
+        .find(|(_, x)| is(at(x, &["env", name])))
+        .map(|(at, _)| format!("binding.document.{at}.env.{name}"))
+}
+
 /// A unit's configuration (agenticspec 277e0e5: `config: {env: {<NAME>: <text> | {secret: <name>,
 /// key?: <key>}}, args: [<text>]}`) onto its workload's `environment` and `args`
 /// (`story:workload-config-env-args`): a text as written, a secret by name and key, never a value.
 /// A name or value of another form is refused (`unit_config_form`); a frontend's config is a loss
 /// (code in the caller's browser has no environment and no arguments); another member of `config`
 /// is listed as not read. `secret_files` (agenticspec d34ea91, its R120: `[{path, secret, key?}]`)
-/// maps onto the workload's `secret_files` ([`secret_files`]).
-fn config(step: &mut Step, u: &Value, up: &str, un: &str, frontend: bool, w: &mut Mapping) {
+/// maps onto the workload's `secret_files` ([`secret_files`]). A text agenticspec filled in for
+/// `{served_names: host_port}` (033f7f9, R129) is that text; its note names the binding's value
+/// ([`served_names`]).
+fn config(
+    step: &mut Step,
+    b: &Value,
+    u: &Value,
+    up: &str,
+    un: &str,
+    frontend: bool,
+    w: &mut Mapping,
+) {
     let Some(c) = u.get("config") else {
         return;
     };
@@ -1839,7 +2050,14 @@ fn config(step: &mut Step, u: &Value, up: &str, un: &str, frontend: bool, w: &mu
                 );
             } else if let Some(t) = text(v) {
                 m.insert(s(name), s(&t));
-                step.mapped(&obj, &to, "a text");
+                match served_names(b, u, name) {
+                    Some(from) => step.mapped(
+                        &obj,
+                        &to,
+                        &format!("a text: the names unit {un} is reached under (<unit>:<port> of each port it serves, each export address), which agenticspec filled in for {{served_names: host_port}} of {from}; each unit's workload keeps the unit's name"),
+                    ),
+                    None => step.mapped(&obj, &to, "a text"),
+                }
             } else {
                 step.refuse(
                     &obj,
@@ -2482,6 +2700,24 @@ fn route(
         return;
     };
     let obj = format!("{up}.upstream");
+    for (k, _) in entries(Some(x)) {
+        if !matches!(k, "unit" | "port" | "path" | "secret") {
+            step.loss(
+                &format!("{obj}.{k}"),
+                None,
+                "an upstream member this translator does not read",
+            );
+        }
+    }
+    if let Some(secret) = x.get("secret") {
+        let name = text(secret).unwrap_or_default();
+        let to = str_at(x, &["unit"]).unwrap_or("");
+        step.refuse(
+            &format!("{obj}.secret"),
+            "upstream_secret_unsupported",
+            &format!("frontend {un} presents secret {name} to its upstream unit {to}: no construct, a frontend holds no secret and a forward presents no credential"),
+        );
+    }
     let unit = str_at(x, &["unit"]);
     let port = at(x, &["port"]).and_then(Value::as_u64);
     let path = str_at(x, &["path"]).unwrap_or("/");

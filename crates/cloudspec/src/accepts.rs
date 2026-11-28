@@ -125,6 +125,28 @@ pub fn unit_shape(translator: &str, shape: &str) -> Option<&'static str> {
     str_at(list(), &["translators", translator, "shapes", shape, "to"])
 }
 
+/// One Interface port a translator knows (`interface_ports.<name>`): the protocol of the export
+/// that binds it, and the operation kind the export's interface must have for it (none: any).
+pub struct InterfacePort {
+    pub name: &'static str,
+    pub protocol: &'static str,
+    pub needs: Option<&'static str>,
+}
+
+/// The Interface ports a translator knows, in the order listed.
+pub fn interface_ports(translator: &str) -> Vec<InterfacePort> {
+    entries(at(list(), &["translators", translator, "interface_ports"]))
+        .into_iter()
+        .filter_map(|(name, v)| {
+            Some(InterfacePort {
+                name,
+                protocol: str_at(v, &["protocol"])?,
+                needs: str_at(v, &["needs"]),
+            })
+        })
+        .collect()
+}
+
 /// The source shapes a translator maps, for a refusal note.
 pub fn unit_shapes(translator: &str) -> Vec<&'static str> {
     entries(at(list(), &["translators", translator, "shapes"]))

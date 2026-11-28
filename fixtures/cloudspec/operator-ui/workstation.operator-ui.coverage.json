@@ -6,10 +6,10 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "agenticspec-deployment/1",
-        "digest": "sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9"
+        "digest": "sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1"
       },
       "counts": {
-        "mapped": 139,
+        "mapped": 144,
         "mapped_with_loss": 41,
         "refused": 0
       },
@@ -115,6 +115,36 @@
           "object": "binding.document.ui",
           "status": "mapped",
           "note": "the UIs of the bundle: units with static code, read through units[]; the port of a UI that serves no export from ui.<key>.port"
+        },
+        {
+          "object": "units.core.ports[1]",
+          "status": "mapped",
+          "to": "parts.core.ports[1]",
+          "note": "architecture.actions: an operation of the runtime UI interface on export operator.http of part control (ingress[1]): the served port 8080; the operation and its protocol stay in the package"
+        },
+        {
+          "object": "units.core.ports[2]",
+          "status": "mapped",
+          "to": "parts.core.ports[1]",
+          "note": "architecture.command: an operation of the runtime UI interface on export operator.http of part control (ingress[1]): the served port 8080; the operation and its protocol stay in the package"
+        },
+        {
+          "object": "units.core.ports[3]",
+          "status": "mapped",
+          "to": "parts.core.ports[1]",
+          "note": "architecture.describe: an operation of the runtime UI interface on export operator.http of part control (ingress[1]): the served port 8080; the operation and its protocol stay in the package"
+        },
+        {
+          "object": "units.core.ports[4]",
+          "status": "mapped",
+          "to": "parts.core.ports[1]",
+          "note": "architecture.feed: an operation of the runtime UI interface on export operator.event_stream of part control (ingress[2]): the served port 8080; the operation and its protocol stay in the package"
+        },
+        {
+          "object": "units.core.ports[5]",
+          "status": "mapped",
+          "to": "parts.core.ports[1]",
+          "note": "architecture.read: an operation of the runtime UI interface on export operator.http of part control (ingress[1]): the served port 8080; the operation and its protocol stay in the package"
         },
         {
           "object": "binding.document.parts.worker.network",

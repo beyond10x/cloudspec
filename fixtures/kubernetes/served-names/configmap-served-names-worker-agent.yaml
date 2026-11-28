@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: worker-agent
+  namespace: served-names
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: worker
+  annotations:
+    cloudspec/part: worker
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:8c4cbdc5ef39f37ed453c74e15740a7d32b05de8c667404026c518354fccd3cc
+    cloudspec/source-path: units.worker
+    cloudspec/agent-digest: sha256:f07e1a0c10934468d5ba578a33346e221576eea5adba211e0d0da8cd5d0704fd
+data:
+  agent.yaml: |
+    format: loom.agent/1
+    agent:
+      id: coder
+      name: Coding agent
+      brief: >-
+        You take one task, change the code in your own workspace, build and test it, and propose the
+        change. Ask when the task is unclear.
+    model:
+      roles:
+        - {role: agent, model: frontier}

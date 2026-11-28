@@ -6,10 +6,10 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "agenticspec-deployment/1",
-        "digest": "sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9"
+        "digest": "sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1"
       },
       "counts": {
-        "mapped": 139,
+        "mapped": 144,
         "mapped_with_loss": 41,
         "refused": 0
       },
@@ -115,6 +115,36 @@
           "object": "binding.document.ui",
           "status": "mapped",
           "note": "the UIs of the bundle: units with static code, read through units[]; the port of a UI that serves no export from ui.<key>.port"
+        },
+        {
+          "object": "units.core.ports[1]",
+          "status": "mapped",
+          "to": "parts.core.ports[1]",
+          "note": "architecture.actions: an operation of the runtime UI interface on export operator.http of part control (ingress[1]): the served port 8080; the operation and its protocol stay in the package"
+        },
+        {
+          "object": "units.core.ports[2]",
+          "status": "mapped",
+          "to": "parts.core.ports[1]",
+          "note": "architecture.command: an operation of the runtime UI interface on export operator.http of part control (ingress[1]): the served port 8080; the operation and its protocol stay in the package"
+        },
+        {
+          "object": "units.core.ports[3]",
+          "status": "mapped",
+          "to": "parts.core.ports[1]",
+          "note": "architecture.describe: an operation of the runtime UI interface on export operator.http of part control (ingress[1]): the served port 8080; the operation and its protocol stay in the package"
+        },
+        {
+          "object": "units.core.ports[4]",
+          "status": "mapped",
+          "to": "parts.core.ports[1]",
+          "note": "architecture.feed: an operation of the runtime UI interface on export operator.event_stream of part control (ingress[2]): the served port 8080; the operation and its protocol stay in the package"
+        },
+        {
+          "object": "units.core.ports[5]",
+          "status": "mapped",
+          "to": "parts.core.ports[1]",
+          "note": "architecture.read: an operation of the runtime UI interface on export operator.http of part control (ingress[1]): the served port 8080; the operation and its protocol stay in the package"
         },
         {
           "object": "binding.document.parts.worker.network",
@@ -1048,7 +1078,7 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/1",
-        "digest": "sha256:d557a96837d6c7eb6c1d24435dd557670f9a8153aa734d6eeb52736a52403214"
+        "digest": "sha256:4a2c05392690c0bfef790ed74a6410349f8c8c8768d4955863fb3397e28e6bbd"
       },
       "counts": {
         "mapped": 94,
@@ -1416,7 +1446,7 @@
           "object": "parts.operator-ui.package",
           "status": "mapped",
           "to": "containers[0].image",
-          "note": "the web_bundle package by digest sha256:6c4d036789da7ae83303d773e60b6b84aebea56e969c6ec689654fa88eb47202: the image the image_build provider static-builds built from it (build kind static), named by the binding; no build runs"
+          "note": "the web_bundle package by digest sha256:cb944f6b19359b7f896e358a36d7c55ae8c72dc0da8166b02d0c2f9831fb4746: the image the image_build provider static-builds built from it (build kind static), named by the binding; no build runs"
         },
         {
           "object": "parts.operator-ui",
@@ -1496,7 +1526,7 @@
           "object": "parts.control-plane-ui.package",
           "status": "mapped",
           "to": "containers[0].image",
-          "note": "the web_bundle package by digest sha256:7270f834ff811c1b37b0ecbf9e330494d9f163fc92f38c4a81f934f56e5496c2: the image the image_build provider static-builds built from it (build kind static), named by the binding; no build runs"
+          "note": "the web_bundle package by digest sha256:db63cfc358051a0f2b372a79b817b49bc8b3279f1f9f66733ff84519abdb9757: the image the image_build provider static-builds built from it (build kind static), named by the binding; no build runs"
         },
         {
           "object": "parts.control-plane-ui",
