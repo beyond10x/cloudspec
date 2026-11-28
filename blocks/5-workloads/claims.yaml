@@ -1,0 +1,924 @@
+# Moved from weft@6798e7d:ess/5-runtime/claims.yaml.
+# Comments are weft's at that commit: "sketch", "section" and "design" cite weft's documents, and
+# where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
+# Claims: what a running instance or a component holds, and the bindings that tie a claim to
+# concrete units. Source: docs/domain-sketch.md section 6 "Resources" (lines 382-405, `Claim` and
+# `Binding` at line 395), the GPU wipe of section 10 (line 459) and the claims of section 4
+# "Claims" (lines 302-305). Moved here from weft.resources (layer 3) because a claim's holder names
+# an instance or a component of a formation (layer 4): weft.resources.Claim.holder pointed up to
+# weft.workloads and weft.formations (tools/check-layers.sh, 2026-11-26).
+#
+# This domain names only lower layers: weft.inventory (ResourceClass, Device; layer 1),
+# weft.cluster (Node, Zone; layer 1), weft.accounts (Account; layer 2) and weft.resources (Volume,
+# Filesystem, Bucket; layer 3). CommitBinding and ReleaseBinding move cloud.inventory.Device rows
+# (Free -> Bound, Bound -> Wiping) themselves, all or nothing; CommitVolumeWriter and
+# ReleaseBinding move cloud.resources.Volume rows (Available <-> Attached).
+#
+# Decisions this file takes (taken over from weft.resources):
+# - Network classes (`endpoint`, `domain`, `private-network`, `public-address`, `egress`,
+#   `bandwidth`) are cloud.inventory.ResourceClass rows only, not entities. A claim of one carries
+#   its detail (`domain_name`, `egress_allow`); a binding carries the concrete unit it got
+#   (`address`). The Endpoint record is the formations domain's (cloud.shared.EndpointId); the
+#   private network belongs to the formation (section 3, line 161).
+# - Security classes (`secret`, `workload-identity`, `key`) are ResourceClass rows; their units
+#   live in the secrets and identity domains.
+# - Limit classes (`deadline`, `budget`, `concurrency`, `rate`) belong to metering and are not
+#   modelled here.
+# UNMAPPED: the sketch says nothing about ownership between these records. Every relation in this
+# file is `references` (no record is deleted; each ends in a terminal state). Owner to confirm,
+# in particular Binding -> Claim, which could be `owns`.
+domain: cloud.claims
+
+summary: >-
+  What a running instance or a component holds: claims on resource classes, volumes and network,
+  and the bindings that tie a claim to concrete devices and volumes on one node.
+
+naming:
+  wire: cloud
+  display: Claims
+
+types:
+  # Section 6 line 395 (brief): a claim is made by an instance or by a component.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:39
+  - name: cloud.claims.InstanceHolder
+    kind: struct
+    fields:
+      - {name: instance_id, type: cloud.shared.InstanceId}
+
+  # Section 4 "Claims" line 304: a component lists claims, per environment of its formation.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:45
+  - name: cloud.claims.ComponentHolder
+    kind: struct
+    fields:
+      - {name: formation_id, type: cloud.shared.FormationId}
+      - {name: environment_id, type: cloud.shared.EnvironmentId}
+      - {name: component_name, type: cloud.shared.ComponentName}
+
+  # weft@6798e7d:ess/5-runtime/claims.yaml:52
+  - name: cloud.claims.ClaimHolder
+    kind: union
+    tag: kind
+    variants:
+      instance: cloud.claims.InstanceHolder
+      component: cloud.claims.ComponentHolder
+
+  # Section 6 line 402: `egress`. Security default deny (line 12): no egress unless declared and
+  # allowed, so an egress claim names each destination.
+  # OPEN: may a destination be a CIDR or a wildcard host? Taken: one host name and one port each.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:62
+  - name: cloud.claims.EgressRule
+    kind: struct
+    fields:
+      - {name: host, type: String}
+      - {name: port, type: Integer}
+
+entities:
+  # Section 6 line 395: `Claim` (class + amount + sharing), made by an instance or a component.
+  # Section 4 line 304: the formation adds implicit claims (private network, workload identity).
+  # OPEN: which domain declares a component's claims when a release is applied (deployments or
+  # workloads)? Taken: DeclareClaim is one command any of them calls through its actor.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:73
+  - name: cloud.claims.Claim
+    naming:
+      summary: A request by an instance or a component for an amount of one resource class with one sharing mode.
+    identity:
+      name: claim_id
+      type: cloud.shared.ClaimId
+    fields:
+      # The account the claim is charged to and isolated in (section 1, line 139).
+      - name: scope_id
+        type: cloud.shared.ScopeId
+      - name: holder
+        type: cloud.claims.ClaimHolder
+      - name: class_name
+        type: cloud.shared.ResourceClassName
+      # In the class's base unit; see the OPEN on cloud.inventory.ResourceClass.
+      - name: amount
+        type: Integer
+      - name: sharing
+        type: cloud.shared.Sharing
+      # Section 3 line 196 example `gpu: { model: nvidia-h100, count: 1 }`: a device model the
+      # bound devices must have.
+      - name: device_model
+        type: Optional<String>
+      # An existing independent unit the claim asks for, by kind.
+      - name: volume_id
+        type: Optional<cloud.shared.VolumeId>
+      - name: filesystem_id
+        type: Optional<cloud.shared.FilesystemId>
+      - name: bucket_id
+        type: Optional<cloud.shared.BucketId>
+      # Section 6 line 402 `domain`: the host name asked for.
+      - name: domain_name
+        type: Optional<String>
+      # Section 6 line 402 `egress`: the allow list.
+      - name: egress_allow
+        type: List<cloud.claims.EgressRule>
+      # The binding that holds the claim while it is Bound.
+      - name: binding_id
+        type: Optional<cloud.shared.BindingId>
+    invariants:
+      - amount > 0
+    relations:
+      - name: scope
+        kind: references
+        target: cloud.scope.Scope
+        cardinality: one
+        via: scope_id
+      - name: class
+        kind: references
+        target: cloud.inventory.ResourceClass
+        cardinality: one
+        via: class_name
+      - name: volume
+        kind: references
+        target: cloud.resources.Volume
+        cardinality: one
+        via: volume_id
+      - name: filesystem
+        kind: references
+        target: cloud.resources.Filesystem
+        cardinality: one
+        via: filesystem_id
+      - name: bucket
+        kind: references
+        target: cloud.resources.Bucket
+        cardinality: one
+        via: bucket_id
+      - name: binding
+        kind: references
+        target: cloud.claims.Binding
+        cardinality: one
+        via: binding_id
+    lifecycle:
+      initial: Pending
+      states:
+        - {name: Pending, summary: Declared and not bound to concrete units.}
+        - {name: Bound, summary: Held by one Active binding.}
+        - {name: Released, summary: Given up; it is bound to nothing and binds nothing again.}
+      terminal: [Released]
+      transitions:
+        - {name: bind, from: [Pending], to: Bound}
+        - {name: unbind, from: [Bound], to: Pending}
+        - {name: release, from: [Pending], to: Released}
+
+  # Section 6 line 395: `Binding` (concrete units on a node). Brief: claim -> concrete units; an
+  # exclusive unit has at most one binding (a volume is Attached while its one writer binding is
+  # Active, and only an Available volume binds; a device is Free or Bound in weft.inventory).
+  # The volume does not name its writer: weft.resources is layer 3 and this binding layer 5, so
+  # the binding names the volume (`volume_id`) and the volume only says it is Attached.
+  # A binding of a zone- or cluster-scoped unit (a domain, a public address, a bucket) has no
+  # node; `address` names the concrete network unit it got.
+  # OPEN: the binding does not check that its devices match the claim's class, model and amount;
+  # the scheduler's PlacementDecision (section 10) is trusted for that. Should BindClaim check it?
+  # weft@6798e7d:ess/5-runtime/claims.yaml:166
+  - name: cloud.claims.Binding
+    naming:
+      summary: The concrete units one claim holds; exclusive units are held by at most one Active binding.
+    identity:
+      name: binding_id
+      type: cloud.shared.BindingId
+    fields:
+      # The account, class, amount and sharing are the claim's, read through `claim`.
+      - name: claim_id
+        type: cloud.shared.ClaimId
+      - name: node_id
+        type: Optional<cloud.shared.NodeId>
+      - name: zone
+        type: Optional<cloud.shared.ZoneName>
+      - name: device_ids
+        type: List<cloud.shared.DeviceId>
+      - name: volume_id
+        type: Optional<cloud.shared.VolumeId>
+      # A public address, or the domain name a `domain` claim is served under.
+      - name: address
+        type: Optional<String>
+    relations:
+      - name: claim
+        kind: references
+        target: cloud.claims.Claim
+        cardinality: one
+        via: claim_id
+      - name: node
+        kind: references
+        target: cloud.infrastructure.Node
+        cardinality: one
+        via: node_id
+      - name: zone
+        kind: references
+        target: cloud.infrastructure.Zone
+        cardinality: one
+        via: zone
+      - name: devices
+        kind: references
+        target: cloud.inventory.Device
+        cardinality: many
+        via: device_ids
+      - name: volume
+        kind: references
+        target: cloud.resources.Volume
+        cardinality: one
+        via: volume_id
+    # Two steps, because a created record cannot move other records in the same outcome: the
+    # scheduler reserves (BindClaim), then commits (CommitBinding), which takes every unit at once
+    # or refuses and takes none.
+    lifecycle:
+      initial: Reserved
+      states:
+        - {name: Reserved, summary: Placed by the scheduler; no unit is taken yet.}
+        - {name: Active, summary: The claim holds these units.}
+        - {name: Released, summary: The units are given back; exclusive devices go to Wiping.}
+      terminal: [Released]
+      transitions:
+        - {name: commit, from: [Reserved], to: Active}
+        - {name: release, from: [Reserved, Active], to: Released}
+
+errors:
+  # weft@6798e7d:ess/5-runtime/claims.yaml:228
+  - name: cloud.claims.NotFound
+    summary: The addressed record does not exist, and nothing changed.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:230
+  - name: cloud.claims.StateConflict
+    summary: The addressed record is not in a state this command acts from, and nothing changed.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:232
+  - name: cloud.claims.UnknownClass
+    summary: No resource class of this name is defined.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:234
+  - name: cloud.claims.ClassRetired
+    summary: The resource class is retired and takes no new claim.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:236
+  - name: cloud.claims.InvalidAmount
+    summary: The amount is not a positive number.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:238
+  - name: cloud.claims.SharingNotAdmitted
+    summary: The class does not admit the sharing mode the claim asks for; isolation is not weakened.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:240
+  - name: cloud.claims.QuotaExceeded
+    summary: The claim would exceed the quota of the scope.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:242
+  - name: cloud.claims.EgressDenied
+    summary: The cluster's policy does not allow a destination of the egress allow list.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:244
+  - name: cloud.claims.DomainNotVerified
+    summary: The scope has not proved that it controls the domain it claims.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:246
+  - name: cloud.claims.UnitNotFound
+    summary: The device, volume, filesystem or bucket the request names does not exist.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:248
+  - name: cloud.claims.ForeignResource
+    summary: The unit the request names belongs to another scope; nothing crosses scopes.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:250
+  - name: cloud.claims.UnitNotAvailable
+    summary: The unit the request names is not in a usable state.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:252
+  - name: cloud.claims.DeviceUnavailable
+    summary: A device is not Free (bound, wiping, sliced, faulted or removed), so it is not bound again.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:254
+  - name: cloud.claims.WrongPlacement
+    summary: A unit is on another node or in another zone than the binding.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:256
+  - name: cloud.claims.VolumeClaim
+    summary: The claim names a volume as its writer; a writer is committed with CommitVolumeWriter, which enforces one writer.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:258
+  - name: cloud.claims.ClaimMismatch
+    summary: The request does not match the claim it binds (another volume or another sharing mode).
+  # weft@6798e7d:ess/5-runtime/claims.yaml:260
+  - name: cloud.claims.VolumeBusy
+    summary: The volume has a writer, or a writer was asked for while readers are attached.
+
+events:
+  # weft@6798e7d:ess/5-runtime/claims.yaml:264
+  - name: cloud.claims.ClaimDeclared
+    fields:
+      - {name: claim_id, type: cloud.shared.ClaimId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: holder, type: cloud.claims.ClaimHolder}
+      - {name: class_name, type: cloud.shared.ResourceClassName}
+      - {name: amount, type: Integer}
+      - {name: sharing, type: cloud.shared.Sharing}
+
+  # weft@6798e7d:ess/5-runtime/claims.yaml:273
+  - name: cloud.claims.ClaimReleased
+    fields:
+      - {name: claim_id, type: cloud.shared.ClaimId}
+
+  # weft@6798e7d:ess/5-runtime/claims.yaml:277
+  - name: cloud.claims.BindingReserved
+    fields:
+      - {name: binding_id, type: cloud.shared.BindingId}
+      - {name: claim_id, type: cloud.shared.ClaimId}
+      - {name: node_id, type: Optional<cloud.shared.NodeId>}
+      - {name: zone, type: Optional<cloud.shared.ZoneName>}
+      - {name: device_ids, type: List<cloud.shared.DeviceId>}
+      - {name: volume_id, type: Optional<cloud.shared.VolumeId>}
+      - {name: address, type: Optional<String>}
+
+  # weft@6798e7d:ess/5-runtime/claims.yaml:287
+  - name: cloud.claims.ClaimBound
+    fields:
+      - {name: binding_id, type: cloud.shared.BindingId}
+      - {name: claim_id, type: cloud.shared.ClaimId}
+
+  # weft@6798e7d:ess/5-runtime/claims.yaml:292
+  - name: cloud.claims.BindingReleased
+    fields:
+      - {name: binding_id, type: cloud.shared.BindingId}
+
+  # weft@6798e7d:ess/5-runtime/claims.yaml:296
+  - name: cloud.claims.ClaimBindingsReleased
+    fields:
+      - {name: claim_id, type: cloud.shared.ClaimId}
+      - {name: released, type: Integer}
+
+commands:
+  # Section 6 line 395: `Claim` (class + amount + sharing). Security default deny (line 12): a
+  # sharing mode the class does not admit, an egress destination the policy does not allow, a
+  # domain the account does not control and an amount over quota are each refused by name.
+  # OPEN: quotas are the accounts domain's (section 1 line 137) and usage is metering's; how this
+  # command reads the remaining quota is not decided. Taken: an external refusal, QuotaExceeded.
+  # OPEN: how an account proves it controls a domain, and who issues and renews its certificate
+  # (section 6 line 402). Taken: an external refusal, DomainNotVerified; the certificate is not
+  # modelled.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:311
+  - name: cloud.claims.DeclareClaim
+    naming:
+      display: Declare a claim
+    input:
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: holder, type: cloud.claims.ClaimHolder}
+      - {name: class_name, type: cloud.shared.ResourceClassName}
+      - {name: amount, type: Integer}
+      - {name: sharing, type: cloud.shared.Sharing}
+      - {name: device_model, type: Optional<String>}
+      - {name: volume_id, type: Optional<cloud.shared.VolumeId>}
+      - {name: filesystem_id, type: Optional<cloud.shared.FilesystemId>}
+      - {name: bucket_id, type: Optional<cloud.shared.BucketId>}
+      - {name: domain_name, type: Optional<String>}
+      - {name: egress_allow, type: List<cloud.claims.EgressRule>}
+    outcomes:
+      # hardening pass 1 D3: the claim's account is the account the caller acts in; a claim in
+      # another account answers as if that account had nothing to claim in.
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
+        error: cloud.claims.NotFound
+      - name: invalid-amount
+        when: amount <= 0
+        error: cloud.claims.InvalidAmount
+      # Section 6 lines 384-393: the class is cloud.inventory.ResourceClass (layer 1, below this
+      # one), read through the claim's `class` relation. A missing row answers before any related
+      # refusal (ess/37).
+      # hardening pass 1 disclosure (DeclareClaim, claims.yaml:346): the class is checked before
+      # the units, so an unknown class answers the same for a missing and a foreign unit.
+      - name: unknown-class
+        when_related: {via: input.class_name, exists: false}
+        error: cloud.claims.UnknownClass
+      - name: volume-missing
+        when_related: {via: input.volume_id, exists: false}
+        error: cloud.claims.UnitNotFound
+      - name: filesystem-missing
+        when_related: {via: input.filesystem_id, exists: false}
+        error: cloud.claims.UnitNotFound
+      - name: bucket-missing
+        when_related: {via: input.bucket_id, exists: false}
+        error: cloud.claims.UnitNotFound
+      # Section 1 line 139: nothing crosses accounts. A named unit must be the claiming account's.
+      # hardening pass 1 disclosure (DeclareClaim, claims.yaml:346): a foreign unit answers
+      # UnitNotFound, as a missing one does, and before any state refusal of that unit, so another
+      # account's volume, filesystem or bucket cannot be told from a missing one. ESS answers every
+      # existence check before any predicate, so the ownership refusals follow all three.
+      - name: volume-foreign
+        when_related: {via: input.volume_id, predicate: scope_id != input.scope_id}
+        error: cloud.claims.UnitNotFound
+      - name: filesystem-foreign
+        when_related: {via: input.filesystem_id, predicate: scope_id != input.scope_id}
+        error: cloud.claims.UnitNotFound
+      - name: bucket-foreign
+        when_related: {via: input.bucket_id, predicate: scope_id != input.scope_id}
+        error: cloud.claims.UnitNotFound
+      - name: volume-unavailable
+        when_related: {via: input.volume_id, predicate: state == Deleted}
+        error: cloud.claims.UnitNotAvailable
+      - name: filesystem-unavailable
+        when_related: {via: input.filesystem_id, predicate: state == Deleted}
+        error: cloud.claims.UnitNotAvailable
+      - name: bucket-unavailable
+        when_related: {via: input.bucket_id, predicate: state == Deleted}
+        error: cloud.claims.UnitNotAvailable
+      # Section 6 line 391: the class lists the sharing modes a claim may ask for; isolation is
+      # not weakened, so a mode the class does not list is refused.
+      - name: class-retired
+        when_related: {via: input.class_name, predicate: state == Retired}
+        error: cloud.claims.ClassRetired
+      - name: sharing-not-admitted
+        when_related:
+          via: input.class_name
+          predicate: {not: {exists: {in: sharing, as: s, that: s == input.sharing}}}
+        error: cloud.claims.SharingNotAdmitted
+      # The three refusals below stay external, each for a fact no weft record holds:
+      # weft.cluster stores no egress policy; domain control is proved outside weft (DNS); usage
+      # against a quota is weft.metering's (layer 8, above this one; weft.accounts stores limits
+      # only).
+      - name: egress-denied
+        external: the cluster's egress policy does not allow a destination of the allow list
+        error: cloud.claims.EgressDenied
+      - name: domain-not-verified
+        external: the scope has not proved that it controls the domain it claims
+        error: cloud.claims.DomainNotVerified
+      - name: quota-exceeded
+        external: the amount would exceed the quota of the scope
+        error: cloud.claims.QuotaExceeded
+      - name: declared
+        creates: cloud.claims.Claim
+        instance: claim_id
+        sets:
+          scope_id: input.scope_id
+          holder: input.holder
+          class_name: input.class_name
+          amount: input.amount
+          sharing: input.sharing
+          device_model: input.device_model
+          volume_id: input.volume_id
+          filesystem_id: input.filesystem_id
+          bucket_id: input.bucket_id
+          domain_name: input.domain_name
+          egress_allow: input.egress_allow
+        emits: [cloud.claims.ClaimDeclared]
+        payload:
+          cloud.claims.ClaimDeclared:
+            claim_id: {generated: true}
+            scope_id: input.scope_id
+            holder: input.holder
+            class_name: input.class_name
+            amount: input.amount
+            sharing: input.sharing
+
+  # Section 6 line 395. A bound claim is unbound first (ReleaseBinding), so no unit stays bound
+  # to a released claim.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:425
+  - name: cloud.claims.ReleaseClaim
+    naming:
+      display: Release a claim
+    input:
+      - {name: claim_id, type: cloud.shared.ClaimId}
+    outcomes:
+      - name: no-such-claim
+        unknown_instance: true
+        error: cloud.claims.NotFound
+      # hardening pass 1 D3: only a claim of the account the caller acts in is released; another
+      # account's claim answers as a missing one, before its state is told.
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
+        error: cloud.claims.NotFound
+      - name: released
+        moves: cloud.claims.Claim.release
+        instance: claim_id
+        emits: [cloud.claims.ClaimReleased]
+        payload:
+          cloud.claims.ClaimReleased:
+            claim_id: input.claim_id
+      - name: wrong-state
+        wrong_state: true
+        error: cloud.claims.StateConflict
+
+  # Section 6 line 395 (`Claim` -> `Binding`) and section 10 line 452 (the scheduler's
+  # PlacementDecision): reserve concrete units for a pending claim. Nothing is taken yet;
+  # CommitBinding or CommitVolumeWriter takes them and checks the claim and every unit then.
+  # This step checks only that the claim exists (relation `claim`); no command deletes a claim, so
+  # the commits find it. The claim's state, the volume and each device's node and state are
+  # checked at commit, when they are taken.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:456
+  - name: cloud.claims.BindClaim
+    naming:
+      display: Bind a claim
+    input:
+      - {name: claim_id, type: cloud.shared.ClaimId}
+      - {name: node_id, type: Optional<cloud.shared.NodeId>}
+      - {name: zone, type: Optional<cloud.shared.ZoneName>}
+      - {name: device_ids, type: List<cloud.shared.DeviceId>}
+      - {name: volume_id, type: Optional<cloud.shared.VolumeId>}
+      - {name: address, type: Optional<String>}
+    outcomes:
+      - name: claim-missing
+        when_related: {via: input.claim_id, exists: false}
+        error: cloud.claims.NotFound
+      # hardening pass 1 (BindClaim, claims.yaml:448): a binding holds the claim's own volume and no
+      # other, so a wrong or compromised scheduler cannot reserve another account's volume for this
+      # claim. The commits check it again when they take the volume.
+      - name: claim-mismatch
+        when_related:
+          via: input.claim_id
+          predicate:
+            any:
+              - volume_id != input.volume_id
+              - all: [defined(volume_id), not defined(input.volume_id)]
+        error: cloud.claims.ClaimMismatch
+      # The devices are cloud.inventory.Device rows, a fact in weft, but this stays external: ESS
+      # 0.99.2 tests a list of references only with `when_related: {via: input.device_ids, exists:
+      # false}`, and a command holding that guard reads no other related row, so it cannot sit
+      # beside `claim-missing`. With it in place of `claim-missing`, no binding was arranged
+      # (ESS-SYNTH-008 on `reserved`, 2026-11-26). Replace when ESS admits both.
+      - name: device-missing
+        external: a device of the list is not a device of cloud.inventory
+        error: cloud.claims.UnitNotFound
+      - name: reserved
+        creates: cloud.claims.Binding
+        instance: binding_id
+        sets:
+          claim_id: input.claim_id
+          node_id: input.node_id
+          zone: input.zone
+          device_ids: input.device_ids
+          volume_id: input.volume_id
+          address: input.address
+        emits: [cloud.claims.BindingReserved]
+        payload:
+          cloud.claims.BindingReserved:
+            binding_id: {generated: true}
+            claim_id: input.claim_id
+            node_id: input.node_id
+            zone: input.zone
+            device_ids: input.device_ids
+            volume_id: input.volume_id
+            address: input.address
+
+  # Section 6 line 395 and the brief: an exclusive unit has at most one binding. The commit takes
+  # the binding's units at once: the claim goes Bound and each device Free -> Bound. A device that
+  # is not free refuses the whole commit, so two bindings never hold one exclusive device.
+  # A volume here is attached read-only; a volume writer commits through CommitVolumeWriter.
+  # Integration pass (2026-11-26, caller's decision): this domain (layer 5) moves
+  # cloud.inventory.Device (layer 1) rows itself, so the commit stays all-or-nothing. weft.inventory
+  # has no command of its own that binds a device; ClaimBound names the binding, whose device_ids
+  # are the devices moved.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:518
+  - name: cloud.claims.CommitBinding
+    naming:
+      display: Commit a binding
+    input:
+      - {name: binding_id, type: cloud.shared.BindingId}
+    outcomes:
+      - name: no-such-binding
+        unknown_instance: true
+        error: cloud.claims.NotFound
+      # The claim is the row the binding's `claim_id` names. BindClaim refuses an unknown claim and
+      # no command deletes one, so it is always there: no missing-claim branch (it was unreachable).
+      - name: claim-not-pending
+        when_related:
+          entity: cloud.claims.Claim
+          where:
+            all:
+              - claim_id == subject.claim_id
+              - state != Pending
+          exists: true
+        error: cloud.claims.StateConflict
+      - name: writer-claim
+        when_related:
+          entity: cloud.claims.Claim
+          where:
+            all:
+              - claim_id == subject.claim_id
+              - sharing == Exclusive
+              - defined(volume_id)
+          exists: true
+        error: cloud.claims.VolumeClaim
+      - name: claim-mismatch
+        when_related:
+          entity: cloud.claims.Claim
+          where:
+            all:
+              - claim_id == subject.claim_id
+              - any:
+                  - volume_id != subject.volume_id
+                  - all: [defined(volume_id), not defined(subject.volume_id)]
+          exists: true
+        error: cloud.claims.ClaimMismatch
+      # OPEN: no step checks that a named volume exists (BindClaim reads one related row, the
+      # claim, ess 0.99.2); a binding naming no Volume row commits and attaches nothing. Should
+      # the reserve refuse it, at the cost of a second reserve step?
+      - name: volume-has-writer
+        when_related:
+          entity: cloud.resources.Volume
+          where:
+            all:
+              - volume_id == subject.volume_id
+              - state != Available
+          exists: true
+        error: cloud.claims.VolumeBusy
+      - name: volume-elsewhere
+        when_related:
+          entity: cloud.resources.Volume
+          where:
+            all:
+              - volume_id == subject.volume_id
+              - any:
+                  - zone != subject.zone
+                  - all: [defined(node_id), node_id != subject.node_id]
+          exists: true
+        error: cloud.claims.WrongPlacement
+      # Devices are cloud.inventory.Device (layer 1, below this one): one device of the binding
+      # that is not Free, or not on the binding's node, refuses the whole commit.
+      - name: device-unavailable
+        when_related:
+          entity: cloud.inventory.Device
+          where:
+            all:
+              - exists: {in: subject.device_ids, as: d, that: device_id == d}
+              - state != Free
+          exists: true
+        error: cloud.claims.DeviceUnavailable
+      - name: device-elsewhere
+        when_related:
+          entity: cloud.inventory.Device
+          where:
+            all:
+              - exists: {in: subject.device_ids, as: d, that: device_id == d}
+              - node_id != subject.node_id
+          exists: true
+        error: cloud.claims.WrongPlacement
+      # Every device of the binding goes Free -> Bound in the same outcome as the claim.
+      - name: committed
+        moves: cloud.claims.Binding.commit
+        instance: binding_id
+        emits: [cloud.claims.ClaimBound]
+        payload:
+          cloud.claims.ClaimBound:
+            binding_id: input.binding_id
+            claim_id: {subject: claim_id}
+        affects:
+          - entity: cloud.claims.Claim
+            where: claim_id == subject.claim_id
+            moves: cloud.claims.Claim.bind
+            sets:
+              binding_id: input.binding_id
+          - entity: cloud.inventory.Device
+            where:
+              exists: {in: subject.device_ids, as: d, that: device_id == d}
+            moves: cloud.inventory.Device.bind
+      - name: wrong-state
+        wrong_state: true
+        error: cloud.claims.StateConflict
+
+  # Brief (Volume: one writer). The writer's commit: the claim goes Bound and the volume
+  # Available -> Attached. Refused while the volume has a writer or any Active reader.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:627
+  - name: cloud.claims.CommitVolumeWriter
+    naming:
+      display: Commit a volume writer binding
+    input:
+      - {name: binding_id, type: cloud.shared.BindingId}
+    outcomes:
+      - name: no-such-binding
+        unknown_instance: true
+        error: cloud.claims.NotFound
+      # As in CommitBinding: the claim is always there, so no missing-claim branch.
+      - name: claim-not-pending
+        when_related:
+          entity: cloud.claims.Claim
+          where:
+            all:
+              - claim_id == subject.claim_id
+              - state != Pending
+          exists: true
+        error: cloud.claims.StateConflict
+      - name: not-writer-claim
+        when_related:
+          entity: cloud.claims.Claim
+          where:
+            all:
+              - claim_id == subject.claim_id
+              - any:
+                  - sharing != Exclusive
+                  - not defined(volume_id)
+                  - volume_id != subject.volume_id
+          exists: true
+        error: cloud.claims.ClaimMismatch
+      - name: volume-has-writer
+        when_related:
+          entity: cloud.resources.Volume
+          where:
+            all:
+              - volume_id == subject.volume_id
+              - state != Available
+          exists: true
+        error: cloud.claims.VolumeBusy
+      - name: volume-has-readers
+        when_related:
+          entity: cloud.claims.Binding
+          where:
+            all:
+              - volume_id == subject.volume_id
+              - state == Active
+          exists: true
+        error: cloud.claims.VolumeBusy
+      - name: volume-elsewhere
+        when_related:
+          entity: cloud.resources.Volume
+          where:
+            all:
+              - volume_id == subject.volume_id
+              - any:
+                  - zone != subject.zone
+                  - all: [defined(node_id), node_id != subject.node_id]
+          exists: true
+        error: cloud.claims.WrongPlacement
+      - name: committed
+        moves: cloud.claims.Binding.commit
+        instance: binding_id
+        emits: [cloud.claims.ClaimBound]
+        payload:
+          cloud.claims.ClaimBound:
+            binding_id: input.binding_id
+            claim_id: {subject: claim_id}
+        affects:
+          - entity: cloud.claims.Claim
+            where: claim_id == subject.claim_id
+            moves: cloud.claims.Claim.bind
+            sets:
+              binding_id: input.binding_id
+          - entity: cloud.resources.Volume
+            where: volume_id == subject.volume_id
+            moves: cloud.resources.Volume.attach
+      - name: wrong-state
+        wrong_state: true
+        error: cloud.claims.StateConflict
+
+  # Section 6 line 395 and section 10 line 459: give the units back. The claim goes Pending again
+  # (ReleaseClaim ends it), each device goes Bound -> Wiping, and a written volume goes Attached ->
+  # Available.
+  # Integration pass (2026-11-26, caller's decision): this domain (layer 5) moves
+  # cloud.inventory.Device (layer 1) rows itself, as CommitBinding does. Only an Active binding
+  # took its devices, so a Reserved binding is released without touching any device (another
+  # binding may hold them). A device of the binding that faulted or was removed while bound is
+  # not Bound any more and stays where it is. weft.inventory has no command of its own that
+  # releases a device.
+  # The written volume is found without a writer field on the volume: CommitBinding takes a
+  # volume only while it is Available and CommitVolumeWriter only while no reader is Active, so
+  # the binding's volume is Attached exactly when this binding is its writer.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:720
+  - name: cloud.claims.ReleaseBinding
+    naming:
+      display: Release a binding
+    input:
+      - {name: binding_id, type: cloud.shared.BindingId}
+    outcomes:
+      - name: no-such-binding
+        unknown_instance: true
+        error: cloud.claims.NotFound
+      - name: released-reserved
+        when_subject:
+          predicate: state == Reserved
+        moves: cloud.claims.Binding.release
+        instance: binding_id
+        emits: [cloud.claims.BindingReleased]
+        payload:
+          cloud.claims.BindingReleased:
+            binding_id: input.binding_id
+      - name: released
+        moves: cloud.claims.Binding.release
+        instance: binding_id
+        emits: [cloud.claims.BindingReleased]
+        payload:
+          cloud.claims.BindingReleased:
+            binding_id: input.binding_id
+        affects:
+          - entity: cloud.claims.Claim
+            where: binding_id == input.binding_id
+            moves: cloud.claims.Claim.unbind
+            sets:
+              binding_id: {cleared: true}
+          - entity: cloud.resources.Volume
+            where:
+              all:
+                - volume_id == subject.volume_id
+                - state == Attached
+            moves: cloud.resources.Volume.detach
+          - entity: cloud.inventory.Device
+            where:
+              all:
+                - exists: {in: subject.device_ids, as: d, that: device_id == d}
+                - state == Bound
+            moves: cloud.inventory.Device.release
+      - name: wrong-state
+        wrong_state: true
+        error: cloud.claims.StateConflict
+
+  # Wave 4, section 14 line 589 (R5: "claim released -> its bindings released, devices wiped"),
+  # many-rows form (section 14 line 600): one binding on ClaimReleased invokes this command with
+  # `claim_id: event.claim_id`, and every binding of the claim that is still Reserved is released
+  # in one outcome. Chosen over a `binding_id` field on ClaimReleased: ReleaseClaim moves only a
+  # Pending claim, and a claim is Pending only while it holds no Active binding (CommitBinding and
+  # CommitVolumeWriter bind it, ReleaseBinding unbinds it and clears `binding_id`), so that field
+  # would always be absent. What a released claim can still have is Reserved bindings
+  # (BindClaim does not name them on the claim), which no commit takes any more (claim-not-pending)
+  # and which hold no device, so no device is wiped here: an Active binding's devices go to Wiping
+  # in ReleaseBinding, before the claim can be released.
+  # OPEN: should ReleaseClaim admit a Bound claim and release its Active binding (devices to
+  # Wiping, a written volume detached) in the same outcome, so R5 covers "devices wiped" itself
+  # instead of relying on ReleaseBinding having run first?
+  # weft@6798e7d:ess/5-runtime/claims.yaml:780
+  - name: cloud.claims.ReleaseClaimBindings
+    naming:
+      display: Release the remaining bindings of a released claim
+    input:
+      - {name: claim_id, type: cloud.shared.ClaimId}
+    outcomes:
+      # A Pending claim's Reserved binding may still be committed; only a released claim's
+      # reservations are given up here.
+      - name: no-such-claim
+        when_related: {via: input.claim_id, exists: false}
+        error: cloud.claims.NotFound
+      - name: claim-not-released
+        when_related: {via: input.claim_id, predicate: state != Released}
+        error: cloud.claims.StateConflict
+      - name: released
+        moves: cloud.claims.Binding.release
+        instances:
+          where: {all: [claim_id == input.claim_id, state == Reserved]}
+        emits: [cloud.claims.ClaimBindingsReleased]
+        payload:
+          cloud.claims.ClaimBindingsReleased:
+            claim_id: input.claim_id
+            released: {count: changed}
+
+views:
+  # Every binding of every account, read back by ReleaseClaimBindings (a set effect) and by the
+  # control-plane loops (sketch § 14, R5). Granted to ControlPlane and Scheduler only, so no tenant
+  # reads another tenant's bindings (integrator, 2026-11-26, from the claims soundness pass).
+  # weft@6798e7d:ess/5-runtime/claims.yaml:808
+  - name: cloud.claims.BindingIndex
+    source: cloud.claims.Binding
+    consistency: read_your_writes
+    fields:
+      - {name: binding_id, type: cloud.shared.BindingId}
+      - {name: claim_id, type: cloud.shared.ClaimId}
+      - {name: node_id, type: Optional<cloud.shared.NodeId>}
+      - {name: volume_id, type: Optional<cloud.shared.VolumeId>}
+      - {name: state, type: cloud.claims.Binding.State}
+
+  # Section 6 line 395: the claims of an account.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:819
+  - name: cloud.claims.Claims
+    source: cloud.claims.Claim
+    consistency: read_your_writes
+    params:
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    filter: scope_id == param.scope_id
+    fields:
+      - {name: claim_id, type: cloud.shared.ClaimId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: holder, type: cloud.claims.ClaimHolder}
+      - {name: class_name, type: cloud.shared.ResourceClassName}
+      - {name: amount, type: Integer}
+      - {name: sharing, type: cloud.shared.Sharing}
+      - {name: device_model, type: Optional<String>}
+      - {name: volume_id, type: Optional<cloud.shared.VolumeId>}
+      - {name: filesystem_id, type: Optional<cloud.shared.FilesystemId>}
+      - {name: bucket_id, type: Optional<cloud.shared.BucketId>}
+      - {name: domain_name, type: Optional<String>}
+      - {name: egress_allow, type: List<cloud.claims.EgressRule>}
+      - {name: state, type: cloud.claims.Claim.State}
+
+  # Section 6 line 395 (`Binding`: concrete units on a node) and section 11 line 467 (the node
+  # agent attaches what is bound on its node): the bindings of one node.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:842
+  - name: cloud.claims.NodeBindings
+    source: cloud.claims.Binding
+    consistency: read_your_writes
+    params:
+      - {name: node_id, type: cloud.shared.NodeId}
+    filter: node_id == param.node_id
+    fields:
+      - {name: binding_id, type: cloud.shared.BindingId}
+      - {name: claim_id, type: cloud.shared.ClaimId}
+      - name: scope_id
+        type: Optional<cloud.shared.ScopeId>
+        field: {related: {via: claim_id, field: scope_id}}
+      - name: class_name
+        type: Optional<cloud.shared.ResourceClassName>
+        field: {related: {via: claim_id, field: class_name}}
+      - name: sharing
+        type: Optional<cloud.shared.Sharing>
+        field: {related: {via: claim_id, field: sharing}}
+      - {name: node_id, type: Optional<cloud.shared.NodeId>}
+      - {name: zone, type: Optional<cloud.shared.ZoneName>}
+      - {name: device_ids, type: List<cloud.shared.DeviceId>}
+      - {name: volume_id, type: Optional<cloud.shared.VolumeId>}
+      - {name: address, type: Optional<String>}
+      - {name: state, type: cloud.claims.Binding.State}
+
+  # Section 6 line 395: the bindings of one claim, for its holder's owner.
+  # weft@6798e7d:ess/5-runtime/claims.yaml:868
+  - name: cloud.claims.ClaimBindings
+    source: cloud.claims.Binding
+    consistency: read_your_writes
+    params:
+      - {name: claim_id, type: cloud.shared.ClaimId}
+    filter: claim_id == param.claim_id
+    fields:
+      - {name: binding_id, type: cloud.shared.BindingId}
+      - {name: claim_id, type: cloud.shared.ClaimId}
+      - {name: node_id, type: Optional<cloud.shared.NodeId>}
+      - {name: zone, type: Optional<cloud.shared.ZoneName>}
+      - {name: device_ids, type: List<cloud.shared.DeviceId>}
+      - {name: volume_id, type: Optional<cloud.shared.VolumeId>}
+      - {name: address, type: Optional<String>}
+      - {name: state, type: cloud.claims.Binding.State}

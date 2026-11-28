@@ -1,6 +1,6 @@
 # Layers: the building blocks, bottom up
 
-Status: draft, 2026-11-28. No block file exists yet; `story:blocks-skeleton` writes the first ones.
+Status: draft, 2026-11-28. The blocks moved from weft are in `blocks/` (`boundary.md` § Moved).
 Citations as in [`boundary.md`](boundary.md).
 
 The blocks are one ESS system, `cloud`, in `blocks/` (§ Layout below). A layer is a numbered

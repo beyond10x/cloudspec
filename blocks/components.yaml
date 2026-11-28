@@ -1,0 +1,19 @@
+# Components and bindings of the cloud blocks. No component is declared yet: weft's components
+# are weft's processes and stay in weft (docs/boundary.md § Domains). Which of weft's bindings are
+# behaviour of a moved block is decided per binding in epic:building-blocks.
+#
+# The conversions below are weft's (weft@6798e7d:ess/components.yaml:64-79): a stamped instant is
+# stored as a plain one. No conversion runs the other way, so only a stamped value reaches a
+# stamped input.
+conversions:
+  - from: cloud.shared.StampedAt
+    to: Timestamp
+    because: >-
+      An instant the control plane stamped is an instant; the rows and events that keep it compare
+      it with `now` like any other. The type marks the command input, where the caller would
+      otherwise name its own time.
+  - from: cloud.shared.StampedAt
+    to: Optional<Timestamp>
+    because: >-
+      As above, for a row field that is empty until the control plane first stamps it
+      (identity.TrustDomain.rotation_ends_at, workloads.Schedule.last_fired_at).

@@ -1,0 +1,951 @@
+# Moved from weft@6798e7d:ess/3-resources/resources.yaml.
+# Comments are weft's at that commit: "sketch", "section" and "design" cite weft's documents, and
+# where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
+# Resources: the tenant-owned storage units a claim is bound to. Source: docs/domain-sketch.md
+# section 6 "Resources" (lines 382-405).
+# ResourceClass and Device are operator-owned and live in weft.inventory (layer 1,
+# docs/layers.md "Splits the graph shows"). Claim and Binding name an instance or a component and
+# live in weft.claims (layer 5, runtime): they moved there on 2026-11-26 because Claim.holder
+# pointed up to layer 4. weft.claims names the units of this file through cloud.shared.VolumeId,
+# FilesystemId and BucketId and moves Volume rows (attach, detach) itself; this file names
+# nothing of weft.claims. A volume with a writer is Attached (a stored state DeleteVolume reads);
+# every other check that a unit is still claimed is an external refusal.
+#
+# Decisions this file takes:
+# - Storage classes with concrete units get entities: Volume, Filesystem, Bucket,
+#   VolumeSnapshot. Compute devices (gpu, gpu-slice, accelerator, interconnect) are
+#   cloud.inventory.Device. `cpu`, `memory`, `scratch` and `cache` are amounts on a node and need
+#   no unit record.
+#   OPEN: is the `cache` class (section 6 line 401) node-local scratch for caching, or the
+#   catalog's `cache` offering (section 13 line 518)? Taken: a node-local amount.
+# - Network, security and limit classes: see weft.claims.
+# UNMAPPED: the sketch says nothing about ownership between these records. Every relation in this
+# file is `references` (no record is deleted; each ends in a terminal state). Owner to confirm,
+# in particular VolumeSnapshot -> Volume, which could be `owns`.
+domain: cloud.resources
+
+summary: >-
+  The scope-owned storage units: volumes, filesystems, buckets and volume snapshots.
+
+naming:
+  wire: cloud
+  display: Resources
+
+types:
+  # What a provisioner reports for a storage unit it was asked to create.
+  # weft@6798e7d:ess/3-resources/resources.yaml:33
+  - name: cloud.resources.ProvisionResult
+    kind: enum
+    variants: [Ready, Failed]
+
+entities:
+  # Brief (Volume) and section 6 line 401 `volume`: persistent, bound to a zone or to one node,
+  # one writer at a time. Lifetime independent (section 6 line 393): it outlives instances.
+  # OPEN: what provisions a zone volume (a storage backend of the cluster, or the node agent of
+  # the node it first attaches to)? Taken: the provisioner reports through
+  # ReportVolumeProvisioned, issued by the NodeAgent actor.
+  # OPEN: may read-only readers stay attached while a writer attaches? Taken: no; a writer
+  # attaches only to a volume with no binding, and a reader only to one without a writer.
+  # Brief: one writer. The writer is a cloud.claims.Binding (layer 5), which names this volume; the
+  # volume does not name its writer (that would point up), it is Attached while the writer holds
+  # it. cloud.claims.CommitVolumeWriter attaches it and cloud.claims.ReleaseBinding detaches it.
+  # weft@6798e7d:ess/3-resources/resources.yaml:48
+  - name: cloud.resources.Volume
+    naming:
+      summary: A persistent block volume of one scope, bound to a zone or one node, with at most one writer.
+    identity:
+      name: volume_id
+      type: cloud.shared.VolumeId
+    fields:
+      - name: scope_id
+        type: cloud.shared.ScopeId
+      - name: size_bytes
+        type: Integer
+      - name: zone
+        type: cloud.shared.ZoneName
+      # Set for a node-bound volume (scope node-local).
+      - name: node_id
+        type: Optional<cloud.shared.NodeId>
+      - name: source_snapshot_id
+        type: Optional<cloud.shared.VolumeSnapshotId>
+    invariants:
+      - size_bytes > 0
+    relations:
+      - name: scope
+        kind: references
+        target: cloud.scope.Scope
+        cardinality: one
+        via: scope_id
+      - name: zone
+        kind: references
+        target: cloud.infrastructure.Zone
+        cardinality: one
+        via: zone
+      - name: node
+        kind: references
+        target: cloud.infrastructure.Node
+        cardinality: one
+        via: node_id
+      - name: source_snapshot
+        kind: references
+        target: cloud.resources.VolumeSnapshot
+        cardinality: one
+        via: source_snapshot_id
+    lifecycle:
+      initial: Provisioning
+      states:
+        - {name: Provisioning, summary: Being created; not attachable.}
+        - {name: Available, summary: Created and without a writer.}
+        - {name: Attached, summary: Written by exactly one exclusive binding.}
+        - {name: Failed, summary: Could not be created.}
+        - {name: Deleted, summary: Removed with its data.}
+      terminal: [Deleted]
+      transitions:
+        - {name: provisioned, from: [Provisioning], to: Available}
+        - {name: fail, from: [Provisioning], to: Failed}
+        - {name: attach, from: [Available], to: Attached}
+        - {name: detach, from: [Attached], to: Available}
+        - {name: delete, from: [Available, Failed], to: Deleted}
+
+  # Brief (VolumeSnapshot) and section 6 line 401 `snapshot`: a point-in-time copy of a volume, in
+  # the volume's account and zone; a new volume can be restored from it.
+  # weft@6798e7d:ess/3-resources/resources.yaml:107
+  - name: cloud.resources.VolumeSnapshot
+    naming:
+      summary: A point-in-time copy of a volume, from which a new volume of the same scope can be created.
+    identity:
+      name: volume_snapshot_id
+      type: cloud.shared.VolumeSnapshotId
+    fields:
+      - name: scope_id
+        type: cloud.shared.ScopeId
+      - name: volume_id
+        type: cloud.shared.VolumeId
+      - name: size_bytes
+        type: Integer
+      - name: zone
+        type: cloud.shared.ZoneName
+    relations:
+      - name: scope
+        kind: references
+        target: cloud.scope.Scope
+        cardinality: one
+        via: scope_id
+      - name: zone
+        kind: references
+        target: cloud.infrastructure.Zone
+        cardinality: one
+        via: zone
+      - name: volume
+        kind: references
+        target: cloud.resources.Volume
+        cardinality: one
+        via: volume_id
+    lifecycle:
+      initial: Pending
+      states:
+        - {name: Pending, summary: Being taken.}
+        - {name: Ready, summary: Complete; a volume can be restored from it.}
+        - {name: Failed, summary: Could not be taken.}
+        - {name: Deleted, summary: Removed.}
+      terminal: [Deleted]
+      transitions:
+        - {name: ready, from: [Pending], to: Ready}
+        - {name: fail, from: [Pending], to: Failed}
+        - {name: delete, from: [Ready, Failed], to: Deleted}
+
+  # Brief (Filesystem) and section 6 line 401 `filesystem`: a shared filesystem of one account
+  # in one zone; several claims may read and write it at once.
+  # OPEN: is a filesystem zone-scoped or cluster-scoped? Taken: zone.
+  # OPEN: sketch Open points (lines 630-631) leave the home of `filesystem` (resources or the
+  # catalog's `object-store`) to the integration pass. Taken: modelled here until then.
+  # weft@6798e7d:ess/3-resources/resources.yaml:156
+  - name: cloud.resources.Filesystem
+    naming:
+      summary: A shared filesystem of one scope in one zone, mountable by several holders at once.
+    identity:
+      name: filesystem_id
+      type: cloud.shared.FilesystemId
+    fields:
+      - name: scope_id
+        type: cloud.shared.ScopeId
+      - name: size_bytes
+        type: Integer
+      - name: zone
+        type: cloud.shared.ZoneName
+    invariants:
+      - size_bytes > 0
+    relations:
+      - name: scope
+        kind: references
+        target: cloud.scope.Scope
+        cardinality: one
+        via: scope_id
+      - name: zone
+        kind: references
+        target: cloud.infrastructure.Zone
+        cardinality: one
+        via: zone
+    lifecycle:
+      initial: Provisioning
+      states:
+        - {name: Provisioning, summary: Being created.}
+        - {name: Available, summary: Created and mountable.}
+        - {name: Failed, summary: Could not be created.}
+        - {name: Deleted, summary: Removed with its data.}
+      terminal: [Deleted]
+      transitions:
+        - {name: provisioned, from: [Provisioning], to: Available}
+        - {name: fail, from: [Provisioning], to: Failed}
+        - {name: delete, from: [Available, Failed], to: Deleted}
+
+  # Brief (Bucket) and section 6 line 401 `bucket`: an object store bucket of one account,
+  # reachable from the whole cluster.
+  # OPEN: is a bucket name unique in the cluster or in the account? Taken: in the cluster, so an
+  # address never names two accounts' buckets.
+  # The sketch contradicts itself: section 13 line 521 says the catalog's `object-store`
+  # "moves `bucket` out of resources", section 6 line 401 lists `bucket` here, and Open points
+  # (lines 630-631) leave the home to the integration pass. Decided in the integration pass
+  # (2026-11-26, caller's decision): buckets stay here; the catalog's object-store offering refers
+  # to a bucket by cloud.shared.BucketId.
+  # weft@6798e7d:ess/3-resources/resources.yaml:204
+  - name: cloud.resources.Bucket
+    naming:
+      summary: An object storage bucket of one scope, reachable from the whole cluster.
+    identity:
+      name: bucket_id
+      type: cloud.shared.BucketId
+    fields:
+      - name: scope_id
+        type: cloud.shared.ScopeId
+      - name: name
+        type: String
+    relations:
+      - name: scope
+        kind: references
+        target: cloud.scope.Scope
+        cardinality: one
+        via: scope_id
+    lifecycle:
+      initial: Provisioning
+      states:
+        - {name: Provisioning, summary: Being created.}
+        - {name: Available, summary: Created and usable.}
+        - {name: Failed, summary: Could not be created.}
+        - {name: Deleted, summary: Removed with its objects.}
+      terminal: [Deleted]
+      transitions:
+        - {name: provisioned, from: [Provisioning], to: Available}
+        - {name: fail, from: [Provisioning], to: Failed}
+        - {name: delete, from: [Available, Failed], to: Deleted}
+
+errors:
+  # hardening pass 1 D3: also answers when the request names an account other than the caller's,
+  # or a record of another account, so a foreign record and a missing one answer the same.
+  # weft@6798e7d:ess/3-resources/resources.yaml:237
+  - name: cloud.resources.NotFound
+    summary: The addressed record does not exist in the scope the request acts in, and nothing changed.
+  # weft@6798e7d:ess/3-resources/resources.yaml:239
+  - name: cloud.resources.StateConflict
+    summary: The addressed record is not in a state this command acts from, and nothing changed.
+  # weft@6798e7d:ess/3-resources/resources.yaml:241
+  - name: cloud.resources.InvalidAmount
+    summary: The amount is not a positive number.
+  # weft@6798e7d:ess/3-resources/resources.yaml:243
+  - name: cloud.resources.QuotaExceeded
+    summary: The claim would exceed the quota of the scope.
+  # hardening pass 1 disclosure (resources.yaml:411): also answers for a unit of another account,
+  # which replaced weft.resources.ForeignResource, so another account's unit and a missing one
+  # answer the same.
+  # weft@6798e7d:ess/3-resources/resources.yaml:248
+  - name: cloud.resources.UnitNotFound
+    summary: The volume or snapshot the request names does not exist in the scope the request acts in.
+  # weft@6798e7d:ess/3-resources/resources.yaml:250
+  - name: cloud.resources.UnitNotAvailable
+    summary: The unit the request names is not in a usable state.
+  # weft@6798e7d:ess/3-resources/resources.yaml:252
+  - name: cloud.resources.VolumeTooSmall
+    summary: The volume would be smaller than the snapshot it is restored from.
+  # weft@6798e7d:ess/3-resources/resources.yaml:254
+  - name: cloud.resources.UnitInUse
+    summary: Claims or bindings still use the unit, so it is not deleted.
+  # weft@6798e7d:ess/3-resources/resources.yaml:256
+  - name: cloud.resources.BucketNameTaken
+    summary: A bucket of this name exists in the cluster.
+  # weft@6798e7d:ess/3-resources/resources.yaml:258
+  - name: cloud.resources.BucketNotEmpty
+    summary: The bucket still holds objects, so it is not deleted.
+
+events:
+  # weft@6798e7d:ess/3-resources/resources.yaml:262
+  - name: cloud.resources.VolumeCreated
+    fields:
+      - {name: volume_id, type: cloud.shared.VolumeId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: size_bytes, type: Integer}
+      - {name: zone, type: cloud.shared.ZoneName}
+      - {name: node_id, type: Optional<cloud.shared.NodeId>}
+
+  # Soundness pass (2026-11-26): the restored volume's event, emitted by RestoreVolume. It took
+  # `source_snapshot_id` from VolumeCreated, which CreateVolume can no longer fill (ESS has no
+  # payload source for an absent value).
+  # weft@6798e7d:ess/3-resources/resources.yaml:273
+  - name: cloud.resources.VolumeRestored
+    fields:
+      - {name: volume_id, type: cloud.shared.VolumeId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: size_bytes, type: Integer}
+      - {name: zone, type: cloud.shared.ZoneName}
+      - {name: node_id, type: Optional<cloud.shared.NodeId>}
+      - {name: source_snapshot_id, type: cloud.shared.VolumeSnapshotId}
+
+  # weft@6798e7d:ess/3-resources/resources.yaml:282
+  - name: cloud.resources.VolumeProvisioned
+    fields:
+      - {name: volume_id, type: cloud.shared.VolumeId}
+
+  # weft@6798e7d:ess/3-resources/resources.yaml:286
+  - name: cloud.resources.VolumeFailed
+    fields:
+      - {name: volume_id, type: cloud.shared.VolumeId}
+      - {name: reason, type: Optional<String>}
+
+  # weft@6798e7d:ess/3-resources/resources.yaml:291
+  - name: cloud.resources.VolumeDeleted
+    fields:
+      - {name: volume_id, type: cloud.shared.VolumeId}
+
+  # weft@6798e7d:ess/3-resources/resources.yaml:295
+  - name: cloud.resources.VolumeSnapshotRequested
+    fields:
+      - {name: volume_snapshot_id, type: cloud.shared.VolumeSnapshotId}
+      - {name: volume_id, type: cloud.shared.VolumeId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
+
+  # weft@6798e7d:ess/3-resources/resources.yaml:301
+  - name: cloud.resources.VolumeSnapshotReady
+    fields:
+      - {name: volume_snapshot_id, type: cloud.shared.VolumeSnapshotId}
+
+  # weft@6798e7d:ess/3-resources/resources.yaml:305
+  - name: cloud.resources.VolumeSnapshotFailed
+    fields:
+      - {name: volume_snapshot_id, type: cloud.shared.VolumeSnapshotId}
+      - {name: reason, type: Optional<String>}
+
+  # weft@6798e7d:ess/3-resources/resources.yaml:310
+  - name: cloud.resources.VolumeSnapshotDeleted
+    fields:
+      - {name: volume_snapshot_id, type: cloud.shared.VolumeSnapshotId}
+
+  # weft@6798e7d:ess/3-resources/resources.yaml:314
+  - name: cloud.resources.FilesystemCreated
+    fields:
+      - {name: filesystem_id, type: cloud.shared.FilesystemId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: size_bytes, type: Integer}
+      - {name: zone, type: cloud.shared.ZoneName}
+
+  # weft@6798e7d:ess/3-resources/resources.yaml:321
+  - name: cloud.resources.FilesystemProvisioned
+    fields:
+      - {name: filesystem_id, type: cloud.shared.FilesystemId}
+
+  # weft@6798e7d:ess/3-resources/resources.yaml:325
+  - name: cloud.resources.FilesystemFailed
+    fields:
+      - {name: filesystem_id, type: cloud.shared.FilesystemId}
+      - {name: reason, type: Optional<String>}
+
+  # weft@6798e7d:ess/3-resources/resources.yaml:330
+  - name: cloud.resources.FilesystemDeleted
+    fields:
+      - {name: filesystem_id, type: cloud.shared.FilesystemId}
+
+  # weft@6798e7d:ess/3-resources/resources.yaml:334
+  - name: cloud.resources.BucketCreated
+    fields:
+      - {name: bucket_id, type: cloud.shared.BucketId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: name, type: String}
+
+  # weft@6798e7d:ess/3-resources/resources.yaml:340
+  - name: cloud.resources.BucketProvisioned
+    fields:
+      - {name: bucket_id, type: cloud.shared.BucketId}
+
+  # weft@6798e7d:ess/3-resources/resources.yaml:344
+  - name: cloud.resources.BucketFailed
+    fields:
+      - {name: bucket_id, type: cloud.shared.BucketId}
+      - {name: reason, type: Optional<String>}
+
+  # weft@6798e7d:ess/3-resources/resources.yaml:349
+  - name: cloud.resources.BucketDeleted
+    fields:
+      - {name: bucket_id, type: cloud.shared.BucketId}
+
+commands:
+  # Brief (Volume) and section 6 line 401 `volume`: create an empty volume.
+  # Soundness pass (2026-11-26): the restore from a snapshot moved to RestoreVolume. With the
+  # snapshot guards here, synthesis (ess 0.99.2) could arrange no VolumeSnapshot row for any branch
+  # of this command (a snapshot needs a volume, which needed this command: a cycle), so no volume
+  # could be created in any scenario, and every volume scenario of this domain and of weft.claims
+  # was refused. OPEN: owner to confirm the split (one create command with an optional
+  # `source_snapshot_id` before, two commands now).
+  # weft@6798e7d:ess/3-resources/resources.yaml:361
+  - name: cloud.resources.CreateVolume
+    naming:
+      display: Create a volume
+    input:
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: size_bytes, type: Integer}
+      - {name: zone, type: cloud.shared.ZoneName}
+      - {name: node_id, type: Optional<cloud.shared.NodeId>}
+    outcomes:
+      # hardening pass 1 D3: the volume is created only in the account the request acts in.
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
+        error: cloud.resources.NotFound
+      - name: invalid-size
+        when: size_bytes <= 0
+        error: cloud.resources.InvalidAmount
+      # Usage against the quota is weft.metering's check (layer 8, above this one; see the OPEN on
+      # weft.accounts.Quota): weft.accounts stores limits only, so this stays an external refusal.
+      - name: quota-exceeded
+        external: the size would exceed the storage quota of the scope
+        error: cloud.resources.QuotaExceeded
+      - name: created
+        creates: cloud.resources.Volume
+        instance: volume_id
+        sets:
+          scope_id: input.scope_id
+          size_bytes: input.size_bytes
+          zone: input.zone
+          node_id: input.node_id
+        emits: [cloud.resources.VolumeCreated]
+        payload:
+          cloud.resources.VolumeCreated:
+            volume_id: {generated: true}
+            scope_id: input.scope_id
+            size_bytes: input.size_bytes
+            zone: input.zone
+            node_id: input.node_id
+
+  # Brief (Volume, VolumeSnapshot) and section 6 line 401 `volume`, `snapshot`: create a volume
+  # restored from a snapshot of the same account and zone. Split from CreateVolume in the
+  # soundness pass (2026-11-26); see there.
+  # weft@6798e7d:ess/3-resources/resources.yaml:402
+  - name: cloud.resources.RestoreVolume
+    naming:
+      display: Restore a volume from a snapshot
+    input:
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: size_bytes, type: Integer}
+      - {name: zone, type: cloud.shared.ZoneName}
+      - {name: node_id, type: Optional<cloud.shared.NodeId>}
+      - {name: source_snapshot_id, type: cloud.shared.VolumeSnapshotId}
+    outcomes:
+      # hardening pass 1 D3: the volume is restored only in the account the request acts in.
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
+        error: cloud.resources.NotFound
+      - name: invalid-size
+        when: size_bytes <= 0
+        error: cloud.resources.InvalidAmount
+      - name: snapshot-missing
+        when_related: {via: input.source_snapshot_id, exists: false}
+        error: cloud.resources.UnitNotFound
+      # hardening pass 1 disclosure (resources.yaml:411): another account's snapshot answers like a
+      # missing one, before its state, zone or size is checked.
+      - name: snapshot-foreign
+        when_related: {via: input.source_snapshot_id, predicate: scope_id != input.scope_id}
+        error: cloud.resources.UnitNotFound
+      - name: snapshot-unavailable
+        when_related:
+          via: input.source_snapshot_id
+          predicate:
+            any:
+              - state != Ready
+              - zone != input.zone
+        error: cloud.resources.UnitNotAvailable
+      - name: too-small
+        when_related: {via: input.source_snapshot_id, predicate: size_bytes > input.size_bytes}
+        error: cloud.resources.VolumeTooSmall
+      # Usage against the quota is weft.metering's check (layer 8, above this one; see the OPEN on
+      # weft.accounts.Quota): weft.accounts stores limits only, so this stays an external refusal.
+      - name: quota-exceeded
+        external: the size would exceed the storage quota of the scope
+        error: cloud.resources.QuotaExceeded
+      - name: restored
+        creates: cloud.resources.Volume
+        instance: volume_id
+        sets:
+          scope_id: input.scope_id
+          size_bytes: input.size_bytes
+          zone: input.zone
+          node_id: input.node_id
+          source_snapshot_id: input.source_snapshot_id
+        emits: [cloud.resources.VolumeRestored]
+        payload:
+          cloud.resources.VolumeRestored:
+            volume_id: {generated: true}
+            scope_id: input.scope_id
+            size_bytes: input.size_bytes
+            zone: input.zone
+            node_id: input.node_id
+            source_snapshot_id: input.source_snapshot_id
+
+  # Brief (Volume lifecycle). See the OPEN on Volume for who provisions it.
+  # weft@6798e7d:ess/3-resources/resources.yaml:463
+  - name: cloud.resources.ReportVolumeProvisioned
+    naming:
+      display: Report a volume provisioned
+    input:
+      - {name: volume_id, type: cloud.shared.VolumeId}
+      - {name: result, type: cloud.resources.ProvisionResult}
+      - {name: reason, type: Optional<String>}
+    outcomes:
+      - name: no-such-volume
+        unknown_instance: true
+        error: cloud.resources.NotFound
+      - name: failed
+        when: result == Failed
+        moves: cloud.resources.Volume.fail
+        instance: volume_id
+        emits: [cloud.resources.VolumeFailed]
+        payload:
+          cloud.resources.VolumeFailed:
+            volume_id: input.volume_id
+            reason: input.reason
+      - name: provisioned
+        moves: cloud.resources.Volume.provisioned
+        instance: volume_id
+        emits: [cloud.resources.VolumeProvisioned]
+        payload:
+          cloud.resources.VolumeProvisioned:
+            volume_id: input.volume_id
+      - name: wrong-state
+        wrong_state: true
+        error: cloud.resources.StateConflict
+
+  # Brief (Volume lifecycle). A volume a claim still names is not deleted.
+  # weft@6798e7d:ess/3-resources/resources.yaml:495
+  - name: cloud.resources.DeleteVolume
+    naming:
+      display: Delete a volume
+    input:
+      - {name: volume_id, type: cloud.shared.VolumeId}
+    outcomes:
+      - name: no-such-volume
+        unknown_instance: true
+        error: cloud.resources.NotFound
+      # hardening pass 1 D3: another account's volume answers like a missing one, before its state.
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
+        error: cloud.resources.NotFound
+      # A volume with a writer is Attached: cloud.claims.CommitVolumeWriter moves it there and
+      # cloud.claims.ReleaseBinding back, so this part of "in use" is the stored state.
+      - name: has-writer
+        when_subject:
+          predicate: state == Attached
+        error: cloud.resources.UnitInUse
+      # The rest of "in use" is not on the volume: a read-only binding leaves it Available, and a
+      # Pending claim naming it moves nothing here. Both are rows of weft.claims (layer 5, above
+      # this one), which this domain cannot read, so that part is an external refusal.
+      - name: in-use
+        external: a claim of cloud.claims that is not Released, or an Active read-only binding, names the volume
+        error: cloud.resources.UnitInUse
+      - name: deleted
+        moves: cloud.resources.Volume.delete
+        instance: volume_id
+        emits: [cloud.resources.VolumeDeleted]
+        payload:
+          cloud.resources.VolumeDeleted:
+            volume_id: input.volume_id
+      - name: wrong-state
+        wrong_state: true
+        error: cloud.resources.StateConflict
+
+  # Brief (VolumeSnapshot) and section 6 line 401 `snapshot`.
+  # OPEN: may a volume with a writer be snapshotted (crash-consistent), or only one without a
+  # writer? Taken: only an Available volume (no writer); an Attached one is refused.
+  # weft@6798e7d:ess/3-resources/resources.yaml:534
+  - name: cloud.resources.SnapshotVolume
+    naming:
+      display: Snapshot a volume
+    input:
+      - {name: volume_id, type: cloud.shared.VolumeId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    outcomes:
+      # hardening pass 1 D3: the snapshot is taken only in the account the request acts in.
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
+        error: cloud.resources.NotFound
+      - name: volume-missing
+        when_related: {via: input.volume_id, exists: false}
+        error: cloud.resources.UnitNotFound
+      # hardening pass 1 disclosure (resources.yaml:527): another account's volume answers like a
+      # missing one, before its state is checked.
+      - name: volume-foreign
+        when_related: {via: input.volume_id, predicate: scope_id != input.scope_id}
+        error: cloud.resources.UnitNotFound
+      - name: volume-unavailable
+        when_related: {via: input.volume_id, predicate: state != Available}
+        error: cloud.resources.UnitNotAvailable
+      # Usage against the quota is weft.metering's check (layer 8, above this one; see the OPEN on
+      # weft.accounts.Quota): weft.accounts stores limits only, so this stays an external refusal.
+      - name: quota-exceeded
+        external: the snapshot would exceed the storage quota of the scope
+        error: cloud.resources.QuotaExceeded
+      - name: requested
+        creates: cloud.resources.VolumeSnapshot
+        instance: volume_snapshot_id
+        sets:
+          scope_id: input.scope_id
+          volume_id: input.volume_id
+          size_bytes: {related: {via: input.volume_id, field: size_bytes}}
+          zone: {related: {via: input.volume_id, field: zone}}
+        emits: [cloud.resources.VolumeSnapshotRequested]
+        payload:
+          cloud.resources.VolumeSnapshotRequested:
+            volume_snapshot_id: {generated: true}
+            volume_id: input.volume_id
+            scope_id: input.scope_id
+
+  # Brief (VolumeSnapshot). Reported by the provisioner, as for volumes.
+  # weft@6798e7d:ess/3-resources/resources.yaml:577
+  - name: cloud.resources.ReportVolumeSnapshotTaken
+    naming:
+      display: Report a volume snapshot taken
+    input:
+      - {name: volume_snapshot_id, type: cloud.shared.VolumeSnapshotId}
+      - {name: result, type: cloud.resources.ProvisionResult}
+      - {name: reason, type: Optional<String>}
+    outcomes:
+      - name: no-such-snapshot
+        unknown_instance: true
+        error: cloud.resources.NotFound
+      - name: failed
+        when: result == Failed
+        moves: cloud.resources.VolumeSnapshot.fail
+        instance: volume_snapshot_id
+        emits: [cloud.resources.VolumeSnapshotFailed]
+        payload:
+          cloud.resources.VolumeSnapshotFailed:
+            volume_snapshot_id: input.volume_snapshot_id
+            reason: input.reason
+      - name: ready
+        moves: cloud.resources.VolumeSnapshot.ready
+        instance: volume_snapshot_id
+        emits: [cloud.resources.VolumeSnapshotReady]
+        payload:
+          cloud.resources.VolumeSnapshotReady:
+            volume_snapshot_id: input.volume_snapshot_id
+      - name: wrong-state
+        wrong_state: true
+        error: cloud.resources.StateConflict
+
+  # Brief (VolumeSnapshot). A volume restored from it keeps its own data; the snapshot can go.
+  # weft@6798e7d:ess/3-resources/resources.yaml:609
+  - name: cloud.resources.DeleteVolumeSnapshot
+    naming:
+      display: Delete a volume snapshot
+    input:
+      - {name: volume_snapshot_id, type: cloud.shared.VolumeSnapshotId}
+    outcomes:
+      - name: no-such-snapshot
+        unknown_instance: true
+        error: cloud.resources.NotFound
+      # hardening pass 1 D3: another account's snapshot answers like a missing one, before its state.
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
+        error: cloud.resources.NotFound
+      - name: deleted
+        moves: cloud.resources.VolumeSnapshot.delete
+        instance: volume_snapshot_id
+        emits: [cloud.resources.VolumeSnapshotDeleted]
+        payload:
+          cloud.resources.VolumeSnapshotDeleted:
+            volume_snapshot_id: input.volume_snapshot_id
+      - name: wrong-state
+        wrong_state: true
+        error: cloud.resources.StateConflict
+
+  # Brief (Filesystem) and section 6 line 401 `filesystem`.
+  # weft@6798e7d:ess/3-resources/resources.yaml:634
+  - name: cloud.resources.CreateFilesystem
+    naming:
+      display: Create a filesystem
+    input:
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: size_bytes, type: Integer}
+      - {name: zone, type: cloud.shared.ZoneName}
+    outcomes:
+      # hardening pass 1 D3: the filesystem is created only in the account the request acts in.
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
+        error: cloud.resources.NotFound
+      - name: invalid-size
+        when: size_bytes <= 0
+        error: cloud.resources.InvalidAmount
+      # Usage against the quota is weft.metering's check (layer 8, above this one; see the OPEN on
+      # weft.accounts.Quota): weft.accounts stores limits only, so this stays an external refusal.
+      - name: quota-exceeded
+        external: the size would exceed the storage quota of the scope
+        error: cloud.resources.QuotaExceeded
+      - name: created
+        creates: cloud.resources.Filesystem
+        instance: filesystem_id
+        sets:
+          scope_id: input.scope_id
+          size_bytes: input.size_bytes
+          zone: input.zone
+        emits: [cloud.resources.FilesystemCreated]
+        payload:
+          cloud.resources.FilesystemCreated:
+            filesystem_id: {generated: true}
+            scope_id: input.scope_id
+            size_bytes: input.size_bytes
+            zone: input.zone
+
+  # Brief (Filesystem). Reported by the provisioner, as for volumes.
+  # weft@6798e7d:ess/3-resources/resources.yaml:670
+  - name: cloud.resources.ReportFilesystemProvisioned
+    naming:
+      display: Report a filesystem provisioned
+    input:
+      - {name: filesystem_id, type: cloud.shared.FilesystemId}
+      - {name: result, type: cloud.resources.ProvisionResult}
+      - {name: reason, type: Optional<String>}
+    outcomes:
+      - name: no-such-filesystem
+        unknown_instance: true
+        error: cloud.resources.NotFound
+      - name: failed
+        when: result == Failed
+        moves: cloud.resources.Filesystem.fail
+        instance: filesystem_id
+        emits: [cloud.resources.FilesystemFailed]
+        payload:
+          cloud.resources.FilesystemFailed:
+            filesystem_id: input.filesystem_id
+            reason: input.reason
+      - name: provisioned
+        moves: cloud.resources.Filesystem.provisioned
+        instance: filesystem_id
+        emits: [cloud.resources.FilesystemProvisioned]
+        payload:
+          cloud.resources.FilesystemProvisioned:
+            filesystem_id: input.filesystem_id
+      - name: wrong-state
+        wrong_state: true
+        error: cloud.resources.StateConflict
+
+  # Brief (Filesystem). A filesystem a claim still names is not deleted.
+  # weft@6798e7d:ess/3-resources/resources.yaml:702
+  - name: cloud.resources.DeleteFilesystem
+    naming:
+      display: Delete a filesystem
+    input:
+      - {name: filesystem_id, type: cloud.shared.FilesystemId}
+    outcomes:
+      - name: no-such-filesystem
+        unknown_instance: true
+        error: cloud.resources.NotFound
+      # hardening pass 1 D3: another account's filesystem answers like a missing one, before its
+      # use or state.
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
+        error: cloud.resources.NotFound
+      # Claims are weft.claims (layer 5), and no state of this unit records them (weft.claims moves
+      # only Volume rows), so the check is an external refusal.
+      - name: in-use
+        external: a claim of cloud.claims that is not Released names the filesystem
+        error: cloud.resources.UnitInUse
+      - name: deleted
+        moves: cloud.resources.Filesystem.delete
+        instance: filesystem_id
+        emits: [cloud.resources.FilesystemDeleted]
+        payload:
+          cloud.resources.FilesystemDeleted:
+            filesystem_id: input.filesystem_id
+      - name: wrong-state
+        wrong_state: true
+        error: cloud.resources.StateConflict
+
+  # Brief (Bucket) and section 6 line 401 `bucket`.
+  # weft@6798e7d:ess/3-resources/resources.yaml:733
+  - name: cloud.resources.CreateBucket
+    naming:
+      display: Create a bucket
+    input:
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: name, type: String}
+    outcomes:
+      # hardening pass 1 D3: the bucket is created only in the account the request acts in.
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
+        error: cloud.resources.NotFound
+      # OPEN (hardening pass 1, disclosure): bucket names are unique in the cluster (see Bucket),
+      # so this refusal tells any caller that some account holds the name. Kept: an address must
+      # never name two accounts' buckets. Owner to confirm.
+      - name: name-taken
+        when_related:
+          entity: cloud.resources.Bucket
+          where:
+            all:
+              - name == input.name
+              - state != Deleted
+          exists: true
+        error: cloud.resources.BucketNameTaken
+      # Usage against the quota is weft.metering's check (layer 8, above this one; see the OPEN on
+      # weft.accounts.Quota): weft.accounts stores limits only, so this stays an external refusal.
+      - name: quota-exceeded
+        external: another bucket would exceed the storage quota of the scope
+        error: cloud.resources.QuotaExceeded
+      - name: created
+        creates: cloud.resources.Bucket
+        instance: bucket_id
+        sets:
+          scope_id: input.scope_id
+          name: input.name
+        emits: [cloud.resources.BucketCreated]
+        payload:
+          cloud.resources.BucketCreated:
+            bucket_id: {generated: true}
+            scope_id: input.scope_id
+            name: input.name
+
+  # Brief (Bucket). Reported by the provisioner, as for volumes.
+  # weft@6798e7d:ess/3-resources/resources.yaml:775
+  - name: cloud.resources.ReportBucketProvisioned
+    naming:
+      display: Report a bucket provisioned
+    input:
+      - {name: bucket_id, type: cloud.shared.BucketId}
+      - {name: result, type: cloud.resources.ProvisionResult}
+      - {name: reason, type: Optional<String>}
+    outcomes:
+      - name: no-such-bucket
+        unknown_instance: true
+        error: cloud.resources.NotFound
+      - name: failed
+        when: result == Failed
+        moves: cloud.resources.Bucket.fail
+        instance: bucket_id
+        emits: [cloud.resources.BucketFailed]
+        payload:
+          cloud.resources.BucketFailed:
+            bucket_id: input.bucket_id
+            reason: input.reason
+      - name: provisioned
+        moves: cloud.resources.Bucket.provisioned
+        instance: bucket_id
+        emits: [cloud.resources.BucketProvisioned]
+        payload:
+          cloud.resources.BucketProvisioned:
+            bucket_id: input.bucket_id
+      - name: wrong-state
+        wrong_state: true
+        error: cloud.resources.StateConflict
+
+  # Brief (Bucket). A bucket a claim still names, or one that holds objects, is not deleted.
+  # OPEN: should deleting a bucket remove its objects? Taken: no; a bucket with objects is refused.
+  # weft@6798e7d:ess/3-resources/resources.yaml:808
+  - name: cloud.resources.DeleteBucket
+    naming:
+      display: Delete a bucket
+    input:
+      - {name: bucket_id, type: cloud.shared.BucketId}
+    outcomes:
+      - name: no-such-bucket
+        unknown_instance: true
+        error: cloud.resources.NotFound
+      # hardening pass 1 D3: another account's bucket answers like a missing one, before its use,
+      # contents or state.
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
+        error: cloud.resources.NotFound
+      # Claims are weft.claims (layer 5), and no state of this unit records them (weft.claims moves
+      # only Volume rows), so the check is an external refusal.
+      - name: in-use
+        external: a claim of cloud.claims that is not Released names the bucket
+        error: cloud.resources.UnitInUse
+      - name: not-empty
+        # The objects are data in the object store, which weft does not model as rows.
+        external: the object store still holds objects in the bucket
+        error: cloud.resources.BucketNotEmpty
+      - name: deleted
+        moves: cloud.resources.Bucket.delete
+        instance: bucket_id
+        emits: [cloud.resources.BucketDeleted]
+        payload:
+          cloud.resources.BucketDeleted:
+            bucket_id: input.bucket_id
+      - name: wrong-state
+        wrong_state: true
+        error: cloud.resources.StateConflict
+
+views:
+  # Brief (Volume): the volumes of an account.
+  # weft@6798e7d:ess/3-resources/resources.yaml:844
+  - name: cloud.resources.Volumes
+    source: cloud.resources.Volume
+    consistency: read_your_writes
+    params:
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    filter: scope_id == param.scope_id
+    fields:
+      - {name: volume_id, type: cloud.shared.VolumeId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: size_bytes, type: Integer}
+      - {name: zone, type: cloud.shared.ZoneName}
+      - {name: node_id, type: Optional<cloud.shared.NodeId>}
+      - {name: source_snapshot_id, type: Optional<cloud.shared.VolumeSnapshotId>}
+      - {name: state, type: cloud.resources.Volume.State}
+
+  # Brief (VolumeSnapshot): the volume snapshots of an account.
+  # weft@6798e7d:ess/3-resources/resources.yaml:860
+  - name: cloud.resources.VolumeSnapshots
+    source: cloud.resources.VolumeSnapshot
+    consistency: read_your_writes
+    params:
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    filter: scope_id == param.scope_id
+    fields:
+      - {name: volume_snapshot_id, type: cloud.shared.VolumeSnapshotId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: volume_id, type: cloud.shared.VolumeId}
+      - {name: size_bytes, type: Integer}
+      - {name: zone, type: cloud.shared.ZoneName}
+      - {name: state, type: cloud.resources.VolumeSnapshot.State}
+
+  # Brief (Filesystem): the filesystems of an account.
+  # weft@6798e7d:ess/3-resources/resources.yaml:875
+  - name: cloud.resources.Filesystems
+    source: cloud.resources.Filesystem
+    consistency: read_your_writes
+    params:
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    filter: scope_id == param.scope_id
+    fields:
+      - {name: filesystem_id, type: cloud.shared.FilesystemId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: size_bytes, type: Integer}
+      - {name: zone, type: cloud.shared.ZoneName}
+      - {name: state, type: cloud.resources.Filesystem.State}
+
+  # Brief (Bucket): the buckets of an account.
+  # weft@6798e7d:ess/3-resources/resources.yaml:889
+  - name: cloud.resources.Buckets
+    source: cloud.resources.Bucket
+    consistency: read_your_writes
+    params:
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    filter: scope_id == param.scope_id
+    fields:
+      - {name: bucket_id, type: cloud.shared.BucketId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: name, type: String}
+      - {name: state, type: cloud.resources.Bucket.State}

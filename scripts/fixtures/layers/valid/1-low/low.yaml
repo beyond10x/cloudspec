@@ -1,0 +1,23 @@
+domain: fixture.low
+
+summary: >-
+  A thing that names nothing above it.
+
+naming:
+  wire: fixture
+  display: Low
+
+entities:
+  - name: fixture.low.Thing
+    naming:
+      summary: A thing.
+    identity:
+      name: thing_id
+      type: fixture.shared.ThingId
+    fields:
+      - name: label
+        type: String
+    lifecycle:
+      initial: Present
+      states: [Present]
+      terminal: [Present]

@@ -1,0 +1,671 @@
+# Moved from weft@6798e7d: ess/4-applications/formations.yaml, ess/5-runtime/edge.yaml.
+# Comments are weft's at that commit: "sketch", "section" and "design" cite weft's documents, and
+# where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
+domain: cloud.edge
+
+summary: >-
+  The public entry points: endpoints (a public host), the routes that send a host and path to a
+  component and port, and the certificate of each endpoint.
+
+naming:
+  wire: cloud
+  display: Edge
+
+types:
+  # Section 3, `Border`: "host and path"; a public DNS host name.
+  # weft@6798e7d:ess/4-applications/formations.yaml:43
+  - name: cloud.edge.Host
+    kind: newtype
+    of: String
+
+  # Section 3, `Link` "(protocol, port)" and `Border` "a component and port".
+  # weft@6798e7d:ess/4-applications/formations.yaml:51
+  - name: cloud.edge.Port
+    kind: newtype
+    of: Integer
+    invariants:
+      - value >= 1
+      - value <= 65535
+
+entities:
+
+  # Section 3: "`Border`: the components reachable from outside the formation, with
+  # their public `Endpoint`s". An Endpoint is one public host of the formation.
+  # OPEN: whether each environment gets its own hosts. Taken: an endpoint belongs to the formation;
+  # per-environment hosts are left to `weft.deployments`.
+  # weft@6798e7d:ess/4-applications/formations.yaml:290
+  - name: cloud.edge.Endpoint
+    naming:
+      summary: A public host name at the formation's border.
+    identity:
+      name: endpoint_id
+      type: cloud.shared.EndpointId
+    fields:
+      - name: formation_id
+        type: cloud.shared.FormationId
+      - name: host
+        type: cloud.edge.Host
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  # Section 3, `Border`: "`Route`s (host and path to a component and port; what a Kubernetes
+  # Ingress says)". The host is the endpoint's.
+  # weft@6798e7d:ess/4-applications/formations.yaml:361
+  - name: cloud.edge.Route
+    naming:
+      summary: Host and path of a public endpoint, sent to one border component on one port.
+    identity:
+      name: route_id
+      type: cloud.shared.RouteId
+    fields:
+      - name: formation_id
+        type: cloud.shared.FormationId
+      - name: endpoint_id
+        type: cloud.shared.EndpointId
+      # A path prefix such as `/api`. OPEN: prefix or exact match; taken: prefix.
+      - name: path
+        type: String
+      - name: component_id
+        type: cloud.shared.ComponentId
+      - name: port
+        type: cloud.edge.Port
+    relations:
+      - {name: endpoint, kind: references, target: cloud.edge.Endpoint, cardinality: one, via: endpoint_id}
+      - {name: component, kind: references, target: cloud.architecture.Component, cardinality: one, via: component_id}
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  # § 3 `Border` (public `Endpoint`s); § 14 "# OPEN: an `edge` domain for routes, held wake requests
+  # and certificates". One certificate per public endpoint at a time.
+  # OPEN: the issuer (ACME, a cluster CA, a certificate the account uploads) and its challenge are
+  # not decided; the edge records only what the issuer answered.
+  # weft@6798e7d:ess/5-runtime/edge.yaml:155
+  - name: cloud.edge.EdgeCertificate
+    naming:
+      summary: The certificate of one public endpoint, and how long it is valid.
+    identity:
+      name: certificate_id
+      type: cloud.shared.EdgeCertificateId
+    fields:
+      - name: endpoint_id
+        type: cloud.shared.EndpointId
+      - name: formation_id
+        type: cloud.shared.FormationId
+      - name: host
+        type: cloud.edge.Host
+      # The issuer's `notAfter`; absent until issued.
+      - name: not_after
+        type: Optional<Timestamp>
+      - name: failure
+        type: Optional<String>
+    relations:
+      - name: endpoint
+        kind: references
+        target: cloud.edge.Endpoint
+        cardinality: one
+        via: endpoint_id
+      - name: formation
+        kind: references
+        target: cloud.architecture.Formation
+        cardinality: one
+        via: formation_id
+    lifecycle:
+      initial: Requested
+      states:
+        - {name: Requested, summary: The edge asked the issuer for a certificate of the host.}
+        - {name: Issued, summary: The edge holds a valid certificate and serves the host over TLS.}
+        - {name: Failed, summary: The issuer refused; the host is not served over TLS.}
+        - {name: Retired, summary: The endpoint was removed.}
+      terminal: [Retired]
+      transitions:
+        - name: issue
+          from: [Requested]
+          to: Issued
+        - name: fail
+          from: [Requested]
+          to: Failed
+        - name: request_again
+          from: [Failed]
+          to: Requested
+        - name: retire
+          from: [Requested, Issued, Failed]
+          to: Retired
+
+errors:
+  # weft@6798e7d:ess/4-applications/formations.yaml:496
+  - name: cloud.edge.NoSuchFormation
+    summary: No formation has this id, and nothing changed.
+  # weft@6798e7d:ess/4-applications/formations.yaml:498
+  - name: cloud.edge.FormationStateConflict
+    summary: The formation is retired, so it takes no edit, and nothing changed.
+  # weft@6798e7d:ess/4-applications/formations.yaml:518
+  - name: cloud.edge.NoSuchComponent
+    summary: No component of this formation has this id, and nothing changed.
+  # weft@6798e7d:ess/4-applications/formations.yaml:528
+  - name: cloud.edge.NotOnBorder
+    summary: The component is not on the formation's border, so no route may reach it, and nothing changed.
+  # weft@6798e7d:ess/4-applications/formations.yaml:530
+  - name: cloud.edge.RoutesRemain
+    summary: A route still names this component or endpoint, and nothing changed.
+  # weft@6798e7d:ess/4-applications/formations.yaml:534
+  - name: cloud.edge.NoSuchEndpoint
+    summary: No endpoint of this formation has this id, and nothing changed.
+  # weft@6798e7d:ess/4-applications/formations.yaml:536
+  - name: cloud.edge.HostTaken
+    summary: Another endpoint already holds this host, and nothing was created.
+  # weft@6798e7d:ess/4-applications/formations.yaml:538
+  - name: cloud.edge.HostNotVerified
+    summary: The scope has not shown that it controls this host, and nothing was created.
+  # weft@6798e7d:ess/4-applications/formations.yaml:554
+  - name: cloud.edge.NoSuchRoute
+    summary: No route of this formation has this id, and nothing changed.
+  # weft@6798e7d:ess/4-applications/formations.yaml:556
+  - name: cloud.edge.RouteExists
+    summary: The endpoint already routes this path, and nothing was created.
+  # weft@6798e7d:ess/5-runtime/edge.yaml:233
+  - name: cloud.edge.EndpointNotFound
+    summary: No public endpoint has this identifier, and no certificate is requested.
+  # weft@6798e7d:ess/5-runtime/edge.yaml:235
+  - name: cloud.edge.CertificateExists
+    summary: The endpoint already has a certificate requested or issued, and nothing changed.
+  # weft@6798e7d:ess/5-runtime/edge.yaml:237
+  - name: cloud.edge.CertificateNotFound
+    summary: No certificate has this identifier, and nothing changed.
+  # weft@6798e7d:ess/5-runtime/edge.yaml:239
+  - name: cloud.edge.NotAfterInPast
+    summary: The certificate's end of validity already passed, so it is not recorded as issued.
+  # weft@6798e7d:ess/5-runtime/edge.yaml:241
+  - name: cloud.edge.CertificateStateConflict
+    summary: The certificate is in a state that does not take this step, and nothing changed.
+
+events:
+  # weft@6798e7d:ess/4-applications/formations.yaml:642
+  - name: cloud.edge.EndpointAdded
+    fields:
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+      - {name: formation_id, type: cloud.shared.FormationId}
+      - {name: host, type: cloud.edge.Host}
+  # weft@6798e7d:ess/4-applications/formations.yaml:647
+  - name: cloud.edge.EndpointRemoved
+    fields:
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+      - {name: formation_id, type: cloud.shared.FormationId}
+  # weft@6798e7d:ess/4-applications/formations.yaml:666
+  - name: cloud.edge.RouteAdded
+    fields:
+      - {name: route_id, type: cloud.shared.RouteId}
+      - {name: formation_id, type: cloud.shared.FormationId}
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+      - {name: path, type: String}
+      - {name: component_id, type: cloud.shared.ComponentId}
+      - {name: port, type: cloud.edge.Port}
+  # weft@6798e7d:ess/4-applications/formations.yaml:674
+  - name: cloud.edge.RouteRemoved
+    fields:
+      - {name: route_id, type: cloud.shared.RouteId}
+      - {name: formation_id, type: cloud.shared.FormationId}
+
+  # weft@6798e7d:ess/5-runtime/edge.yaml:277
+  - name: cloud.edge.CertificateRequested
+    fields:
+      - {name: certificate_id, type: cloud.shared.EdgeCertificateId}
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+      - {name: host, type: cloud.edge.Host}
+
+  # weft@6798e7d:ess/5-runtime/edge.yaml:283
+  - name: cloud.edge.CertificateIssued
+    fields:
+      - {name: certificate_id, type: cloud.shared.EdgeCertificateId}
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+      - {name: not_after, type: Timestamp}
+
+  # weft@6798e7d:ess/5-runtime/edge.yaml:289
+  - name: cloud.edge.CertificateRenewed
+    fields:
+      - {name: certificate_id, type: cloud.shared.EdgeCertificateId}
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+      - {name: not_after, type: Timestamp}
+
+  # weft@6798e7d:ess/5-runtime/edge.yaml:295
+  - name: cloud.edge.CertificateFailed
+    fields:
+      - {name: certificate_id, type: cloud.shared.EdgeCertificateId}
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+      - {name: reason, type: String}
+
+  # weft@6798e7d:ess/5-runtime/edge.yaml:301
+  - name: cloud.edge.CertificateRetired
+    fields:
+      - {name: certificate_id, type: cloud.shared.EdgeCertificateId}
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+
+commands:
+
+  # Section 3, `Border`: "their public `Endpoint`s". A host is held by one endpoint in the
+  # cluster. The account must have shown it controls the host.
+  # OPEN: how an account proves it controls a host (DNS record, delegated zone) and which domain
+  # keeps that proof. Taken: external check, refused by default.
+  # weft@6798e7d:ess/4-applications/formations.yaml:1506
+  - name: cloud.edge.AddEndpoint
+    naming:
+      display: Add a public endpoint
+    input:
+      - {name: formation_id, type: cloud.shared.FormationId}
+      - {name: host, type: cloud.edge.Host}
+    outcomes:
+      - name: no-such-formation
+        when_related: {via: input.formation_id, exists: false}
+        error: cloud.edge.NoSuchFormation
+      - name: retired
+        when_related: {via: input.formation_id, predicate: state == Retired}
+        error: cloud.edge.FormationStateConflict
+      - name: host-taken
+        when_related:
+          entity: cloud.edge.Endpoint
+          where: host == input.host
+          exists: true
+        error: cloud.edge.HostTaken
+      - name: host-not-verified
+        external: the formation's scope has not shown that it controls the host
+        error: cloud.edge.HostNotVerified
+      - name: added
+        creates: cloud.edge.Endpoint
+        instance: endpoint_id
+        sets:
+          formation_id: input.formation_id
+          host: input.host
+        emits: [cloud.edge.EndpointAdded]
+        payload:
+          cloud.edge.EndpointAdded:
+            endpoint_id: {generated: true}
+            formation_id: input.formation_id
+            host: input.host
+
+  # Section 3, `Border`. Refused while a route or an active export still uses the endpoint.
+  # weft@6798e7d:ess/4-applications/formations.yaml:1542
+  - name: cloud.edge.RemoveEndpoint
+    naming:
+      display: Remove a public endpoint
+    input:
+      - {name: formation_id, type: cloud.shared.FormationId}
+      # Isolation pass 2: the account the request acts in, so the formation can be tied to the
+      # caller (a related row is not compared with the caller directly).
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+    outcomes:
+      # Isolation pass 2: the account must be the one the request acts in; it reads no row and
+      # answers like a missing formation (an input guard answers ahead of every row check).
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
+        error: cloud.edge.NoSuchFormation
+      - name: no-such-formation
+        when_related: {via: input.formation_id, exists: false}
+        error: cloud.edge.NoSuchFormation
+      - name: unknown-endpoint
+        unknown_instance: true
+        error: cloud.edge.NoSuchEndpoint
+      - name: no-such-endpoint
+        when_related: {via: input.endpoint_id, exists: false}
+        error: cloud.edge.NoSuchEndpoint
+      # Isolation pass 2: a formation of another account answers like a missing one, after the
+      # existence checks and before its state is read.
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
+        error: cloud.edge.NoSuchFormation
+      - name: retired
+        when_related: {via: input.formation_id, predicate: state == Retired}
+        error: cloud.edge.FormationStateConflict
+      - name: foreign-endpoint
+        when_related: {via: input.endpoint_id, predicate: formation_id != input.formation_id}
+        error: cloud.edge.NoSuchEndpoint
+      - name: routed
+        when_related:
+          entity: cloud.edge.Route
+          where: endpoint_id == input.endpoint_id
+          exists: true
+        error: cloud.edge.RoutesRemain
+      # cloudspec: weft's `exported` (an active weft.formations.Export names the endpoint) is cut;
+      # exports between accounts are the multi-tenant example's.
+      - name: removed
+        deletes: cloud.edge.Endpoint
+        instance: endpoint_id
+        emits: [cloud.edge.EndpointRemoved]
+        payload:
+          cloud.edge.EndpointRemoved:
+            endpoint_id: input.endpoint_id
+            formation_id: input.formation_id
+
+  # Section 3, `Border`: "host and path to a component and port". Only a component on the
+  # border may be routed to (section 3, `Border`: "Everything else is internal").
+  # weft@6798e7d:ess/4-applications/formations.yaml:1760
+  - name: cloud.edge.AddRoute
+    naming:
+      display: Add a route
+    input:
+      - {name: formation_id, type: cloud.shared.FormationId}
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+      - {name: path, type: String}
+      - {name: component_id, type: cloud.shared.ComponentId}
+      - {name: port, type: cloud.edge.Port}
+    outcomes:
+      - name: no-such-formation
+        when_related: {via: input.formation_id, exists: false}
+        error: cloud.edge.NoSuchFormation
+      - name: no-such-endpoint
+        when_related: {via: input.endpoint_id, exists: false}
+        error: cloud.edge.NoSuchEndpoint
+      - name: no-such-component
+        when_related: {via: input.component_id, exists: false}
+        error: cloud.edge.NoSuchComponent
+      - name: retired
+        when_related: {via: input.formation_id, predicate: state == Retired}
+        error: cloud.edge.FormationStateConflict
+      - name: foreign-endpoint
+        when_related: {via: input.endpoint_id, predicate: formation_id != input.formation_id}
+        error: cloud.edge.NoSuchEndpoint
+      - name: foreign-component
+        when_related: {via: input.component_id, predicate: formation_id != input.formation_id}
+        error: cloud.edge.NoSuchComponent
+      - name: not-on-border
+        when_related: {via: input.component_id, predicate: on_border == false}
+        error: cloud.edge.NotOnBorder
+      - name: exists
+        when_related:
+          entity: cloud.edge.Route
+          where:
+            all:
+              - endpoint_id == input.endpoint_id
+              - path == input.path
+          exists: true
+        error: cloud.edge.RouteExists
+      - name: added
+        creates: cloud.edge.Route
+        instance: route_id
+        sets:
+          formation_id: input.formation_id
+          endpoint_id: input.endpoint_id
+          path: input.path
+          component_id: input.component_id
+          port: input.port
+        emits: [cloud.edge.RouteAdded]
+        payload:
+          cloud.edge.RouteAdded:
+            route_id: {generated: true}
+            formation_id: input.formation_id
+            endpoint_id: input.endpoint_id
+            path: input.path
+            component_id: input.component_id
+            port: input.port
+
+  # Section 3, `Border`.
+  # weft@6798e7d:ess/4-applications/formations.yaml:1820
+  - name: cloud.edge.RemoveRoute
+    naming:
+      display: Remove a route
+    input:
+      - {name: formation_id, type: cloud.shared.FormationId}
+      # Isolation pass 2: the account the request acts in, so the formation can be tied to the
+      # caller (a related row is not compared with the caller directly).
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: route_id, type: cloud.shared.RouteId}
+    outcomes:
+      # Isolation pass 2: the account must be the one the request acts in; it reads no row and
+      # answers like a missing formation (an input guard answers ahead of every row check).
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
+        error: cloud.edge.NoSuchFormation
+      - name: no-such-formation
+        when_related: {via: input.formation_id, exists: false}
+        error: cloud.edge.NoSuchFormation
+      - name: unknown-route
+        unknown_instance: true
+        error: cloud.edge.NoSuchRoute
+      - name: no-such-route
+        when_related: {via: input.route_id, exists: false}
+        error: cloud.edge.NoSuchRoute
+      # Isolation pass 2: a formation of another account answers like a missing one, after the
+      # existence checks and before its state is read.
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
+        error: cloud.edge.NoSuchFormation
+      - name: retired
+        when_related: {via: input.formation_id, predicate: state == Retired}
+        error: cloud.edge.FormationStateConflict
+      - name: foreign-route
+        when_related: {via: input.route_id, predicate: formation_id != input.formation_id}
+        error: cloud.edge.NoSuchRoute
+      - name: removed
+        deletes: cloud.edge.Route
+        instance: route_id
+        emits: [cloud.edge.RouteRemoved]
+        payload:
+          cloud.edge.RouteRemoved:
+            route_id: input.route_id
+            formation_id: input.formation_id
+
+  # § 3 `Border`: a public endpoint is served over TLS. Bound to formations.EndpointAdded.
+  # weft@6798e7d:ess/5-runtime/edge.yaml:565
+  - name: cloud.edge.RequestCertificate
+    naming:
+      display: Request the certificate of a public endpoint
+    input:
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+      - {name: formation_id, type: cloud.shared.FormationId}
+      - {name: host, type: cloud.edge.Host}
+    outcomes:
+      - name: no-such-endpoint
+        when_related: {via: input.endpoint_id, exists: false}
+        error: cloud.edge.EndpointNotFound
+      - name: already-requested
+        when_related:
+          entity: cloud.edge.EdgeCertificate
+          where: {all: [endpoint_id == input.endpoint_id, state != Retired]}
+          exists: true
+        error: cloud.edge.CertificateExists
+      - name: requested
+        creates: cloud.edge.EdgeCertificate
+        instance: certificate_id
+        sets:
+          endpoint_id: input.endpoint_id
+          formation_id: input.formation_id
+          host: input.host
+        emits: [cloud.edge.CertificateRequested]
+        payload:
+          cloud.edge.CertificateRequested:
+            certificate_id: {generated: true}
+            endpoint_id: input.endpoint_id
+            host: input.host
+
+  # The issuer answered with a certificate: first issue (Requested) or a renewal (Issued). The
+  # end of validity is the issuer's, not the edge's clock.
+  # weft@6798e7d:ess/5-runtime/edge.yaml:598
+  - name: cloud.edge.RecordCertificateIssued
+    naming:
+      display: Record an issued certificate
+    input:
+      - {name: certificate_id, type: cloud.shared.EdgeCertificateId}
+      - {name: not_after, type: Timestamp}
+    outcomes:
+      - name: not-after-past
+        when: not_after < now
+        error: cloud.edge.NotAfterInPast
+      - name: no-such-certificate
+        unknown_instance: true
+        error: cloud.edge.CertificateNotFound
+      - name: issued
+        when_subject_state: Requested
+        moves: cloud.edge.EdgeCertificate.issue
+        instance: certificate_id
+        sets:
+          not_after: input.not_after
+        emits: [cloud.edge.CertificateIssued]
+        payload:
+          cloud.edge.CertificateIssued:
+            certificate_id: input.certificate_id
+            endpoint_id: {subject: endpoint_id}
+            not_after: input.not_after
+      - name: renewed
+        when_subject_state: Issued
+        updates: cloud.edge.EdgeCertificate
+        instance: certificate_id
+        sets:
+          not_after: input.not_after
+        emits: [cloud.edge.CertificateRenewed]
+        payload:
+          cloud.edge.CertificateRenewed:
+            certificate_id: input.certificate_id
+            endpoint_id: {subject: endpoint_id}
+            not_after: input.not_after
+      - name: other-state
+        error: cloud.edge.CertificateStateConflict
+
+  # The issuer refused. The endpoint is not served over TLS until a retry is issued.
+  # weft@6798e7d:ess/5-runtime/edge.yaml:639
+  - name: cloud.edge.RecordCertificateFailed
+    naming:
+      display: Record a refused certificate
+    input:
+      - {name: certificate_id, type: cloud.shared.EdgeCertificateId}
+      - {name: reason, type: String}
+    outcomes:
+      - name: no-such-certificate
+        unknown_instance: true
+        error: cloud.edge.CertificateNotFound
+      - name: failed
+        moves: cloud.edge.EdgeCertificate.fail
+        instance: certificate_id
+        sets:
+          failure: input.reason
+        emits: [cloud.edge.CertificateFailed]
+        payload:
+          cloud.edge.CertificateFailed:
+            certificate_id: input.certificate_id
+            endpoint_id: {subject: endpoint_id}
+            reason: input.reason
+      - name: other-state
+        wrong_state: true
+        error: cloud.edge.CertificateStateConflict
+
+  # OPEN: when a refused certificate is asked for again (a backoff, the account's fix of its DNS).
+  # Taken: EdgeGateway decides; the row returns to Requested.
+  # weft@6798e7d:ess/5-runtime/edge.yaml:666
+  - name: cloud.edge.RetryCertificate
+    naming:
+      display: Ask for a refused certificate again
+    input:
+      - {name: certificate_id, type: cloud.shared.EdgeCertificateId}
+    outcomes:
+      - name: no-such-certificate
+        unknown_instance: true
+        error: cloud.edge.CertificateNotFound
+      - name: requested-again
+        moves: cloud.edge.EdgeCertificate.request_again
+        instance: certificate_id
+        emits: [cloud.edge.CertificateRequested]
+        payload:
+          cloud.edge.CertificateRequested:
+            certificate_id: input.certificate_id
+            endpoint_id: {subject: endpoint_id}
+            host: {subject: host}
+      - name: other-state
+        wrong_state: true
+        error: cloud.edge.CertificateStateConflict
+
+  # § 3: a removed endpoint is served no more. Bound to formations.EndpointRemoved.
+  # weft@6798e7d:ess/5-runtime/edge.yaml:689
+  - name: cloud.edge.RetireEndpointCertificates
+    naming:
+      display: Retire the certificates of a removed endpoint
+    input:
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+    outcomes:
+      - name: no-certificate
+        when_related:
+          entity: cloud.edge.EdgeCertificate
+          where: {all: [endpoint_id == input.endpoint_id, state != Retired]}
+          exists: false
+        error: cloud.edge.CertificateNotFound
+      - name: retired
+        moves: cloud.edge.EdgeCertificate.retire
+        instances:
+          where: {all: [endpoint_id == input.endpoint_id, state != Retired]}
+        emits:
+          - {event: cloud.edge.CertificateRetired, each: changed}
+        payload:
+          cloud.edge.CertificateRetired:
+            certificate_id: {changed: certificate_id}
+            endpoint_id: input.endpoint_id
+
+views:
+
+  # Topology: the border's routes, with the endpoint's host and the component's name (section 3,
+  # `Border`). The border's components are FormationComponents rows with `on_border`.
+  # weft@6798e7d:ess/4-applications/formations.yaml:2538
+  - name: cloud.edge.FormationBorder
+    source: cloud.edge.Route
+    consistency: read_your_writes
+    params:
+      - {name: formation_id, type: cloud.shared.FormationId}
+    filter: formation_id == param.formation_id
+    fields:
+      - {name: route_id, type: cloud.shared.RouteId}
+      - {name: formation_id, type: cloud.shared.FormationId}
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+      - name: host
+        type: Optional<cloud.edge.Host>
+        field: {related: {via: endpoint_id, field: host}}
+      - {name: path, type: String}
+      - {name: component_id, type: cloud.shared.ComponentId}
+      - name: component_name
+        type: Optional<cloud.shared.ComponentName>
+        field: {related: {via: component_id, field: name}}
+      - {name: port, type: cloud.edge.Port}
+
+  # Section 3, `Border`: the formation's public hosts.
+  # weft@6798e7d:ess/4-applications/formations.yaml:2559
+  - name: cloud.edge.Endpoints
+    source: cloud.edge.Endpoint
+    consistency: read_your_writes
+    params:
+      - {name: formation_id, type: cloud.shared.FormationId}
+    filter: formation_id == param.formation_id
+    fields:
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+      - {name: formation_id, type: cloud.shared.FormationId}
+      - {name: host, type: cloud.edge.Host}
+
+  # Reachability of a component, from outside (section 3, `Border`): every host and path
+  # routed to it. No row, not reachable from outside.
+  # weft@6798e7d:ess/4-applications/formations.yaml:2607
+  - name: cloud.edge.ComponentRoutes
+    source: cloud.edge.Route
+    consistency: read_your_writes
+    params:
+      - {name: component_id, type: cloud.shared.ComponentId}
+    filter: component_id == param.component_id
+    fields:
+      - {name: route_id, type: cloud.shared.RouteId}
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+      - name: host
+        type: Optional<cloud.edge.Host>
+        field: {related: {via: endpoint_id, field: host}}
+      - {name: path, type: String}
+      - {name: port, type: cloud.edge.Port}
+
+  # § 3 `Border`: the certificate of each public endpoint.
+  # weft@6798e7d:ess/5-runtime/edge.yaml:767
+  - name: cloud.edge.Certificates
+    source: cloud.edge.EdgeCertificate
+    consistency: read_your_writes
+    fields:
+      - {name: certificate_id, type: cloud.shared.EdgeCertificateId}
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+      - {name: formation_id, type: cloud.shared.FormationId}
+      - {name: host, type: cloud.edge.Host}
+      - {name: not_after, type: Optional<Timestamp>}
+      - {name: failure, type: Optional<String>}
+      - {name: state, type: cloud.edge.EdgeCertificate.State}

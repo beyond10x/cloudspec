@@ -1,0 +1,25 @@
+format: ess-inputs/2
+requires: ess 0.99.2
+specification:
+  - system.yaml
+  - components.yaml
+  - 0-protocols/shared.yaml
+  - 2-infrastructure/infrastructure.yaml
+  - 2-infrastructure/inventory.yaml
+  - 2-infrastructure/topology.yaml
+  - 3-scope/scope.yaml
+  - 4-resources/resources.yaml
+  - 4-resources/artifacts.yaml
+  - 5-workloads/workloads.yaml
+  - 5-workloads/claims.yaml
+  - 6-platform/scheduling.yaml
+  - 6-platform/identity.yaml
+  - 6-platform/secrets.yaml
+  - 6-platform/observability.yaml
+  - 6-platform/limits.yaml
+  - 7-edge/edge.yaml
+  - 8-services/services.yaml
+  - 9-composition/architecture.yaml
+  - 11-translation/deployments.yaml
+  - 13-actors/actors.yaml
+scenarios: []

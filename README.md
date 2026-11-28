@@ -15,10 +15,10 @@ cloudspec specification and every target is generated out of one:
 source --inbound translator--> cloudspec --outbound generator--> target
 ```
 
-Status: planning. The first code is `crates/cloudspec-sim/` and a first slice of
-`crates/cloudspec/`; no specification exists yet (`blocks/` is pending). The plan is in
-`.engineering/`, the vision in [`docs/vision.md`](docs/vision.md), and what moves here from other
-repositories in [`docs/boundary.md`](docs/boundary.md).
+Status: planning. The building blocks are in [`blocks/`](blocks), one ESS system `cloud` moved
+from weft. The first code is `crates/cloudspec-sim/` and a first slice of `crates/cloudspec/`.
+The plan is in `.engineering/`, the vision in [`docs/vision.md`](docs/vision.md), and what moves
+here from other repositories in [`docs/boundary.md`](docs/boundary.md).
 
 ## What it is meant to do
 
@@ -117,5 +117,6 @@ cargo run -p cloudspec -- check kubernetes --dir manifests --declared control-pl
 task check
 ```
 
-validates the planning store and, once `blocks/` exists, the specification. `AGENTS.md` holds
-the rules for changes.
+tests the CI path filter, validates the planning store and the specification in `blocks/`, checks
+that no block names a higher layer, checks the vendoring script, and tests the Rust crates.
+`AGENTS.md` holds the rules for changes.

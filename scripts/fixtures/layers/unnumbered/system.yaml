@@ -1,0 +1,11 @@
+format: ess/37
+system: fixture
+version: v1
+
+summary: >-
+  Broken for the rule `unnumbered`: a block sits outside a numbered layer directory.
+
+domains:
+  - fixture.shared
+  - fixture.low
+  - fixture.high
