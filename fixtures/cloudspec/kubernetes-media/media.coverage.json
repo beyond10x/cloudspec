@@ -1,0 +1,235 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "kubernetes-manifests",
+        "digest": "sha256:9bd8816f91d1875032309336ec4e7d15f9f91125fec698342df2cb4ee5373fb4"
+      },
+      "counts": {
+        "mapped": 35,
+        "mapped_with_loss": 3,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "translation/kubernetes-kinds.yaml",
+          "status": "mapped",
+          "note": "the kinds table sha256:64cae66f9a8600397b7b0eb37a9655847445d93107620586f928775567aa76e0, read once for this run: 18 rows"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: apiextensions.k8s.io/v1 CustomResourceDefinition",
+          "status": "mapped",
+          "note": "ignored: defines a kind of the cluster's API; it runs nothing (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 Role",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 RoleBinding",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 ClusterRole",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 ClusterRoleBinding",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "Namespace media",
+          "status": "mapped",
+          "to": "parts.media",
+          "note": "a namespace: one scope"
+        },
+        {
+          "object": "Deployment media/edge",
+          "status": "mapped",
+          "to": "parts.edge",
+          "note": "Deployment: a service of 2 replicas"
+        },
+        {
+          "object": "Deployment media/edge: containers[0].image",
+          "status": "mapped",
+          "to": "parts.edge.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "Deployment media/edge: containers[0].ports[0]",
+          "status": "mapped",
+          "to": "parts.edge.ports",
+          "note": "served on TCP port 5060"
+        },
+        {
+          "object": "Deployment media/edge: containers[0].ports[1]",
+          "status": "mapped",
+          "to": "parts.edge.ports",
+          "note": "served on UDP port 5060"
+        },
+        {
+          "object": "Deployment media/edge: containers[0].ports[2]",
+          "status": "mapped",
+          "to": "parts.edge.ports",
+          "note": "served on UDP port 7000"
+        },
+        {
+          "object": "Deployment media/edge: containers[0].ports[3]",
+          "status": "mapped",
+          "to": "parts.edge.ports",
+          "note": "served on UDP port 30000"
+        },
+        {
+          "object": "Deployment media/edge: containers[0].ports[4]",
+          "status": "mapped",
+          "to": "parts.edge.ports",
+          "note": "served on UDP port 30001"
+        },
+        {
+          "object": "Deployment media/edge: containers[0].ports[5]",
+          "status": "mapped",
+          "to": "parts.edge.ports",
+          "note": "served on UDP port 30002"
+        },
+        {
+          "object": "Deployment media/edge: containers[0].ports[6]",
+          "status": "mapped",
+          "to": "parts.edge.ports",
+          "note": "served on UDP port 30003"
+        },
+        {
+          "object": "Deployment media/edge: containers[0].ports[7]",
+          "status": "mapped",
+          "to": "parts.edge.ports",
+          "note": "served on UDP port 40000"
+        },
+        {
+          "object": "Deployment media/edge: containers[0].ports[8]",
+          "status": "mapped",
+          "to": "parts.edge.ports",
+          "note": "served on UDP port 40001"
+        },
+        {
+          "object": "Deployment media/edge: containers[0].resources",
+          "status": "mapped",
+          "to": "parts.edge.claims",
+          "note": "requests as claims, a limit above its request as limits (a request left out is the limit)"
+        },
+        {
+          "object": "Deployment media/edge: containers[0].volumeMounts[0]",
+          "status": "mapped",
+          "to": "parts.edge.scratch[0]",
+          "note": "an emptyDir at /run/edge: a scratch directory, empty when the instance starts, gone with it"
+        },
+        {
+          "object": "Deployment media/edge: containers[0].volumeMounts[1]",
+          "status": "mapped",
+          "to": "parts.edge.scratch[1]",
+          "note": "an emptyDir at /var/cache/edge: a scratch directory, empty when the instance starts, gone with it"
+        },
+        {
+          "object": "Deployment media/edge: nodeSelector.pool.example/group",
+          "status": "mapped_with_loss",
+          "note": "a node label that is neither the processor (kubernetes.io/arch) nor the pool label cloudspec/pool generate kubernetes writes: a provider's node-group label is not read yet"
+        },
+        {
+          "object": "Deployment media/edge: nodeSelector.kubernetes.io/arch",
+          "status": "mapped",
+          "to": "parts.edge.node.arch",
+          "note": "the pods run only on nodes whose processor is arm64"
+        },
+        {
+          "object": "Deployment media/edge: tolerations[0]",
+          "status": "mapped",
+          "to": "parts.edge.tolerations[0]",
+          "note": "a taint the pods run despite"
+        },
+        {
+          "object": "Deployment media/edge: tolerations[1]",
+          "status": "mapped",
+          "to": "parts.edge.tolerations[1]",
+          "note": "a taint the pods run despite"
+        },
+        {
+          "object": "Deployment media/edge: hostNetwork",
+          "status": "mapped",
+          "to": "parts.edge.network",
+          "note": "the pods run on their node's own network: network host, which the binding grants (grants.host_network)"
+        },
+        {
+          "object": "Deployment media/edge: dnsPolicy",
+          "status": "mapped",
+          "note": "the cluster's names, as generate kubernetes writes for the network"
+        },
+        {
+          "object": "Deployment media/edge: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "Deployment media/worker",
+          "status": "mapped",
+          "to": "parts.worker",
+          "note": "Deployment: a service of 1 replicas"
+        },
+        {
+          "object": "Deployment media/worker: containers[0].image",
+          "status": "mapped",
+          "to": "parts.worker.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "Deployment media/worker: containers[0].resources",
+          "status": "mapped",
+          "to": "parts.worker.claims",
+          "note": "requests as claims, a limit above its request as limits (a request left out is the limit)"
+        },
+        {
+          "object": "Deployment media/worker: affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution",
+          "status": "mapped_with_loss",
+          "note": "a preferred node affinity: the architecture names only what a workload requires of its nodes"
+        },
+        {
+          "object": "Deployment media/worker: affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0]",
+          "status": "mapped",
+          "to": "parts.worker.node.pool",
+          "note": "the pods run only on the nodes of pool batch (cloudspec/pool: batch)"
+        },
+        {
+          "object": "Deployment media/worker: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "Service media/edge",
+          "status": "mapped",
+          "to": "parts.edge.ports",
+          "note": "the ports of edge: the Service port as published where it differs from the port served"
+        },
+        {
+          "object": "Service media/edge-lb",
+          "status": "mapped",
+          "to": "parts.edge.ports, parts.edge-lb",
+          "note": "the ports of edge: the Service port as published where it differs from the port served; type LoadBalancer: a load balancer of its own, the dedicated L4 endpoint edge-lb on the border, linked to edge"
+        },
+        {
+          "object": "NetworkPolicy media/edge",
+          "status": "mapped",
+          "note": "the pods of edge; ingress[0] open to any peer on their ports: no link; a rule on a run of UDP ports (endPort) makes them one udp_range: edge 30000-30003"
+        },
+        {
+          "object": "binding: grants.host_network",
+          "status": "mapped_with_loss",
+          "note": "the binding grant the host network needs, grants.host_network: [edge]; translate kubernetes writes no binding, so generate kubernetes refuses these parts (host_network_ungranted) until a binding grants them"
+        }
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 format: cloudspec-architecture/1
 architecture: minimal
-summary: minimal.yaml with one rule broken; fields no block declares, region on a scope, run_as on a workload and shape on a service workload.
+summary: minimal.yaml with one rule broken; fields no block declares, region on a scope, run_as and upgrade on a service workload.
 parts:
   shop:
     block: scope
@@ -11,7 +11,7 @@ parts:
     kind: service
     run_as:
       user: operator
-    shape: daemon
+    upgrade: restart
     in: shop
     replicas: 1
     image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
