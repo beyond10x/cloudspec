@@ -95,7 +95,9 @@ new code is written before the specification of what it implements.
 - `kpis/catalogue.yaml` (`cloudspec-kpis/1`): one row per KPI with `id`, `block`, `measures` (the
   measure kind), `over`, `unit`, `summary`, `how`, `direction`, `gate` (bool), `reads` (events of
   the blocks), `status`, in a list `kpis`; metaspec reads it through its manifest's `kpis.path`.
-  The `cloud.*` rows are `status: simulated`: `cloudspec simulate` computes them.
+  The `cloud.*` rows are `status: simulated`: `cloudspec simulate` computes them. One row per
+  rule of the check, its name as `id`, is `status: checked`: the counts of `check --json`. A test
+  fails when a KPI either command reports has no row with a direction (`tests/kpis/`).
 - `architectures/` (`cloudspec-architecture/1`): the hand-written architectures, composed
   documents (`parts`, `links`, `border`, containment by `in` or `per`), one per file,
   `architectures/<name>.yaml` (`minimal.yaml` is the valid example the broken ones are made

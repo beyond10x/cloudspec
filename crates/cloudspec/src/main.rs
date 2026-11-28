@@ -137,6 +137,7 @@ mod config;
 mod contracts;
 mod cover;
 mod generate;
+mod marked;
 mod render;
 mod simulate;
 mod translate;
@@ -346,6 +347,7 @@ fn label_values(file: &str) -> Result<Vec<(String, String)>, String> {
             why.join("; ")
         ));
     }
+    let doc = marked::unmark(&doc);
     Ok(yaml::entries(doc.get("parts"))
         .into_iter()
         .filter(|(_, p)| arch::pools::is_pool(p))
@@ -555,7 +557,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         return Ok(ExitCode::from(1));
     }
     // Groups have no runtime meaning: the generator reads the architecture without them.
-    let arch = arch::groups::ungrouped(&arch);
+    let arch = arch::groups::ungrouped(&marked::unmark(&arch));
     for u in tags.keys() {
         if yaml::str_at(&arch, &["parts", u, "block"]) != Some("workloads") {
             return Err(format!(
@@ -632,7 +634,7 @@ fn systemd_cmd(args: &[String]) -> Result<ExitCode, String> {
         return Ok(ExitCode::from(1));
     }
     // Groups have no runtime meaning: the generator reads the architecture without them.
-    let arch = arch::groups::ungrouped(&arch);
+    let arch = arch::groups::ungrouped(&marked::unmark(&arch));
     let (units, step) = generate::systemd::generate(
         &arch,
         &yaml::sha256(text.as_bytes()),
@@ -719,7 +721,7 @@ fn check_cmd(args: &[String]) -> Result<ExitCode, String> {
     let declared = need(args, "--declared")?;
     let cov = coverage_path(args, &dir)?;
     let (arch, _, _) = architecture(&declared, &mut Vec::new())?;
-    let arch = arch::groups::ungrouped(&arch);
+    let arch = arch::groups::ungrouped(&marked::unmark(&arch));
     print_check(&check::check_dir(&dir, &cov, &arch)?)
 }
 
