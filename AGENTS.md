@@ -41,7 +41,8 @@ new code is written before the specification of what it implements.
   `task check:rust` tests every crate.
 - `crates/cloudspec/`: the `cloudspec` CLI, a first slice: `translate agenticspec` (an
   `agenticspec-deployment/1` bundle to a `cloudspec-architecture/1` document), `generate kubernetes`
-  (plain manifests, one file per object, and `coverage.json`) and `check kubernetes` (R68 of
+  (plain manifests, one file per object, and `coverage.json`), `generate weft` (the
+  `cloudspec-weft-submission/1` document, `docs/layers.md` § 11) and `check kubernetes` (R68 of
   `story:generate-out-kubernetes`). The constructs it uses are listed in its `src/main.rs`.
   `check [--json] <architecture>...` is the architecture check (`src/arch/`, `docs/layers.md`
   § Layout); `translate`, `generate` and `render` run it and refuse on a violation. What it knows
@@ -57,7 +58,8 @@ new code is written before the specification of what it implements.
   and `broken/<rule>.yaml`, one architecture per rule of the architecture check, refused for that
   rule alone; and the `--binding` files `<name>.binding.yaml`: the runtime of role
   `agent-runtime`, an `image_build` provider with its built images, the target's registry),
-  `kubernetes/` (golden manifests; `broken/<case>/`, one manifest set per refusal of the check).
+  `kubernetes/` (golden manifests; `broken/<case>/`, one manifest set per refusal of the check),
+  `weft/` (architectures and golden weft submissions; `every.yaml` reaches each row of the table).
   `task fixtures` regenerates the golden files.
 
 ### Planned: named here, not in the tree yet

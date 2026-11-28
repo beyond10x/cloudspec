@@ -1,0 +1,71 @@
+format: cloudspec-architecture/1
+architecture: every
+summary: One part, link or border entry for each row of the weft table, mapped or refused.
+parts:
+  shop:
+    block: scope
+  hello:
+    block: workloads
+    kind: snippet
+    in: shop
+    shape: job
+    command:
+    - sh
+    - -c
+    - echo hello
+    environment:
+      GREETING: hello
+    ports:
+    - 8080
+    egress:
+    - name: payments
+    secrets:
+    - api-token
+    claims:
+      cpu_millis: 100
+  broken:
+    block: workloads
+    kind: snippet
+    in: shop
+    command: []
+    environment:
+      NESTED:
+        a: b
+  api:
+    block: workloads
+    kind: service
+    in: shop
+    image: registry.example/api@sha256:0000000000000000000000000000000000000000000000000000000000000003
+  helper:
+    block: workloads
+    kind: agent
+    shape: job
+    in: shop
+  web:
+    block: workloads
+    kind: frontend
+    in: shop
+  vm:
+    block: workloads
+    kind: machine
+    in: shop
+  data:
+    block: resources
+    kind: volume
+    per: hello
+    size: 1Gi
+  files:
+    block: resources
+    kind: bucket
+  queue:
+    block: queue
+  payments:
+    block: payments
+    external: true
+links:
+- from: hello
+  to: api
+  carries: http
+border:
+- api
+- payments

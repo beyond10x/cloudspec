@@ -13,6 +13,9 @@ workload_kinds:
   frontend:
     shapes: [service]
     summary: a static web bundle by digest (package web_bundle) served on one route, with out use ports reached from the browser; served by an image the binding's image_build provider built from the bundle
+  snippet:
+    shapes: [job]
+    summary: one bounded command (command, environment) run to its end, package kind snippet; generated for weft only, no inbound translator maps to it
 shapes:
   service: persistent replicas, restarted when they end
   job: runs its task to the end, one run per replica

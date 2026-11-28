@@ -545,6 +545,40 @@ refuses a parity naming a name that is no scope part (`unknown_parity_scope`) an
 than two distinct scopes, no fact or another form (`parity_form`). The Kubernetes generator maps
 it with loss: checked by the runtime.
 
+## 11. Weft submission
+
+weft runs a cloudspec specification itself and writes no translator. `cloudspec generate weft
+--from <bundle|architecture> [--binding <file>] --out <submission.json>` writes one JSON document,
+format `cloudspec-weft-submission/1`:
+
+| member | what |
+|---|---|
+| `format` | `cloudspec-weft-submission/1` |
+| `architecture` | the `cloudspec-architecture/1` document, unchanged, as JSON (a bundle is translated first) |
+| `binding` | the binding document as JSON (`--binding`, with a bundle's `runtimes.<role>`), else `null` |
+| `coverage` | the `cloudspec-coverage/1` report: the translation step of a bundle, then `generate weft` |
+| `digests` | `{architecture, binding}`: `sha256:<hex>` of the canonical JSON of each member, `null` included |
+
+- Canonical JSON: object keys sorted by their UTF-8 bytes, no white space, strings and numbers as
+  `serde_json` writes them. The file itself is the same document pretty-printed with sorted keys
+  and a final newline; the command prints the sha256 of the file's bytes.
+- weft takes it by digest: the bytes are uploaded by weft's own route, then
+  `cloud.deployments.SubmitDeploymentSource` names `kind: Cloudspec`, `format_version:
+  cloudspec-weft-submission/1` and the digest.
+- The coverage maps a workload of kind `snippet` (`{kind: snippet, command: [<argv>...],
+  environment?, shape?: job}`, package kind `Snippet` of layer 5): one bounded command on the
+  local placement. A scope and an external part map with nothing to run. Every other construct is
+  refused by name with the note "weft does not run this yet": a service
+  (`weft_service_unsupported`), an agent, a frontend or another workload or resource kind
+  (`weft_kind_unsupported`), a port, an egress destination, a link or an ingress on the border
+  (`weft_network_unsupported`), a secret (`weft_secret_unsupported`), a volume
+  (`weft_volume_unsupported`), another field of a snippet (`weft_field_unsupported`), a snippet
+  without a command (`weft_snippet_command`) or with an environment that is not a map of scalars
+  (`weft_snippet_environment`), and another block (`weft_block_unsupported`). The table is one
+  constant, `crates/cloudspec/src/generate/weft/runs.rs`; it shrinks as weft grows.
+- As with the Kubernetes generator, a refusal makes the exit code 1; the file is still written
+  and each refusal is listed. A bundle whose translation refuses writes nothing.
+
 ## Layout
 
 The layout is the one orgspec and agenticspec share, so metaspec reads cloudspec as a pack with no
