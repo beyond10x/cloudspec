@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{cloudspec, coverage, fixtures, fx, scratch, variant_of};
+use super::{cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T};
 
 const RULES: [&str; 8] = [
     "border_without_part",
@@ -238,4 +238,24 @@ fn translate_lists_a_violation_of_its_output_as_refused_by_rule() {
         .as_str()
         .unwrap()
         .contains("carrier-pigeon"));
+}
+
+#[test]
+fn a_link_end_packed_in_a_unit_names_the_unit_and_a_link_inside_one_unit_is_a_loss() {
+    let dir = fixtures().join("cloudspec/jobs");
+    let arch = yaml_file(&dir.join("scheduled-loops.jobs.yaml"));
+    let parts = arch["parts"].as_mapping().unwrap();
+    for l in arch["links"].as_sequence().unwrap() {
+        for k in ["from", "to"] {
+            assert!(parts.contains_key(&l[k]), "{l:?}");
+        }
+    }
+    let cov = coverage(&dir.join("scheduled-loops.jobs.coverage.json"));
+    let inside = entry(&cov, T, "architecture.document.links[2]");
+    assert_eq!(inside["status"], "mapped_with_loss");
+    assert_eq!(inside["to"], "parts.core");
+    assert_eq!(
+        entry(&cov, T, "architecture.document.links[0]")["to"],
+        "links[0]"
+    );
 }

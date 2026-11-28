@@ -1,0 +1,46 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-sweeper
+  namespace: jobs
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: sweeper
+  annotations:
+    cloudspec/part: sweeper
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
+    cloudspec/source-path: units.sweeper
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: sweeper
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: core
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: core
+  - to:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: core
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
