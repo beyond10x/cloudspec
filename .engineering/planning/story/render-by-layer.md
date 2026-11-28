@@ -2,15 +2,16 @@
 format: aep.planning-md/3
 id: story:render-by-layer
 kind: story
-status: active
+status: implemented
 title: Render the architecture page by layer
 relations:
 - decomposes: epic:studio
 - serves: vision:cloudspec
-revision: 3
+revision: 4
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-28T11:22:16Z", actor: "human:operator", revision: 2}
 - {from: "proposed", to: "active", at: "2026-11-28T11:22:16Z", actor: "human:operator", revision: 3}
+- {from: "active", to: "implemented", at: "2026-11-28T13:45:14Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 
