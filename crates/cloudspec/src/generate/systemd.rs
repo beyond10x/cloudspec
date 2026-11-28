@@ -56,6 +56,13 @@
 //! (`socket_per_instance_no_systemd_form`). Mapped with loss: data links and links between scopes
 //! (no network rule is written), egress, contract needs, the border and `parity`.
 //!
+//! A binding's `systemd: {<unit>: {<section>: {<key>: <value>}}}` passes settings the
+//! architecture has no construct for to a unit that is written, each listed as unmodelled; a key
+//! written from the architecture is refused (`systemd_setting_modelled`), and so is a setting
+//! that is no line of a unit file (`systemd_setting_invalid`) and a unit not written
+//! (`systemd_unit_unknown`). `ProtectSystem=` or `ProtectHome=` passed to a service is the
+//! protection setting that brings `ReadWritePaths=`.
+//!
 //! Unlike the Kubernetes generator, the units that can be written are written when other parts are
 //! refused; the run then exits 1.
 
@@ -190,6 +197,172 @@ fn file(sections: &[(&str, Vec<String>)]) -> String {
         .map(|(name, lines)| format!("[{name}]\n{}\n", lines.join("\n")))
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// The keys the generator writes from the architecture, by section: a binding may not set them.
+const MODELLED: [(&str, &[&str]); 4] = [
+    ("Unit", &["Description", "X-Cloudspec-Source"]),
+    (
+        "Service",
+        &[
+            "Type",
+            "ExecStart",
+            "ExecStartPre",
+            "ExecReload",
+            "Restart",
+            "RestartSec",
+            "RestartPreventExitStatus",
+            "TimeoutStopSec",
+            "KillMode",
+            "User",
+            "Environment",
+            "EnvironmentFile",
+            "Sockets",
+            "CPUQuota",
+            "MemoryMax",
+            "LimitNOFILE",
+            "CPUWeight",
+            "ReadOnlyPaths",
+            "ReadWritePaths",
+            "BindPaths",
+            "BindReadOnlyPaths",
+        ],
+    ),
+    (
+        "Socket",
+        &[
+            "ListenStream",
+            "ListenFIFO",
+            "Accept",
+            "FileDescriptorName",
+            "Service",
+        ],
+    ),
+    ("Install", &["WantedBy"]),
+];
+
+/// The settings a binding passes through for the unit `name` (`binding.systemd.<name>`), as
+/// `(section, key, values)`.
+fn passed<'a>(binding: Option<&'a Value>, name: &str) -> Vec<(&'a str, &'a str, Vec<&'a Value>)> {
+    let unit = binding
+        .and_then(|b| b.get("systemd"))
+        .and_then(|s| s.get(name));
+    entries(unit)
+        .into_iter()
+        .flat_map(|(section, keys)| {
+            entries(Some(keys)).into_iter().map(move |(k, v)| {
+                let values = match v {
+                    Value::Sequence(xs) => xs.iter().collect(),
+                    v => vec![v],
+                };
+                (section, k, values)
+            })
+        })
+        .collect()
+}
+
+/// Whether the binding turns on a protection setting of the service `name` (`ProtectSystem=`,
+/// `ProtectHome=`), which makes the host read-only to it: only then does a read-write host
+/// directory need `ReadWritePaths=`.
+fn protected(binding: Option<&Value>, name: &str) -> bool {
+    passed(binding, name).iter().any(|(section, key, values)| {
+        *section == "Service"
+            && matches!(*key, "ProtectSystem" | "ProtectHome")
+            && values.iter().any(|v| {
+                !matches!(
+                    text(v).as_deref(),
+                    Some("no" | "false" | "0" | "off") | None
+                )
+            })
+    })
+}
+
+/// A name of a section or a key of a unit file: a letter, then letters, digits and `-`.
+fn setting_name(x: &str) -> bool {
+    x.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+        && x.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// The text of the unit `name` from its sections, with the settings the binding passes through
+/// for it (`binding.systemd.<name>.<section>.<key>`): each appended to its section (a new
+/// section before `[Install]`), each listed in coverage as unmodelled. A key the generator writes
+/// from the architecture is refused (`systemd_setting_modelled`), and so is a name or a value
+/// that is no single line of a unit file (`systemd_setting_invalid`).
+fn unit_file(
+    step: &mut Step,
+    binding: Option<&Value>,
+    name: &str,
+    sections: &[(&str, Vec<String>)],
+) -> String {
+    let mut sections: Vec<(String, Vec<String>)> = sections
+        .iter()
+        .map(|(s, l)| ((*s).to_owned(), l.clone()))
+        .collect();
+    for (section, key, values) in passed(binding, name) {
+        let obj = format!("binding.systemd.{name}.{section}.{key}");
+        let lines: Option<Vec<String>> = values
+            .iter()
+            .map(|v| {
+                text(v)
+                    .filter(|t| !t.contains(['\n', '\r']) && v.as_mapping().is_none())
+                    .map(|t| format!("{key}={t}"))
+            })
+            .collect();
+        let Some(lines) = lines.filter(|l| !l.is_empty()) else {
+            step.refuse(
+                &obj,
+                "systemd_setting_invalid",
+                "a passed setting is a scalar or a list of scalars, each one line",
+            );
+            continue;
+        };
+        if !setting_name(section) || !setting_name(key) {
+            step.refuse(
+                &obj,
+                "systemd_setting_invalid",
+                "a section and a key are a letter, then letters, digits and -",
+            );
+            continue;
+        }
+        let modelled = MODELLED
+            .iter()
+            .any(|(s, keys)| *s == section && keys.contains(&key));
+        let at = sections.iter().position(|(s, _)| s == section);
+        let written = at.is_some_and(|i| {
+            sections[i]
+                .1
+                .iter()
+                .any(|l| l.split_once('=').is_some_and(|(k, _)| k == key))
+        });
+        if modelled || written {
+            step.refuse(
+                &obj,
+                "systemd_setting_modelled",
+                &format!("[{section}] {key}= is written from the architecture; declare it there, not in the binding"),
+            );
+            continue;
+        }
+        step.mapped(
+            &obj,
+            &format!("{name} [{section}] {}", lines.join(", ")),
+            "unmodelled: passed through by the binding; the architecture has no construct for it",
+        );
+        match at {
+            Some(i) => sections[i].1.extend(lines),
+            None => {
+                let i = sections
+                    .iter()
+                    .position(|(s, _)| s == "Install")
+                    .unwrap_or(sections.len());
+                sections.insert(i, (section.to_owned(), lines));
+            }
+        }
+    }
+    let refs: Vec<(&str, Vec<String>)> = sections
+        .iter()
+        .map(|(s, l)| (s.as_str(), l.clone()))
+        .collect();
+    file(&refs)
 }
 
 /// The scope whose units are written: the one `--scope` names, else the one scope that holds a
@@ -329,7 +502,7 @@ pub fn generate(
                 }
                 match str_at(p, &["kind"]) {
                     Some("process") => process(&mut step, &mut out, &ctx, pn, p, binding),
-                    Some("snippet") => snippet(&mut step, &mut out, &ctx, pn, p),
+                    Some("snippet") => snippet(&mut step, &mut out, &ctx, pn, p, binding),
                     Some("service") => step.refuse(
                         &pp,
                         "container_no_systemd_form",
@@ -391,6 +564,18 @@ pub fn generate(
                 list("facts")
             ),
         );
+    }
+    for (u, _) in entries(binding.and_then(|b| b.get("systemd"))) {
+        if !out.iter().any(|x| x.file.rsplit('/').next() == Some(u)) {
+            step.refuse(
+                &format!("binding.systemd.{u}"),
+                "systemd_unit_unknown",
+                &format!(
+                    "the binding passes settings to {u}, and no unit of that name is written for scope {}",
+                    ctx.scope
+                ),
+            );
+        }
     }
     out.sort_by(|a, b| a.file.cmp(&b.file));
     Ok((out, step))
@@ -542,7 +727,14 @@ fn variable(x: &str) -> bool {
 /// A workload of kind `snippet`: one bounded command (shape `job`, or none), a oneshot user unit
 /// run as the deploying user, started on demand; a snippet names no user, and a system unit
 /// without `User=` would run it as root.
-fn snippet(step: &mut Step, out: &mut Vec<Unit>, ctx: &Ctx, pn: &str, p: &Value) {
+fn snippet(
+    step: &mut Step,
+    out: &mut Vec<Unit>,
+    ctx: &Ctx,
+    pn: &str,
+    p: &Value,
+    binding: Option<&Value>,
+) {
     let pp = format!("parts.{pn}");
     if !unit_name(pn) {
         step.refuse(
@@ -613,8 +805,13 @@ fn snippet(step: &mut Step, out: &mut Vec<Unit>, ctx: &Ctx, pn: &str, p: &Value)
         );
     }
     out.push(Unit {
+        text: unit_file(
+            step,
+            binding,
+            &format!("{pn}.service"),
+            &[("Unit", ctx.head(pn, &pp)), ("Service", service)],
+        ),
         file: unit,
-        text: file(&[("Unit", ctx.head(pn, &pp)), ("Service", service)]),
     });
 }
 
@@ -695,9 +892,7 @@ fn process(
         None => pn.to_owned(),
     };
     let unit = format!("{dir}/{stem}.service");
-    // A protection setting (ProtectSystem=, ProtectHome=) makes the host read-only to the unit;
-    // only then does a read-write host directory need ReadWritePaths=.
-    let protected = false;
+    let protected = protected(binding, &format!("{stem}.service"));
     let mut service = Vec::new();
     service.push(format!("Type={}", if job { "oneshot" } else { "exec" }));
     for (j, s) in seq(p.get("prestart")).iter().enumerate() {
@@ -976,19 +1171,24 @@ fn process(
             } else {
                 "ListenFIFO"
             };
-            let text = file(&[
-                ("Unit", ctx.head(&format!("{k} port {fd} of {pn}"), &xp)),
-                (
-                    "Socket",
-                    vec![
-                        format!("{listen}={}", self::path(sock)),
-                        "Accept=no".into(),
-                        format!("FileDescriptorName={}", plain(&fd)),
-                        format!("Service={pn}.service"),
-                    ],
-                ),
-                ("Install", vec!["WantedBy=sockets.target".into()]),
-            ]);
+            let text = unit_file(
+                step,
+                binding,
+                &format!("{stem}.socket"),
+                &[
+                    ("Unit", ctx.head(&format!("{k} port {fd} of {pn}"), &xp)),
+                    (
+                        "Socket",
+                        vec![
+                            format!("{listen}={}", self::path(sock)),
+                            "Accept=no".into(),
+                            format!("FileDescriptorName={}", plain(&fd)),
+                            format!("Service={pn}.service"),
+                        ],
+                    ),
+                    ("Install", vec!["WantedBy=sockets.target".into()]),
+                ],
+            );
             let f = format!("{dir}/{stem}.socket");
             let act = format!("activation socket: systemd creates {sock} and hands it to the process as file descriptor {fd} (LISTEN_FDS, LISTEN_FDNAMES)");
             if deployer && crate::arch::deployer_prefix(sock).is_none() {
@@ -1198,7 +1398,12 @@ fn process(
         );
     }
     out.push(Unit {
+        text: unit_file(
+            step,
+            binding,
+            &format!("{stem}.service"),
+            &[("Unit", head), ("Service", service), ("Install", install)],
+        ),
         file: unit,
-        text: file(&[("Unit", head), ("Service", service), ("Install", install)]),
     });
 }

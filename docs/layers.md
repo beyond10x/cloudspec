@@ -639,6 +639,19 @@ workload in no scope (`scope_missing`). Mapped with loss: a data link (the runti
 set), a link between scopes and egress (no network rule is written), a contract need, the border,
 and `parity` (checked by the runtime).
 
+A setting the architecture has no construct for is passed through by the binding, never written
+into the architecture (the lower layers stay vendor-free): `systemd: {<unit>: {<section>: {<key>:
+<value> | [<value>...]}}}`, where `<unit>` is the name of a unit the run writes
+(`pool-daemon.service`, `refresh@.service`). Each key is appended to its section (a section the
+unit lacks is added before `[Install]`), one line per value, and listed in coverage as mapped with
+the note "unmodelled: passed through by the binding". A key the generator writes from the
+architecture (`ExecStart=`, `KillMode=`, `CPUQuota=` and the others of the table above, or one the
+unit already has) is refused (`systemd_setting_modelled`), and so is a section, key or value that
+is no single line of a unit file (`systemd_setting_invalid`) and a unit the run does not write
+(`systemd_unit_unknown`). `ProtectSystem=` or `ProtectHome=` passed to a service (other than `no`
+or `false`) is the protection setting that brings `ReadWritePaths=` for its read-write host
+directories. `generate kubernetes` maps each passed unit with loss: it writes no unit.
+
 Unlike `generate kubernetes`, which writes nothing when a part is refused, `generate systemd`
 writes every unit it can and exits 1 when anything was refused: a host target typically refuses
 the constructs of a cluster beside the processes it does run, and each refusal is named in

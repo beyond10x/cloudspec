@@ -308,6 +308,13 @@ pub fn generate(
         .unwrap_or("");
     step.mapped(&pull.object, to, &pull.note);
     let parts = entries(arch.get("parts"));
+    for (u, _) in entries(binding.and_then(|b| b.get("systemd"))) {
+        step.loss(
+            &format!("binding.systemd.{u}"),
+            None,
+            "settings passed to a systemd unit: Kubernetes writes no unit",
+        );
+    }
     for (r, _) in entries(binding.and_then(|b| b.get("roles"))) {
         let users: Vec<&str> = parts
             .iter()

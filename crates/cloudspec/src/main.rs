@@ -79,7 +79,10 @@
 //! it names the runtime of a role, the engine of a need, the image an `image_build` provider built
 //! for a part, and the target's registry (`<host[:port]/prefix>`) and image store (`registry` or
 //! `local`, over a bundle's `target.images`) for one deployment, and changes nothing in the
-//! architecture. The accepted kinds and roles are `translation/accepts.yaml`, compiled in.
+//! architecture. `systemd: {<unit>: {<section>: {<key>: <value> | [<value>...]}}}` passes
+//! settings the architecture has no construct for to a unit `generate systemd` writes; each is
+//! listed as unmodelled (`docs/layers.md` § systemd units). The accepted kinds and roles are
+//! `translation/accepts.yaml`, compiled in.
 //!
 //! Coverage (`cloudspec-coverage/1`): every object of the input mapped, mapped with loss or
 //! refused by rule; a refused object stops the run with exit 1. The output is deterministic: the

@@ -1,6 +1,7 @@
 //! The host settings of a process (`story:systemd-unit-fidelity`): `limits`, `priority`, `stop`,
 //! `prestart`, `restart`, `environment_files`, `upgrade.reload.new_pid` and `per` (a template
-//! unit with `${instance}` as `%i`), their check rules, and their refusals by name in Kubernetes.
+//! unit with `${instance}` as `%i`), their check rules, and their refusals by name in Kubernetes;
+//! and the settings a binding passes through (`binding.systemd`), listed as unmodelled.
 
 use serde_json::Value;
 
@@ -333,4 +334,100 @@ fn kubernetes_refuses_each_host_setting_of_a_process_by_name() {
             "{object}"
         );
     }
+}
+
+/// A binding of [`HOST`] passing settings through: unmodelled ones written, a protection setting
+/// that brings `ReadWritePaths=`, a modelled key, a key that is no name, a unit not written.
+const BINDING: &str = "binding: host-a
+architecture: host
+systemd:
+  d.service:
+    Unit:
+      After: network-online.target
+    Service:
+      ProtectSystem: strict
+      Nice: 5
+      KillMode: process
+      Bad Key: x
+  refresh@.service:
+    Service:
+      Slice: builds.slice
+  nope.service:
+    Service:
+      Nice: 1
+";
+
+#[test]
+fn a_binding_passes_settings_through_listed_as_unmodelled_and_never_a_modelled_key() {
+    let dir = scratch("host-binding");
+    let from = arch("host-binding-arch", HOST);
+    let binding = dir.join("host.binding.yaml");
+    std::fs::write(&binding, BINDING).unwrap();
+    let (code, err, out) = systemd(
+        &from,
+        "host-binding-out",
+        &["--binding", binding.to_str().unwrap()],
+    );
+    assert_eq!(code, Some(1), "{err}");
+    let d = text(&out.join("system/d.service"));
+    for line in [
+        "After=network-online.target",
+        "ProtectSystem=strict",
+        "Nice=5",
+        "ReadWritePaths=/srv/d",
+        "KillMode=mixed",
+    ] {
+        assert!(d.lines().any(|l| l == line), "{line} in\n{d}");
+    }
+    assert!(
+        !d.contains("KillMode=process") && !d.contains("Bad Key"),
+        "{d}"
+    );
+    let r = text(&out.join("system/refresh@.service"));
+    assert!(r.lines().any(|l| l == "Slice=builds.slice"), "{r}");
+
+    let cov = coverage(&out.join("coverage.json"));
+    for object in [
+        "binding.systemd.d.service.Unit.After",
+        "binding.systemd.d.service.Service.ProtectSystem",
+        "binding.systemd.d.service.Service.Nice",
+        "binding.systemd.refresh@.service.Service.Slice",
+    ] {
+        let e = entry(&cov, S, object);
+        assert_eq!(e["status"], "mapped", "{object}");
+        assert!(e["note"].as_str().unwrap().starts_with("unmodelled"), "{e}");
+    }
+    assert_eq!(
+        refused(&cov),
+        [
+            (
+                "binding.systemd.d.service.Service.KillMode".to_owned(),
+                "systemd_setting_modelled".to_owned()
+            ),
+            (
+                "binding.systemd.d.service.Service.Bad Key".to_owned(),
+                "systemd_setting_invalid".to_owned()
+            ),
+            (
+                "binding.systemd.nope.service".to_owned(),
+                "systemd_unit_unknown".to_owned()
+            ),
+        ]
+    );
+
+    // Kubernetes writes no unit: each passed unit is mapped with loss.
+    let k8s = dir.join("k8s");
+    cloudspec(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        &from,
+        "--binding",
+        binding.to_str().unwrap(),
+        "--out",
+        k8s.to_str().unwrap(),
+    ]);
+    let cov = coverage(&k8s.join("coverage.json"));
+    let e = entry(&cov, "generate kubernetes", "binding.systemd.d.service");
+    assert_eq!(e["status"], "mapped_with_loss", "{e}");
 }
