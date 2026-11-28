@@ -1,9 +1,10 @@
 domain: demo.workloads
 
 summary: >-
-  A formation's workloads, one per component, with the view WorkloadList by formation_id of
-  blocks/, and their instances on nodes with InstanceList by workload_id, which blocks/ leaves to
-  the spec that vendors it.
+  Workloads, each carrying its component's name, and their instances on nodes with InstanceList
+  by workload_id, which blocks/ leaves to the spec that vendors it. Which workload realizes which
+  component of a formation is the composition's record (architecture.FormationWorkloads), as in
+  blocks/.
 
 naming:
   wire: workloads
@@ -15,8 +16,6 @@ entities:
       name: workload_id
       type: demo.shared.WorkloadId
     fields:
-      - name: formation_id
-        type: demo.shared.FormationId
       - name: component
         type: String
     lifecycle:
@@ -47,14 +46,12 @@ entities:
 commands:
   - name: demo.workloads.CreateWorkload
     input:
-      - {name: formation_id, type: demo.shared.FormationId}
       - {name: component, type: String}
     outcomes:
       - name: created
         creates: demo.workloads.Workload
         instance: workload_id
         sets:
-          formation_id: input.formation_id
           component: input.component
         emits: [demo.workloads.WorkloadCreated]
         payload:
@@ -88,17 +85,6 @@ events:
       - {name: instance_id, type: demo.shared.InstanceId}
 
 views:
-  - name: demo.workloads.WorkloadList
-    source: demo.workloads.Workload
-    consistency: read_your_writes
-    params:
-      - {name: formation_id, type: demo.shared.FormationId}
-    filter: formation_id == param.formation_id
-    fields:
-      - {name: workload_id, type: demo.shared.WorkloadId}
-      - {name: formation_id, type: demo.shared.FormationId}
-      - {name: component, type: String}
-
   - name: demo.workloads.InstanceList
     source: demo.workloads.Instance
     consistency: read_your_writes
