@@ -12,8 +12,11 @@
 //! by digest); a check of kind `role` as `{kind: role, role, step}`, one of kind `tcp` as `{kind:
 //! tcp, port}` (a `path` or `command` on it refused, `check_form`); the role `model-route:<name>`
 //! to a contract need `{contract: model_endpoint, route: <name>}` in `needs`; a role not on the
-//! list is refused (`role_unknown`); a unit's per-instance volume claims to `resources` parts of kind `volume` with
-//! `per` and `mount`; any other part a unit packs to that unit's workload, with loss; parts listed
+//! list is refused (`role_unknown`); every volume claim of a unit to a `resources` part of kind
+//! `volume` with `mount`, `per` the unit's workload for `per_instance: true` and `in` it, one
+//! volume every instance mounts, for `per_instance: false` (its `writers`, parts the unit packs,
+//! noted), named after the part the claim names or else after the claim; any other part a unit
+//! packs to that unit's workload, with loss; parts listed
 //! in `packing.document.external` (`{part, kind, reach}`, `kind` the part's block), else in the
 //! bundle's `external`, else the older names of `packing.document.external`, to external parts,
 //! never deployed (a principal to an `actors` part, any other part keeping its block, with its
@@ -59,7 +62,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_norway::{Mapping, Value};
 
 use crate::accepts;
-use crate::cover::Step;
+use crate::cover::{Placement, Step};
 use crate::yaml::{at, entries, list, map, n, seq, str_at, text};
 
 pub const FORMAT: &str = "agenticspec-deployment/1";
@@ -640,6 +643,7 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
                     &format!("parts.{pn}"),
                     "the part its unit is named after: a workload",
                 );
+                step.place(Placement::Kept);
                 parts.insert(s(pn), w);
             }
             Some(u) => {
@@ -653,60 +657,32 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
                         Some(&format!("parts.{un}")),
                         &format!("packed in unit {un}: runs inside its workload; the part's block has no construct of its own"),
                     );
+                    step.place(Placement::PackedIn { unit: un.into() });
                     continue;
                 };
                 let cp = format!("units.{un}.claims.volumes.{pn}");
-                if at(claim, &["per_instance"]).and_then(Value::as_bool) != Some(true) {
-                    step.refuse(
-                        &cp,
-                        "volume_shared",
-                        "a volume shared by every instance has no mapping in this slice",
-                    );
+                let claimed = Claimed {
+                    unit: u,
+                    claim,
+                    path: &cp,
+                    name: pn,
+                    sharing: p.get("sharing"),
+                    source: &pp,
+                };
+                let Some((v, per)) = volume(&mut step, digest, old_mounts, &claimed) else {
                     continue;
-                }
-                let mut v = Mapping::new();
-                v.insert(s("block"), s("resources"));
-                v.insert(s("kind"), s("volume"));
-                v.insert(s("per"), s(un));
-                for k in ["access", "size"] {
-                    if let Some(x) = at(claim, &[k]) {
-                        v.insert(s(k), x.clone());
-                    }
-                }
-                if let Some(x) = p.get("sharing") {
-                    v.insert(s("sharing"), x.clone());
-                }
-                let mp = format!("{cp}.mount");
-                let to = format!("parts.{pn}.mount");
-                match str_at(claim, &["mount"]) {
-                    Some(m) if m.starts_with('/') => {
-                        v.insert(s("mount"), s(m));
-                        step.mapped(&mp, &to, "the volume's mount path");
-                    }
-                    Some(_) => {
-                        step.refuse(&mp, "volume_mount_relative", "a mount is an absolute path");
-                        continue;
-                    }
-                    None if old_mounts => {
-                        v.insert(s("mount"), s(&format!("/{pn}")));
-                        step.loss(
-                            &mp,
-                            Some(&to),
-                            &format!("older bundle format, no mount declared: mounted at /{pn}, the part name"),
-                        );
-                    }
-                    None => {
-                        step.refuse(&mp, "volume_mount_missing", "a volume claim needs `mount`");
-                        continue;
-                    }
-                }
-                v.insert(s("source"), source(digest, &pp));
-                parts.insert(s(pn), Value::Mapping(v));
+                };
+                parts.insert(s(pn), v);
                 step.mapped(
                     &pp,
                     &format!("parts.{pn}"),
-                    "a volume, one per instance of its unit",
+                    if per {
+                        "a volume, one per instance of its unit"
+                    } else {
+                        "a volume in its unit's workload, one shared by every instance"
+                    },
                 );
+                step.place(Placement::Kept);
                 step.mapped(&cp, &format!("parts.{pn}"), "size and access of the volume");
             }
             None => match external.get(pn) {
@@ -750,6 +726,62 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             &mut crossings,
         );
         parts.insert(s(un), w);
+    }
+
+    // A volume claim named after no part its unit packs (`<unit>-state`) is a volume of its own
+    // name; one named after a part its unit packs was read with that part above. Every claim
+    // gets its line.
+    for u in units {
+        let un = str_at(u, &["name"]).unwrap_or("");
+        for (i, claim) in seq(at(u, &["claims", "volumes"])).iter().enumerate() {
+            let Some(vn) = str_at(claim, &["name"]) else {
+                step.refuse(
+                    &format!("units.{un}.claims.volumes[{i}]"),
+                    "volume_form",
+                    "a volume claim needs `name`",
+                );
+                continue;
+            };
+            let read_with_part = vn != un
+                && arch_parts.iter().any(|(pn, _)| *pn == vn)
+                && owner.get(vn).and_then(|x| str_at(x, &["name"])) == Some(un);
+            if read_with_part {
+                continue;
+            }
+            let cp = format!("units.{un}.claims.volumes.{vn}");
+            let taken = parts.contains_key(vn)
+                || arch_parts.iter().any(|(pn, _)| *pn == vn)
+                || units.iter().any(|x| str_at(x, &["name"]) == Some(vn));
+            if taken {
+                step.refuse(
+                    &cp,
+                    "volume_name_taken",
+                    "the claim's name is the name of a unit or of a part its unit does not pack: the volume would take that name",
+                );
+                continue;
+            }
+            let claimed = Claimed {
+                unit: u,
+                claim,
+                path: &cp,
+                name: vn,
+                sharing: None,
+                source: &cp,
+            };
+            let Some((v, per)) = volume(&mut step, digest, old_mounts, &claimed) else {
+                continue;
+            };
+            parts.insert(s(vn), v);
+            step.mapped(
+                &cp,
+                &format!("parts.{vn}"),
+                &if per {
+                    format!("a claim named after no part: volume {vn}, one per instance of {un}, with its size and access")
+                } else {
+                    format!("a claim named after no part: volume {vn} in the workload {un}, one shared by every instance, with its size and access")
+                },
+            );
+        }
     }
 
     // The architecture's links; a unit's egress entry that crosses to another unit gives its link
@@ -1097,6 +1129,121 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
     Ok((Value::Mapping(arch), step))
 }
 
+/// Fields of a unit's volume claim this translator reads; any other is listed as not read.
+const CLAIM_FIELDS: [&str; 6] = ["name", "per_instance", "access", "size", "mount", "writers"];
+
+/// One volume claim of a unit: the claim, its object path in the coverage, the name of the
+/// volume part it becomes, the `sharing` of the part it is named after, and the object path
+/// written as the volume's source.
+struct Claimed<'a> {
+    unit: &'a Value,
+    claim: &'a Value,
+    path: &'a str,
+    name: &'a str,
+    sharing: Option<&'a Value>,
+    source: &'a str,
+}
+
+/// A unit's volume claim as a `resources` volume, and whether it is one per instance: `per` the
+/// unit's workload with `per_instance: true`, else `in` it, one volume every instance mounts.
+/// Its `writers` are parts the unit packs, noted, and refused when one is not
+/// (`volume_writer_outside`). `None` when an entry was refused.
+fn volume(step: &mut Step, digest: &str, old_mounts: bool, c: &Claimed) -> Option<(Value, bool)> {
+    let un = str_at(c.unit, &["name"]).unwrap_or("");
+    let (cp, vn) = (c.path, c.name);
+    let Some(per) = at(c.claim, &["per_instance"]).and_then(Value::as_bool) else {
+        step.refuse(
+            cp,
+            "volume_form",
+            "a volume claim declares per_instance: true (one volume per instance) or false (one volume of the workload, shared by every instance)",
+        );
+        return None;
+    };
+    let mut v = Mapping::new();
+    v.insert(s("block"), s("resources"));
+    v.insert(s("kind"), s("volume"));
+    v.insert(s(if per { "per" } else { "in" }), s(un));
+    for k in ["access", "size"] {
+        if let Some(x) = at(c.claim, &[k]) {
+            v.insert(s(k), x.clone());
+        }
+    }
+    if let Some(x) = c.sharing {
+        v.insert(s("sharing"), x.clone());
+    }
+    let mp = format!("{cp}.mount");
+    let to = format!("parts.{vn}.mount");
+    match str_at(c.claim, &["mount"]) {
+        Some(m) if m.starts_with('/') => {
+            v.insert(s("mount"), s(m));
+            step.mapped(&mp, &to, "the volume's mount path");
+        }
+        Some(_) => {
+            step.refuse(&mp, "volume_mount_relative", "a mount is an absolute path");
+            return None;
+        }
+        None if old_mounts => {
+            v.insert(s("mount"), s(&format!("/{vn}")));
+            step.loss(
+                &mp,
+                Some(&to),
+                &format!("older bundle format, no mount declared: mounted at /{vn}, the part name"),
+            );
+        }
+        None => {
+            step.refuse(&mp, "volume_mount_missing", "a volume claim needs `mount`");
+            return None;
+        }
+    }
+    if let Some(w) = c.claim.get("writers") {
+        let wp = format!("{cp}.writers");
+        let packed: Vec<&str> = seq(c.unit.get("parts"))
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        let writers: Option<Vec<&str>> = w
+            .as_sequence()
+            .map(|xs| xs.iter().filter_map(Value::as_str).collect());
+        match writers {
+            Some(ws) if ws.len() == seq(Some(w)).len() => {
+                let outside: Vec<&str> =
+                    ws.iter().copied().filter(|x| !packed.contains(x)).collect();
+                if !outside.is_empty() {
+                    step.refuse(
+                        &wp,
+                        "volume_writer_outside",
+                        &format!(
+                            "{} not packed in unit {un}: only the workload {un} mounts the volume",
+                            outside.join(", ")
+                        ),
+                    );
+                    return None;
+                }
+                step.mapped(
+                    &wp,
+                    &format!("parts.{un}"),
+                    &format!("written by {}, parts packed in workload {un}, which mounts the volume; the writers have no field of their own", ws.join(", ")),
+                );
+            }
+            _ => {
+                step.refuse(&wp, "volume_form", "writers is a list of part names");
+                return None;
+            }
+        }
+    }
+    for (k, _) in entries(Some(c.claim)) {
+        if !CLAIM_FIELDS.contains(&k) {
+            step.loss(
+                &format!("{cp}.{k}"),
+                None,
+                "a claim field this translator does not read",
+            );
+        }
+    }
+    v.insert(s("source"), source(digest, c.source));
+    Some((Value::Mapping(v), per))
+}
+
 fn field_of(v: &Value, k: &str) -> Value {
     at(v, &[k]).cloned().unwrap_or(Value::Null)
 }
@@ -1200,6 +1347,7 @@ fn external_part(
             "an external dependency: never deployed, keeps its block"
         },
     );
+    step.place(Placement::Kept);
     match e.and_then(|e| e.get("reach")) {
         None => step.loss(ep, None, "reached: not declared"),
         Some(r) => match (

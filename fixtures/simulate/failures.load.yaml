@@ -1,0 +1,22 @@
+format: cloudspec-load/1
+load: failures
+summary: Fifty requests per second on each journey of failures.yaml; each part behind the front fails half its calls, the front and spare none.
+run: {length_s: 300, warm_up_s: 30}
+journeys:
+  fail: {rate: 50, shape: poisson}
+  retry: {rate: 50, shape: poisson}
+  fallback: {rate: 50, shape: poisson}
+  optional: {rate: 50, shape: poisson}
+parts:
+  front:
+    service: {error_rate: 0}
+  b-fail:
+    service: {error_rate: 0.5}
+  b-retry:
+    service: {error_rate: 0.5}
+  b-fallback:
+    service: {error_rate: 0.5}
+  b-optional:
+    service: {error_rate: 0.5}
+  spare:
+    service: {error_rate: 0}

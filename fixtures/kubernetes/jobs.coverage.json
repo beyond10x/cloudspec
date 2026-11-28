@@ -64,7 +64,9 @@
           "object": "architecture.document.parts.builds",
           "status": "mapped_with_loss",
           "to": "parts.core",
-          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own"
+          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own",
+          "placement": "packed_in",
+          "unit": "core"
         },
         {
           "object": "architecture.document.parts.clock.every",
@@ -75,7 +77,9 @@
           "object": "architecture.document.parts.clock",
           "status": "mapped_with_loss",
           "to": "parts.core",
-          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own"
+          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own",
+          "placement": "packed_in",
+          "unit": "core"
         },
         {
           "object": "architecture.document.parts.gateway.rate_limit_per_minute",
@@ -86,7 +90,9 @@
           "object": "architecture.document.parts.gateway",
           "status": "mapped_with_loss",
           "to": "parts.core",
-          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own"
+          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own",
+          "placement": "packed_in",
+          "unit": "core"
         },
         {
           "object": "architecture.document.parts.model.route",
@@ -97,7 +103,8 @@
           "object": "architecture.document.parts.model",
           "status": "mapped",
           "to": "parts.model",
-          "note": "an external dependency: never deployed, keeps its block"
+          "note": "an external dependency: never deployed, keeps its block",
+          "placement": "kept"
         },
         {
           "object": "packing.document.external[0]",
@@ -119,13 +126,16 @@
           "object": "architecture.document.parts.nightly",
           "status": "mapped_with_loss",
           "to": "parts.core",
-          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own"
+          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own",
+          "placement": "packed_in",
+          "unit": "core"
         },
         {
           "object": "architecture.document.parts.owner",
           "status": "mapped",
           "to": "parts.owner",
-          "note": "an external principal: an actor"
+          "note": "an external principal: an actor",
+          "placement": "kept"
         },
         {
           "object": "packing.document.external[1]",
@@ -157,7 +167,9 @@
           "object": "architecture.document.parts.sweep",
           "status": "mapped_with_loss",
           "to": "parts.core",
-          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own"
+          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own",
+          "placement": "packed_in",
+          "unit": "core"
         },
         {
           "object": "architecture.document.parts.sweeper.harness",
@@ -252,7 +264,8 @@
           "object": "architecture.document.parts.sweeper",
           "status": "mapped",
           "to": "parts.sweeper",
-          "note": "the part its unit is named after: a workload"
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
         },
         {
           "object": "architecture.document.parts.triage.max_parallel",
@@ -278,7 +291,9 @@
           "object": "architecture.document.parts.triage",
           "status": "mapped_with_loss",
           "to": "parts.core",
-          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own"
+          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own",
+          "placement": "packed_in",
+          "unit": "core"
         },
         {
           "object": "architecture.document.parts.triager.count",
@@ -294,7 +309,9 @@
           "object": "architecture.document.parts.triager",
           "status": "mapped_with_loss",
           "to": "parts.core",
-          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own"
+          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own",
+          "placement": "packed_in",
+          "unit": "core"
         },
         {
           "object": "units.core",

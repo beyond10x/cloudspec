@@ -12,6 +12,7 @@ use serde_norway::Value;
 
 use super::{architectures, cloudspec, coverage, files, fixtures, fx, ok, scratch};
 
+mod claims;
 mod kinds;
 mod readback;
 mod round3;
@@ -187,7 +188,7 @@ fn every_construct_of_the_first_round_is_read_from_the_rendered_manifests() {
     for (k, v) in [
         ("block", "resources"),
         ("kind", "volume"),
-        ("in", "shop"),
+        ("in", "api"),
         ("access", "read_write_many"),
         ("size", "5Gi"),
         ("sharing", "shared_read_write"),
@@ -402,7 +403,7 @@ const REFUSED_BY_GENERATE: [&str; 5] = [
 
 /// A field of every link that does not come back, with the reason: the manifests do not carry
 /// it.
-const LINK_FIELDS_LOST: [(&str, &str); 7] = [
+const LINK_FIELDS_LOST: [(&str, &str); 8] = [
     (
         "carries",
         "a NetworkPolicy lets pods reach pods on ports; what a link carries is not in it",
@@ -426,6 +427,10 @@ const LINK_FIELDS_LOST: [(&str, &str); 7] = [
     (
         "fallback",
         "the part a caller calls instead is not in a manifest",
+    ),
+    (
+        "retry",
+        "how often and after what wait a caller calls again is not in a manifest",
     ),
     (
         "to_port",
@@ -681,6 +686,7 @@ fn generate_then_translate_gives_back_the_parts_links_spread_limits_and_workload
             && n.ends_with(".yaml")
             && !n.ends_with(".binding.yaml")
             && !n.ends_with(".contract.yaml")
+            && !n.ends_with(".load.yaml")
         {
             names.push(n.trim_end_matches(".yaml").to_owned());
         }

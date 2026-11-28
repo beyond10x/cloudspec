@@ -13,8 +13,10 @@
 //! cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--coverage <file>]
 //! cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
 //!     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
-//! cloudspec check [--json] [--strict] <architecture-or-contract>...
+//! cloudspec check [--json] [--strict] [--load <profile>] <architecture-or-contract>...
 //! cloudspec check --json [--strict] --batch <architecture-or-contract>...
+//! cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>
+//! cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
 //! cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>
 //! ```
 //!
@@ -22,11 +24,19 @@
 //! and `render` run it on the architecture they write or read and exit 1 on a violation, with the
 //! check's report printed; a translation lists each violation as refused, by rule name.
 //! `translate kubernetes` leaves a refused object out and writes the architecture all the same
-//! when the check passes, with exit 1 (`story:translate-kubernetes-round-3`). `format`
+//! when the check passes, with exit 1 (`story:translate-kubernetes-round-3`). With `--load`
+//! it checks a `cloudspec-load/1` load profile against each architecture too. `format`
 //! compiles `format/table.yaml` against `blocks/` (`task format`). `check --json --batch` prints
 //! one answer `{"results": [...]}`, one entry per path in argument order, each the object `check
 //! --json <path>` prints for that path alone; exit 1 when an entry is not valid; exit 2 and no
 //! answer without a path, without `--json` or with an unknown flag (`arch::cmd`).
+//!
+//! `simulate` runs the load model of an architecture under a load profile and a seed
+//! (`src/simulate.rs`): one line of JSON, the KPIs overall, per part and per journey; a refused
+//! architecture or profile answers `{"error": ...}` with exit 1, a usage error exits 2 with no
+//! answer. `simulate --batch` runs many architectures under the one profile and seed for
+//! metaspec's search: one line `{"results": [...]}`, each entry byte for byte the line a single
+//! run of that path prints, exit 1 when an entry is an error object.
 //!
 //! `render html` writes one self-contained page, drawn by agenticspec's renderer crate
 //! (`agenticspec-render`; `src/render/` maps the architecture onto its model): one band per
@@ -123,6 +133,7 @@ mod contracts;
 mod cover;
 mod generate;
 mod render;
+mod simulate;
 mod translate;
 mod yaml;
 
@@ -145,8 +156,10 @@ const USAGE: &str = "usage:
   cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--coverage <file>]
   cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
       [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
-  cloudspec check [--json] [--strict] <architecture-or-contract>...
+  cloudspec check [--json] [--strict] [--load <profile>] <architecture-or-contract>...
   cloudspec check --json [--strict] --batch <architecture-or-contract>...
+  cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>
+  cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
   cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>";
 
 fn main() -> ExitCode {
@@ -184,6 +197,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         ["check", ..] => arch::cmd(&args[1..]),
         ["format", ..] => arch::format::cmd(&args[1..]),
         ["render", "html"] => render_cmd(rest),
+        ["simulate", ..] => simulate::cmd(&args[1..]),
         _ => Err(USAGE.into()),
     }
 }

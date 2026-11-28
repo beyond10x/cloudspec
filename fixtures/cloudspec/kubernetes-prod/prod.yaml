@@ -65,7 +65,7 @@ parts:
   cache-cache:
     block: resources
     kind: volume
-    in: default
+    in: cache
     access: read_write_many
     size: 1Gi
     sharing: shared_read_write

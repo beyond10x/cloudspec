@@ -1,0 +1,12 @@
+format: cloudspec-load/1
+load: mid-size
+summary: The load of the speed measurement of cloudspec simulate at the default run length (no run given). Browsing as a Poisson stream of 20 requests per second, checkout rising in two steps from 5 to 12, account a constant 4.
+journeys:
+  browse: {rate: 20, shape: poisson, payload: {request_bytes: 512, response_bytes: 8192}}
+  checkout:
+    rate: 5
+    shape:
+      steps:
+      - {at_s: 100, rate: 8}
+      - {at_s: 200, rate: 12}
+  account: {rate: 4, shape: constant}

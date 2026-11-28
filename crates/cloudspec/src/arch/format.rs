@@ -1,5 +1,6 @@
 //! What the architecture check knows about `cloudspec-architecture/1`: the fields of the document,
-//! of a part by block and kind, and of a link, and the values of each enum field.
+//! of a part by block and kind, of a link and of a part's service figures (`service.rs`), and the
+//! values of each enum field.
 //!
 //! The source is the hand-maintained table `format/table.yaml`; each field there cites where
 //! `blocks/` declares it, and an enum field names its type in `blocks/`. `cloudspec format`
@@ -70,6 +71,10 @@ pub struct Format {
     /// Fields an external part whose block is not a cloudspec block may carry besides `part`.
     pub external: Vec<String>,
     pub link: BTreeMap<String, Field>,
+    /// The fields of a part's service figures (`service:` of a part, a part of a load profile,
+    /// a row of `translation/block-service.yaml`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub service: BTreeMap<String, Field>,
     pub blocks: BTreeMap<String, Block>,
 }
 
@@ -199,6 +204,9 @@ pub fn compile(ir_doc: &Json, table: &str) -> Result<String, String> {
     let mut errors = Vec::new();
     for (name, field) in &mut f.link {
         resolve_field(&ir, &format!("link.{name}"), field, &mut errors);
+    }
+    for (name, field) in &mut f.service {
+        resolve_field(&ir, &format!("service.{name}"), field, &mut errors);
     }
     for (bn, b) in &mut f.blocks {
         if let Some(from) = &b.from {

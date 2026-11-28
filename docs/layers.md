@@ -838,10 +838,39 @@ A workload of kind `service` takes `shape` (`cloud.workloads.Workload.shape`,
 `cloud.workloads.ShapeKind`): `service`, the default, long-lived replicas; `job`, run to its end,
 one run per replica; `schedule`, a job started on its `calendar` (a cron rule,
 `cloud.workloads.ScheduleSettings.calendar`); `daemon`, one instance on each node, with no
-`replicas`. The Kubernetes generator writes a Deployment (a StatefulSet with a volume `per` it), a
+`replicas`. The Kubernetes generator writes a Deployment (a StatefulSet with a volume `per` it;
+a volume `in` it is a PersistentVolumeClaim beside the object, § Volumes of a workload), a
 Job (`parallelism` and `completions` the replicas), a CronJob or a DaemonSet; it refuses another
 shape (`shape_unknown`) and shape `schedule` without a `calendar` (`shape_form`), as for an
 agent. The manifest check expects that object for the part.
+
+### Volumes of a workload
+
+A `resources` part of kind `volume` (`cloud.resources.Volume`) names the workload that mounts it
+by containment, with `size`, `access` (`read_write_once`, the default, `read_only_many`,
+`read_write_many`) and `mount`, the absolute path it is mounted at in each instance:
+
+| containment | what | holder in `blocks/` | Kubernetes |
+|---|---|---|---|
+| `per: <workload>` | one volume for each instance of the workload | `cloud.claims.InstanceHolder` | a StatefulSet with one `volumeClaimTemplate` per volume |
+| `in: <workload>` | one volume of the workload, mounted by every instance | `cloud.claims.ComponentHolder` | one PersistentVolumeClaim `<volume>` in the workload's namespace, a pod volume of it and a container mount at `mount`; the workload object stays what its shape makes it |
+
+`generate kubernetes` refuses a volume `in` a workload of access `read_write_once` when more than
+one pod of the workload mounts it (`volume_shared_read_write_once`, naming the volume and the
+workload): more than one replica, or shape `daemon`. A `resources` part that is `per` no
+workload and `in` no workload (a PersistentVolumeClaim `translate kubernetes` read that several
+workloads mount, `in` its scope) has no Kubernetes form in this slice (`resource_unmapped`). The manifest check expects the
+PersistentVolumeClaim of each volume `in` a workload (`object_missing`, with the volume as
+`part`) and its mount in the workload object (`shared_volume_unmounted`, § Layout).
+
+`translate agenticspec` maps every entry of a unit's `claims.volumes`: `per_instance: true` to a
+volume `per` the unit's workload, `per_instance: false` to a volume `in` it. A claim named after a
+part the unit packs is that part's volume; any other claim (`<unit>-state`) is a volume of the
+claim's name. `writers` are parts the unit packs, all run by the one workload that mounts the
+volume: the coverage notes them, and refuses a writer the unit does not pack
+(`volume_writer_outside`). A claim without `name` or `per_instance` (`volume_form`), with a name
+of a unit or of a part the unit does not pack (`volume_name_taken`), or without an absolute
+`mount` in the newer bundle format (`volume_mount_relative`, `volume_mount_missing`) is refused.
 
 ### Scratch directories
 
@@ -864,7 +893,7 @@ The checker refuses, each with its file under `architectures/broken/`:
 - `scratch_path_twice`: a path an earlier entry of the workload names (a final `/` aside);
 - `scratch_path_overlaps`: a path equal to, inside or holding a `secret_files` path, a host
   directory of `volumes` (its `mount`, or its `host_path` for `mount: same`) or the `mount` of a
-  volume per instance of the workload.
+  volume per instance of the workload or `in` it.
 
 A path relative to the deploying user on a workload that does not run as the deploying user is
 `deployer_path_without_deployer`, as for the other paths of § Paths of the deploying user.
@@ -1035,7 +1064,7 @@ gives the same bytes. Source and code: `crates/cloudspec/src/translate/kubernete
 | `tolerations` | `tolerations`: `{key, value?, effect?}`, `Exists` without a value; no key, or `tolerationSeconds`, is a loss |
 | `hostNetwork: true` | `network: host`; the grant the binding needs (`grants.host_network`) is listed once in the coverage as `binding: grants.host_network`, with loss: no binding is written |
 | a StatefulSet's claim templates | `resources` volumes `per` the workload, with `access`, `size`, `sharing` and `mount` |
-| PersistentVolumeClaim | a `resources` volume in its scope, its `mount` where workloads mount it (which workload mounts it is a loss); named `<workload>-<claim>` when the workload that mounts it has its name |
+| PersistentVolumeClaim | mounted by exactly one workload: a `resources` volume `in` that workload, its `mount` where the workload mounts it (no mount, with loss, when it mounts it at several paths); mounted by several workloads or by none: a volume in its scope, its `mount` when all mount it at one path, which workloads mount it a loss; named `<workload>-<claim>` when the workload that mounts it has its name |
 | `automountServiceAccountToken: true` (the pod's, else its ServiceAccount's) | a need `{contract: cluster_api}`; not declared, a loss |
 | pod anti-affinity on `kubernetes.io/hostname` against the workload's own pods | `spread: {over: node}`, `required: true` for the required form |
 | a topology spread constraint on `topology.kubernetes.io/zone` against its own pods | `spread: {over: zone}`, `required: true` for `DoNotSchedule` |
@@ -1367,17 +1396,29 @@ format `cloudspec-weft-submission/1`:
   of its `command` or `environment`: weft writes the name of the instance's scope node, which is
   the node's identity until a node has a name. A host or a pool weft does not know is weft's
   `422` at apply (`UnknownPlacementHost`, `UnknownPlacementPool`).
+- A process's host directories map when each is seen at its own path (`mount: same`, isolation
+  `None` sees the host without a mount), and so does each `${home}` or `${runtime_dir}` of its
+  `command`, its `environment` values, a `host_path` or a `mount`: weft writes the home and the
+  runtime directory of the deploying user its node reports when it creates the instance, and the
+  user itself for `run_as: deployer`. A link with `data` maps with loss: weft records it
+  (`AddLink`, with the port its `to_port` names, else the port named after its protocol, else 22
+  for `ssh` and 80 for `http`) and moves no data; one with no such port is refused
+  (`weft_data_link_port`). weft records every link with `data`, refused or not.
 - weft's apply route skips a part whose own entry `parts.<name>` is refused and no object inside
   it, so a process weft would run otherwise than written is refused as a part: without `run_as`
   (`weft_run_as_missing`; weft's `DefineWorkload` would answer `422` `run-as-missing`), under an
   isolation other than `none`, of a shape other than `daemon`, without a command, with a
   variable from a secret (weft would pass the reference as its text), `per` a scope with no
   placement (`weft_per_unplaced`; weft would answer `422` `UnplacedPerScope` to the whole
-  apply), with a word weft reads naming `${home}` or `${runtime_dir}` or a `prestart` word naming
-  `${instance}` (`weft_process_placeholder_unsupported`), or carrying `limits`, `priority`,
-  `environment_files`, `upgrade.reload.new_pid` or a socket port, which weft would drop
-  (`weft_process_field_unsupported`, the note names each). The objects themselves are listed
-  under their own rules as well.
+  apply), with a host directory elsewhere than at its own path (`weft_mount_not_same`; `422`
+  `MountNotSame` to the whole apply), with a placeholder where weft does not resolve it (a
+  `prestart` word naming `${home}`, `${runtime_dir}` or `${instance}`, or a host directory
+  naming `${instance}`: `weft_process_placeholder_unsupported`), needing the deploying user on
+  no one known node (in a scope with no placement, or `per` a scope while its own scope is on no
+  host: `weft_deployer_unresolved`; weft's `CreateInstance` would answer `no-deployer`), or
+  carrying `limits`, `priority`, `environment_files`, `upgrade.reload.new_pid` or a socket port,
+  which weft would drop (`weft_process_field_unsupported`, the note names each). The objects
+  themselves are listed under their own rules as well.
 - Every other construct is refused by name with the note "weft does not run this yet":
 
   | refusal | what |
@@ -1389,14 +1430,16 @@ format `cloudspec-weft-submission/1`:
   | `weft_process_shape_unsupported` | a process of a `shape` other than `daemon` |
   | `weft_process_command` | a process without a command (a non-empty list of strings) |
   | `weft_per_unplaced` | a process `per` a scope with no placement |
-  | `weft_process_placeholder_unsupported` | a process with a word of its `command`, `prestart` or `environment` naming `${home}` or `${runtime_dir}`, or a `prestart` word naming `${instance}` |
+  | `weft_process_placeholder_unsupported` | a process with a `prestart` word naming `${home}`, `${runtime_dir}` or `${instance}`, or a host directory naming `${instance}` |
+  | `weft_mount_not_same` | a process with a host directory whose `mount` is not `same` |
+  | `weft_deployer_unresolved` | a process that needs the deploying user (`run_as: deployer`, `${home}`, `${runtime_dir}`) in a scope with no placement, or `per` a scope while its own scope is on no host |
+  | `weft_data_link_port` | a link with `data` whose port weft cannot name |
   | `weft_process_field_unsupported` | a process carrying `limits`, `priority`, `environment_files`, `upgrade.reload.new_pid` or a socket port |
   | `weft_network_unsupported` | a TCP port, a UDP port, a `tcp_udp` port or a range of UDP ports (named with its address), a contract port, an egress destination, a link, an ingress on the border, an `endpoints` part (named with its `layer` and whether it is `dedicated`) |
   | `weft_socket_unsupported` | a unix socket or FIFO port |
-  | `weft_data_link_unsupported` | a link with `data` |
   | `weft_secret_unsupported` | a secret, a variable of an `environment` from a secret (and the process that names one, as a part), a secret file |
   | `weft_volume_unsupported` | a volume |
-  | `weft_host_path_unsupported` | a host directory in `volumes` |
+  | `weft_host_path_unsupported` | a host directory in the `volumes` of a service or an agent |
   | `weft_scratch_unsupported` | a scratch directory (§ Scratch directories) |
   | `weft_parity_unsupported` | each `parity` |
   | `weft_shape_unsupported` | a snippet of a shape other than `job` |
@@ -1405,7 +1448,7 @@ format `cloudspec-weft-submission/1`:
   | `weft_snippet_placement_unsupported` | a snippet in a placed scope: weft runs a snippet's Job on any node |
   | `weft_block_unsupported` | a part of any other block (a contract, a non-external actor) |
   | `weft_socket_activation_unsupported` | the `activation` of a unix socket or FIFO port |
-  | `weft_deployer_path_unsupported` | a path starting with `${runtime_dir}/` or `${home}/` (a socket path, a `host_path`, a `mount`), and a word of a `command` or `prestart` command, an `environment` value or an `environment_files` path naming one of them |
+  | `weft_deployer_path_unsupported` | a path starting with `${runtime_dir}/` or `${home}/` where weft does not write the deploying user: a socket path, a word of a `prestart` command, an `environment_files` path, a path of a service or an agent |
   | `weft_limits_unsupported` | the `limits` of a process |
   | `weft_priority_unsupported` | the `priority` of a process |
   | `weft_environment_files_unsupported` | each `environment_files` entry of a process |
@@ -1504,6 +1547,10 @@ journeys:
   it ends), and a first link whose target is not on the border.
 - `on_failure: fallback` without `fallback`, and `fallback` with another `on_failure`, are
   `unknown_value`; a `fallback` naming no part is `unknown_link_parts`.
+- A link with `on_failure: retry` or `queue` may say how often and after what wait its caller
+  calls again, `retry: {attempts, backoff_ms?}` (`attempts` a whole number of at least 2,
+  `backoff_ms` a number of at least 0; read by `cloudspec simulate`, § Simulate). Another form,
+  and `retry` on another link, are `unknown_value`.
 - **Blast radius** of a journey: walking its path from the actor, each part a `required` link
   reaches, up to the first link that is `degraded` or `optional` or falls back. The caller of
   such a link survives the failure of its target, and so of every part past it.
@@ -1561,6 +1608,223 @@ A journey enters over any link: `architectures/l4-media.yaml` holds a call journ
 across an L4 endpoint over UDP to a signalling workload and on to a media workload, both on the
 host network, and a media journey straight to the media workload over its range of UDP ports;
 the check finds the signalling workload of one instance and nothing on the two media instances.
+
+## Load profiles and service figures
+
+The load model of `cloudspec simulate` (§ Simulate) reads two inputs beside the architecture:
+what each part takes to answer one request, its **service figures**, and what arrives, a **load
+profile**. `cloudspec check` checks both forms.
+
+### Service figures
+
+A figure has three fields, each cited in the `service` section of the format table
+(`crates/cloudspec/format/table.yaml`, not in `blocks/`):
+
+- `time_ms`: the service time of one request in milliseconds, one distribution:
+  `{fixed: <ms>}`, `{exponential: <mean ms>}` or `{lognormal: {median: <ms>, p99: <ms>}}`, each
+  number above 0 and `p99` above `median`;
+- `concurrency`: the requests one instance serves at once, a whole number of at least 1; with the
+  part's instances the servers of its queue;
+- `error_rate`: the share of requests that fail, a number from 0 up to, not including, 1.
+
+The figures of a part come from three places, the later one winning field by field:
+
+1. `translation/block-service.yaml` (`cloudspec-block-service/1`): the defaults per block kind,
+   `blocks: {<block>: <figure>}`, or `{<block>: {kinds: {<kind>: <figure>}}}` for a block with
+   kinds; every default gives all three fields. A test fails when the table names a block or a
+   kind the format table does not know. The numbers are orders of magnitude, no measurement of a
+   product.
+2. `service:` on a part of the architecture, any of the three fields. A group and a node pool take
+   none (`unknown_field`): they have no runtime.
+3. `parts: {<part>: {service: <figure>}}` in the load profile.
+
+`service_form`, at `parts.<part>.service.<field>`, subject the part: a figure that is no mapping,
+a field it does not declare, a distribution of another form, a concurrency below 1, an error rate
+outside `[0, 1)`. In a load profile the same rule refuses an override of that form.
+
+```yaml
+payments:
+  block: workloads
+  kind: service
+  replicas: 2
+  service: {time_ms: {lognormal: {median: 40, p99: 400}}, error_rate: 0.01}
+```
+
+### Load profiles
+
+A load profile, format `cloudspec-load/1`, lies beside the architecture it was written for as
+`architectures/<name>.load.yaml`, and is checked with it:
+`cloudspec check --load <profile> <architecture>...`.
+
+```yaml
+format: cloudspec-load/1
+load: evening
+summary: ...
+run: {length_s: 600, warm_up_s: 60}
+journeys:
+  browse:
+    rate: 40
+    shape: poisson
+    payload: {request_bytes: 512, response_bytes: 16384}
+  checkout:
+    rate: 2
+    shape:
+      steps:
+      - {at_s: 200, rate: 5}
+      - {at_s: 400, rate: 8}
+parts:
+  ledger:
+    service: {time_ms: {lognormal: {median: 30, p99: 250}}, concurrency: 4}
+```
+
+- `run` (optional): the run length `length_s`, a number of seconds above 0, and the warm-up
+  `warm_up_s`, from 0 up to the run length; the KPIs count only what arrives after the warm-up.
+  Without `run` the default run: 300 s with a warm-up of 30 s.
+- `journeys`: per journey of the architecture (§ Journeys and single points of failure), at least
+  one, its arrivals:
+  - `rate`: requests per second, above 0;
+  - `shape`: `constant` (one request every `1/rate` seconds), `poisson` (a Poisson stream of that
+    mean rate) or `{steps: [{at_s, rate}...]}`: the journey's rate until the first step, then
+    from each step's `at_s` on its own rate, a Poisson stream within each step; the steps start
+    above 0, in order, before the end of the run;
+  - `payload` (optional): `request_bytes` and `response_bytes`, whole numbers of at least 1.
+  A journey of the architecture the profile does not name gets no requests.
+- `parts` (optional): the service figures of a part, overriding the part's own and its block's.
+- `load` names the profile, `summary` says what it is.
+
+The rules, each with its broken profile `architectures/broken/<rule>.load.yaml`, checked with
+`architectures/journeys.yaml`. The subject is the journey or the part, else the profile's
+`load`; the message starts with the path in the profile behind `load.`, so it is never read as a
+path of the architecture:
+
+- `load_unknown_field`: a field the profile, `run`, a journey, a step, a payload or a part's
+  override does not declare, named with its path (`load.journeys.browse.burst`);
+- `load_unknown_journey`: a journey the architecture does not declare;
+- `load_unknown_part`: an override of a part the architecture does not declare;
+- `load_rate_not_positive`: the rate of a journey or of a step is 0 or below;
+- `load_form`: every other fault of form: a `format` other than `cloudspec-load/1`, a missing or
+  malformed `run`, `journeys`, rate, shape, step or payload, a warm-up not shorter than the run,
+  steps out of order or past the run, an override on a part of a block that takes no service
+  figures;
+- `service_form`: an override of another form (§ Service figures).
+
+`cloudspec check --json --load` adds the profile's violations to the object of each
+architecture, after the architecture's own, and names the profile in `load`. A profile that
+cannot be read or is not YAML gives each architecture the error object, `{file, load, valid:
+false, error}`; `--load` without a value is a usage error (exit 2).
+
+### KPIs
+
+`kpis/catalogue.yaml` (`cloudspec-kpis/1`, § Layout) holds the KPIs `cloudspec simulate` computes,
+each `gate: false` and `status: simulated`: `cloud.throughput_rps` (direction `higher`),
+`cloud.latency_p50_ms`, `cloud.latency_p95_ms`, `cloud.latency_p99_ms`, `cloud.failure_rate` and
+`cloud.saturation` (utilisation), each `lower`. Each is answered over the architecture, per
+journey and per part.
+
+### Simulate
+
+`cloudspec simulate --load <profile> --seed <n> [--json] <architecture>` runs the load model of
+the architecture under the profile and prints one answer, one line of JSON on stdout:
+
+```json
+{"kpis": {"cloud.failure_rate": 0.002076, "cloud.latency_p50_ms": 72.437716, "...": 0},
+ "per_journey": {"browse": {"...": 0}, "checkout": {"...": 0}},
+ "per_part": {"gateway": {"...": 0}, "search": {"cloud.saturation": 0.683759, "...": 0}}}
+```
+
+- The architecture is the last argument; `--json` is the only form and may be left out. The
+  answer holds no timing and no path, and is the same bytes for the same architecture, profile
+  and seed: the run is one thread.
+- Exit 0 with an answer. A file that cannot be read, a document that is no architecture, and an
+  architecture or a profile `cloudspec check --load` refuses answer `{"error": "<text>"}` with
+  exit 1; the text names each violation with its rule. A usage error (no `--load`, no whole
+  number after `--seed`, no architecture or more than one, an unknown flag) prints nothing on
+  stdout and exits 2.
+- `per_part` holds every part a journey calls, its links' targets and fallbacks; an actor is no
+  queue. `per_journey` holds every journey the profile names.
+- `--detail` adds `detail.per_part`, `{calls, mean_wait_ms, mean_service_ms}` per part, outside
+  the answer of the contract; the known-answer test reads it.
+- `--batch <architecture>...` runs many architectures under the one profile and seed, for
+  metaspec's search, and prints one line `{"results": [...]}`: one entry per path in argument
+  order, each byte for byte the line a single run of that path prints. A refused document is its
+  `{"error": ...}` entry and the others are still answered; an entry depends neither on its
+  position nor on the batch size. Exit 0 when every entry is an answer, 1 otherwise; no path
+  after `--batch` is a usage error (exit 2). The profile and the block-service table are read
+  once for the batch. Like `check --batch`, the CLI sets no limit; metaspec's pack manifest
+  declares one.
+
+The model, a seeded discrete-event run:
+
+- Requests of a journey arrive by its rate and shape from the start to the end of the run and
+  walk the journey's links in order; each link is a call of its target.
+- Each part is one queue, first come first served, with `replicas x concurrency` servers and the
+  part's service time (§ Service figures: the default of its block kind, then its own `service`,
+  then the profile's, field by field). A part over capacity queues without bound. A server is
+  held for the part's own service time, not while the request goes on to the next part. A part
+  with no figures (an external part of a foreign block) answers at once, with any number of
+  servers, and never fails.
+- A call fails with the part's `error_rate`, drawn when its service ends. Then the link's
+  `on_failure`:
+  - `retry`: the same part again after the link's `retry.backoff_ms`, up to `retry.attempts`
+    calls in all (default 3 calls, no wait); `queue` does the same, a queue delivering again;
+  - `fallback`: the part `fallback` names, once; when it answers the request goes on along the
+    path;
+  - `fail`, or a call that still fails: a `required` link (the default) fails the request; a
+    `degraded` or `optional` one ends it as answered, and no part past it is called.
+- Failure domains are not simulated; the check judges them (§ Journeys and single points of
+  failure).
+- What counts: the requests that arrive between the warm-up and the end of the run, each followed
+  to its end. Throughput: answered requests (answered calls, for a part) per second of that
+  window. Latency: the nearest-rank percentile of the time from arrival to answer of the answered
+  requests; for a part, of every call, wait and service. Failure rate: the failed share of the
+  requests (of the calls, for a part). Saturation: a part's busy server time in the window over
+  its capacity; for a journey the largest of the parts it calls, for the architecture of all
+  parts. Numbers are rounded to 6 decimals.
+
+`retry: {attempts, backoff_ms?}` is a field of a link with `on_failure: retry` or `queue`
+(format table, not in `blocks/`): `attempts` a whole number of at least 2, `backoff_ms` a number of
+at least 0. Another form, or the field on another link, is `unknown_value`.
+
+Known answers and figures, each a test (`crates/cloudspec/tests/simulate/`):
+
+- M/M/c: `fixtures/simulate/mmc.yaml` with `mmc.load.yaml` (Poisson arrivals of 1500 per second,
+  an exponential service of mean 2 ms, 4 servers, utilisation 0.75, the default run) waits a mean
+  within 5 % of the Erlang C mean wait, 1.0189 ms; over seeds 1 to 20 the error stayed within
+  -2.5 % and +3.3 %.
+- Another seed: on `architectures/journeys.yaml` with `journeys.load.yaml`, two seeds agree
+  within 10 % on throughput and the 50th and 95th percentile, within 15 % on the 99th, and within
+  0.02 on a share; over seeds 1 to 20 the 99th percentile spread 12.4 %, the others at most 7.1 %.
+- Doubling the replicas of the busiest part of that pair (search) lowers the architecture's
+  95th percentile and its saturation.
+- `fixtures/simulate/failures.yaml` with `failures.load.yaml`: of calls that fail half the time,
+  a failing link loses half the requests, three attempts an eighth, a fallback and an optional
+  link none.
+
+Speed, `fixtures/simulate/mid-size.yaml` (30 parts, 3 journeys of 10 links, about 32 requests per
+second) with `mid-size.load.yaml` at the default run, 30 runs of the whole command each (process
+start, reading, the check and the run), on the shared host without `slot`, load average 11:
+
+| binary | min | median | p90 | max |
+|---|---|---|---|---|
+| release | 14.6 ms | 16.0 ms | 16.7 ms | 22.0 ms |
+| dev profile (`opt-level = 1`) | 18.3 ms | 19.6 ms | 24.0 ms | 26.5 ms |
+
+`cloudspec check --load` on the same pair takes 3.8 ms (median, release), so the run itself takes
+about 12 ms.
+
+A batch costs about 12 ms per mid-size document (release, `--batch` with the same path n times;
+wall time of the whole command, load average 10 to 15):
+
+| n | runs | min | max |
+|---|---|---|---|
+| 16 | 5 | 181 ms | 210 ms |
+| 64 | 5 | 710 ms | 838 ms |
+| 128 | 5 | 1428 ms | 1592 ms |
+| 144 | 17 | 1576 ms | 1984 ms |
+| 152 | 17 | 1693 ms | 2700 ms |
+| 160 | 17 | 1815 ms | 3547 ms |
+
+144 is the largest batch whose every run finished under 2 s.
 
 ## Rendering by layer
 
@@ -1626,7 +1890,9 @@ work on either side (`vision.md` § 15).
 - `kpis/catalogue.yaml`, format `cloudspec-kpis/1`: one row per KPI with `id` (qualified,
   `cloud.<name>`), `block`, `measures` (the measure kind), `over`, `unit`, `summary`, `how`,
   `direction`, `gate` (bool), `reads` (events of the blocks), `status` (`planned`, `simulated`,
-  `observed`, `both`).
+  `observed`, `both`). Rows in a list `kpis`, as metaspec reads them through its manifest's
+  `kpis.path`; `direction` is `higher` or `lower`. It holds the KPIs of the load model
+  (§ Load profiles and service figures), and a test checks the form of each row.
 - `architectures/<name>.yaml`, format `cloudspec-architecture/1`: composed documents.
   - `parts`: a map from a name to `{block, ...fields}`;
   - `links`: a list of `{from, to, carries, ...fields}`; `carries` names a protocol (a link a
@@ -1640,10 +1906,14 @@ work on either side (`vision.md` § 15).
   - `border`: the names of the parts that face outside (the ingresses and the external
     dependencies);
   - `journeys`: the paths users take, `[{name, from: <actor>, path: [<link>...]}]`, and on a link
-    `criticality`, `on_failure` and `fallback` (§ Journeys and single points of failure);
+    `criticality`, `on_failure`, `fallback` and `retry` (§ Journeys and single points of
+    failure);
+  - `service` on a part: its service figures for the load model (§ Load profiles and service
+    figures);
   - containment: `in: <part>` places a part inside another (a component in a zone, a scope, a
-    group or a node pool; no chain of `in` comes back to its part, `container_cycle`); `per:
-    <part>` makes one copy per instance of another part (a store per agent);
+    group or a node pool, a volume in the workload that mounts it; no chain of `in` comes back to
+    its part, `container_cycle`); `per: <part>` makes one copy per instance of another part (a
+    store per agent, a volume per instance of a workload; § Volumes of a workload);
   - a value a search may change is written `{value, vary}`.
 
   Every file `architectures/<name>.yaml` is written by hand and passes the check;
@@ -1653,28 +1923,37 @@ work on either side (`vision.md` § 15).
   - `<name>.binding.yaml`: the `--binding` file `generate` and `render` read with
     `<name>.yaml` (a runtime, a registry, an `image_build` provider, systemd settings);
   - `<contract>.contract.yaml`, format `cloudspec-contract/1`: a contract document an
-    architecture there names by a relative `from`.
+    architecture there names by a relative `from`;
+  - `<name>.load.yaml`, format `cloudspec-load/1`: a load profile `cloudspec check --load` and
+    `cloudspec simulate` read with `<name>.yaml` (§ Load profiles and service figures).
 
   An architecture `translate` writes is no hand-written one: it stays under `fixtures/cloudspec/`
   with its coverage, and the bindings of the bundles stay beside them; the rendered manifests
   `translate kubernetes` reads lie under `fixtures/kubernetes-in/<case>/`, written by hand,
   synthetic, and its architecture under `fixtures/cloudspec/kubernetes-<case>/`. The architectures under
   `fixtures/weft/` and `fixtures/render/` are inputs of the tests and golden files of that one
-  generator and stay there.
+  generator and stay there. The pairs under `fixtures/simulate/` (an architecture and its
+  `<name>.load.yaml`) are the inputs of the known answers and the speed measurement of
+  `cloudspec simulate` (§ Simulate).
 - `architectures/broken/<rule_id>.yaml`: one architecture per rule, valid except for that rule and
   refused for it alone; a contract document it names lies beside it as
   `<rule_id>.contract.yaml`. The file of a rule whose findings are warnings
   (`single_point_of_failure`) is valid with warnings of that rule alone and refused for it alone
-  with `--strict`. A test fails when a rule of the check has no file here, unless the
-  test lists the rule as covered elsewhere with the reason.
+  with `--strict`. A rule of the load profile has a broken profile here instead,
+  `<rule_id>.load.yaml`, checked with `architectures/journeys.yaml` and refused for that rule
+  alone beside what that architecture counts by itself. A test fails when a rule of the check has
+  no file here, unless the test lists the rule as covered elsewhere with the reason.
+- `translation/block-service.yaml`, format `cloudspec-block-service/1`: the default service
+  figures per block kind (§ Service figures).
 - `contracts/<pack>/<contract>.yaml`, format `cloudspec-contract/1`: the contract packs
   (§ Contract documents and packs), compiled into the CLI.
-- The checker: `cloudspec check --json [--strict] <architecture>...` prints a JSON array, one
-  object per file: `file`, `architecture`, `parts`, `links`, `valid`, `violations` (each `{rule,
+- The checker: `cloudspec check --json [--strict] [--load <profile>] <architecture>...` prints a
+  JSON array, one object per file: `file`, `architecture`, `parts`, `links`, `valid`, `violations` (each `{rule,
   gate, message, subject}`; `subject` is a part name, or a link written `from->to:carries`),
   `warnings` (the findings that do not gate, `gate: false`; violations with `--strict`),
   `resilience` (on a document with journeys: the blast radius of each part, § Journeys and single
-  points of failure), and `kpis`, the count per rule. An unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
+  points of failure), `load` (with `--load`: the profile it was checked against, § Load profiles
+  and service figures), and `kpis`, the count per rule. An unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
   when a gate counts a violation. Reference: `orgspec check --json`. `parts` and `links` are
   counts. The rules are in `crates/cloudspec/src/arch/mod.rs`; one broken architecture per rule
   is under `architectures/broken/`, and `architectures/minimal.yaml` is the valid example they
@@ -1691,6 +1970,22 @@ work on either side (`vision.md` § 15).
   candidates with it: metaspec's pack manifest declares `batch: {args: [check, --json, --batch],
   limit, at: /results}`; on a 20-core host under shared load one run took about 0.7 ms per copy
   of `architectures/groups.yaml` (0.18 s for 256, 0.74 s for 1024).
+- The coverage report, format `cloudspec-coverage/1` (`crates/cloudspec/src/cover.rs`):
+  `{format, steps}`, one step per translation or generation, `{step, status, source: {format,
+  digest}, counts: {mapped, mapped_with_loss, refused}, entries}`. Each entry is `{object,
+  status, to?, rule?, note, placement?, unit?}`: `status` is `mapped`, `mapped_with_loss` or
+  `refused` (with its `rule`); `to` names what the object became. An entry whose `object` is a
+  source part of a bundle (`architecture.document.parts.<id>`) and that is not refused carries
+  `placement`:
+  - `packed_in`, with `unit: <target part id>`: the part runs inside the workload of that unit,
+    a part of another id (`to` is `parts.<unit>`);
+  - `kept`: the part is written under its own id (`to` is `parts.<id>`): the part a unit is
+    named after, now its workload, an external part, a volume.
+
+  No other entry carries `placement` or `unit`. The two fields are additive within
+  `cloudspec-coverage/1`: no reader of the format in this repository refuses a field it does not
+  know (`check kubernetes` and `render` read the report as untyped JSON and check `format`
+  alone), so a reader of the earlier entries reads the same report.
 - The output of `cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
   [--coverage <file>]`: one manifest per object in `<dir>`, and the coverage report
   (`cloudspec-coverage/1`) at `--coverage`, else beside the directory as `<dir>.coverage.json`
@@ -1729,8 +2024,9 @@ work on either side (`vision.md` § 15).
     its `part` and `kind`: each workload part's workload object (`Deployment`, `StatefulSet` when
     a volume is `per` it, `Job` or `CronJob` for an agent of shape `job` or `schedule`, `workload`
     for a part with no Kubernetes form), its `Service` when it serves a port on every address,
-    and the `Ingress` of a frontend's route that is not bound to loopback. An object is matched
-    by kind, name and namespace;
+    the `Ingress` of a frontend's route that is not bound to loopback, and the
+    `PersistentVolumeClaim` of each volume `in` a workload part (with the volume as `part`). An
+    object is matched by kind, name and namespace;
   - `claim_template_changed`: a StatefulSet of a workload part whose claim templates differ from
     the volumes `per` that part in the declared architecture: a template with another access
     mode or size than its volume, a template whose volume is no longer declared, a declared
@@ -1739,13 +2035,17 @@ work on either side (`vision.md` § 15).
   - `scratch_mount_differs`: a workload object of a workload part whose `emptyDir` mounts differ
     from the part's `scratch` (§ Scratch directories): a mount at a path no entry declares, of
     another medium or size limit, or read-only, and a declared entry with no mount. With its
-    `part` and `kind`.
+    `part` and `kind`;
+  - `shared_volume_unmounted`: a workload object of a workload part that does not mount a volume
+    `in` that part (§ Volumes of a workload): no pod volume whose `persistentVolumeClaim` names
+    the volume, or no container mount of it at the volume's `mount`. With its `part` and `kind`.
 
   Every complete set under `fixtures/kubernetes/` checks valid against the source it was
   generated from; `fixtures/kubernetes/broken/<case>/` holds the files that, laid over
   `fixtures/kubernetes/refs`, make one refusal of a manifest rule.
 - What the checker knows about the format: `crates/cloudspec/format/table.yaml` lists the fields
-  of the document, of a link and of a part by block and kind. Each field cites where `blocks/`
+  of the document, of a link, of a part by block and kind, and of a part's service figures
+  (`service`). Each field cites where `blocks/`
   declares it (`from`) or says that `blocks/` does not declare it yet (`note`); an enum field names
   its type in `blocks/`, and `extra` lists values the CLI accepts that the type lacks. A block's
   `part` lists the fields every part has that a part of that block takes (a group: `block` and

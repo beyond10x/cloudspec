@@ -222,7 +222,7 @@ fn the_blast_radius_follows_required_links_and_stops_at_degraded_optional_and_fa
     let (radius, found) = radius_and_findings(
         "journeys-cart-degraded",
         &[(
-            "to: cart, carries: http, protocol: http, on_failure: retry}",
+            "to: cart, carries: http, protocol: http, on_failure: retry, retry: {attempts: 3, backoff_ms: 20}}",
             "to: cart, carries: http, protocol: http, criticality: degraded}",
         )],
     );
@@ -399,6 +399,30 @@ fn link_criticality_on_failure_and_fallback_of_another_form_are_refused() {
             "fallback: ledger}",
             "fallback: archive}",
             "unknown_link_parts",
+        ),
+        (
+            "journeys-retry-stray",
+            "on_failure: fail}",
+            "on_failure: fail, retry: {attempts: 2}}",
+            "unknown_value",
+        ),
+        (
+            "journeys-retry-one-attempt",
+            "retry: {attempts: 3, backoff_ms: 20}",
+            "retry: {attempts: 1, backoff_ms: 20}",
+            "unknown_value",
+        ),
+        (
+            "journeys-retry-field",
+            "retry: {attempts: 3, backoff_ms: 20}",
+            "retry: {attempts: 3, jitter: true}",
+            "unknown_value",
+        ),
+        (
+            "journeys-retry-backoff",
+            "retry: {attempts: 3, backoff_ms: 20}",
+            "retry: {attempts: 3, backoff_ms: -5}",
+            "unknown_value",
         ),
     ] {
         let arch = journeys_with(name, &[(from, to)]);

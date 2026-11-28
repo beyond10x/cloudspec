@@ -9,8 +9,8 @@
         "digest": "sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2"
       },
       "counts": {
-        "mapped": 77,
-        "mapped_with_loss": 4,
+        "mapped": 78,
+        "mapped_with_loss": 3,
         "refused": 0
       },
       "entries": [
@@ -447,9 +447,9 @@
         },
         {
           "object": "PersistentVolumeClaim shop/uploads",
-          "status": "mapped_with_loss",
+          "status": "mapped",
           "to": "parts.uploads",
-          "note": "a volume in scope shop; mounted by api at /var/uploads; the architecture names no workload that mounts a shared volume"
+          "note": "a volume in the workload api, one claim every pod of it mounts at /var/uploads"
         },
         {
           "object": "ConfigMap shop/api-files",

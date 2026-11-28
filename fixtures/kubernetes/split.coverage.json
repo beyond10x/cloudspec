@@ -119,7 +119,9 @@
           "object": "architecture.document.parts.box",
           "status": "mapped_with_loss",
           "to": "parts.worker",
-          "note": "packed in unit worker: runs inside its workload; the part's block has no construct of its own"
+          "note": "packed in unit worker: runs inside its workload; the part's block has no construct of its own",
+          "placement": "packed_in",
+          "unit": "worker"
         },
         {
           "object": "architecture.document.parts.builds.capacity",
@@ -197,13 +199,16 @@
           "object": "architecture.document.parts.builds",
           "status": "mapped",
           "to": "parts.builds",
-          "note": "the part its unit is named after: a workload"
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
         },
         {
           "object": "architecture.document.parts.chat",
           "status": "mapped_with_loss",
           "to": "parts.core",
-          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own"
+          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own",
+          "placement": "packed_in",
+          "unit": "core"
         },
         {
           "object": "architecture.document.parts.gateway.rate_limit_per_minute",
@@ -303,7 +308,8 @@
           "object": "architecture.document.parts.gateway",
           "status": "mapped",
           "to": "parts.gateway",
-          "note": "the part its unit is named after: a workload"
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
         },
         {
           "object": "architecture.document.parts.model.route",
@@ -314,7 +320,8 @@
           "object": "architecture.document.parts.model",
           "status": "mapped",
           "to": "parts.model",
-          "note": "an external dependency: never deployed, keeps its block"
+          "note": "an external dependency: never deployed, keeps its block",
+          "placement": "kept"
         },
         {
           "object": "packing.document.external[0]",
@@ -427,13 +434,15 @@
           "object": "architecture.document.parts.operator",
           "status": "mapped",
           "to": "parts.operator",
-          "note": "the part its unit is named after: a workload"
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
         },
         {
           "object": "architecture.document.parts.owner",
           "status": "mapped",
           "to": "parts.owner",
-          "note": "an external principal: an actor"
+          "note": "an external principal: an actor",
+          "placement": "kept"
         },
         {
           "object": "packing.document.external[1]",
@@ -451,7 +460,8 @@
           "object": "architecture.document.parts.tree",
           "status": "mapped",
           "to": "parts.tree",
-          "note": "a volume, one per instance of its unit"
+          "note": "a volume, one per instance of its unit",
+          "placement": "kept"
         },
         {
           "object": "units.worker.claims.volumes.tree",
@@ -567,7 +577,8 @@
           "object": "architecture.document.parts.worker",
           "status": "mapped",
           "to": "parts.worker",
-          "note": "the part its unit is named after: a workload"
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
         },
         {
           "object": "units.core",

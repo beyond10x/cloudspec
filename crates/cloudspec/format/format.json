@@ -1,6 +1,6 @@
 {
   "format": "cloudspec-format/1",
-  "summary": "The fields of a cloudspec-architecture/1 document that cloudspec check knows, by block and kind. Each field names where blocks/ declares it (from), or says in note that blocks/ does not declare it yet; an enum field names its type in blocks/, and extra lists values the CLI accepts that the type lacks. task format compiles this table and blocks/ into format.json.",
+  "summary": "The fields of a cloudspec-architecture/1 document that cloudspec check knows, by block and kind, and the fields of a part's service figures. Each field names where blocks/ declares it (from), or says in note that blocks/ does not declare it yet; an enum field names its type in blocks/, and extra lists values the CLI accepts that the type lacks. task format compiles this table and blocks/ into format.json.",
   "document": [
     "format",
     "architecture",
@@ -19,7 +19,8 @@
     "per",
     "external",
     "reach",
-    "source"
+    "source",
+    "service"
   ],
   "external": [
     "kind"
@@ -87,6 +88,9 @@
         "schedule"
       ]
     },
+    "retry": {
+      "note": "{attempts, backoff_ms?}: the policy of a link with on_failure retry or queue, the calls in all (at least 2, default 3) and the wait before each call again in milliseconds (default 0); another form or another link is unknown_value; read by cloudspec simulate; not in blocks/"
+    },
     "source": {
       "note": "story:source-field; not in blocks/"
     },
@@ -96,6 +100,17 @@
     "to_port": {
       "from": "cloud.architecture.Link.to_port",
       "note": "workload ports, docs/layers.md section 5: a port by its name, a unix socket or a FIFO among them, or a TCP port by the number callers name (published, else served); a name is Link.to_port, a number Link.port, and a link holds one of the two"
+    }
+  },
+  "service": {
+    "concurrency": {
+      "note": "the requests one instance serves at once, a whole number of at least 1; with replicas the servers of the part's queue in the load model; another value is service_form; not in blocks/"
+    },
+    "error_rate": {
+      "note": "the share of requests that fail, a number from 0 up to, not including, 1; another value is service_form; not in blocks/"
+    },
+    "time_ms": {
+      "note": "the service time of one request in milliseconds, one distribution: {fixed: <ms>}, {exponential: <mean ms>} or {lognormal: {median: <ms>, p99: <ms>}}, each above 0 and p99 above median; another form is service_form. A figure of the load model under service of a part, in a load profile and in translation/block-service.yaml; not in blocks/"
     }
   },
   "blocks": {
@@ -258,7 +273,7 @@
               "note": "the access mode of a volume; not in blocks/"
             },
             "mount": {
-              "note": "the mount path of a volume; not in blocks/"
+              "note": "the mount path of a volume in each instance of the workload it is per (one volume per instance, cloud.claims.InstanceHolder) or in (one volume every instance mounts, cloud.claims.ComponentHolder); not in blocks/"
             },
             "sharing": {
               "from": "cloud.workloads.ClaimRequest.sharing",

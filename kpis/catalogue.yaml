@@ -1,0 +1,73 @@
+format: cloudspec-kpis/1
+kpis:
+  - id: cloud.throughput_rps
+    block: architecture
+    measures: throughput
+    over: [architecture, journey, part]
+    unit: requests_per_second
+    summary: Requests completed per second under a load profile.
+    how: Count the requests that complete without failure after the warm-up and divide by the run length less the warm-up. Per journey its own requests, per part the requests it served.
+    direction: higher
+    gate: false
+    reads: []
+    status: simulated
+
+  - id: cloud.latency_p50_ms
+    block: architecture
+    measures: latency
+    over: [architecture, journey, part]
+    unit: milliseconds
+    summary: Median time from a request's arrival to its answer.
+    how: Over the requests that arrive after the warm-up, take the 50th percentile of the time from arrival at the first part of the journey to the answer, queueing and retries included. Per part the time from arrival at the part to its answer.
+    direction: lower
+    gate: false
+    reads: []
+    status: simulated
+
+  - id: cloud.latency_p95_ms
+    block: architecture
+    measures: latency
+    over: [architecture, journey, part]
+    unit: milliseconds
+    summary: 95th percentile of the time from a request's arrival to its answer.
+    how: As cloud.latency_p50_ms, the 95th percentile.
+    direction: lower
+    gate: false
+    reads: []
+    status: simulated
+
+  - id: cloud.latency_p99_ms
+    block: architecture
+    measures: latency
+    over: [architecture, journey, part]
+    unit: milliseconds
+    summary: 99th percentile of the time from a request's arrival to its answer.
+    how: As cloud.latency_p50_ms, the 99th percentile.
+    direction: lower
+    gate: false
+    reads: []
+    status: simulated
+
+  - id: cloud.failure_rate
+    block: architecture
+    measures: failure
+    over: [architecture, journey, part]
+    unit: ratio
+    summary: Share of requests that fail after retries and fallbacks.
+    how: Over the requests that arrive after the warm-up, divide the requests that end in a failure, after the retries and fallbacks of the links' on_failure, by all of them. A call fails with its part's error_rate; a part over capacity queues and fails nothing by itself. Per part the failed share of its calls.
+    direction: lower
+    gate: false
+    reads: []
+    status: simulated
+
+  - id: cloud.saturation
+    block: architecture
+    measures: utilisation
+    over: [architecture, journey, part]
+    unit: ratio
+    summary: Utilisation of the busiest part.
+    how: Per part the busy time of its servers (replicas times concurrency) after the warm-up divided by their capacity over the same time; for a journey the largest of the parts it reaches, for the architecture the largest of all parts.
+    direction: lower
+    gate: false
+    reads: []
+    status: simulated

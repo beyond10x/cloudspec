@@ -1,6 +1,6 @@
 format: cloudspec-architecture/1
 architecture: process
-summary: Host processes with every field weft takes of one. poold, on the nodes of a leased pool, has its command, the host user it runs as, an environment of a text, a number and a Boolean, two prestart steps, its stop and its restart. sweeper runs on a named host once per node of that pool and names the node by ${instance}. generate weft maps each, the lease with loss (fixtures/weft/process.submission.json).
+summary: Host processes with every field weft takes of one. poold, on the nodes of a leased pool, has its command, the host user it runs as, an environment of a text, a number and a Boolean, two prestart steps, its stop, its restart and a host directory at its own path. sweeper runs on a named host once per node of that pool and names the node by ${instance}. agentd runs on that host as its deploying user, with ${home} and ${runtime_dir} in its command, environment and host directory, and pushes a tree to poold over ssh. generate weft maps each, the lease and the data link with loss (fixtures/weft/process.submission.json).
 parts:
   node:
     block: scope
@@ -26,6 +26,8 @@ parts:
     - {command: [chown, builder, /srv/pool/work], privileged: true}
     stop: {grace: 30s, kill: mixed}
     restart: {policy: on_failure, delay: 5s, keep_down_on_exit: [2, 78]}
+    volumes:
+    - {host_path: /srv/pool/work, mount: same, mode: rw}
   sweeper:
     block: workloads
     kind: process
@@ -37,3 +39,17 @@ parts:
     run_as: {user: builder}
     environment:
       POOLD_NODE: node-${instance}
+  agentd:
+    block: workloads
+    kind: process
+    shape: daemon
+    in: workstation
+    command: ['${home}/.local/bin/agentd', serve]
+    isolation: none
+    run_as: {user: deployer}
+    environment:
+      AGENTD_SOCKET: '${runtime_dir}/agentd.sock'
+    volumes:
+    - {host_path: '${home}/work', mount: same, mode: rw}
+links:
+- {from: agentd, to: poold, carries: tree, protocol: ssh, data: push}

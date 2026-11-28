@@ -1,0 +1,7 @@
+format: cloudspec-load/1
+load: load_unknown_journey
+summary: Checked with architectures/journeys.yaml. Valid but for a journey the architecture does not declare (load_unknown_journey).
+run: {length_s: 300, warm_up_s: 30}
+journeys:
+  browse: {rate: 10, shape: poisson}
+  returns: {rate: 1, shape: constant}

@@ -81,7 +81,8 @@
           "object": "architecture.document.parts.api",
           "status": "mapped",
           "to": "parts.api",
-          "note": "the part its unit is named after: a workload"
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
         },
         {
           "object": "units.web",

@@ -1,0 +1,23 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-journal
+  namespace: desk
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: journal
+  annotations:
+    cloudspec/part: journal
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7
+    cloudspec/source-path: units.journal
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: journal
+  policyTypes:
+  - Ingress
+  ingress:
+  - ports:
+    - protocol: TCP
+      port: 8080
