@@ -26,6 +26,8 @@
 //! - `check_form`: a check with a field its kind does not take: a `path` or a `command` on a
 //!   `tcp` check (`story:check-kind-tcp`); a kind outside `http`, `tcp`, `exec` and `role` is
 //!   `unknown_value`;
+//! - `port_published_twice`: two TCP ports of one workload that callers reach on one number
+//!   (`published`, else the served number), one of them published (`story:port-published`);
 //! - `instance_without_per`: `${instance}` in a word of a workload that has no `per`
 //!   (`story:systemd-unit-fidelity`);
 //! - `unknown_value` also for an `upgrade` that is neither `restart` nor `{reload: {signal,
@@ -34,7 +36,9 @@
 //!   names no scope part,
 //!   and for a `volumes` entry that is no `{host_path, mount, mode: ro | rw}`, and
 //!   for a served port with no single address (`tcp`, `port`, `unix`, `fifo`), a relative
-//!   socket path, a `bind` on a socket or an `activation` other than `none` or `socket`, and
+//!   socket path, a `bind` on a socket or an `activation` other than `none` or `socket`, a
+//!   `published` on a socket or a loopback port or outside 1-65535, a link `to_port` naming the
+//!   served number of a port published on another, and
 //!   for an `environment` that is no map from a variable name to a scalar.
 
 use serde_norway::Value;
@@ -583,6 +587,26 @@ fn ports(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             ([_], _) => None,
             _ => Some("a port names one of tcp, unix and fifo (or port, the TCP form)".into()),
         };
+        let fault = fault.or_else(|| {
+            let v = x.get("published")?;
+            if socket(x).is_some() {
+                Some(
+                    "published applies to a TCP port; a unix or fifo port is reached by its path"
+                        .into(),
+                )
+            } else if str_at(x, &["bind"]) == Some("loopback") {
+                Some(
+                    "a port bound to loopback is reached on its host alone and is not published"
+                        .into(),
+                )
+            } else if !v.as_u64().is_some_and(|n| (1..=65535).contains(&n)) {
+                Some(
+                    "published is the TCP port callers name, a whole number from 1 to 65535".into(),
+                )
+            } else {
+                None
+            }
+        });
         if let Some(why) = fault {
             c.add("unknown_value", pn, &xp, format!("{xp}: {why}"));
         }
@@ -602,6 +626,50 @@ fn ports(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
                     format!("{xp}.activation: none (the process creates the path) or socket (the service manager creates it and hands it over)"),
                 );
             }
+        }
+    }
+    published_twice(c, pn, pp, p);
+}
+
+/// The TCP port of a served port: a bare number, `tcp` or `port`; `None` for a socket or a
+/// contract port.
+pub fn tcp_port(x: &Value) -> Option<u64> {
+    if x.get("direction").is_some() || socket(x).is_some() {
+        return None;
+    }
+    x.as_u64()
+        .or_else(|| x.get("tcp").and_then(Value::as_u64))
+        .or_else(|| x.get("port").and_then(Value::as_u64))
+}
+
+/// The number callers name for a served TCP port (`story:port-published`): its `published`
+/// number, else the number it is served on.
+pub fn published_port(x: &Value) -> Option<u64> {
+    let served = tcp_port(x)?;
+    Some(x.get("published").and_then(Value::as_u64).unwrap_or(served))
+}
+
+/// `port_published_twice`: two TCP ports of one workload that callers reach on one number, where
+/// at least one of them declares `published`.
+fn published_twice(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
+    let mut seen: Vec<(u64, usize, bool)> = Vec::new();
+    for (i, x) in crate::yaml::seq(p.get("ports")).iter().enumerate() {
+        if str_at(x, &["bind"]) == Some("loopback") {
+            continue;
+        }
+        let Some(n) = published_port(x) else { continue };
+        let declared = x.get("published").is_some();
+        match seen.iter().find(|(m, _, _)| *m == n) {
+            Some((_, j, other)) if declared || *other => {
+                let xp = format!("{pp}.ports[{i}]");
+                c.add(
+                    "port_published_twice",
+                    pn,
+                    &xp,
+                    format!("{xp}: callers reach it on {n}, the number {pp}.ports[{j}] is reached on; each port is published on a number of its own"),
+                );
+            }
+            _ => seen.push((n, i, declared)),
         }
     }
 }
@@ -646,6 +714,22 @@ pub(super) fn link(c: &mut Checker, lp: &str, subject: &str, l: &Value, parts: &
         return;
     };
     let target = parts.iter().find(|(n, _)| *n == to).map(|(_, p)| *p);
+    if let (Some(t), Some(n)) = (target, l.get("to_port").and_then(Value::as_u64)) {
+        let ports = crate::yaml::seq(t.get("ports"));
+        let named = ports.iter().any(|x| published_port(x) == Some(n));
+        let moved = ports
+            .iter()
+            .find(|x| tcp_port(x) == Some(n))
+            .and_then(|x| published_port(x).filter(|m| *m != n));
+        if let (false, Some(m)) = (named, moved) {
+            c.add(
+                "unknown_value",
+                subject,
+                &format!("{lp}.to_port"),
+                format!("{lp}.to_port: {to} serves {n} published on {m}; a caller names the published port"),
+            );
+        }
+    }
     if let (Some(t), Some(port)) = (target, str_at(l, &["to_port"])) {
         let served = crate::yaml::seq(t.get("ports"))
             .iter()

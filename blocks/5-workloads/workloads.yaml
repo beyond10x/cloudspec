@@ -437,6 +437,11 @@ types:
         type: Optional<String>
       - name: activation
         type: Optional<cloud.workloads.SocketActivation>
+      # story:port-published: the TCP port callers name when it differs from the one the process
+      # binds (`tcp` or `port`); a link's numeric `to_port` names it. Not on a socket or a port
+      # bound to loopback; two ports of a workload are never reached on one number.
+      - name: published
+        type: Optional<Integer>
 
   # Sketch line 269: "never, on failure, always; with a backoff".
   # weft@6798e7d:ess/4-applications/workloads.yaml:254

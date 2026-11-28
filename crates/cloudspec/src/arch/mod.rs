@@ -15,7 +15,8 @@
 //! - `unknown_value`: an enum field with a value outside its list, or a `kind` the part's block
 //!   does not have;
 //! - `image_digest_missing`: a workload image without `@sha256:<64 hex>`, and `check_form`: a
-//!   check with a field its kind does not take, in `rules.rs`;
+//!   check with a field its kind does not take, and `port_published_twice`: two ports of one
+//!   workload callers reach on one number, in `rules.rs`;
 //! - the rules on the constructs of a host and its scopes, in `rules.rs`;
 //! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`.
 //!
@@ -28,7 +29,9 @@ mod contracts;
 pub mod format;
 mod rules;
 
-pub use rules::{deployer_prefix, deployer_words, instance_words, parities, scope_of, socket};
+pub use rules::{
+    deployer_prefix, deployer_words, instance_words, parities, published_port, scope_of, socket,
+};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -40,7 +43,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 26] = [
+pub const RULES: [&str; 27] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -53,6 +56,7 @@ pub const RULES: [&str; 26] = [
     "placement_form",
     "host_path_relative",
     "check_form",
+    "port_published_twice",
     "image_digest_missing",
     "socket_cross_scope",
     "data_protocol",

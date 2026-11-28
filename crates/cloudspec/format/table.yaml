@@ -17,7 +17,7 @@ link:
     enum: cloud.architecture.DataDirection
     note: push, pull or both, of the data set the link carries; only on a protocol that moves data (data_protocol)
   from_port: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
-  to_port: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
+  to_port: {note: "workload ports, docs/layers.md section 5: a port by its name, or a TCP port by the number callers name (published, else served); not in blocks/"}
   source: {note: "story:source-field; not in blocks/"}
 blocks:
   scope:
@@ -44,7 +44,7 @@ blocks:
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
           scale: {from: cloud.workloads.Service.scale_rule}
-          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
+          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"}
           network: {note: "network isolation of a workload; not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
           provides: {note: "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"}
@@ -68,7 +68,7 @@ blocks:
           checks: {from: cloud.workloads.Process.checks, note: "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"}
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
-          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
+          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"}
           network: {note: "network isolation of a workload; not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
           provides: {note: "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"}
@@ -99,7 +99,7 @@ blocks:
           checks: {from: cloud.workloads.Process.checks, note: "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"}
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
-          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
+          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
           provides: {note: "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"}
       frontend:

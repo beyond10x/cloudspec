@@ -38,17 +38,18 @@
 //! - `parts`: a map from a name to `{block, ...fields}` with the blocks `scope` (layer 3; with
 //!   `placement` `{host}` or `{pool, lease: {max_hours}}`),
 //!   `workloads` (layer 5; `kind: service`, `replicas`, `image` as `name@sha256:<digest>`,
-//!   `claims` `{cpu_millis, memory_mib}`, `isolation`, `ports` (a number: served on every
+//!   `claims` `{cpu_millis, memory_mib}`, `limits`, `isolation`, `ports` (a number: served on every
 //!   address; `{port, bind: loopback | all, name, protocol}`: loopback only or every address, with
 //!   the Service port's name and protocol when the source names them; `{tcp, bind?}`, the same with
-//!   no bind on every address; `{name, unix: <path>, activation?}` and `{name, fifo: <path>,
-//!   activation?}` (`none`, the default, or `socket`), a socket on the host, linked by `to_port`
-//!   from its own scope only), `checks` `{<name>: {kind: http, path, port} | {kind: tcp, port} |
-//!   {kind: exec, command, port}}`, `secrets` by name, `egress` as a name or `{name, to,
-//!   carries, link, named, unresolved, address}` (`address`: a CIDR, an IP, host:port or
-//!   `{namespace, labels}`), `network: isolated` when the workload requires network isolation,
-//!   `needs` as `{contract, <field>}` (a contract need, layer 1: `{contract: model_endpoint,
-//!   route}`)); `workloads` of `kind: agent` with `shape` (`service`, `job`, `schedule` with
+//!   no bind on every address; either with `published: <n>`, the number callers name (the
+//!   Service port; the process binds the other); `{name, unix: <path>, activation?}` and `{name,
+//!   fifo: <path>, activation?}` (`none`, the default, or `socket`), a socket on the host, linked
+//!   by `to_port` from its own scope only), `checks` `{<name>: {kind: http, path, port} | {kind:
+//!   tcp, port} | {kind: exec, command, port}}`, `secrets` by name, `egress` as a name or
+//!   `{name, to, carries, link, named, unresolved, address}` (`address`: a CIDR, an IP,
+//!   host:port or `{namespace, labels}`), `network: isolated` when the workload requires network
+//!   isolation, `needs` as `{contract, <field>}` (a contract need, layer 1: `{contract:
+//!   model_endpoint, route}`)); `workloads` of `kind: agent` with `shape` (`service`, `job`, `schedule` with
 //!   `calendar`) and `package` `{agent: {digest, content_base64 | document}, runtime: {role} | {image}}` in place
 //!   of `image`, and checks also of `{kind: role, role, step}`; `workloads` of `kind: frontend`
 //!   with `package` `{kind: web_bundle, digest, archive}`, `route` `{port, bind, path, name,
@@ -69,7 +70,8 @@
 //! - containment: `in: <scope part>` on a workload, `per: <workload part>` on a volume (one copy
 //!   per instance), `per: <scope part>` on a process (one process per instance of the scope);
 //! - `links`: `{from, to, carries, protocol, data, source}` (`protocol` when the source names a
-//!   transport; `data: push | pull | both` when the link moves the data set it carries);
+//!   transport; `data: push | pull | both` when the link moves the data set it carries; `to_port`
+//!   a port of `to` by name, or a TCP port by the number callers name, its `published`);
 //!   `border`: names of parts;
 //! - `source` on the document and on every part and link: `{format, digest, path}`
 //!   (`story:source-field`);

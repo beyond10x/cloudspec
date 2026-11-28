@@ -1,7 +1,8 @@
 //! The fields of a workload that every kind running a container shares, each accepted or refused
 //! by the architecture check by name and written by the generators: `limits` on kinds `service`
 //! and `agent` (`story:workload-limits-every-kind`); an image names its digest
-//! (`story:image-digest-required`); a check of kind `tcp` (`story:check-kind-tcp`).
+//! (`story:image-digest-required`); a check of kind `tcp` (`story:check-kind-tcp`); a port
+//! published on another number than the one it is served on (`story:port-published`).
 
 use serde_json::Value;
 
@@ -492,5 +493,207 @@ fn systemd_lists_a_tcp_check_with_loss_and_weft_carries_it_unchanged() {
     assert_eq!(
         sub["architecture"]["parts"]["poold"]["checks"]["ready"],
         serde_json::json!({"kind": "tcp", "port": 9090})
+    );
+}
+
+/// A client outside `shop` and the service `api` serving `ports`, with the link `link` (one
+/// YAML flow mapping) when given.
+fn published(name: &str, ports: &str, link: &str) -> String {
+    let links = if link.is_empty() {
+        String::new()
+    } else {
+        format!("links:\n- {link}\n")
+    };
+    arch(
+        name,
+        &format!(
+            "{}  client:
+    block: actors
+    kind: human
+    external: true
+{links}",
+            api(&format!("    ports: {ports}\n"))
+        ),
+    )
+}
+
+#[test]
+fn a_port_published_on_another_number_is_checked_by_name() {
+    valid(&published(
+        "published-ok",
+        "[{port: 8082, published: 80, name: web}, {tcp: 9090, published: 9091}]",
+        "{from: client, to: api, carries: http, protocol: http, to_port: 80}",
+    ));
+    valid(&published(
+        "published-link-by-name",
+        "[{port: 8082, published: 80, name: web}]",
+        "{from: client, to: api, carries: http, protocol: http, to_port: web}",
+    ));
+    for (case, ports, path) in [
+        (
+            "twice",
+            "[{port: 8082, published: 80}, {port: 8083, published: 80}]",
+            "parts.api.ports[1]",
+        ),
+        (
+            "on-a-served-number",
+            "[{port: 80}, {port: 8082, published: 80}]",
+            "parts.api.ports[1]",
+        ),
+    ] {
+        refused(
+            &published(&format!("published-{case}"), ports, ""),
+            "port_published_twice",
+            "api",
+            path,
+        );
+    }
+    for (case, ports) in [
+        ("socket", "[{name: s, unix: /run/api.sock, published: 80}]"),
+        ("loopback", "[{port: 8082, bind: loopback, published: 80}]"),
+        ("zero", "[{port: 8082, published: 0}]"),
+        ("too-high", "[{port: 8082, published: 65536}]"),
+        ("word", "[{port: 8082, published: web}]"),
+    ] {
+        refused(
+            &published(&format!("published-bad-{case}"), ports, ""),
+            "unknown_value",
+            "api",
+            "parts.api.ports[0]",
+        );
+    }
+    // A caller names the published port, not the one the process binds.
+    refused(
+        &published(
+            "published-link-served",
+            "[{port: 8082, published: 80}]",
+            "{from: client, to: api, carries: http, protocol: http, to_port: 8082}",
+        ),
+        "unknown_value",
+        "client->api:http",
+        "links[0].to_port",
+    );
+}
+
+#[test]
+fn generate_kubernetes_writes_the_published_port_on_the_service_and_the_served_one_in_the_pod() {
+    let f = published(
+        "published-k8s",
+        "[{tcp: 8082, published: 80, name: web}, 9090]",
+        "{from: client, to: api, carries: http, protocol: http, to_port: web}",
+    );
+    let (code, cov, out) = generate("kubernetes", &f, "published-k8s-out", &[]);
+    assert_eq!(code, Some(0), "{cov:#}");
+    let svc: serde_norway::Value =
+        serde_norway::from_slice(&std::fs::read(out.join("service-shop-api.yaml")).unwrap())
+            .unwrap();
+    let want: serde_norway::Value = serde_norway::from_str(
+        "[{name: web, port: 80, targetPort: 8082}, {name: port-9090, port: 9090, targetPort: 9090}]",
+    )
+    .unwrap();
+    assert_eq!(svc["spec"]["ports"], want);
+    let d = deployment(&out);
+    let c = &d["spec"]["template"]["spec"]["containers"][0];
+    let want: serde_norway::Value =
+        serde_norway::from_str("[{containerPort: 8082}, {containerPort: 9090}]").unwrap();
+    assert_eq!(c["ports"], want);
+    let e = entry(&cov, G, "parts.api.ports");
+    assert!(e["note"].as_str().unwrap().contains("published"), "{e}");
+}
+
+#[test]
+fn a_frontend_forward_names_the_published_port_of_its_unit() {
+    let src =
+        std::fs::read_to_string(fx("cloudspec/operator-ui/workstation.operator-ui.yaml")).unwrap();
+    let (head, core) = src.split_once("\n  core:\n").unwrap();
+    let served = "    - port: 8080\n      bind: all\n      name: operator\n";
+    assert!(core.contains(served));
+    let core = core.replacen(
+        served,
+        "    - port: 8080\n      bind: all\n      name: operator\n      published: 80\n",
+        1,
+    );
+    let text = format!("{head}\n  core:\n{core}");
+    let binding = fx("cloudspec/operator-ui.binding.yaml");
+    for (case, forward, code) in [("published", "80", 0), ("served", "8080", 1)] {
+        let path = scratch(&format!("published-forward-{case}")).join("arch.yaml");
+        let to = "      to: core\n      port: 8080\n";
+        assert!(text.contains(to));
+        std::fs::write(
+            &path,
+            text.replace(to, &format!("      to: core\n      port: {forward}\n")),
+        )
+        .unwrap();
+        let f = path.to_string_lossy().into_owned();
+        let (got, cov, out) = generate(
+            "kubernetes",
+            &f,
+            &format!("published-forward-{case}-out"),
+            &["--binding", &binding],
+        );
+        assert_eq!(got, Some(code), "{case}: {cov:#}");
+        if code == 1 {
+            let e = entry(&cov, G, "parts.operator-ui.forward[0]");
+            assert_eq!(status_rule(e), ("refused", Some("forward_unserved")));
+            continue;
+        }
+        let ing: serde_norway::Value = serde_norway::from_slice(
+            &std::fs::read(out.join("ingress-workstation-operator-ui-operator-ui.yaml")).unwrap(),
+        )
+        .unwrap();
+        let paths = ing["spec"]["rules"][0]["http"]["paths"]
+            .as_sequence()
+            .unwrap();
+        let api = paths
+            .iter()
+            .find(|p| p["backend"]["service"]["name"].as_str() == Some("core"))
+            .unwrap();
+        assert_eq!(
+            api["backend"]["service"]["port"]["number"].as_u64(),
+            Some(80)
+        );
+        let svc: serde_norway::Value = serde_norway::from_slice(
+            &std::fs::read(out.join("service-workstation-operator-ui-core.yaml")).unwrap(),
+        )
+        .unwrap();
+        let op = svc["spec"]["ports"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .find(|p| p["name"].as_str() == Some("operator"))
+            .unwrap();
+        assert_eq!(op["port"].as_u64(), Some(80));
+        assert_eq!(op["targetPort"].as_u64(), Some(8080));
+    }
+}
+
+#[test]
+fn systemd_refuses_a_published_port_by_name_and_weft_refuses_the_port_as_before() {
+    let f = arch(
+        "published-host",
+        "  poold:
+    block: workloads
+    kind: process
+    shape: daemon
+    in: shop
+    command: [poold, serve]
+    isolation: none
+    run_as: {user: builder}
+    ports: [{tcp: 8082, published: 8080}]
+",
+    );
+    let (code, cov, _) = generate("systemd", &f, "published-systemd", &["--scope", "shop"]);
+    assert_eq!(code, Some(1));
+    let e = entry(&cov, "generate systemd", "parts.poold.ports[0]");
+    assert_eq!(
+        status_rule(e),
+        ("refused", Some("published_no_systemd_form"))
+    );
+    let (code, cov, _) = generate("weft", &f, "published-weft", &[]);
+    assert_eq!(code, Some(1));
+    let e = entry(&cov, "generate weft", "parts.poold.ports[0]");
+    assert_eq!(
+        status_rule(e),
+        ("refused", Some("weft_network_unsupported"))
     );
 }

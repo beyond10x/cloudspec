@@ -6,7 +6,9 @@
 //! `cloudspec/pool`, and a lease has no form (loss). A `workloads` part of kind `service` becomes
 //! a StatefulSet when a `resources` volume is `per` it (one volumeClaimTemplate per volume), else
 //! a Deployment, in the namespace of the scope it is `in`; a Service only for the ports it serves
-//! on every address (a port bound to loopback gets none). A StatefulSet is also governed by a
+//! on every address (a port bound to loopback gets none); a port's Service port is its
+//! `published` number when it has one, its `targetPort` and containerPort the number it is served
+//! on, and a frontend's `forward` names the published number. A StatefulSet is also governed by a
 //! headless Service `<part>-headless` (`serviceName`; `clusterIP: None`, the same selector and
 //! served ports) for its pods' stable names; the ClusterIP Service carries its ingress. Network
 //! rules select pods, not Services: the headless Service needs none of its own. An external part
@@ -250,7 +252,9 @@ fn served(p: &Value) -> Option<(Vec<u64>, Vec<u64>)> {
 /// The Service ports of a workload: `port` and `targetPort`, a `name` from the port's own name
 /// (lower case, any other character than a letter, a digit or `-` as `-`; unique, else with the
 /// port appended; `port-<n>` when the Service has several ports and the port has no name), and
-/// `appProtocol` when the port's protocol is `http` or `https`.
+/// `appProtocol` when the port's protocol is `http` or `https`. The Service port is the number
+/// callers name, `published` when the port declares it (`story:port-published`), and
+/// `targetPort` the number it is served on.
 fn service_ports(p: &Value, ports: &[u64]) -> Vec<Value> {
     let own = |port: u64, k: &str| {
         serving(p)
@@ -262,6 +266,11 @@ fn service_ports(p: &Value, ports: &[u64]) -> Vec<Value> {
     ports
         .iter()
         .map(|&x| {
+            let pubn = serving(p)
+                .into_iter()
+                .filter(|y| tcp(y) == Some(x))
+                .find_map(crate::arch::published_port)
+                .unwrap_or(x);
             let mut m = Mapping::new();
             let label: Option<String> = own(x, "name")
                 .map(|v| {
@@ -275,14 +284,14 @@ fn service_ports(p: &Value, ports: &[u64]) -> Vec<Value> {
                 .filter(|v| !v.is_empty() && v.len() <= 50);
             let name = match label {
                 Some(v) if !used.contains(&v) => Some(v),
-                Some(v) => Some(format!("{v}-{x}")),
-                None => (ports.len() > 1).then(|| format!("port-{x}")),
+                Some(v) => Some(format!("{v}-{pubn}")),
+                None => (ports.len() > 1).then(|| format!("port-{pubn}")),
             };
             if let Some(v) = name {
                 used.insert(v.clone());
                 m.insert(s("name"), s(&v));
             }
-            m.insert(s("port"), n(x));
+            m.insert(s("port"), n(pubn));
             m.insert(s("targetPort"), n(x));
             if let Some(proto @ ("http" | "https")) = own(x, "protocol") {
                 m.insert(s("appProtocol"), s(proto));
@@ -804,6 +813,14 @@ fn workload(
     } else {
         "; a port bound to loopback gets no containerPort and no Service"
     };
+    let published: Vec<String> = serving(p)
+        .into_iter()
+        .filter(|x| x.get("published").is_some())
+        .filter_map(|x| Some((tcp(x)?, crate::arch::published_port(x)?)))
+        .map(|(t, q)| format!("; port {t} published on {q}: Service port {q}, targetPort {t}"))
+        .collect();
+    let lo_note = format!("{lo_note}{}", published.concat());
+    let lo_note = lo_note.as_str();
     let headless = format!("{pn}{HEADLESS}");
     if ports.is_empty() && kind == "StatefulSet" {
         step.mapped(
@@ -1701,7 +1718,12 @@ fn ingress(
             str_at(t, &["block"]) == Some("workloads")
                 && str_at(t, &["in"]) == Some(ns)
                 && serves(t)
-                && fport.is_some_and(|fp| served(t).is_some_and(|(all, _)| all.contains(&fp)))
+                && fport.is_some_and(|fp| {
+                    serving(t).into_iter().any(|x| {
+                        str_at(x, &["bind"]) != Some("loopback")
+                            && crate::arch::published_port(x) == Some(fp)
+                    })
+                })
         });
         let (Some(fport), Some(fpath), true) = (fport, fpath, ok) else {
             step.refuse(

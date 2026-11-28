@@ -603,6 +603,29 @@ loss, a `tcp` check as a TCP connect to its port. The weft submission carries th
 architecture as they are and lists none of them (the table of § 11 has no row for a check). The
 agenticspec translator accepts the check kinds of `translation/accepts.yaml`.
 
+### Published ports
+
+A served TCP port (`{port, bind}` or `{tcp, bind?}`, § Socket ports) may declare `published:
+<n>` (`cloud.workloads.ServedPort.published`): the number callers name when it differs from the
+number the process binds, as a Service on port 80 in front of a process on 8082. Callers name the
+published number: a link's numeric `to_port` and a frontend's `forward` port (a link may also
+name the port by its `name`). A check's `port` names the served number, which the probe reaches
+in the pod. The checker refuses:
+
+- `published` on a unix or FIFO port, on a port bound to loopback, or outside 1-65535
+  (`unknown_value`);
+- two TCP ports of one workload reached on one number (`published`, else the served number), one
+  of them published (`port_published_twice`);
+- a link whose numeric `to_port` is the served number of a port published on another
+  (`unknown_value`).
+
+The Kubernetes generator writes the containerPort and the Service `targetPort` as the served
+number and the Service `port` as the published one; an Ingress forward reaches the Service on
+the published number; the network rules match the served number, the port a NetworkPolicy sees
+on the pod. The systemd generator refuses a published port by name
+(`published_no_systemd_form`): a host has no mapping from one number to the other. The weft
+submission refuses the port as before (`weft_network_unsupported`).
+
 ## Hosts
 
 An architecture may run on hosts rather than in a cluster: a workstation, a build host, a leased

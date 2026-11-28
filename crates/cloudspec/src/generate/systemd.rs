@@ -1239,6 +1239,14 @@ fn process(
             step.mapped(&xp, "", "no address of a host port: no unit");
             continue;
         };
+        if let Some(q) = x.get("published").and_then(text) {
+            step.refuse(
+                &xp,
+                "published_no_systemd_form",
+                &format!("port {n} published on {q}: callers name {q}, and a host has no port mapping from {q} to the port {n} the process binds; systemd writes none"),
+            );
+            continue;
+        }
         let addr = if bind == "loopback" {
             format!("127.0.0.1:{n}")
         } else {
