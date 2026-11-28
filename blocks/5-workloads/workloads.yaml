@@ -914,7 +914,9 @@ entities:
   # or machine. Lifecycle: created, starting, started, stopping, stopped, suspended, destroyed. The
   # user starts, stops, suspends, execs into it and resizes it. Its volume stays across stops. A
   # lease gives one caller exclusive update rights for a time; cordon takes it out of its
-  # endpoint's traffic." A Box is a virtual machine, so it runs under MicroVm only.
+  # endpoint's traffic." A Box is a virtual machine, so it runs under MicroVm only. cloudspec
+  # (layer rule): the edge names the box it serves (cloud.edge.Endpoint.box_id); the box names no
+  # endpoint.
   # weft@6798e7d:ess/4-applications/workloads.yaml:1009
   - name: cloud.workloads.Box
     naming:
@@ -932,8 +934,6 @@ entities:
       # Sketch line 251: "Its volume stays across stops".
       - name: volume_id
         type: Optional<cloud.shared.VolumeId>
-      - name: endpoint_id
-        type: Optional<cloud.shared.EndpointId>
       # The instance that runs the box while it is starting, started or stopping.
       - name: instance_id
         type: Optional<cloud.shared.InstanceId>
@@ -965,11 +965,6 @@ entities:
         target: cloud.resources.Volume
         cardinality: one
         via: volume_id
-      - name: endpoint
-        kind: references
-        target: cloud.edge.Endpoint
-        cardinality: one
-        via: endpoint_id
     lifecycle:
       initial: Created
       states: [Created, Starting, Started, Stopping, Stopped, Suspended, Destroyed]
@@ -3407,7 +3402,6 @@ commands:
       - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: size, type: cloud.workloads.BoxSize}
       - {name: volume_id, type: Optional<cloud.shared.VolumeId>}
-      - {name: endpoint_id, type: Optional<cloud.shared.EndpointId>}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing workload (an input guard answers ahead of every row check).
@@ -3429,17 +3423,12 @@ commands:
       - name: volume-missing
         when_related: {via: input.volume_id, exists: false}
         error: cloud.workloads.NotFound
-      # hardening pass 1 W3: the box is reached only through an endpoint of its workload's
-      # formation; another formation's endpoint answers like a missing one.
-      - name: endpoint-missing
-        when_related: {via: input.endpoint_id, exists: false}
-        error: cloud.workloads.NotFound
       # Isolation pass 2: a workload of another account answers like a missing one, after the
       # existence checks and before its state is read.
       - name: workload-of-other-scope
         when_related: {via: input.workload_id, predicate: scope_id != input.scope_id}
         error: cloud.workloads.WorkloadNotFound
-      # hardening pass 1 W2, W3: the ties, after every existence check (ESS precedence).
+      # hardening pass 1 W2: the tie, after every existence check (ESS precedence).
       - name: volume-foreign
         when: defined(volume_id)
         when_related:
@@ -3452,20 +3441,6 @@ commands:
                     as: w
                     in: {entity: cloud.workloads.Workload}
                     that: {all: [{w.scope_id: {eq: {fact: scope_id}}}, w.workload_id == input.workload_id]}
-          exists: true
-        error: cloud.workloads.NotFound
-      - name: endpoint-foreign
-        when: defined(endpoint_id)
-        when_related:
-          entity: cloud.edge.Endpoint
-          where:
-            all:
-              - endpoint_id == input.endpoint_id
-              - not:
-                  exists:
-                    as: w
-                    in: {entity: cloud.workloads.Workload}
-                    that: {all: [{w.formation_id: {eq: {fact: formation_id}}}, w.workload_id == input.workload_id]}
           exists: true
         error: cloud.workloads.NotFound
       - name: workload-retired
@@ -3485,7 +3460,6 @@ commands:
           scope_id: {related: {via: input.workload_id, field: scope_id}}
           size: input.size
           volume_id: input.volume_id
-          endpoint_id: input.endpoint_id
           cordoned: false
         emits: [cloud.workloads.BoxCreated]
         payload:
@@ -3821,7 +3795,8 @@ commands:
       - name: destroyed
         error: cloud.workloads.StateConflict
 
-  # Sketch lines 252-253: "cordon takes it out of its endpoint's traffic".
+  # Sketch lines 252-253: "cordon takes it out of its endpoint's traffic": the endpoint that names
+  # the box (cloud.edge.Endpoint.box_id; cloudspec, layer rule: the box does not name it).
   # weft@6798e7d:ess/4-applications/workloads.yaml:5199
   - name: cloud.workloads.CordonBox
     naming:
@@ -4860,7 +4835,6 @@ views:
       - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: size, type: cloud.workloads.BoxSize}
       - {name: volume_id, type: Optional<cloud.shared.VolumeId>}
-      - {name: endpoint_id, type: Optional<cloud.shared.EndpointId>}
       - {name: instance_id, type: Optional<cloud.shared.InstanceId>}
       - {name: cordoned, type: Boolean}
       - {name: lease_holder, type: Optional<cloud.shared.PrincipalId>}

@@ -140,8 +140,7 @@ entities:
       - {name: environments, kind: owns, target: cloud.architecture.Environment, cardinality: many, via: formation_id}
       - {name: components, kind: owns, target: cloud.architecture.Component, cardinality: many, via: formation_id}
       - {name: links, kind: owns, target: cloud.architecture.Link, cardinality: many, via: formation_id}
-      - {name: endpoints, kind: owns, target: cloud.edge.Endpoint, cardinality: many, via: formation_id}
-      - {name: routes, kind: owns, target: cloud.edge.Route, cardinality: many, via: formation_id}
+      - {name: routes, kind: owns, target: cloud.architecture.Route, cardinality: many, via: formation_id}
       - {name: configs, kind: owns, target: cloud.architecture.Config, cardinality: many, via: formation_id}
       - {name: config_mounts, kind: owns, target: cloud.architecture.ConfigMount, cardinality: many, via: formation_id}
       - {name: config_overrides, kind: owns, target: cloud.architecture.ConfigOverride, cardinality: many, via: formation_id}
@@ -292,6 +291,37 @@ entities:
     relations:
       - {name: caller, kind: references, target: cloud.architecture.Component, cardinality: one, via: caller_component_id}
       - {name: target, kind: references, target: cloud.architecture.Component, cardinality: one, via: target_component_id}
+    lifecycle:
+      initial: Declared
+      states: [Declared]
+      terminal: [Declared]
+
+  # Section 3, `Border`: "`Route`s (host and path to a component and port; what a Kubernetes
+  # Ingress says)". The host is the endpoint's. cloudspec (layer rule): moved here from
+  # cloud.edge (layer 7). A route sends traffic to a component of the formation, which only the
+  # composition knows; the route names the endpoint of the edge, the edge names no route.
+  # weft@6798e7d:ess/4-applications/formations.yaml:361
+  - name: cloud.architecture.Route
+    naming:
+      summary: Host and path of a public endpoint, sent to one border component on one port.
+    identity:
+      name: route_id
+      type: cloud.shared.RouteId
+    fields:
+      - name: formation_id
+        type: cloud.shared.FormationId
+      - name: endpoint_id
+        type: cloud.shared.EndpointId
+      # A path prefix such as `/api`. OPEN: prefix or exact match; taken: prefix.
+      - name: path
+        type: String
+      - name: component_id
+        type: cloud.shared.ComponentId
+      - name: port
+        type: cloud.edge.Port
+    relations:
+      - {name: endpoint, kind: references, target: cloud.edge.Endpoint, cardinality: one, via: endpoint_id}
+      - {name: component, kind: references, target: cloud.architecture.Component, cardinality: one, via: component_id}
     lifecycle:
       initial: Declared
       states: [Declared]
@@ -458,6 +488,19 @@ errors:
   # weft@6798e7d:ess/4-applications/formations.yaml:530
   - name: cloud.architecture.RoutesRemain
     summary: A route still names this component or endpoint, and nothing changed.
+  # cloudspec (layer rule): the route errors moved here from cloud.edge with cloud.architecture.Route.
+  # weft@6798e7d:ess/4-applications/formations.yaml:528
+  - name: cloud.architecture.NotOnBorder
+    summary: The component is not on the formation's border, so no route may reach it, and nothing changed.
+  # weft@6798e7d:ess/4-applications/formations.yaml:534
+  - name: cloud.architecture.NoSuchEndpoint
+    summary: No endpoint of the formation's scope has this id, and nothing changed.
+  # weft@6798e7d:ess/4-applications/formations.yaml:554
+  - name: cloud.architecture.NoSuchRoute
+    summary: No route of this formation has this id, and nothing changed.
+  # weft@6798e7d:ess/4-applications/formations.yaml:556
+  - name: cloud.architecture.RouteExists
+    summary: The endpoint already routes this path, and nothing was created.
   # weft@6798e7d:ess/4-applications/formations.yaml:558
   - name: cloud.architecture.NoSuchConfig
     summary: No config of this formation has this id, and nothing changed.
@@ -567,6 +610,21 @@ events:
   - name: cloud.architecture.LinkRemoved
     fields:
       - {name: link_id, type: cloud.shared.LinkId}
+      - {name: formation_id, type: cloud.shared.FormationId}
+  # cloudspec (layer rule): moved here from cloud.edge with cloud.architecture.Route.
+  # weft@6798e7d:ess/4-applications/formations.yaml:666
+  - name: cloud.architecture.RouteAdded
+    fields:
+      - {name: route_id, type: cloud.shared.RouteId}
+      - {name: formation_id, type: cloud.shared.FormationId}
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+      - {name: path, type: String}
+      - {name: component_id, type: cloud.shared.ComponentId}
+      - {name: port, type: cloud.edge.Port}
+  # weft@6798e7d:ess/4-applications/formations.yaml:674
+  - name: cloud.architecture.RouteRemoved
+    fields:
+      - {name: route_id, type: cloud.shared.RouteId}
       - {name: formation_id, type: cloud.shared.FormationId}
   # Config events carry names and ids, not the data: a config is non-secret, but events stay
   # small and the data is read through the Configs view.
@@ -1181,7 +1239,7 @@ commands:
         error: cloud.architecture.ComponentInUse
       - name: routed
         when_related:
-          entity: cloud.edge.Route
+          entity: cloud.architecture.Route
           where: component_id == input.component_id
           exists: true
         error: cloud.architecture.ComponentInUse
@@ -1283,7 +1341,7 @@ commands:
         error: cloud.architecture.NoSuchComponent
       - name: routed
         when_related:
-          entity: cloud.edge.Route
+          entity: cloud.architecture.Route
           where: component_id == input.component_id
           exists: true
         error: cloud.architecture.RoutesRemain
@@ -1411,6 +1469,127 @@ commands:
         payload:
           cloud.architecture.LinkRemoved:
             link_id: input.link_id
+            formation_id: input.formation_id
+
+  # Section 3, `Border`: "host and path to a component and port". Only a component on the
+  # border may be routed to (section 3, `Border`: "Everything else is internal"). cloudspec (layer
+  # rule): moved here from cloud.edge with cloud.architecture.Route; the endpoint is an endpoint of
+  # the edge in the formation's scope (weft: of the formation).
+  # weft@6798e7d:ess/4-applications/formations.yaml:1760
+  - name: cloud.architecture.AddRoute
+    naming:
+      display: Add a route
+    input:
+      - {name: formation_id, type: cloud.shared.FormationId}
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+      - {name: path, type: String}
+      - {name: component_id, type: cloud.shared.ComponentId}
+      - {name: port, type: cloud.edge.Port}
+    outcomes:
+      - name: no-such-formation
+        when_related: {via: input.formation_id, exists: false}
+        error: cloud.architecture.NoSuchFormation
+      - name: no-such-endpoint
+        when_related: {via: input.endpoint_id, exists: false}
+        error: cloud.architecture.NoSuchEndpoint
+      - name: no-such-component
+        when_related: {via: input.component_id, exists: false}
+        error: cloud.architecture.NoSuchComponent
+      - name: retired
+        when_related: {via: input.formation_id, predicate: state == Retired}
+        error: cloud.architecture.FormationStateConflict
+      # An endpoint of another scope than the formation's answers like a missing one.
+      - name: foreign-endpoint
+        when_related:
+          entity: cloud.edge.Endpoint
+          where:
+            all:
+              - endpoint_id == input.endpoint_id
+              - not:
+                  exists:
+                    as: f
+                    in: {entity: cloud.architecture.Formation}
+                    that: {all: [{f.scope_id: {eq: {fact: scope_id}}}, f.formation_id == input.formation_id]}
+          exists: true
+        error: cloud.architecture.NoSuchEndpoint
+      - name: foreign-component
+        when_related: {via: input.component_id, predicate: formation_id != input.formation_id}
+        error: cloud.architecture.NoSuchComponent
+      - name: not-on-border
+        when_related: {via: input.component_id, predicate: on_border == false}
+        error: cloud.architecture.NotOnBorder
+      - name: exists
+        when_related:
+          entity: cloud.architecture.Route
+          where:
+            all:
+              - endpoint_id == input.endpoint_id
+              - path == input.path
+          exists: true
+        error: cloud.architecture.RouteExists
+      - name: added
+        creates: cloud.architecture.Route
+        instance: route_id
+        sets:
+          formation_id: input.formation_id
+          endpoint_id: input.endpoint_id
+          path: input.path
+          component_id: input.component_id
+          port: input.port
+        emits: [cloud.architecture.RouteAdded]
+        payload:
+          cloud.architecture.RouteAdded:
+            route_id: {generated: true}
+            formation_id: input.formation_id
+            endpoint_id: input.endpoint_id
+            path: input.path
+            component_id: input.component_id
+            port: input.port
+
+  # Section 3, `Border`. cloudspec (layer rule): moved here from cloud.edge.
+  # weft@6798e7d:ess/4-applications/formations.yaml:1820
+  - name: cloud.architecture.RemoveRoute
+    naming:
+      display: Remove a route
+    input:
+      - {name: formation_id, type: cloud.shared.FormationId}
+      # Isolation pass 2: the account the request acts in, so the formation can be tied to the
+      # caller (a related row is not compared with the caller directly).
+      - {name: scope_id, type: cloud.shared.ScopeId}
+      - {name: route_id, type: cloud.shared.RouteId}
+    outcomes:
+      # Isolation pass 2: the account must be the one the request acts in; it reads no row and
+      # answers like a missing formation (an input guard answers ahead of every row check).
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
+        error: cloud.architecture.NoSuchFormation
+      - name: no-such-formation
+        when_related: {via: input.formation_id, exists: false}
+        error: cloud.architecture.NoSuchFormation
+      - name: unknown-route
+        unknown_instance: true
+        error: cloud.architecture.NoSuchRoute
+      - name: no-such-route
+        when_related: {via: input.route_id, exists: false}
+        error: cloud.architecture.NoSuchRoute
+      # Isolation pass 2: a formation of another account answers like a missing one, after the
+      # existence checks and before its state is read.
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
+        error: cloud.architecture.NoSuchFormation
+      - name: retired
+        when_related: {via: input.formation_id, predicate: state == Retired}
+        error: cloud.architecture.FormationStateConflict
+      - name: foreign-route
+        when_related: {via: input.route_id, predicate: formation_id != input.formation_id}
+        error: cloud.architecture.NoSuchRoute
+      - name: removed
+        deletes: cloud.architecture.Route
+        instance: route_id
+        emits: [cloud.architecture.RouteRemoved]
+        payload:
+          cloud.architecture.RouteRemoved:
+            route_id: input.route_id
             formation_id: input.formation_id
 
   # Section 3, `Config`.
@@ -2113,6 +2292,50 @@ views:
         field: {related: {via: caller_component_id, field: name}}
       - {name: protocol, type: cloud.architecture.LinkProtocol}
       - {name: port, type: cloud.edge.Port}
+  # cloudspec (layer rule): moved here from cloud.edge with cloud.architecture.Route.
+  # Topology: the border's routes, with the endpoint's host and the component's name (section 3,
+  # `Border`). The border's components are FormationComponents rows with `on_border`.
+  # weft@6798e7d:ess/4-applications/formations.yaml:2538
+  - name: cloud.architecture.FormationBorder
+    source: cloud.architecture.Route
+    consistency: read_your_writes
+    params:
+      - {name: formation_id, type: cloud.shared.FormationId}
+    filter: formation_id == param.formation_id
+    fields:
+      - {name: route_id, type: cloud.shared.RouteId}
+      - {name: formation_id, type: cloud.shared.FormationId}
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+      - name: host
+        type: Optional<cloud.edge.Host>
+        field: {related: {via: endpoint_id, field: host}}
+      - {name: path, type: String}
+      - {name: component_id, type: cloud.shared.ComponentId}
+      - name: component_name
+        type: Optional<cloud.shared.ComponentName>
+        field: {related: {via: component_id, field: name}}
+      - {name: port, type: cloud.edge.Port}
+
+  # cloudspec (layer rule): moved here from cloud.edge with cloud.architecture.Route.
+  # Reachability of a component, from outside (section 3, `Border`): every host and path
+  # routed to it. No row, not reachable from outside.
+  # weft@6798e7d:ess/4-applications/formations.yaml:2607
+  - name: cloud.architecture.ComponentRoutes
+    source: cloud.architecture.Route
+    consistency: read_your_writes
+    params:
+      - {name: component_id, type: cloud.shared.ComponentId}
+    filter: component_id == param.component_id
+    fields:
+      - {name: route_id, type: cloud.shared.RouteId}
+      - {name: endpoint_id, type: cloud.shared.EndpointId}
+      - name: host
+        type: Optional<cloud.edge.Host>
+        field: {related: {via: endpoint_id, field: host}}
+      - {name: path, type: String}
+      - {name: port, type: cloud.edge.Port}
+
+
 
   # Section 3, `Config`.
   # weft@6798e7d:ess/4-applications/formations.yaml:2623

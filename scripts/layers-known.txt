@@ -1,20 +1,4 @@
 cloud.claims cloud.architecture cloud.claims.ComponentHolder
-cloud.edge cloud.architecture cloud.edge.AddEndpoint
-cloud.edge cloud.architecture cloud.edge.AddRoute
-cloud.edge cloud.architecture cloud.edge.Certificates
-cloud.edge cloud.architecture cloud.edge.ComponentRoutes
-cloud.edge cloud.architecture cloud.edge.EdgeCertificate
-cloud.edge cloud.architecture cloud.edge.Endpoint
-cloud.edge cloud.architecture cloud.edge.EndpointAdded
-cloud.edge cloud.architecture cloud.edge.EndpointRemoved
-cloud.edge cloud.architecture cloud.edge.Endpoints
-cloud.edge cloud.architecture cloud.edge.FormationBorder
-cloud.edge cloud.architecture cloud.edge.RemoveEndpoint
-cloud.edge cloud.architecture cloud.edge.RemoveRoute
-cloud.edge cloud.architecture cloud.edge.RequestCertificate
-cloud.edge cloud.architecture cloud.edge.Route
-cloud.edge cloud.architecture cloud.edge.RouteAdded
-cloud.edge cloud.architecture cloud.edge.RouteRemoved
 cloud.identity cloud.architecture cloud.identity.CreateExchangePolicy
 cloud.identity cloud.architecture cloud.identity.ExchangePolicies
 cloud.identity cloud.architecture cloud.identity.ExchangePolicy
@@ -61,6 +45,3 @@ cloud.workloads cloud.architecture cloud.workloads.Workload
 cloud.workloads cloud.architecture cloud.workloads.WorkloadDefined
 cloud.workloads cloud.architecture cloud.workloads.WorkloadDetail
 cloud.workloads cloud.architecture cloud.workloads.WorkloadList
-cloud.workloads cloud.edge cloud.workloads.Box
-cloud.workloads cloud.edge cloud.workloads.BoxDetail
-cloud.workloads cloud.edge cloud.workloads.CreateBox

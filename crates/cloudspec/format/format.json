@@ -335,7 +335,7 @@
               "from": "cloud.workloads.Service.replicas"
             },
             "route": {
-              "from": "cloud.edge.Route"
+              "from": "cloud.architecture.Route"
             },
             "secrets": {
               "from": "cloud.secrets.Secret.name"
