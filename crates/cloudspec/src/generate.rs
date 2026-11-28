@@ -431,7 +431,7 @@ pub fn generate(
                     .find(|(x, _)| *x == ns)
                     .and_then(|(_, sp)| sp.get("placement"));
                 workload(
-                    &mut step, &mut out, pn, p, ns, &vols, &prov, digest, pull, &src, placement,
+                    &mut step, &mut out, pn, p, ns, &vols, &prov, pull, &src, placement,
                 );
                 if str_at(p, &["kind"]) == Some("frontend") {
                     ingress(&mut step, &mut out, &parts, pn, p, ns, &prov);
@@ -645,7 +645,6 @@ fn workload(
     ns: &str,
     vols: &[(&str, &Value)],
     prov: &[(String, String)],
-    digest: &str,
     pull: &Pull,
     src: &Sources,
     placement: Option<&Value>,
@@ -1072,11 +1071,10 @@ fn workload(
             }
         };
         mounts.push(map([("name", s(vn)), ("mountPath", s(mount))]));
+        // A claim template cannot change in place: it is written from the volume alone, with no
+        // provenance, so a change outside the volume leaves it byte-equal.
         claims.push(map([
-            (
-                "metadata",
-                meta(vn, None, vn, &provenance(v, digest, &vp), None),
-            ),
+            ("metadata", meta(vn, None, vn, &[], None)),
             (
                 "spec",
                 map([

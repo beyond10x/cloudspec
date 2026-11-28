@@ -1172,11 +1172,17 @@ work on either side (`vision.md` § 15).
   `fixtures/kubernetes/<case>.coverage.json`, `fixtures/systemd/<set>/<scope>/` and
   `fixtures/systemd/<set>/<scope>.coverage.json`.
 
-  A StatefulSet's `volumeClaimTemplates` cannot be changed in place: `kubectl apply` of a changed
-  claim template (a volume's `size`, `access` or `mount` in the architecture) is refused by the
-  cluster. The generator has no previous output to compare with, so it does not detect such a
-  change; the StatefulSet is deleted and applied again (its claims and their volumes stay, so a
-  changed size or access mode needs those replaced too).
+  A StatefulSet's `volumeClaimTemplates` cannot be changed in place: `kubectl apply` refuses a
+  StatefulSet whose claim templates changed. A claim template is written from the volume alone
+  (its name, the labels, `cloudspec/part`, the access mode and the size), with no source digest
+  or path, so a change of the architecture outside the volume (an egress destination, any other
+  part) leaves it byte-equal and the StatefulSet applies in place: only its metadata and its pod
+  template change. A change of the volume itself (its `size` or `access`, a volume added to or
+  removed from the workload; the architecture names no storage class) needs the StatefulSet
+  deleted and applied again, and its claims replaced when their size or access mode changed. The
+  generator writes from the architecture alone and does not see the previous output; `check
+  kubernetes --dir <previous output> --declared <new architecture>` names each such StatefulSet
+  with `claim_template_changed` before it is applied.
 - The manifest check: `cloudspec check kubernetes --dir <dir> --declared
   <bundle-or-architecture> [--coverage <file>]` prints a `cloudspec-check/1` report, `valid` and
   `violations` (each `{manifest, document, path, rule, message}`), exit 0 when valid, 1
@@ -1193,7 +1199,12 @@ work on either side (`vision.md` § 15).
     a volume is `per` it, `Job` or `CronJob` for an agent of shape `job` or `schedule`, `workload`
     for a part with no Kubernetes form), its `Service` when it serves a port on every address,
     and the `Ingress` of a frontend's route that is not bound to loopback. An object is matched
-    by kind, name and namespace.
+    by kind, name and namespace;
+  - `claim_template_changed`: a StatefulSet of a workload part whose claim templates differ from
+    the volumes `per` that part in the declared architecture: a template with another access
+    mode or size than its volume, a template whose volume is no longer declared, a declared
+    volume with no template. With its `part`; the StatefulSet must be replaced, as `kubectl
+    apply` cannot change its claim templates.
 
   Every complete set under `fixtures/kubernetes/` checks valid against the source it was
   generated from; `fixtures/kubernetes/broken/<case>/` holds the files that, laid over

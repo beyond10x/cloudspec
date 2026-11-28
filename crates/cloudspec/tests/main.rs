@@ -479,9 +479,9 @@ fn every_generated_object_carries_its_source() {
             }
             let doc: serde_norway::Value = serde_norway::from_slice(&bytes).unwrap();
             let mut metas = Vec::new();
-            metadata(&doc, &mut metas);
+            metadata(&doc, false, &mut metas);
             assert!(!metas.is_empty(), "{set}/{name}");
-            for m in metas {
+            for (m, claim) in metas {
                 for key in [
                     "cloudspec/source-format",
                     "cloudspec/source-digest",
@@ -491,28 +491,38 @@ fn every_generated_object_carries_its_source() {
                         .get("annotations")
                         .and_then(|a| a.get(key))
                         .and_then(|v| v.as_str());
-                    assert!(
-                        v.is_some_and(|v| !v.is_empty()),
-                        "{set}/{name}: an object lacks {key}"
-                    );
+                    if claim {
+                        // A claim template cannot change in place: it carries no provenance.
+                        assert!(v.is_none(), "{set}/{name}: a claim template has {key}");
+                    } else {
+                        assert!(
+                            v.is_some_and(|v| !v.is_empty()),
+                            "{set}/{name}: an object lacks {key}"
+                        );
+                    }
                 }
             }
         }
     }
 }
 
-/// Every `metadata` mapping of a document: the object's, a pod template's, a claim template's.
-fn metadata<'a>(v: &'a serde_norway::Value, out: &mut Vec<&'a serde_norway::Value>) {
+/// Every `metadata` mapping of a document: the object's, a pod template's, a claim template's;
+/// true for one under `volumeClaimTemplates`.
+fn metadata<'a>(
+    v: &'a serde_norway::Value,
+    claim: bool,
+    out: &mut Vec<(&'a serde_norway::Value, bool)>,
+) {
     match v {
         serde_norway::Value::Mapping(m) => {
             for (k, x) in m {
                 if k.as_str() == Some("metadata") {
-                    out.push(x);
+                    out.push((x, claim));
                 }
-                metadata(x, out);
+                metadata(x, claim || k.as_str() == Some("volumeClaimTemplates"), out);
             }
         }
-        serde_norway::Value::Sequence(xs) => xs.iter().for_each(|x| metadata(x, out)),
+        serde_norway::Value::Sequence(xs) => xs.iter().for_each(|x| metadata(x, claim, out)),
         _ => {}
     }
 }

@@ -463,3 +463,161 @@ fn the_refused_bundle_misses_its_statefulset() {
         "{report}"
     );
 }
+
+/// One service `api` in scope `shop` with a volume `data` per instance and one egress
+/// destination.
+const CLAIMED: &str = "format: cloudspec-architecture/1
+architecture: claimed
+parts:
+  shop:
+    block: scope
+  api:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    isolation: container
+    ports:
+    - 8080
+    egress:
+    - payments.example:443
+  data:
+    block: resources
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+";
+
+/// `CLAIMED` with each replacement, written as `arch.yaml` under the scratch directory of `name`.
+fn claimed(name: &str, pairs: &[(&str, &str)]) -> String {
+    let mut text = CLAIMED.to_owned();
+    for (from, to) in pairs {
+        assert!(text.contains(from), "{from}");
+        text = text.replacen(from, to, 1);
+    }
+    let path = scratch(name).join("arch.yaml");
+    std::fs::write(&path, text).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+/// `generate kubernetes` of an architecture file into `<name>/out`.
+fn generated(from: &str, name: &str) -> PathBuf {
+    let out = scratch(name).join("out");
+    ok(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        from,
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    out
+}
+
+fn statefulset(out: &Path) -> serde_norway::Value {
+    serde_norway::from_slice(&std::fs::read(out.join("statefulset-shop-api.yaml")).unwrap())
+        .unwrap()
+}
+
+#[test]
+fn a_change_outside_the_volume_leaves_the_claim_templates_byte_equal() {
+    let a = generated(&claimed("claims-a", &[]), "claims-a-out");
+    let b = generated(
+        &claimed(
+            "claims-b",
+            &[(
+                "    - payments.example:443\n",
+                "    - payments.example:443\n    - ledger.example:443\n",
+            )],
+        ),
+        "claims-b-out",
+    );
+    let (sa, sb) = (statefulset(&a), statefulset(&b));
+    assert_ne!(sa, sb, "the egress and the source digest differ");
+    let claims = |s: &serde_norway::Value| {
+        serde_norway::to_string(&s["spec"]["volumeClaimTemplates"]).unwrap()
+    };
+    assert_eq!(claims(&sa), claims(&sb), "byte-equal claim templates");
+    assert!(
+        !claims(&sa).contains("cloudspec/source-"),
+        "no provenance in a claim template:\n{}",
+        claims(&sa)
+    );
+    // Only the object's metadata and the pod template differ: the fields kubectl apply may
+    // change in place.
+    let (ma, mb) = (sa.as_mapping().unwrap(), sb.as_mapping().unwrap());
+    assert_eq!(ma.keys().collect::<Vec<_>>(), mb.keys().collect::<Vec<_>>());
+    for (k, v) in ma {
+        if k.as_str() != Some("metadata") && k.as_str() != Some("spec") {
+            assert_eq!(Some(v), mb.get(k), "{k:?}");
+        }
+    }
+    let (pa, pb) = (
+        sa["spec"].as_mapping().unwrap(),
+        sb["spec"].as_mapping().unwrap(),
+    );
+    assert_eq!(pa.keys().collect::<Vec<_>>(), pb.keys().collect::<Vec<_>>());
+    for (k, v) in pa {
+        if k.as_str() != Some("template") {
+            assert_eq!(Some(v), pb.get(k), "spec.{k:?}");
+        }
+    }
+}
+
+#[test]
+fn a_changed_volume_against_the_previous_output_is_a_claim_template_changed() {
+    let previous = generated(&claimed("claims-prev", &[]), "claims-prev-out");
+    for (name, pairs) in [
+        ("size", vec![("size: 1Gi", "size: 2Gi")]),
+        (
+            "access",
+            vec![("access: read_write_once", "access: read_write_many")],
+        ),
+        (
+            "added",
+            vec![(
+                "    mount: /data\n",
+                "    mount: /data\n  cache:\n    block: resources\n    kind: volume\n    per: api\n    access: read_write_once\n    size: 1Gi\n    sharing: exclusive\n    mount: /cache\n",
+            )],
+        ),
+    ] {
+        let declared = claimed(&format!("claims-{name}"), &pairs);
+        let (code, report) = check(&previous, &declared);
+        assert_eq!(code, Some(1), "{name}: {report}");
+        assert_eq!(
+            rules(&report),
+            BTreeSet::from(["claim_template_changed".into()]),
+            "{name}: {report}"
+        );
+        let v = &violations(&report)[0];
+        assert_eq!(v["manifest"], "statefulset-shop-api.yaml", "{name}: {v}");
+        assert_eq!(v["part"], "api", "{name}: {v}");
+        assert!(
+            v["path"]
+                .as_str()
+                .unwrap()
+                .starts_with("spec.volumeClaimTemplates"),
+            "{name}: {v}"
+        );
+    }
+    // The volume removed: its claim template is no longer declared.
+    let declared = claimed(
+        "claims-removed",
+        &[(
+            "  data:\n    block: resources\n    kind: volume\n    per: api\n    access: read_write_once\n    size: 1Gi\n    sharing: exclusive\n    mount: /data\n",
+            "",
+        )],
+    );
+    let (_, report) = check(&previous, &declared);
+    assert!(
+        rules(&report).contains("claim_template_changed"),
+        "removed: {report}"
+    );
+    // Unchanged: valid.
+    let (code, report) = check(&previous, &claimed("claims-same", &[]));
+    assert_eq!(code, Some(0), "{report}");
+}

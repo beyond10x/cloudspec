@@ -31,7 +31,11 @@
 //!   `schedule`; `workload`, any of these, for a part the generator has no form for), its
 //!   `Service` when it serves a port on every address, and the `Ingress` of a frontend's route
 //!   that is not bound to loopback. An object is found by kind, name (the part) and namespace (the
-//!   scope the part is `in`).
+//!   scope the part is `in`);
+//! - `claim_template_changed`: a StatefulSet of a workload part whose claim templates differ from
+//!   the volumes `per` that part (access mode, size, a volume added or removed), with its `part`:
+//!   `kubectl apply` cannot change a claim template, so the StatefulSet must be replaced. Checked
+//!   with the previous output as `--dir` and the new architecture as `--declared`.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -108,6 +112,8 @@ const MSG_REFUSED: &str =
     "the generate that wrote this directory refused an object of its input; a refused generate writes no manifest";
 const MSG_OBJECT: &str =
     "an object the declared architecture needs for this part is not in the directory";
+const MSG_CLAIM: &str =
+    "a claim template of this StatefulSet differs from the declared volumes per its part (access mode, size, a volume added or removed); kubectl apply cannot change it in place: replace the StatefulSet";
 const MSG_WORKLOAD: &str =
     "the declared architecture needs a workload object (Deployment, StatefulSet, Job or CronJob) for this part; none is in the directory";
 
@@ -144,6 +150,7 @@ pub fn check_dir(dir: &Path, cov: &Path, arch: &Value) -> Result<Report, String>
     let mut out = Vec::new();
     coverage(cov, &mut out)?;
     let mut found = BTreeSet::new();
+    let mut sets = Vec::new();
     for f in files {
         let rel = f
             .strip_prefix(dir)
@@ -165,6 +172,15 @@ pub fn check_dir(dir: &Path, cov: &Path, arch: &Value) -> Result<Report, String>
             {
                 let ns = str_at(&doc, &["metadata", "namespace"]).unwrap_or("");
                 found.insert((kind.to_owned(), ns.to_owned(), name.to_owned()));
+                if kind == "StatefulSet" {
+                    sets.push(Set {
+                        manifest: rel.clone(),
+                        doc: i,
+                        ns: ns.to_owned(),
+                        name: name.to_owned(),
+                        claims: seq(at(&doc, &["spec", "volumeClaimTemplates"])).to_vec(),
+                    });
+                }
             }
             let part = str_at(&doc, &["metadata", "annotations", "cloudspec/part"]);
             let mut c = Ctx {
@@ -199,6 +215,9 @@ pub fn check_dir(dir: &Path, cov: &Path, arch: &Value) -> Result<Report, String>
             v.kind = Some(n.kind.into());
             out.push(v);
         }
+    }
+    for s in &sets {
+        claim_templates(arch, s, &mut out);
     }
     Ok(Report {
         format: "cloudspec-check/1",
@@ -273,6 +292,81 @@ fn coverage(path: &Path, out: &mut Vec<Violation>) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// A StatefulSet of the directory and its claim templates.
+struct Set {
+    manifest: String,
+    doc: usize,
+    ns: String,
+    name: String,
+    claims: Vec<Value>,
+}
+
+/// `claim_template_changed`: the claim templates of a StatefulSet of a workload part against the
+/// volumes `per` that part in the declared architecture, as `generate kubernetes` writes them
+/// (`src/generate.rs`): one template per volume, by name, with its access mode and size. A
+/// template of another access mode or size, a template whose volume is not declared, and a
+/// declared volume with no template each need the StatefulSet replaced.
+fn claim_templates(arch: &Value, s: &Set, out: &mut Vec<Violation>) {
+    let parts = entries(arch.get("parts"));
+    let Some((pn, p)) = parts
+        .iter()
+        .find(|(n, _)| *n == s.name)
+        .filter(|(_, p)| str_at(p, &["block"]) == Some("workloads"))
+    else {
+        return;
+    };
+    if str_at(p, &["in"]).is_some_and(|ns| ns != s.ns) {
+        return;
+    }
+    let vols: Vec<(&str, &Value)> = parts
+        .iter()
+        .filter(|(_, v)| {
+            str_at(v, &["block"]) == Some("resources") && str_at(v, &["per"]) == Some(pn)
+        })
+        .copied()
+        .collect();
+    let mut refuse = |path: String| {
+        let mut v = Violation::new(
+            &s.manifest,
+            s.doc,
+            path,
+            "claim_template_changed",
+            MSG_CLAIM,
+        );
+        v.part = Some((*pn).to_owned());
+        v.kind = Some("StatefulSet".into());
+        out.push(v);
+    };
+    let mut seen = BTreeSet::new();
+    for (i, c) in s.claims.iter().enumerate() {
+        let path = format!("spec.volumeClaimTemplates[{i}]");
+        let name = str_at(c, &["metadata", "name"]).unwrap_or("");
+        let Some((_, v)) = vols.iter().find(|(vn, _)| *vn == name) else {
+            refuse(path);
+            continue;
+        };
+        seen.insert(name);
+        let access = match str_at(v, &["access"]) {
+            Some("read_write_once") | None => Some("ReadWriteOnce"),
+            Some("read_only_many") => Some("ReadOnlyMany"),
+            Some("read_write_many") => Some("ReadWriteMany"),
+            Some(_) => None,
+        };
+        let modes: Vec<&str> = seq(at(c, &["spec", "accessModes"]))
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        let size = at(v, &["size"]).and_then(text);
+        let storage = at(c, &["spec", "resources", "requests", "storage"]).and_then(text);
+        if access.is_some_and(|a| modes != [a]) || size != storage {
+            refuse(path);
+        }
+    }
+    if vols.iter().any(|(vn, _)| !seen.contains(vn)) {
+        refuse("spec.volumeClaimTemplates".into());
+    }
 }
 
 /// An object the declared architecture needs in the directory.
