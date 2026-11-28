@@ -15,10 +15,10 @@ cloudspec specification and every target is generated out of one:
 source --inbound translator--> cloudspec --outbound generator--> target
 ```
 
-Status: planning. The first code is `crates/cloudspec-sim/`; no specification exists yet
-(`blocks/` is pending). The plan is in `.engineering/`, the
-vision in [`docs/vision.md`](docs/vision.md), and what moves here from other repositories in
-[`docs/boundary.md`](docs/boundary.md).
+Status: planning. The first code is `crates/cloudspec-sim/` and a first slice of
+`crates/cloudspec/`; no specification exists yet (`blocks/` is pending). The plan is in
+`.engineering/`, the vision in [`docs/vision.md`](docs/vision.md), and what moves here from other
+repositories in [`docs/boundary.md`](docs/boundary.md).
 
 ## What it is meant to do
 
@@ -60,6 +60,30 @@ vision in [`docs/vision.md`](docs/vision.md), and what moves here from other rep
 | [weft](https://github.com/beyond10x/weft) | the runtime that realizes a cloudspec specification on a placement through ports and adapters; its first example specification is the enterprise multi-tenant cloud, whose tenancy, access, catalog, metering and consoles are the example's, not weft's core |
 | [substrate](https://github.com/beyond10x/substrate) | a runtime on one node (confined processes and workspaces) that weft's node-layer adapters use |
 | [codespec](https://github.com/beyond10x/codespec) | the same intermediate-representation approach for code: source to `cir/1` to source, checked by running both |
+
+## To try
+
+The first slice of the `cloudspec` CLI reads an agenticspec deployment bundle and writes plain
+Kubernetes manifests, for example for a local k3d cluster:
+
+```console
+cargo run -p cloudspec -- translate agenticspec \
+  --from fixtures/agenticspec/neutral/neutral.bundle.yaml --out control-plane-server.yaml
+cargo run -p cloudspec -- generate kubernetes \
+  --from fixtures/agenticspec/neutral/neutral.bundle.yaml --out manifests
+kubectl apply -f manifests/namespace-cluster.yaml \
+  -f manifests/statefulset-cluster-control-plane-server.yaml
+```
+
+`translate` writes a `cloudspec-architecture/1` document and its coverage report
+(`control-plane-server.coverage.json`). `generate` accepts the bundle or that document, writes one
+file per object plus `coverage.json` (not a manifest: apply the `.yaml` files only), and checks
+its own output: no secret or egress reference the input does not declare, no secret value. The
+check also runs alone:
+
+```console
+cargo run -p cloudspec -- check kubernetes --dir manifests --declared control-plane-server.yaml
+```
 
 ## Develop
 
