@@ -10,7 +10,8 @@
     "parts",
     "links",
     "border",
-    "parity"
+    "parity",
+    "journeys"
   ],
   "part": [
     "block",
@@ -27,6 +28,16 @@
     "carries": {
       "note": "a protocol, a contract operation, or the data set a link with data moves; blocks/ has no protocol block (layer 0) and no contract (layer 1) yet"
     },
+    "criticality": {
+      "from": "cloud.architecture.Link.criticality",
+      "enum": "cloud.architecture.LinkCriticality",
+      "note": "what the caller loses when the target fails; absent, required. A journey's blast radius follows required links and stops at degraded and optional ones",
+      "values": [
+        "required",
+        "degraded",
+        "optional"
+      ]
+    },
     "data": {
       "from": "cloud.architecture.Link.data",
       "enum": "cloud.architecture.DataDirection",
@@ -37,11 +48,26 @@
         "both"
       ]
     },
+    "fallback": {
+      "from": "cloud.architecture.Link.fallback_component_id",
+      "note": "the part a link with on_failure fallback calls instead; another use is unknown_value, a name of no part unknown_link_parts"
+    },
     "from": {
       "from": "cloud.architecture.Link.caller_component_id"
     },
     "from_port": {
       "note": "workload ports, docs/layers.md section 5; not in blocks/"
+    },
+    "on_failure": {
+      "from": "cloud.architecture.Link.on_failure",
+      "enum": "cloud.architecture.FailureHandling",
+      "note": "what the caller does when the target fails; fallback goes with fallback, the part it calls instead, and stops the blast radius",
+      "values": [
+        "fail",
+        "retry",
+        "fallback",
+        "queue"
+      ]
     },
     "protocol": {
       "from": "cloud.architecture.Link.protocol",

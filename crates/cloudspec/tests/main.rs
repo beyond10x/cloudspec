@@ -19,6 +19,7 @@ mod contracts;
 mod frontends;
 mod groups;
 mod host;
+mod journeys;
 mod packing;
 mod render;
 mod spread;

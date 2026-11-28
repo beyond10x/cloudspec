@@ -55,6 +55,35 @@ types:
     kind: enum
     variants: [Push, Pull, Both]
 
+  # New in cloudspec (story:journeys-single-point-of-failure): what a caller loses when the
+  # target of a link fails. `Required`: the caller fails with it; `Degraded`: the caller goes on
+  # with less; `Optional`: the caller goes on as before. A link without one is `Required`.
+  - name: cloud.architecture.LinkCriticality
+    kind: enum
+    variants: [Required, Degraded, Optional]
+
+  # story:journeys-single-point-of-failure: what the caller of a link does when its target fails:
+  # `Fail` gives up, `Retry` calls again, `Fallback` calls the part the link names as its
+  # fallback instead, `Queue` keeps the call for later.
+  - name: cloud.architecture.FailureHandling
+    kind: enum
+    variants: [Fail, Retry, Fallback, Queue]
+
+  # story:journeys-single-point-of-failure: a path a user takes through an architecture, from an
+  # actor outside the border (`from_component_id`) over links of the formation (`path`, in order,
+  # each starting where the one before ends) to the parts it reaches. The parts a required link
+  # on the path reaches, before a degraded or optional link or a fallback, are the parts whose
+  # failure fails the journey. Design-time: no runtime records a journey.
+  - name: cloud.architecture.Journey
+    kind: struct
+    fields:
+      - name: name
+        type: String
+      - name: from_component_id
+        type: cloud.shared.ComponentId
+      - name: path
+        type: List<cloud.shared.LinkId>
+
   # New in cloudspec (story:scope-parity): a parity constraint between scopes of an architecture,
   # design-time: work moves between them only when each named fact (a toolchain's commit, its
   # targets, the version of another toolchain) has the same value in every one of them. Checking
@@ -118,6 +147,10 @@ entities:
       # story:scope-parity: the parity constraints between the scopes its parts run in. Empty: none.
       - name: parity
         type: List<cloud.architecture.Parity>
+      # story:journeys-single-point-of-failure: the journeys users take through the formation.
+      # Empty: none. OPEN: no command changes them after creation.
+      - name: journeys
+        type: List<cloud.architecture.Journey>
       # cloudspec (C2): weft's `cluster_id` (the tenant cluster the formation deploys into) is
       # cut; tenant clusters are the multi-tenant example's.
     invariants:
@@ -294,9 +327,18 @@ entities:
       # story:data-links: absent on a link that moves no data set.
       - name: data
         type: Optional<cloud.architecture.DataDirection>
+      # story:journeys-single-point-of-failure: what the caller loses when the target fails
+      # (absent: Required), what it does then, and with Fallback the component it calls instead.
+      - name: criticality
+        type: Optional<cloud.architecture.LinkCriticality>
+      - name: on_failure
+        type: Optional<cloud.architecture.FailureHandling>
+      - name: fallback_component_id
+        type: Optional<cloud.shared.ComponentId>
     relations:
       - {name: caller, kind: references, target: cloud.architecture.Component, cardinality: one, via: caller_component_id}
       - {name: target, kind: references, target: cloud.architecture.Component, cardinality: one, via: target_component_id}
+      - {name: fallback, kind: references, target: cloud.architecture.Component, cardinality: one, via: fallback_component_id}
     lifecycle:
       initial: Declared
       states: [Declared]
@@ -808,6 +850,8 @@ commands:
       - {name: zones, type: List<cloud.shared.ZoneName>}
       # story:scope-parity (see Formation.parity). Empty: none.
       - {name: parity, type: List<cloud.architecture.Parity>}
+      # story:journeys-single-point-of-failure (see Formation.journeys). Empty: none.
+      - {name: journeys, type: List<cloud.architecture.Journey>}
     outcomes:
       - name: no-such-scope
         external: the scope does not exist or is closed
@@ -847,6 +891,7 @@ commands:
           quota_slice: []
           zones: input.zones
           parity: input.parity
+          journeys: input.journeys
         emits: [cloud.architecture.FormationCreated]
         payload:
           cloud.architecture.FormationCreated:
@@ -1487,6 +1532,10 @@ commands:
       - {name: protocol, type: cloud.architecture.LinkProtocol}
       - {name: port, type: cloud.edge.Port}
       - {name: data, type: Optional<cloud.architecture.DataDirection>}
+      # story:journeys-single-point-of-failure (see Link.criticality).
+      - {name: criticality, type: Optional<cloud.architecture.LinkCriticality>}
+      - {name: on_failure, type: Optional<cloud.architecture.FailureHandling>}
+      - {name: fallback_component_id, type: Optional<cloud.shared.ComponentId>}
     outcomes:
       # Scope isolation: the scope must be the caller's; it reads no row and answers like a
       # missing row (an input guard answers ahead of every row check).
@@ -1538,6 +1587,9 @@ commands:
           protocol: input.protocol
           port: input.port
           data: input.data
+          criticality: input.criticality
+          on_failure: input.on_failure
+          fallback_component_id: input.fallback_component_id
         emits: [cloud.architecture.LinkAdded]
         payload:
           cloud.architecture.LinkAdded:

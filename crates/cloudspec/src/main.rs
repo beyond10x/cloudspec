@@ -10,7 +10,7 @@
 //! cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>
 //! cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
 //!     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
-//! cloudspec check [--json] <architecture-or-contract>...
+//! cloudspec check [--json] [--strict] <architecture-or-contract>...
 //! cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>
 //! ```
 //!
@@ -130,7 +130,7 @@ const USAGE: &str = "usage:
   cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>
   cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
       [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
-  cloudspec check [--json] <architecture-or-contract>...
+  cloudspec check [--json] [--strict] <architecture-or-contract>...
   cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>";
 
 fn main() -> ExitCode {

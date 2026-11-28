@@ -13,7 +13,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 31] = [
+const RULES: [&str; 33] = [
     "activation_form",
     "border_without_part",
     "check_form",
@@ -28,6 +28,7 @@ const RULES: [&str; 31] = [
     "host_path_relative",
     "image_digest_missing",
     "instance_without_per",
+    "journey_broken",
     "link_declared_twice",
     "parity_form",
     "placement_form",
@@ -35,6 +36,7 @@ const RULES: [&str; 31] = [
     "run_as_missing",
     "secret_file_path_twice",
     "secret_file_relative",
+    "single_point_of_failure",
     "socket_cross_scope",
     "spread_single_instance",
     "unknown_block",
@@ -65,7 +67,16 @@ fn yaml_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 /// `cloudspec check --json` on the files: the exit code and the array it prints.
 fn check(files: &[String]) -> (Option<i32>, Vec<Value>) {
+    check_with(&[], files)
+}
+
+/// The rules whose findings are warnings: a refusal only with `--strict`.
+const WARNINGS: [&str; 1] = ["single_point_of_failure"];
+
+/// `cloudspec check --json` with the given flags on the files.
+fn check_with(flags: &[&str], files: &[String]) -> (Option<i32>, Vec<Value>) {
     let mut args = vec!["check", "--json"];
+    args.extend_from_slice(flags);
     args.extend(files.iter().map(String::as_str));
     let run = cloudspec(&args);
     let out: Value = serde_json::from_slice(&run.stdout).unwrap_or_else(|e| {
@@ -300,7 +311,32 @@ fn each_broken_architecture_is_refused_for_its_rule_alone() {
     );
     for (p, rule) in paths.iter().zip(&want) {
         let rule = rule.as_str();
-        let (code, reports) = check(&[p.to_string_lossy().into_owned()]);
+        let file = [p.to_string_lossy().into_owned()];
+        let (code, reports) = if WARNINGS.contains(&rule) {
+            // A warning rule: valid with warnings of that rule alone, refused with --strict.
+            let (code, reports) = check(&file);
+            let r = &reports[0];
+            assert_eq!(code, Some(0), "{rule}: {r:#}");
+            assert_eq!(r["valid"], true, "{rule}");
+            assert_eq!(r["violations"].as_array().unwrap().len(), 0, "{rule}");
+            let warned: Vec<&Value> = r["warnings"].as_array().unwrap().iter().collect();
+            assert!(
+                !warned.is_empty()
+                    && warned
+                        .iter()
+                        .all(|w| w["rule"] == rule && w["gate"] == false),
+                "{rule}: {r:#}"
+            );
+            check_with(&["--strict"], &file)
+        } else {
+            let (code, reports) = check(&file);
+            assert_eq!(
+                reports[0]["warnings"],
+                serde_json::json!([]),
+                "{rule}: no warning beside the refusal"
+            );
+            (code, reports)
+        };
         let r = &reports[0];
         assert_eq!(code, Some(1), "{rule}");
         assert_eq!(r["valid"], false, "{rule}");

@@ -1087,6 +1087,79 @@ parts:
   process workloads for `generate systemd`; `architectures/broken/container_cycle.yaml` is the
   broken architecture of the rule.
 
+## Journeys and single points of failure
+
+A **journey** is a path a user takes through an architecture: from an actor outside the border,
+over links, to the parts it reaches (`cloud.architecture.Journey`, `Formation.journeys`, layer 9).
+A link says what its caller loses when the target fails, `criticality: required | degraded |
+optional` (default `required`, `cloud.architecture.Link.criticality`), and what the caller does
+then, `on_failure: fail | retry | fallback | queue` (`Link.on_failure`); with `fallback` the link
+names the part it calls instead, `fallback: <part>` (`Link.fallback_component_id`). The check
+judges the document alone, with no simulation.
+
+```yaml
+links:
+- {from: customer, to: gateway, carries: http, protocol: http}
+- {from: gateway, to: cart, carries: http, protocol: http, on_failure: retry}
+- {from: orders, to: payments, carries: http, protocol: http, on_failure: fallback, fallback: ledger}
+- {from: search, to: reviews, carries: http, protocol: http, criticality: optional}
+journeys:
+- {name: checkout, from: customer, path: [customer->gateway, gateway->cart:http, cart->orders, orders->payments]}
+```
+
+- A link of a path is written `from->to`, or `from->to:carries` when more than one link joins
+  the two parts. `journey_broken`, at `journeys[<i>]...`, subject the journey's name: a journey
+  that is no `{name, from, path}`, a name used before, a `from` that is no part or no actor
+  (`block: actors`), an empty path, a link reference naming no link or more than one, a path
+  that does not start at `from` or whose links do not chain (each starts where the one before
+  it ends), and a first link whose target is not on the border.
+- `on_failure: fallback` without `fallback`, and `fallback` with another `on_failure`, are
+  `unknown_value`; a `fallback` naming no part is `unknown_link_parts`.
+- **Blast radius** of a journey: walking its path from the actor, each part a `required` link
+  reaches, up to the first link that is `degraded` or `optional` or falls back. The caller of
+  such a link survives the failure of its target, and so of every part past it.
+- `single_point_of_failure`: a workload in the blast radius of a journey (not external) that
+  - has one instance (`one_instance`; no `replicas` is one, `{value, vary}` judged by its value);
+  - has more, but no required `spread` (§ Spread) keeps them apart (`one_failure_domain`);
+  - holds an exclusive volume (`exclusive_volume`): a `resources` volume `per` it of access
+    `read_write_once` (the default) or sharing `exclusive`, which one instance alone reaches, or
+    a host directory (`volumes`), which ties an instance to its host.
+
+  One finding per journey, part and reason. A part of another block is not judged. A finding is
+  a warning: the file stays valid and `cloudspec check` exits 0. With `--strict` every warning is
+  a violation (`gate: true`) and the file is refused.
+- Failure domains judged: the instance count, a required spread over `node` or `zone`, and
+  exclusive volumes. Not judged yet: the node pool and the zone of layer 2 each node sits in
+  (`story:node-pools-in-architecture`). The blast radius follows links, not containment: a scope
+  or a volume is in no journey's blast radius by itself.
+
+`cloudspec check --json` adds to the object of each file:
+
+- `warnings`: the findings that do not gate, each `{rule, gate: false, message, subject, journey,
+  part, reason}`, `subject` the part; with `--strict` the same objects are in `violations` with
+  `gate: true` and `warnings` is empty. `kpis` counts a rule's warnings and violations alike.
+  Present (empty) on every architecture and contract document.
+- `resilience`, on a document that declares `journeys`: `journeys` (the names of the journeys
+  that passed the check, in document order), `judged` (`instances`, `spread`,
+  `exclusive_volume`), `not_judged` (`node_pool`, `zone`), `note` (what each word means), and
+  `blast_radius`: every part of the document, by name, with the sorted names of the journeys that
+  fail when it fails (empty when none).
+
+```json
+"warnings": [{"rule": "single_point_of_failure", "gate": false, "subject": "cart",
+  "journey": "checkout", "part": "cart", "reason": "one_instance", "message": "journeys[1] checkout: cart has one instance; ..."}],
+"resilience": {"journeys": ["browse", "checkout"], "judged": ["instances", "spread", "exclusive_volume"],
+  "not_judged": ["node_pool", "zone"], "note": "...",
+  "blast_radius": {"cart": ["checkout"], "gateway": ["browse", "checkout"], "payments": [], "...": []}}
+```
+
+The text report prints `<file>: valid, <n> warnings` and one line per warning,
+`<file>: <part> [single_point_of_failure] warning: <message>`. `render html` with that check
+result (`--check`) marks each finding's part at level `info` and lists the findings in the panel
+"Warnings" and the blast radius in the panel "Blast radius". `architectures/journeys.yaml` shows
+each reason once on two journeys, none on a part of two instances spread over nodes, and each
+spread in its manifests (`fixtures/kubernetes/journeys`).
+
 ## Rendering by layer
 
 `cloudspec render html` draws the stack: the top-level regions of the page model are bands, one
@@ -1153,6 +1226,8 @@ work on either side (`vision.md` § 15).
     workload `provides: [{contract, port?, guarantees?}]` (§ Contract documents and packs);
   - `border`: the names of the parts that face outside (the ingresses and the external
     dependencies);
+  - `journeys`: the paths users take, `[{name, from: <actor>, path: [<link>...]}]`, and on a link
+    `criticality`, `on_failure` and `fallback` (§ Journeys and single points of failure);
   - containment: `in: <part>` places a part inside another (a component in a zone, a scope, a
     group or a node pool; no chain of `in` comes back to its part, `container_cycle`); `per:
     <part>` makes one copy per instance of another part (a store per agent);
@@ -1173,14 +1248,18 @@ work on either side (`vision.md` § 15).
   generator and stay there.
 - `architectures/broken/<rule_id>.yaml`: one architecture per rule, valid except for that rule and
   refused for it alone; a contract document it names lies beside it as
-  `<rule_id>.contract.yaml`. A test fails when a rule of the check has no file here, unless the
+  `<rule_id>.contract.yaml`. The file of a rule whose findings are warnings
+  (`single_point_of_failure`) is valid with warnings of that rule alone and refused for it alone
+  with `--strict`. A test fails when a rule of the check has no file here, unless the
   test lists the rule as covered elsewhere with the reason.
 - `contracts/<pack>/<contract>.yaml`, format `cloudspec-contract/1`: the contract packs
   (§ Contract documents and packs), compiled into the CLI.
-- The checker: `cloudspec check --json <architecture>...` prints a JSON array, one object per
-  file: `file`, `architecture`, `parts`, `links`, `valid`, `violations` (each `{rule, gate,
-  message, subject}`; `subject` is a part name, or a link written `from->to:carries`), and `kpis`,
-  the count per rule. An unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
+- The checker: `cloudspec check --json [--strict] <architecture>...` prints a JSON array, one
+  object per file: `file`, `architecture`, `parts`, `links`, `valid`, `violations` (each `{rule,
+  gate, message, subject}`; `subject` is a part name, or a link written `from->to:carries`),
+  `warnings` (the findings that do not gate, `gate: false`; violations with `--strict`),
+  `resilience` (on a document with journeys: the blast radius of each part, § Journeys and single
+  points of failure), and `kpis`, the count per rule. An unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
   when a gate counts a violation. Reference: `orgspec check --json`. `parts` and `links` are
   counts. The rules are in `crates/cloudspec/src/arch/mod.rs`; one broken architecture per rule
   is under `architectures/broken/`, and `architectures/minimal.yaml` is the valid example they
