@@ -7,7 +7,7 @@ title: Conformance synthesis of blocks/ within budget
 relations:
 - decomposes: epic:building-blocks
 - serves: vision:cloudspec
-revision: 2
+revision: 3
 ---
 ## Epic
 
@@ -29,3 +29,4 @@ Decomposes `epic:building-blocks`: a consumer that vendors `blocks/` can synthes
 - `cloud.claims.DeclareClaim` (`blocks/5-workloads/claims.yaml`): guards reading a resource class row and a unit row together; either group alone about 8.5 s, both 22.1 s on the second subset.
 - The full `blocks/` without the four declarations still ran past 300 s: the rest grows faster than its size. Reported to the ess maintainers; dropping `one_time_response` would drop a guarantee and waits for their answer.
 - Next here: split the unit checks of DeclareClaim into a step command.
+- `PlanFromSource` and the Optional translator (story:cloudspec-source-without-translator, commit f7b9312): a minimal subset (shared, scope, deployments, stand-in artifacts and architecture) went from 1.60-1.65 s to 3.72-3.92 s, 3 runs each. About +0.5 s from the Optional input and the digests, +0.35 s per new refusal of SubmitDeploymentSource, +1.1 s from a second command that creates a Plan. The 10 % bound of that story moved here; the full subset ran past 300 s before the change.
