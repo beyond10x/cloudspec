@@ -47,6 +47,9 @@ pub struct Block {
     pub from: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// The fields of the document's `part` list a part of this block takes; absent: all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, Field>,
     /// The kinds of the block, each with its own fields; empty: `kind` is no field of its own.
@@ -201,6 +204,11 @@ pub fn compile(ir_doc: &Json, table: &str) -> Result<String, String> {
         if let Some(from) = &b.from {
             if !ir.resolves(from) {
                 errors.push(format!("blocks.{bn}: from {from} names nothing in blocks/"));
+            }
+        }
+        for k in b.part.iter().flatten() {
+            if !f.part.contains(k) {
+                errors.push(format!("blocks.{bn}.part: {k} is no field of part"));
             }
         }
         for (name, field) in &mut b.fields {

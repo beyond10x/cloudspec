@@ -2,12 +2,15 @@
 format: aep.planning-md/3
 id: story:subsystem-groups
 kind: story
-status: draft
+status: active
 title: Subsystems as grouping parts, rendered collapsed
 relations:
 - decomposes: epic:studio
 - serves: vision:cloudspec
-revision: 2
+revision: 4
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T14:19:05Z", actor: "human:operator", revision: 3}
+- {from: "proposed", to: "active", at: "2026-11-28T14:19:05Z", actor: "human:operator", revision: 4}
 ---
 ## Epic
 

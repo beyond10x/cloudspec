@@ -111,12 +111,14 @@ actors:
       - cloud.architecture.CreateConfig
       - cloud.architecture.CreateEnvironment
       - cloud.architecture.CreateFormation
+      - cloud.architecture.CreateGroup
       - cloud.architecture.CreatePreviewEnvironment
       - cloud.architecture.MountConfig
       - cloud.architecture.RemoveComponent
       - cloud.architecture.RemoveConfig
       - cloud.architecture.RemoveConfigOverride
       - cloud.architecture.RemoveFromBorder
+      - cloud.architecture.RemoveGroup
       - cloud.architecture.RemoveLink
       - cloud.architecture.RemoveRoute
       - cloud.architecture.RemoveScale

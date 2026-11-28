@@ -39,12 +39,18 @@
 //!   socket path, a `bind` on a socket or an `activation` other than `none` or `socket`, a
 //!   `published` on a socket or a loopback port or outside 1-65535, a link `to_port` naming the
 //!   served number of a port published on another, and
-//!   for an `environment` that is no map from a variable name to a scalar.
+//!   for an `environment` that is no map from a variable name to a scalar or `{secret, key?}`
+//!   (on a service, an agent or a process), an `args` that is no list of strings and a
+//!   `secret_files` entry that is no `{secret, key?, path}`, and for a group whose `in` names a
+//!   part that is neither a scope nor a group (`story:subsystem-groups`);
+//! - `secret_file_relative`: a `secret_files` path that is not absolute, and
+//!   `secret_file_path_twice`: two secret files of one workload on one path
+//!   (`story:workload-config-env-args`).
 
 use serde_norway::Value;
 
 use super::Checker;
-use crate::yaml::{entries, str_at, text};
+use crate::yaml::{entries, seq, str_at, text};
 
 /// A value as written, or the `value` of a `{value, vary}`.
 fn given(v: &Value) -> &Value {
@@ -93,6 +99,9 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
         if let Some(v) = p.get("volumes") {
             volumes(c, pn, &pp, v);
         }
+        if matches!(str_at(p, &["kind"]), Some("service" | "agent" | "process")) {
+            config(c, pn, &pp, p);
+        }
         ports(c, pn, &pp, p);
         checks(c, pn, &pp, p);
         deployer_paths(c, pn, &pp, p);
@@ -110,6 +119,21 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
     if str_at(p, &["block"]) == Some("scope") {
         if let Some(v) = p.get("placement") {
             placement(c, pn, &pp, v);
+        }
+    }
+    if super::groups::is_group(p) {
+        if let Some(i) = str_at(p, &["in"]) {
+            let holder = parts.iter().find(|(n, _)| *n == i).map(|(_, x)| *x);
+            if let Some(h) = holder {
+                if str_at(h, &["block"]) != Some("scope") && !super::groups::is_group(h) {
+                    c.add(
+                        "unknown_value",
+                        pn,
+                        &format!("{pp}.in"),
+                        format!("{pp}.in: {i} is no scope and no group; a group sits in a scope, in another group or at the top"),
+                    );
+                }
+            }
         }
     }
 }
@@ -208,22 +232,6 @@ fn process(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             &format!("{pp}.run_as"),
             format!("{pp}.run_as: isolation none runs as a named host user; run_as: {{user: <name> | deployer}} is missing"),
         );
-    }
-    if let Some(env) = p.get("environment") {
-        let ok = env.as_mapping().is_some_and(|m| {
-            m.iter().all(|(k, v)| {
-                k.as_str().is_some_and(variable)
-                    && matches!(v, Value::String(_) | Value::Number(_) | Value::Bool(_))
-            })
-        });
-        if !ok {
-            c.add(
-                "unknown_value",
-                pn,
-                &format!("{pp}.environment"),
-                format!("{pp}.environment: a map from a variable name (a letter or _, then letters, digits and _) to a string, a number or a bool"),
-            );
-        }
     }
     if let Some(u) = p.get("upgrade") {
         let ok = match u {
@@ -462,7 +470,6 @@ pub fn deployer_word(x: &str) -> bool {
 /// values of `environment` (`<pp>.environment.<name>`) and the paths of `environment_files`
 /// (`<pp>.environment_files[<i>].path`).
 fn words<'a>(pp: &str, p: &'a Value) -> Vec<(String, &'a str)> {
-    let seq = crate::yaml::seq;
     let mut found = Vec::new();
     for (i, w) in seq(p.get("command")).iter().enumerate() {
         if let Some(w) = w.as_str() {
@@ -508,12 +515,79 @@ pub fn instance_words<'a>(pp: &str, p: &'a Value) -> Vec<(String, &'a str)> {
         .collect()
 }
 
-/// A variable name of an environment: a letter or `_`, then letters, digits and `_`.
-fn variable(x: &str) -> bool {
-    x.chars()
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-        && x.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+/// The environment, arguments and secret files of a service, an agent or a process
+/// (`story:workload-config-env-args`): `environment` a map from a variable name to a text or
+/// `{secret, key?}`, `args` a list of texts, each `secret_files` entry `{secret, key?, path}`
+/// (`unknown_value` otherwise), its path absolute (`secret_file_relative`) and no two on one path
+/// (`secret_file_path_twice`). The format admits `args` on a service or an agent only.
+fn config(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
+    if let Some(env) = p.get("environment") {
+        if !crate::config::environment_form(env) {
+            c.add(
+                "unknown_value",
+                pn,
+                &format!("{pp}.environment"),
+                format!("{pp}.environment: a map from a variable name (a letter or _, then letters, digits and _) to a string, a number, a bool or {{secret: <name>, key?: <key>}}, a secret by name and never its value"),
+            );
+        }
+    }
+    if let Some(a) = p.get("args") {
+        if !crate::config::args_form(a) {
+            c.add(
+                "unknown_value",
+                pn,
+                &format!("{pp}.args"),
+                format!("{pp}.args: a list of strings, the arguments of the program"),
+            );
+        }
+    }
+    if let Some(v) = p.get("secret_files") {
+        if v.as_sequence().is_none() {
+            c.add(
+                "unknown_value",
+                pn,
+                &format!("{pp}.secret_files"),
+                format!(
+                    "{pp}.secret_files: a list of {{secret: <name>, key?: <key>, path: <abs>}}"
+                ),
+            );
+        }
+    }
+    let mut seen: Vec<&str> = Vec::new();
+    for (i, x) in seq(p.get("secret_files")).iter().enumerate() {
+        let fp = format!("{pp}.secret_files[{i}]");
+        let Some(f) = crate::config::secret_file(x) else {
+            c.add(
+                "unknown_value",
+                pn,
+                &fp,
+                format!("{fp}: {{secret: <name>, key?: <key>, path: <abs>}}, a secret by name mounted read-only at an absolute path"),
+            );
+            continue;
+        };
+        if !f.path.starts_with('/') {
+            c.add(
+                "secret_file_relative",
+                pn,
+                &format!("{fp}.path"),
+                format!(
+                    "{fp}.path: {} is not absolute; a secret file is mounted at an absolute path",
+                    f.path
+                ),
+            );
+        }
+        let path = f.path.trim_end_matches('/');
+        if seen.contains(&path) {
+            c.add(
+                "secret_file_path_twice",
+                pn,
+                &format!("{fp}.path"),
+                format!("{fp}.path: {} is the path of an earlier secret file of {pn}; one path holds one secret file", f.path),
+            );
+        } else {
+            seen.push(path);
+        }
+    }
 }
 
 /// Host directories: each `{host_path: <abs>, mount: same | <abs>, mode: ro | rw}`.
@@ -674,7 +748,8 @@ fn published_twice(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
     }
 }
 
-/// The scope part a part is in, following `in`; `None` outside every scope.
+/// The scope part a part is in, following `in` past every group and other container: its
+/// innermost scope; `None` outside every scope (or on a cycle of `in`, which the check refuses).
 pub fn scope_of<'a>(parts: &[(&'a str, &'a Value)], name: &'a str) -> Option<&'a str> {
     let mut at = name;
     for _ in 0..=parts.len() {

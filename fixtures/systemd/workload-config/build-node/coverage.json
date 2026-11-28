@@ -1,0 +1,83 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate systemd",
+      "status": "refused",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:8e9e784eeb2676ac881e761d25115801f7afbf3b8f69573490c586ddf4d7a74b"
+      },
+      "counts": {
+        "mapped": 7,
+        "mapped_with_loss": 0,
+        "refused": 4
+      },
+      "entries": [
+        {
+          "object": "parts.build-node",
+          "status": "mapped",
+          "note": "the scope whose units are written"
+        },
+        {
+          "object": "parts.poold",
+          "status": "mapped",
+          "to": "user/poold.service",
+          "note": "a user unit run as the deploying user; ExecStart= from command; poold is looked up on systemd's fixed search path, not a user's PATH"
+        },
+        {
+          "object": "parts.poold.isolation",
+          "status": "mapped",
+          "note": "none: no sandbox directive; the process has the rights of the deploying user"
+        },
+        {
+          "object": "parts.poold.run_as",
+          "status": "mapped",
+          "to": "user/poold.service",
+          "note": "deployer: a user unit, installed in the deploying user's systemd --user (~/.config/systemd/user)"
+        },
+        {
+          "object": "parts.poold.upgrade",
+          "status": "mapped",
+          "note": "not declared, restart: a new version starts with systemctl restart"
+        },
+        {
+          "object": "parts.poold.restart",
+          "status": "mapped",
+          "to": "Restart=on-failure",
+          "note": "not declared: systemd starts the process again when it fails"
+        },
+        {
+          "object": "parts.poold.environment.POOLD_TOKEN",
+          "status": "refused",
+          "rule": "environment_secret_no_systemd_form",
+          "note": "POOLD_TOKEN from secret pool-token, key POOLD_TOKEN: systemd hands a credential (LoadCredential=) to a process as a file under $CREDENTIALS_DIRECTORY, never as a variable, and an Environment= line would put the value in the unit file"
+        },
+        {
+          "object": "parts.poold.environment.POOLD_SIGNING",
+          "status": "refused",
+          "rule": "environment_secret_no_systemd_form",
+          "note": "POOLD_SIGNING from secret pool-signing, key private: systemd hands a credential (LoadCredential=) to a process as a file under $CREDENTIALS_DIRECTORY, never as a variable, and an Environment= line would put the value in the unit file"
+        },
+        {
+          "object": "parts.poold.environment",
+          "status": "mapped",
+          "to": "Environment=",
+          "note": "one Environment= line per variable, in document order (1)"
+        },
+        {
+          "object": "parts.poold.secret_files[0]",
+          "status": "refused",
+          "rule": "secret_file_no_systemd_form",
+          "note": "secret pool-token at /etc/poold/token: LoadCredential= places a credential under $CREDENTIALS_DIRECTORY, not at a path the unit names, and the architecture names no credential file on the host to load it from"
+        },
+        {
+          "object": "parts.api",
+          "status": "refused",
+          "rule": "container_no_systemd_form",
+          "note": "service workload api runs a container image; a systemd unit runs a host program, and the format gives a service no command"
+        }
+      ]
+    }
+  ]
+}

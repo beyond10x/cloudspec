@@ -39,6 +39,12 @@ parts:
     - name: payments
     secrets:
     - api-token
+    environment:
+      API_LOG: info
+      API_TOKEN: {secret: api-token}
+    args: [--verbose]
+    secret_files:
+    - {secret: api-token, key: token, path: /etc/api/token}
   helper:
     block: workloads
     kind: agent

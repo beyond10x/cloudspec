@@ -1,0 +1,33 @@
+format: cloudspec-architecture/1
+architecture: workload-config-host
+summary: A host process and a service on one build node, each with environment and secrets; systemd maps the text environment of the process and refuses each secret form and the service by name.
+parts:
+  build-node:
+    block: scope
+  poold:
+    block: workloads
+    kind: process
+    shape: daemon
+    in: build-node
+    command: [poold, serve]
+    isolation: none
+    run_as: {user: deployer}
+    environment:
+      POOLD_LOG: info
+      POOLD_TOKEN: {secret: pool-token}
+      POOLD_SIGNING: {secret: pool-signing, key: private}
+    secret_files:
+    - {secret: pool-token, path: /etc/poold/token}
+  api:
+    block: workloads
+    kind: service
+    in: build-node
+    replicas: 1
+    image: registry.example/api@sha256:0000000000000000000000000000000000000000000000000000000000000004
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    environment:
+      ALLOWED_HOSTS: localhost
+    args: [--verbose]

@@ -32,6 +32,9 @@ spec:
       containers:
       - name: gateway
         image: registry.example:5000/workstation/agenticspec-core@sha256:0000000000000000000000000000000000000000000000000000000000000001
+        args:
+        - --log-format
+        - json
         resources:
           requests:
             cpu: 500m
@@ -47,6 +50,16 @@ spec:
           httpGet:
             path: /ready
             port: 8081
+        env:
+        - name: ALLOWED_HOSTS
+          value: gateway.agents.svc,localhost
+        - name: MODEL_CREDENTIAL
+          valueFrom:
+            secretKeyRef:
+              name: model-api-key
+              key: MODEL_CREDENTIAL
+        - name: PORT
+          value: '8081'
         envFrom:
         - secretRef:
             name: model-api-key

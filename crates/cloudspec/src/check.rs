@@ -2,8 +2,9 @@
 //! `story:generate-out-kubernetes`). It refuses:
 //!
 //! - `secret_undeclared`: a reference to a secret the architecture does not declare for the part
-//!   (`secretKeyRef`, `secretRef`, a `secret` volume or projection, `imagePullSecrets`, a `Secret`
-//!   object, a kustomize `secretGenerator` entry);
+//!   (in `secrets`, an `environment` variable or a `secret_files` entry): `secretKeyRef`,
+//!   `secretRef`, a `secret` volume or projection, `imagePullSecrets`, a `Secret` object, a
+//!   kustomize `secretGenerator` entry;
 //! - `secret_value`: a `Secret` with `data` or `stringData`, a `secretGenerator` with `literals`,
 //!   `files` or `envs`;
 //! - `egress_undeclared`: a destination in the egress annotation the part does not declare, or an
@@ -129,8 +130,7 @@ fn declared(arch: &Value, part: Option<&str>) -> Declared {
         if part.is_some_and(|x| x != pn) {
             continue;
         }
-        d.secrets
-            .extend(seq(p.get("secrets")).iter().filter_map(text));
+        d.secrets.extend(crate::config::secret_names(p));
         d.egress
             .extend(seq(p.get("egress")).iter().filter_map(dest));
     }

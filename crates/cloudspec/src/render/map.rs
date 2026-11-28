@@ -16,6 +16,15 @@
 //!   layer 3 when no workload is drawn; a scope with `per` is one copy per instance of that part.
 //!   A workload whose `in` names a scope sits in that region; a part of another layer sits in
 //!   its own band and names the scope in a badge `scope`.
+//! - `group` parts (layer 9, no runtime meaning) are regions too, nested with the scopes by `in`:
+//!   a group in a scope inside that scope's region, a scope in a group inside the group's, a
+//!   group at the top in the band that holds the scopes. A workload whose `in` names a group sits
+//!   in that region; a part of another layer stays in its band and names its scope and its nearest
+//!   group in the badges `scope` and `group`. A group with no group above it is top-level: the
+//!   page model marks it to be drawn collapsed once the renderer can (`region`). The panel
+//!   "Groups" lists each group with its place, whether it is top-level, its number of parts and
+//!   its summary; the panel "Links between groups" sums the links as the collapsed page draws
+//!   them, by top-level group (`group_links`).
 //! - With a binding, one node of group `binding` in the band of layer 10: its name, the runtime
 //!   of each role, the image_build provider, the target's registry or images.
 //! - Every other part is a node of a group: `workload`, `stream`, `need` (a part whose block is a
@@ -65,6 +74,7 @@ use serde_json::Value as Json;
 use serde_norway::Value;
 
 use super::layers;
+use crate::arch::groups;
 use crate::yaml::{entries, seq, str_at, text};
 
 /// The badges drawn on a node's card, what tells the parts of a group apart; every other property
@@ -271,21 +281,127 @@ fn properties(p: &Value, border: bool) -> Vec<Badge> {
     out
 }
 
-/// The region tree below `parent`, in document order. A top-level scope is `in` its band (`band`,
-/// the band's label), so no region is headed by its own label.
-fn regions(scopes: &[(&str, &Value)], parent: Option<&str>, band: &str) -> Vec<Region> {
-    let names: Vec<&str> = scopes.iter().map(|(n, _)| *n).collect();
-    scopes
+/// One region of the page. `collapsed`: whether the renderer draws it closed by default, as one
+/// card whose edges are summed with their count; true for each top-level group. The renderer
+/// pinned in `Cargo.toml` (277e0e5) has no such field: at the re-pin to the renderer with
+/// collapsed regions, the `let` below goes and the literal gains the line `collapsed,`.
+fn region(
+    id: &str,
+    label: &str,
+    inside: String,
+    per: Option<String>,
+    regions: Vec<Region>,
+    collapsed: bool,
+) -> Region {
+    let _ = collapsed;
+    Region {
+        id: id.into(),
+        label: label.into(),
+        r#in: Some(inside),
+        per,
+        regions,
+    }
+}
+
+/// The region tree of the containers (scopes and groups) below `parent`, in document order. A
+/// top-level container is `in` its band (`band`, the band's label), so no region is headed by its
+/// own label; a group with no group above it is collapsed ([`region`]).
+fn regions(
+    containers: &[(&str, &Value)],
+    all: &[(&str, &Value)],
+    parent: Option<&str>,
+    band: &str,
+) -> Vec<Region> {
+    let names: Vec<&str> = containers.iter().map(|(n, _)| *n).collect();
+    containers
         .iter()
         .filter(|(_, p)| str_at(p, &["in"]).filter(|i| names.contains(i)) == parent)
-        .map(|(n, p)| Region {
-            id: (*n).into(),
-            label: (*n).into(),
-            r#in: Some(parent.unwrap_or(band).into()),
-            per: str_at(p, &["per"]).map(Into::into),
-            regions: regions(scopes, Some(n), band),
+        .map(|(n, p)| {
+            let top = groups::is_group(p) && groups::groups_of(all, n).is_empty();
+            region(
+                n,
+                n,
+                parent.unwrap_or(band).into(),
+                str_at(p, &["per"]).map(Into::into),
+                regions(containers, all, Some(n), band),
+                top,
+            )
         })
         .collect()
+}
+
+/// The panel "Groups": each group in document order with the part it sits in, whether it is
+/// top-level (no group above it: the renderer draws it collapsed once it can), the number of the
+/// other parts inside it at any depth and its summary.
+fn groups_panel(all: &[(&str, &Value)]) -> Option<Panel> {
+    let rows: Vec<Vec<String>> = all
+        .iter()
+        .filter(|(_, p)| groups::is_group(p))
+        .map(|(g, p)| {
+            let inside = all
+                .iter()
+                .filter(|(n, x)| !groups::is_group(x) && groups::groups_of(all, n).contains(g))
+                .count();
+            let top = groups::groups_of(all, g).is_empty();
+            vec![
+                (*g).into(),
+                str_at(p, &["in"]).unwrap_or("").into(),
+                if top { "yes" } else { "no" }.into(),
+                inside.to_string(),
+                str_at(p, &["summary"]).unwrap_or("").into(),
+            ]
+        })
+        .collect();
+    (!rows.is_empty()).then(|| Panel {
+        title: "Groups".into(),
+        columns: ["group", "in", "top-level", "parts", "summary"]
+            .map(String::from)
+            .to_vec(),
+        rows,
+        place: Place::Below,
+    })
+}
+
+/// The panel "Links between groups": the links summed as the page draws them with every top-level
+/// group collapsed. Each end is the top-level group the part sits in, or the part when it sits in
+/// no group; a link inside one top-level group, between two parts in no group, or with an end that
+/// is a scope or no part is not counted. Rows sorted by from and to.
+fn group_links(all: &[(&str, &Value)], links: &[Value]) -> Option<Panel> {
+    if !all.iter().any(|(_, p)| groups::is_group(p)) {
+        return None;
+    }
+    let end = |x: &str| -> Option<(String, bool)> {
+        let (n, p) = all.iter().find(|(n, _)| *n == x)?;
+        if str_at(p, &["block"]) == Some("scope") {
+            return None;
+        }
+        let top = groups::groups_of(all, n).last().copied();
+        Some(match top {
+            Some(g) => (g.into(), true),
+            None => ((*n).into(), groups::is_group(p)),
+        })
+    };
+    let mut sums: BTreeMap<(String, String), u64> = BTreeMap::new();
+    for l in links {
+        let (Some(from), Some(to)) = (str_at(l, &["from"]), str_at(l, &["to"])) else {
+            continue;
+        };
+        let (Some((a, ga)), Some((b, gb))) = (end(from), end(to)) else {
+            continue;
+        };
+        if a != b && (ga || gb) {
+            *sums.entry((a, b)).or_default() += 1;
+        }
+    }
+    Some(Panel {
+        title: "Links between groups".into(),
+        columns: ["from", "to", "links"].map(String::from).to_vec(),
+        rows: sums
+            .into_iter()
+            .map(|((a, b), n)| vec![a, b, n.to_string()])
+            .collect(),
+        place: Place::Side,
+    })
 }
 
 /// Drops from the cards each badge whose value is the same on every card of a group of two or
@@ -508,12 +624,20 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
         .copied()
         .filter(|(_, p)| str_at(p, &["block"]) == Some("scope"))
         .collect();
+    // Scopes and groups are regions, never nodes.
+    let containers: Vec<(&str, &Value)> = all
+        .iter()
+        .copied()
+        .filter(|(_, p)| str_at(p, &["block"]) == Some("scope") || groups::is_group(p))
+        .collect();
     let parts: Vec<(&str, &Value)> = all
         .iter()
         .copied()
-        .filter(|(_, p)| str_at(p, &["block"]) != Some("scope"))
+        .filter(|(_, p)| str_at(p, &["block"]) != Some("scope") && !groups::is_group(p))
         .collect();
     let is_scope = |n: &str| scopes.iter().any(|(s, _)| *s == n);
+    let is_container = |n: &str| containers.iter().any(|(s, _)| *s == n);
+    let is_group = |n: &str| all.iter().any(|(s, p)| *s == n && groups::is_group(p));
     let links = seq(arch.get("links"));
 
     let layer_of = |p: &Value| layers::of(str_at(p, &["block"]).unwrap_or(""));
@@ -526,7 +650,7 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
         layers::SCOPE
     };
     let mut present: Vec<Option<u32>> = parts.iter().map(|(_, p)| layer_of(p)).collect();
-    if !scopes.is_empty() {
+    if !containers.is_empty() {
         present.push(Some(scope_layer));
     }
     if inputs.binding.is_some() {
@@ -551,11 +675,27 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
         let layer = layer_of(p);
         let mut badges = properties(p, border.iter().any(|b| b == n));
         badges.insert(1, badge("layer", layers::band_label(layer)));
-        let scope = str_at(p, &["in"]).filter(|i| is_scope(i));
-        let region = match scope {
+        let holder = str_at(p, &["in"]).filter(|i| is_container(i));
+        let region = match holder {
             Some(s) if layer == Some(layers::WORKLOADS) => s.to_string(),
-            Some(s) => {
-                badges.insert(2, badge("scope", s.into()));
+            Some(_) => {
+                // A part of another layer stays in its band and names the scope and the group it
+                // sits in: the first container above it that is no group, and the nearest group.
+                let inner = groups::groups_of(&all, n);
+                let scope = groups::chain(&all, n)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .skip(1)
+                    .find(|c| !is_group(c))
+                    .filter(|c| is_scope(c));
+                let mut at = 2;
+                if let Some(s) = scope {
+                    badges.insert(at, badge("scope", s.into()));
+                    at += 1;
+                }
+                if let Some(g) = inner.first() {
+                    badges.insert(at, badge("group", (*g).into()));
+                }
                 band_of(layer)
             }
             None => band_of(layer),
@@ -583,16 +723,19 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
         .collect();
     let bands: Vec<Region> = present
         .iter()
-        .map(|&l| Region {
-            id: band_of(l),
-            label: layers::band_name(l),
-            r#in: Some(layers::band_in(l)),
-            per: None,
-            regions: if l == Some(scope_layer) {
-                regions(&scopes, None, &layers::band_name(l))
-            } else {
-                Vec::new()
-            },
+        .map(|&l| {
+            region(
+                &band_of(l),
+                &layers::band_name(l),
+                layers::band_in(l),
+                None,
+                if l == Some(scope_layer) {
+                    regions(&containers, &all, None, &layers::band_name(l))
+                } else {
+                    Vec::new()
+                },
+                false,
+            )
         })
         .collect();
 
@@ -659,6 +802,8 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
     let why = |x: &str| {
         if is_scope(x) {
             format!("{x} is a scope, drawn as a region")
+        } else if is_group(x) {
+            format!("{x} is a group, drawn as a region")
         } else {
             format!("{x} is no part")
         }
@@ -784,6 +929,8 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
             place: Place::Side,
         });
     }
+    panels.extend(group_links(&all, links));
+    panels.extend(groups_panel(&all));
     if !link_rows.is_empty() {
         panels.push(Panel {
             title: "Links".into(),

@@ -114,28 +114,6 @@ fn the_277e0e5_bundles_translate_and_generate_and_match_their_golden_files() {
 }
 
 #[test]
-fn a_unit_configuration_is_listed_as_a_loss_never_dropped_silently() {
-    for case in ["split", "operator-ui"] {
-        let stem = BUNDLES.iter().find(|b| b.0 == case).unwrap().1;
-        let cov = coverage(&fixtures().join(format!("cloudspec/{case}/{stem}.coverage.json")));
-        let e = entry(&cov, T, "units.gateway.config");
-        assert_eq!(status_rule(e), (Some("mapped_with_loss"), None), "{case}");
-        let note = e["note"].as_str().unwrap();
-        for word in ["env", "args", "secret"] {
-            assert!(note.contains(word), "{case}: the note names {word}: {note}");
-        }
-    }
-    let cov = coverage(&fixtures().join("cloudspec/jobs/scheduled-loops.jobs.coverage.json"));
-    let configured = cov["steps"][0]["entries"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|e| e["object"].as_str().unwrap().ends_with(".config"))
-        .count();
-    assert_eq!(configured, 0, "a unit without config has no entry");
-}
-
-#[test]
 fn a_static_ui_unit_is_a_frontend_with_a_route_a_forward_and_a_use_port() {
     let arch = yaml_file(&fixtures().join("cloudspec/operator-ui/workstation.operator-ui.yaml"));
     // The binding's name is a unit's name too: the scope is <architecture>-<binding>.

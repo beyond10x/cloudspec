@@ -39,8 +39,10 @@
 //! `clock` without one is refused (`schedule_not_cron`). The older runtime key `runtimes.agent` is
 //! refused (`runtime_role_renamed`). On a local target (`target.images: local`) an image by
 //! `name:tag` without a digest is accepted with loss. When the binding's name is also a unit's or
-//! a part's, the scope is `<architecture>-<binding>`. A unit's `config` (`env`, `args`) is listed
-//! with loss: no field of `workloads` carries it.
+//! a part's, the scope is `<architecture>-<binding>`. A unit's `config` maps onto its workload: each
+//! `env` variable to `environment` (a text, or `{secret, key?}` by name, never a value) and `args`
+//! to `args`; a value of another form is refused (`unit_config_form`), a frontend's config is a
+//! loss (code in a browser has neither), and another member of `config` is listed as not read.
 //!
 //! Two bundle formats: the older one (agenticspec c619edd) and the newer one (batch 2), told apart
 //! by [`newer`]. In the newer format an ingress entry with no `bind` is bound to loopback, with no
@@ -279,17 +281,6 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             if let (Some(p), Some(_)) = (p.as_str(), str_at(u, &["name"])) {
                 owner.insert(p, u);
             }
-        }
-    }
-    // A unit's configuration (agenticspec 277e0e5: `config: {env, args}`, an env value text or
-    // `{secret: <name>}`) has no field of `workloads` to go to: listed, never dropped silently.
-    for u in units {
-        if let (Some(un), Some(_)) = (str_at(u, &["name"]), u.get("config")) {
-            step.loss(
-                &format!("units.{un}.config"),
-                None,
-                "not mapped: no field of workloads carries a unit's env or args; a secret an env value names is not referenced",
-            );
         }
     }
     let core = units
@@ -1540,6 +1531,7 @@ fn workload(
         }
     }
     w.insert(s("secrets"), list(names));
+    config(step, u, &up, un, frontend, &mut w);
     w.insert(s("egress"), list(egress(step, un, u, crossings)));
     if seq(u.get("roles")).is_empty() {
         step.mapped(&format!("{up}.roles"), "", "none declared; nothing granted");
@@ -1606,6 +1598,117 @@ fn workload(
     }
     w.insert(s("source"), source(digest, &up));
     Value::Mapping(w)
+}
+
+/// A unit's configuration (agenticspec 277e0e5: `config: {env: {<NAME>: <text> | {secret: <name>,
+/// key?: <key>}}, args: [<text>]}`) onto its workload's `environment` and `args`
+/// (`story:workload-config-env-args`): a text as written, a secret by name and key, never a value.
+/// A name or value of another form is refused (`unit_config_form`); a frontend's config is a loss
+/// (code in the caller's browser has no environment and no arguments); another member of `config`
+/// is listed as not read.
+fn config(step: &mut Step, u: &Value, up: &str, un: &str, frontend: bool, w: &mut Mapping) {
+    let Some(c) = u.get("config") else {
+        return;
+    };
+    let cp = format!("{up}.config");
+    if frontend {
+        step.loss(
+            &cp,
+            None,
+            "a frontend runs in the caller's browser: it has no environment and no arguments",
+        );
+        return;
+    }
+    if !c.is_mapping() {
+        step.refuse(&cp, "unit_config_form", "a unit's config is {env?, args?}");
+        return;
+    }
+    for (k, _) in entries(Some(c)) {
+        if !matches!(k, "env" | "args") {
+            step.loss(
+                &format!("{cp}.{k}"),
+                None,
+                "a config member this translator does not read",
+            );
+        }
+    }
+    if let Some(env) = c.get("env") {
+        if !env.is_mapping() {
+            step.refuse(
+                &format!("{cp}.env"),
+                "unit_config_form",
+                "env is a map from a variable name to a text or {secret: <name>, key?: <key>}",
+            );
+        }
+        let mut m = Mapping::new();
+        for (name, v) in entries(Some(env)) {
+            let obj = format!("{cp}.env.{name}");
+            let to = format!("parts.{un}.environment.{name}");
+            if !crate::config::variable(name) {
+                step.refuse(
+                    &obj,
+                    "unit_config_form",
+                    "a variable name is a letter or _, then letters, digits and _",
+                );
+                continue;
+            }
+            if v.is_mapping() {
+                let Some((secret, key)) = crate::config::secret_ref(v) else {
+                    step.refuse(
+                        &obj,
+                        "unit_config_form",
+                        "a value that is no text is {secret: <name>, key?: <key>}: a secret by name, never its value",
+                    );
+                    continue;
+                };
+                let mut r = Mapping::new();
+                r.insert(s("secret"), s(secret));
+                if let Some(k) = key {
+                    r.insert(s("key"), s(k));
+                }
+                m.insert(s(name), Value::Mapping(r));
+                let key = match key {
+                    Some(k) => format!("key {k}"),
+                    None => format!("key {name}, the variable name"),
+                };
+                step.mapped(
+                    &obj,
+                    &to,
+                    &format!("Secret {secret}, {key}: by name, never a value"),
+                );
+            } else if let Some(t) = text(v) {
+                m.insert(s(name), s(&t));
+                step.mapped(&obj, &to, "a text");
+            } else {
+                step.refuse(
+                    &obj,
+                    "unit_config_form",
+                    "an env value is a text or {secret: <name>, key?: <key>}",
+                );
+            }
+        }
+        if !m.is_empty() {
+            w.insert(s("environment"), Value::Mapping(m));
+        }
+    }
+    if let Some(a) = c.get("args") {
+        let obj = format!("{cp}.args");
+        if crate::config::args_form(a) {
+            let words: Vec<Value> = seq(Some(a))
+                .iter()
+                .filter_map(text)
+                .map(|x| s(&x))
+                .collect();
+            step.mapped(
+                &obj,
+                &format!("parts.{un}.args"),
+                &format!("the program's arguments, in order ({})", words.len()),
+            );
+            w.insert(s("args"), list(words));
+        } else {
+            step.refuse(&obj, "unit_config_form", "args is a list of strings");
+        }
+    }
 }
 
 /// The shape of an agent workload: `schedule` (with the unit's `schedule` as calendar) when the

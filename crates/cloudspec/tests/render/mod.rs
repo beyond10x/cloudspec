@@ -838,6 +838,10 @@ fn every_page() -> Vec<(String, Value)> {
             "many".to_string(),
             render_file("render-every-many", &fx(MANY), &[]).1,
         ),
+        (
+            "groups".to_string(),
+            render_file("render-every-groups", &groups_arch(), &[]).1,
+        ),
     ];
     let dir = scratch("render-every-odd");
     let arch = dir.join("odd.yaml");
@@ -1132,4 +1136,149 @@ fn a_region_heads_its_nodes_without_naming_itself_and_shares_no_id_with_a_node()
         ids.dedup();
         assert_eq!(ids.len(), all, "{name}: two regions share an id");
     }
+}
+
+/// The hand-written architecture of 40 parts in 6 groups.
+fn groups_arch() -> String {
+    fixtures()
+        .join("../architectures/groups.yaml")
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// A region by its id, anywhere in the region tree, with the ids of the regions that hold it,
+/// outermost first.
+fn region_at<'a>(model: &'a Value, id: &str) -> (&'a Value, Vec<String>) {
+    fn find<'a>(rs: &'a Value, id: &str, path: &mut Vec<String>) -> Option<&'a Value> {
+        for r in rs.as_array().into_iter().flatten() {
+            if r["id"] == id {
+                return Some(r);
+            }
+            path.push(r["id"].as_str().unwrap().into());
+            if let Some(x) = find(&r["regions"], id, path) {
+                return Some(x);
+            }
+            path.pop();
+        }
+        None
+    }
+    let mut path = Vec::new();
+    let r = find(&model["regions"], id, &mut path).unwrap_or_else(|| panic!("no region {id}"));
+    (r, path)
+}
+
+#[test]
+fn each_group_is_a_region_nested_where_it_sits() {
+    let (_, model) = render_file("render-groups", &groups_arch(), &[]);
+    for (id, holders, inside) in [
+        ("shop", vec!["layer-5"], "workloads"),
+        ("storefront", vec!["layer-5", "shop"], "shop"),
+        (
+            "catalog",
+            vec!["layer-5", "shop", "storefront"],
+            "storefront",
+        ),
+        ("checkout", vec!["layer-5", "shop"], "shop"),
+        ("accounts", vec!["layer-5", "shop"], "shop"),
+        ("operations", vec!["layer-5"], "workloads"),
+        ("back-office", vec!["layer-5", "operations"], "operations"),
+        (
+            "reporting",
+            vec!["layer-5", "operations", "back-office"],
+            "back-office",
+        ),
+    ] {
+        let (r, path) = region_at(&model, id);
+        assert_eq!(path, holders, "{id}");
+        assert_eq!(r["label"], id);
+        assert_eq!(r["in"], inside, "{id}");
+    }
+    for (n, region) in [
+        ("edge-proxy", "shop"),
+        ("web", "storefront"),
+        ("recommendations", "catalog"),
+        ("orders", "checkout"),
+        ("users", "accounts"),
+        ("admin", "back-office"),
+        ("reports", "reporting"),
+        ("orders-data", "layer-4"),
+        ("customer", "layer-13"),
+    ] {
+        assert_eq!(node(&model, n)["region"], region, "{n}");
+    }
+    let ids: Vec<&str> = nodes(&model)
+        .iter()
+        .map(|n| n["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        ids.len(),
+        32,
+        "40 parts, less 6 groups and 2 scopes: {ids:?}"
+    );
+    let volume = node(&model, "orders-data");
+    assert_eq!(badge(volume, "scope"), "shop");
+    assert_eq!(badge(volume, "group"), "checkout");
+}
+
+#[test]
+fn the_groups_panel_names_each_group_its_place_and_its_parts() {
+    let (_, model) = render_file("render-groups-panel", &groups_arch(), &[]);
+    let p = panel(&model, "Groups").expect("a panel of the groups");
+    assert_eq!(
+        p["columns"],
+        serde_json::json!(["group", "in", "top-level", "parts", "summary"])
+    );
+    assert_eq!(
+        p["rows"],
+        serde_json::json!([
+            ["storefront", "shop", "yes", "9", "What a customer browses"],
+            [
+                "catalog",
+                "storefront",
+                "no",
+                "5",
+                "The products and what customers say about them"
+            ],
+            ["checkout", "shop", "yes", "6", "Carts, orders and payments"],
+            ["accounts", "shop", "yes", "6", "Users, sign-in and mail"],
+            ["operations", "", "yes", "7", "What the operators run"],
+            [
+                "reporting",
+                "back-office",
+                "no",
+                "3",
+                "Reports, audit and metrics"
+            ]
+        ])
+    );
+    assert_eq!(p["place"], "below");
+}
+
+#[test]
+fn links_between_groups_are_counted_by_their_top_level_groups() {
+    let (_, model) = render_file("render-groups-links", &groups_arch(), &[]);
+    let p = panel(&model, "Links between groups").expect("a panel of the summed links");
+    assert_eq!(p["columns"], serde_json::json!(["from", "to", "links"]));
+    assert_eq!(
+        p["rows"],
+        serde_json::json!([
+            ["accounts", "mail-relay", "2"],
+            ["checkout", "accounts", "2"],
+            ["checkout", "payment-provider", "1"],
+            ["edge-proxy", "storefront", "1"],
+            ["operations", "accounts", "2"],
+            ["operations", "checkout", "2"],
+            ["operations", "storefront", "1"],
+            ["operator", "operations", "1"],
+            ["storefront", "accounts", "3"],
+            ["storefront", "checkout", "1"]
+        ])
+    );
+    assert!(
+        p.get("place").is_none(),
+        "a summary sits beside the graph, the renderer's default place"
+    );
+    let (_, bare) = render_file("render-groups-none", &fx("render/one-scope.yaml"), &[]);
+    assert!(panel(&bare, "Links between groups").is_none());
+    assert!(panel(&bare, "Groups").is_none());
 }

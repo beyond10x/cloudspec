@@ -56,6 +56,14 @@ parts:
         port: 8081
     secrets:
     - model-api-key
+    environment:
+      ALLOWED_HOSTS: gateway.agents.svc,localhost
+      MODEL_CREDENTIAL:
+        secret: model-api-key
+      PORT: '8081'
+    args:
+    - --log-format
+    - json
     egress:
     - name: models.example:443
       to: model
