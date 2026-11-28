@@ -15,7 +15,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 67] = [
+const RULES: [&str; 72] = [
     "activation_form",
     "binding_unknown_part",
     "border_without_part",
@@ -32,6 +32,11 @@ const RULES: [&str; 67] = [
     "contract_version",
     "data_protocol",
     "deployer_path_without_deployer",
+    "ess_configuration_form",
+    "ess_configuration_name_twice",
+    "ess_configuration_secret",
+    "ess_configuration_type",
+    "ess_configuration_value",
     "ess_package_form",
     "ess_package_path_form",
     "ess_package_ref_form",

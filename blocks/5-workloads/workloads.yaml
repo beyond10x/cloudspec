@@ -88,6 +88,28 @@ types:
       - name: system
         type: Optional<String>
 
+  # docs/layers.md § ESS systems: the types a configuration entry of an ess_system workload takes.
+  # No secret: a secret reaches the system by name through the workload's secrets, never as a
+  # configuration value.
+  - name: cloud.workloads.EssConfigurationType
+    kind: enum
+    variants: [String, Integer, Number, Boolean, Duration]
+
+  # docs/layers.md § ESS systems: one setting of an ess_system workload's configuration, by a
+  # name unique within the workload, its type, whether a deployment must give it, and the value
+  # the product gives it, of that type.
+  - name: cloud.workloads.EssConfigurationEntry
+    kind: struct
+    fields:
+      - name: name
+        type: String
+      - name: type
+        type: cloud.workloads.EssConfigurationType
+      - name: required
+        type: Boolean
+      - name: value
+        type: Optional<String>
+
   # Sketch lines 241-257: the shapes.
   # weft@6798e7d:ess/4-applications/workloads.yaml:41
   - name: cloud.workloads.ShapeKind

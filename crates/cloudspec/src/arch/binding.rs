@@ -9,8 +9,9 @@
 //!   the codecs the port accepts (`codecs`, against the entry's `codecs`);
 //! - `certificate_missing`: a required in port of kind `public_channel` of a deployed workload
 //!   reached by a public endpoint of layer l7 (a link from a part of block `endpoints` with
-//!   `kind: public`, to the part, with no `to_port` or the port's name) for which the binding's
-//!   `certificates` names no certificate;
+//!   `kind: public`, to the part, with no `to_port` or the port's name) whose own `certificate`
+//!   (`entry-point` or a certificate's name) is missing or empty and for which the binding's
+//!   `certificates` names none;
 //! - `binding_unknown_part`: a part the binding names that the architecture lacks (in
 //!   `sessions[].part`, `certificates`, `grants.host_network`, `image_build.images`,
 //!   `local_images`), or a port of `sessions[].port` the part does not declare.
@@ -253,7 +254,11 @@ fn certificate(
         let public = str_at(e, &["block"]) == Some("endpoints")
             && str_at(e, &["kind"]) == Some("public")
             && str_at(e, &["layer"]) != Some("l4");
-        if !public || !seen.insert(ep) || bound_certificate(binding, ep).is_some() {
+        let own = e
+            .get("certificate")
+            .and_then(text)
+            .is_some_and(|t| !t.trim().is_empty());
+        if !public || !seen.insert(ep) || own || bound_certificate(binding, ep).is_some() {
             continue;
         }
         c.add_port(
@@ -261,7 +266,7 @@ fn certificate(
             pn,
             name,
             xp,
-            format!("{xp}: public_channel port {name} of {pn} on {contract} is reached by the public endpoint {ep}, and the binding names no entry-point certificate for it (certificates: {{{ep}: entry-point | <certificate>}})"),
+            format!("{xp}: public_channel port {name} of {pn} on {contract} is reached by the public endpoint {ep}, and neither the endpoint (certificate: entry-point | <certificate>) nor the binding (certificates: {{{ep}: ...}}) names its entry-point certificate"),
         );
     }
 }

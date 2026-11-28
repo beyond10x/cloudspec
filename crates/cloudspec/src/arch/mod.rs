@@ -28,7 +28,9 @@
 //!   (`node_address_without_host_network`), in `rules.rs`;
 //! - the rules on a workload of kind `ess_system`, its package (`ess_package_form`,
 //!   `ess_package_ref_form`, `ess_package_path_form`) and its runtime need on `ess_runtime`
-//!   (`ess_runtime_need_missing`), in `ess.rs`;
+//!   (`ess_runtime_need_missing`) and its configuration (`ess_configuration_form`,
+//!   `ess_configuration_name_twice`, `ess_configuration_type`, `ess_configuration_value`,
+//!   `ess_configuration_secret`), in `ess.rs`;
 //! - the rules on node pools (`node_pool_form`, `unknown_node_pool`, `node_arch_unmet`,
 //!   `node_taint_unmet`), in `pools.rs`;
 //! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`, and on a hosted
@@ -92,7 +94,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 67] = [
+pub const RULES: [&str; 72] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -139,6 +141,11 @@ pub const RULES: [&str; 67] = [
     "ess_package_ref_form",
     "ess_package_path_form",
     "ess_runtime_need_missing",
+    "ess_configuration_form",
+    "ess_configuration_name_twice",
+    "ess_configuration_type",
+    "ess_configuration_value",
+    "ess_configuration_secret",
     "contract_form",
     "contract_remote_unsupported",
     "contract_clone_missing",

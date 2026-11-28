@@ -565,7 +565,7 @@ The binding fields these rules read:
 | field | what | example |
 |---|---|---|
 | `sessions` | the transport of each session port: `[{part, port, transport, codecs?}]`; `transport` a name or a list joined by `+`; `codecs` the codecs the bound runtime or edge serves on it | `{part: agent, port: call, transport: [sip, rtp], codecs: [pcmu]}` |
-| `certificates` | the entry-point certificate of each public endpoint: `{<endpoint part>: <certificate>}`, `entry-point` or a certificate name; `entry-point`: the edge issues one for the endpoint | `{edge: entry-point}` |
+| `certificates` | the entry-point certificate of each public endpoint: `{<endpoint part>: <certificate>}`, `entry-point` or a certificate name; `entry-point`: the edge issues one for the endpoint; for one deployment, beside the endpoint's own `certificate` in the architecture (§ Endpoints below HTTP), which an architecture names once for every deployment | `{edge: entry-point}` |
 | `grants.host_network`, `image_build.images`, `local_images` | the parts they name (§ Hosts, § Image build, § 5 Frontends) | |
 
 A session port of the architecture may name `controls` (the control commands it handles) and
@@ -582,7 +582,7 @@ layer 0 each carries and its control commands (§ 0 Media sessions):
 | rule | what it refuses | it names |
 |---|---|---|
 | `session_without_channel` | a required in `session` port of a deployed workload with no `sessions` entry, an entry with no transport or with one not in the table, a transport that does not carry the port's session block (a contract of the table's `carries` column), lacks a control command of `controls`, or serves none of the port's `codecs` (no common entry with the entry's `codecs`). A session port on a service contract (not a session block) names no session block yet, so every transport carries it | the part, the port, the contract, the transport and each thing it lacks |
-| `certificate_missing` | a required in `public_channel` port of a deployed workload reached by a public endpoint (a link to the part from a part of block `endpoints` with `kind: public`, with no `to_port` or the port's name) whose `certificates` entry is missing or empty. An endpoint of `layer: l4` forwards packets and terminates no TLS, so it needs none | the part, the port and the endpoint |
+| `certificate_missing` | a required in `public_channel` port of a deployed workload reached by a public endpoint (a link to the part from a part of block `endpoints` with `kind: public`, with no `to_port` or the port's name) whose own `certificate` and whose `certificates` entry in the binding are both missing or empty. An endpoint of `layer: l4` forwards packets and terminates no TLS, so it needs none | the part, the port and the endpoint |
 | `binding_unknown_part` | a part the binding names that the architecture lacks (`sessions[].part`, a key of `certificates`, `image_build.images` or `local_images`, an entry of `grants.host_network`), and a `sessions[].port` the part declares no contract port of | the part as the binding names it; the port on a session entry |
 
 With `--batch` a binding is read beside each architecture, never one for every entry: generated
@@ -724,10 +724,20 @@ revision; the runtime loads it from there.
 | `ports` | workload ports as any workload's (§ 5 Workload ports): `command` in ports for its commands, `use`, `need`, `publish` and the rest out | `{name: jobs, direction: in, kind: command, contract: job_queue/1}` |
 | `needs` | contract needs (§ Contract needs) | `[{contract: ess_runtime}]` |
 | `provides` | the contracts it serves on its ports (§ Contract documents and packs), a hosted contract whose operations are its own domain | `{contract: job_queue/1, port: jobs}` |
+| `replicas` | the instances the runtime runs, as a service's (`cloud.workloads.Service.replicas`) | `2` |
+| `scale` | the bounds and signal the runtime scales it by, as a service's (`cloud.workloads.Service.scale_rule`) | `{min: 2, max: 6, signal: cloud.requests_per_second}` |
+| `secrets` | the secrets the runtime gives it, by name, as a service's (`cloud.secrets.Secret.name`) | `[pool-db-password]` |
+| `configuration` | its settings, `[{name, type, required, value?}]` (`cloud.workloads.EssConfigurationEntry`): `name` unique within the part; `type` one of `string`, `integer`, `number`, `boolean`, `duration` (`<n>ms`, `s`, `m` or `h`; `cloud.workloads.EssConfigurationType`); `required` `true` when a deployment must give it; `value` the product's value, of that type, absent or given whether required or not | `{name: queue_limit, type: integer, required: false, value: 100}` |
 
 - The runtime that runs it is a contract need on `ess_runtime` (pack `core`): a `needs` entry
   or a port of kind `need`. The binding maps it to a runtime that serves ESS systems, as it maps
   every need; the architecture names no runtime and no transport.
+- `replicas`, `scale` and `secrets` live on the part, as on a `service`, because they are what
+  the runtime does with this system, not what the system is: the package names the code, the
+  part how it runs. `configuration` lives on the part for the same reason: the settings a
+  product gives its system for one architecture. A secret is never a configuration value: it
+  reaches the system by name through `secrets`, which the runtime resolves, so no value of a
+  secret is written into an architecture (default deny).
 - `cloudspec check` refuses, each by name, naming the part and the field:
 
   | rule | refused |
@@ -736,6 +746,11 @@ revision; the runtime loads it from there.
   | `ess_package_ref_form` | a `ref` that is not 40 lower-case hexadecimal digits (a short or a symbolic revision) |
   | `ess_package_path_form` | a `path` that is absolute or holds a `..` segment |
   | `ess_runtime_need_missing` | no contract need on `ess_runtime` |
+  | `ess_configuration_form` | a `configuration` that is no list, an entry that is no map, a field outside `name`, `type`, `required`, `value`, a missing or empty `name` or `type`, or a `required` that is missing or not `true` or `false` |
+  | `ess_configuration_name_twice` | an entry with the name of an earlier one |
+  | `ess_configuration_type` | a `type` outside the list |
+  | `ess_configuration_value` | a `value` that is not of its type |
+  | `ess_configuration_secret` | a `type: secret`, or a `value` `{secret: <name>}`: a secret goes through `secrets` |
 
 - No target runs it yet: `generate kubernetes` refuses it (`ess_system_no_kubernetes_form`),
   `generate systemd` (`ess_system_no_systemd_form`) and `generate weft`
@@ -1137,6 +1152,7 @@ An endpoint (block `endpoints`, layer 7) takes:
 |---|---|---|
 | `layer` | `l4`: a transport listener (`udp`, `tcp`) that forwards packets; `l7` (the default): an application protocol | `l4` |
 | `dedicated` | `true`: a load balancer of its own; `false` (the default): the target's shared entry | `true` |
+| `certificate` | on a public endpoint, its entry-point certificate: `entry-point` (the edge issues one for it) or a certificate's name (`cloud.edge.EdgeCertificate`); the field `certificate_missing` reads (§ 5 Bindings in the check) | `entry-point` |
 
 The checker refuses another value of either (`unknown_value`). The Kubernetes generator writes a
 dedicated endpoint as a Service of type `LoadBalancer` named after the endpoint, in the namespace
