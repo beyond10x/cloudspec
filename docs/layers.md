@@ -21,14 +21,15 @@ Two kinds of block sit at the bottom:
 
 Everything above composes these two: workloads speak protocols and use contracts, edges open
 ingresses on a protocol, a managed service instance fulfils a contract, a binding picks what
-plays a contract on a placement.
+plays a contract on a placement. A part that uses a contract holds a **contract need**
+(§ Contract needs): the contract, at the specification level, never an engine.
 
 ## The stack
 
 | # | layer | blocks | may depend on | epic |
 |---|---|---|---|---|
 | 0 | protocols | `shared`, `tcp`, `udp`, `http`, `grpc`, `websocket`, `sip`, `rtp`, `media_bridge`, `media_session` | layer 0 only | `epic:protocols` |
-| 1 | contracts | `record_store`, `key_value_store`, `artifact_store`, `semantic_store`, `graph_store`, `queue`, `sip_registrar`, `sip_outbound_proxy` | 0-1 | `epic:service-contracts` |
+| 1 | contracts | `record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `sip_registrar`, `sip_outbound_proxy`, `contract_need` | 0-1 | `epic:service-contracts` |
 | 2 | infrastructure | `infrastructure` (placement, zones, node pools, nodes, priority classes), `inventory`, `topology` | 0-2 | `epic:building-blocks`; placements: `epic:realization` |
 | 3 | scope | `scope` (D1 A) | 0-3 | `epic:building-blocks` |
 | 4 | resources | `resources` (volumes, snapshots, filesystems, buckets), `artifacts` | 0-4 | `epic:building-blocks` |
@@ -133,17 +134,44 @@ needs approval.
 
 agenticspec's store scope maps onto the composition (layer 9): `per: <part>` is a store part with
 `per`, one store per instance; `architecture` is one store part linked to its users; `external` is
-an external dependency (`story:external-dependencies-and-kpi-ids`).
+an external dependency (`story:external-dependencies-and-kpi-ids`). A store part is a contract
+need (§ Contract needs).
 
-### Queue
+### Container registry
+
+The owner's rule, 2026-11-28 about 03:36 CET (relayed by the host operator): cloudspec has a
+generic container registry concept, because formations are submitted, managed services are
+delivered by a deployment that pulls images, images can be the operator's own, and a deployment of
+a runtime may start a registry and provide it.
+
+| contract | operations | guarantees | KPIs |
+|---|---|---|---|
+| `container_registry` | push a blob and a manifest; pull by digest; resolve a tag to a digest; list tags; delete a tag | content-addressed and immutable by digest; a pull returns bytes whose digest is the address; access by right (`read`, `push`) per caller, default deny; signature or provenance recorded per manifest when declared; durability declared | pull and push latency p99; bytes per second; failure rate; digest mismatches (gate, 0); storage used |
+
+It sits beside `artifact_store`: both are addressed by digest, but a registry holds manifests,
+blobs and tags, and a tag is the one thing that moves. Access is granted per scope; the scope
+(layer 3) holds the grant and names the registry need, the edge turned around. A workload's image
+(layer 5) is a contract need on `container_registry` plus a digest; which registry serves it is a
+binding (layer 10), like every other need.
+
+### Queue and pub/sub
 
 | contract | operations | guarantees | KPIs |
 |---|---|---|---|
 | `queue` | enqueue, receive, acknowledge, reject (back to the queue or to a dead-letter queue), expire | delivery declared (`at_most_once`, `at_least_once`); order declared (`none`, `per_key`, `total`); a received message is invisible for a declared time, then delivered again; after a declared number of deliveries it goes to the dead-letter queue; retention declared; nothing lost within retention under `at_least_once` | enqueues and deliveries per second; backlog depth; age of the oldest message; enqueue-to-delivery latency p99; redelivery rate; dead-letter rate; lost messages (gate, 0, under `at_least_once`) |
+| `pubsub` | publish to a topic, subscribe, unsubscribe | every message goes to every subscriber of its topic (fan-out), never to one of competing consumers; delivery declared (`at_most_once`, `at_least_once`); order declared (`none`, `per_key`); retention for late subscribers declared (`none`, or a duration: a new subscriber receives what was published within it); durability of subscriptions declared (`none`: a subscription ends with its subscriber's connection; or a durability level as for the stores) | publishes and deliveries per second; fan-out latency p99 (publish to the last subscriber's delivery); undelivered messages per subscriber; subscriber lag |
+
+A queue hands each message to one of its consumers; pub/sub hands each message to all of its
+subscribers. A part that needs both (a work queue fed by a topic) holds two needs.
 
 agenticspec's explicit event channel (`channel` of kind `Event` with `bus.publish` and
 `bus.deliver`, at least once, order per source, `may_lose`; its E1, E3, E8) maps onto `queue` with
-`at_least_once`, order `per_key` keyed by source, and `may_lose` as a fault of the simulation.
+`at_least_once`, order `per_key` keyed by source, and `may_lose` as a fault of the simulation. A
+channel whose every event goes to each of several receiving parts (fan-out) maps onto `pubsub`
+instead, with the same delivery and order and retention `none`. A channel with one receiver, or
+with receivers that share the events between them, stays on `queue`. Unknown: which field of an
+agenticspec channel says that it fans out; the translator reads it from the number of receiving
+parts until that field is named.
 
 ### SIP services
 
@@ -166,6 +194,57 @@ agenticspec's explicit event channel (`channel` of kind `Event` with `bus.publis
 A is reversible: the contracts are blocks in `blocks/1-contracts/`, and the mapping lives in one
 translator.
 
+### Contract needs
+
+The owner's rule, 2026-11-28 about 03:33 CET (relayed by the host operator): a part that needs a
+key-value store, a queue, pub/sub or another managed service becomes in cloudspec a need for that
+contract. The need starts unmapped and stays at the specification level ("I need a key-value
+store; this engine no, that one yes"). Translation never turns it into an engine. Which engine
+serves it is configuration of the runtime: a binding. A runtime may hold several engines per
+contract. In tests the in-memory runtime binds it to memory.
+
+A **contract need** is declared by a part and names one contract of this layer. It carries:
+
+| field | what | example |
+|---|---|---|
+| contract | the contract needed, by block name | `key_value_store` |
+| engines required | engine names of which the binding must pick one; empty means any | `[valkey]` |
+| engines refused | engine names the binding must not pick | `[memcached]` |
+| floor | the lowest value the part accepts for each guarantee the contract declares (durability, consistency, ordering, delivery, retention); a guarantee left out has no floor | `{durability: zone, consistency: strong}` |
+
+- The value type is the block `contract_need` (layer 1); it names the contracts of its own layer
+  and comes after them in the layer's order. Engines are named by value, never by reference: an
+  engine is an entity of layer 8, and layer 1 names nothing above it.
+- Each contract declares its guarantee values in order, weakest first (durability `none`,
+  `instance`, `zone`, `region`; consistency `eventual`, `strong`; delivery `at_most_once`,
+  `at_least_once`; order `none`, `per_key`, `total`; a retention by its duration), so a floor is
+  met when the bound value is the same or later in that order. A floor that names a guarantee its
+  contract does not declare, or a value outside the contract's list, is refused by name.
+- An engine named both required and refused is refused by name.
+- In an architecture (layer 9) a need is a part whose block is a contract, with `engines` and
+  `floor` as fields; the parts that use it link to it with the contract's operations
+  (`carries: store.put`), and `per: <part>` gives each instance of that part a need of its own. A
+  workload's image (layer 5) is a need on `container_registry` with the image's digest.
+- Translation (layer 11) keeps every need with its contract, constraints and floor unchanged. A
+  translator writes no binding and names no engine the source did not name as a constraint. A
+  source that deploys an engine itself (a Valkey StatefulSet in a chart) yields a workload, not a
+  need.
+- Services (layer 8): an offering or a service instance names the contracts it fulfils and, per
+  contract, the guarantee values it meets, and its engine by name.
+- Runtimes (layer 10): a runtime declares, per contract, the engines and offerings it can bind,
+  several per contract if it holds several. A binding maps each need of a deployment to one of
+  them. The architecture does not change when the binding does.
+- Admission (layer 10) refuses, each by name in the admit report (`Refused(missing[])`):
+  - a need with no binding, naming the contract and the part that needs it;
+  - a binding to an engine the need refuses, or to one outside the engines it requires, naming
+    the engine and the need;
+  - a binding whose guarantees are below the floor, naming each guarantee, the floor and the
+    value met.
+- The in-memory runtime (`epic:memory-runtime`) binds every need to its in-memory provider of the
+  contract by default, with no binding file; an explicit binding overrides the default for the
+  needs it names. The in-memory provider models every guarantee value its contract declares, so a
+  floor never refuses it; a need that refuses the engine `memory` is refused, not bound elsewhere.
+
 ## 2-13
 
 - **2 infrastructure**: where things run. Placements, zones, node pools, nodes, priority classes,
@@ -175,20 +254,22 @@ translator.
 - **4 resources**: volumes, snapshots, filesystems, buckets, artifacts by digest.
 - **5 workloads**: a workload on three axes (package, shape, claims), its instances, services,
   jobs, schedules, sessions; the kind `agent` (`boundary.md` § Agents); what an instance holds
-  (`claims`).
+  (`claims`). A workload's image is a contract need on `container_registry` plus a digest.
 - **6 platform**: placing instances on nodes and scaling (`scheduling`), workload identity,
   secrets, logs, metrics and alerts, and the limits a workload or an endpoint consumes.
 - **7 edge**: endpoints and routes, each on a listener of a protocol block, and the certificates of
   public entry points. An ingress of an architecture is an endpoint on its border.
-- **8 services**: managed services by name. A service instance names the contract it fulfils and
-  declares the guarantees it meets; a service binding gives a workload access to it.
+- **8 services**: managed services by name. An offering or a service instance names the
+  contracts it fulfils, the guarantees it meets per contract and its engine; a service binding
+  gives a workload access to it.
 - **9 composition**: the architecture as data; the block behind the composed documents of
-  `architectures/` (§ Layout).
-- **10 runtimes**: the runtimes and the roles and workload ports each serves (`epic:runtimes`); per
-  deployment, the binding of each role, workload port and contract part to a runtime or service
-  kind; admission.
+  `architectures/` (§ Layout). A part whose block is a contract is a contract need.
+- **10 runtimes**: the runtimes, the roles and workload ports each serves, and the engines it can
+  bind per contract (`epic:runtimes`); per deployment, the binding of each role, workload port and
+  contract need to a runtime, service or engine; admission (§ Contract needs).
 - **11 translation**: translators, sources, translations and their coverage, plans, releases,
-  drift (`epic:translation`, `epic:ingestion`).
+  drift (`epic:translation`, `epic:ingestion`). A translator keeps every contract need, its
+  constraints and its floor unchanged.
 - **12 evaluation**: KPI measurements and experiments.
 - **13 actors**: cloudspec's actor set.
 
@@ -208,7 +289,10 @@ work on either side (`vision.md` § 15).
 - `architectures/<name>.yaml`, format `cloudspec-architecture/1`: composed documents.
   - `parts`: a map from a name to `{block, ...fields}`;
   - `links`: a list of `{from, to, carries, ...fields}`; `carries` names a protocol (a link a
-    client opens to an endpoint) or a contract operation (`store.put`, `queue.enqueue`);
+    client opens to an endpoint) or a contract operation (`store.put`, `queue.enqueue`,
+    `pubsub.publish`);
+  - a part whose `block` is a contract is a contract need, with the fields `engines`
+    (`{required, refused}`) and `floor` (§ Contract needs);
   - `border`: the names of the parts that face outside (the ingresses and the external
     dependencies);
   - containment: `in: <part>` places a part inside another (a component in a zone, a scope or a

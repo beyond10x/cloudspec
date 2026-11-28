@@ -10,7 +10,8 @@ relations:
 - depends_on: story:architecture-format-constructs
 - depends_on: story:agent-workload-kind
 - informed_by: epic:service-contracts
-revision: 4
+- depends_on: story:contract-needs
+revision: 5
 ---
 ## Epic
 
@@ -29,7 +30,10 @@ agenticspec deployment bundle is a deployment artifact like a Compose file or a 
   digest over the agent document) with shape service and the unit's replicas; `job` to a job
   started at run time (needs the role "start jobs in the scope"); `scheduled` to a schedule of a
   job with the trigger's policy as overlap rule; `service` and `core` to a service; `store` to a
-  managed-service binding or a volume claim by role; `model` to the model package with an
+  contract need on its kind's contract, with the constraints and floor the bundle declares and no
+  binding or engine (`story:contract-needs`, `docs/layers.md` § Contract needs), or a volume claim
+  by role; an explicit event channel to a need on `queue`, or on `pubsub` when it fans out;
+  `model` to the model package with an
   accelerator claim; `external` to an external dependency with an egress route; a link across units
   to a link with protocol; exports to routes (a certificate when public) or internal exposure;
   `metrics_scrape` to series named by KPI id; secret names to secret grants by name; requirements
