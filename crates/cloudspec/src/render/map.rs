@@ -21,11 +21,13 @@
 //!   a group in a scope inside that scope's region, a scope in a group inside the group's, a
 //!   group at the top in the band that holds the scopes. A workload whose `in` names a group sits
 //!   in that region; a part of another layer stays in its band and names its scope and its nearest
-//!   group in the badges `scope` and `group`. A group with no group above it is top-level: the
-//!   page model marks it to be drawn collapsed once the renderer can (`region`). The panel
-//!   "Groups" lists each group with its place, whether it is top-level, its number of parts and
-//!   its summary; the panel "Links between groups" sums the links as the collapsed page draws
-//!   them, by top-level group (`group_links`).
+//!   group in the badges `scope` and `group`. A group with no group above it is top-level and
+//!   `collapsed`: drawn as one card with its node count, opened in place, its edges merged per
+//!   pair of visible ends. A top-level group that holds no node (no workload at any depth: a part
+//!   of another layer sits in its band) is not collapsed; the renderer refuses that as
+//!   `region_collapsed_empty`. The panel "Groups" lists each group with its place, whether it is
+//!   top-level, its number of parts and its summary; the panel "Links between groups" sums the
+//!   links as the collapsed page draws them, by top-level group (`group_links`).
 //! - With a binding, one node of group `binding` in the band of layer 10: its name, the runtime
 //!   of each role, the image_build provider, the target's registry or images.
 //! - Every other part is a node of a group: `workload`, `stream`, `need` (a part whose block is a
@@ -286,9 +288,8 @@ fn properties(p: &Value, border: bool) -> Vec<Badge> {
 }
 
 /// One region of the page. `collapsed`: whether the renderer draws it closed by default, as one
-/// card whose edges are summed with their count; true for each top-level group. The renderer
-/// pinned in `Cargo.toml` (277e0e5) has no such field: at the re-pin to the renderer with
-/// collapsed regions, the `let` below goes and the literal gains the line `collapsed,`.
+/// card that opens in place, its edges merged per pair of visible ends with their count; true for
+/// each top-level group until [`open_empty`] clears it on a group that holds no node.
 fn region(
     id: &str,
     label: &str,
@@ -297,19 +298,39 @@ fn region(
     regions: Vec<Region>,
     collapsed: bool,
 ) -> Region {
-    let _ = collapsed;
     Region {
         id: id.into(),
         label: label.into(),
         r#in: Some(inside),
         per,
+        collapsed,
         regions,
     }
 }
 
+/// Clears `collapsed` on each region that holds no node, in it or in a region inside it: the
+/// renderer refuses such a region as `region_collapsed_empty` (a card that opens onto nothing).
+/// A group whose parts all sit in the bands of their own layers holds no node. Returns the
+/// number of nodes inside `rs`.
+fn open_empty(rs: &mut [Region], nodes: &[Node]) -> usize {
+    let mut total = 0;
+    for r in rs {
+        let own = nodes
+            .iter()
+            .filter(|n| n.region.as_deref() == Some(r.id.as_str()))
+            .count();
+        let inside = own + open_empty(&mut r.regions, nodes);
+        if inside == 0 {
+            r.collapsed = false;
+        }
+        total += inside;
+    }
+    total
+}
+
 /// The region tree of the containers (scopes and groups) below `parent`, in document order. A
 /// top-level container is `in` its band (`band`, the band's label), so no region is headed by its
-/// own label; a group with no group above it is collapsed ([`region`]).
+/// own label; a group with no group above it is collapsed ([`region`], [`open_empty`]).
 fn regions(
     containers: &[(&str, &Value)],
     all: &[(&str, &Value)],
@@ -335,7 +356,7 @@ fn regions(
 }
 
 /// The panel "Groups": each group in document order with the part it sits in, whether it is
-/// top-level (no group above it: the renderer draws it collapsed once it can), the number of the
+/// top-level (no group above it: drawn collapsed when it holds a node), the number of the
 /// other parts inside it at any depth and its summary.
 fn groups_panel(all: &[(&str, &Value)]) -> Option<Panel> {
     let rows: Vec<Vec<String>> = all
@@ -725,7 +746,7 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                 .map(|(n, _)| ((*n).to_string(), Some(layers::SCOPE))),
         )
         .collect();
-    let bands: Vec<Region> = present
+    let mut bands: Vec<Region> = present
         .iter()
         .map(|&l| {
             region(
@@ -742,6 +763,7 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
             )
         })
         .collect();
+    open_empty(&mut bands, &nodes);
 
     let wports = ports(&parts);
     let transport = transports(inputs.binding);
