@@ -41,10 +41,6 @@ cloud.observability cloud.architecture cloud.observability.TelemetryPolicies
 cloud.observability cloud.architecture cloud.observability.TelemetryPolicy
 cloud.observability cloud.architecture cloud.observability.TelemetryPolicyIndex
 cloud.observability cloud.architecture cloud.observability.TelemetryPolicySet
-cloud.scheduling cloud.architecture cloud.scheduling.SchedulingRequest
-cloud.scheduling cloud.architecture cloud.scheduling.SchedulingRequestDetail
-cloud.scheduling cloud.architecture cloud.scheduling.SchedulingRequests
-cloud.scheduling cloud.architecture cloud.scheduling.SubmitSchedulingRequest
 cloud.secrets cloud.architecture cloud.secrets.CreateSecret
 cloud.secrets cloud.architecture cloud.secrets.Secret
 cloud.secrets cloud.architecture cloud.secrets.Secrets

@@ -70,15 +70,14 @@ entities:
         type: cloud.shared.InstanceId
       - name: scope_id
         type: cloud.shared.ScopeId
-      - name: formation_id
-        type: cloud.shared.FormationId
       - name: claims
         type: List<cloud.workloads.ClaimRequest>
       # §10: never weakened. §10: spec kinds and untrusted code default to
       # MicroVm; the workloads domain sets that default before it asks.
       - name: min_isolation
         type: cloud.shared.IsolationLevel
-      # The formation's zone rules, as the zones the instance may run in.
+      # The formation's zone rules, as the zones the instance may run in. cloudspec (layer rule):
+      # the request names no formation; the zones are copied from it by the caller.
       # OPEN: the sketch names "zone rules" without saying what they are. Taken: a list of
       # allowed zones, empty meaning any zone. Spread across zones and affinity are left out.
       - name: zones
@@ -122,11 +121,6 @@ entities:
         target: cloud.scope.Scope
         cardinality: one
         via: scope_id
-      - name: formation
-        kind: references
-        target: cloud.architecture.Formation
-        cardinality: one
-        via: formation_id
       - name: allowed_zones
         kind: references
         target: cloud.infrastructure.Zone
@@ -405,7 +399,8 @@ commands:
   # (workloads domain), as the Scheduler system actor.
   # Wave 4 (§14 line 596, edge form): R1 (cloud.workloads.InstanceCreated) invokes this command
   # with a binding, so every input is a field that event carries: instance_id, scope_id,
-  # formation_id, claims, minimum_isolation (mapped to min_isolation), zones, priority. R3 reaches
+  # claims, minimum_isolation (mapped to min_isolation), zones, priority (cloudspec: not
+  # formation_id, a record of the composition, layer 9). R3 reaches
   # it through R1: an evicted replica leaves its service's count (cloud.workloads.InstanceEvicted
   # -> RecordReplicaEnded), the level loop creates a new instance, and that instance's
   # InstanceCreated is submitted here (docs/open-questions.md "workloads loops", wave 4, decided);
@@ -423,7 +418,6 @@ commands:
     input:
       - {name: instance_id, type: cloud.shared.InstanceId}
       - {name: scope_id, type: cloud.shared.ScopeId}
-      - {name: formation_id, type: cloud.shared.FormationId}
       - {name: claims, type: List<cloud.workloads.ClaimRequest>}
       - {name: min_isolation, type: cloud.shared.IsolationLevel}
       - {name: zones, type: List<cloud.shared.ZoneName>}
@@ -436,9 +430,6 @@ commands:
       - name: unknown-scope
         when_related: {via: input.scope_id, exists: false}
         error: cloud.scheduling.NotFound
-      - name: unknown-formation
-        when_related: {via: input.formation_id, exists: false}
-        error: cloud.scheduling.NotFound
       - name: unknown-priority
         when_related: {via: input.priority, exists: false}
         error: cloud.scheduling.UnknownPriorityClass
@@ -446,16 +437,6 @@ commands:
       - name: unknown-gang
         when_related: {via: input.gang_id, exists: false}
         error: cloud.scheduling.UnknownGang
-      # hardening pass 1 scheduling:591: the formation is tied to the request's account; another
-      # account's formation answers as a missing one.
-      - name: formation-of-other-scope
-        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
-        error: cloud.scheduling.NotFound
-      # design:tenant-clusters step 3: the request's cluster is the formation's. It is not an input
-      # (the R1 binding and cloud.workloads.InstanceCreated stay as they are): `requested` reads it
-      # from the formation the guards above tied to the instance and the account, so a request
-      # never names a cluster other than its formation's. A deleted cluster needs no guard here:
-      # weft.cluster.DeleteCluster refuses while a formation runs in it (design open question 4).
       - name: retired-priority
         when_related: {via: input.priority, predicate: state == Retired}
         error: cloud.scheduling.PriorityClassIsRetired
@@ -479,7 +460,6 @@ commands:
         sets:
           instance_id: input.instance_id
           scope_id: input.scope_id
-          formation_id: input.formation_id
           claims: input.claims
           min_isolation: input.min_isolation
           zones: input.zones
@@ -894,7 +874,6 @@ views:
       - {name: request_id, type: cloud.shared.SchedulingRequestId}
       - {name: instance_id, type: cloud.shared.InstanceId}
       - {name: scope_id, type: cloud.shared.ScopeId}
-      - {name: formation_id, type: cloud.shared.FormationId}
       - {name: claims, type: List<cloud.workloads.ClaimRequest>}
       - {name: min_isolation, type: cloud.shared.IsolationLevel}
       - {name: zones, type: List<cloud.shared.ZoneName>}
@@ -951,7 +930,6 @@ views:
       - {name: request_id, type: cloud.shared.SchedulingRequestId}
       - {name: instance_id, type: cloud.shared.InstanceId}
       - {name: scope_id, type: cloud.shared.ScopeId}
-      - {name: formation_id, type: cloud.shared.FormationId}
       - {name: claims, type: List<cloud.workloads.ClaimRequest>}
       - {name: min_isolation, type: cloud.shared.IsolationLevel}
       - {name: zones, type: List<cloud.shared.ZoneName>}
