@@ -7,7 +7,7 @@ title: cloudspec simulate answers KPI values for metaspec's search
 relations:
 - decomposes: epic:simulation-and-search
 - serves: vision:cloudspec
-revision: 1
+revision: 2
 ---
 ## Epic
 
@@ -22,3 +22,7 @@ Decomposes `epic:simulation-and-search`: `cloudspec simulate <document>` answers
 ## Acceptance
 
 - Set after the owner's answer to the fork; until then this story stays draft and metaspec scores cloudspec on `check` alone.
+
+## Decided (owner, 2026-11-28)
+
+Option B: a quantitative model per block. The work moved to `epic:load-model` (stories load-profile-format, simulate-load-model, simulate-batch); this story is closed by that epic.
