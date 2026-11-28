@@ -1,0 +1,29 @@
+format: ess/37
+system: cloud
+version: v1
+
+summary: >-
+  The building blocks a cloud architecture is made of, in layers: infrastructure, the scope that
+  owns and isolates, storage and artifacts, workloads and what they claim, scheduling, identity,
+  secrets, observability and limits, the edge, managed services, the composition, translation
+  and deployment, and the actors that use them.
+
+domains:
+  - cloud.shared
+  - cloud.infrastructure
+  - cloud.inventory
+  - cloud.topology
+  - cloud.resources
+  - cloud.artifacts
+  - cloud.workloads
+  - cloud.claims
+  - cloud.scheduling
+  - cloud.identity
+  - cloud.secrets
+  - cloud.observability
+  - cloud.limits
+  - cloud.edge
+  - cloud.services
+  - cloud.architecture
+  - cloud.deployments
+  - cloud.actors

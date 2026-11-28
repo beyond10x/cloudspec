@@ -1,0 +1,422 @@
+# Moved from weft@6798e7d:ess/0-foundation/shared.yaml: the identifiers of the moved entities and the
+# value types the moved blocks use.
+domain: cloud.shared
+
+summary: >-
+  Identifiers of every entity of the cloud blocks and the value types more than one block uses.
+  A block refers to an entity of another block through its identifier here.
+
+naming:
+  wire: cloud
+  display: Shared
+
+types:
+  # weft@6798e7d:ess/0-foundation/shared.yaml:12
+  - name: cloud.shared.TenantId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:15
+  - name: cloud.shared.AccountId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:18
+  - name: cloud.shared.PrincipalId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:25
+  - name: cloud.shared.FormationId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:28
+  - name: cloud.shared.FormationRevisionId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:31
+  - name: cloud.shared.EnvironmentId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:34
+  - name: cloud.shared.ReleaseId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:37
+  - name: cloud.shared.ComponentName
+    kind: newtype
+    of: String
+  # weft@6798e7d:ess/0-foundation/shared.yaml:41
+  - name: cloud.shared.ArtifactDigest
+    kind: newtype
+    of: String
+  # weft@6798e7d:ess/0-foundation/shared.yaml:44
+  - name: cloud.shared.InstanceId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:47
+  - name: cloud.shared.ProcessName
+    kind: newtype
+    of: String
+  # weft@6798e7d:ess/0-foundation/shared.yaml:50
+  - name: cloud.shared.InvocationId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:53
+  - name: cloud.shared.SnapshotId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:57
+  - name: cloud.shared.ConfigId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:60
+  - name: cloud.shared.EndpointId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:63
+  - name: cloud.shared.BoxId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:66
+  - name: cloud.shared.JobId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:70
+  - name: cloud.shared.DeploymentSourceId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:73
+  - name: cloud.shared.TranslatorId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:76
+  - name: cloud.shared.TranslationId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:79
+  - name: cloud.shared.PlanId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:83
+  - name: cloud.shared.ResourceClassName
+    kind: newtype
+    of: String
+  # weft@6798e7d:ess/0-foundation/shared.yaml:86
+  - name: cloud.shared.ClaimId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:89
+  - name: cloud.shared.BindingId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:92
+  - name: cloud.shared.DeviceId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:95
+  - name: cloud.shared.VolumeId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:99
+  - name: cloud.shared.SecretId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:102
+  - name: cloud.shared.SecretVersionId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:105
+  - name: cloud.shared.SecretGrantId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:109
+  - name: cloud.shared.WorkloadIdentity
+    kind: newtype
+    of: String
+  # weft@6798e7d:ess/0-foundation/shared.yaml:113
+  - name: cloud.shared.CloudId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:117
+  - name: cloud.shared.ClusterId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:120
+  - name: cloud.shared.ClusterNodePoolId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:124
+  - name: cloud.shared.TopologyId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:127
+  - name: cloud.shared.TopologyGroupId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:130
+  - name: cloud.shared.TopologyLinkId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:133
+  - name: cloud.shared.NodeId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:136
+  - name: cloud.shared.NodePoolId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:139
+  - name: cloud.shared.ZoneName
+    kind: newtype
+    of: String
+  # weft@6798e7d:ess/0-foundation/shared.yaml:143
+  - name: cloud.shared.PlacementDecisionId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:153
+  - name: cloud.shared.OfferingId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:156
+  - name: cloud.shared.EngineId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:159
+  - name: cloud.shared.ServiceInstanceId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:162
+  - name: cloud.shared.ServiceBindingId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:194
+  - name: cloud.shared.BackupId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:197
+  - name: cloud.shared.OfferingPlanId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:203
+  - name: cloud.shared.RestoreId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:206
+  - name: cloud.shared.CoverageEntryId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:209
+  - name: cloud.shared.DriftId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:212
+  - name: cloud.shared.ReleaseStepId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:215
+  - name: cloud.shared.ComponentId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:218
+  - name: cloud.shared.ConfigMountId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:221
+  - name: cloud.shared.ConfigOverrideId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:224
+  - name: cloud.shared.LinkId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:227
+  - name: cloud.shared.RouteId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:230
+  - name: cloud.shared.ScaleSettingId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:233
+  - name: cloud.shared.ExchangePolicyId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:236
+  - name: cloud.shared.IdentityDocumentId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:239
+  - name: cloud.shared.TokenExchangeId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:242
+  - name: cloud.shared.TrustDomainId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:248
+  - name: cloud.shared.ConcurrencyId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:251
+  - name: cloud.shared.DeadlineId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:263
+  - name: cloud.shared.RateId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:304
+  - name: cloud.shared.EdgeCertificateId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:307
+  - name: cloud.shared.BucketId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:310
+  - name: cloud.shared.FilesystemId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:313
+  - name: cloud.shared.VolumeSnapshotId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:316
+  - name: cloud.shared.GangId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:319
+  - name: cloud.shared.PriorityClassName
+    kind: newtype
+    of: String
+  # weft@6798e7d:ess/0-foundation/shared.yaml:322
+  - name: cloud.shared.ScaleRequestId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:325
+  - name: cloud.shared.SchedulingRequestId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:328
+  - name: cloud.shared.SecretBackendId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:331
+  - name: cloud.shared.SecretDeliveryId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:334
+  - name: cloud.shared.RuntimeId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:337
+  - name: cloud.shared.ScheduleId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:340
+  - name: cloud.shared.ServiceId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:343
+  - name: cloud.shared.SessionId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:346
+  - name: cloud.shared.TriggerId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:349
+  - name: cloud.shared.WakeId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:352
+  - name: cloud.shared.LogStreamId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:355
+  - name: cloud.shared.TelemetrySinkId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:358
+  - name: cloud.shared.TelemetryPolicyId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:361
+  - name: cloud.shared.MetricSeriesId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:364
+  - name: cloud.shared.AlertRuleId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:367
+  - name: cloud.shared.AlertId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:370
+  - name: cloud.shared.NotificationTargetId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:400
+  - name: cloud.shared.AttestationId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:403
+  - name: cloud.shared.WarmPoolId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:406
+  - name: cloud.shared.WorkloadId
+    kind: newtype
+    of: Uuid
+  # weft@6798e7d:ess/0-foundation/shared.yaml:416
+  - name: cloud.shared.StampedAt
+    kind: newtype
+    of: Timestamp
+  # weft@6798e7d:ess/0-foundation/shared.yaml:420
+  - name: cloud.shared.IsolationLevel
+    kind: enum
+    ordered: true
+    variants: [ProcessSandbox, Container, UserKernel, MicroVm]
+  # weft@6798e7d:ess/0-foundation/shared.yaml:425
+  - name: cloud.shared.AccessMode
+    kind: enum
+    variants: [SingleUser, Federated]
+  # weft@6798e7d:ess/0-foundation/shared.yaml:433
+  - name: cloud.shared.Sharing
+    kind: enum
+    variants: [Exclusive, SharedReadOnly, SharedReadWrite]
+  # weft@6798e7d:ess/0-foundation/shared.yaml:437
+  - name: cloud.shared.SleepKind
+    kind: enum
+    variants: [Stop, Suspend]
+  # weft@6798e7d:ess/0-foundation/shared.yaml:441
+  - name: cloud.shared.SleepPolicy
+    kind: struct
+    fields:
+      - name: idle_after
+        type: Duration
+      - name: kind
+        type: cloud.shared.SleepKind
+  # weft@6798e7d:ess/0-foundation/shared.yaml:449
+  - name: cloud.shared.ResourceAmount
+    kind: struct
+    fields:
+      - name: resource_class
+        type: cloud.shared.ResourceClassName
+      - name: amount
+        type: Integer
+    invariants:
+      - amount >= 0
+  # weft@6798e7d:ess/0-foundation/shared.yaml:459
+  - name: cloud.shared.IsolationFacts
+    kind: struct
+    fields:
+      - name: kvm_present
+        type: Boolean
+      - name: cgroups_delegated
+        type: Boolean
+      - name: egress_denied
+        type: Boolean
+      - name: gpu_passthrough
+        type: Boolean
+      - name: levels
+        type: List<cloud.shared.IsolationLevel>
