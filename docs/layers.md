@@ -29,11 +29,11 @@ plays a contract on a placement. A part that uses a contract holds a **contract 
 | # | layer | blocks | may depend on | epic |
 |---|---|---|---|---|
 | 0 | protocols | `shared`, `tcp`, `udp`, `http`, `grpc`, `websocket`, `sip`, `rtp`, `media_bridge`, `media_session` | layer 0 only | `epic:protocols` |
-| 1 | contracts | `record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `sip_registrar`, `sip_outbound_proxy`, `contract_need` | 0-1 | `epic:service-contracts` |
+| 1 | contracts | `record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `contract_need` | 0-1 | `epic:service-contracts` |
 | 2 | infrastructure | `infrastructure` (placement, zones, node pools, nodes, priority classes), `inventory`, `topology` | 0-2 | `epic:building-blocks`; placements: `epic:realization` |
 | 3 | scope | `scope` (D1 A) | 0-3 | `epic:building-blocks` |
 | 4 | resources | `resources` (volumes, snapshots, filesystems, buckets), `artifacts` | 0-4 | `epic:building-blocks` |
-| 5 | workloads | `workloads` (with the kind `agent`), `claims` | 0-5 | `epic:building-blocks`, `story:agent-workload-kind` |
+| 5 | workloads | `workloads` (with the kind `agent` and the workload ports), `claims` | 0-5 | `epic:building-blocks`, `story:agent-workload-kind`, `story:workload-ports` |
 | 6 | platform | `scheduling`, `identity`, `secrets`, `observability`, `limits` | 0-6 | `epic:building-blocks` |
 | 7 | edge | `edge` (endpoints, routes, entry-point certificates) | 0-7 | `epic:building-blocks`; certificate port C4: `epic:realization` |
 | 8 | services | `services` (engines, offerings, service instances, service bindings, backups, restores) | 0-8 | `epic:building-blocks`, `epic:service-contracts` |
@@ -180,6 +180,26 @@ parts until that field is named.
 | `sip_registrar` | register a contact for an address of record with an expiry, refresh, unregister, look up the contacts of an address, expire | names `sip` (layer 0); a register is authenticated (digest challenge, default deny); a lookup returns unexpired contacts only; a binding ends at its expiry; durability of bindings declared | registrations per second; registration failure rate by class (challenge, refused, error); lookup latency p99; active bindings; bindings expired without refresh |
 | `sip_outbound_proxy` | route an outbound request to its next hop, keep a flow to a registered client alive, fail over to the next hop of a declared list | names `sip` and `sip_registrar` (lookup); transaction state declared (`stateless`, `transaction`); a request over its hop limit is refused; TLS to the next hop when declared; no request leaves without a route | requests per second; time to the first response p99; failure rate (error answers and timeouts); failovers; active flows |
 
+### Stream and model endpoint
+
+| contract | operations | guarantees | KPIs |
+|---|---|---|---|
+| `stream` (an ordered, replayable log with consumer offsets) | append a record under a partition key; read from an offset of a partition, with a limit; commit a consumer group's offset; expire records past retention | order per partition key: records of one key are read in the order they were appended, offsets strictly increasing per partition; replay: a read from any offset within retention returns the same records in the same order, for any number of consumer groups; delivery to a consumer group `at_least_once`: after a restart a group reads again from its last committed offset, so nothing past it is skipped; a record stays until retention ends, whether read or not; retention declared (a duration, a size, or `forever`); durability declared; refusals by name: a read below the start of retention (`offset_expired`), a commit past the end of a partition (`offset_beyond_end`), an append to a stream that does not exist (`stream_unknown`) | appends per second; bytes per second; append latency p99; append-to-read latency p99; consumer lag per group (records and age of the oldest unread record); failure rate; records lost within retention (gate, 0) |
+| `model_endpoint` | invoke a model by name and version, request and response; invoke streaming (output in chunks as it is made, ending with a final event that carries the token counts); list the models and versions served | a model is addressed by name and version, and an invocation is served by that version only; a timeout declared per invocation (time to the first token and total), after which the invocation ends with `timeout`; limits declared (invocations and tokens per minute, concurrent invocations, input and output tokens per invocation); refusals by name: a model or version not served (`model_unknown`), a limit reached (`limit_exceeded`, naming the limit), an input over the model's context (`input_too_large`), the timeout (`timeout`); token counts recorded per invocation, never the input or the output | time to the first token p50 and p99; latency p99; output tokens per second; invocations per second; failure rate by refusal name; timeouts |
+
+A `stream` differs from `queue` and `pubsub` in what a read does: a queue removes a message when
+it is acknowledged, pub/sub delivers each message once to each subscriber, and a stream keeps every
+record until its retention ends while each consumer group keeps its own offset, so a new group
+replays from the start of retention. A part that publishes events (`publish`, § 5 Workload ports)
+and a part that reads them (`event`) both link to one `stream` need. An engine that plays it is a
+binding (a Kafka or Redpanda cluster, for example).
+
+A `model_endpoint` need is bound to a runtime of the role `model-runtime` (`epic:runtimes`; a model
+server such as vLLM) or to a hosted service; the architecture names the model and version, never
+the server. Its guarantees declare their values weakest first like every other contract (a
+timeout from the longest to the shortest, a limit from the lowest to the highest), so a contract
+need can set a floor on them.
+
 ### Decision D6: who owns the store contracts (default A)
 
 - **A. cloudspec owns them (default).** cloudspec knows agenticspec only as a deployment artifact
@@ -254,7 +274,8 @@ A **contract need** is declared by a part and names one contract of this layer. 
 - **4 resources**: volumes, snapshots, filesystems, buckets, artifacts by digest.
 - **5 workloads**: a workload on three axes (package, shape, claims), its instances, services,
   jobs, schedules, sessions; the kind `agent` (`boundary.md` § Agents); what an instance holds
-  (`claims`). A workload's image is a contract need on `container_registry` plus a digest.
+  (`claims`). A workload's image is a contract need on `container_registry` plus a digest. A
+  workload declares its ports (§ 5 Workload ports).
 - **6 platform**: placing instances on nodes and scaling (`scheduling`), workload identity,
   secrets, logs, metrics and alerts, and the limits a workload or an endpoint consumes.
 - **7 edge**: endpoints and routes, each on a listener of a protocol block, and the certificates of
@@ -266,12 +287,88 @@ A **contract need** is declared by a part and names one contract of this layer. 
   `architectures/` (§ Layout). A part whose block is a contract is a contract need.
 - **10 runtimes**: the runtimes, the roles and workload ports each serves, and the engines it can
   bind per contract (`epic:runtimes`); per deployment, the binding of each role, workload port and
-  contract need to a runtime, service or engine; admission (§ Contract needs).
+  contract need to a runtime, service or engine, and of each session port to a transport;
+  admission (§ Contract needs, § 5 Workload ports).
 - **11 translation**: translators, sources, translations and their coverage, plans, releases,
   drift (`epic:translation`, `epic:ingestion`). A translator keeps every contract need, its
   constraints and its floor unchanged.
 - **12 evaluation**: KPI measurements and experiments.
 - **13 actors**: cloudspec's actor set.
+
+## 5. Workload ports
+
+A workload declares its **ports**: what it accepts (`in`) and what it needs from others (`out`).
+A port names a contract and its version, never a transport, an engine or a provider: which
+provider serves an out port is a link of the architecture (layer 9), and which transport carries
+an in port is a binding of the deployment (layer 10). These are the workload ports `epic:runtimes`
+names; a sub-specification of any source brings them unchanged with its source named.
+
+| field | what | example |
+|---|---|---|
+| name | unique within the workload | `call`, `stt`, `api_key` |
+| direction | `in` or `out` | `in` |
+| kind | one of the kinds of its direction, below | `session` |
+| contract | the contract the port speaks, by name and major version | `media_session/1` |
+| required | `true` or `false`; an optional port that resolves to nothing is listed as unbound in the admit report and refuses nothing | `true` |
+
+The format refuses an in port of an out-kind or the reverse (`port_kind_direction`), two ports of
+one workload with one name (`port_name_duplicate`) and a port that names a transport
+(`port_transport_named`).
+
+### In-kinds
+
+| kind | contract | what it accepts | layers |
+|---|---|---|---|
+| `session` | a session block of layer 0 (`media_session`, or a text or request session of the same form), or a service contract a workload provides over one (streaming speech-to-text over `media_session`) | one live session, transport-neutral: media both ways, text messages, or requests with responses; the control commands on the live session it handles (`transfer`, `hold`, `hang_up`, `leave`) and the metadata it needs, as the session block declares them | 0, 10 |
+| `public_channel` | a protocol block of layer 0 (`http`, `grpc`, `websocket`, `sip`) | traffic by protocol from outside the architecture. Only on an edge workload, a part on the border: it becomes an endpoint of layer 7 on that protocol's listener, and an endpoint open to the public needs an entry-point certificate (layer 7) | 0, 7 |
+| `command` | a command set by name and version, declared by the workload's own specification | typed commands from a gateway workload, grouped by caller role: each group names the roles that may call it | 5, 6 |
+| `event` | event names, each with its version | events read from a `stream` as a consumer group | 1 |
+
+The text and request sessions are blocks of layer 0 not yet in the stack: a text session carries
+messages both ways (over `websocket`, for example), a request session requests and responses (over
+`http` or `grpc`). Like `media_session` each names no transport and lists the control commands it
+supports; `epic:protocols` adds them.
+
+### Out-kinds
+
+| kind | contract | what it needs | layers |
+|---|---|---|---|
+| `use` | a contract another workload provides: a command set, or a service contract a workload plays (streaming speech-to-text, for example) | an in port of a provider in the same architecture, reached through a link | 5, 9 |
+| `publish` | event names, each with its version | events appended to a `stream` | 1 |
+| `need` | a contract of layer 1 | the contract need of § Contract needs, unchanged: contract, engines required and refused, floor. A need is an out port of this kind, not a second construct beside it; the "mode" a managed service is needed in is its floor | 1, 9, 10 |
+| `secret` | a secret by name | a secret of layer 6 (`secrets`) delivered by the runtime; the port holds the name, never a value | 6 |
+| `usage` | the usage contract of a metering workload, with the metered items (name and unit) | metered items sent to a metering workload, which provides that contract on an in port; resolved like `use` | 5, 9 |
+| `metric` | a series by qualified id (`cloud.<name>`), with its unit | a series emitted to observability (layer 6); a scale setting (layer 9) may name one as its signal | 6, 9 |
+
+### Links and bindings
+
+- **Link (layer 9).** An out `use` or `usage` port is connected by a link from the using part to
+  the providing part, with `from_port` (the out port), `to_port` (an in port of kind `command`
+  or `session` on the provider) and `carries` (the contract with its major version). The link
+  holds only when both ports name the same contract and the same major version. `publish` and
+  `event` ports do not link to each other: both parts link to one part that is a `stream` need,
+  with `carries: stream.append` and `carries: stream.read`. A `need` port links to its need part as
+  § Contract needs says. A `public_channel` port links to an endpoint on the border.
+- **Binding (layer 10).** Per deployment the binding picks, for each `session` port, one
+  transport the session block lists and the bound runtime or edge serves (`media_session` over
+  `sip` + `rtp` or over `media_bridge` on `websocket`; a request session over `http`); for each
+  `public_channel` port, the listener; for each `need`, an engine or offering (§ Contract needs).
+  A workload never chooses a transport: a port has no transport field, and the same architecture
+  deploys over another transport by changing only the binding.
+
+### Rules, each refused by name
+
+| refusal | where | what it refuses | it names |
+|---|---|---|---|
+| `use_unresolved` | the checker (`cloudspec check`) and admission | a required `use` or `usage` port with no link to an in port of a provider in the same architecture, or with a link whose ports differ in contract or major version | the part, the port, the contract and version |
+| `session_without_channel` | admission | a required `session` port for which the binding picks no transport, or picks one that does not offer the port's contract or lacks a control command or codec the port needs (§ 0 Media sessions) | the part, the port, the contract, and the transport with what it lacks |
+| `contract_not_accepted` | the checker and admission | a `need` port whose contract is not on the published list of accepted contracts (`story:accepted-kinds-and-roles`) | the part, the port and the contract |
+| `public_channel_off_edge` | the checker | a `public_channel` port on a part that is not on the border | the part and the port |
+| `certificate_missing` | admission | a `public_channel` port whose endpoint is public and has no entry-point certificate | the part, the port and the endpoint |
+
+The checker reports each as a violation with `rule` set to the refusal name and `subject` the part
+(§ Layout). Admission lists each in `Refused(missing[])`, beside the refusals of § Contract needs.
+An optional port is never refused by these rules; it is listed as unbound.
 
 ## Layout
 
@@ -290,7 +387,8 @@ work on either side (`vision.md` § 15).
   - `parts`: a map from a name to `{block, ...fields}`;
   - `links`: a list of `{from, to, carries, ...fields}`; `carries` names a protocol (a link a
     client opens to an endpoint) or a contract operation (`store.put`, `queue.enqueue`,
-    `pubsub.publish`);
+    `pubsub.publish`); a link between workload ports adds `from_port` and `to_port` and carries
+    the ports' contract with its major version (§ 5 Workload ports);
   - a part whose `block` is a contract is a contract need, with the fields `engines`
     (`{required, refused}`) and `floor` (§ Contract needs);
   - `border`: the names of the parts that face outside (the ingresses and the external

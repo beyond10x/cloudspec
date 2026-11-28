@@ -7,7 +7,7 @@ title: 'Runtimes and bindings: which runtime serves which workload port'
 relations:
 - serves: vision:cloudspec
 - informed_by: epic:translation
-revision: 4
+revision: 5
 ---
 # Runtimes and bindings: which runtime serves which workload port
 
@@ -53,6 +53,10 @@ same way as a Docker Compose is a deployment artifact."
   bind per contract, a binding maps each need to one, and admission refuses an unbound need, a
   refused engine and a guarantee below the floor, each by name
   (`story:admission-contract-needs`).
+- Workload ports (`docs/layers.md` § 5 Workload ports): a binding picks the transport of each
+  session port and the listener of each public channel, and admission refuses an unresolved use,
+  a session port without a channel and a contract not on the accepted list, each by name
+  (`story:port-resolution-check`).
 - The runtime catalogue entries for Loom, Spindle, a model server and substrate processes.
 - Out of scope: building a runtime; the platform ports themselves (`epic:realization`).
 

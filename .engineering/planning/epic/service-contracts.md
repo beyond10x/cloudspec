@@ -8,7 +8,7 @@ summary: record, key-value, artifact, semantic and graph stores, a container reg
 relations:
 - serves: vision:cloudspec
 - depends_on: epic:protocols
-revision: 5
+revision: 6
 ---
 ## Order
 
@@ -20,9 +20,10 @@ queue and a semantic store: contracts, whereas the SIP stuff is protocol stuff.
 
 Layer 1 of the ESS system `cloud` exists in `blocks/1-contracts/`: one contract per managed
 service, `record_store`, `key_value_store`, `artifact_store`, `container_registry`,
-`semantic_store`, `graph_store`, `queue`, `pubsub`, `sip_registrar`, `sip_outbound_proxy`. Each
-declares its operations (commands, events, refusals by name), its guarantees (durability, ordering,
-consistency, delivery, expiry as declared settings, their values weakest first) and its KPIs (rows
+`semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`,
+`sip_outbound_proxy`. Each declares its operations (commands, events, refusals by name), its
+guarantees (durability, ordering, consistency, delivery, expiry as declared settings, their values
+weakest first) and its KPIs (rows
 of `kpis/catalogue.yaml`). A part that needs a managed service holds a contract need
 (`contract_need`): the contract, engines required or refused by name, and a guarantee floor; no
 engine until a binding picks one (the owner's rule of 2026-11-28 about 03:33 CET, relayed). One
@@ -34,9 +35,10 @@ these blocks is checked by `cloudspec check --json`, which metaspec reads. Serve
 
 ## Scope
 
-- The ten contract blocks (`artifact_store` comes with `story:blocks-skeleton`; one story each
+- The twelve contract blocks (`artifact_store` comes with `story:blocks-skeleton`; one story each
   for the others: `story:contract-pubsub`, `story:contract-container-registry` and the
-  `story:contract-*` stories before them; `graph_store` follows as a story of this epic).
+  `story:contract-*` stories before them, `story:contract-stream`,
+  `story:contract-model-endpoint`; `graph_store` follows as a story of this epic).
 - Contract needs: the block `contract_need` and its check in the architecture
   (`story:contract-needs`).
 - `kpis/catalogue.yaml` with the KPIs of every contract and a check of its fields
@@ -57,7 +59,7 @@ these blocks is checked by `cloudspec check --json`, which metaspec reads. Serve
 
 ## Acceptance
 
-- `ess specify validate --path blocks --strict-requires` exits 0 with the ten contract blocks and
+- `ess specify validate --path blocks --strict-requires` exits 0 with the twelve contract blocks and
   `contract_need`; `ess specify compile --path blocks --format json` lists each with the
   operations and events `docs/layers.md` § 1 names for it.
 - Every contract has at least a throughput, a latency and a failure-rate KPI in
@@ -71,7 +73,8 @@ these blocks is checked by `cloudspec check --json`, which metaspec reads. Serve
 ## Ambiguities
 
 - D6 (who owns the store contracts): requires-stakeholder-input; default A in `docs/layers.md`.
-- Whether a log with replay (a stream) is a mode of `queue` or a contract of its own:
-  requires-stakeholder-input.
+- A log with replay is the contract `stream` of its own, not a mode of `queue`: a read neither
+  removes a record nor delivers it once per subscriber (`docs/layers.md` § Stream and model
+  endpoint; a consumer asked for it beside `model_endpoint`).
 - The durability levels (`none`, `instance`, `zone`, `region`): inferable from the placements of
   layer 2.
