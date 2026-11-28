@@ -1240,6 +1240,7 @@ fn workload(
         container.insert(s("env"), list(env));
     }
     secret_files(step, &pp, p, ns, &mut mounts, &mut pod_volumes);
+    scratch(step, &pp, p, &mut mounts, &mut pod_volumes);
     if !mounts.is_empty() {
         container.insert(s("volumeMounts"), list(mounts));
     }
@@ -1568,6 +1569,47 @@ fn secret_files(
             &format!(
                 "mounted read-only, {what}; by name, never a value; {}",
                 crate::config::required(ns, f.secret, f.key)
+            ),
+        );
+    }
+}
+
+/// The `scratch` of a service, an agent or a frontend (`story:workload-scratch-directories`): an
+/// `emptyDir` volume each, mounted read-write at its path; `size` as `sizeLimit`, memory as
+/// `medium: Memory`.
+fn scratch(
+    step: &mut Step,
+    pp: &str,
+    p: &Value,
+    mounts: &mut Vec<Value>,
+    volumes: &mut Vec<Value>,
+) {
+    for (i, d) in crate::config::scratch(p) {
+        let name = format!("scratch-{i}");
+        mounts.push(map([("name", s(&name)), ("mountPath", s(d.path))]));
+        let mut dir = Mapping::new();
+        if d.memory {
+            dir.insert(s("medium"), s("Memory"));
+        }
+        if let Some(z) = d.size {
+            dir.insert(s("sizeLimit"), s(z));
+        }
+        volumes.push(map([("name", s(&name)), ("emptyDir", Value::Mapping(dir))]));
+        let medium = if d.memory {
+            "in memory (tmpfs), counted against the container's memory limit"
+        } else {
+            "on the node's disk"
+        };
+        let size = match d.size {
+            Some(z) => format!("; at most {z}, the pod is evicted beyond it"),
+            None => String::new(),
+        };
+        step.mapped(
+            &format!("{pp}.scratch[{i}]"),
+            &format!("volumes.{name} (emptyDir)"),
+            &format!(
+                "mounted read-write at {}, {medium}; empty when the pod starts and removed with it, no claim{size}",
+                d.path
             ),
         );
     }

@@ -9,11 +9,11 @@
 //! destination, a link and a data link, an ingress on the border, an endpoint, a secret, a volume,
 //! a host directory, a scope placement, a parity, the activation of a socket port, a path of the
 //! deploying user, the environment of a host process, of a service or of an agent, the arguments
-//! of a service or an agent, a variable from a secret, a secret file and each host setting of a
-//! process (limits, priority, stop, prestart, restart, environment files, per, `${instance}`,
-//! `new_pid`) is refused by name with the note "weft does not run this yet". The architecture
-//! check runs first and refuses as in every other command. As the Kubernetes generator does, the
-//! file is written and a refusal makes the exit code 1.
+//! of a service or an agent, a variable from a secret, a secret file, a scratch directory and each
+//! host setting of a process (limits, priority, stop, prestart, restart, environment files, per,
+//! `${instance}`, `new_pid`) is refused by name with the note "weft does not run this yet". The
+//! architecture check runs first and refuses as in every other command. As the Kubernetes
+//! generator does, the file is written and a refusal makes the exit code 1.
 //!
 //! A snippet part: `{block: workloads, kind: snippet, command: [<argv>...], environment?: {<name>:
 //! <value>}, shape?: job, in?: <scope part>, source?}` (`blocks/5-workloads/workloads.yaml`:
@@ -192,8 +192,9 @@ fn host_settings(step: &mut Step, pp: &str, pn: &str, p: &Value) {
     }
 }
 
-/// The arguments of a workload, each variable of its environment from a secret and each secret
-/// file (`story:workload-config-env-args`), refused by name.
+/// The arguments of a workload, each variable of its environment from a secret, each secret file
+/// (`story:workload-config-env-args`) and each scratch directory
+/// (`story:workload-scratch-directories`), refused by name.
 fn config(step: &mut Step, pp: &str, p: &Value) {
     if p.get("args").is_some() {
         let n = crate::config::args(p).len();
@@ -221,6 +222,9 @@ fn config(step: &mut Step, pp: &str, p: &Value) {
             &format!("{pp}.secret_files[{i}]"),
             &format!("secret {} at {}", f.secret, f.path),
         );
+    }
+    for (i, d) in crate::config::scratch(p) {
+        cover(step, runs::SCRATCH, &format!("{pp}.scratch[{i}]"), d.path);
     }
 }
 
