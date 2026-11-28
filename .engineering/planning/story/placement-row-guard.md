@@ -2,12 +2,15 @@
 format: aep.planning-md/3
 id: story:placement-row-guard
 kind: story
-status: draft
+status: active
 title: Placement refusals as row-set guards, ess 0.99.14
 relations:
 - decomposes: epic:building-blocks
 - serves: vision:cloudspec
-revision: 1
+revision: 3
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T20:54:36Z", actor: "human:operator", revision: 2}
+- {from: "proposed", to: "active", at: "2026-11-28T20:54:36Z", actor: "human:operator", revision: 3}
 ---
 ## Epic
 
