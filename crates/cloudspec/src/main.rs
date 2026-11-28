@@ -4,10 +4,11 @@
 //! cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
 //! cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
 //!     [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
+//!     [--coverage <file>]
 //! cloudspec generate weft --from <bundle-or-architecture> [--binding <file>] --out <submission.json>
 //! cloudspec generate systemd --from <bundle-or-architecture> --out <dir> [--scope <scope>]
-//!     [--binding <file>]
-//! cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>
+//!     [--binding <file>] [--coverage <file>]
+//! cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--coverage <file>]
 //! cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
 //!     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
 //! cloudspec check [--json] <architecture-or-contract>...
@@ -101,7 +102,9 @@
 //!
 //! Coverage (`cloudspec-coverage/1`): every object of the input mapped, mapped with loss or
 //! refused by rule; a refused object stops the run with exit 1. The output is deterministic: the
-//! same input gives the same bytes.
+//! same input gives the same bytes. `generate kubernetes` and `generate systemd` write it at
+//! `--coverage`, else beside the output directory as `<dir>.coverage.json`, and `check kubernetes`
+//! reads it there: `kubectl apply -f <dir>` applies every file of the directory.
 
 mod accepts;
 mod arch;
@@ -124,10 +127,11 @@ const USAGE: &str = "usage:
   cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
   cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
       [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
+      [--coverage <file>]
   cloudspec generate weft --from <bundle-or-architecture> [--binding <file>] --out <submission.json>
   cloudspec generate systemd --from <bundle-or-architecture> --out <dir> [--scope <scope>]
-      [--binding <file>]
-  cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>
+      [--binding <file>] [--coverage <file>]
+  cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--coverage <file>]
   cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
       [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
   cloudspec check [--json] <architecture-or-contract>...
@@ -361,6 +365,48 @@ fn image_tags(args: &[String]) -> Result<BTreeMap<String, String>, String> {
     Ok(tags)
 }
 
+/// The coverage report of an output directory: `--coverage`, else `<dir>.coverage.json` beside
+/// the directory, never inside it (`kubectl apply -f <dir>` reads every `.json` file there). A
+/// directory given as `.` or `..` is named by its canonical path, so it must exist.
+fn coverage_path(args: &[String], dir: &Path) -> Result<PathBuf, String> {
+    if let Some(p) = flag(args, "--coverage") {
+        return Ok(PathBuf::from(p));
+    }
+    let dir = if dir.file_name().is_some() {
+        dir.to_owned()
+    } else {
+        dir.canonicalize()
+            .map_err(|e| format!("{}: {e}", dir.display()))?
+    };
+    let mut file = dir
+        .file_name()
+        .ok_or(format!(
+            "{}: the directory has no name to put the coverage beside; name it with --coverage <file>",
+            dir.display()
+        ))?
+        .to_owned();
+    file.push(".coverage.json");
+    Ok(dir.with_file_name(file))
+}
+
+/// Write the coverage report, creating its directory.
+fn write_coverage(path: &Path, steps: &[cover::Step]) -> Result<(), String> {
+    if let Some(d) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+    }
+    cover::write(path, steps)
+}
+
+/// A run refused before any step: no report of an earlier run stays at the path.
+fn remove_coverage(path: &Path) -> Result<(), String> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(format!("{}: {e}", path.display()))
+        }
+        _ => Ok(()),
+    }
+}
+
 fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
     let from = need(args, "--from")?;
     let out = PathBuf::from(need(args, "--out")?);
@@ -374,12 +420,15 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         ));
     }
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let cov = coverage_path(args, &out)?;
     let mut steps = Vec::new();
     let (arch, text, _) = architecture(&from, &mut steps)?;
     let valid = checked(&from, &arch, steps.last_mut())?;
     if !valid || steps.iter().any(|s| s.refused().next().is_some()) {
-        if !steps.is_empty() {
-            cover::write(&out.join("coverage.json"), &steps)?;
+        if steps.is_empty() {
+            remove_coverage(&cov)?;
+        } else {
+            write_coverage(&cov, &steps)?;
         }
         cover::report_refused(&steps);
         return Ok(ExitCode::from(1));
@@ -419,7 +468,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         files,
     )?;
     steps.push(step);
-    cover::write(&out.join("coverage.json"), &steps)?;
+    write_coverage(&cov, &steps)?;
     if cover::report_refused(&steps) {
         return Ok(ExitCode::from(1));
     }
@@ -428,7 +477,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         std::fs::write(&path, yaml::to_string(&m.doc)?)
             .map_err(|e| format!("{}: {e}", path.display()))?;
     }
-    print_check(&check::check_dir(&out, &arch)?)
+    print_check(&check::check_dir(&out, &cov, &arch)?)
 }
 
 /// `generate systemd`: the architecture check first (on a violation, or a refused translation of
@@ -448,12 +497,15 @@ fn systemd_cmd(args: &[String]) -> Result<ExitCode, String> {
         .map(|p| yaml::load(Path::new(&p)).map(|(v, _)| v))
         .transpose()?;
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let cov = coverage_path(args, &out)?;
     let mut steps = Vec::new();
     let (arch, text, _) = architecture(&from, &mut steps)?;
     let valid = checked(&from, &arch, steps.last_mut())?;
     if !valid || steps.iter().any(|s| s.refused().next().is_some()) {
-        if !steps.is_empty() {
-            cover::write(&out.join("coverage.json"), &steps)?;
+        if steps.is_empty() {
+            remove_coverage(&cov)?;
+        } else {
+            write_coverage(&cov, &steps)?;
         }
         cover::report_refused(&steps);
         return Ok(ExitCode::from(1));
@@ -474,7 +526,7 @@ fn systemd_cmd(args: &[String]) -> Result<ExitCode, String> {
         }
         std::fs::write(&path, &u.text).map_err(|e| format!("{}: {e}", path.display()))?;
     }
-    cover::write(&out.join("coverage.json"), &steps)?;
+    write_coverage(&cov, &steps)?;
     Ok(if cover::report_refused(&steps) {
         ExitCode::from(1)
     } else {
@@ -542,11 +594,12 @@ fn binding(source: &Value, file: Option<Value>, arch: &Value) -> Result<Option<V
 }
 
 fn check_cmd(args: &[String]) -> Result<ExitCode, String> {
-    let dir = need(args, "--dir")?;
+    let dir = PathBuf::from(need(args, "--dir")?);
     let declared = need(args, "--declared")?;
+    let cov = coverage_path(args, &dir)?;
     let (arch, _, _) = architecture(&declared, &mut Vec::new())?;
     let arch = arch::groups::ungrouped(&arch);
-    print_check(&check::check_dir(Path::new(&dir), &arch)?)
+    print_check(&check::check_dir(&dir, &cov, &arch)?)
 }
 
 fn print_check(report: &check::Report) -> Result<ExitCode, String> {

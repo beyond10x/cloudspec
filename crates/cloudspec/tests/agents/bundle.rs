@@ -6,8 +6,8 @@
 use sha2::{Digest, Sha256};
 
 use super::super::{
-    coverage, entry, files, fixtures, fx, generate_with, scratch, status_rule, translate_variant,
-    variant_of, yaml_file, G, T,
+    beside, coverage, entry, files, fixtures, fx, generate_with, scratch, status_rule,
+    translate_variant, variant_of, yaml_file, G, T,
 };
 use super::refusals;
 
@@ -72,7 +72,7 @@ fn the_configmap_holds_the_exact_bytes_whose_sha256_is_the_digest() {
             "{unit}"
         );
     }
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     let e = entry(&cov, G, "parts.assistant.package.agent");
     assert_eq!(status_rule(e), (Some("mapped"), None));
     assert!(e["note"].as_str().unwrap().contains("exact bytes"));
@@ -145,7 +145,7 @@ fn content_whose_sha256_differs_from_the_digest_is_refused() {
         &["--binding", binding.to_str().unwrap()],
     );
     assert_eq!(run.status.code(), Some(1));
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     assert_eq!(
         refusals(&cov)[0],
         (
@@ -177,7 +177,7 @@ fn each_unit_shape_lowers_to_its_own_object() {
     ] {
         assert_eq!(arch["parts"][u]["shape"].as_str(), Some(shape), "{u}");
     }
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     assert_eq!(
         entry(&cov, T, "units.nightly.schedule")["to"],
         "parts.nightly.shape"
@@ -226,7 +226,7 @@ fn the_runtime_comes_from_the_bundle_first_then_its_binding_then_the_binding_fil
         d["spec"]["template"]["spec"]["containers"][0]["image"].as_str(),
         Some(RUNTIME)
     );
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     let note = entry(&cov, G, "parts.assistant.package.runtime")["note"]
         .as_str()
         .unwrap()
@@ -271,11 +271,7 @@ fn the_runtime_comes_from_the_bundle_first_then_its_binding_then_the_binding_fil
         "{}",
         String::from_utf8_lossy(&run.stderr)
     );
-    let note = entry(
-        &coverage(&o.join("coverage.json")),
-        G,
-        "parts.assistant.package.runtime",
-    )["note"]
+    let note = entry(&coverage(&beside(&o)), G, "parts.assistant.package.runtime")["note"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -306,10 +302,10 @@ fn the_runtime_comes_from_the_bundle_first_then_its_binding_then_the_binding_fil
     );
     let (run, o) = generate_with(&b, "runtime-none-out", &[]);
     assert_eq!(run.status.code(), Some(1));
-    let r = refusals(&coverage(&o.join("coverage.json")));
+    let r = refusals(&coverage(&beside(&o)));
     assert_eq!(r.len(), 3);
     assert!(r.iter().all(|(_, rule)| rule == "agent_runtime_unbound"));
-    assert_eq!(files(&o).len(), 1);
+    assert!(files(&o).is_empty(), "no manifest");
 }
 
 #[test]
@@ -341,10 +337,8 @@ fn the_architecture_with_the_same_runtime_in_a_binding_file_gives_the_same_manif
         &["--binding", file.to_str().unwrap()],
     );
     assert_eq!(run.status.code(), Some(0));
-    let mut got = files(&o);
-    let mut want = files(&fixtures().join("kubernetes/agent"));
-    got.remove("coverage.json");
-    want.remove("coverage.json");
+    let got = files(&o);
+    let want = files(&fixtures().join("kubernetes/agent"));
     assert_eq!(
         got.keys().collect::<Vec<_>>(),
         want.keys().collect::<Vec<_>>()

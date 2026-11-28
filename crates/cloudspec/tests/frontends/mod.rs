@@ -11,7 +11,9 @@ use std::path::Path;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use super::{coverage, entry, files, fixtures, fx, generate_with, ok, scratch, yaml_file, G};
+use super::{
+    beside, coverage, entry, files, fixtures, fx, generate_with, ok, output, scratch, yaml_file, G,
+};
 
 const BUNDLE: &str = "agenticspec/web-bundle/web-bundle.bundle.yaml";
 const ARCH: &str = "cloudspec/web-bundle/web-bundle.yaml";
@@ -396,10 +398,10 @@ fn the_files_lowering_writes_configmaps_and_a_static_server_and_matches_its_gold
         String::from_utf8_lossy(&run.stderr)
     );
     assert_eq!(
-        files(&out),
-        files(&fixtures().join("kubernetes/web-bundle"))
+        output(&out),
+        output(&fixtures().join("kubernetes/web-bundle"))
     );
-    assert_eq!(refusals(&coverage(&out.join("coverage.json"))), vec![]);
+    assert_eq!(refusals(&coverage(&beside(&out))), vec![]);
 
     let archive = archive(&files_of(&FIXTURE_FILES));
     let digest = sha256(&archive);
@@ -456,7 +458,7 @@ fn the_files_lowering_writes_configmaps_and_a_static_server_and_matches_its_gold
     assert_eq!(a["cloudspec/image-digest"].as_str(), Some(SERVER_DIGEST));
     assert!(a.get("cloudspec/image-build-provider").is_none());
 
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     assert!(
         note(&cov, "parts.web").starts_with("lowering files"),
         "{}",
@@ -504,7 +506,7 @@ fn the_service_ingress_and_network_rules_are_those_of_the_image_lowering() {
     assert!(a.contains_key(&format!("ingress-{NS}-web.yaml")));
     assert!(a.contains_key(&format!("service-{NS}-web.yaml")));
     assert_eq!(a, keep(files(&image_out)));
-    let cov = coverage(&image_out.join("coverage.json"));
+    let cov = coverage(&beside(&image_out));
     assert!(
         note(&cov, "parts.web").starts_with("lowering image"),
         "{}",
@@ -539,7 +541,7 @@ fn without_a_static_server_image_the_files_lowering_is_refused_by_name() {
         let b = binding_file(&format!("web-no-server-{name}"), text);
         let (run, out) = generate_with(&fx(BUNDLE), &format!("web-no-server-{name}-out"), &["--binding", &b]);
         assert_eq!(run.status.code(), Some(1), "{name}");
-        let cov = coverage(&out.join("coverage.json"));
+        let cov = coverage(&beside(&out));
         assert_eq!(
             refusals(&cov),
             vec![("parts.web.package".to_owned(), "static_server_unprovided".to_owned())],
@@ -547,7 +549,7 @@ fn without_a_static_server_image_the_files_lowering_is_refused_by_name() {
         );
         let n = note(&cov, "parts.web.package");
         assert!(n.contains("images.static_server") && n.contains("workload web"), "{name}: {n}");
-        assert_eq!(files(&out).len(), 1, "{name}: only coverage.json");
+        assert!(files(&out).is_empty(), "{name}: no manifest");
     }
 }
 
@@ -555,7 +557,7 @@ fn without_a_static_server_image_the_files_lowering_is_refused_by_name() {
 fn without_the_files_lowering_a_frontend_with_no_built_image_stays_refused() {
     let (run, out) = generate_with(&fx(BUNDLE), "web-no-binding", &[]);
     assert_eq!(run.status.code(), Some(1));
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     assert_eq!(
         refusals(&cov),
         vec![(
@@ -570,7 +572,7 @@ fn without_the_files_lowering_a_frontend_with_no_built_image_stays_refused() {
     let (run, out) = generate_with(&fx(BUNDLE), "web-lowering-image-out", &["--binding", &b]);
     assert_eq!(run.status.code(), Some(1));
     assert_eq!(
-        refusals(&coverage(&out.join("coverage.json"))),
+        refusals(&coverage(&beside(&out))),
         vec![(
             "parts.web.package".to_owned(),
             "image_build_unprovided".to_owned()
@@ -583,7 +585,7 @@ fn without_the_files_lowering_a_frontend_with_no_built_image_stays_refused() {
     let (run, out) = generate_with(&fx(BUNDLE), "web-lowering-unknown-out", &["--binding", &b]);
     assert_eq!(run.status.code(), Some(1));
     assert_eq!(
-        refusals(&coverage(&out.join("coverage.json"))),
+        refusals(&coverage(&beside(&out))),
         vec![(
             "binding.frontend.lowering".to_owned(),
             "frontend_lowering_unknown".to_owned()
@@ -601,7 +603,7 @@ fn files_over_the_total_bound_or_one_file_over_a_configmap_are_refused_by_name()
     let b = bundle_file("web-too-large", &archive(&files_of(&list)));
     let (run, out) = generate_with(&b, "web-too-large-out", &["--binding", &fx(BINDING)]);
     assert_eq!(run.status.code(), Some(1));
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     assert_eq!(
         refusals(&cov),
         vec![(
@@ -623,7 +625,7 @@ fn files_over_the_total_bound_or_one_file_over_a_configmap_are_refused_by_name()
     );
     let (run, out) = generate_with(&b, "web-file-too-large-out", &["--binding", &fx(BINDING)]);
     assert_eq!(run.status.code(), Some(1));
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     assert_eq!(
         refusals(&cov),
         vec![(
@@ -739,7 +741,7 @@ fn an_archive_with_a_link_an_escaping_path_or_other_bytes_than_its_digest_is_ref
         );
         assert_eq!(run.status.code(), Some(1), "{name}");
         assert_eq!(
-            refusals(&coverage(&out.join("coverage.json"))),
+            refusals(&coverage(&beside(&out))),
             vec![("parts.web.package".to_owned(), rule.to_owned())],
             "{name}"
         );
@@ -758,7 +760,7 @@ fn an_archive_with_a_link_an_escaping_path_or_other_bytes_than_its_digest_is_ref
     );
     assert_eq!(run.status.code(), Some(1));
     assert_eq!(
-        refusals(&coverage(&out.join("coverage.json"))),
+        refusals(&coverage(&beside(&out))),
         vec![(
             "parts.web.package".to_owned(),
             "frontend_archive_digest_mismatch".to_owned()
@@ -770,7 +772,7 @@ fn an_archive_with_a_link_an_escaping_path_or_other_bytes_than_its_digest_is_ref
 fn the_files_lowering_from_an_architecture_has_no_files_and_is_refused_by_name() {
     let (run, out) = generate_with(&fx(ARCH), "web-arch-files", &["--binding", &fx(BINDING)]);
     assert_eq!(run.status.code(), Some(1));
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     assert_eq!(
         refusals(&cov),
         vec![(

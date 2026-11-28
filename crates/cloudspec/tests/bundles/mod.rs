@@ -9,7 +9,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::{
-    coverage, entry, files, fixtures, fx, generate_with, ok, scratch, status_rule,
+    beside, coverage, entry, files, fixtures, fx, generate_with, ok, output, scratch, status_rule,
     translate_variant, translate_yaml, variant_of, yaml_file, G, T,
 };
 
@@ -105,11 +105,11 @@ fn the_277e0e5_bundles_translate_and_generate_and_match_their_golden_files() {
             String::from_utf8_lossy(&run.stderr)
         );
         assert_eq!(
-            files(&out),
-            files(&fixtures().join(format!("kubernetes/{case}"))),
+            output(&out),
+            output(&fixtures().join(format!("kubernetes/{case}"))),
             "{case}"
         );
-        assert_eq!(refusals(&coverage(&out.join("coverage.json"))), vec![]);
+        assert_eq!(refusals(&coverage(&beside(&out))), vec![]);
     }
 }
 
@@ -223,7 +223,7 @@ fn image_build_unprovided_names_the_unit_without_a_built_image() {
         &["--binding", &fx("cloudspec/workstation.binding.yaml")],
     );
     assert_eq!(run.status.code(), Some(1));
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     assert_eq!(
         refusals(&cov),
         ["operator-ui", "control-plane-ui", "console"]
@@ -234,7 +234,7 @@ fn image_build_unprovided_names_the_unit_without_a_built_image() {
             .to_vec()
     );
     assert!(note(&cov, G, "parts.operator-ui.package").contains("workload operator-ui"));
-    assert_eq!(files(&out).len(), 1, "only coverage.json is written");
+    assert!(files(&out).is_empty(), "no manifest is written");
 
     // A build_context package without a built image is refused the same way.
     let b = binding_file(
@@ -247,7 +247,7 @@ fn image_build_unprovided_names_the_unit_without_a_built_image() {
         &["--binding", &b],
     );
     assert_eq!(run.status.code(), Some(1));
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     assert_eq!(
         refusals(&cov),
         vec![(
@@ -266,7 +266,7 @@ fn a_scheduled_unit_carries_its_cron_rule_and_schedule_not_cron_names_one_withou
     assert_eq!(sweeper["calendar"].as_str(), Some("0 2 * * *"));
     let cron = yaml_file(&fixtures().join("kubernetes/jobs/cronjob-jobs-sweeper.yaml"));
     assert_eq!(cron["spec"]["schedule"].as_str(), Some("0 2 * * *"));
-    let cov = coverage(&fixtures().join("kubernetes/jobs/coverage.json"));
+    let cov = coverage(&fixtures().join("kubernetes/jobs.coverage.json"));
     assert_eq!(
         entry(&cov, T, "units.sweeper.clock")["status"],
         "mapped_with_loss"
@@ -381,7 +381,7 @@ fn an_image_need_resolves_through_the_target_registry_or_the_local_form() {
         image(&out, "deployment-shop-worker.yaml"),
         "registry.example:5000/shop/shop-worker@sha256:3333333333333333333333333333333333333333333333333333333333333333"
     );
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     assert_eq!(
         status_rule(entry(&cov, G, "parts.api.needs[0]")),
         (Some("mapped"), None)
@@ -425,7 +425,7 @@ fn an_image_need_resolves_through_the_target_registry_or_the_local_form() {
         &["--binding", &none],
     );
     assert_eq!(run.status.code(), Some(1));
-    let cov = coverage(&o.join("coverage.json"));
+    let cov = coverage(&beside(&o));
     assert_eq!(
         refusals(&cov),
         vec![(
@@ -435,7 +435,7 @@ fn an_image_need_resolves_through_the_target_registry_or_the_local_form() {
     );
     let n = note(&cov, G, "parts.api.needs[0]");
     assert!(n.contains("workload api") && n.contains("needs[0]"), "{n}");
-    assert_eq!(files(&o).len(), 1);
+    assert!(files(&o).is_empty(), "no manifest");
 }
 
 #[test]
@@ -445,7 +445,7 @@ fn a_bundle_image_with_a_registry_host_is_mapped_with_loss_and_the_host_dropped(
         image(&out, "deployment-split-core.yaml"),
         "registry.example:5000/workstation/agenticspec-core@sha256:0000000000000000000000000000000000000000000000000000000000000001"
     );
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     let e = entry(&cov, G, "parts.core.image");
     assert_eq!(e["status"], "mapped_with_loss");
     assert!(e["note"]
@@ -517,7 +517,7 @@ fn the_control_plane_ui_and_a_consumer_ui_are_frontends_on_the_ports_the_binding
             format!("parts.{unit}.kind")
         );
     }
-    let gen = coverage(&fixtures().join("kubernetes/operator-ui/coverage.json"));
+    let gen = coverage(&fixtures().join("kubernetes/operator-ui.coverage.json"));
     assert_eq!(
         status_rule(entry(&gen, G, "parts.console.route")),
         (Some("mapped_with_loss"), None),

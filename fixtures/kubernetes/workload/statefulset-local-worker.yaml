@@ -64,9 +64,6 @@ spec:
         app.kubernetes.io/name: cache
       annotations:
         cloudspec/part: cache
-        cloudspec/source-format: agenticspec-deployment/1
-        cloudspec/source-digest: sha256:d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3
-        cloudspec/source-path: architecture.document.parts.cache
     spec:
       accessModes:
       - ReadWriteOnce

@@ -46,9 +46,10 @@ new code is written before the specification of what it implements.
   `task check:rust` tests every crate.
 - `crates/cloudspec/`: the `cloudspec` CLI, a first slice: `translate agenticspec` (an
   `agenticspec-deployment/1` bundle to a `cloudspec-architecture/1` document), `generate kubernetes`
-  (plain manifests, one file per object, and `coverage.json`), `generate weft` (the
+  (plain manifests, one file per object, and the coverage report beside the directory as
+  `<dir>.coverage.json`), `generate weft` (the
   `cloudspec-weft-submission/1` document, `docs/layers.md` § 11), `generate systemd` (the units
-  of one scope and `coverage.json`, `docs/layers.md` § systemd units) and `check kubernetes` (R68 of
+  of one scope and the coverage report beside them the same way, `docs/layers.md` § systemd units) and `check kubernetes` (R68 of
   `story:generate-out-kubernetes`). The constructs it uses are listed in its `src/main.rs`.
   `check [--json] <architecture>...` is the architecture check (`src/arch/`, `docs/layers.md`
   § Layout); `translate`, `generate` and `render` run it and refuse on a violation. What it knows
@@ -75,11 +76,13 @@ new code is written before the specification of what it implements.
   `translate agenticspec` wrote, `<case>/<stem>.yaml` with `<stem>.coverage.json`, and the
   `--binding` files of the bundles, `<name>.binding.yaml`: the runtime of role
   `agent-runtime`, an `image_build` provider with its built images, the target's registry),
-  `kubernetes/` (golden manifests; `broken/<case>/`, the files that, laid over `refs/`, make one
+  `kubernetes/` (golden manifests, `<case>/` with `<case>.coverage.json` beside; `broken/<case>/`, the
+  files that, laid over `refs/` and its coverage, make one
   refusal of the check),
   `weft/` (architectures and golden weft submissions; `every.yaml` reaches each row of the table),
   `render/` (architectures, check results and coverage the page is drawn from, and golden page
-  models), `systemd/` (golden units: `host-daemon/<scope>/` and `host-pool/<scope>/`, the latter
+  models), `systemd/` (golden units: `host-daemon/<scope>/` and `host-pool/<scope>/` with
+  `<scope>.coverage.json` beside, the latter
   with `architectures/host-pool.binding.yaml`, one directory per scope, and `snippet/`). The
   architectures of `weft/` and `render/` are inputs of the tests and golden files of that one
   generator and stay beside them. `task fixtures` regenerates the golden files.
