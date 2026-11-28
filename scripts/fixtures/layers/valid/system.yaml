@@ -1,0 +1,11 @@
+format: ess/37
+system: fixture
+version: v1
+
+summary: >-
+  A tree in layers that keeps the layer rule: a high block names a low one, never the reverse.
+
+domains:
+  - fixture.shared
+  - fixture.low
+  - fixture.high

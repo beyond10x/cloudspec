@@ -1,0 +1,29 @@
+domain: fixture.high
+
+summary: >-
+  A part of a thing; it names the lower block.
+
+naming:
+  wire: fixture
+  display: High
+
+entities:
+  - name: fixture.high.Part
+    naming:
+      summary: A part of one thing.
+    identity:
+      name: part_id
+      type: fixture.shared.PartId
+    fields:
+      - name: thing_id
+        type: fixture.shared.ThingId
+    relations:
+      - name: thing
+        kind: references
+        target: fixture.low.Thing
+        cardinality: one
+        via: thing_id
+    lifecycle:
+      initial: Present
+      states: [Present]
+      terminal: [Present]
