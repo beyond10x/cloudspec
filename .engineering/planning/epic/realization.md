@@ -8,7 +8,7 @@ relations:
 - serves: vision:cloudspec
 - depends_on: epic:building-blocks
 - depends_on: epic:runtimes
-revision: 2
+revision: 3
 ---
 ## Outcome
 
@@ -20,17 +20,25 @@ epic. Serves objective 5 of `vision:cloudspec`.
 
 ## Scope
 
-- The port model from weft's platform-ports design (draft on weft's branch
-  `story/platform-ports-design`, `docs/platform-ports.md`): node-layer ports N1-N7 and cloud-layer
-  ports C1-C9, the rules every port follows (keyed by identity, observed not claimed, recorded
-  through the specification, named refusals, one adapter per port, default deny), adapters per
-  placement. The port definitions live here; weft keeps the wiring of its adapters.
-- Ports declared in `blocks/`, with the workarounds of that design (port names in `external:`
-  texts, a step block per port) until ESS closes its gaps 26-29 (E7-E10 in `docs/boundary.md`).
+- The port model in `docs/platform-ports.md` (moved from weft with its history): node-layer ports
+  N1-N7 and cloud-layer ports C1-C9, each with its operations, refusals, idempotency and
+  observation (§ 2, § 5, § 6); the rules every port follows (keyed by identity, observed not
+  claimed, recorded through the specification, named refusals, one adapter per port, default deny;
+  § 3); the adapter of each placement, or "not served" (§ 8). The port definitions live here; weft
+  keeps the wiring of its adapters and the adapter and code stories of its `epic:platform-ports`
+  (§ 12, § 13).
+- Ports declared in `blocks/`, with the workarounds of that design until ESS closes its gaps 26-29
+  (E7-E10 in `docs/boundary.md`): port names in `external:` texts (S4), a step block per port (S5),
+  and the record of a machine the place refused (S3), each in the block its domain moves to
+  (`docs/platform-ports.md` § 9). S1 and S2 stay weft's.
+- The node-layer gaps of substrate (`docs/platform-ports.md` § 10) and the connectors gaps (§ 11)
+  kept in the design; each substrate gap names the story in substrate's planning store or the
+  maintainers' recorded answer.
 - A command that reads an architecture and a configuration and prints the ports and operations it
   needs, per block, and the ones a named placement does not serve.
-- The placements of weft's lowering (`weft:docs/domain-sketch.md:711-718`): local, hosts, aws,
-  kubernetes; and `memory`, every port in one process, served by `epic:memory-runtime`.
+- The placements of weft's lowering (`weft:docs/domain-sketch.md:711-718`, adapters in
+  `docs/platform-ports.md` § 8): local, hosts, aws, kubernetes; and `memory`, every port in one
+  process, served by `epic:memory-runtime`.
 
 ## Out of Scope
 
