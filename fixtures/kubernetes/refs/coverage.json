@@ -1,0 +1,101 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:7bfae8ed85d32469379c3e66afbf8945d112b407dfbd19b12486dd3877fab88e"
+      },
+      "counts": {
+        "mapped": 13,
+        "mapped_with_loss": 1,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "parts.shop",
+          "status": "mapped",
+          "to": "Namespace shop",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.api",
+          "status": "mapped",
+          "to": "Deployment shop/api",
+          "note": "a service"
+        },
+        {
+          "object": "parts.api.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.api.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.api.ports",
+          "status": "mapped",
+          "to": "containerPort and Service api",
+          "note": ""
+        },
+        {
+          "object": "parts.api.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.api.checks.ready",
+          "status": "mapped",
+          "to": "readinessProbe",
+          "note": ""
+        },
+        {
+          "object": "parts.api.checks.alive",
+          "status": "mapped",
+          "to": "livenessProbe",
+          "note": ""
+        },
+        {
+          "object": "parts.api.secrets",
+          "status": "mapped",
+          "to": "envFrom[].secretRef",
+          "note": "by name, never a value"
+        },
+        {
+          "object": "parts.api.egress",
+          "status": "mapped",
+          "to": "egress.cloudspec/destinations",
+          "note": "by destination, on the pod template"
+        },
+        {
+          "object": "parts.customer",
+          "status": "mapped_with_loss",
+          "note": "an actor outside the cluster has no Kubernetes form"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "to": "Service api",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "border.api",
+          "status": "mapped",
+          "to": "Service api",
+          "note": ""
+        }
+      ]
+    }
+  ]
+}

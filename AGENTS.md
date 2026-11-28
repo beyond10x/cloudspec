@@ -13,9 +13,9 @@ bundle) is a deployment artifact read by an inbound translator; no source tool g
 that.
 
 Status: planning, first code moved in. The plan is `.engineering/planning/` (`vision:cloudspec`
-and its epics). Code: `crates/cloudspec-sim/` (moved from weft). Specification: `blocks/` is
-pending, no ESS system is in the tree yet. No new code is written before the specification of what
-it implements.
+and its epics). Code: `crates/cloudspec-sim/` (moved from weft) and `crates/cloudspec/` (a first
+slice of translation and generation). Specification: `blocks/` is pending, no ESS system is in
+the tree yet. No new code is written before the specification of what it implements.
 
 ## Layout
 
@@ -27,8 +27,15 @@ it implements.
   the blocks from weft), and the formats of the layout below.
 - `Taskfile.yml`: `task check` is the gate.
 - `crates/cloudspec-sim/`: the in-memory explorer, simulator and search over an ESS spec (from
-  weft's `tools/sim`, with its history); `task check:sim` tests it. Root `Cargo.toml` is the
-  workspace of `crates/*`.
+  weft's `tools/sim`, with its history). Root `Cargo.toml` is the workspace of `crates/*`;
+  `task check:rust` tests every crate.
+- `crates/cloudspec/`: the `cloudspec` CLI, a first slice: `translate agenticspec` (an
+  `agenticspec-deployment/1` bundle to a `cloudspec-architecture/1` document), `generate kubernetes`
+  (plain manifests, one file per object, and `coverage.json`) and `check kubernetes` (R68 of
+  `story:generate-out-kubernetes`). The constructs it uses are listed in its `src/main.rs`.
+- `fixtures/`: `agenticspec/` (input bundles with `SHA256SUMS`), `cloudspec/` (architectures),
+  `kubernetes/` (golden manifests; `broken/<case>/`, one manifest set per refusal of the check).
+  `task fixtures` regenerates the golden files.
 
 ### Planned: named here, not in the tree yet
 
@@ -46,7 +53,7 @@ path or a field below is a change for metaspec too.
   containment by `in` or `per`, a value a search may change as `{value, vary}`.
 - `architectures/broken/<rule_id>.yaml`: one architecture per rule of the checker, refused for
   that rule alone.
-- `crates/cloudspec/`: the checker. `cloudspec check --json` prints, per file, `valid`,
+- The checker, in `crates/cloudspec/`: `cloudspec check --json` prints, per file, `valid`,
   `violations` (each `{rule, gate, message, subject}`; `subject` is a part name or a link
   `from->to:carries`) and `kpis` (the count per rule), as `orgspec check --json` does.
 - `profiles/`: load and behaviour profiles a simulation draws from.

@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: index
+  namespace: pair
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: index
+  annotations:
+    cloudspec/part: index
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2
+    cloudspec/source-path: units.index
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: index
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: index
+      annotations:
+        cloudspec/part: index
+        cloudspec/source-format: agenticspec-deployment/1
+        cloudspec/source-digest: sha256:c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2
+        cloudspec/source-path: units.index
+    spec:
+      containers:
+      - name: index
+        image: registry.example/index@sha256:4444444444444444444444444444444444444444444444444444444444444444
+        ports:
+        - containerPort: 7000
+        resources:
+          requests:
+            cpu: 500m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 7000

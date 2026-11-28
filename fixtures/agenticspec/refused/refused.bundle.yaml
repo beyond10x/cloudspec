@@ -1,0 +1,51 @@
+format: agenticspec-deployment/1
+generator: agenticspec 0.5.0
+architecture:
+  name: refused
+  document:
+    format: agenticspec-architecture/1
+    architecture: refused
+    summary: One job unit the translator refuses three times, a part in no unit and not external, an egress entry of no known form, and a volume with no mount.
+    parts:
+      job: {block: runtime}
+      scratch: {block: workspace, per: job, sharing: exclusive}
+      notes: {block: workspace, per: job, sharing: exclusive}
+      stray: {block: tool}
+    links: []
+    border: []
+binding:
+  name: batch
+  document:
+    format: agenticspec-binding/1
+    binding: batch
+    architecture: refused
+    target: {isolation: container}
+external: []
+units:
+- name: job
+  kind: service
+  parts: [job, scratch, notes]
+  replicas: 1
+  code: {runtime: "sha256:6666666666666666666666666666666666666666666666666666666666666666"}
+  claims:
+    accelerators: 0
+    cpu_millis: 100
+    memory_mib: 64
+    volumes:
+    - {name: scratch, access: read_write_once, per_instance: true, size: 1Gi, mount: /scratch}
+    - {name: notes, access: read_write_once, per_instance: true, size: 1Gi}
+  isolation: none
+  checks: {}
+  egress:
+  - {carries: never-print-7f3a9c}
+  secrets: []
+  roles: []
+ingress: []
+requirements: []
+nested: {}
+agents: {}
+runtimes:
+  sha256:6666666666666666666666666666666666666666666666666666666666666666:
+    image: registry.example/job
+    name: job
+digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4

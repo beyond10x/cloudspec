@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: control-plane-server
+  namespace: cluster
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: control-plane-server
+  annotations:
+    cloudspec/part: control-plane-server
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:8ab685a67f6f368a8b74e1cdd8ce39b3a43be339798bad325ef9161ca3f7f36d
+    cloudspec/source-path: units.control-plane-server
+spec:
+  replicas: 1
+  serviceName: control-plane-server
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: control-plane-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: control-plane-server
+      annotations:
+        cloudspec/part: control-plane-server
+        cloudspec/source-format: agenticspec-deployment/1
+        cloudspec/source-digest: sha256:8ab685a67f6f368a8b74e1cdd8ce39b3a43be339798bad325ef9161ca3f7f36d
+        cloudspec/source-path: units.control-plane-server
+    spec:
+      containers:
+      - name: control-plane-server
+        image: registry.example/control-plane-server@sha256:0000000000000000000000000000000000000000000000000000000000000000
+        resources:
+          requests:
+            cpu: 500m
+            memory: 512Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        volumeMounts:
+        - name: state
+          mountPath: /state
+  volumeClaimTemplates:
+  - metadata:
+      name: state
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: state
+      annotations:
+        cloudspec/part: state
+        cloudspec/source-format: agenticspec-deployment/1
+        cloudspec/source-digest: sha256:8ab685a67f6f368a8b74e1cdd8ce39b3a43be339798bad325ef9161ca3f7f36d
+        cloudspec/source-path: architecture.document.parts.state
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 1Gi
