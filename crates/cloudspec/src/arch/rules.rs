@@ -33,7 +33,8 @@ fn given(v: &Value) -> &Value {
 fn signal(s: &str) -> bool {
     !s.is_empty()
         && !s.starts_with("SIG")
-        && s.chars().all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit())
+        && s.chars()
+            .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit())
 }
 
 /// The rules on one part whose block and kind the format knows.
@@ -74,8 +75,7 @@ fn process(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             Value::Mapping(_) => match entries(Some(u)).as_slice() {
                 [("reload", r)] => {
                     let keys: Vec<&str> = entries(Some(r)).iter().map(|(k, _)| *k).collect();
-                    keys == ["signal"]
-                        && str_at(r, &["signal"]).is_some_and(signal)
+                    keys == ["signal"] && str_at(r, &["signal"]).is_some_and(signal)
                 }
                 _ => false,
             },
@@ -94,7 +94,8 @@ fn process(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
 
 /// An absolute path.
 pub fn absolute(v: Option<&Value>) -> bool {
-    v.and_then(Value::as_str).is_some_and(|x| x.starts_with('/'))
+    v.and_then(Value::as_str)
+        .is_some_and(|x| x.starts_with('/'))
 }
 
 /// Host directories: each `{host_path: <abs>, mount: same | <abs>, mode: ro | rw}`.
@@ -112,7 +113,9 @@ fn volumes(c: &mut Checker, pn: &str, pp: &str, v: &Value) {
         let vp = format!("{pp}.volumes[{i}]");
         let keys: Vec<&str> = entries(Some(x)).iter().map(|(k, _)| *k).collect();
         let form = x.as_mapping().is_some()
-            && keys.iter().all(|k| matches!(*k, "host_path" | "mount" | "mode"))
+            && keys
+                .iter()
+                .all(|k| matches!(*k, "host_path" | "mount" | "mode"))
             && matches!(str_at(x, &["mode"]), Some("ro" | "rw"));
         if !form {
             c.add(
@@ -130,7 +133,9 @@ fn volumes(c: &mut Checker, pn: &str, pp: &str, v: &Value) {
                 "host_path_relative",
                 pn,
                 &vp,
-                format!("{vp}: host_path is an absolute path, and mount is same or an absolute path"),
+                format!(
+                    "{vp}: host_path is an absolute path, and mount is same or an absolute path"
+                ),
             );
         }
     }
@@ -155,10 +160,12 @@ fn ports(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
         let xp = format!("{pp}.ports[{i}]");
         let given: Vec<&str> = ADDRESS.into_iter().filter(|k| x.get(k).is_some()).collect();
         let fault = match (given.as_slice(), socket(x)) {
-            ([_], Some(k)) if !absolute(x.get(k)) => Some(format!("a {k} port is an absolute path")),
-            ([_], Some(k)) if x.get("bind").is_some() => {
-                Some(format!("a {k} port has no bind: it is reached on its host's file system"))
+            ([_], Some(k)) if !absolute(x.get(k)) => {
+                Some(format!("a {k} port is an absolute path"))
             }
+            ([_], Some(k)) if x.get("bind").is_some() => Some(format!(
+                "a {k} port has no bind: it is reached on its host's file system"
+            )),
             ([_], _) => None,
             _ => Some("a port names one of tcp, unix and fifo (or port, the TCP form)".into()),
         };
@@ -186,13 +193,7 @@ const DATA_PROTOCOLS: [&str; 4] = ["ssh", "tcp", "http", "grpc"];
 
 /// The rules on one link: `data` only on a protocol that moves data; a link to a unix or fifo port
 /// comes from a part in the target's scope.
-pub(super) fn link(
-    c: &mut Checker,
-    lp: &str,
-    subject: &str,
-    l: &Value,
-    parts: &[(&str, &Value)],
-) {
+pub(super) fn link(c: &mut Checker, lp: &str, subject: &str, l: &Value, parts: &[(&str, &Value)]) {
     if l.get("data").is_some() {
         let protocol = str_at(l, &["protocol"]);
         if !protocol.is_some_and(|x| DATA_PROTOCOLS.contains(&x)) {
@@ -202,7 +203,9 @@ pub(super) fn link(
                 &format!("{lp}.data"),
                 format!(
                     "{lp}.data: {} moves no data set; data needs one of {}",
-                    protocol.map_or("a link with no protocol".to_owned(), |x| format!("protocol {x}")),
+                    protocol.map_or("a link with no protocol".to_owned(), |x| format!(
+                        "protocol {x}"
+                    )),
                     DATA_PROTOCOLS.join(", ")
                 ),
             );
@@ -296,7 +299,8 @@ pub(super) fn parity(c: &mut Checker, arch: &str, doc: &Value, parts: &[(&str, &
 
 /// A non-empty string.
 fn name(v: Option<&Value>) -> bool {
-    v.and_then(Value::as_str).is_some_and(|x| !x.trim().is_empty())
+    v.and_then(Value::as_str)
+        .is_some_and(|x| !x.trim().is_empty())
 }
 
 /// What is wrong with a scope's placement, if anything.
@@ -305,7 +309,10 @@ pub fn placement_fault(v: &Value) -> Option<&'static str> {
         return Some("a placement is a mapping");
     }
     let keys: Vec<&str> = entries(Some(v)).iter().map(|(k, _)| *k).collect();
-    if keys.iter().any(|k| !matches!(*k, "host" | "pool" | "lease")) {
+    if keys
+        .iter()
+        .any(|k| !matches!(*k, "host" | "pool" | "lease"))
+    {
         return Some("a placement holds host, or pool with an optional lease, and nothing else");
     }
     match (v.get("host"), v.get("pool")) {

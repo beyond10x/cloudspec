@@ -95,7 +95,11 @@ fn status_rule(e: &Value) -> (&str, Option<&str>) {
 #[test]
 fn a_process_daemon_under_isolation_none_runs_as_a_named_user_and_may_reload() {
     for (name, run_as, upgrade) in [
-        ("deployer-reload", "{user: deployer}", "{reload: {signal: HUP}}"),
+        (
+            "deployer-reload",
+            "{user: deployer}",
+            "{reload: {signal: HUP}}",
+        ),
         ("named-restart", "{user: builder}", "restart"),
         ("named-usr2", "{user: builder}", "{reload: {signal: USR2}}"),
     ] {
@@ -119,7 +123,10 @@ fn isolation_none_without_a_user_is_refused_as_run_as_missing() {
     for (name, extra) in [
         ("absent", "    isolation: none\n"),
         ("no-user", "    isolation: none\n    run_as: {}\n"),
-        ("empty-user", "    isolation: none\n    run_as: {user: ''}\n"),
+        (
+            "empty-user",
+            "    isolation: none\n    run_as: {user: ''}\n",
+        ),
         ("vary", "    isolation: {value: none, vary: [container]}\n"),
     ] {
         let f = arch(&format!("host-run-as-{name}"), &daemon(extra));
@@ -195,7 +202,10 @@ fn a_placement_of_another_form_is_refused_as_placement_form() {
     for (name, p) in [
         ("both", "{host: workstation, pool: build}"),
         ("neither", "{}"),
-        ("lease-on-host", "{host: workstation, lease: {max_hours: 8}}"),
+        (
+            "lease-on-host",
+            "{host: workstation, lease: {max_hours: 8}}",
+        ),
         ("zero-hours", "{pool: build, lease: {max_hours: 0}}"),
         ("lease-form", "{pool: build, lease: {hours: 8}}"),
         ("unknown-key", "{pool: build, zone: a}"),
@@ -244,7 +254,10 @@ fn a_host_placement_is_a_node_selector_with_loss_and_a_pool_a_node_affinity() {
         entry(&cov, G, "parts.workstation.placement")["status"],
         "mapped_with_loss"
     );
-    assert_eq!(entry(&cov, G, "parts.build-node.placement")["status"], "mapped");
+    assert_eq!(
+        entry(&cov, G, "parts.build-node.placement")["status"],
+        "mapped"
+    );
     let lease = entry(&cov, G, "parts.build-node.placement.lease");
     assert_eq!(lease["status"], "mapped_with_loss");
     assert!(lease["note"].as_str().unwrap().contains("8 h"), "{lease}");
@@ -263,8 +276,14 @@ fn with_volumes(name: &str, v: &str) -> String {
 #[test]
 fn a_host_directory_is_mounted_at_its_own_path_or_an_absolute_one() {
     for (name, v) in [
-        ("same", "[{host_path: /srv/checkouts, mount: same, mode: rw}]"),
-        ("other", "[{host_path: /srv/checkouts, mount: /work, mode: ro}]"),
+        (
+            "same",
+            "[{host_path: /srv/checkouts, mount: same, mode: rw}]",
+        ),
+        (
+            "other",
+            "[{host_path: /srv/checkouts, mount: /work, mode: ro}]",
+        ),
         (
             "two",
             "[{host_path: /a, mount: same, mode: ro}, {host_path: /b, mount: /c, mode: rw}]",
@@ -277,8 +296,14 @@ fn a_host_directory_is_mounted_at_its_own_path_or_an_absolute_one() {
 #[test]
 fn a_relative_host_path_or_mount_is_refused_as_host_path_relative() {
     for (name, v) in [
-        ("host", "[{host_path: srv/checkouts, mount: same, mode: rw}]"),
-        ("mount", "[{host_path: /srv/checkouts, mount: work, mode: rw}]"),
+        (
+            "host",
+            "[{host_path: srv/checkouts, mount: same, mode: rw}]",
+        ),
+        (
+            "mount",
+            "[{host_path: /srv/checkouts, mount: work, mode: rw}]",
+        ),
         ("missing", "[{mount: same, mode: rw}]"),
     ] {
         let f = with_volumes(&format!("host-volume-bad-{name}"), v);
@@ -286,7 +311,10 @@ fn a_relative_host_path_or_mount_is_refused_as_host_path_relative() {
     }
     for (name, v) in [
         ("mode", "[{host_path: /srv, mount: same, mode: rwx}]"),
-        ("key", "[{host_path: /srv, mount: same, mode: ro, size: 1Gi}]"),
+        (
+            "key",
+            "[{host_path: /srv, mount: same, mode: ro, size: 1Gi}]",
+        ),
         ("scalar", "[/srv]"),
     ] {
         let f = with_volumes(&format!("host-volume-form-{name}"), v);
@@ -316,11 +344,14 @@ fn a_host_directory_is_a_host_path_volume_mapped_with_loss() {
         let e = entry(&cov, G, &format!("parts.{part}.volumes[0]"));
         assert_eq!(e["status"], "mapped_with_loss", "{e}");
         let note = e["note"].as_str().unwrap();
-        assert!(note.starts_with("node-local data") && note.contains(at), "{e}");
+        assert!(
+            note.starts_with("node-local data") && note.contains(at),
+            "{e}"
+        );
     }
 }
 
-/// A daemon in `ws` serving a unix socket `jobs`, a fifo `slots` and TCP 7411 on loopback; a
+/// A daemon in `ws` serving a unix socket `jobs`, a fifo `slots` and TCP 9090 on loopback; a
 /// second scope `node` with a process `remote`; a client `cli` placed by `client_in` (a YAML
 /// line, or empty for no scope), and the links `links`.
 fn sockets(name: &str, client_in: &str, links: &str) -> String {
@@ -348,7 +379,7 @@ fn sockets(name: &str, client_in: &str, links: &str) -> String {
     ports:
     - {name: jobs, unix: /run/poold/jobs.sock}
     - {name: slots, fifo: /run/poold/slots.fifo}
-    - {name: web, tcp: 7411, bind: loopback, protocol: http}
+    - {name: web, tcp: 9090, bind: loopback, protocol: http}
 "
             )
         ),
@@ -442,12 +473,18 @@ fn generate_kubernetes_refuses_unix_and_fifo_ports_by_name_and_maps_the_tcp_form
     assert_eq!(written, ["coverage.json"]);
     for i in [0, 1] {
         let e = entry(&cov, G, &format!("parts.api.ports[{i}]"));
-        assert_eq!(status_rule(e), ("refused", Some("socket_no_kubernetes_form")));
+        assert_eq!(
+            status_rule(e),
+            ("refused", Some("socket_no_kubernetes_form"))
+        );
     }
     let f = service("host-generate-tcp", "[{tcp: 8080, name: api}]");
     let (code, _, written, out) = generate(&f, "host-generate-tcp-out");
     assert_eq!(code, Some(0));
-    assert!(written.contains(&"service-ws-api.yaml".to_owned()), "{written:?}");
+    assert!(
+        written.contains(&"service-ws-api.yaml".to_owned()),
+        "{written:?}"
+    );
     let d = std::fs::read_to_string(out.join("deployment-ws-api.yaml")).unwrap();
     assert!(d.contains("containerPort: 8080"), "{d}");
 }
@@ -494,9 +531,18 @@ fn a_link_over_ssh_may_push_pull_or_both_a_named_data_set() {
 #[test]
 fn data_on_a_protocol_that_moves_none_is_refused_as_data_protocol() {
     for (name, link) in [
-        ("udp", "{from: poold, to: sshd, carries: tree, protocol: udp, data: push}"),
-        ("schedule", "{from: poold, to: sshd, carries: tree, protocol: schedule, data: push}"),
-        ("a2a", "{from: poold, to: sshd, carries: tree, protocol: a2a, data: both}"),
+        (
+            "udp",
+            "{from: poold, to: sshd, carries: tree, protocol: udp, data: push}",
+        ),
+        (
+            "schedule",
+            "{from: poold, to: sshd, carries: tree, protocol: schedule, data: push}",
+        ),
+        (
+            "a2a",
+            "{from: poold, to: sshd, carries: tree, protocol: a2a, data: both}",
+        ),
         ("none", "{from: poold, to: sshd, carries: tree, data: pull}"),
     ] {
         let f = data_links(&format!("host-data-{name}"), &format!("- {link}\n"));
@@ -511,7 +557,12 @@ fn data_on_a_protocol_that_moves_none_is_refused_as_data_protocol() {
         "host-data-rsync",
         "- {from: poold, to: sshd, carries: tree, protocol: rsync}\n",
     );
-    refused(&f, "unknown_protocol", "poold->sshd:tree", "links[0].protocol");
+    refused(
+        &f,
+        "unknown_protocol",
+        "poold->sshd:tree",
+        "links[0].protocol",
+    );
     let f = data_links(
         "host-data-twice",
         "- {from: poold, to: sshd, carries: tree, protocol: ssh, data: push}
@@ -530,7 +581,9 @@ fn two_data_links_between_the_same_scopes_with_opposite_data_both_appear_in_cove
         assert_eq!(e["to"], "Service runner", "{e}");
         let note = e["note"].as_str().unwrap();
         assert!(
-            note.starts_with(&format!("a data link ({d} of {carries} over ssh, queue to runner)")),
+            note.starts_with(&format!(
+                "a data link ({d} of {carries} over ssh, queue to runner)"
+            )),
             "{e}"
         );
         assert_eq!(
@@ -579,7 +632,10 @@ fn a_parity_naming_an_undeclared_scope_or_no_fact_is_refused_by_name() {
         ("facts-absent", "{scopes: [ws, node]}"),
         ("one-scope", "{scopes: [ws], facts: [rustc_commit]}"),
         ("twice", "{scopes: [ws, ws], facts: [rustc_commit]}"),
-        ("key", "{scopes: [ws, node], facts: [rustc_commit], strict: true}"),
+        (
+            "key",
+            "{scopes: [ws, node], facts: [rustc_commit], strict: true}",
+        ),
         ("empty-fact", "{scopes: [ws, node], facts: ['']}"),
     ] {
         let f = with_parity(&format!("host-parity-bad-{name}"), p);
@@ -595,4 +651,53 @@ fn a_parity_is_mapped_with_loss_as_checked_by_the_runtime() {
     let note = e["note"].as_str().unwrap();
     assert!(note.starts_with("checked by the runtime"), "{e}");
     assert!(note.contains("rustc_commit, rust_targets"), "{e}");
+}
+
+#[test]
+fn the_build_pool_daemon_is_valid_and_kubernetes_refuses_its_processes_by_name() {
+    let from = fx("cloudspec/host-daemon.yaml");
+    valid(&from);
+    let (code, cov, written, out) = generate(&from, "host-daemon");
+    assert_eq!(code, Some(1));
+    let golden = fixtures().join("kubernetes/host-daemon");
+    assert_eq!(files(&out), files(&golden), "coverage only, byte for byte");
+    assert_eq!(written, ["coverage.json"]);
+    let refused: Vec<(&str, &str)> = cov["steps"][0]["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["status"] == "refused")
+        .map(|e| (e["object"].as_str().unwrap(), e["rule"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        refused,
+        [
+            ("parts.pool-daemon", "process_no_kubernetes_form"),
+            ("parts.build-job", "process_no_kubernetes_form"),
+            ("parts.node-daemon", "process_no_kubernetes_form"),
+        ]
+    );
+    // What a cluster could hold is listed: the placed scopes, the data links, the parity.
+    for (object, status) in [
+        ("parts.workstation.placement", "mapped_with_loss"),
+        ("parts.build-node.placement", "mapped"),
+        ("parts.build-node.placement.lease", "mapped_with_loss"),
+        ("links[4]", "mapped_with_loss"),
+        ("links[5]", "mapped_with_loss"),
+        ("parity", "mapped_with_loss"),
+    ] {
+        assert_eq!(entry(&cov, G, object)["status"], status, "{object}");
+    }
+    // A refused process is no unit: no Service, no network rule of its own.
+    assert!(entry(&cov, G, "links[3]")["to"].is_null());
+    let objects: Vec<&str> = cov["steps"][0]["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["object"].as_str().unwrap())
+        .collect();
+    assert!(
+        !objects.iter().any(|o| o.starts_with("parts.node-daemon.")),
+        "{objects:?}"
+    );
 }

@@ -469,6 +469,8 @@ target's.
 An architecture may run on hosts rather than in a cluster: a workstation, a build host, a leased
 machine. These constructs declare what such an architecture needs at design time; where it runs
 and the check of each constraint at run time are the runtime's (D7 A).
+`fixtures/cloudspec/host-daemon.yaml` uses each of them; `fixtures/cloudspec/host-services.yaml`
+holds those a cluster can carry, with its Kubernetes golden.
 
 ### Process workloads
 

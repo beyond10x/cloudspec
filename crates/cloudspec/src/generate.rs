@@ -269,9 +269,10 @@ fn service_ports(p: &Value, ports: &[u64]) -> Vec<Value> {
 }
 
 /// Whether a workload serves a port on every address through a Service: a job or a schedule has
-/// none.
+/// none, and a process workload (refused) has no Service.
 fn serves(p: &Value) -> bool {
-    !matches!(str_at(p, &["shape"]), Some("job" | "schedule"))
+    str_at(p, &["kind"]) != Some("process")
+        && !matches!(str_at(p, &["shape"]), Some("job" | "schedule"))
         && served(p).is_some_and(|(all, _)| !all.is_empty())
 }
 
@@ -453,7 +454,11 @@ pub fn generate(
     }
     for (pp, x) in crate::arch::parities(arch) {
         let list = |k: &str| -> String {
-            seq(x.get(k)).iter().filter_map(text).collect::<Vec<_>>().join(", ")
+            seq(x.get(k))
+                .iter()
+                .filter_map(text)
+                .collect::<Vec<_>>()
+                .join(", ")
         };
         step.loss(
             &pp,

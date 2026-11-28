@@ -1,0 +1,164 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate kubernetes",
+      "status": "refused",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:86a66f4fcf2033632cbfaf509ec552cd7c45ddeafe1d3fcf6dd09ea6b4482e1f"
+      },
+      "counts": {
+        "mapped": 13,
+        "mapped_with_loss": 11,
+        "refused": 3
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "parts.workstation",
+          "status": "mapped",
+          "to": "Namespace workstation",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.workstation.placement",
+          "status": "mapped_with_loss",
+          "to": "nodeSelector kubernetes.io/hostname: workstation on every pod of namespace workstation",
+          "note": "host workstation is matched against the node label kubernetes.io/hostname: a host that is no node of the cluster is never reached, and the scope shares the cluster's nodes and control plane with every other namespace"
+        },
+        {
+          "object": "parts.build-node",
+          "status": "mapped",
+          "to": "Namespace build-node",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.build-node.placement",
+          "status": "mapped",
+          "to": "nodeAffinity cloudspec/pool In [build] on every pod of namespace build-node",
+          "note": "required node affinity: the target's nodes of pool build carry the label cloudspec/pool: build"
+        },
+        {
+          "object": "parts.build-node.placement.lease",
+          "status": "mapped_with_loss",
+          "note": "a lease of at most 8 h has no Kubernetes form: a node has no lease end; the runtime that leases the pool's machines ends them"
+        },
+        {
+          "object": "parts.pool-daemon",
+          "status": "refused",
+          "rule": "process_no_kubernetes_form",
+          "note": "process workload pool-daemon runs on its scope's host as a host user (isolation, run_as, upgrade); Kubernetes runs containers in pods and has no form for a host process"
+        },
+        {
+          "object": "parts.build-job",
+          "status": "refused",
+          "rule": "process_no_kubernetes_form",
+          "note": "process workload build-job runs on its scope's host as a host user (isolation, run_as, upgrade); Kubernetes runs containers in pods and has no form for a host process"
+        },
+        {
+          "object": "parts.node-daemon",
+          "status": "refused",
+          "rule": "process_no_kubernetes_form",
+          "note": "process workload node-daemon runs on its scope's host as a host user (isolation, run_as, upgrade); Kubernetes runs containers in pods and has no form for a host process"
+        },
+        {
+          "object": "parts.session",
+          "status": "mapped_with_loss",
+          "note": "an actor outside the cluster has no Kubernetes form"
+        },
+        {
+          "object": "parts.operator",
+          "status": "mapped_with_loss",
+          "note": "an actor outside the cluster has no Kubernetes form"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped_with_loss",
+          "note": "the target serves no port: no Service, the link has no Kubernetes form"
+        },
+        {
+          "object": "links[1]",
+          "status": "mapped_with_loss",
+          "note": "the target serves no port: no Service, the link has no Kubernetes form"
+        },
+        {
+          "object": "links[2]",
+          "status": "mapped_with_loss",
+          "note": "the target serves no port: no Service, the link has no Kubernetes form"
+        },
+        {
+          "object": "links[3]",
+          "status": "mapped_with_loss",
+          "note": "the target serves no port: no Service, the link has no Kubernetes form"
+        },
+        {
+          "object": "links[4]",
+          "status": "mapped_with_loss",
+          "note": "a data link (push of tree over ssh, pool-daemon to node-daemon): Kubernetes moves no data set between workloads, the runtime does; the target serves no port: no Service, the link has no Kubernetes form"
+        },
+        {
+          "object": "links[5]",
+          "status": "mapped_with_loss",
+          "note": "a data link (pull of products over ssh, pool-daemon to node-daemon): Kubernetes moves no data set between workloads, the runtime does; the target serves no port: no Service, the link has no Kubernetes form"
+        },
+        {
+          "object": "parity",
+          "status": "mapped_with_loss",
+          "note": "checked by the runtime: work moves between scopes workstation, build-node only when rustc_commit, rust_targets, go_version, node_version match; Kubernetes has no constraint between namespaces"
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.workstation.network",
+          "status": "mapped",
+          "to": "NetworkPolicy workstation/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.build-node.network",
+          "status": "mapped",
+          "to": "NetworkPolicy build-node/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "links[0].network",
+          "status": "mapped",
+          "note": "neither end is a unit: no network rule"
+        },
+        {
+          "object": "links[1].network",
+          "status": "mapped",
+          "note": "neither end is a unit: no network rule"
+        },
+        {
+          "object": "links[2].network",
+          "status": "mapped",
+          "note": "neither end is a unit: no network rule"
+        },
+        {
+          "object": "links[3].network",
+          "status": "mapped",
+          "note": "neither end is a unit: no network rule"
+        },
+        {
+          "object": "links[4].network",
+          "status": "mapped",
+          "note": "neither end is a unit: no network rule"
+        },
+        {
+          "object": "links[5].network",
+          "status": "mapped",
+          "note": "neither end is a unit: no network rule"
+        }
+      ]
+    }
+  ]
+}

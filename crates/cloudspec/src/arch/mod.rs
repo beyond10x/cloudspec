@@ -301,10 +301,18 @@ pub fn check(doc: &Value) -> Vec<Violation> {
             );
         }
         rules::link(&mut c, &lp, &subject, l, &parts);
-        let key: Vec<String> = ["from", "to", "carries", "protocol", "data", "from_port", "to_port"]
-            .into_iter()
-            .map(|k| l.get(k).and_then(text).unwrap_or_default())
-            .collect();
+        let key: Vec<String> = [
+            "from",
+            "to",
+            "carries",
+            "protocol",
+            "data",
+            "from_port",
+            "to_port",
+        ]
+        .into_iter()
+        .map(|k| l.get(k).and_then(text).unwrap_or_default())
+        .collect();
         if !seen.insert(key) {
             c.add(
                 "link_declared_twice",

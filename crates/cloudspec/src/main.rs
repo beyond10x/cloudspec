@@ -60,7 +60,7 @@
 //!   per instance);
 //! - `links`: `{from, to, carries, protocol, data, source}` (`protocol` when the source names a
 //!   transport; `data: push | pull | both` when the link moves the data set it carries);
-//!   `border`: names of parts;| pull | both` when the link moves the data set it carries); `border`: names of parts;
+//!   `border`: names of parts;
 //! - `source` on the document and on every part and link: `{format, digest, path}`
 //!   (`story:source-field`).
 //!
