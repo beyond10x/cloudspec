@@ -18,5 +18,6 @@ actors:
       - demo.topology.DeclareTopologyLink
       - demo.architecture.AddComponent
       - demo.architecture.AddLink
+      - demo.architecture.AssignWorkload
       - demo.workloads.CreateWorkload
       - demo.workloads.StartInstance

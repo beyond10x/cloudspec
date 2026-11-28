@@ -2,7 +2,8 @@ domain: demo.architecture
 
 summary: >-
   A formation's components and the links between them, with the views of blocks/:
-  FormationComponents and FormationLinks by formation_id.
+  FormationComponents, FormationLinks and FormationWorkloads (which workload realizes which
+  component) by formation_id.
 
 naming:
   wire: architecture
@@ -43,7 +44,43 @@ entities:
       terminal: [Declared]
       transitions: []
 
+  - name: demo.architecture.ComponentWorkload
+    identity:
+      name: component_workload_id
+      type: demo.shared.ComponentWorkloadId
+    fields:
+      - name: formation_id
+        type: demo.shared.FormationId
+      - name: component_id
+        type: demo.shared.ComponentId
+      - name: workload_id
+        type: demo.shared.WorkloadId
+    lifecycle:
+      initial: Assigned
+      states:
+        - Assigned
+      terminal: [Assigned]
+      transitions: []
+
 commands:
+  - name: demo.architecture.AssignWorkload
+    input:
+      - {name: formation_id, type: demo.shared.FormationId}
+      - {name: component_id, type: demo.shared.ComponentId}
+      - {name: workload_id, type: demo.shared.WorkloadId}
+    outcomes:
+      - name: assigned
+        creates: demo.architecture.ComponentWorkload
+        instance: component_workload_id
+        sets:
+          formation_id: input.formation_id
+          component_id: input.component_id
+          workload_id: input.workload_id
+        emits: [demo.architecture.WorkloadAssigned]
+        payload:
+          demo.architecture.WorkloadAssigned:
+            component_workload_id: {generated: true}
+
   - name: demo.architecture.AddComponent
     input:
       - {name: formation_id, type: demo.shared.FormationId}
@@ -79,6 +116,9 @@ commands:
             link_id: {generated: true}
 
 events:
+  - name: demo.architecture.WorkloadAssigned
+    fields:
+      - {name: component_workload_id, type: demo.shared.ComponentWorkloadId}
   - name: demo.architecture.ComponentAdded
     fields:
       - {name: component_id, type: demo.shared.ComponentId}
@@ -109,3 +149,15 @@ views:
       - {name: formation_id, type: demo.shared.FormationId}
       - {name: caller_component_id, type: demo.shared.ComponentId}
       - {name: target_component_id, type: demo.shared.ComponentId}
+
+  - name: demo.architecture.FormationWorkloads
+    source: demo.architecture.ComponentWorkload
+    consistency: read_your_writes
+    params:
+      - {name: formation_id, type: demo.shared.FormationId}
+    filter: formation_id == param.formation_id
+    fields:
+      - {name: component_workload_id, type: demo.shared.ComponentWorkloadId}
+      - {name: formation_id, type: demo.shared.FormationId}
+      - {name: component_id, type: demo.shared.ComponentId}
+      - {name: workload_id, type: demo.shared.WorkloadId}

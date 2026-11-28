@@ -1,0 +1,4 @@
+[
+  {"old": "cloud.scope.Scope", "new": "cloud.scope.Nowhere"},
+  {"old": "cloud.edge.Route", "new": "cloud.architecture.Route"}
+]

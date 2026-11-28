@@ -10,22 +10,20 @@
 # entity it identifies, directly or nested in a shared value type; `shared` itself is the
 # identifier registry and is not checked as a source. Ported from weft's tools/check-layers.sh.
 #
-# Usage: scripts/check-layers.sh [--known FILE] [--graph] [DIR]
+# Every violation fails the check; there is no list of accepted ones. A violation is fixed by
+# refactoring the blocks in the same change (AGENTS.md, rules for the specification).
+#
+# Usage: scripts/check-layers.sh [--graph] [DIR]
 #   DIR      the directory with ess-inputs.yaml (default: blocks)
-#   --known  a list of known violations, one `from to item` per line, as `--graph` prints them;
-#            a listed edge is not refused, and a listed edge that no longer occurs is refused as
-#            stale, so the list only shrinks.
 #   --graph  print every edge between domains with its count before the result.
 set -eu
 LC_ALL=C
 export LC_ALL
 
-known=""
 graph=0
 dir=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --known) known="$2"; shift 2 ;;
     --graph) graph=1; shift ;;
     -*) echo "check-layers: unknown option $1" >&2; exit 2 ;;
     *) dir="$1"; shift ;;
@@ -36,10 +34,6 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 [ -n "$dir" ] || dir="$root/blocks"
 dir="$(cd "$dir" && pwd)"
 [ -f "$dir/ess-inputs.yaml" ] || { echo "check-layers: $dir/ess-inputs.yaml not found" >&2; exit 2; }
-if [ -n "$known" ]; then
-  [ -f "$known" ] || { echo "check-layers: known list $known not found" >&2; exit 2; }
-  known="$(cd "$(dirname "$known")" && pwd)/$(basename "$known")"
-fi
 
 tag="$(printf '%s' "$dir" | cksum | cut -d' ' -f1)"
 work="$root/target/check-layers/$tag"
@@ -52,10 +46,11 @@ ess specify compile --path "$dir" --format json > "$work/ir.json" 2> "$work/comp
 
 bad=0
 
-# domain -> layer, from the directory of each domain file listed in ess-inputs.yaml
+# domain -> layer, from the directory of each domain file in the specification list of
+# ess-inputs.yaml (its scenarios are not domain files)
 : > "$work/layers.txt"
 : > "$work/unnumbered.txt"
-sed -n 's/^  - //p' "$dir/ess-inputs.yaml" | while read -r path; do
+awk '/^[a-z]/ { in_spec = ($0 == "specification:") } in_spec && sub(/^  - /, "")' "$dir/ess-inputs.yaml" | while read -r path; do
   case "$path" in system.yaml|components.yaml) continue ;; esac
   [ -f "$dir/$path" ] || continue
   domain="$(sed -n 's/^domain: *//p' "$dir/$path" | head -n 1)"
@@ -103,19 +98,6 @@ if [ "$graph" = 1 ]; then
   echo
 fi
 
-# known violations: split the edges into checked and known; a known entry no edge matches is stale
-if [ -n "$known" ]; then
-  grep -v '^[[:space:]]*$' "$known" | sort -u > "$work/known.txt"
-  comm -23 "$work/edges.txt" "$work/known.txt" > "$work/checked.txt"
-  comm -13 "$work/edges.txt" "$work/known.txt" | sed 's/^/stale: known edge no longer occurs: /' > "$work/stale.txt"
-  if [ -s "$work/stale.txt" ]; then
-    cat "$work/stale.txt"
-    bad=1
-  fi
-else
-  cp "$work/edges.txt" "$work/checked.txt"
-fi
-
 # upward references, and the edges inside one layer for the cycle check
 awk -v out="$work/same-layer.txt" '
   NR == FNR { layer[$1] = $2; next }
@@ -130,7 +112,7 @@ awk -v out="$work/same-layer.txt" '
     }
   }
   END { exit bad ? 1 : 0 }
-' "$work/layers.txt" "$work/checked.txt" || bad=1
+' "$work/layers.txt" "$work/edges.txt" || bad=1
 [ -f "$work/same-layer.txt" ] || : > "$work/same-layer.txt"
 
 # cycles: drop every domain with no outgoing or no incoming edge inside its layer until none is
@@ -165,6 +147,4 @@ if [ "$bad" != 0 ]; then
   echo "layers: the layer rule is broken (see above)"
   exit 1
 fi
-listed=""
-[ -z "$known" ] || listed=", except $(wc -l < "$work/known.txt" | tr -d ' ') known violation(s) listed in $(basename "$known")"
-echo "layers: $(wc -l < "$work/edges.txt" | tr -d ' ') edge(s); every reference points to its own or a lower layer and no layer has a cycle$listed"
+echo "layers: $(wc -l < "$work/edges.txt" | tr -d ' ') edge(s); every reference points to its own or a lower layer and no layer has a cycle"

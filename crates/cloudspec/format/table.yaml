@@ -103,7 +103,7 @@ blocks:
       frontend:
         fields:
           package: {from: cloud.workloads.WebBundle, note: "kind web_bundle, the built bundle by digest"}
-          route: {from: cloud.edge.Route}
+          route: {from: cloud.architecture.Route}
           forward: {note: "routes on the frontend's endpoint forwarded to a unit's port, docs/layers.md section 5 Frontends; not in blocks/"}
           replicas: {from: cloud.workloads.Service.replicas}
           claims: {from: cloud.workloads.Workload.claims}

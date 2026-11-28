@@ -28,9 +28,12 @@ setup:
   - {label: idle, command: demo.architecture.AddComponent, actor: demo.actors.Operator, input: {formation_id: "${formation}", name: idle}, expect: added, bind: {idle: component_id}}
   - {label: caller-target, command: demo.architecture.AddLink, actor: demo.actors.Operator, input: {formation_id: "${formation}", caller_component_id: "${caller}", target_component_id: "${target}"}, expect: added}
   - {label: caller-idle, command: demo.architecture.AddLink, actor: demo.actors.Operator, input: {formation_id: "${formation}", caller_component_id: "${caller}", target_component_id: "${idle}"}, expect: added}
-  - {label: w-caller, command: demo.workloads.CreateWorkload, actor: demo.actors.Operator, input: {formation_id: "${formation}", component: caller}, expect: created, bind: {w_caller: workload_id}}
-  - {label: w-target, command: demo.workloads.CreateWorkload, actor: demo.actors.Operator, input: {formation_id: "${formation}", component: target}, expect: created, bind: {w_target: workload_id}}
-  - {label: w-idle, command: demo.workloads.CreateWorkload, actor: demo.actors.Operator, input: {formation_id: "${formation}", component: idle}, expect: created}
+  - {label: w-caller, command: demo.workloads.CreateWorkload, actor: demo.actors.Operator, input: {component: caller}, expect: created, bind: {w_caller: workload_id}}
+  - {label: w-target, command: demo.workloads.CreateWorkload, actor: demo.actors.Operator, input: {component: target}, expect: created, bind: {w_target: workload_id}}
+  - {label: w-idle, command: demo.workloads.CreateWorkload, actor: demo.actors.Operator, input: {component: idle}, expect: created, bind: {w_idle: workload_id}}
+  - {label: assign-caller, command: demo.architecture.AssignWorkload, actor: demo.actors.Operator, input: {formation_id: "${formation}", component_id: "${caller}", workload_id: "${w_caller}"}, expect: assigned}
+  - {label: assign-target, command: demo.architecture.AssignWorkload, actor: demo.actors.Operator, input: {formation_id: "${formation}", component_id: "${target}", workload_id: "${w_target}"}, expect: assigned}
+  - {label: assign-idle, command: demo.architecture.AssignWorkload, actor: demo.actors.Operator, input: {formation_id: "${formation}", component_id: "${idle}", workload_id: "${w_idle}"}, expect: assigned}
   - {label: caller-on-n0, command: demo.workloads.StartInstance, actor: demo.actors.Operator, input: {workload_id: "${w_caller}", node_id: "${n0}", replica_index: 0}, expect: started}
   - {label: target-on-n2, command: demo.workloads.StartInstance, actor: demo.actors.Operator, input: {workload_id: "${w_target}", node_id: "${n2}", replica_index: 0}, expect: started}
 ticks: 2

@@ -1,0 +1,70 @@
+[
+  {
+    "old": "cloud.edge.AddRoute",
+    "new": "cloud.architecture.AddRoute"
+  },
+  {
+    "old": "cloud.edge.ComponentRoutes",
+    "new": "cloud.architecture.ComponentRoutes"
+  },
+  {
+    "old": "cloud.edge.FormationBorder",
+    "new": "cloud.architecture.FormationBorder"
+  },
+  {
+    "old": "cloud.edge.FormationStateConflict",
+    "new": "cloud.edge.ScopeStateConflict"
+  },
+  {
+    "old": "cloud.edge.NoSuchComponent",
+    "new": "cloud.architecture.NoSuchComponent"
+  },
+  {
+    "old": "cloud.edge.NoSuchFormation",
+    "new": "cloud.edge.NoSuchScope"
+  },
+  {
+    "old": "cloud.edge.NoSuchRoute",
+    "new": "cloud.architecture.NoSuchRoute"
+  },
+  {
+    "old": "cloud.edge.NotOnBorder",
+    "new": "cloud.architecture.NotOnBorder"
+  },
+  {
+    "old": "cloud.edge.RemoveRoute",
+    "new": "cloud.architecture.RemoveRoute"
+  },
+  {
+    "old": "cloud.edge.Route",
+    "new": "cloud.architecture.Route"
+  },
+  {
+    "old": "cloud.edge.Route.State",
+    "new": "cloud.architecture.Route.State"
+  },
+  {
+    "old": "cloud.edge.RouteAdded",
+    "new": "cloud.architecture.RouteAdded"
+  },
+  {
+    "old": "cloud.edge.RouteExists",
+    "new": "cloud.architecture.RouteExists"
+  },
+  {
+    "old": "cloud.edge.RouteRemoved",
+    "new": "cloud.architecture.RouteRemoved"
+  },
+  {
+    "old": "cloud.edge.RoutesRemain",
+    "new": "cloud.architecture.RoutesRemain"
+  },
+  {
+    "old": "cloud.identity.FormationNotInScope",
+    "new": "cloud.identity.IdentityOutsideScope"
+  },
+  {
+    "old": "cloud.services.FormationServiceBindings",
+    "new": "cloud.services.WorkloadServiceBindings"
+  }
+]

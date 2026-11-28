@@ -116,12 +116,14 @@ Decisions:
   to a `Cloud`, its groups list the cloud's `NodePool`s, and it has no scope, since layer 2 sits
   below layer 3. `CreateClusterTopology` and `RemoveClusterTopology` read `CreateTopology` and
   `RemoveTopology`.
-- Layers: references the blocks inherit from weft's layering still point upward, mostly to
-  `architecture` (weft's `formations` sat in layer 4, the composition sits in layer 9), and
-  `infrastructure` and `inventory` reference each other in layer 2. `scripts/layers-known.txt`
-  lists these edges, 78 after D7 A (70 upward, 8 that close the cycle); `scripts/check-layers.sh`
-  passes them and fails on any other violation and on a listed edge that no longer occurs, so the
-  list only shrinks. Each edge is turned around in `epic:building-blocks`.
+- Layers: the blocks inherited 78 violations from weft's layering (after D7 A): 70 upward, mostly
+  to `architecture` (weft's `formations` sat in layer 4, the composition sits in layer 9), and 8
+  that closed a cycle between `infrastructure` and `inventory` in layer 2. All are turned around
+  (2026-11-28): node capacity moved to `inventory`, which alone references `infrastructure`;
+  routes and the component-to-workload record moved up into `architecture`; below layer 9 a block
+  names a formation, environment or component by its workload-identity path. The old and new
+  qualified names are in `docs/renames/2026-11-28-layers.json`. `scripts/check-layers.sh` fails on
+  any violation; there is no list of accepted ones.
 - D2 A: `scripts/vendor.sh <system> <out-dir>` writes the renamed copy (`cloud.<domain>` and
   `wire: cloud` read `<system>`) and `cloud.lock`; `--exclude <path>` leaves a file out (a
   consumer with its own actors or components) and is recorded in the lock.

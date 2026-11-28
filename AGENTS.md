@@ -32,9 +32,11 @@ new code is written before the specification of what it implements.
 - `contracts/<pack>/<contract>.yaml` (`cloudspec-contract/1`): the contract packs (`core`, the
   layer 1 contracts; `ci`), compiled into the CLI by `crates/cloudspec/build.rs`; the built-in
   contracts the architecture check reads (`docs/layers.md` § Contract documents and packs).
-- `scripts/check-layers.sh`: the layer check; `scripts/layers-known.txt` lists the violations the
-  blocks still carry, and it only shrinks. `scripts/test-layers.sh` runs it on `blocks/` and on
-  `scripts/fixtures/layers/`.
+- `scripts/check-layers.sh`: the layer check; it fails on any violation. `scripts/test-layers.sh`
+  runs it on `blocks/` and on `scripts/fixtures/layers/`.
+- `docs/renames/`: one JSON list per change that renames or moves items of `blocks/`
+  (`[{"old", "new"}]`, qualified names, sorted by old). `scripts/check-renames.sh` checks that each
+  old name is gone and each new one exists; `scripts/test-renames.sh` proves its refusals.
 - `scripts/vendor.sh`: a renamed copy of the blocks for another system (identifiers and `wire:`
   names), with `cloud.lock`; `--exclude` leaves a file out and the lock records it.
   `scripts/test-vendor.sh` proves it.
@@ -94,6 +96,14 @@ path or a field below is a change for metaspec too.
   one, turn the edge around: the higher block holds the identifier of the lower one. A layer check
   in the gate refuses an upward reference, a cycle inside one layer and a domain outside a
   numbered layer directory.
+- The layer check runs with no known violations. A new upward reference or in-layer cycle is fixed
+  by refactoring `blocks/` in the same change, never by listing it. `ess specify validate
+  --strict-requires` prints no warning (`task check:spec` fails on one).
+- Below the composition (layer 9) a block names a formation, environment or component by its
+  workload-identity path (`cloud.shared.WorkloadIdentity`), never by a record of the composition;
+  a record that ties a lower block to a part of the composition belongs to the composition.
+- A change that renames or moves an item of `blocks/` lists every old and new qualified name in
+  `docs/renames/<date>-<topic>.json`.
 - `blocks/0-protocols/shared.yaml` holds every entity identifier and the value types more than
   one block uses. A new identifier goes there in the same change as the entity it identifies.
 - A protocol (layer 0) says how bytes reach a part; a contract (layer 1) says what a managed

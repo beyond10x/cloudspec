@@ -1,6 +1,7 @@
 //! The one integration-test binary of cloudspec-sim. Every test reads only files of this crate:
-//! the fixtures under `tests/` (`tests/fixture` is a two-command model). One test also reads the
-//! repository's `blocks/`, to check the views the simulator reads against it.
+//! the fixtures under `tests/` (`tests/fixture` is a two-command model). Two tests also read the
+//! repository's `blocks/`, directly and vendored by `scripts/vendor.sh`, to check the views
+//! the simulator reads against it.
 
 use std::path::PathBuf;
 
@@ -2657,56 +2658,64 @@ fn a_node_loss_without_silent_actor_on_a_spec_without_node_agent_is_an_error() {
     );
 }
 
-/// Every view the simulator reads, checked against this repository's blocks/: the traffic
-/// routing finds all but InstanceList (blocks/ declares no instances; a spec that vendors it adds
-/// them), in the domains of blocks/, and a traffic with `scope: {cloud_id}` binds every
-/// parameter; closed-link finds TopologyLinks and lacks only PlacementDecisions.
-#[test]
-fn the_views_the_simulator_reads_are_found_in_blocks() {
+/// Every view the simulator reads, checked against a spec made of this repository's blocks/
+/// under `system`: the traffic routing finds all but InstanceList (blocks/ declares no
+/// instances; a spec that vendors it adds them), in the domains of blocks/ and with the
+/// parameters it binds, and a traffic with `scope: {cloud_id}` binds every parameter;
+/// closed-link finds TopologyLinks and lacks only PlacementDecisions.
+fn assert_blocks_views(spec: &std::path::Path, system: &str) {
     use cloudspec_sim::needs;
-    let blocks = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../blocks");
-    let ir = cloudspec_sim::spec::load(&blocks).expect("blocks/ compiles");
+    let ir = cloudspec_sim::spec::load(spec).expect("the spec of blocks/ compiles");
     let (routing, missing, problems) = needs::routing_views(&ir);
     assert_eq!(missing, ["InstanceList"]);
     assert!(problems.is_empty(), "{problems:?}");
-    let found: Vec<(&str, &str, Vec<String>)> = routing
+    let found: Vec<(&str, String, Vec<String>)> = routing
         .views
         .iter()
-        .map(|(short, v)| (*short, v.name.as_str(), v.params.clone()))
+        .map(|(short, v)| (*short, v.name.clone(), v.params.clone()))
         .collect();
     let p = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>();
+    let q = |name: &str| format!("{system}.{name}");
     assert_eq!(
         found,
         vec![
             (
                 "FormationComponents",
-                "cloud.architecture.FormationComponents",
+                q("architecture.FormationComponents"),
                 p(&["formation_id"])
             ),
             (
                 "FormationLinks",
-                "cloud.architecture.FormationLinks",
+                q("architecture.FormationLinks"),
                 p(&["formation_id"])
             ),
-            ("Nodes", "cloud.infrastructure.Nodes", p(&[])),
-            ("Topologies", "cloud.topology.Topologies", p(&["cloud_id"])),
+            (
+                "FormationWorkloads",
+                q("architecture.FormationWorkloads"),
+                p(&["formation_id"])
+            ),
+            ("Nodes", q("infrastructure.Nodes"), p(&[])),
+            ("Topologies", q("topology.Topologies"), p(&["cloud_id"])),
             (
                 "TopologyGroups",
-                "cloud.topology.TopologyGroups",
+                q("topology.TopologyGroups"),
                 p(&["topology_id"])
             ),
             (
                 "TopologyLinks",
-                "cloud.topology.TopologyLinks",
+                q("topology.TopologyLinks"),
                 p(&["topology_id"])
-            ),
-            (
-                "WorkloadList",
-                "cloud.workloads.WorkloadList",
-                p(&["formation_id"])
             ),
         ]
     );
+    let workloads = routing.get("FormationWorkloads").unwrap();
+    for field in ["component_id", "workload_id"] {
+        assert!(
+            workloads.fields.iter().any(|f| f == field),
+            "FormationWorkloads gives {field}: {:?}",
+            workloads.fields
+        );
+    }
     assert!(
         needs::routing_unbound(&routing, &["cloud_id".to_owned()].into()).is_empty(),
         "a scope with cloud_id binds every routing view of blocks/"
@@ -2718,5 +2727,96 @@ fn the_views_the_simulator_reads_are_found_in_blocks() {
     assert_eq!(
         needs::find_actor(&ir, "NodeAgent"),
         Err(needs::Lack::Absent("NodeAgent".into()))
+    );
+}
+
+#[test]
+fn the_views_the_simulator_reads_are_found_in_blocks() {
+    let blocks = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../blocks");
+    assert_blocks_views(&blocks, "cloud");
+}
+
+/// The same views on blocks/ as a consumer vendors it: `scripts/vendor.sh --worktree demo`
+/// writes the renamed copy, the test adds the consumer's system.yaml (that of blocks/, renamed) and
+/// ess-inputs.yaml (the specification list of blocks/, no scenarios). A view the simulator reads
+/// that the vendored blocks lack fails here.
+#[test]
+fn the_views_the_simulator_reads_are_found_in_vendored_blocks() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("vendored-blocks");
+    let _ = std::fs::remove_dir_all(&out);
+    let run = std::process::Command::new("sh")
+        .arg(root.join("scripts/vendor.sh"))
+        .args(["--worktree", "demo"])
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let system = std::fs::read_to_string(root.join("blocks/system.yaml"))
+        .unwrap()
+        .replace("cloud.", "demo.")
+        .replace("system: cloud\n", "system: demo\n");
+    std::fs::write(out.join("system.yaml"), system).unwrap();
+    // The specification list of blocks/; its scenarios stay with blocks/ (vendor.sh copies
+    // domain files only), so the consumer lists none.
+    let inputs = std::fs::read_to_string(root.join("blocks/ess-inputs.yaml")).unwrap();
+    let inputs = match inputs.find("\nscenarios:") {
+        Some(at) => format!("{}\nscenarios: []\n", &inputs[..at]),
+        None => inputs,
+    };
+    std::fs::write(out.join("ess-inputs.yaml"), inputs).unwrap();
+    assert_blocks_views(&out, "demo");
+}
+
+/// closed-link groups placements by the formation a decision names: weft's `formation_id`, or
+/// `formation_path`, the workload-identity prefix blocks/ names a formation by below layer 9. A
+/// decisions view with neither does not run closed-link and says why.
+#[test]
+fn closed_link_groups_by_formation_id_or_formation_path_and_names_a_view_with_neither() {
+    let path = variant(
+        &fixture_closed_link(),
+        "closed-link-formation-path",
+        "scheduling.yaml",
+        "demo",
+        &|_, text| blocks_named(text).replace("formation_id", "formation_path"),
+    );
+    let (spec, setup) = (
+        path.display().to_string(),
+        path.join("setup.yaml").display().to_string(),
+    );
+    let (code, err, result) = sim_run(
+        "closed-link-formation-path",
+        &[
+            "simulate",
+            "--spec",
+            &spec,
+            "--experiment",
+            &setup,
+            "--threads",
+            "1",
+        ],
+    );
+    assert_eq!(code, Some(1), "one violation: {err}");
+    assert_eq!(result["run"]["result"]["kpis"]["closed_link_pairs"], 1);
+
+    let neither = variant(
+        &fixture_closed_link(),
+        "closed-link-no-formation",
+        "",
+        "demo",
+        &|_, text| blocks_named(text).replace("formation_id", "group_key"),
+    );
+    let ir = cloudspec_sim::spec::load(&neither).expect("the variant compiles");
+    assert_eq!(
+        cloudspec_sim::needs::invariant_reads(&ir, "closed-link").unwrap_err(),
+        vec![cloudspec_sim::needs::Lack::Unusable(
+            "view demo.scheduling.PlacementDecisions declares none of `formation_id`, \
+             `formation_path`, which closed-link groups placements by"
+                .into()
+        )]
     );
 }
