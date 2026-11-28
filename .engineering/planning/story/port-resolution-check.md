@@ -21,7 +21,7 @@ scope:
   path: crates
 - confidence: inferred
   path: translation/accepts.yaml
-revision: 2
+revision: 3
 ---
 ## Epic
 
@@ -97,3 +97,7 @@ stt`) to `stt-engine`; and a runtime that serves `media_session` over `media_bri
 
 The test step stays within 60 s per test and 120 s for the step; a pool job over 10 minutes is
 killed.
+
+## Consumer request (2026-11-28)
+
+A catalogue-translating consumer (request C1) checks these rules in its own code until `cloudspec check` runs them: `use_unresolved`, `public_channel_off_edge` and `contract_not_accepted` are this story's for the checker (`session_without_channel` and `certificate_missing` stay with admission and story:check-binding); each is in RULES, has a broken fixture, and is reported by `check --json` under the name docs/layers.md gives it.

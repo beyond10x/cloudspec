@@ -1,6 +1,6 @@
 format: cloudspec-architecture/1
 architecture: minimal
-summary: minimal.yaml with one rule broken, an isolation level outside IsolationLevel and limits of another form on a service.
+summary: minimal.yaml with one rule broken, an isolation level outside IsolationLevel and limits of another form on a service, a port kind of neither direction, and a frontend whose package kind is not web_bundle.
 parts:
   shop:
     block: scope
@@ -17,6 +17,7 @@ parts:
     limits: {cpu_millis: 0}
     ports:
     - 8080
+    - {name: feed, direction: out, kind: broadcast, contract: feed/1}
   data:
     block: resources
     kind: volume
@@ -29,6 +30,24 @@ parts:
     block: actors
     kind: human
     external: true
+  web:
+    block: workloads
+    kind: frontend
+    in: shop
+    replicas: 1
+    package:
+      kind: zip
+      digest: sha256:2222222222222222222222222222222222222222222222222222222222222222
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    route:
+      port: 8081
+      bind: all
+      name: ui
+      protocol: ui
+      path: /
 links:
 - from: customer
   to: api

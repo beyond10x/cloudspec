@@ -1,0 +1,347 @@
+//! A workload of kind `ess_system` (`docs/layers.md` § ESS systems): an ESS system, or one domain
+//! of it, in a repository at a full revision, run by the runtime bound to its contract need on
+//! `ess_runtime`. The check accepts `architectures/ess-system.yaml` and refuses each fault of the
+//! package and a missing runtime need by name; `generate kubernetes`, `generate systemd` and
+//! `generate weft` refuse the kind by name and run nothing of it.
+
+use serde_json::Value;
+
+use super::{beside, cloudspec, coverage, fx, scratch, variant_of};
+
+const ARCH: &str = "architectures/ess-system.yaml";
+
+/// The package of the part `pool` in [`ARCH`], as written there.
+const PACKAGE: &str = "    package:
+      repository: https://git.example/example/pool.git
+      ref: 4b8d47c0e1f2a3b4c5d6e7f8091a2b3c4d5e6f70
+      path: spec
+      domain: pool
+";
+
+/// `cloudspec check --json` on one file: the exit code and its one report.
+fn check(file: &str) -> (Option<i32>, Value) {
+    let run = cloudspec(&["check", "--json", file]);
+    let out: Value = serde_json::from_slice(&run.stdout).unwrap_or_else(|e| {
+        panic!(
+            "{e}: {}{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        )
+    });
+    (run.status.code(), out[0].clone())
+}
+
+/// Each violation of a report as `(rule, path)`, the path read off the front of its message.
+fn violations(r: &Value) -> Vec<(String, String)> {
+    r["violations"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{r:#}"))
+        .iter()
+        .map(|v| {
+            let m = v["message"].as_str().unwrap();
+            (
+                v["rule"].as_str().unwrap().to_owned(),
+                m.split(':').next().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// [`ARCH`] with the package of `pool` replaced, beside a copy of the contract document it names.
+fn with_package(name: &str, package: &str) -> String {
+    let path = variant_of(ARCH, name, PACKAGE, package);
+    let dir = std::path::Path::new(&path).parent().unwrap();
+    std::fs::copy(
+        fx("architectures/job_queue.contract.yaml"),
+        dir.join("job_queue.contract.yaml"),
+    )
+    .unwrap();
+    path
+}
+
+#[test]
+fn the_example_architecture_with_two_ess_system_workloads_is_valid() {
+    let (code, r) = check(&fx(ARCH));
+    assert_eq!(violations(&r), []);
+    assert_eq!(code, Some(0), "{r:#}");
+    let doc: serde_norway::Value =
+        serde_norway::from_slice(&std::fs::read(fx(ARCH)).unwrap()).unwrap();
+    let mut kinds: Vec<(&str, Option<&str>, Option<&str>)> = doc["parts"]
+        .as_mapping()
+        .unwrap()
+        .iter()
+        .filter(|(_, p)| p["kind"].as_str() == Some("ess_system"))
+        .map(|(n, p)| {
+            (
+                n.as_str().unwrap(),
+                p["package"].get("domain").and_then(|v| v.as_str()),
+                p["package"].get("system").and_then(|v| v.as_str()),
+            )
+        })
+        .collect();
+    kinds.sort();
+    assert_eq!(
+        kinds,
+        [
+            ("ledger", None, Some("ledger")),
+            ("pool", Some("pool"), None)
+        ],
+        "one part runs a whole system, one a single domain"
+    );
+}
+
+#[test]
+fn the_format_knows_the_kind_and_where_blocks_declare_its_package() {
+    let format: Value = serde_json::from_slice(
+        &std::fs::read(fx("../crates/cloudspec/format/format.json")).unwrap(),
+    )
+    .unwrap();
+    let kind = &format["blocks"]["workloads"]["kinds"]["ess_system"]["fields"];
+    assert_eq!(
+        kind["package"]["from"], "cloud.workloads.EssPackage",
+        "{kind:#}"
+    );
+    let mut fields: Vec<&str> = kind
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    fields.sort();
+    assert_eq!(fields, ["needs", "package", "ports", "provides"]);
+}
+
+/// A case of the package: its name, the package as written, and the violations it gives as
+/// `(rule, path)`.
+type Case = (
+    &'static str,
+    String,
+    &'static [(&'static str, &'static str)],
+);
+
+#[test]
+fn each_fault_of_the_package_is_refused_by_name_with_the_field() {
+    let pool = |body: &str| format!("    package:\n{body}");
+    let cases: [Case; 13] = [
+        (
+            "missing",
+            String::new(),
+            &[("ess_package_form", "parts.pool.package")],
+        ),
+        (
+            "not-a-map",
+            "    package: https://git.example/example/pool.git\n".into(),
+            &[("ess_package_form", "parts.pool.package")],
+        ),
+        (
+            "no-repository",
+            pool("      ref: 4b8d47c0e1f2a3b4c5d6e7f8091a2b3c4d5e6f70\n      path: spec\n      domain: pool\n"),
+            &[("ess_package_form", "parts.pool.package.repository")],
+        ),
+        (
+            "no-ref",
+            pool("      repository: https://git.example/example/pool.git\n      path: spec\n      domain: pool\n"),
+            &[("ess_package_form", "parts.pool.package.ref")],
+        ),
+        (
+            "no-path",
+            pool("      repository: https://git.example/example/pool.git\n      ref: 4b8d47c0e1f2a3b4c5d6e7f8091a2b3c4d5e6f70\n      domain: pool\n"),
+            &[("ess_package_form", "parts.pool.package.path")],
+        ),
+        (
+            "extra",
+            format!("{PACKAGE}      kind: web_bundle\n"),
+            &[("ess_package_form", "parts.pool.package.kind")],
+        ),
+        (
+            "both",
+            format!("{PACKAGE}      system: example\n"),
+            &[("ess_package_form", "parts.pool.package")],
+        ),
+        (
+            "neither",
+            pool("      repository: https://git.example/example/pool.git\n      ref: 4b8d47c0e1f2a3b4c5d6e7f8091a2b3c4d5e6f70\n      path: spec\n"),
+            &[("ess_package_form", "parts.pool.package")],
+        ),
+        (
+            "empty-domain",
+            PACKAGE.replace("domain: pool", "domain: \"\""),
+            &[("ess_package_form", "parts.pool.package.domain")],
+        ),
+        (
+            "short-ref",
+            PACKAGE.replace("4b8d47c0e1f2a3b4c5d6e7f8091a2b3c4d5e6f70", "4b8d47c"),
+            &[("ess_package_ref_form", "parts.pool.package.ref")],
+        ),
+        (
+            "upper-ref",
+            PACKAGE.replace(
+                "4b8d47c0e1f2a3b4c5d6e7f8091a2b3c4d5e6f70",
+                "4B8D47C0E1F2A3B4C5D6E7F8091A2B3C4D5E6F70",
+            ),
+            &[("ess_package_ref_form", "parts.pool.package.ref")],
+        ),
+        (
+            "absolute-path",
+            PACKAGE.replace("path: spec", "path: /srv/pool/spec"),
+            &[("ess_package_path_form", "parts.pool.package.path")],
+        ),
+        (
+            "outside-path",
+            PACKAGE.replace("path: spec", "path: spec/../../other"),
+            &[("ess_package_path_form", "parts.pool.package.path")],
+        ),
+    ];
+    for (name, package, want) in cases {
+        let f = with_package(&format!("ess-package-{name}"), &package);
+        let (code, r) = check(&f);
+        let want: Vec<(String, String)> = want
+            .iter()
+            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+            .collect();
+        assert_eq!(violations(&r), want, "{name}");
+        assert_eq!(code, Some(1), "{name}");
+        for v in r["violations"].as_array().unwrap() {
+            assert_eq!(v["subject"], "pool", "{name}");
+        }
+    }
+}
+
+#[test]
+fn the_runtime_is_a_contract_need_on_ess_runtime_as_a_port_or_a_needs_entry() {
+    // `pool` declares it as an out port of kind need, `ledger` in `needs`: both pass.
+    let text = std::fs::read_to_string(fx(ARCH)).unwrap();
+    assert!(text.contains("kind: need, contract: ess_runtime/1"));
+    assert!(text.contains("- contract: ess_runtime\n"));
+    // Without it the part is refused, at its needs.
+    let port = "    - {name: runtime, direction: out, kind: need, contract: ess_runtime/1}\n";
+    let f = variant_of(ARCH, "ess-need-port", port, "");
+    std::fs::copy(
+        fx("architectures/job_queue.contract.yaml"),
+        std::path::Path::new(&f)
+            .parent()
+            .unwrap()
+            .join("job_queue.contract.yaml"),
+    )
+    .unwrap();
+    let (code, r) = check(&f);
+    assert_eq!(
+        violations(&r),
+        [(
+            "ess_runtime_need_missing".to_owned(),
+            "parts.pool.needs".to_owned()
+        )]
+    );
+    assert_eq!(code, Some(1));
+    // A need on another contract is no runtime.
+    let f = variant_of(
+        ARCH,
+        "ess-need-other",
+        "- contract: ess_runtime\n",
+        "- contract: key_value_store\n",
+    );
+    std::fs::copy(
+        fx("architectures/job_queue.contract.yaml"),
+        std::path::Path::new(&f)
+            .parent()
+            .unwrap()
+            .join("job_queue.contract.yaml"),
+    )
+    .unwrap();
+    let (code, r) = check(&f);
+    assert_eq!(
+        violations(&r),
+        [(
+            "ess_runtime_need_missing".to_owned(),
+            "parts.ledger.needs".to_owned()
+        )]
+    );
+    assert_eq!(code, Some(1));
+}
+
+/// The refused entries of the step `step` of a coverage report as `(object, rule)`.
+fn refused(cov: &Value, step: &str) -> Vec<(String, String)> {
+    cov["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["step"] == step)
+        .flat_map(|s| s["entries"].as_array().unwrap())
+        .filter(|e| e["status"] == "refused")
+        .map(|e| {
+            (
+                e["object"].as_str().unwrap().to_owned(),
+                e["rule"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// The two ess_system parts of [`ARCH`], in document order, each refused for `rule`.
+fn ess_parts(rule: &str) -> Vec<(String, String)> {
+    ["parts.pool", "parts.ledger"]
+        .iter()
+        .map(|o| ((*o).to_owned(), rule.to_owned()))
+        .collect()
+}
+
+#[test]
+fn generate_kubernetes_refuses_the_kind_by_name_and_writes_no_manifest() {
+    let out = scratch("ess-kubernetes").join("out");
+    let run = cloudspec(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        &fx(ARCH),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    let written = std::fs::read_dir(&out).map(|d| d.count()).unwrap_or(0);
+    assert_eq!(written, 0, "no manifest on a refusal");
+    let cov = coverage(&beside(&out));
+    assert_eq!(
+        refused(&cov, "generate kubernetes"),
+        ess_parts("ess_system_no_kubernetes_form")
+    );
+}
+
+#[test]
+fn generate_systemd_refuses_the_kind_by_name() {
+    let out = scratch("ess-systemd").join("out");
+    let run = cloudspec(&[
+        "generate",
+        "systemd",
+        "--from",
+        &fx(ARCH),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    let cov = coverage(&beside(&out));
+    let rules: Vec<(String, String)> = refused(&cov, "generate systemd")
+        .into_iter()
+        .filter(|(o, _)| o == "parts.ledger" || o == "parts.pool")
+        .collect();
+    assert_eq!(rules, ess_parts("ess_system_no_systemd_form"));
+}
+
+#[test]
+fn generate_weft_refuses_the_kind_by_name() {
+    let out = scratch("ess-weft").join("submission.json");
+    let run = cloudspec(&[
+        "generate",
+        "weft",
+        "--from",
+        &fx(ARCH),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    let doc: Value = serde_json::from_slice(&std::fs::read(&out).unwrap()).unwrap();
+    let rules: Vec<(String, String)> = refused(&doc["coverage"], "generate weft")
+        .into_iter()
+        .filter(|(o, _)| o == "parts.ledger" || o == "parts.pool")
+        .collect();
+    assert_eq!(rules, ess_parts("weft_ess_system_unsupported"));
+}

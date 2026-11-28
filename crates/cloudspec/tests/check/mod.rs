@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::{beside, cloudspec, coverage, fixtures, fx, ok, scratch, REFS, REFUSED};
 
 /// Each complete golden set under `fixtures/kubernetes/` and the source it was generated from.
-const SETS: [(&str, &str); 28] = [
+const SETS: [(&str, &str); 30] = [
     ("neutral", "agenticspec/neutral/neutral.bundle.yaml"),
     ("external", "agenticspec/external/external.bundle.yaml"),
     ("crossing", "agenticspec/crossing/crossing.bundle.yaml"),
@@ -28,6 +28,11 @@ const SETS: [(&str, &str); 28] = [
         "shared-volume",
         "cloudspec/shared-volume/shared-volume.yaml",
     ),
+    (
+        "unit-files",
+        "agenticspec/unit-files/unit-files.bundle.yaml",
+    ),
+    ("unit-files", "cloudspec/unit-files/unit-files.yaml"),
     (
         "workstation",
         "agenticspec/workstation/workstation.split.yaml",

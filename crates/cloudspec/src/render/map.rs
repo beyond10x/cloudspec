@@ -50,7 +50,9 @@
 //!   when a part has that name, so no node shares an id with a region.
 //! - A workload's ports (`docs/layers.md` § 5) are the entries of `ports` that are mappings with
 //!   `direction`; a number or `{port, bind}` there is a served network port.
-//! - A required `use` or `usage` port that no link leaves from (`from_port`) is `unresolved`.
+//! - A required `use` or `usage` port that no link leaves from (`from_port`) is `unresolved`;
+//!   with a check result, a port the check refused by `use_unresolved` (its `subject` and
+//!   `port`) is, and no other.
 //! - Links collapse by `from`, `to` and `carries` into one edge with a count; the renderer draws
 //!   it heavier. An end names the port (`node.port`) when every collapsed link names the same
 //!   declared port there, so no end names a port its node lacks. A link with an end that is no
@@ -60,9 +62,13 @@
 //! - The binding's `sessions` (`[{part, port, transport}]`) set each session port's `via` to its
 //!   transport.
 //! - A check result (`cloudspec check --json`: one object or an array of them, each with
-//!   `violations` `{rule, gate, message, subject}`) marks the part its `subject` names, or the
-//!   port when the violation names one in `port`; a link subject `from->to:carries` marks `from`.
-//!   Without a check result the renderer marks each unresolved port as `use_unresolved`; with
+//!   `violations` `{rule, gate, message, subject}`) marks what its `subject` names
+//!   ([`mark_target`]): a part drawn as a node on its card, or on its port when the violation
+//!   names in `port` one the node declares; a scope or a group on its region; a link
+//!   `from->to:carries` on `from`, else `to`, by the same rule. A subject that names no node and
+//!   no region (the architecture, a journey, a contract, a name of no part) goes on the page's
+//!   first node, so no mark targets a missing node (`mark_target_unknown`, `Page::check`); the
+//!   panel "Refusals" names the subject as written (a link by its `from`). Without a check result the renderer marks each unresolved port as `use_unresolved`; with
 //!   one, only the check's refusals are drawn. Its `warnings` (a `single_point_of_failure` of a
 //!   part on a journey) mark the part at level `info` and are rows of the panel "Warnings"; its
 //!   `resilience.blast_radius` is the panel "Blast radius", one row per part with the journeys
@@ -602,6 +608,50 @@ fn binding_node(b: &Value, band: String) -> Node {
     }
 }
 
+/// The id of every region in `rs`, at any depth.
+fn region_ids(rs: &[Region], out: &mut Vec<String>) {
+    for r in rs {
+        out.push(r.id.clone());
+        region_ids(&r.regions, out);
+    }
+}
+
+/// Where a mark of a check result goes (the rule of `docs/layers.md` § Rendering by layer): the
+/// names a subject gives are the part, or a link's `from` then its `to`. A name that is a node
+/// takes the mark, on `port` when the node declares that port; a name that is a region (a scope,
+/// a group) takes it on the region. With `port`, the first name that declares it wins. A subject
+/// that names neither goes on the page's first node, else its first region; a page with neither
+/// has no target, and the mark is only a row of its panel.
+fn mark_target(
+    subject: &str,
+    port: Option<&str>,
+    nodes: &[Node],
+    ports: &[Port],
+    regions: &[String],
+) -> Option<Target> {
+    let names: Vec<&str> = match subject.split_once("->") {
+        Some((from, rest)) => vec![from, rest.split_once(':').map_or(rest, |(to, _)| to)],
+        None => vec![subject],
+    };
+    let is_node = |x: &str| nodes.iter().any(|n| n.id == x);
+    let declares = |x: &str, p: &str| ports.iter().any(|q| q.node == x && q.name == p);
+    let on = |node: &str, port: Option<&str>| Target {
+        node: node.into(),
+        port: port.map(String::from),
+    };
+    if let Some(p) = port {
+        if let Some(x) = names.iter().find(|x| is_node(x) && declares(x, p)) {
+            return Some(on(x, Some(p)));
+        }
+    }
+    names
+        .iter()
+        .find(|x| is_node(x) || regions.iter().any(|r| r == *x))
+        .map(|x| on(x, None))
+        .or_else(|| nodes.first().map(|n| on(&n.id, None)))
+        .or_else(|| regions.first().map(|r| on(r, None)))
+}
+
 /// The panel "Coverage by layer": per layer, in layer order, its parts and the coverage entries
 /// of the parts they produced by status; a last row for the entries that produced no part.
 fn by_layer(layer_by_node: &BTreeMap<String, Option<u32>>, rows: &[Vec<String>]) -> Panel {
@@ -764,16 +814,40 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
         })
         .collect();
     open_empty(&mut bands, &nodes);
+    let mut region_list = Vec::new();
+    region_ids(&bands, &mut region_list);
 
     let wports = ports(&parts);
     let transport = transports(inputs.binding);
-    let unresolved = |w: &WPort| {
-        w.direction == "out"
-            && (w.kind == "use" || w.kind == "usage")
-            && w.required
-            && !links.iter().any(|l| {
-                str_at(l, &["from"]) == Some(&w.node) && str_at(l, &["from_port"]) == Some(&w.name)
+    // With a check result, a port is unresolved when the check refused it by `use_unresolved`.
+    let refused: Option<Vec<(String, String)>> = inputs.check.map(|check| {
+        let files: Vec<&Json> = match check {
+            Json::Array(xs) => xs.iter().collect(),
+            other => vec![other],
+        };
+        files
+            .iter()
+            .flat_map(|f| {
+                f.get("violations")
+                    .and_then(Json::as_array)
+                    .into_iter()
+                    .flatten()
             })
+            .filter(|v| js(v, "rule") == "use_unresolved")
+            .map(|v| (js(v, "subject").to_owned(), js(v, "port").to_owned()))
+            .collect()
+    });
+    let unresolved = |w: &WPort| match &refused {
+        Some(r) => r.iter().any(|(n, p)| *n == w.node && *p == w.name),
+        None => {
+            w.direction == "out"
+                && (w.kind == "use" || w.kind == "usage")
+                && w.required
+                && !links.iter().any(|l| {
+                    str_at(l, &["from"]) == Some(&w.node)
+                        && str_at(l, &["from_port"]) == Some(&w.name)
+                })
+        }
     };
     let model_ports: Vec<Port> = wports
         .iter()
@@ -897,15 +971,14 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                     .flatten()
             }) {
                 let node = js(w, "subject");
-                marks.push(Mark {
-                    target: Target {
-                        node: node.into(),
-                        port: None,
-                    },
-                    name: js(w, "rule").into(),
-                    level: Level::Info,
-                    detail: Some(js(w, "message").to_string()).filter(|d| !d.is_empty()),
-                });
+                if let Some(target) = mark_target(node, None, &nodes, &model_ports, &region_list) {
+                    marks.push(Mark {
+                        target,
+                        name: js(w, "rule").into(),
+                        level: Level::Info,
+                        detail: Some(js(w, "message").to_string()).filter(|d| !d.is_empty()),
+                    });
+                }
                 warnings.push(vec![
                     node.into(),
                     js(w, "journey").into(),
@@ -947,15 +1020,16 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                     None => subject,
                 };
                 let port = v.get("port").and_then(Json::as_str).map(String::from);
-                marks.push(Mark {
-                    target: Target {
-                        node: node.into(),
-                        port: port.clone(),
-                    },
-                    name: js(v, "rule").into(),
-                    level: Level::Refusal,
-                    detail: Some(js(v, "message").to_string()).filter(|d| !d.is_empty()),
-                });
+                if let Some(target) =
+                    mark_target(subject, port.as_deref(), &nodes, &model_ports, &region_list)
+                {
+                    marks.push(Mark {
+                        target,
+                        name: js(v, "rule").into(),
+                        level: Level::Refusal,
+                        detail: Some(js(v, "message").to_string()).filter(|d| !d.is_empty()),
+                    });
+                }
                 refusals.push(vec![
                     node.into(),
                     port.unwrap_or_default(),

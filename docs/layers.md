@@ -33,7 +33,7 @@ plays a contract on a placement. A part that uses a contract holds a **contract 
 | 2 | infrastructure | `infrastructure` (placement, zones, node pools, nodes, priority classes), `inventory`, `topology` | 0-2 | `epic:building-blocks`; placements: `epic:realization` |
 | 3 | scope | `scope` (D1 A) | 0-3 | `epic:building-blocks` |
 | 4 | resources | `resources` (volumes, snapshots, filesystems, buckets), `artifacts` | 0-4 | `epic:building-blocks` |
-| 5 | workloads | `workloads` (with the kind `agent` and the workload ports), `claims` | 0-5 | `epic:building-blocks`, `story:agent-workload-kind`, `story:workload-ports` |
+| 5 | workloads | `workloads` (with the kinds `agent` and `ess_system` and the workload ports), `claims` | 0-5 | `epic:building-blocks`, `story:agent-workload-kind`, `story:workload-ports`, `story:ess-system-workload` |
 | 6 | platform | `scheduling`, `identity`, `secrets`, `observability`, `limits` | 0-6 | `epic:building-blocks` |
 | 7 | edge | `edge` (endpoints, entry-point certificates) | 0-7 | `epic:building-blocks`; certificate port C4: `epic:realization` |
 | 8 | services | `services` (engines, offerings, service instances, service bindings, backups, restores) | 0-8 | `epic:building-blocks`, `epic:service-contracts` |
@@ -318,7 +318,7 @@ document per contract, `<contract>.yaml`. The packs are compiled into the CLI (`
 
 | pack | contracts |
 |---|---|
-| `core` | the contracts of this layer: `record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `cluster_api` |
+| `core` | the contracts of this layer: `record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `cluster_api`, `ess_runtime` (a runtime that runs an ESS system, § ESS systems) |
 | `ci` | `job_runner` (one job, a command over a source tree, its exit code passed unchanged), `compile_cache` (compiler outputs by key), `artifact_cache` (build artifacts by digest); a runner farm, a hosted CI service or a local daemon plays them, as a binding |
 
 A repository may also host a contract of its own, its API for example, as a document in its own
@@ -351,8 +351,9 @@ An architecture uses contracts through three fields:
   port; a `frontend` serves files, a `snippet` runs to its end): `[{contract, port?, guarantees?:
   {<setting>: <value>}}]`. `contract` is `<name>` or `<name>/<major>`; `port` names one of the
   part's ports; each guarantee is one value of the contract's list.
-- a need: a `needs` entry `{contract, floor?, ...}` of a workload, or a port of kind `need`
-  (§ 5 Workload ports), names a pack contract or one in `contracts`, as `<name>` or
+- a need: a `needs` entry `{contract, floor?, ...}` of a workload names a pack contract or one in
+  `contracts`; a port of kind `need` (§ 5 Workload ports) names a pack contract, the published
+  accepted contracts (`contract_not_accepted` otherwise). Either is written `<name>` or
   `<name>/<major>`; its `floor` names settings of the contract's `guarantees`.
 
 A need resolves to a part of the architecture that provides its contract: the only one, or of
@@ -436,6 +437,17 @@ The format refuses an in port of an out-kind or the reverse (`port_kind_directio
 one workload with one name (`port_name_duplicate`) and a port that names a transport
 (`port_transport_named`).
 
+`cloudspec check` runs these rules (`crates/cloudspec/src/arch/ports.rs`). A port of the table
+above is an entry of a workload's `ports` with `direction`; the other entries are served ports
+(§ Published ports). Each violation has `subject` the part and `port` the port's name:
+
+| rule | what it refuses | it names |
+|---|---|---|
+| `port_kind_direction` | an in port of an out-kind or an out port of an in-kind; on a frontend, any port but an out `use` port (§ Frontends) | the part, the port, its direction and kind |
+| `port_name_duplicate` | a port with the name of an earlier port of the same workload, served or not | the part, the port and the earlier one's path |
+| `port_transport_named` | a port with a `transport` field | the part, the port and the transport |
+| `unknown_value` | a `direction` other than `in` or `out`, a `kind` of neither direction | the field's path and the value |
+
 ### In-kinds
 
 | kind | contract | what it accepts | layers |
@@ -487,9 +499,24 @@ supports; `epic:protocols` adds them.
 | `public_channel_off_edge` | the checker | a `public_channel` port on a part that is not on the border | the part and the port |
 | `certificate_missing` | admission | a `public_channel` port whose endpoint is public and has no entry-point certificate | the part, the port and the endpoint |
 
-The checker reports each as a violation with `rule` set to the refusal name and `subject` the part
-(§ Layout). Admission lists each in `Refused(missing[])`, beside the refusals of § Contract needs.
-An optional port is never refused by these rules; it is listed as unbound.
+The checker reports each as a violation with `rule` set to the refusal name, `subject` the part
+and `port` the port's name (§ Layout). Admission lists each in `Refused(missing[])`, beside the
+refusals of § Contract needs. An optional port is never refused by these rules; it is listed as
+unbound. A port without `required` is required.
+
+What the checker reads for its three rules (`crates/cloudspec/src/arch/ports.rs`):
+
+- `use_unresolved`: a link from the part with `from_port` the port's name, to a part whose
+  contract port `to_port` is an in port on the same contract and major (`<name>/<major>`). Each
+  link from the port that does not hold is named in the message with what its far port is (no
+  in port, another contract or major). A frontend's `use` port with `exposed_by: forward`
+  resolves through a `forward` entry of its part with the same `to` and `port` (§ Frontends).
+- `contract_not_accepted`: the published list of accepted contracts is, until the accepted list
+  of `story:accepted-kinds-and-roles` gains its `contracts` entry, the contract packs compiled
+  into the CLI (§ Contract documents and packs). A `need` port on a contract the architecture
+  names in `contracts` is refused; one on a contract named nowhere is `unknown_contract` alone.
+  A `needs` entry is not a port and is not refused by this rule.
+- `public_channel_off_edge`: the part's name is not in `border`.
 
 ### Frontends
 
@@ -508,14 +535,24 @@ caller's browser, not on a node of the architecture.
 
 - A frontend has no in port: the `route` is the only way in. It has no `need`, `secret`, `usage`
   or `metric` port either, because code in a browser holds no secret and reaches no managed
-  service directly.
+  service directly. The checker refuses any port of a frontend but an out `use` port
+  (`port_kind_direction`), and a `package.kind` other than `web_bundle` (`unknown_value`, with the
+  path `parts.<part>.package.kind`).
+- The package names its built bundle by digest, `sha256:<64 hex>` in lower-case hex. The checker
+  refuses a frontend with no package, or a package with no digest or a digest of another form,
+  naming the part and the field (`package_digest_missing`, beside `image_digest_missing` of
+  § Image by digest; the same name the agenticspec translator gives a static unit without its
+  digest). An external part is never deployed and is not checked.
 - Serving it is the edge's job (layer 7). The route serves the bundle's files by digest, and the
   binding (layer 10) picks what serves them: an edge server, an object store behind the edge, or a
   CDN.
 - A `use` port of a frontend is reached from the browser. Its provider's in port must therefore be
   exposed through a `public_channel` on the border. The checker refuses a frontend `use` whose
   provider port is reached by no public endpoint (`frontend_use_not_public`), beside
-  `use_unresolved`.
+  `use_unresolved`: a link from the port (`from_port`) to a part that is not on the border or
+  declares no in port of kind `public_channel`. It names the frontend, the port, the provider and
+  what the provider lacks, one violation per such link. A `use` port with `exposed_by: forward`
+  (below) is exempt.
 - The Kubernetes generator lowers a frontend to the edge serving its files (a route to a static
   server holding the bundle by digest). The build step is not run by cloudspec: the bundle is an
   input by digest, and `source` and `build` are provenance.
@@ -596,6 +633,43 @@ Without `frontend.lowering: files` a frontend with no built image stays refused,
 `image_build_unprovided`. `check kubernetes --declared` needs the same objects of a frontend
 (Deployment, Service, Ingress) for both lowerings.
 
+### ESS systems
+
+An ESS system run by a runtime is a workload of kind `ess_system` (package kind `EssSystem`,
+`cloud.workloads.EssPackage` in `blocks/5-workloads/workloads.yaml`; `epic:runtimes` names the
+runtime role `ess-runtime`). Its package names the system, or one domain of it, at a full
+revision; the runtime loads it from there.
+
+| field | what | example |
+|---|---|---|
+| `package.repository` | the repository holding the system, a text without white space | `https://git.example/example/pool.git` |
+| `package.ref` | a full revision, 40 lower-case hexadecimal digits | `4b8d47c0e1f2a3b4c5d6e7f8091a2b3c4d5e6f70` |
+| `package.path` | the directory of the system in the repository, relative to it, with no `..` segment | `spec` |
+| `package.domain` or `package.system` | exactly one: the one domain it runs, or the whole system | `domain: pool` |
+| `ports` | workload ports as any workload's (§ 5 Workload ports): `command` in ports for its commands, `use`, `need`, `publish` and the rest out | `{name: jobs, direction: in, kind: command, contract: job_queue/1}` |
+| `needs` | contract needs (§ Contract needs) | `[{contract: ess_runtime}]` |
+| `provides` | the contracts it serves on its ports (§ Contract documents and packs), a hosted contract whose operations are its own domain | `{contract: job_queue/1, port: jobs}` |
+
+- The runtime that runs it is a contract need on `ess_runtime` (pack `core`): a `needs` entry
+  or a port of kind `need`. The binding maps it to a runtime that serves ESS systems, as it maps
+  every need; the architecture names no runtime and no transport.
+- `cloudspec check` refuses, each by name, naming the part and the field:
+
+  | rule | refused |
+  |---|---|
+  | `ess_package_form` | no `package`, a package that is no map, `repository`, `ref` or `path` missing, a field outside the five, both or neither of `domain` and `system`, or a field that is empty, not a text or holds white space |
+  | `ess_package_ref_form` | a `ref` that is not 40 lower-case hexadecimal digits (a short or a symbolic revision) |
+  | `ess_package_path_form` | a `path` that is absolute or holds a `..` segment |
+  | `ess_runtime_need_missing` | no contract need on `ess_runtime` |
+
+- No target runs it yet: `generate kubernetes` refuses it (`ess_system_no_kubernetes_form`),
+  `generate systemd` (`ess_system_no_systemd_form`) and `generate weft`
+  (`weft_ess_system_unsupported`), each naming the part.
+
+`architectures/ess-system.yaml` has two: one runs a domain and provides a hosted contract on its
+command port, which a service uses; one runs a whole system and names its runtime need in
+`needs`.
+
 ## Container workloads
 
 The fields below apply to a workload of kind `service` or `agent`, the kinds that run in a
@@ -618,7 +692,8 @@ hex>`, lower-case hex. The checker refuses any other reference, naming the part 
   (`image_missing`).
 
 A contract need on `container_registry` names its image and its digest apart (§ Container
-registry) and is not this rule's.
+registry) and is not this rule's. A frontend's package is no image: its digest is
+`package_digest_missing`'s (§ Frontends).
 
 ### Limits
 
@@ -820,7 +895,12 @@ absolute (`secret_file_relative`), and two secret files of one workload on one p
 agenticspec translator maps a unit's `config.env` onto `environment` (`{secret: <name>}` as it
 is) and `config.args` onto `args`, each variable and the arguments listed as mapped; a name or a
 value of another form is refused (`unit_config_form`), a frontend's `config` is a loss (code in
-the caller's browser has neither), and another member of `config` is listed as not read.
+the caller's browser has neither), and another member of `config` is listed as not read. A unit's
+`config.secret_files` (agenticspec d34ea91: `[{path, secret, key?}]`) maps onto `secret_files`
+field by field (`secret`, `key` and `path` keep their names), each entry listed as mapped with the
+Secret and key the cluster must hold; a value that is no list, or an entry with another key or
+without `secret` or `path`, is refused (`unit_config_form`). `fixtures/agenticspec/unit-files/`
+has one unit with both forms.
 
 | target | `environment`: text | `environment`: secret | `args` | `secret_files` |
 |---|---|---|---|---|
@@ -911,6 +991,12 @@ The checker refuses, each with its file under `architectures/broken/`:
 
 A path relative to the deploying user on a workload that does not run as the deploying user is
 `deployer_path_without_deployer`, as for the other paths of § Paths of the deploying user.
+
+The agenticspec translator maps a unit's `scratch` (agenticspec d34ea91: `[{mount, size?}]`, a
+writable directory of each instance) onto the workload's `scratch` field by field: `mount` to
+`path`, `size` to `size`. agenticspec names no medium, so none is written (`disk`). A value that is
+no list, or an entry with another key, without `mount` or with a `size` that is no whole number
+with `Ki`, `Mi`, `Gi` or `Ti`, is refused (`unit_scratch_form`).
 
 | target | `scratch` entry |
 |---|---|
@@ -1317,8 +1403,8 @@ workloads, a template unit and settings passed through).
 | a check | no form (loss): systemd has no readiness probe |
 
 Refused by name: a workload of kind `service` (`container_no_systemd_form`: a container image, and
-the format gives a service no command), `agent` (`agent_no_systemd_form`) and `frontend`
-(`frontend_no_systemd_form`); a secret (`secret_no_systemd_form`), a variable from a secret
+the format gives a service no command), `agent` (`agent_no_systemd_form`), `frontend`
+(`frontend_no_systemd_form`) and `ess_system` (`ess_system_no_systemd_form`, § ESS systems); a secret (`secret_no_systemd_form`), a variable from a secret
 (`environment_secret_no_systemd_form`) and a secret file (`secret_file_no_systemd_form`), § Environment,
 arguments and secret files; a scratch directory with no such path (`scratch_no_systemd_form`), §
 Scratch directories; a `resources` part (`resource_no_systemd_form`) and any other block (`block_no_systemd_form`); a process with an
@@ -1468,6 +1554,7 @@ format `cloudspec-weft-submission/1`:
   | `weft_mount_not_same` | a process with a host directory whose `mount` is not `same` |
   | `weft_deployer_unresolved` | a process that needs the deploying user (`run_as: deployer`, `${home}`, `${runtime_dir}`) in a scope with no placement, or `per` a scope while its own scope is on no host |
   | `weft_data_link_port` | a link with `data` whose port weft cannot name |
+  | `weft_ess_system_unsupported` | a workload of kind `ess_system` (§ ESS systems) |
   | `weft_scope_pools_unsupported` | a scope that allows several node pools (`placement.pools`): weft reads one pool of a scope (`placement.pool`), so the scope would reach it unplaced |
   | `weft_process_field_unsupported` | a process carrying `limits`, `priority`, `environment_files`, `upgrade.reload.new_pid` or a socket port |
   | `weft_network_unsupported` | a TCP port, a UDP port, a `tcp_udp` port or a range of UDP ports (named with its address), a contract port, an egress destination, a link, an ingress on the border, an `endpoints` part (named with its `layer` and whether it is `dedicated`) |
@@ -1870,7 +1957,7 @@ per layer present, in layer order (1 contracts, 2 infrastructure for a node pool
 4 resources, 5 workloads, 6 platform, 7 edge, 8 service instances, 10 binding with `--binding`,
 13 actors), and a last band "outside the layers" for an external part that keeps a block of its
 source. The page model sets `layout: bands`, so agenticspec's renderer (`agenticspec-render` at
-5a7b113) draws each band across the page and stacks the bands top to bottom in that order; what
+d34ea91) draws each band across the page and stacks the bands top to bottom in that order; what
 a band holds is laid out inside it, and an edge between two bands runs through the gaps between
 them, on lanes the edges between bands share. A node sits in the
 band of its block's layer: layer 1 for a contract of a pack (`contracts/<pack>/`), else from one
@@ -1882,7 +1969,29 @@ layer of the part they produced. A link with an end that is no node (a scope, a 
 of no part) is no edge: the renderer refuses such an end (`edge_end_unknown`), so the link is listed in the panel "Links not
 drawn" and no page is refused. Every edge end the page hands to the renderer is a node or a
 declared port of one (`node.port`); `cloudspec render html` runs the renderer's check
-(`Page::check`) on the page before it writes the model or the page.
+(`Page::check`) on the page before it writes the model or the page. That check also refuses a
+port whose node is no node (`port_node_unknown`), a node whose region is no region and no node
+(`node_region_unknown`) and a mark whose target is no node, no port declared on its node and no
+region (`mark_target_unknown`).
+
+A mark of a check result (`--check`, a violation or a warning) goes on what its `subject` names,
+by one rule (`crates/cloudspec/src/render/map.rs`, `mark_target`):
+
+1. The subject names a part, or a link `from->to:carries` names two, `from` first.
+2. A violation that names a `port` goes on that port of the first named node that declares it.
+3. Otherwise it goes on the first named part that the page draws: a node's card, or the region
+   of a scope or a group (its frame label, or its card while collapsed). A port the node does not
+   declare is dropped from the target and stays in the panel "Refusals".
+4. A subject that names nothing the page draws (the architecture, a journey, a contract, a border
+   name or a link end of no part) goes on the page's first node: the first part in document order
+   that is a node, or the binding's node when no part is one. A page with no node puts it on its
+   first band; a page with no node and no region draws no mark, only the row of the panel.
+
+The panels "Refusals" and "Warnings" name the subject as written (a link by its `from`), so the
+row says what the check refused when its mark sits elsewhere. A test renders every architecture
+under `fixtures/render/` and every one under `architectures/` that the check accepts, each without
+and with its check result and coverage, and holds every reference of each page to these rules
+(`render::references`).
 
 A band's frame reads its layer's name and `in layer <n>` (the last band `other blocks`, `in no
 layer`); a top-level scope reads `in` its band's name. Each region names what holds it, because
@@ -1986,7 +2095,8 @@ work on either side (`vision.md` § 15).
   (§ Contract documents and packs), compiled into the CLI.
 - The checker: `cloudspec check --json [--strict] [--load <profile>] <architecture>...` prints a
   JSON array, one object per file: `file`, `architecture`, `parts`, `links`, `valid`, `violations` (each `{rule,
-  gate, message, subject}`; `subject` is a part name, or a link written `from->to:carries`),
+  gate, message, subject}`; `subject` is a part name, or a link written `from->to:carries`; a
+  rule on a workload port adds `port`, the port's name, § 5 Workload ports),
   `warnings` (the findings that do not gate, `gate: false`; violations with `--strict`),
   `resilience` (on a document with journeys: the blast radius of each part, § Journeys and single
   points of failure), `load` (with `--load`: the profile it was checked against, § Load profiles

@@ -1,6 +1,6 @@
 format: cloudspec-architecture/1
 architecture: shop
-summary: A hand-written neutral architecture for the page renderer. An operator scope holds a tenant scope, which holds one sandbox per agent; a public endpoint on the border reaches the shop API, which calls the agent, publishes to a stream and needs a key-value store; the agent uses a speech engine over two parallel links; one use port has no link.
+summary: A hand-written neutral architecture for the page renderer. An operator scope holds a tenant scope, which holds one sandbox per agent; a public endpoint on the border reaches the shop API, which calls the agent, publishes to a stream and needs a key-value store; the agent uses a speech engine over two parallel links; the API faces outside with its public_channel port, and its optional use port orders has no link.
 parts:
   operator:
     block: scope
@@ -33,7 +33,7 @@ parts:
     ports:
     - {name: web, direction: in, kind: public_channel, contract: http/1, required: true}
     - {name: assist, direction: out, kind: use, contract: shop.assist/1, required: true}
-    - {name: orders, direction: out, kind: use, contract: orders/1, required: true}
+    - {name: orders, direction: out, kind: use, contract: orders/1, required: false}
     - {name: placed, direction: out, kind: publish, contract: shop.order_placed/1, required: true}
     - {name: cache, direction: out, kind: need, contract: key_value_store/1, required: true}
     - {name: api_key, direction: out, kind: secret, contract: payment_key, required: true}
@@ -98,3 +98,4 @@ links:
 border:
 - customer
 - public
+- api

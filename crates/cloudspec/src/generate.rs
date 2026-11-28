@@ -73,6 +73,9 @@
 //! relative to the deploying user (`${runtime_dir}/…`, `${home}/…`), and each word of its
 //! `command` and value of its `environment` naming one of them, with it
 //! (`deployer_path_no_kubernetes_form`).
+//! A `workloads` part of kind `ess_system` (an ESS system run by the runtime bound to its need on
+//! `ess_runtime`) is refused by name (`ess_system_no_kubernetes_form`) until a runtime that serves
+//! ESS systems has a Kubernetes form.
 //! A workload's `volumes` (host directories) are `hostPath` volumes of type `Directory`,
 //! mounted at their own path for `mount: same`, read-only for `mode: ro`, mapped with loss
 //! (node-local data).
@@ -946,6 +949,14 @@ fn workload(
             );
             deployer_paths(step, &pp, p);
             host_settings(step, &pp, p);
+            return;
+        }
+        Some(crate::arch::ess::KIND) => {
+            step.refuse(
+                &pp,
+                "ess_system_no_kubernetes_form",
+                &format!("ess_system workload {pn} is an ESS system run by the runtime bound to its need on ess_runtime; no runtime that serves ESS systems has a Kubernetes form yet"),
+            );
             return;
         }
         _ => {

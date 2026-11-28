@@ -451,6 +451,23 @@
             }
           }
         },
+        "ess_system": {
+          "fields": {
+            "needs": {
+              "note": "contract needs, block contract_need of layer 1; one of them, or a port of kind need, is on ess_runtime, the runtime that runs the system (ess_runtime_need_missing otherwise); not in blocks/"
+            },
+            "package": {
+              "from": "cloud.workloads.EssPackage",
+              "note": "{repository, ref, path, domain | system}: an ESS system, or one domain of it, in a repository at a full revision (ref, 40 lower-case hexadecimal digits) under a path relative to the repository; a missing, extra, empty or not textual field, or both or neither of domain and system, is ess_package_form, another ref ess_package_ref_form, an absolute path or one with a .. segment ess_package_path_form"
+            },
+            "ports": {
+              "note": "workload ports, docs/layers.md section 5; not in blocks/"
+            },
+            "provides": {
+              "note": "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"
+            }
+          }
+        },
         "frontend": {
           "fields": {
             "checks": {

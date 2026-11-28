@@ -26,9 +26,18 @@
 //!   `scratch_path_overlaps`), and on a workload's spread (`spread_single_instance`) and its
 //!   node requirement (`node_pool_outside_scope`), and on an endpoint of kind `node_address`
 //!   (`node_address_without_host_network`), in `rules.rs`;
+//! - the rules on a workload of kind `ess_system`, its package (`ess_package_form`,
+//!   `ess_package_ref_form`, `ess_package_path_form`) and its runtime need on `ess_runtime`
+//!   (`ess_runtime_need_missing`), in `ess.rs`;
 //! - the rules on node pools (`node_pool_form`, `unknown_node_pool`, `node_arch_unmet`,
 //!   `node_taint_unmet`), in `pools.rs`;
 //! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`;
+//! - the rules on a workload's ports (`port_kind_direction`, `port_name_duplicate`,
+//!   `port_transport_named`, `frontend_use_not_public`, `use_unresolved`,
+//!   `public_channel_off_edge`, `contract_not_accepted`, each naming the port in `port`) and on a
+//!   frontend's package (`package_digest_missing`: no `sha256:<64 hex>` digest), and
+//!   `unknown_value` for a port's direction or kind and a frontend's `package.kind`, in
+//!   `ports.rs`;
 //! - `journey_broken`, the rules on a link's `on_failure` and `fallback`, and the findings
 //!   `single_point_of_failure` with each part's blast radius, in `journeys.rs`. A finding is a
 //!   warning (`gate: false`, in `warnings`), a violation with `--strict`;
@@ -44,11 +53,13 @@
 //! its form alone (`contract_form`).
 
 mod contracts;
+pub mod ess;
 pub mod format;
 pub mod groups;
 pub mod journeys;
 mod load;
 pub mod pools;
+mod ports;
 mod rules;
 mod service;
 
@@ -56,8 +67,8 @@ pub use journeys::link_named;
 pub use load::{DEFAULT_LENGTH_S, DEFAULT_WARM_UP_S};
 pub use rules::{
     dedicated, deployer_prefix, deployer_word, deployer_words, instance_words, instances, node,
-    node_address, parities, published_port, scope_of, socket, spread, udp_port, udp_range, INSTANCE,
-    L4_ADDRESS,
+    node_address, parities, published_port, scope_of, socket, spread, udp_port, udp_range,
+    INSTANCE, L4_ADDRESS,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -70,7 +81,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 48] = [
+pub const RULES: [&str; 60] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -86,6 +97,7 @@ pub const RULES: [&str; 48] = [
     "check_form",
     "port_published_twice",
     "image_digest_missing",
+    "package_digest_missing",
     "socket_cross_scope",
     "data_protocol",
     "unknown_parity_scope",
@@ -105,6 +117,17 @@ pub const RULES: [&str; 48] = [
     "node_arch_unmet",
     "node_taint_unmet",
     "node_address_without_host_network",
+    "port_kind_direction",
+    "port_name_duplicate",
+    "port_transport_named",
+    "frontend_use_not_public",
+    "use_unresolved",
+    "public_channel_off_edge",
+    "contract_not_accepted",
+    "ess_package_form",
+    "ess_package_ref_form",
+    "ess_package_path_form",
+    "ess_runtime_need_missing",
     "contract_form",
     "contract_remote_unsupported",
     "unknown_contract",
@@ -129,6 +152,10 @@ pub struct Violation {
     pub gate: bool,
     pub message: String,
     pub subject: String,
+    /// The workload port a rule of `docs/layers.md` § 5 Workload ports names, by its name, on the
+    /// part of `subject`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub port: Option<String>,
     /// The object path in the document (`parts.<part>.<field>`, `links[<i>]`, `border[<i>]`).
     #[serde(skip)]
     pub path: String,
@@ -213,11 +240,27 @@ impl Checker<'_> {
             gate: true,
             message,
             subject: subject.into(),
+            port: None,
             path: path.into(),
             journey: None,
             part: None,
             reason: None,
         });
+    }
+
+    /// A violation of a rule on the workload port `port` of the part `subject`.
+    fn add_port(
+        &mut self,
+        rule: &'static str,
+        subject: &str,
+        port: &str,
+        path: &str,
+        message: String,
+    ) {
+        self.add(rule, subject, path, message);
+        if let Some(v) = self.out.last_mut() {
+            v.port = Some(port.into());
+        }
     }
 
     /// A finding that does not gate: one `single_point_of_failure` of a part on a journey.
@@ -235,6 +278,7 @@ impl Checker<'_> {
             gate: false,
             message,
             subject: part.into(),
+            port: None,
             path: path.into(),
             journey: Some(journey.into()),
             part: Some(part.into()),
@@ -405,8 +449,10 @@ fn check_document(doc: &Value, base: &Path) -> (Vec<Violation>, Option<journeys:
             service::figure(&mut c, pn, &format!("{pp}.service"), v);
         }
         rules::part(&mut c, pn, p, &parts);
+        ess::part(&mut c, pn, p);
         pools::part(&mut c, pn, p, &parts);
         contracts::part(&mut c, &named, pn, p);
+        ports::part(&mut c, pn, p);
         for k in ["in", "per"] {
             if let Some(v) = p.get(k) {
                 let target = text(v).unwrap_or_default();
@@ -507,6 +553,7 @@ fn check_document(doc: &Value, base: &Path) -> (Vec<Violation>, Option<journeys:
         }
     }
     rules::node_addresses(&mut c, doc, &parts);
+    ports::resolve(&mut c, doc, &parts);
     rules::parity(&mut c, name, doc, &parts);
     let resilience = doc.get("journeys").map(|_| {
         let valid = journeys::check(&mut c, name, doc, &parts);
@@ -607,6 +654,7 @@ fn contract_document(doc: &Value) -> Vec<Violation> {
                 gate: true,
                 message: format!("{}: {}", f.field, f.why),
                 subject: subject.into(),
+                port: None,
                 path: f.field,
                 journey: None,
                 part: None,

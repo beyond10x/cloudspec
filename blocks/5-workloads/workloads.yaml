@@ -70,6 +70,24 @@ types:
       - name: digest
         type: cloud.shared.ArtifactDigest
 
+  # docs/layers.md § ESS systems: package kind ess_system, an ESS system or one domain of it in a
+  # repository at a full revision (40 hexadecimal digits), under a path relative to the
+  # repository; exactly one of domain and system. The runtime that runs it is a contract need on
+  # ess_runtime (layer 1), not a field here.
+  - name: cloud.workloads.EssPackage
+    kind: struct
+    fields:
+      - name: repository
+        type: String
+      - name: ref
+        type: String
+      - name: path
+        type: String
+      - name: domain
+        type: Optional<String>
+      - name: system
+        type: Optional<String>
+
   # Sketch lines 241-257: the shapes.
   # weft@6798e7d:ess/4-applications/workloads.yaml:41
   - name: cloud.workloads.ShapeKind
