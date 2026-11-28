@@ -46,10 +46,11 @@ ess specify compile --path "$dir" --format json > "$work/ir.json" 2> "$work/comp
 
 bad=0
 
-# domain -> layer, from the directory of each domain file listed in ess-inputs.yaml
+# domain -> layer, from the directory of each domain file in the specification list of
+# ess-inputs.yaml (its scenarios are not domain files)
 : > "$work/layers.txt"
 : > "$work/unnumbered.txt"
-sed -n 's/^  - //p' "$dir/ess-inputs.yaml" | while read -r path; do
+awk '/^[a-z]/ { in_spec = ($0 == "specification:") } in_spec && sub(/^  - /, "")' "$dir/ess-inputs.yaml" | while read -r path; do
   case "$path" in system.yaml|components.yaml) continue ;; esac
   [ -f "$dir/$path" ] || continue
   domain="$(sed -n 's/^domain: *//p' "$dir/$path" | head -n 1)"

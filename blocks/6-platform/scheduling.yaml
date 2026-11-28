@@ -423,6 +423,10 @@ commands:
       - {name: zones, type: List<cloud.shared.ZoneName>}
       - {name: priority, type: cloud.shared.PriorityClassName}
       - {name: gang_id, type: Optional<cloud.shared.GangId>}
+      # The component-level workload identity of the instance (cloud.shared.WorkloadIdentity), in
+      # place of weft's formation_id; optional, so a binding whose event does not carry it still
+      # submits.
+      - {name: identity, type: Optional<cloud.shared.WorkloadIdentity>}
     outcomes:
       - name: no-claims
         when: claims.count == 0
@@ -453,6 +457,22 @@ commands:
       # tenant of the request's account).
       - name: gang-of-other-scope
         when_related: {via: input.gang_id, predicate: scope_id != input.scope_id}
+        error: cloud.scheduling.RequestMismatch
+      # Scope isolation (story blocks-scope-isolation; the runtime consumer's adversary pass found
+      # a request for scope A's instance sent with scope B accepted, and B's quota and claims then
+      # applied to A's instance). The instance is a run-time record of the consumer (D7 A), held
+      # here by value, so the three checks of it are external. A missing instance and an instance
+      # of another scope answer alike, so a caller learns nothing about other scopes.
+      - name: no-such-instance
+        external: no instance has this instance_id
+        error: cloud.scheduling.NotFound
+      - name: instance-of-other-scope
+        external: the instance belongs to another scope than scope_id
+        error: cloud.scheduling.NotFound
+      # weft's formation-not-instances, by identity path: the request names no formation (layer
+      # rule), so the component-level workload identity, when given, must be the instance's.
+      - name: identity-not-instances
+        external: identity is given and the instance is not of a workload with that identity
         error: cloud.scheduling.RequestMismatch
       - name: requested
         creates: cloud.scheduling.SchedulingRequest

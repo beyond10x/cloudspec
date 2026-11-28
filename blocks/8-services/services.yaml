@@ -773,17 +773,18 @@ commands:
       - name: no-such-instance
         unknown_instance: true
         error: cloud.services.NotFound
-      # UNMAPPED (hardening pass 1 D3): the caller tie `when_subject: {predicate: scope_id !=
-      # caller.scope_id}` is refused beside the `still-bound` row set (ess 0.99.2,
-      # ESS-COMMAND-009: one kind of related row per command), and a caller value is compared only
-      # in `when:` or `when_subject:`. Not declared; the account check stays weft-api's. Open
-      # question for ESS.
       - name: still-bound
         when_related:
           entity: cloud.services.ServiceBinding
           where: {all: ["service_instance_id == input.service_instance_id", "state == Active"]}
           exists: true
         error: cloud.services.StillBound
+      # Scope isolation (story blocks-scope-isolation): the service instance of another scope than the
+      # caller's answers like a missing one. External: ESS 0.99.2 refuses a when_subject guard
+      # beside the row-set guard above (ESS-COMMAND-009), and an external guard comes after it.
+      - name: not-callers-scope
+        external: the service instance is of another scope than the caller's
+        error: cloud.services.NotFound
       - name: deprovisioning
         moves: cloud.services.ServiceInstance.deprovision
         instance: service_instance_id

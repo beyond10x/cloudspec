@@ -2230,13 +2230,26 @@ commands:
       display: Set a workload's replica count
     input:
       - {name: workload_id, type: cloud.shared.WorkloadId}
+      # Scope isolation (story blocks-scope-isolation): the scope the request acts in, so the
+      # row can be tied to the caller (a related row is not compared with the caller directly).
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: replicas, type: Integer}
     outcomes:
+      # Scope isolation: the scope must be the caller's; it reads no row and answers like a
+      # missing row (an input guard answers ahead of every row check).
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
+        error: cloud.workloads.WorkloadNotFound
       - name: negative-replicas
         when: replicas < 0
         error: cloud.workloads.InvalidAmount
       - name: no-workload
         when_related: {via: input.workload_id, exists: false}
+        error: cloud.workloads.WorkloadNotFound
+      # Scope isolation: a row of another scope answers like a missing one, after the existence
+      # checks and before its state is read.
+      - name: workload-of-other-scope
+        when_related: {via: input.workload_id, predicate: scope_id != input.scope_id}
         error: cloud.workloads.WorkloadNotFound
       - name: workload-retired
         when_related: {via: input.workload_id, predicate: state == Retired}
@@ -2577,6 +2590,9 @@ commands:
       display: Wake a service
     input:
       - {name: service_id, type: cloud.shared.ServiceId}
+      # Scope isolation (story blocks-scope-isolation): the scope the request acts in, so the
+      # row can be tied to the caller (a related row is not compared with the caller directly).
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: source, type: cloud.workloads.WakeSource}
       # The time of the request plus the Service's WakeDeadline, computed by the caller.
       - {name: deadline_at, type: Timestamp}
@@ -2584,8 +2600,20 @@ commands:
       - name: deadline-past
         when: deadline_at < now
         error: cloud.workloads.DeadlineInPast
+      # Scope isolation: the scope named is the caller's. External: Client carries scope_id, the
+      # actor Instance does not, and ESS reads a caller attribute only when every actor that may
+      # invoke the command declares it (ESS-COMMAND-004). It reads the request alone (before_row).
+      - name: not-callers-scope
+        external: the scope named is not the caller's (the client's scope, or the scope of the calling instance)
+        before_row: true
+        error: cloud.workloads.ServiceNotFound
       - name: no-service
         when_related: {via: input.service_id, exists: false}
+        error: cloud.workloads.ServiceNotFound
+      # Scope isolation: a row of another scope answers like a missing one, after the existence
+      # checks and before its state is read.
+      - name: service-of-other-scope
+        when_related: {via: input.service_id, predicate: scope_id != input.scope_id}
         error: cloud.workloads.ServiceNotFound
       - name: retired
         when_related: {via: input.service_id, predicate: state == Retired}

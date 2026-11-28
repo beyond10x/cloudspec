@@ -1324,8 +1324,16 @@ commands:
       display: Put a component on the border
     input:
       - {name: formation_id, type: cloud.shared.FormationId}
+      # Scope isolation (story blocks-scope-isolation): the scope the request acts in, so the
+      # row can be tied to the caller (a related row is not compared with the caller directly).
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: component_id, type: cloud.shared.ComponentId}
     outcomes:
+      # Scope isolation: the scope must be the caller's; it reads no row and answers like a
+      # missing row (an input guard answers ahead of every row check).
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
+        error: cloud.architecture.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
         error: cloud.architecture.NoSuchFormation
@@ -1335,6 +1343,11 @@ commands:
       - name: no-such-component
         when_related: {via: input.component_id, exists: false}
         error: cloud.architecture.NoSuchComponent
+      # Scope isolation: a row of another scope answers like a missing one, after the existence
+      # checks and before its state is read.
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
+        error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
         error: cloud.architecture.FormationStateConflict
@@ -1419,12 +1432,20 @@ commands:
       display: Allow a link
     input:
       - {name: formation_id, type: cloud.shared.FormationId}
+      # Scope isolation (story blocks-scope-isolation): the scope the request acts in, so the
+      # row can be tied to the caller (a related row is not compared with the caller directly).
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: caller_component_id, type: cloud.shared.ComponentId}
       - {name: target_component_id, type: cloud.shared.ComponentId}
       - {name: protocol, type: cloud.architecture.LinkProtocol}
       - {name: port, type: cloud.edge.Port}
       - {name: data, type: Optional<cloud.architecture.DataDirection>}
     outcomes:
+      # Scope isolation: the scope must be the caller's; it reads no row and answers like a
+      # missing row (an input guard answers ahead of every row check).
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
+        error: cloud.architecture.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
         error: cloud.architecture.NoSuchFormation
@@ -1434,6 +1455,11 @@ commands:
       - name: no-such-target
         when_related: {via: input.target_component_id, exists: false}
         error: cloud.architecture.NoSuchComponent
+      # Scope isolation: a row of another scope answers like a missing one, after the existence
+      # checks and before its state is read.
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
+        error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
         error: cloud.architecture.FormationStateConflict
@@ -1745,11 +1771,24 @@ commands:
       display: Create a config
     input:
       - {name: formation_id, type: cloud.shared.FormationId}
+      # Scope isolation (story blocks-scope-isolation): the scope the request acts in, so the
+      # row can be tied to the caller (a related row is not compared with the caller directly).
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: name, type: cloud.architecture.ConfigName}
       - {name: data, type: "Map<String, String>"}
     outcomes:
+      # Scope isolation: the scope must be the caller's; it reads no row and answers like a
+      # missing row (an input guard answers ahead of every row check).
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
+        error: cloud.architecture.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
+        error: cloud.architecture.NoSuchFormation
+      # Scope isolation: a row of another scope answers like a missing one, after the existence
+      # checks and before its state is read.
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
@@ -1892,11 +1931,19 @@ commands:
       display: Mount a config into a component
     input:
       - {name: formation_id, type: cloud.shared.FormationId}
+      # Scope isolation (story blocks-scope-isolation): the scope the request acts in, so the
+      # row can be tied to the caller (a related row is not compared with the caller directly).
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: component_id, type: cloud.shared.ComponentId}
       - {name: config_id, type: cloud.shared.ConfigId}
       - {name: kind, type: cloud.architecture.MountKind}
       - {name: target, type: String}
     outcomes:
+      # Scope isolation: the scope must be the caller's; it reads no row and answers like a
+      # missing row (an input guard answers ahead of every row check).
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
+        error: cloud.architecture.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
         error: cloud.architecture.NoSuchFormation
@@ -1906,6 +1953,11 @@ commands:
       - name: no-such-config
         when_related: {via: input.config_id, exists: false}
         error: cloud.architecture.NoSuchConfig
+      # Scope isolation: a row of another scope answers like a missing one, after the existence
+      # checks and before its state is read.
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
+        error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
         error: cloud.architecture.FormationStateConflict
@@ -1996,10 +2048,18 @@ commands:
       display: Set a config's values for an environment
     input:
       - {name: formation_id, type: cloud.shared.FormationId}
+      # Scope isolation (story blocks-scope-isolation): the scope the request acts in, so the
+      # row can be tied to the caller (a related row is not compared with the caller directly).
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: config_id, type: cloud.shared.ConfigId}
       - {name: environment_id, type: cloud.shared.EnvironmentId}
       - {name: data, type: "Map<String, String>"}
     outcomes:
+      # Scope isolation: the scope must be the caller's; it reads no row and answers like a
+      # missing row (an input guard answers ahead of every row check).
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
+        error: cloud.architecture.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
         error: cloud.architecture.NoSuchFormation
@@ -2009,6 +2069,11 @@ commands:
       - name: no-such-environment
         when_related: {via: input.environment_id, exists: false}
         error: cloud.architecture.NoSuchEnvironment
+      # Scope isolation: a row of another scope answers like a missing one, after the existence
+      # checks and before its state is read.
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
+        error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
         error: cloud.architecture.FormationStateConflict

@@ -1,0 +1,31 @@
+type: ess-scenario/2
+domain: cloud.scheduling
+scenario: scheduling-request-for-an-instance-of-another-scope-is-not-found
+summary: A request naming an instance of another scope is refused like a missing instance.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop}
+      state: Open
+  - instance: standard
+    entity: cloud.infrastructure.PriorityClass
+    setup:
+      identity: standard
+      fields: {value: 100, preempts: false, preemptible: true, grace_seconds: 30}
+      state: Active
+timeline:
+  - at: 2026-11-28T09:00:00Z
+    command: cloud.scheduling.SubmitSchedulingRequest
+    actor: cloud.actors.ReleaseController
+    input:
+      instance_id: 00000000-0000-4000-8000-0000000000b1
+      scope_id: {$instance: scope}
+      claims: [{name: cpu, class: cpu, amount: 1, selector: {}}]
+      min_isolation: Container
+      zones: []
+      priority: {$instance: standard}
+    outcome: instance-of-other-scope
+    error: {name: cloud.scheduling.NotFound}
+    no_events: [cloud.scheduling.SchedulingRequested]

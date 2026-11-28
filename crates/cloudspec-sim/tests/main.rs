@@ -2737,8 +2737,9 @@ fn the_views_the_simulator_reads_are_found_in_blocks() {
 }
 
 /// The same views on blocks/ as a consumer vendors it: `scripts/vendor.sh --worktree demo`
-/// writes the renamed copy, the test adds the consumer's system.yaml and ess-inputs.yaml (those
-/// of blocks/, renamed). A view the simulator reads that the vendored blocks lack fails here.
+/// writes the renamed copy, the test adds the consumer's system.yaml (that of blocks/, renamed) and
+/// ess-inputs.yaml (the specification list of blocks/, no scenarios). A view the simulator reads
+/// that the vendored blocks lack fails here.
 #[test]
 fn the_views_the_simulator_reads_are_found_in_vendored_blocks() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -2760,11 +2761,14 @@ fn the_views_the_simulator_reads_are_found_in_vendored_blocks() {
         .replace("cloud.", "demo.")
         .replace("system: cloud\n", "system: demo\n");
     std::fs::write(out.join("system.yaml"), system).unwrap();
-    std::fs::copy(
-        root.join("blocks/ess-inputs.yaml"),
-        out.join("ess-inputs.yaml"),
-    )
-    .unwrap();
+    // The specification list of blocks/; its scenarios stay with blocks/ (vendor.sh copies
+    // domain files only), so the consumer lists none.
+    let inputs = std::fs::read_to_string(root.join("blocks/ess-inputs.yaml")).unwrap();
+    let inputs = match inputs.find("\nscenarios:") {
+        Some(at) => format!("{}\nscenarios: []\n", &inputs[..at]),
+        None => inputs,
+    };
+    std::fs::write(out.join("ess-inputs.yaml"), inputs).unwrap();
     assert_blocks_views(&out, "demo");
 }
 

@@ -950,9 +950,6 @@ commands:
       - name: no-such-sink
         unknown_instance: true
         error: cloud.observability.NotFound
-      # OPEN (hardening pass 1 D3): no caller tie here. ESS refuses a `when_subject` guard beside
-      # the row-set guards below (ESS-COMMAND-009, "one command reads one kind of related row in
-      # this cut"), so the sink's account is checked against the caller only by weft-api.
       # One guard per routed signal: a selector of one equality per guard is one synthesis can
       # arrange rows on both sides of; an `any:` of three is not (ESS-SYNTH-001).
       - name: in-use
@@ -982,6 +979,12 @@ commands:
               - state == Active
           count: {gte: 1}
         error: cloud.observability.SinkInUse
+      # Scope isolation (story blocks-scope-isolation): the sink of another scope than the
+      # caller's answers like a missing one. External: ESS 0.99.2 refuses a when_subject guard
+      # beside the row-set guard above (ESS-COMMAND-009), and an external guard comes after it.
+      - name: not-callers-scope
+        external: the sink is of another scope than the caller's
+        error: cloud.observability.NotFound
       - name: removed
         moves: cloud.observability.TelemetrySink.remove
         instance: telemetry_sink_id
@@ -1041,9 +1044,6 @@ commands:
       - name: no-such-target
         unknown_instance: true
         error: cloud.observability.NotFound
-      # OPEN (hardening pass 1 D3): no caller tie here. ESS refuses a `when_subject` guard beside
-      # the row-set guard below (ESS-COMMAND-009, "one command reads one kind of related row in
-      # this cut"), so the target's account is checked against the caller only by weft-api.
       - name: in-use
         when_related:
           entity: cloud.observability.AlertRule
@@ -1053,6 +1053,12 @@ commands:
               - state == Active
           count: {gte: 1}
         error: cloud.observability.TargetInUse
+      # Scope isolation (story blocks-scope-isolation): the target of another scope than the
+      # caller's answers like a missing one. External: ESS 0.99.2 refuses a when_subject guard
+      # beside the row-set guard above (ESS-COMMAND-009), and an external guard comes after it.
+      - name: not-callers-scope
+        external: the target is of another scope than the caller's
+        error: cloud.observability.NotFound
       - name: removed
         moves: cloud.observability.NotificationTarget.remove
         instance: notification_target_id
