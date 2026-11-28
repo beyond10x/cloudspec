@@ -1,8 +1,9 @@
 # The cloudspec gate: the same `task check` a session runs locally (`slot task check`), with the
 # rust toolchain of rust-toolchain.toml, cargo-nextest at nextest-version of .config/nextest.toml,
 # the ess release named in requires of blocks/ess-inputs.yaml and a pinned aep release.
-# A pull request that changes only planning or prose files (scripts/planning-only.sh) passes
-# without building (rule "Planning-only pull requests skip the tests").
+# A pull request that changes only planning, prose or docs-site files (answer gate of
+# scripts/ci-paths.sh) passes without building (rule "Planning-only pull requests skip the
+# tests"); .github/workflows/pages.yml builds the documentation site.
 name: Gate
 
 on:
@@ -29,24 +30,24 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Planning-only change
+      - name: Planning, prose or docs-site change
         id: paths
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
+          set -eu
           if [ "$EVENT" = "pull_request" ]; then
             git diff --name-only "$BASE" HEAD > "$RUNNER_TEMP/changed.txt"
-            if scripts/planning-only.sh < "$RUNNER_TEMP/changed.txt"; then
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
+            scripts/ci-paths.sh < "$RUNNER_TEMP/changed.txt" | tee "$RUNNER_TEMP/answer.txt"
+            grep '^gate=' "$RUNNER_TEMP/answer.txt" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
-          echo "skip=false" >> "$GITHUB_OUTPUT"
+          echo "gate=true" >> "$GITHUB_OUTPUT"
 
       - name: Pinned toolchain (rust-toolchain.toml) and cargo-nextest (nextest-version, .config/nextest.toml)
         id: toolchain
-        if: steps.paths.outputs.skip != 'true'
+        if: steps.paths.outputs.gate == 'true'
         run: |
           channel=$(sed -n 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' rust-toolchain.toml | head -n 1)
           if [ -z "$channel" ]; then echo "no channel in rust-toolchain.toml"; exit 1; fi
@@ -56,28 +57,28 @@ jobs:
           echo "nextest=$nextest" >> "$GITHUB_OUTPUT"
 
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
-        if: steps.paths.outputs.skip != 'true'
+        if: steps.paths.outputs.gate == 'true'
         with:
           toolchain: ${{ steps.toolchain.outputs.channel }}
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
-        if: steps.paths.outputs.skip != 'true'
+        if: steps.paths.outputs.gate == 'true'
         with:
           workspaces: .
 
       - uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
-        if: steps.paths.outputs.skip != 'true'
+        if: steps.paths.outputs.gate == 'true'
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: taiki-e/install-action@9983c65e42da123ff25d1f78505eb6de315aa172 # v2.87.20
-        if: steps.paths.outputs.skip != 'true'
+        if: steps.paths.outputs.gate == 'true'
         with:
           tool: cargo-nextest@${{ steps.toolchain.outputs.nextest }}
 
       - name: Install the ESS CLI the specification requires (requires of blocks/ess-inputs.yaml, release binary)
-        if: steps.paths.outputs.skip != 'true'
+        if: steps.paths.outputs.gate == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -99,7 +100,7 @@ jobs:
           "$dir/bin/ess" --version
 
       - name: Install the pinned aep release (check:plan)
-        if: steps.paths.outputs.skip != 'true'
+        if: steps.paths.outputs.gate == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           AEP_VERSION: 0.80.0
@@ -117,5 +118,5 @@ jobs:
           "$dir/bin/aep" --version
 
       - name: Run the gate
-        if: steps.paths.outputs.skip != 'true'
+        if: steps.paths.outputs.gate == 'true'
         run: task check

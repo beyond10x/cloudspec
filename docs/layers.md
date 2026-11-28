@@ -24,6 +24,31 @@ ingresses on a protocol, a managed service instance fulfils a contract, a bindin
 plays a contract on a placement. A part that uses a contract holds a **contract need**
 (§ Contract needs): the contract, at the specification level, never an engine.
 
+## Contents
+
+- [The stack](#the-stack): the layers 0 to 13 and what each may depend on.
+- [0. Protocols](#0-protocols) and [1. Contracts of managed services](#1-contracts-of-managed-services):
+  the two kinds of block at the bottom; contract needs, contract documents and packs, hosted
+  contracts against their domain.
+- [2-13](#2-13): the layers above, from infrastructure to actors.
+- [5. Workload ports](#5-workload-ports): in-kinds, out-kinds, links, their rules, bindings in the
+  check, frontends and ESS systems.
+- [Container workloads](#container-workloads): images, limits, spread, node requirements, node
+  pools, checks, published ports, environment and secrets, volumes, scratch directories.
+- [Media below HTTP](#media-below-http): ports and endpoints below HTTP, node addresses, the host
+  network.
+- [Rendered Kubernetes manifests](#rendered-kubernetes-manifests): what `translate kubernetes`
+  reads, and the kinds table.
+- [Hosts](#hosts): process workloads, scope placement, host directories, sockets, data links,
+  parity, systemd units.
+- [11. Weft submission](#11-weft-submission): the document `generate weft` writes.
+- [Groups](#groups), [Journeys and single points of failure](#journeys-and-single-points-of-failure).
+- [Load profiles and service figures](#load-profiles-and-service-figures): the load model, its KPIs
+  and `simulate`.
+- [Rendering by layer](#rendering-by-layer): the page `render html` draws.
+- [Layout](#layout): the files of a pack, the check's answer, the coverage report, the manifest
+  check.
+
 ## The stack
 
 | # | layer | blocks | may depend on | epic |
@@ -1610,7 +1635,7 @@ format `cloudspec-weft-submission/1`:
   `cpu_millis` and `memory_mib` into the process's cgroup as `cpu.max` and `memory.max` right
   after the start), `priority` (`cpu.weight`: 20, 100 or 200), each `environment_files` entry
   (the node reads the files before each start, in order, a later file winning; a missing
-  required file fails the start; `` and `` of a path are written per node),
+  required file fails the start; `${home}` and `${runtime_dir}` of a path are written per node),
   `upgrade` (`restart`, or a reload: a second release sends the signal and the process keeps its
   process ID) and a `ready` check of kind `exec` (the node runs its command; the instance is
   Ready when it passes). `limits.open_files` is refused as a member
@@ -1671,7 +1696,7 @@ format `cloudspec-weft-submission/1`:
   `run_as`, `NotServed` `prestart.privileged`), with a socket-activated port
   (`weft_socket_activation_unsupported`), reloading to a new process ID (`new_pid: true`; weft
   would answer `422` `ReloadNewPidUnsupported` to the whole apply) or reading a required
-  environment file whose path names `` (`weft_process_field_unsupported`, the note
+  environment file whose path names `${instance}` (`weft_process_field_unsupported`, the note
   names it). The objects themselves are listed
   under their own rules as well.
 - weft applies nothing the coverage refuses, members inside a mapped part included. A member
