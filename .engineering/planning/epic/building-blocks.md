@@ -6,7 +6,7 @@ status: draft
 title: 'Building blocks: the ESS system cloud, with the blocks moved from weft'
 relations:
 - serves: vision:cloudspec
-revision: 1
+revision: 2
 ---
 ## Outcome
 
@@ -32,8 +32,11 @@ Serves objective 1 of `vision:cloudspec`.
 
 ## Out of Scope
 
-- weft's own changes (its product domains, its lock file and check): weft's plan.
-- KPIs (`epic:kpis`), the simulator (`epic:simulation-and-search`), ports (`epic:realization`).
+- weft's own changes (its runtime records, the product domains of the multi-tenant example it
+  runs, its lock file and check): weft's plan.
+- KPIs (`epic:kpis`), the simulator (`epic:simulation-and-search`), ports (`epic:realization`),
+  the translation records of `deployments` and every translator (`epic:translation`), the
+  in-memory runtime (`epic:memory-runtime`).
 
 ## Acceptance
 

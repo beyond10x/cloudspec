@@ -7,8 +7,10 @@ These add to `~/beyond10x/AGENTS.md` and do not loosen it.
 cloudspec is the specification level for infrastructure and cloud architectures: layered building
 blocks written in ESS, architecture documents composed from them, KPIs per block, simulation and
 search, ingestion of a live Kubernetes cluster into an architecture, and the ports a target must
-serve to realize one. It is to cloud architectures what agenticspec is to agent sessions, and it
-follows agenticspec's layout where that fits (`docs/boundary.md` § Layout).
+serve to realize one. Its directories are listed in `docs/boundary.md` § Layout. A source
+(a Compose file, a Helm chart, Kubernetes manifests, an ESS system, an agenticspec deployment
+bundle) is a deployment artifact read by an inbound translator; no source tool gets a role beyond
+that.
 
 Status: planning. The plan is `.engineering/planning/` (`vision:cloudspec` and its epics). No
 specification and no code exist yet; none is written before the specification of what it
@@ -47,8 +49,8 @@ implements.
 - Actors live in one domain file only; components and bindings in `blocks/components.yaml` only.
 - One domain file has one owner at a time. A session that writes `blocks/<layer>/<name>.yaml`
   edits no other domain file.
-- A block carries no product concept: no tenant, no account, no price, no management API. A
-  product built on cloudspec (weft) adds those in its own repository.
+- A block carries no product concept: no tenant, no account, no price, no management API. An
+  example specification (the multi-tenant cloud weft runs) adds those in its own repository.
 - Isolation, secrets and identity default to deny: a guard refuses, never a silent fallback.
 - Every block, command and view that comes from weft names its source as
   `weft@<commit>:<path>:<line>` in a comment, until the move is complete.
@@ -58,7 +60,7 @@ implements.
 ## Documents
 
 - `docs/` holds design notes until a documentation site exists; then end-user pages go to `docs/`
-  and design notes to `design/`, as in agenticspec.
+  and design notes to `design/`.
 - A claim about existing code cites `file:line` or a command's output. An unknown is written as
   unknown.
 - Documents state the product in its own words. They quote no person and no session, and carry no
