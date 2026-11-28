@@ -13,6 +13,7 @@ domains:
   - cloud.infrastructure
   - cloud.inventory
   - cloud.topology
+  - cloud.scope
   - cloud.resources
   - cloud.artifacts
   - cloud.workloads

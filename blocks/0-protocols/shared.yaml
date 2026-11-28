@@ -1,4 +1,6 @@
 # Moved from weft@6798e7d:ess/0-foundation/shared.yaml: the identifiers of the moved entities and the
+# Comments are weft's at that commit: "sketch", "section" and "design" cite weft's documents, and
+# where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
 # value types the moved blocks use.
 domain: cloud.shared
 
@@ -11,15 +13,13 @@ naming:
   display: Shared
 
 types:
-  # weft@6798e7d:ess/0-foundation/shared.yaml:12
-  - name: cloud.shared.TenantId
+  # cloudspec (D1 A): the identifier of cloud.scope.Scope; weft's AccountId
+  # (weft@6798e7d:ess/0-foundation/shared.yaml:15) in the moved blocks.
+  - name: cloud.shared.ScopeId
     kind: newtype
     of: Uuid
-  # weft@6798e7d:ess/0-foundation/shared.yaml:15
-  - name: cloud.shared.AccountId
-    kind: newtype
-    of: Uuid
-  # weft@6798e7d:ess/0-foundation/shared.yaml:18
+  # A caller by value (weft@6798e7d:ess/0-foundation/shared.yaml:18): no block holds a principal
+  # entity; a deployment names its callers.
   - name: cloud.shared.PrincipalId
     kind: newtype
     of: Uuid
@@ -133,14 +133,6 @@ types:
     of: String
   # weft@6798e7d:ess/0-foundation/shared.yaml:113
   - name: cloud.shared.CloudId
-    kind: newtype
-    of: Uuid
-  # weft@6798e7d:ess/0-foundation/shared.yaml:117
-  - name: cloud.shared.ClusterId
-    kind: newtype
-    of: Uuid
-  # weft@6798e7d:ess/0-foundation/shared.yaml:120
-  - name: cloud.shared.ClusterNodePoolId
     kind: newtype
     of: Uuid
   # weft@6798e7d:ess/0-foundation/shared.yaml:124
@@ -376,10 +368,6 @@ types:
     kind: enum
     ordered: true
     variants: [ProcessSandbox, Container, UserKernel, MicroVm]
-  # weft@6798e7d:ess/0-foundation/shared.yaml:425
-  - name: cloud.shared.AccessMode
-    kind: enum
-    variants: [SingleUser, Federated]
   # weft@6798e7d:ess/0-foundation/shared.yaml:433
   - name: cloud.shared.Sharing
     kind: enum

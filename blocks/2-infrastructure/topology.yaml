@@ -1,4 +1,13 @@
-# Moved from weft@6798e7d: ess/3-resources/cluster.yaml.
+# Moved from weft@6798e7d: ess/3-resources/cluster.yaml (Topology, TopologyGroup, TopologyLink).
+# Comments are weft's at that commit: "sketch", "section" and "design" cite weft's documents, and
+# where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
+#
+# cloudspec: in weft a topology is a tenant cluster's and an account's; here it is one cloud's,
+# and its groups list the cloud's node pools (cloud.infrastructure.NodePool). This layer sits below
+# the scope (layer 3), so a topology has no owner scope, and its commands are the operator's: the
+# caller ties to an account and the checks on the cluster are cut (docs/boundary.md, C2). The
+# commands CreateClusterTopology and RemoveClusterTopology are named CreateTopology and
+# RemoveTopology. Comments below are weft's, where a cluster reads as the cloud.
 domain: cloud.topology
 
 summary: >-
@@ -52,28 +61,21 @@ entities:
   # weft@6798e7d:ess/3-resources/cluster.yaml:211
   - name: cloud.topology.Topology
     naming:
-      summary: The structure of one account cluster's nodes, of one kind, made of groups and the links between them.
+      summary: The structure of one cloud's nodes, of one kind, made of groups and the links between them.
     identity:
       name: topology_id
       type: cloud.shared.TopologyId
     fields:
-      - name: cluster_id
-        type: cloud.shared.ClusterId
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: cloud_id
+        type: cloud.shared.CloudId
       - name: kind
         type: cloud.topology.TopologyKind
     relations:
-      - name: cluster
+      - name: cloud
         kind: references
-        target: weft.cluster.Cluster
+        target: cloud.infrastructure.Cloud
         cardinality: one
-        via: cluster_id
-      - name: account
-        kind: references
-        target: weft.accounts.Account
-        cardinality: one
-        via: account_id
+        via: cloud_id
     lifecycle:
       initial: Active
       states:
@@ -89,21 +91,17 @@ entities:
   # weft@6798e7d:ess/3-resources/cluster.yaml:247
   - name: cloud.topology.TopologyGroup
     naming:
-      summary: A group of a topology, the nodes of some of the cluster's dedicated pools, with its role in the topology's kind.
+      summary: A group of a topology, the nodes of some of the cloud's node pools, with its role in the topology's kind.
     identity:
       name: topology_group_id
       type: cloud.shared.TopologyGroupId
     fields:
       - name: topology_id
         type: cloud.shared.TopologyId
-      - name: cluster_id
-        type: cloud.shared.ClusterId
-      - name: account_id
-        type: cloud.shared.AccountId
       - name: name
         type: String
       - name: node_pools
-        type: List<cloud.shared.ClusterNodePoolId>
+        type: List<cloud.shared.NodePoolId>
       - name: role
         type: cloud.topology.GroupRole
       - name: position
@@ -118,19 +116,9 @@ entities:
         target: cloud.topology.Topology
         cardinality: one
         via: topology_id
-      - name: cluster
-        kind: references
-        target: weft.cluster.Cluster
-        cardinality: one
-        via: cluster_id
-      - name: account
-        kind: references
-        target: weft.accounts.Account
-        cardinality: one
-        via: account_id
       - name: node_pools
         kind: references
-        target: weft.cluster.ClusterNodePool
+        target: cloud.infrastructure.NodePool
         cardinality: many
         via: node_pools
       - name: parent
@@ -163,8 +151,6 @@ entities:
     fields:
       - name: topology_id
         type: cloud.shared.TopologyId
-      - name: account_id
-        type: cloud.shared.AccountId
       - name: from_group_id
         type: cloud.shared.TopologyGroupId
       - name: to_group_id
@@ -184,11 +170,6 @@ entities:
         target: cloud.topology.Topology
         cardinality: one
         via: topology_id
-      - name: account
-        kind: references
-        target: weft.accounts.Account
-        cardinality: one
-        via: account_id
       - name: from_group
         kind: references
         target: cloud.topology.TopologyGroup
@@ -209,17 +190,15 @@ entities:
         - {name: remove, from: [Declared], to: Removed}
 
 errors:
-  # hardening pass 1 D3: also answers for a row of another account, and for the default cluster
-  # to a tenant, so a foreign row and a missing one answer the same.
   # weft@6798e7d:ess/3-resources/cluster.yaml:370
   - name: cloud.topology.NotFound
-    summary: The addressed cluster or pool does not exist in the account the request acts in, and nothing changed.
+    summary: The addressed cloud, topology, group or link does not exist, and nothing changed.
   # weft@6798e7d:ess/3-resources/cluster.yaml:372
   - name: cloud.topology.StateConflict
     summary: The addressed record is not in a state this command acts from, and nothing changed.
   # weft@6798e7d:ess/3-resources/cluster.yaml:396
   - name: cloud.topology.TopologyExists
-    summary: The cluster already has a topology that is not removed.
+    summary: The cloud already has a topology that is not removed.
   # weft@6798e7d:ess/3-resources/cluster.yaml:398
   - name: cloud.topology.RoleNotInKind
     summary: The group's role, position or parent does not fit the kind of its topology.
@@ -227,8 +206,8 @@ errors:
   - name: cloud.topology.HubExists
     summary: The star topology already has a hub group.
   # weft@6798e7d:ess/3-resources/cluster.yaml:404
-  - name: cloud.topology.PoolNotInCluster
-    summary: A node pool the group names is not a pool of the topology's cluster, or is removed.
+  - name: cloud.topology.PoolNotInCloud
+    summary: A node pool the group names is not a pool of the topology's cloud, or is deleted.
   # weft@6798e7d:ess/3-resources/cluster.yaml:406
   - name: cloud.topology.LinksDerived
     summary: The topology's kind derives its links; only a Custom topology declares them.
@@ -242,15 +221,14 @@ errors:
 events:
 
   # weft@6798e7d:ess/3-resources/cluster.yaml:469
-  - name: cloud.topology.ClusterTopologyCreated
+  - name: cloud.topology.TopologyCreated
     fields:
       - {name: topology_id, type: cloud.shared.TopologyId}
-      - {name: cluster_id, type: cloud.shared.ClusterId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: cloud_id, type: cloud.shared.CloudId}
       - {name: kind, type: cloud.topology.TopologyKind}
 
   # weft@6798e7d:ess/3-resources/cluster.yaml:476
-  - name: cloud.topology.ClusterTopologyRemoved
+  - name: cloud.topology.TopologyRemoved
     fields:
       - {name: topology_id, type: cloud.shared.TopologyId}
 
@@ -259,10 +237,8 @@ events:
     fields:
       - {name: topology_group_id, type: cloud.shared.TopologyGroupId}
       - {name: topology_id, type: cloud.shared.TopologyId}
-      - {name: cluster_id, type: cloud.shared.ClusterId}
-      - {name: account_id, type: cloud.shared.AccountId}
       - {name: name, type: String}
-      - {name: node_pools, type: List<cloud.shared.ClusterNodePoolId>}
+      - {name: node_pools, type: List<cloud.shared.NodePoolId>}
       - {name: role, type: cloud.topology.GroupRole}
       - {name: position, type: Optional<Integer>}
       - {name: parent_group_id, type: Optional<cloud.shared.TopologyGroupId>}
@@ -277,7 +253,6 @@ events:
     fields:
       - {name: topology_link_id, type: cloud.shared.TopologyLinkId}
       - {name: topology_id, type: cloud.shared.TopologyId}
-      - {name: account_id, type: cloud.shared.AccountId}
       - {name: from_group_id, type: cloud.shared.TopologyGroupId}
       - {name: to_group_id, type: cloud.shared.TopologyGroupId}
       - {name: bandwidth_mbps, type: Integer}
@@ -291,42 +266,26 @@ events:
 
 commands:
 
-  # design § Step 2b "Topology (one per cluster)": set a cluster's topology, of one kind.
+  # design § Step 2b "Topology (one per cluster)": set a cloud's topology, of one kind.
+  # cloudspec: weft's CreateClusterTopology, for a cloud; the caller tie and the checks on the
+  # tenant cluster (no-such-cluster, cluster-foreign, cluster-not-active) are cut.
   # weft@6798e7d:ess/3-resources/cluster.yaml:962
-  - name: cloud.topology.CreateClusterTopology
+  - name: cloud.topology.CreateTopology
     naming:
-      display: Set a cluster's topology
+      display: Set a cloud's topology
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
-      - {name: cluster_id, type: cloud.shared.ClusterId}
+      - {name: cloud_id, type: cloud.shared.CloudId}
       - {name: kind, type: cloud.topology.TopologyKind}
     outcomes:
-      # hardening pass 1 D3: the topology is set only in the account the request acts in.
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: no-such-cloud
+        when_related: {via: input.cloud_id, exists: false}
         error: cloud.topology.NotFound
-      - name: no-such-cluster
-        when_related: {via: input.cluster_id, exists: false}
-        error: cloud.topology.NotFound
-      # hardening pass 1 disclosure: another account's cluster, and the default cluster, answer
-      # like a missing one, before its state.
-      - name: cluster-foreign
-        when_related:
-          via: input.cluster_id
-          predicate:
-            any:
-              - not defined(account_id)
-              - account_id != input.account_id
-        error: cloud.topology.NotFound
-      - name: cluster-not-active
-        when_related: {via: input.cluster_id, predicate: state != Active}
-        error: cloud.topology.StateConflict
       - name: topology-exists
         when_related:
           entity: cloud.topology.Topology
           where:
             all:
-              - cluster_id == input.cluster_id
+              - cloud_id == input.cloud_id
               - state == Active
           exists: true
         error: cloud.topology.TopologyExists
@@ -334,32 +293,27 @@ commands:
         creates: cloud.topology.Topology
         instance: topology_id
         sets:
-          cluster_id: input.cluster_id
-          account_id: input.account_id
+          cloud_id: input.cloud_id
           kind: input.kind
-        emits: [cloud.topology.ClusterTopologyCreated]
+        emits: [cloud.topology.TopologyCreated]
         payload:
-          cloud.topology.ClusterTopologyCreated:
+          cloud.topology.TopologyCreated:
             topology_id: {generated: true}
-            cluster_id: input.cluster_id
-            account_id: input.account_id
+            cloud_id: input.cloud_id
             kind: input.kind
 
   # design § Step 2b "Topology": a new kind is set by removing the topology and creating
   # another (see the OPEN on Topology). Its groups and declared links go with it.
+  # cloudspec: weft's RemoveClusterTopology; the caller tie is cut.
   # weft@6798e7d:ess/3-resources/cluster.yaml:1016
-  - name: cloud.topology.RemoveClusterTopology
+  - name: cloud.topology.RemoveTopology
     naming:
-      display: Remove a cluster's topology
+      display: Remove a cloud's topology
     input:
       - {name: topology_id, type: cloud.shared.TopologyId}
     outcomes:
       - name: no-such-topology
         unknown_instance: true
-        error: cloud.topology.NotFound
-      # hardening pass 1 D3: another account's topology answers like a missing one.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
         error: cloud.topology.NotFound
       - name: removed
         moves: cloud.topology.Topology.remove
@@ -377,9 +331,9 @@ commands:
                 - topology_id == input.topology_id
                 - state == Declared
             moves: cloud.topology.TopologyLink.remove
-        emits: [cloud.topology.ClusterTopologyRemoved]
+        emits: [cloud.topology.TopologyRemoved]
         payload:
-          cloud.topology.ClusterTopologyRemoved:
+          cloud.topology.TopologyRemoved:
             topology_id: input.topology_id
       - name: wrong-state
         wrong_state: true
@@ -390,24 +344,21 @@ commands:
   # OPEN: a pool id that names no pool at all is not refused: ESS 0.99.2 tests a list of
   # references only for a missing row and only on a command that reads no other related row.
   # A named pool of another cluster (so also of another account) or a removed one is refused.
+  # cloudspec: the pools are the cloud's node pools; `cloud_id` takes the place of weft's
+  # `cluster_id` input, and the caller tie is cut.
   # weft@6798e7d:ess/3-resources/cluster.yaml:1058
   - name: cloud.topology.AddTopologyGroup
     naming:
       display: Add a group to a topology
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
-      - {name: cluster_id, type: cloud.shared.ClusterId}
+      - {name: cloud_id, type: cloud.shared.CloudId}
       - {name: topology_id, type: cloud.shared.TopologyId}
       - {name: name, type: String}
-      - {name: node_pools, type: List<cloud.shared.ClusterNodePoolId>}
+      - {name: node_pools, type: List<cloud.shared.NodePoolId>}
       - {name: role, type: cloud.topology.GroupRole}
       - {name: position, type: Optional<Integer>}
       - {name: parent_group_id, type: Optional<cloud.shared.TopologyGroupId>}
     outcomes:
-      # hardening pass 1 D3: the group is added only in the account the request acts in.
-      - name: not-callers-account
-        when: account_id != caller.account_id
-        error: cloud.topology.NotFound
       # A Child names its parent; no other role does.
       - name: child-without-parent
         when:
@@ -427,15 +378,9 @@ commands:
       - name: no-such-topology
         when_related: {via: input.topology_id, exists: false}
         error: cloud.topology.NotFound
-      # hardening pass 1 disclosure: another account's topology, or one of another cluster,
-      # answers like a missing one, before its state, kind or groups.
+      # A topology of another cloud answers like a missing one, before its state, kind or groups.
       - name: topology-foreign
-        when_related:
-          via: input.topology_id
-          predicate:
-            any:
-              - account_id != input.account_id
-              - cluster_id != input.cluster_id
+        when_related: {via: input.topology_id, predicate: cloud_id != input.cloud_id}
         error: cloud.topology.NotFound
       - name: topology-removed
         when_related: {via: input.topology_id, predicate: state != Active}
@@ -459,17 +404,17 @@ commands:
                   - {kind: {in: [Ring, Line]}}
                   - not defined(input.position)
         error: cloud.topology.RoleNotInKind
-      - name: pool-not-in-cluster
+      - name: pool-not-in-cloud
         when_related:
-          entity: weft.cluster.ClusterNodePool
+          entity: cloud.infrastructure.NodePool
           where:
             all:
-              - exists: {in: input.node_pools, as: p, that: cluster_node_pool_id == p}
+              - exists: {in: input.node_pools, as: p, that: node_pool_id == p}
               - any:
-                  - cluster_id != input.cluster_id
-                  - state == Removed
+                  - cloud_id != input.cloud_id
+                  - state == Deleted
           exists: true
-        error: cloud.topology.PoolNotInCluster
+        error: cloud.topology.PoolNotInCloud
       # design § Step 2b: "the hub of a star", one per star.
       - name: hub-exists
         when: role == Hub
@@ -487,8 +432,6 @@ commands:
         instance: topology_group_id
         sets:
           topology_id: input.topology_id
-          cluster_id: input.cluster_id
-          account_id: input.account_id
           name: input.name
           node_pools: input.node_pools
           role: input.role
@@ -499,8 +442,6 @@ commands:
           cloud.topology.TopologyGroupAdded:
             topology_group_id: {generated: true}
             topology_id: input.topology_id
-            cluster_id: input.cluster_id
-            account_id: input.account_id
             name: input.name
             node_pools: input.node_pools
             role: input.role
@@ -511,6 +452,7 @@ commands:
   # OPEN: removing a group that is the parent of other groups, or the hub of a star. Taken: not
   # refused (a row-set guard beside the caller tie is ESS-COMMAND-009); the children keep a
   # removed parent and scheduling treats them as roots.
+  # cloudspec: the caller tie is cut.
   # weft@6798e7d:ess/3-resources/cluster.yaml:1178
   - name: cloud.topology.RemoveTopologyGroup
     naming:
@@ -520,10 +462,6 @@ commands:
     outcomes:
       - name: no-such-group
         unknown_instance: true
-        error: cloud.topology.NotFound
-      # hardening pass 1 D3: another account's group answers like a missing one.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
         error: cloud.topology.NotFound
       - name: removed
         moves: cloud.topology.TopologyGroup.remove
@@ -547,12 +485,12 @@ commands:
 
   # design § Step 2b "TopologyLink ... declared for Custom".
   # OPEN: may two links join the same two groups? Taken: not refused.
+  # cloudspec: the caller tie and the tie of the topology to the request's account are cut.
   # weft@6798e7d:ess/3-resources/cluster.yaml:1213
   - name: cloud.topology.DeclareTopologyLink
     naming:
       display: Declare a link of a custom topology
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
       - {name: topology_id, type: cloud.shared.TopologyId}
       - {name: from_group_id, type: cloud.shared.TopologyGroupId}
       - {name: to_group_id, type: cloud.shared.TopologyGroupId}
@@ -560,10 +498,6 @@ commands:
       - {name: latency_us, type: Integer}
       - {name: crossable, type: Boolean}
     outcomes:
-      # hardening pass 1 D3: the link is declared only in the account the request acts in.
-      - name: not-callers-account
-        when: account_id != caller.account_id
-        error: cloud.topology.NotFound
       - name: same-group
         when: from_group_id == input.to_group_id
         error: cloud.topology.InvalidLink
@@ -582,11 +516,6 @@ commands:
       - name: no-such-to-group
         when_related: {via: input.to_group_id, exists: false}
         error: cloud.topology.UnknownGroup
-      # hardening pass 1 disclosure: another account's topology answers like a missing one,
-      # before its kind or groups.
-      - name: topology-foreign
-        when_related: {via: input.topology_id, predicate: account_id != input.account_id}
-        error: cloud.topology.NotFound
       - name: topology-removed
         when_related: {via: input.topology_id, predicate: state != Active}
         error: cloud.topology.StateConflict
@@ -614,7 +543,6 @@ commands:
         instance: topology_link_id
         sets:
           topology_id: input.topology_id
-          account_id: input.account_id
           from_group_id: input.from_group_id
           to_group_id: input.to_group_id
           bandwidth_mbps: input.bandwidth_mbps
@@ -625,7 +553,6 @@ commands:
           cloud.topology.TopologyLinkDeclared:
             topology_link_id: {generated: true}
             topology_id: input.topology_id
-            account_id: input.account_id
             from_group_id: input.from_group_id
             to_group_id: input.to_group_id
             bandwidth_mbps: input.bandwidth_mbps
@@ -633,6 +560,7 @@ commands:
             crossable: input.crossable
 
   # design § Step 2b "TopologyLink".
+  # cloudspec: the caller tie is cut.
   # weft@6798e7d:ess/3-resources/cluster.yaml:1298
   - name: cloud.topology.RemoveTopologyLink
     naming:
@@ -642,10 +570,6 @@ commands:
     outcomes:
       - name: no-such-link
         unknown_instance: true
-        error: cloud.topology.NotFound
-      # hardening pass 1 D3: another account's link answers like a missing one.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
         error: cloud.topology.NotFound
       - name: removed
         moves: cloud.topology.TopologyLink.remove
@@ -660,53 +584,49 @@ commands:
 
 views:
 
-  # design § Step 2b "Topology": the topologies of an account's clusters.
+  # design § Step 2b "Topology": the topologies of a cloud.
   # weft@6798e7d:ess/3-resources/cluster.yaml:1414
   - name: cloud.topology.Topologies
     source: cloud.topology.Topology
     consistency: read_your_writes
     params:
-      - {name: account_id, type: cloud.shared.AccountId}
-    filter: account_id == param.account_id
+      - {name: cloud_id, type: cloud.shared.CloudId}
+    filter: cloud_id == param.cloud_id
     fields:
       - {name: topology_id, type: cloud.shared.TopologyId}
-      - {name: cluster_id, type: cloud.shared.ClusterId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: cloud_id, type: cloud.shared.CloudId}
       - {name: kind, type: cloud.topology.TopologyKind}
       - {name: state, type: cloud.topology.Topology.State}
 
-  # design § Step 2b "TopologyGroup": the groups of an account's topologies.
+  # design § Step 2b "TopologyGroup": the groups of a topology.
   # weft@6798e7d:ess/3-resources/cluster.yaml:1428
   - name: cloud.topology.TopologyGroups
     source: cloud.topology.TopologyGroup
     consistency: read_your_writes
     params:
-      - {name: account_id, type: cloud.shared.AccountId}
-    filter: account_id == param.account_id
+      - {name: topology_id, type: cloud.shared.TopologyId}
+    filter: topology_id == param.topology_id
     fields:
       - {name: topology_group_id, type: cloud.shared.TopologyGroupId}
       - {name: topology_id, type: cloud.shared.TopologyId}
-      - {name: cluster_id, type: cloud.shared.ClusterId}
-      - {name: account_id, type: cloud.shared.AccountId}
       - {name: name, type: String}
-      - {name: node_pools, type: List<cloud.shared.ClusterNodePoolId>}
+      - {name: node_pools, type: List<cloud.shared.NodePoolId>}
       - {name: role, type: cloud.topology.GroupRole}
       - {name: position, type: Optional<Integer>}
       - {name: parent_group_id, type: Optional<cloud.shared.TopologyGroupId>}
       - {name: state, type: cloud.topology.TopologyGroup.State}
 
-  # design § Step 2b "TopologyLink": the declared links of an account's topologies.
+  # design § Step 2b "TopologyLink": the declared links of a topology.
   # weft@6798e7d:ess/3-resources/cluster.yaml:1447
   - name: cloud.topology.TopologyLinks
     source: cloud.topology.TopologyLink
     consistency: read_your_writes
     params:
-      - {name: account_id, type: cloud.shared.AccountId}
-    filter: account_id == param.account_id
+      - {name: topology_id, type: cloud.shared.TopologyId}
+    filter: topology_id == param.topology_id
     fields:
       - {name: topology_link_id, type: cloud.shared.TopologyLinkId}
       - {name: topology_id, type: cloud.shared.TopologyId}
-      - {name: account_id, type: cloud.shared.AccountId}
       - {name: from_group_id, type: cloud.shared.TopologyGroupId}
       - {name: to_group_id, type: cloud.shared.TopologyGroupId}
       - {name: bandwidth_mbps, type: Integer}

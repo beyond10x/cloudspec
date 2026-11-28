@@ -1,4 +1,6 @@
 # Moved from weft@6798e7d:ess/4-applications/workloads.yaml.
+# Comments are weft's at that commit: "sketch", "section" and "design" cite weft's documents, and
+# where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
 # Workloads: the package, shape and claims of one component, and what runs from them: instances,
 # invocations, jobs, boxes, sessions, schedules, triggers, snapshots and warm pools. Source:
 # docs/domain-sketch.md section "4. Workload (one component)" (lines 205-305), with the isolation
@@ -433,8 +435,8 @@ entities:
       name: workload_id
       type: cloud.shared.WorkloadId
     fields:
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: formation_id
         type: cloud.shared.FormationId
       - name: formation_revision_id
@@ -489,11 +491,11 @@ entities:
         target: cloud.infrastructure.PriorityClass
         cardinality: one
         via: priority
-      - name: account
+      - name: scope
         kind: references
-        target: weft.accounts.Account
+        target: cloud.scope.Scope
         cardinality: one
-        via: account_id
+        via: scope_id
       - name: formation
         kind: references
         target: cloud.architecture.Formation
@@ -559,8 +561,8 @@ entities:
     fields:
       - name: workload_id
         type: cloud.shared.WorkloadId
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: artifact_digest
         type: cloud.shared.ArtifactDigest
       # Copied from the workload at create; no command lowers it (section 10 lines 456-458).
@@ -674,11 +676,11 @@ entities:
         target: cloud.workloads.Snapshot
         cardinality: one
         via: restored_from
-      - name: account
+      - name: scope
         kind: references
-        target: weft.accounts.Account
+        target: cloud.scope.Scope
         cardinality: one
-        via: account_id
+        via: scope_id
       - name: artifact
         kind: references
         target: cloud.artifacts.Artifact
@@ -770,8 +772,8 @@ entities:
         type: cloud.shared.WorkloadId
       # Copied from the workload at define, so a command can select an account's services
       # (section 14 R6, line 590) without a second hop.
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       # Desired state (section 14 lines 573-574, a `ScaleSetting`): the replica count a user, a
       # release or the autoscaler wrote.
       - name: replicas
@@ -811,11 +813,11 @@ entities:
         target: cloud.workloads.Snapshot
         cardinality: many
         via: sleep_snapshots
-      - name: account
+      - name: scope
         kind: references
-        target: weft.accounts.Account
+        target: cloud.scope.Scope
         cardinality: one
-        via: account_id
+        via: scope_id
     invariants:
       - replicas >= 0
       - running_replicas >= 0
@@ -902,8 +904,8 @@ entities:
         type: cloud.shared.WorkloadId
       # Isolation pass 2: copied from the workload at create, so a command can tie the row to the
       # caller's account without a second hop.
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: deadline_at
         type: Timestamp
       # OPEN: how large a request and a result may be, and whether a large one travels as an
@@ -926,11 +928,11 @@ entities:
         target: cloud.workloads.Workload
         cardinality: one
         via: workload_id
-      - name: account
+      - name: scope
         kind: references
-        target: weft.accounts.Account
+        target: cloud.scope.Scope
         cardinality: one
-        via: account_id
+        via: scope_id
       - name: instance
         kind: references
         target: cloud.workloads.Instance
@@ -978,8 +980,8 @@ entities:
       - name: workload_id
         type: cloud.shared.WorkloadId
       # Isolation pass 2: copied from the workload at create.
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: parallelism
         type: Integer
       - name: gang
@@ -1002,11 +1004,11 @@ entities:
         target: cloud.workloads.Workload
         cardinality: one
         via: workload_id
-      - name: account
+      - name: scope
         kind: references
-        target: weft.accounts.Account
+        target: cloud.scope.Scope
         cardinality: one
-        via: account_id
+        via: scope_id
       - name: schedule
         kind: references
         target: cloud.workloads.Schedule
@@ -1056,8 +1058,8 @@ entities:
     fields:
       - name: workload_id
         type: cloud.shared.WorkloadId
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: size
         type: cloud.workloads.BoxSize
       # Sketch line 251: "Its volume stays across stops".
@@ -1089,11 +1091,11 @@ entities:
         target: cloud.workloads.Instance
         cardinality: one
         via: instance_id
-      - name: account
+      - name: scope
         kind: references
-        target: weft.accounts.Account
+        target: cloud.scope.Scope
         cardinality: one
-        via: account_id
+        via: scope_id
       # Sketch line 251: "Its volume stays across stops". OPEN: whether destroying the box deletes
       # its volume (owns) is not said; references until decided.
       - name: volume
@@ -1106,11 +1108,6 @@ entities:
         target: cloud.edge.Endpoint
         cardinality: one
         via: endpoint_id
-      - name: lease_principal
-        kind: references
-        target: weft.accounts.Principal
-        cardinality: one
-        via: lease_holder
     lifecycle:
       initial: Created
       states: [Created, Starting, Started, Stopping, Stopped, Suspended, Destroyed]
@@ -1149,8 +1146,8 @@ entities:
       - name: workload_id
         type: cloud.shared.WorkloadId
       # Isolation pass 2: copied from the workload at open.
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: kind
         type: cloud.workloads.SessionKind
       # The principal that opened it; only it attaches.
@@ -1164,16 +1161,11 @@ entities:
         target: cloud.workloads.Workload
         cardinality: one
         via: workload_id
-      - name: account
+      - name: scope
         kind: references
-        target: weft.accounts.Account
+        target: cloud.scope.Scope
         cardinality: one
-        via: account_id
-      - name: principal
-        kind: references
-        target: weft.accounts.Principal
-        cardinality: one
-        via: principal_id
+        via: scope_id
     lifecycle:
       initial: Open
       states: [Open, Closed]
@@ -1196,8 +1188,8 @@ entities:
       - name: workload_id
         type: cloud.shared.WorkloadId
       # Isolation pass 2: copied from the workload at create.
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: last_fired_at
         type: Optional<Timestamp>
     relations:
@@ -1206,11 +1198,11 @@ entities:
         target: cloud.workloads.Workload
         cardinality: one
         via: workload_id
-      - name: account
+      - name: scope
         kind: references
-        target: weft.accounts.Account
+        target: cloud.scope.Scope
         cardinality: one
-        via: account_id
+        via: scope_id
     lifecycle:
       initial: Active
       states: [Active, Paused, Deleted]
@@ -1238,8 +1230,8 @@ entities:
       - name: workload_id
         type: cloud.shared.WorkloadId
       # Isolation pass 2: copied from the workload at create.
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: kind
         type: cloud.workloads.TriggerKind
       # The route, queue or event name the trigger listens on.
@@ -1251,11 +1243,11 @@ entities:
         target: cloud.workloads.Workload
         cardinality: one
         via: workload_id
-      - name: account
+      - name: scope
         kind: references
-        target: weft.accounts.Account
+        target: cloud.scope.Scope
         cardinality: one
-        via: account_id
+        via: scope_id
     lifecycle:
       initial: Enabled
       states: [Enabled, Disabled, Deleted]
@@ -1286,8 +1278,8 @@ entities:
         type: cloud.shared.InstanceId
       - name: workload_id
         type: cloud.shared.WorkloadId
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: artifact_digest
         type: Optional<cloud.shared.ArtifactDigest>
       - name: failure
@@ -1303,11 +1295,11 @@ entities:
         target: cloud.workloads.Workload
         cardinality: one
         via: workload_id
-      - name: account
+      - name: scope
         kind: references
-        target: weft.accounts.Account
+        target: cloud.scope.Scope
         cardinality: one
-        via: account_id
+        via: scope_id
       - name: artifact
         kind: references
         target: cloud.artifacts.Artifact
@@ -1341,8 +1333,8 @@ entities:
       - name: workload_id
         type: cloud.shared.WorkloadId
       # Isolation pass 2: copied from the workload at create.
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: size
         type: Integer
     relations:
@@ -1351,11 +1343,11 @@ entities:
         target: cloud.workloads.Workload
         cardinality: one
         via: workload_id
-      - name: account
+      - name: scope
         kind: references
-        target: weft.accounts.Account
+        target: cloud.scope.Scope
         cardinality: one
-        via: account_id
+        via: scope_id
     invariants:
       - size >= 0
     lifecycle:
@@ -1385,8 +1377,8 @@ errors:
   - name: cloud.workloads.ArtifactIsRevoked
     summary: The artifact was revoked; nothing new runs from it.
   # weft@6798e7d:ess/4-applications/workloads.yaml:1335
-  - name: cloud.workloads.ArtifactForeignAccount
-    summary: The artifact belongs to another account; nothing crosses accounts without an export.
+  - name: cloud.workloads.ArtifactForeignScope
+    summary: The artifact belongs to another scope; nothing crosses scopes without an export.
   # weft@6798e7d:ess/4-applications/workloads.yaml:1337
   - name: cloud.workloads.ArtifactKindMismatch
     summary: The artifact's package kind is not the kind the workload declares.
@@ -1431,7 +1423,7 @@ errors:
   # weft@6798e7d:ess/4-applications/workloads.yaml:1366
   - name: cloud.workloads.QuotaExceeded
     summary: >-
-      The command would take the account, or an account above it, past its quota for a resource
+      The command would take the scope past its quota for a resource
       class.
   # weft@6798e7d:ess/4-applications/workloads.yaml:1370
   - name: cloud.workloads.ArtifactDigestMismatch
@@ -1462,7 +1454,7 @@ errors:
   # weft@6798e7d:ess/4-applications/workloads.yaml:1388
   - name: cloud.workloads.BudgetExceeded
     summary: >-
-      The scale step would take the account past a spending budget (section 6 limit class
+      The scale step would take the scope past a spending budget (section 6 limit class
       `budget`); the service stays at its current size.
   # weft@6798e7d:ess/4-applications/workloads.yaml:1392
   - name: cloud.workloads.DeadlineInPast
@@ -1567,8 +1559,8 @@ errors:
       The service already has as many live instances as its replica count asks for; no replica is
       requested.
   # weft@6798e7d:ess/4-applications/workloads.yaml:1468
-  - name: cloud.workloads.AccountNotClosed
-    summary: The account is open; only a closed account's instances are stopped all at once.
+  - name: cloud.workloads.ScopeNotClosed
+    summary: The scope is open; only a closed scope's instances are stopped all at once.
   # weft@6798e7d:ess/4-applications/workloads.yaml:1470
   - name: cloud.workloads.ReplicasStillLive
     summary: >-
@@ -1597,7 +1589,7 @@ events:
   - name: cloud.workloads.WorkloadDefined
     fields:
       - {name: workload_id, type: cloud.shared.WorkloadId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: cloud.shared.FormationId}
       - {name: environment_id, type: cloud.shared.EnvironmentId}
       - {name: component, type: cloud.shared.ComponentName}
@@ -1624,7 +1616,7 @@ events:
       - {name: instance_id, type: cloud.shared.InstanceId}
       - {name: workload_id, type: cloud.shared.WorkloadId}
       - {name: minimum_isolation, type: cloud.shared.IsolationLevel}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: cloud.shared.FormationId}
       - {name: claims, type: List<cloud.workloads.ClaimRequest>}
       - {name: service_id, type: Optional<cloud.shared.ServiceId>}
@@ -1805,16 +1797,16 @@ events:
 
   # Section 14 R6 (line 590): the live instances of a closed account asked to stop, counted.
   # weft@6798e7d:ess/4-applications/workloads.yaml:1679
-  - name: cloud.workloads.AccountInstancesStopped
+  - name: cloud.workloads.ScopeInstancesStopped
     fields:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: stopped, type: Integer}
 
   # Section 14 R6 (line 590): the services of a closed account retired, counted.
   # weft@6798e7d:ess/4-applications/workloads.yaml:1685
-  - name: cloud.workloads.AccountServicesRetired
+  - name: cloud.workloads.ScopeServicesRetired
     fields:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: retired, type: Integer}
 
   # weft@6798e7d:ess/4-applications/workloads.yaml:1690
@@ -2267,7 +2259,7 @@ commands:
     naming:
       display: Define a workload
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: cloud.shared.FormationId}
       - {name: formation_revision_id, type: cloud.shared.FormationRevisionId}
       - {name: environment_id, type: cloud.shared.EnvironmentId}
@@ -2286,8 +2278,8 @@ commands:
     outcomes:
       # hardening pass 1 D3: a workload is defined only in the account the request acts in;
       # another account answers like a missing one.
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.workloads.NotFound
       - name: spec-kind
         when:
@@ -2384,7 +2376,7 @@ commands:
           exists: false
         error: cloud.workloads.NotFound
       - name: formation-foreign
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.workloads.NotFound
       - name: environment-foreign
         when_related: {via: input.environment_id, predicate: formation_id != input.formation_id}
@@ -2439,7 +2431,7 @@ commands:
       # hardening pass 1 disclosure: another account's artifact answers like a missing one, and
       # before its revocation is read.
       - name: artifact-foreign
-        external: the artifacts domain finds the artifact registered to another account
+        external: the artifacts domain finds the artifact registered to another scope
         error: cloud.workloads.ArtifactNotFound
       - name: artifact-revoked
         external: the artifacts domain finds the artifact revoked
@@ -2451,7 +2443,7 @@ commands:
         creates: cloud.workloads.Workload
         instance: workload_id
         sets:
-          account_id: input.account_id
+          scope_id: input.scope_id
           formation_id: input.formation_id
           formation_revision_id: input.formation_revision_id
           environment_id: input.environment_id
@@ -2470,7 +2462,7 @@ commands:
         payload:
           cloud.workloads.WorkloadDefined:
             workload_id: {generated: true}
-            account_id: input.account_id
+            scope_id: input.scope_id
             formation_id: input.formation_id
             environment_id: input.environment_id
             component: input.component
@@ -2492,8 +2484,8 @@ commands:
         error: cloud.workloads.NotFound
       # hardening pass 1 D3: only the workload's own account acts on it; another account's workload
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: retired
         moves: cloud.workloads.Workload.retire
@@ -2599,7 +2591,7 @@ commands:
         instance: instance_id
         sets:
           workload_id: input.workload_id
-          account_id: {related: {via: input.workload_id, field: account_id}}
+          scope_id: {related: {via: input.workload_id, field: scope_id}}
           artifact_digest: {related: {via: input.workload_id, field: artifact_digest}}
           minimum_isolation: {related: {via: input.workload_id, field: isolation}}
           job_id: input.job_id
@@ -2624,7 +2616,7 @@ commands:
             instance_id: {generated: true}
             workload_id: input.workload_id
             minimum_isolation: {related: {via: input.workload_id, field: isolation}}
-            account_id: {related: {via: input.workload_id, field: account_id}}
+            scope_id: {related: {via: input.workload_id, field: scope_id}}
             formation_id: {related: {via: input.workload_id, field: formation_id}}
             claims: {related: {via: input.workload_id, field: claims}}
             service_id: input.service_id
@@ -3575,7 +3567,7 @@ commands:
 
   # Section 14 R6 (line 590, "account closed -> ... instances stopped"), many-rows form (lines
   # 603-604): one command whose outcome moves every matching row, invoked by one binding on
-  # weft.accounts.AccountClosed (account_id -> account_id). Every live instance of the account,
+  # weft.accounts.AccountClosed (scope_id -> scope_id). Every live instance of the account,
   # pending ones included, is asked to stop (desired Stop), as StopInstance does for one; a node
   # stops its running ones and reports each end (R2 edge). A pending instance no node holds is
   # withdrawn by the level step on PendingStopsToWithdraw (StopInstance per row): an outcome over
@@ -3588,61 +3580,61 @@ commands:
   # instances stop here and the services retire (RetireAccountServices); the records stay as
   # history.
   # weft@6798e7d:ess/4-applications/workloads.yaml:3380
-  - name: cloud.workloads.StopAccountInstances
+  - name: cloud.workloads.StopScopeInstances
     naming:
-      display: Stop every instance of a closed account
+      display: Stop every instance of a closed scope
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
     outcomes:
-      - name: no-account
-        when_related: {via: input.account_id, exists: false}
+      - name: no-scope
+        when_related: {via: input.scope_id, exists: false}
         error: cloud.workloads.NotFound
-      - name: account-open
-        when_related: {via: input.account_id, predicate: state != Closed}
-        error: cloud.workloads.AccountNotClosed
+      - name: scope-open
+        when_related: {via: input.scope_id, predicate: state != Closed}
+        error: cloud.workloads.ScopeNotClosed
       - name: stopped
         updates: cloud.workloads.Instance
         instances:
           where:
             all:
-              - account_id == input.account_id
+              - scope_id == input.scope_id
               - any: [state == Pending, state == Scheduled, state == Starting, state == Running, state == Paused]
         sets:
           desired: Stop
-        emits: [cloud.workloads.AccountInstancesStopped]
+        emits: [cloud.workloads.ScopeInstancesStopped]
         payload:
-          cloud.workloads.AccountInstancesStopped:
-            account_id: input.account_id
+          cloud.workloads.ScopeInstancesStopped:
+            scope_id: input.scope_id
             stopped: {count: changed}
 
   # Section 14 R6 (line 590) with R1 (line 585), many-rows form: a closed account's services
   # retire, so the level loop (ServicesBelowScale) requests no replica of them again and the
   # instances StopAccountInstances stops stay stopped. A second binding on
-  # weft.accounts.AccountClosed (account_id -> account_id).
+  # weft.accounts.AccountClosed (scope_id -> scope_id).
   # weft@6798e7d:ess/4-applications/workloads.yaml:3411
-  - name: cloud.workloads.RetireAccountServices
+  - name: cloud.workloads.RetireScopeServices
     naming:
-      display: Retire every service of a closed account
+      display: Retire every service of a closed scope
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
     outcomes:
-      - name: no-account
-        when_related: {via: input.account_id, exists: false}
+      - name: no-scope
+        when_related: {via: input.scope_id, exists: false}
         error: cloud.workloads.NotFound
-      - name: account-open
-        when_related: {via: input.account_id, predicate: state != Closed}
-        error: cloud.workloads.AccountNotClosed
+      - name: scope-open
+        when_related: {via: input.scope_id, predicate: state != Closed}
+        error: cloud.workloads.ScopeNotClosed
       - name: retired
         moves: cloud.workloads.Service.retire
         instances:
           where:
             all:
-              - account_id == input.account_id
+              - scope_id == input.scope_id
               - state != Retired
-        emits: [cloud.workloads.AccountServicesRetired]
+        emits: [cloud.workloads.ScopeServicesRetired]
         payload:
-          cloud.workloads.AccountServicesRetired:
-            account_id: input.account_id
+          cloud.workloads.ScopeServicesRetired:
+            scope_id: input.scope_id
             retired: {count: changed}
 
   # Section 11 line 466 `Pause`.
@@ -3658,8 +3650,8 @@ commands:
         error: cloud.workloads.NotFound
       # hardening pass 1 D3: only the instance's own account acts on it; another account's instance
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: pause-asked
         when_subject_state: Running
@@ -3687,8 +3679,8 @@ commands:
         error: cloud.workloads.NotFound
       # hardening pass 1 D3: only the instance's own account acts on it; another account's instance
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: resume-asked
         when_subject_state: Paused
@@ -3722,8 +3714,8 @@ commands:
         error: cloud.workloads.NotFound
       # hardening pass 1 D3: only the instance's own account acts on it; another account's instance
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: opened
         when_subject_state: Running
@@ -3751,7 +3743,7 @@ commands:
       - {name: workload_id, type: cloud.shared.WorkloadId}
       # Isolation pass 2: the account the request acts in, so the workload can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: replicas, type: Integer}
       - {name: scale_rule, type: cloud.workloads.ScaleRule}
       - {name: disruption_budget, type: Optional<cloud.workloads.DisruptionBudget>}
@@ -3760,8 +3752,8 @@ commands:
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing workload (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.workloads.WorkloadNotFound
       - name: bad-bounds
         when:
@@ -3788,8 +3780,8 @@ commands:
         error: cloud.workloads.WorkloadNotFound
       # Isolation pass 2: a workload of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: workload-of-other-account
-        when_related: {via: input.workload_id, predicate: account_id != input.account_id}
+      - name: workload-of-other-scope
+        when_related: {via: input.workload_id, predicate: scope_id != input.scope_id}
         error: cloud.workloads.WorkloadNotFound
       - name: workload-retired
         when_related: {via: input.workload_id, predicate: state == Retired}
@@ -3808,7 +3800,7 @@ commands:
         instance: service_id
         sets:
           workload_id: input.workload_id
-          account_id: {related: {via: input.workload_id, field: account_id}}
+          scope_id: {related: {via: input.workload_id, field: scope_id}}
           replicas: input.replicas
           running_replicas: 0
           scale_rule: input.scale_rule
@@ -3842,8 +3834,8 @@ commands:
         error: cloud.workloads.NotFound
       # hardening pass 1 D3: only the service's own account acts on it; another account's service
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: below-bounds
         when_subject: {predicate: scale_rule.min_replicas > input.replicas}
@@ -3975,7 +3967,7 @@ commands:
         error: cloud.workloads.ReplicasOutOfBounds
       # Kept external: the spending budget is a fact of weft.metering (layer 8), above this layer.
       - name: over-budget
-        external: the scale step would take the account past its spending budget
+        external: the scale step would take the scope past its spending budget
         when_subject: {predicate: replicas < input.replicas}
         error: cloud.workloads.BudgetExceeded
       - name: scaled
@@ -4012,8 +4004,8 @@ commands:
         error: cloud.workloads.NotFound
       # hardening pass 1 D3: only the service's own account acts on it; another account's service
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: sleep-needs-policy
         when_subject:
@@ -4067,8 +4059,8 @@ commands:
         error: cloud.workloads.NotFound
       # hardening pass 1 D3: only the service's own account acts on it; another account's service
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: set
         when_subject_state: [Awake, DrainingToSleep, Asleep, Waking]
@@ -4100,8 +4092,8 @@ commands:
         error: cloud.workloads.NotFound
       # hardening pass 1 D3: only the service's own account acts on it; another account's service
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: needs-min-zero
         when_subject:
@@ -4612,7 +4604,7 @@ commands:
         instance: invocation_id
         sets:
           workload_id: input.workload_id
-          account_id: {related: {via: input.workload_id, field: account_id}}
+          scope_id: {related: {via: input.workload_id, field: scope_id}}
           deadline_at: input.deadline_at
           request: input.request
           schedule_id: input.schedule_id
@@ -4757,7 +4749,7 @@ commands:
       - {name: workload_id, type: cloud.shared.WorkloadId}
       # Isolation pass 2: the account the request acts in, so the workload can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: parallelism, type: Integer}
       - {name: gang, type: Boolean}
       - {name: max_retries, type: Integer}
@@ -4765,8 +4757,8 @@ commands:
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing workload (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.workloads.WorkloadNotFound
       - name: bad-counts
         when:
@@ -4783,8 +4775,8 @@ commands:
         error: cloud.workloads.NotFound
       # Isolation pass 2: a workload of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: workload-of-other-account
-        when_related: {via: input.workload_id, predicate: account_id != input.account_id}
+      - name: workload-of-other-scope
+        when_related: {via: input.workload_id, predicate: scope_id != input.scope_id}
         error: cloud.workloads.WorkloadNotFound
       - name: schedule-of-other-workload
         when_related: {via: input.schedule_id, predicate: workload_id != input.workload_id}
@@ -4803,7 +4795,7 @@ commands:
         instance: job_id
         sets:
           workload_id: input.workload_id
-          account_id: {related: {via: input.workload_id, field: account_id}}
+          scope_id: {related: {via: input.workload_id, field: scope_id}}
           parallelism: input.parallelism
           gang: input.gang
           max_retries: input.max_retries
@@ -5000,8 +4992,8 @@ commands:
         error: cloud.workloads.NotFound
       # Isolation pass 2: only the job's own account acts on it; another account's job
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: cancelled
         moves: cloud.workloads.Job.cancel
@@ -5025,15 +5017,15 @@ commands:
       - {name: workload_id, type: cloud.shared.WorkloadId}
       # Isolation pass 2: the account the request acts in, so the workload can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: size, type: cloud.workloads.BoxSize}
       - {name: volume_id, type: Optional<cloud.shared.VolumeId>}
       - {name: endpoint_id, type: Optional<cloud.shared.EndpointId>}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing workload (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.workloads.WorkloadNotFound
       - name: bad-size
         when:
@@ -5057,8 +5049,8 @@ commands:
         error: cloud.workloads.NotFound
       # Isolation pass 2: a workload of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: workload-of-other-account
-        when_related: {via: input.workload_id, predicate: account_id != input.account_id}
+      - name: workload-of-other-scope
+        when_related: {via: input.workload_id, predicate: scope_id != input.scope_id}
         error: cloud.workloads.WorkloadNotFound
       # hardening pass 1 W2, W3: the ties, after every existence check (ESS precedence).
       - name: volume-foreign
@@ -5072,7 +5064,7 @@ commands:
                   exists:
                     as: w
                     in: {entity: cloud.workloads.Workload}
-                    that: {all: [{w.account_id: {eq: {fact: account_id}}}, w.workload_id == input.workload_id]}
+                    that: {all: [{w.scope_id: {eq: {fact: scope_id}}}, w.workload_id == input.workload_id]}
           exists: true
         error: cloud.workloads.NotFound
       - name: endpoint-foreign
@@ -5103,7 +5095,7 @@ commands:
         instance: box_id
         sets:
           workload_id: input.workload_id
-          account_id: {related: {via: input.workload_id, field: account_id}}
+          scope_id: {related: {via: input.workload_id, field: scope_id}}
           size: input.size
           volume_id: input.volume_id
           endpoint_id: input.endpoint_id
@@ -5130,8 +5122,8 @@ commands:
         error: cloud.workloads.NotFound
       # hardening pass 1 D3: only the box's own account acts on it; another account's box
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: leased
         when_subject:
@@ -5197,8 +5189,8 @@ commands:
         error: cloud.workloads.NotFound
       # hardening pass 1 D3: only the box's own account acts on it; another account's box
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: leased
         when_subject:
@@ -5256,8 +5248,8 @@ commands:
         error: cloud.workloads.NotFound
       # hardening pass 1 D3: only the box's own account acts on it; another account's box
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: leased
         when_subject:
@@ -5301,8 +5293,8 @@ commands:
         error: cloud.workloads.NotFound
       # hardening pass 1 D3: only the box's own account acts on it; another account's box
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: leased
         when_subject:
@@ -5340,8 +5332,8 @@ commands:
         error: cloud.workloads.NotFound
       # hardening pass 1 D3: only the box's own account acts on it; another account's box
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: leased
         when_subject:
@@ -5386,8 +5378,8 @@ commands:
         error: cloud.workloads.NotFound
       # hardening pass 1 D3: only the box's own account acts on it; another account's box
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: held
         when_subject: {predicate: {all: [defined(lease_expires_at), lease_expires_at > now]}}
@@ -5423,8 +5415,8 @@ commands:
         error: cloud.workloads.NotFound
       # hardening pass 1 D3: only the box's own account acts on it; another account's box
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: not-held
         when_subject:
@@ -5462,8 +5454,8 @@ commands:
         error: cloud.workloads.NotFound
       # hardening pass 1 D3: only the box's own account acts on it; another account's box
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: leased
         when_subject:
@@ -5498,8 +5490,8 @@ commands:
         error: cloud.workloads.NotFound
       # hardening pass 1 D3: only the box's own account acts on it; another account's box
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: leased
         when_subject:
@@ -5531,22 +5523,22 @@ commands:
       - {name: workload_id, type: cloud.shared.WorkloadId}
       # Isolation pass 2: the account the request acts in, so the workload can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: kind, type: cloud.workloads.SessionKind}
       # hardening pass 1 D2: the session's owner is the caller, not a request input.
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing workload (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.workloads.WorkloadNotFound
       - name: no-workload
         when_related: {via: input.workload_id, exists: false}
         error: cloud.workloads.WorkloadNotFound
       # Isolation pass 2: a workload of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: workload-of-other-account
-        when_related: {via: input.workload_id, predicate: account_id != input.account_id}
+      - name: workload-of-other-scope
+        when_related: {via: input.workload_id, predicate: scope_id != input.scope_id}
         error: cloud.workloads.WorkloadNotFound
       - name: workload-retired
         when_related: {via: input.workload_id, predicate: state == Retired}
@@ -5559,7 +5551,7 @@ commands:
         instance: session_id
         sets:
           workload_id: input.workload_id
-          account_id: {related: {via: input.workload_id, field: account_id}}
+          scope_id: {related: {via: input.workload_id, field: scope_id}}
           kind: input.kind
           principal_id: {caller: principal_id}
           attached: true
@@ -5585,8 +5577,8 @@ commands:
         error: cloud.workloads.NotFound
       # Isolation pass 2: only the session's own account acts on it; another account's session
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: not-owner
         when_subject: {predicate: principal_id != caller.principal_id}
@@ -5618,8 +5610,8 @@ commands:
         error: cloud.workloads.NotFound
       # Isolation pass 2: only the session's own account acts on it; another account's session
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: not-owner
         when_subject: {predicate: principal_id != caller.principal_id}
@@ -5651,8 +5643,8 @@ commands:
         error: cloud.workloads.NotFound
       # Isolation pass 2: only the session's own account acts on it; another account's session
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       # hardening pass 1 D2: "closed by its owner" (comment above); within its account only the
       # principal that opened it closes it. The control plane's idle close has no actor.
@@ -5681,20 +5673,20 @@ commands:
       - {name: workload_id, type: cloud.shared.WorkloadId}
       # Isolation pass 2: the account the request acts in, so the workload can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing workload (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.workloads.WorkloadNotFound
       - name: no-workload
         when_related: {via: input.workload_id, exists: false}
         error: cloud.workloads.WorkloadNotFound
       # Isolation pass 2: a workload of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: workload-of-other-account
-        when_related: {via: input.workload_id, predicate: account_id != input.account_id}
+      - name: workload-of-other-scope
+        when_related: {via: input.workload_id, predicate: scope_id != input.scope_id}
         error: cloud.workloads.WorkloadNotFound
       - name: workload-retired
         when_related: {via: input.workload_id, predicate: state == Retired}
@@ -5713,7 +5705,7 @@ commands:
         instance: schedule_id
         sets:
           workload_id: input.workload_id
-          account_id: {related: {via: input.workload_id, field: account_id}}
+          scope_id: {related: {via: input.workload_id, field: scope_id}}
         emits: [cloud.workloads.ScheduleCreated]
         payload:
           cloud.workloads.ScheduleCreated:
@@ -5760,8 +5752,8 @@ commands:
         error: cloud.workloads.NotFound
       # Isolation pass 2: only the schedule's own account acts on it; another account's schedule
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: paused
         moves: cloud.workloads.Schedule.pause
@@ -5786,8 +5778,8 @@ commands:
         error: cloud.workloads.NotFound
       # Isolation pass 2: only the schedule's own account acts on it; another account's schedule
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: resumed
         moves: cloud.workloads.Schedule.resume
@@ -5812,8 +5804,8 @@ commands:
         error: cloud.workloads.NotFound
       # Isolation pass 2: only the schedule's own account acts on it; another account's schedule
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: deleted
         moves: cloud.workloads.Schedule.delete
@@ -5837,22 +5829,22 @@ commands:
       - {name: workload_id, type: cloud.shared.WorkloadId}
       # Isolation pass 2: the account the request acts in, so the workload can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: kind, type: cloud.workloads.TriggerKind}
       - {name: source, type: String}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing workload (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.workloads.WorkloadNotFound
       - name: no-workload
         when_related: {via: input.workload_id, exists: false}
         error: cloud.workloads.WorkloadNotFound
       # Isolation pass 2: a workload of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: workload-of-other-account
-        when_related: {via: input.workload_id, predicate: account_id != input.account_id}
+      - name: workload-of-other-scope
+        when_related: {via: input.workload_id, predicate: scope_id != input.scope_id}
         error: cloud.workloads.WorkloadNotFound
       - name: workload-retired
         when_related: {via: input.workload_id, predicate: state == Retired}
@@ -5869,7 +5861,7 @@ commands:
         instance: trigger_id
         sets:
           workload_id: input.workload_id
-          account_id: {related: {via: input.workload_id, field: account_id}}
+          scope_id: {related: {via: input.workload_id, field: scope_id}}
           kind: input.kind
           source: input.source
         emits: [cloud.workloads.TriggerCreated]
@@ -5892,8 +5884,8 @@ commands:
         error: cloud.workloads.NotFound
       # Isolation pass 2: only the trigger's own account acts on it; another account's trigger
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: disabled
         moves: cloud.workloads.Trigger.disable
@@ -5918,8 +5910,8 @@ commands:
         error: cloud.workloads.NotFound
       # Isolation pass 2: only the trigger's own account acts on it; another account's trigger
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: enabled
         moves: cloud.workloads.Trigger.enable
@@ -5944,8 +5936,8 @@ commands:
         error: cloud.workloads.NotFound
       # Isolation pass 2: only the trigger's own account acts on it; another account's trigger
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: deleted
         moves: cloud.workloads.Trigger.delete
@@ -5969,20 +5961,20 @@ commands:
       - {name: instance_id, type: cloud.shared.InstanceId}
       # Isolation pass 2: the account the request acts in, so the instance can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing instance (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.workloads.NotFound
       - name: no-instance
         when_related: {via: input.instance_id, exists: false}
         error: cloud.workloads.NotFound
       # Isolation pass 2: a instance of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: instance-of-other-account
-        when_related: {via: input.instance_id, predicate: account_id != input.account_id}
+      - name: instance-of-other-scope
+        when_related: {via: input.instance_id, predicate: scope_id != input.scope_id}
         error: cloud.workloads.NotFound
       - name: not-live
         when_related:
@@ -5996,7 +5988,7 @@ commands:
         sets:
           instance_id: input.instance_id
           workload_id: {related: {via: input.instance_id, field: workload_id}}
-          account_id: {related: {via: input.instance_id, field: account_id}}
+          scope_id: {related: {via: input.instance_id, field: scope_id}}
         emits: [cloud.workloads.SnapshotRequested]
         payload:
           cloud.workloads.SnapshotRequested:
@@ -6024,9 +6016,9 @@ commands:
       - name: artifact-foreign
         when_related:
           entity: cloud.artifacts.Artifact
-          where: {all: [artifact_digest == input.artifact_digest, account_id != subject.account_id]}
+          where: {all: [artifact_digest == input.artifact_digest, scope_id != subject.scope_id]}
           exists: true
-        error: cloud.workloads.ArtifactForeignAccount
+        error: cloud.workloads.ArtifactForeignScope
       - name: ready
         moves: cloud.workloads.Snapshot.ready
         instance: snapshot_id
@@ -6078,12 +6070,12 @@ commands:
       - {name: workload_id, type: cloud.shared.WorkloadId}
       # Isolation pass 2: the account the request acts in, so the workload can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing workload (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.workloads.WorkloadNotFound
       - name: no-snapshot
         when_related: {via: input.snapshot_id, exists: false}
@@ -6093,8 +6085,8 @@ commands:
         error: cloud.workloads.WorkloadNotFound
       # Isolation pass 2: a workload of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: workload-of-other-account
-        when_related: {via: input.workload_id, predicate: account_id != input.account_id}
+      - name: workload-of-other-scope
+        when_related: {via: input.workload_id, predicate: scope_id != input.scope_id}
         error: cloud.workloads.WorkloadNotFound
       # hardening pass 1 disclosure: a snapshot of another account than the workload's answers
       # like a missing one, and before its state is read.
@@ -6108,7 +6100,7 @@ commands:
                   exists:
                     as: w
                     in: {entity: cloud.workloads.Workload}
-                    that: {all: [{w.account_id: {eq: {fact: account_id}}}, w.workload_id == input.workload_id]}
+                    that: {all: [{w.scope_id: {eq: {fact: scope_id}}}, w.workload_id == input.workload_id]}
           exists: true
         error: cloud.workloads.NotFound
       # hardening pass 1 disclosure: the ownership refusal answers before the snapshot's state.
@@ -6126,7 +6118,7 @@ commands:
         instance: instance_id
         sets:
           workload_id: input.workload_id
-          account_id: {related: {via: input.workload_id, field: account_id}}
+          scope_id: {related: {via: input.workload_id, field: scope_id}}
           artifact_digest: {related: {via: input.workload_id, field: artifact_digest}}
           minimum_isolation: {related: {via: input.workload_id, field: isolation}}
           restored_from: input.snapshot_id
@@ -6155,8 +6147,8 @@ commands:
         error: cloud.workloads.NotFound
       # hardening pass 1 D3: only the snapshot's own account acts on it; another account's snapshot
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: deleted
         moves: cloud.workloads.Snapshot.delete
@@ -6183,13 +6175,13 @@ commands:
       - {name: workload_id, type: cloud.shared.WorkloadId}
       # Isolation pass 2: the account the request acts in, so the workload can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: size, type: Integer}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing workload (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.workloads.WorkloadNotFound
       - name: negative-size
         when: size < 0
@@ -6199,8 +6191,8 @@ commands:
         error: cloud.workloads.WorkloadNotFound
       # Isolation pass 2: a workload of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: workload-of-other-account
-        when_related: {via: input.workload_id, predicate: account_id != input.account_id}
+      - name: workload-of-other-scope
+        when_related: {via: input.workload_id, predicate: scope_id != input.scope_id}
         error: cloud.workloads.WorkloadNotFound
       - name: workload-retired
         when_related: {via: input.workload_id, predicate: state == Retired}
@@ -6222,7 +6214,7 @@ commands:
         instance: warm_pool_id
         sets:
           workload_id: input.workload_id
-          account_id: {related: {via: input.workload_id, field: account_id}}
+          scope_id: {related: {via: input.workload_id, field: scope_id}}
           size: input.size
         emits: [cloud.workloads.WarmPoolCreated]
         payload:
@@ -6247,8 +6239,8 @@ commands:
         error: cloud.workloads.NotFound
       # Isolation pass 2: only the pool's own account acts on it; another account's pool
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: resized
         when_subject_state: Active
@@ -6276,8 +6268,8 @@ commands:
         error: cloud.workloads.NotFound
       # Isolation pass 2: only the pool's own account acts on it; another account's pool
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.workloads.NotFound
       - name: deleted
         moves: cloud.workloads.WarmPool.delete
@@ -6314,7 +6306,7 @@ views:
     filter: formation_id == param.formation_id
     fields:
       - {name: workload_id, type: cloud.shared.WorkloadId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: cloud.shared.FormationId}
       - {name: environment_id, type: cloud.shared.EnvironmentId}
       - {name: component, type: cloud.shared.ComponentName}
@@ -6333,7 +6325,7 @@ views:
     filter: workload_id == param.workload_id
     fields:
       - {name: workload_id, type: cloud.shared.WorkloadId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: cloud.shared.FormationId}
       - {name: formation_revision_id, type: cloud.shared.FormationRevisionId}
       - {name: environment_id, type: cloud.shared.EnvironmentId}
@@ -6381,7 +6373,7 @@ views:
     fields:
       - {name: instance_id, type: cloud.shared.InstanceId}
       - {name: workload_id, type: cloud.shared.WorkloadId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: artifact_digest, type: cloud.shared.ArtifactDigest}
       - {name: minimum_isolation, type: cloud.shared.IsolationLevel}
       - {name: isolation, type: Optional<cloud.shared.IsolationLevel>}
@@ -6434,7 +6426,7 @@ views:
     consistency: read_your_writes
     fields:
       - {name: instance_id, type: cloud.shared.InstanceId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: service_id, type: Optional<cloud.shared.ServiceId>}
       - {name: replica_index, type: Optional<Integer>}
       - {name: replica_counted_out, type: Boolean}
@@ -6464,7 +6456,7 @@ views:
     fields:
       - {name: instance_id, type: cloud.shared.InstanceId}
       - {name: workload_id, type: cloud.shared.WorkloadId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: desired, type: cloud.workloads.DesiredRun}
       - {name: state, type: cloud.workloads.Instance.State}
 
@@ -6528,7 +6520,7 @@ views:
     fields:
       - {name: service_id, type: cloud.shared.ServiceId}
       - {name: workload_id, type: cloud.shared.WorkloadId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: replicas, type: Integer}
       - {name: running_replicas, type: Integer}
       - {name: backoff_until, type: Optional<Timestamp>}
@@ -6547,7 +6539,7 @@ views:
     fields:
       - {name: service_id, type: cloud.shared.ServiceId}
       - {name: workload_id, type: cloud.shared.WorkloadId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: replicas, type: Integer}
       - {name: running_replicas, type: Integer}
       - {name: backoff_until, type: Optional<Timestamp>}
@@ -6712,8 +6704,8 @@ views:
     source: cloud.workloads.Box
     consistency: read_your_writes
     params:
-      - {name: account_id, type: cloud.shared.AccountId}
-    filter: account_id == param.account_id
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    filter: scope_id == param.scope_id
     fields:
       - {name: box_id, type: cloud.shared.BoxId}
       - {name: workload_id, type: cloud.shared.WorkloadId}
@@ -6734,7 +6726,7 @@ views:
     fields:
       - {name: box_id, type: cloud.shared.BoxId}
       - {name: workload_id, type: cloud.shared.WorkloadId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: size, type: cloud.workloads.BoxSize}
       - {name: volume_id, type: Optional<cloud.shared.VolumeId>}
       - {name: endpoint_id, type: Optional<cloud.shared.EndpointId>}
@@ -6801,7 +6793,7 @@ views:
       - {name: snapshot_id, type: cloud.shared.SnapshotId}
       - {name: instance_id, type: cloud.shared.InstanceId}
       - {name: workload_id, type: cloud.shared.WorkloadId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: artifact_digest, type: Optional<cloud.shared.ArtifactDigest>}
       - {name: failure, type: Optional<String>}
       - {name: state, type: cloud.workloads.Snapshot.State}
@@ -6859,5 +6851,5 @@ outcome_groups:
       # what the step adds; a guard reads one related row and walks no account tree, and compares
       # a row-set count only with a literal (docs/ess-gaps.md 6 and 8).
       - name: over-quota
-        external: the step would take the account, or an account above it, past its quota for a resource class
+        external: the step would take the scope past its quota for a resource class
         error: cloud.workloads.QuotaExceeded

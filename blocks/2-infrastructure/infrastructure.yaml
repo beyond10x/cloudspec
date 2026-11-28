@@ -1,4 +1,12 @@
 # Moved from weft@6798e7d:ess/1-infrastructure/infrastructure.yaml.
+# Comments are weft's at that commit: "sketch", "section" and "design" cite weft's documents, and
+# where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
+#
+# cloudspec (docs/boundary.md, C3): `Cloud` keeps its name, placement and policy. weft's
+# `control_plane` (weft's own control plane, ControlPlaneSpec, ScaleControlPlane) and
+# `access_mode` (how the example's users log in) are cut, with the CreateCloud refusals that
+# read them. `NodePool.requested_for` (the tenant cluster pool a pool was made for) and its
+# guard and view are cut with the tenant clusters (C2). Comments below are weft's.
 # Infrastructure (was `weft.cluster` until 2026-11-26): the cloud's own placement, control plane, nodes, node pools, zones and priority classes.
 # Sources: docs/domain-sketch.md "9. Cluster" (lines 436-445), "Planes" (lines 54-63),
 # "Components" (lines 65-73), "Lowering (how weft itself is deployed)" (lines 576-583), the
@@ -10,9 +18,9 @@
 domain: cloud.infrastructure
 
 summary: >-
-  The clouds weft runs as (one per installation; tenant clusters are `weft.cluster`, layer 3): where each is placed, how users reach it, its control plane, the
-  nodes that joined it with what they observed about themselves, the node pools that make nodes,
-  the zones they fail in, and the priority classes the scheduler places and preempts by.
+  The clouds of an installation: where each is placed and its policy, the nodes that joined it
+  with what they observed about themselves, the node pools that make nodes, the zones they fail
+  in, and the priority classes the scheduler places and preempts by.
 
 naming:
   wire: cloud
@@ -26,9 +34,6 @@ types:
     kind: enum
     variants: [Local, Hosts, Aws, Kubernetes]
 
-  # Sketch lines 146-151: the cluster's access mode is cloud.shared.AccessMode (integration
-  # 2026-11-26), read by `weft.access` for login.
-
   # Sketch line 438 "policy". The sketch names no content.
   # OPEN: what the cluster policy holds beyond a minimum isolation level for every workload.
   # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:32
@@ -37,17 +42,6 @@ types:
     fields:
       - name: minimum_isolation
         type: cloud.shared.IsolationLevel
-
-  # Sketch line 440: "management API, scheduler, state store. 1 or 3 replicas." Held as a value
-  # of its Cluster: one control plane per cluster, nothing refers to it on its own. Named
-  # ControlPlaneSpec so it does not clash with the system actor ControlPlane (integration
-  # 2026-11-26).
-  # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:42
-  - name: cloud.infrastructure.ControlPlaneSpec
-    kind: struct
-    fields:
-      - name: replicas
-        type: Integer
 
   # Sketch line 441: role `control`, `worker` or both.
   # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:49
@@ -63,7 +57,7 @@ entities:
   # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:68
   - name: cloud.infrastructure.Cloud
     naming:
-      summary: One weft cloud, its placement, how its users reach it, and its control plane.
+      summary: One cloud, where it is placed, and its policy.
     identity:
       name: cloud_id
       type: cloud.shared.CloudId
@@ -73,14 +67,8 @@ entities:
       # Fixed at creation: no command moves a cluster to another placement.
       - name: placement
         type: cloud.infrastructure.Placement
-      # Fixed at creation: it follows the placement (sketch lines 147-151, 578). Stored here, set
-      # by CreateCluster and changed by no command (integration 2026-11-26).
-      - name: access_mode
-        type: cloud.shared.AccessMode
       - name: policy
         type: cloud.infrastructure.CloudPolicy
-      - name: control_plane
-        type: cloud.infrastructure.ControlPlaneSpec
     lifecycle:
       initial: Active
       states: [Active]
@@ -152,13 +140,6 @@ entities:
       # The number of nodes the pool is asked to hold; scale requests move it within the bounds.
       - name: desired_size
         type: Integer
-      # Hardening pass 4 (2026-11-26): the dedicated pool of a tenant cluster this pool was made
-      # for, absent for an operator's own pool. Carried from weft.cluster's request through
-      # CreateNodePool so that weft-control can tell which cluster pool a new pool serves
-      # (weft.cluster.RecordClusterNodePoolReady checks it). An opaque Uuid, no relation:
-      # weft.cluster is layer 3 (the conversion at the top of ess/components.yaml).
-      - name: requested_for
-        type: Optional<Uuid>
     relations:
       - name: cluster
         kind: references
@@ -314,26 +295,6 @@ errors:
   # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:313
   - name: cloud.infrastructure.StateConflict
     summary: The addressed record is not in a state this command acts from, and nothing changed.
-  # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:315
-  - name: cloud.infrastructure.PoolAlreadyRequested
-    summary: A node pool for this requested cluster pool exists already, and nothing changed.
-  # Sketch lines 147-148: `single-user` is the local placement; a single-user API without login
-  # beyond one host would open the cluster to anyone who reaches it.
-  # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:319
-  - name: cloud.infrastructure.SingleUserOutsideLocal
-    summary: Single-user access is only for the local placement, and nothing changed.
-  # Sketch line 578: "`local`: ... single-user access".
-  # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:322
-  - name: cloud.infrastructure.LocalNeedsSingleUser
-    summary: The local placement takes single-user access only, and nothing changed.
-  # Sketch line 440: "1 or 3 replicas".
-  # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:325
-  - name: cloud.infrastructure.InvalidReplicaCount
-    summary: A control plane runs 1 or 3 replicas, and nothing changed.
-  # Sketch line 578: "`local`: one process is control plane and worker".
-  # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:328
-  - name: cloud.infrastructure.LocalHasOneReplica
-    summary: A local cluster runs its control plane in one process, and nothing changed.
   # Security default (sketch line 12; line 455 "A workload's minimum is never weakened").
   # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:331
   - name: cloud.infrastructure.IsolationWeakened
@@ -401,9 +362,7 @@ events:
       - {name: cloud_id, type: cloud.shared.CloudId}
       - {name: name, type: String}
       - {name: placement, type: cloud.infrastructure.Placement}
-      - {name: access_mode, type: cloud.shared.AccessMode}
       - {name: policy, type: cloud.infrastructure.CloudPolicy}
-      - {name: control_plane, type: cloud.infrastructure.ControlPlaneSpec}
 
   # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:381
   - name: cloud.infrastructure.CloudPolicySet
@@ -433,7 +392,6 @@ events:
       - {name: image, type: String}
       - {name: min_size, type: Integer}
       - {name: max_size, type: Integer}
-      - {name: requested_for, type: Optional<Uuid>}
 
   # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:412
   - name: cloud.infrastructure.NodePoolUpdated
@@ -557,49 +515,22 @@ commands:
     input:
       - {name: name, type: String}
       - {name: placement, type: cloud.infrastructure.Placement}
-      - {name: access_mode, type: cloud.shared.AccessMode}
       - {name: policy, type: cloud.infrastructure.CloudPolicy}
-      - {name: control_plane, type: cloud.infrastructure.ControlPlaneSpec}
     outcomes:
-      - name: single-user-outside-local
-        when:
-          all:
-            - access_mode == SingleUser
-            - {placement: {none_of: [Local]}}
-        error: cloud.infrastructure.SingleUserOutsideLocal
-      - name: local-needs-single-user
-        when:
-          all:
-            - placement == Local
-            - access_mode == Federated
-        error: cloud.infrastructure.LocalNeedsSingleUser
-      - name: invalid-replica-count
-        when: {control_plane.replicas: {none_of: [1, 3]}}
-        error: cloud.infrastructure.InvalidReplicaCount
-      - name: local-has-one-replica
-        when:
-          all:
-            - placement == Local
-            - control_plane.replicas == 3
-        error: cloud.infrastructure.LocalHasOneReplica
       - name: created
         creates: cloud.infrastructure.Cloud
         instance: cloud_id
         sets:
           name: input.name
           placement: input.placement
-          access_mode: input.access_mode
           policy: input.policy
-          control_plane: input.control_plane
         emits: [cloud.infrastructure.CloudCreated]
         payload:
           cloud.infrastructure.CloudCreated:
             cloud_id: {generated: true}
             name: input.name
             placement: input.placement
-            access_mode: input.access_mode
             policy: input.policy
-            control_plane: input.control_plane
 
   # Sketch line 438 "policy". The minimum isolation only rises: lowering it is refused, one
   # branch per stored level, because an ordering comparison over an enum is not expressible.
@@ -716,9 +647,6 @@ commands:
       - {name: image, type: String}
       - {name: min_size, type: Integer}
       - {name: max_size, type: Integer}
-      # Set only by the binding cluster-create-node-pool (ess/components.yaml), absent for an
-      # operator's own pool.
-      - {name: requested_for, type: Optional<Uuid>}
     outcomes:
       - name: negative-size
         when: min_size < 0
@@ -732,17 +660,6 @@ commands:
       - name: zone-retired
         when_related: {via: input.zone, predicate: state == Retired}
         error: cloud.infrastructure.UnknownZone
-      # A repeated delivery of cluster-create-node-pool (at_least_once) must not make a second
-      # pool (weft-sim pass 6: idempotency, 9,858 violations over 8 seeds).
-      - name: already-requested
-        when_related:
-          entity: cloud.infrastructure.NodePool
-          where:
-            all:
-              - defined(requested_for)
-              - requested_for == input.requested_for
-          exists: true
-        error: cloud.infrastructure.PoolAlreadyRequested
       - name: created
         creates: cloud.infrastructure.NodePool
         instance: node_pool_id
@@ -755,7 +672,6 @@ commands:
           min_size: input.min_size
           max_size: input.max_size
           desired_size: input.min_size
-          requested_for: input.requested_for
         emits: [cloud.infrastructure.NodePoolCreated]
         payload:
           cloud.infrastructure.NodePoolCreated:
@@ -767,7 +683,6 @@ commands:
             image: input.image
             min_size: input.min_size
             max_size: input.max_size
-            requested_for: input.requested_for
 
   # Sketch line 444: the template's machine type, image and bounds. Nodes already made keep the
   # machine they were made with.
@@ -1361,9 +1276,7 @@ views:
       - {name: cloud_id, type: cloud.shared.CloudId}
       - {name: name, type: String}
       - {name: placement, type: cloud.infrastructure.Placement}
-      - {name: access_mode, type: cloud.shared.AccessMode}
       - {name: policy, type: cloud.infrastructure.CloudPolicy}
-      - {name: control_plane, type: cloud.infrastructure.ControlPlaneSpec}
       - {name: state, type: cloud.infrastructure.Cloud.State}
 
   # Sketch line 445.
@@ -1391,21 +1304,7 @@ views:
       - {name: min_size, type: Integer}
       - {name: max_size, type: Integer}
       - {name: desired_size, type: Integer}
-      - {name: requested_for, type: Optional<Uuid>}
       - {name: state, type: cloud.infrastructure.NodePool.State}
-
-  # Sketch line 453, hardening pass 4: the live pools made for a tenant cluster's dedicated pool.
-  # The ControlPlane joins it with weft.cluster.UnlinkedClusterNodePools on
-  # requested_for == cluster_node_pool_id (level step in ess/components.yaml).
-  # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:1364
-  - name: cloud.infrastructure.TenantNodePools
-    source: cloud.infrastructure.NodePool
-    consistency: read_your_writes
-    filter: {all: [defined(requested_for), state == Active]}
-    fields:
-      - {name: node_pool_id, type: cloud.shared.NodePoolId}
-      - {name: requested_for, type: Optional<Uuid>}
-      - {name: zone, type: cloud.shared.ZoneName}
 
   # Sketch line 462 ("drain idle nodes"), hardening pass 4: gap view of the level step that
   # deletes a draining pool once its nodes are gone (DeleteNodePool answers pool-has-nodes
@@ -1417,7 +1316,6 @@ views:
     filter: state == Draining
     fields:
       - {name: node_pool_id, type: cloud.shared.NodePoolId}
-      - {name: requested_for, type: Optional<Uuid>}
 
   # Sketch lines 441-443 and 462, hardening pass 4: gap view of the level step that drains each
   # node of a draining pool (DrainNode from Ready or Cordoned, RemoveNode from Provisioning,

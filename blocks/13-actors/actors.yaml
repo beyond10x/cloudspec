@@ -1,4 +1,14 @@
-# Moved from weft@6798e7d: ess/9-actors/actors.yaml.
+# Moved from weft@6798e7d:ess/9-actors/actors.yaml: the system actors, with their grants of the
+# Comments are weft's at that commit: "sketch", "section" and "design" cite weft's documents, and
+# where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
+# moved commands and views, and one client actor in place of weft's tenant actors.
+#
+# Caller attributes (docs/boundary.md, decision D1 A): `scope_id` is the scope a request acts in;
+# the implementation sets it after it checks that the caller may act in that scope, and a guard
+# compares it with `==`/`!=` only. `principal_id` names the caller by value, for audit and for the
+# guards that tie a session or a lease to the caller that opened it; no block holds a principal
+# entity. Which roles a deployment has inside a scope (viewer, deployer, owner) is the
+# deployment's: its own actors narrow the client's grants.
 domain: cloud.actors
 
 summary: >-
@@ -7,7 +17,7 @@ summary: >-
   and the clients that act in one scope.
 
 naming:
-  wire: cloud
+  wire: actors
   display: Actors
 
 actors:
@@ -20,11 +30,12 @@ actors:
       wire: cluster_operator
       display: Cluster operator
     may:
-      - weft.cluster.CreateDefaultCluster # integrator, 2026-11-26
       # cluster: every command except JoinNode and RecordNodeObservation.
+      # scope (D1 A): the operator opens and closes scopes.
+      - cloud.scope.OpenScope
+      - cloud.scope.CloseScope
       - cloud.infrastructure.CreateCloud
       - cloud.infrastructure.SetCloudPolicy
-      - weft.infrastructure.ScaleControlPlane
       - cloud.infrastructure.DeclareZone
       - cloud.infrastructure.RetireZone
       - cloud.infrastructure.CreateNodePool
@@ -46,24 +57,17 @@ actors:
       - cloud.inventory.DefineResourceClass
       - cloud.inventory.RetireResourceClass
       - cloud.inventory.ResetDevice
-      # accounts
-      - weft.accounts.CreateTenant
-      - weft.accounts.CloseTenant
-      - weft.accounts.GrantTopQuota
-      - weft.accounts.RaiseTopQuota
-      - weft.accounts.LowerTopQuota
-      - weft.accounts.BindTenantOwner
-      # access: Approve, Deny and Revoke of its own login only.
-      - weft.access.ConfigureAccess
-      - weft.access.ApproveLogin
-      - weft.access.DenyLogin
-      - weft.access.RevokeLogin
+      # topology (cloudspec): a topology is the cloud's, so the operator sets it; in weft the
+      # tenant actors did, for their clusters.
+      - cloud.topology.CreateTopology
+      - cloud.topology.RemoveTopology
+      - cloud.topology.AddTopologyGroup
+      - cloud.topology.RemoveTopologyGroup
+      - cloud.topology.DeclareTopologyLink
+      - cloud.topology.RemoveTopologyLink
       # workloads
       - cloud.workloads.RegisterRuntime
       - cloud.workloads.RetireRuntime
-      # nodes
-      - weft.nodes.Drain
-      - weft.nodes.CancelDrain
       # identity
       - cloud.identity.CreateTrustDomain
       # Asks for the rotation; ControlPlane rotates with its clock (hardening pass 5).
@@ -84,22 +88,146 @@ actors:
       - cloud.services.SwapOfferingEngine
       - cloud.services.AddOfferingPlan
       - cloud.services.RetireOfferingPlan
-      - weft.catalog.RegisterPublisher
-      - weft.catalog.RetirePublisher
-      - weft.catalog.PublishProduct
-      - weft.catalog.WithdrawProduct
-      - weft.catalog.PublishProductVersion
-      - weft.catalog.WithdrawProductVersion
       - cloud.services.MoveServiceInstanceEngine
-      # metering
-      - weft.metering.CreatePriceList
-      - weft.metering.SetPrice
-      - weft.metering.RemovePrice
-      - weft.metering.PublishPriceList
-      - weft.metering.DefinePricingModel
-      - weft.metering.RetirePricingModel
-      - weft.metering.AssignPricing
-      - weft.metering.EndPricingAssignment
+
+  # A user, a CI job or a load generator acting in one scope: the union of the moved grants of
+  # weft's tenant actors TenantOwner, AccountAdmin, Deployer, Viewer, Billing, Automation
+  # (weft@6798e7d:ess/9-actors/actors.yaml:128-663).
+  - name: cloud.actors.Client
+    naming:
+      wire: client
+      display: Client
+    attributes:
+      - {name: principal_id, type: cloud.shared.PrincipalId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    may:
+      - cloud.architecture.AddComponent
+      - cloud.architecture.AddLink
+      - cloud.architecture.AddToBorder
+      - cloud.architecture.ChangeConfig
+      - cloud.architecture.ChangeConfigOverride
+      - cloud.architecture.ChangeScale
+      - cloud.architecture.CommitRevision
+      - cloud.architecture.CreateConfig
+      - cloud.architecture.CreateEnvironment
+      - cloud.architecture.CreateFormation
+      - cloud.architecture.CreatePreviewEnvironment
+      - cloud.architecture.MountConfig
+      - cloud.architecture.RemoveComponent
+      - cloud.architecture.RemoveConfig
+      - cloud.architecture.RemoveConfigOverride
+      - cloud.architecture.RemoveFromBorder
+      - cloud.architecture.RemoveLink
+      - cloud.architecture.RemoveScale
+      - cloud.architecture.RetireEnvironment
+      - cloud.architecture.RetireFormation
+      - cloud.architecture.SetConfigOverride
+      - cloud.architecture.SetEnvironmentQuota
+      - cloud.architecture.SetFormationQuota
+      - cloud.architecture.SetScale
+      - cloud.architecture.UnmountConfig
+      - cloud.artifacts.RegisterArtifact
+      - cloud.artifacts.RevokeArtifact
+      - cloud.claims.DeclareClaim
+      - cloud.claims.ReleaseClaim
+      - cloud.deployments.ApplyPlan
+      - cloud.deployments.CreatePlan
+      - cloud.deployments.DiscardPlan
+      - cloud.deployments.PlanRollback
+      - cloud.deployments.SubmitDeploymentSource
+      - cloud.deployments.TranslateSource
+      - cloud.deployments.WithdrawDeploymentSource
+      - cloud.edge.AddEndpoint
+      - cloud.edge.AddRoute
+      - cloud.edge.RemoveEndpoint
+      - cloud.edge.RemoveRoute
+      - cloud.identity.CreateExchangePolicy
+      - cloud.identity.WithdrawExchangePolicy
+      - cloud.limits.ChangeConcurrency
+      - cloud.limits.ChangeDeadline
+      - cloud.limits.ChangeRate
+      - cloud.limits.RemoveConcurrency
+      - cloud.limits.RemoveDeadline
+      - cloud.limits.RemoveRate
+      - cloud.limits.SetConcurrency
+      - cloud.limits.SetDeadline
+      - cloud.limits.SetRate
+      - cloud.observability.AddNotificationTarget
+      - cloud.observability.ConfigureBucketSink
+      - cloud.observability.ConfigureTelemetrySink
+      - cloud.observability.CreateAlertRule
+      - cloud.observability.DeleteAlertRule
+      - cloud.observability.RemoveNotificationTarget
+      - cloud.observability.RemoveTelemetryPolicy
+      - cloud.observability.RemoveTelemetrySink
+      - cloud.observability.SetTelemetryPolicy
+      - cloud.resources.CreateBucket
+      - cloud.resources.CreateFilesystem
+      - cloud.resources.CreateVolume
+      - cloud.resources.DeleteBucket
+      - cloud.resources.DeleteFilesystem
+      - cloud.resources.DeleteVolume
+      - cloud.resources.DeleteVolumeSnapshot
+      - cloud.resources.RestoreVolume
+      - cloud.resources.SnapshotVolume
+      - cloud.secrets.AddSecretVersion
+      - cloud.secrets.CreateSecret
+      - cloud.secrets.DisableSecretVersion
+      - cloud.secrets.GrantSecret
+      - cloud.secrets.RevokeSecretGrant
+      - cloud.services.BackupServiceInstance
+      - cloud.services.BindService
+      - cloud.services.ChangeServicePlan
+      - cloud.services.DeprovisionServiceInstance
+      - cloud.services.ProvisionServiceInstance
+      - cloud.services.RestoreServiceInstance
+      - cloud.services.SetServiceSleepPolicy
+      - cloud.services.UnbindService
+      - cloud.workloads.AcquireBoxLease
+      - cloud.workloads.AttachSession
+      - cloud.workloads.CancelJob
+      - cloud.workloads.CloseSession
+      - cloud.workloads.CordonBox
+      - cloud.workloads.CreateBox
+      - cloud.workloads.CreateSchedule
+      - cloud.workloads.CreateTrigger
+      - cloud.workloads.CreateWarmPool
+      - cloud.workloads.DefineService
+      - cloud.workloads.DefineWorkload
+      - cloud.workloads.DeleteSchedule
+      - cloud.workloads.DeleteSnapshot
+      - cloud.workloads.DeleteTrigger
+      - cloud.workloads.DeleteWarmPool
+      - cloud.workloads.DestroyBox
+      - cloud.workloads.DetachSession
+      - cloud.workloads.DisableTrigger
+      - cloud.workloads.EnableTrigger
+      - cloud.workloads.Invoke
+      - cloud.workloads.OpenExec
+      - cloud.workloads.OpenSession
+      - cloud.workloads.PauseInstance
+      - cloud.workloads.PauseSchedule
+      - cloud.workloads.ReleaseBoxLease
+      - cloud.workloads.ResizeBox
+      - cloud.workloads.ResizeWarmPool
+      - cloud.workloads.RestoreSnapshot
+      - cloud.workloads.ResumeInstance
+      - cloud.workloads.ResumeSchedule
+      - cloud.workloads.RetireWorkload
+      - cloud.workloads.ScaleService
+      - cloud.workloads.SetDisruptionBudget
+      - cloud.workloads.SetScaleRule
+      - cloud.workloads.SetSleepPolicy
+      - cloud.workloads.StartBox
+      - cloud.workloads.StopBox
+      - cloud.workloads.StopInstance
+      - cloud.workloads.SubmitJob
+      - cloud.workloads.SuspendBox
+      - cloud.workloads.TakeSnapshot
+      - cloud.workloads.UncordonBox
+      - cloud.workloads.WakeService
+
+  # ----- System actors -----
 
   # ----- System actors -----
 
@@ -111,8 +239,6 @@ actors:
       wire: node_agent
       display: Node agent
     may:
-      - weft.pipelines.StartRunnerJob # integrator, 2026-11-26
-      - weft.pipelines.FinishRunnerJob # integrator, 2026-11-26
       - cloud.workloads.RecordProcessStarted # integrator, 2026-11-26
       - cloud.observability.OpenLogStream # integrator, 2026-11-26
       - cloud.observability.CloseLogStream # integrator, 2026-11-26
@@ -159,17 +285,6 @@ actors:
       - cloud.workloads.CompleteInvocation
       - cloud.workloads.FailInvocation
       - cloud.workloads.RetryTask
-      # nodes
-      # Hardening pass 5 (2026-11-26): OpenNodeSession, SupersedeNodeSession, Heartbeat and
-      # RenewLease are ControlPlane's. They take `received_at` (cloud.shared.StampedAt), and a node
-      # granted them could name its own time and postpone its own loss or lease end. The node's
-      # dial, heartbeat and renewal frames carry no time; weft-control's node-channel endpoint
-      # records them (tools/check-stamped-time.sh).
-      - weft.nodes.CloseNodeSession
-      - weft.nodes.InstanceObserved
-      - weft.nodes.NodeObserved
-      - weft.nodes.UsageReported
-      - weft.nodes.ExecEnded
       # identity
       # OPEN: the draft's identity line gives IssueIdentityDocument to NodeAgent (identity.yaml
       # takes the same), while sketch lines 126-127 and § 11 line 472 (`IssueIdentity`, control
@@ -177,18 +292,6 @@ actors:
       # ControlPlane issues; NodeAgent renews and revokes.
       - cloud.identity.RenewIdentityDocument
       - cloud.identity.RevokeIdentityDocument # an instance of its node ended
-      # node (design:components, 2026-11-26): the processes of its own node, their restarts and
-      # backoff (R9), and the views of its work list and its R9 level step (RestartsDue). Own node
-      # only; StartProcess is checked against the assignment it holds. MarkRestartDue,
-      # StopAssignmentProcesses and CloseAssignmentEndpointSessions are no grant: only their
-      # bindings in ess/components.yaml run them, so a node marks no restart due that weft-control
-      # did not record and ends no assignment's processes on its own word.
-      - weft.node.StartProcess
-      - weft.node.RestartProcess
-      - weft.node.StopProcess
-      - weft.node.LocalProcessesOfNode
-      - weft.node.LocalProcessesOfInstance
-      - weft.node.RestartsDue
 
   # Sketch line 118: places instances, preempts; scales pools and drains idle nodes (draft,
   # decided: the operator sets pool bounds).
@@ -198,9 +301,7 @@ actors:
       wire: scheduler
       display: Scheduler
     may:
-      - weft.pipelines.AssignRunnerJob # integrator, 2026-11-26
       - cloud.claims.BindingIndex # integrator, 2026-11-26
-      - weft.accounts.QuotaIndex # integrator, 2026-11-26
       # Section 14 loops R1, R2, R4, R6 (docs/open-questions.md "workloads loops", wave 4,
       # decided: the Scheduler runs RequestReplica, EndReplicaBackoff and the stops of
       # PendingStopsToWithdraw; scale-in stops on ServicesAboveScale too). RecordReplicaEnded and
@@ -221,7 +322,6 @@ actors:
       - cloud.workloads.WakesOverdue
       - cloud.scheduling.UnassignedPlacements
       - cloud.scheduling.OverdueUnassignedPlacements # integrator, 2026-11-26
-      - weft.nodes.StoppedActiveAssignments
       # cluster (decided)
       - cloud.infrastructure.RequestNodePoolScaleUp
       - cloud.infrastructure.RequestNodePoolScaleDown
@@ -259,18 +359,6 @@ actors:
       - cloud.scheduling.RequestScaleDown
       - cloud.scheduling.RecordScaleFulfilled
       - cloud.scheduling.RecordScaleRefused
-      # nodes
-      - weft.nodes.Assign
-      - weft.nodes.Stop
-      - weft.nodes.Pause
-      - weft.nodes.Resume
-      - weft.nodes.Snapshot
-      - weft.nodes.ReleaseAssignment
-      - weft.nodes.EndAssignment
-      - weft.nodes.Attach
-      - weft.nodes.Detach
-      - weft.nodes.Drain
-      - weft.nodes.CompleteDrain
       # metering
       - cloud.limits.AdmitWork
       - cloud.limits.AcquireConcurrency
@@ -285,8 +373,7 @@ actors:
       display: Translator
     attributes:
       - {name: principal_id, type: cloud.shared.PrincipalId}
-      - {name: tenant_id, type: cloud.shared.TenantId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
     may:
       # formations
       - cloud.architecture.CommitRevision
@@ -316,12 +403,6 @@ actors:
       - cloud.workloads.WakeService # source `link_request` only
       - cloud.identity.ExchangeToken
       - cloud.services.CheckServiceAccess
-      # node (sketch line 100, design:components): its own node's local endpoint, for its identity
-      # document and its secrets; own instance only (`not-from-instance`, `other-instance`).
-      - weft.node.OpenLocalEndpointSession
-      - weft.node.RequestIdentityDocument
-      - weft.node.RequestSecret
-      - weft.node.LocalEndpointSessionsOfInstance
 
   # Sketch line 75 (weft-edge, data plane), design:components 2026-11-26: the gateway in front of
   # public endpoints acting on its own. It holds a request while a sleeping service wakes and ends
@@ -337,13 +418,9 @@ actors:
       wire: edge_gateway
       display: Edge gateway
     may:
-      - weft.edge.HoldRequest
-      - weft.edge.MissHeldRequest
       - cloud.edge.RecordCertificateIssued
       - cloud.edge.RecordCertificateFailed
       - cloud.edge.RetryCertificate
-      - weft.edge.RouteBackends
-      - weft.edge.HeldRequestsPastDeadline
       - cloud.edge.Certificates
 
   # Sketch line 124: weft-control running releases: steps, marking live, recording drift.
@@ -354,10 +431,8 @@ actors:
       display: Release controller
     attributes:
       - {name: principal_id, type: cloud.shared.PrincipalId}
-      - {name: tenant_id, type: cloud.shared.TenantId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
     may:
-      - weft.pipelines.OpenGateCheck # integrator, 2026-11-26
       - cloud.deployments.ReapplyDrift # integrator, 2026-11-26
       - cloud.deployments.EscalateDrift # integrator, 2026-11-26
       - cloud.deployments.CompleteRolloutStep # integrator, 2026-11-26
@@ -395,21 +470,10 @@ actors:
       display: Control plane
     attributes:
       - {name: principal_id, type: cloud.shared.PrincipalId}
-      - {name: tenant_id, type: cloud.shared.TenantId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
     may:
-      - weft.cluster.RecordClusterNodePoolReady # integrator, 2026-11-26
       - cloud.architecture.ExpirePreviewEnvironment # integrator, 2026-11-26
       - cloud.artifacts.RecordAttestation # integrator, 2026-11-26
-      - weft.pipelines.QueueRunnerJob # integrator, 2026-11-26
-      - weft.pipelines.TimeOutRunnerJob # integrator, 2026-11-26
-      - weft.pipelines.EvictBuildCache # integrator, 2026-11-26
-      - weft.pipelines.AttachCacheForRead # integrator, 2026-11-26
-      - weft.pipelines.AttachCacheForWrite # integrator, 2026-11-26
-      - weft.pipelines.ReleaseCacheWrite # integrator, 2026-11-26
-      - weft.pipelines.OpenGateCheck # integrator, 2026-11-26
-      - weft.pipelines.PassGateCheck # integrator, 2026-11-26
-      - weft.pipelines.FailGateCheck # integrator, 2026-11-26
       - cloud.claims.BindingIndex # integrator, 2026-11-26
       - cloud.observability.LogStreamIndex # integrator, 2026-11-26
       - cloud.observability.TelemetrySinkIndex # integrator, 2026-11-26
@@ -418,8 +482,6 @@ actors:
       - cloud.observability.AlertRuleIndex # integrator, 2026-11-26
       - cloud.observability.AlertIndex # integrator, 2026-11-26
       - cloud.observability.NotificationTargetIndex # integrator, 2026-11-26
-      - weft.accounts.QuotaIndex # integrator, 2026-11-26
-      - weft.nodes.ReleaseAssignment # integrator, 2026-11-26
       - cloud.observability.CloseLogStream # integrator, 2026-11-26
       - cloud.observability.ExpireLogStream # integrator, 2026-11-26
       - cloud.observability.RecordSinkDelivered # integrator, 2026-11-26
@@ -431,30 +493,22 @@ actors:
       # Section 14 R5 and R6, many-rows commands, each invoked by a binding in
       # ess/components.yaml (docs/open-questions.md "account close" and "scheduling and claims",
       # wave 4). Bindings pass, 2026-11-26.
-      - weft.access.RevokeAccountApiTokens
-      - weft.formations.RevokeAccountExports
-      - cloud.workloads.StopAccountInstances
-      - cloud.workloads.RetireAccountServices
-      - cloud.observability.DeleteAccountAlertRules
-      - cloud.observability.RemoveAccountTelemetryPolicies
-      - cloud.observability.RemoveAccountTelemetrySinks
-      - cloud.observability.RemoveAccountNotificationTargets
+      - cloud.workloads.StopScopeInstances
+      - cloud.workloads.RetireScopeServices
+      - cloud.observability.DeleteScopeAlertRules
+      - cloud.observability.RemoveScopeTelemetryPolicies
+      - cloud.observability.RemoveScopeTelemetrySinks
+      - cloud.observability.RemoveScopeNotificationTargets
       - cloud.observability.ResolveDeletedRuleAlerts
       - cloud.observability.CloseInstanceLogStreams
       - cloud.observability.RetireInstanceMetricSeries
       - cloud.claims.ReleaseClaimBindings
       # The gap views of its time steps: R3 (silent sessions, expired leases) and log retention.
       # Read-granted once named here. Bindings pass, 2026-11-26.
-      - weft.nodes.SilentNodeSessions
-      - weft.nodes.ExpiredLeases
       - cloud.observability.LogStreamsPastRetention
       # Tenant cluster pools (hardening pass 4, ess/components.yaml "Tenant clusters"): the gap
       # views of the ready, drain, nodes and delete level steps, and the infrastructure commands
       # of the drain.
-      - weft.cluster.UnlinkedClusterNodePools
-      - weft.cluster.RemovedClusterNodePools
-      - weft.cluster.RecordRemovedClusterNodePool
-      - cloud.infrastructure.TenantNodePools
       - cloud.infrastructure.DrainingPoolNodes
       - cloud.infrastructure.DrainingNodePools
       - cloud.infrastructure.DrainNodePool
@@ -468,15 +522,7 @@ actors:
       - cloud.scheduling.RegisterGang
       - cloud.scheduling.WithdrawSchedulingRequest
       - cloud.scheduling.ReleasePlacement
-      # nodes
-      - weft.nodes.LoseNodeSession
-      # weft-control's node-channel endpoint records the node agent's frames with the time it
-      # stamped on receipt; node identity is the session's mutual-TLS certificate (hardening
       # pass 5, see NodeAgent).
-      - weft.nodes.OpenNodeSession
-      - weft.nodes.SupersedeNodeSession
-      - weft.nodes.Heartbeat
-      - weft.nodes.RenewLease
       # identity: see the OPEN on NodeAgent.
       - cloud.identity.IssueIdentityDocument
       - cloud.identity.ExpireIdentityDocument
@@ -496,10 +542,3 @@ actors:
       - cloud.services.ReportBackupFailed
       - cloud.services.ReportRestoreCompleted
       - cloud.services.ReportRestoreFailed
-      - weft.catalog.ReportInstallationInstalled
-      - weft.catalog.ReportInstallationUninstalled
-      - weft.catalog.ReportInstallationFailed
-      # metering
-      - weft.metering.RecordUsage
-      - weft.metering.ChargeBudget
-      - weft.metering.IssueStatement

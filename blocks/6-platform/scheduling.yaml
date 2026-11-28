@@ -1,11 +1,14 @@
 # Moved from weft@6798e7d:ess/5-runtime/scheduling.yaml.
+# Comments are weft's at that commit: "sketch", "section" and "design" cite weft's documents, and
+# where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
 # Scheduling: placing instances on nodes, gangs, priority and preemption, and asking node pools
 # for more or fewer nodes. Source: docs/domain-sketch.md "10. Scheduling", with
 # "Structure" (Actors), "6. Resources" (the scheduler reads only class attributes)
 # and "9. Cluster" (nodes, node pools, zones, priority classes).
 #
 # Rule of this file: a request ends placed or unschedulable with a named reason; it never waits
-# silently. Isolation is never weakened, and instances of different tenants never share a kernel.
+# silently. Isolation is never weakened, and instances of different isolation scopes never share a
+# kernel (cloudspec, D1 A; weft wrote "different tenants").
 domain: cloud.scheduling
 
 summary: >-
@@ -38,7 +41,7 @@ types:
   # weft@6798e7d:ess/5-runtime/scheduling.yaml:37
   - name: cloud.scheduling.UnschedulableReason
     kind: enum
-    variants: [NoCapacity, IsolationTooWeak, ZoneMismatch, QuotaExceeded, GangIncomplete, TenantSeparation]
+    variants: [NoCapacity, IsolationTooWeak, ZoneMismatch, QuotaExceeded, GangIncomplete, ScopeSeparation]
 
   # §10: "`Preemption` with a grace period and a reason".
   # weft@6798e7d:ess/5-runtime/scheduling.yaml:42
@@ -67,17 +70,10 @@ entities:
     fields:
       - name: instance_id
         type: cloud.shared.InstanceId
-      - name: tenant_id
-        type: cloud.shared.TenantId
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: formation_id
         type: cloud.shared.FormationId
-      # design:tenant-clusters step 3: "a request carries the formation's cluster". Read from the
-      # formation when the request is made (cloud.architecture.Formation.cluster_id, fixed at its
-      # creation), so it is the formation's by construction and never an input of its own.
-      - name: cluster_id
-        type: cloud.shared.ClusterId
       - name: claims
         type: List<cloud.workloads.ClaimRequest>
       # §10: never weakened. §10: spec kinds and untrusted code default to
@@ -129,26 +125,16 @@ entities:
         target: cloud.workloads.Instance
         cardinality: one
         via: instance_id
-      - name: tenant
+      - name: scope
         kind: references
-        target: weft.accounts.Tenant
+        target: cloud.scope.Scope
         cardinality: one
-        via: tenant_id
-      - name: account
-        kind: references
-        target: weft.accounts.Account
-        cardinality: one
-        via: account_id
+        via: scope_id
       - name: formation
         kind: references
         target: cloud.architecture.Formation
         cardinality: one
         via: formation_id
-      - name: cluster
-        kind: references
-        target: weft.cluster.Cluster
-        cardinality: one
-        via: cluster_id
       - name: allowed_zones
         kind: references
         target: cloud.infrastructure.Zone
@@ -197,10 +183,8 @@ entities:
         type: cloud.shared.SchedulingRequestId
       - name: instance_id
         type: cloud.shared.InstanceId
-      - name: tenant_id
-        type: cloud.shared.TenantId
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: node_id
         type: cloud.shared.NodeId
       - name: zone
@@ -270,16 +254,11 @@ entities:
         target: cloud.workloads.Instance
         cardinality: one
         via: instance_id
-      - name: tenant
+      - name: scope
         kind: references
-        target: weft.accounts.Tenant
+        target: cloud.scope.Scope
         cardinality: one
-        via: tenant_id
-      - name: account
-        kind: references
-        target: weft.accounts.Account
-        cardinality: one
-        via: account_id
+        via: scope_id
       - name: node
         kind: references
         target: cloud.infrastructure.Node
@@ -326,8 +305,8 @@ entities:
       name: gang_id
       type: cloud.shared.GangId
     fields:
-      - name: tenant_id
-        type: cloud.shared.TenantId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: job_id
         type: cloud.shared.JobId
       - name: size
@@ -337,17 +316,17 @@ entities:
       - name: ended_at
         type: Optional<Timestamp>
     relations:
-      - name: tenant
-        kind: references
-        target: weft.accounts.Tenant
-        cardinality: one
-        via: tenant_id
       # §4 Shape: the gang Job is the workloads domain's; the Gang only groups its placements.
       - name: job
         kind: references
         target: cloud.workloads.Job
         cardinality: one
         via: job_id
+      - name: scope
+        kind: references
+        target: cloud.scope.Scope
+        cardinality: one
+        via: scope_id
     invariants:
       - size >= 2
     lifecycle:
@@ -447,10 +426,10 @@ errors:
     summary: The instance has a scheduling request that is pending or unschedulable already.
   # weft@6798e7d:ess/5-runtime/scheduling.yaml:434
   - name: cloud.scheduling.RequestMismatch
-    summary: The command names a tenant or a request other than the one the record holds.
+    summary: The command names a scope or a request other than the one the record holds.
   # weft@6798e7d:ess/5-runtime/scheduling.yaml:436
   - name: cloud.scheduling.TopologyMismatch
-    summary: The cluster pool or topology group named is not the node's, not the cluster's, or not active.
+    summary: The topology group named is not active or does not hold the node's pool.
   # weft@6798e7d:ess/5-runtime/scheduling.yaml:438
   - name: cloud.scheduling.CrossesClosedLink
     summary: The node's group and a group holding the formation's placements are joined by a link traffic may not cross.
@@ -464,10 +443,10 @@ errors:
   - name: cloud.scheduling.ZoneMismatch
     summary: The node's zone is not one the instance may run in.
   # weft@6798e7d:ess/5-runtime/scheduling.yaml:446
-  - name: cloud.scheduling.TenantKernelShared
+  - name: cloud.scheduling.ScopeKernelShared
     summary: >-
-      The placement would make the instance share a kernel with an instance of another tenant on
-      the node; instances of different tenants never share a kernel.
+      The placement would make the instance share a kernel with an instance of another scope on
+      the node; instances of different isolation scopes never share a kernel.
   # weft@6798e7d:ess/5-runtime/scheduling.yaml:450
   - name: cloud.scheduling.NodeNotSchedulable
     summary: The node is not ready for new instances (provisioning, joining, cordoned, draining or gone).
@@ -486,11 +465,6 @@ errors:
     summary: >-
       The placement is bound and its node does not hold it yet, and the time it has to be
       assigned has not run out; releasing it now would leave its instance placed nowhere.
-  # weft@6798e7d:ess/5-runtime/scheduling.yaml:464
-  - name: cloud.scheduling.NodeOutsideCluster
-    summary: >-
-      The node is not one the request's cluster runs on: it is in another cloud, in a dedicated
-      node pool of another cluster, or outside the dedicated node pools of a cluster that has some.
   # weft@6798e7d:ess/5-runtime/scheduling.yaml:468
   - name: cloud.scheduling.NoCapacity
     summary: The node's free capacity does not cover the instance's claims.
@@ -499,10 +473,10 @@ errors:
     summary: The node's observed isolation facts do not include the level of the placement.
   # weft@6798e7d:ess/5-runtime/scheduling.yaml:472
   - name: cloud.scheduling.QuotaExceeded
-    summary: The claims exceed the remaining quota of the account or of an account above it.
+    summary: The claims exceed the remaining quota of the scope.
   # weft@6798e7d:ess/5-runtime/scheduling.yaml:474
   - name: cloud.scheduling.DeviceNotWiped
-    summary: A device in the bindings last served another tenant and has not been wiped since.
+    summary: A device in the bindings last served another scope and has not been wiped since.
   # weft@6798e7d:ess/5-runtime/scheduling.yaml:476
   - name: cloud.scheduling.GangMemberAlone
     summary: The placement belongs to a gang; a gang member is bound only with its whole gang.
@@ -556,8 +530,7 @@ events:
     fields:
       - {name: request_id, type: cloud.shared.SchedulingRequestId}
       - {name: instance_id, type: cloud.shared.InstanceId}
-      - {name: tenant_id, type: cloud.shared.TenantId}
-      - {name: cluster_id, type: cloud.shared.ClusterId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: min_isolation, type: cloud.shared.IsolationLevel}
       - {name: priority, type: cloud.shared.PriorityClassName}
 
@@ -686,7 +659,7 @@ commands:
   # §10: the scheduler's input. Issued by the control plane when an instance must start
   # (workloads domain), as the Scheduler system actor.
   # Wave 4 (§14 line 596, edge form): R1 (cloud.workloads.InstanceCreated) invokes this command
-  # with a binding, so every input is a field that event carries: instance_id, account_id,
+  # with a binding, so every input is a field that event carries: instance_id, scope_id,
   # formation_id, claims, minimum_isolation (mapped to min_isolation), zones, priority. R3 reaches
   # it through R1: an evicted replica leaves its service's count (cloud.workloads.InstanceEvicted
   # -> RecordReplicaEnded), the level loop creates a new instance, and that instance's
@@ -704,7 +677,7 @@ commands:
       display: Ask to schedule an instance
     input:
       - {name: instance_id, type: cloud.shared.InstanceId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: cloud.shared.FormationId}
       - {name: claims, type: List<cloud.workloads.ClaimRequest>}
       - {name: min_isolation, type: cloud.shared.IsolationLevel}
@@ -715,8 +688,8 @@ commands:
       - name: no-claims
         when: claims.count == 0
         error: cloud.scheduling.NoClaims
-      - name: unknown-account
-        when_related: {via: input.account_id, exists: false}
+      - name: unknown-scope
+        when_related: {via: input.scope_id, exists: false}
         error: cloud.scheduling.NotFound
       # hardening pass 1 scheduling:589, :591: the instance and the formation exist; their ties to
       # the account follow every existence check (ESS answers existence first).
@@ -736,13 +709,13 @@ commands:
       # hardening pass 1 scheduling:589: the instance is tied to the request's account, so the
       # request's tenant (read from the account) is the instance's and `shared-kernel` compares the
       # right tenant. Another account's instance answers as a missing one.
-      - name: instance-of-other-account
-        when_related: {via: input.instance_id, predicate: account_id != input.account_id}
+      - name: instance-of-other-scope
+        when_related: {via: input.instance_id, predicate: scope_id != input.scope_id}
         error: cloud.scheduling.NotFound
       # hardening pass 1 scheduling:591: the formation is tied to the request's account; another
       # account's formation answers as a missing one.
-      - name: formation-of-other-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.scheduling.NotFound
       # hardening pass 1 scheduling:591: the formation is the one the instance's workload runs in.
       - name: formation-not-instances
@@ -775,29 +748,18 @@ commands:
       - name: gang-closed
         when_related: {via: input.gang_id, predicate: state != Forming}
         error: cloud.scheduling.GangClosed
-      # The gang's tenant against the tenant of the request's account.
-      - name: gang-of-other-tenant
-        when_related:
-          entity: cloud.scheduling.Gang
-          where:
-            all:
-              - gang_id == input.gang_id
-              - not:
-                  exists:
-                    in: {entity: weft.accounts.Account}
-                    as: a
-                    that: {all: ["a.account_id == input.account_id", "a.tenant_id == tenant_id"]}
-          exists: true
+      # The gang belongs to the scope of the request (weft compared the gang's tenant with the
+      # tenant of the request's account).
+      - name: gang-of-other-scope
+        when_related: {via: input.gang_id, predicate: scope_id != input.scope_id}
         error: cloud.scheduling.RequestMismatch
       - name: requested
         creates: cloud.scheduling.SchedulingRequest
         instance: request_id
         sets:
           instance_id: input.instance_id
-          tenant_id: {related: {via: input.account_id, field: tenant_id}}
-          account_id: input.account_id
+          scope_id: input.scope_id
           formation_id: input.formation_id
-          cluster_id: {related: {via: input.formation_id, field: cluster_id}}
           claims: input.claims
           min_isolation: input.min_isolation
           zones: input.zones
@@ -813,8 +775,7 @@ commands:
           cloud.scheduling.SchedulingRequested:
             request_id: {generated: true}
             instance_id: input.instance_id
-            tenant_id: {related: {via: input.account_id, field: tenant_id}}
-            cluster_id: {related: {via: input.formation_id, field: cluster_id}}
+            scope_id: input.scope_id
             min_isolation: input.min_isolation
             priority: input.priority
 
@@ -927,14 +888,12 @@ commands:
       display: Place an instance on a node
     input:
       - {name: request_id, type: cloud.shared.SchedulingRequestId}
-      - {name: tenant_id, type: cloud.shared.TenantId}
       # hardening pass 1 scheduling:767: the request's account, as PendingRequests shows it, so
       # the bindings' claims can be tied to it in one walk (a binding names its claim, the claim
       # its account; the request's account is not reachable inside that walk otherwise).
-      - {name: account_id, type: cloud.shared.AccountId}
-      # design:tenant-clusters step 3: the request's cluster, as PendingRequests shows it, for the
-      # same reason as account_id: the walks over node pools below compare with it.
-      - {name: cluster_id, type: cloud.shared.ClusterId}
+      # cloudspec (D1 A): the request's scope; it also replaces weft's `tenant_id` input, which
+      # the kernel rule compared.
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: node_id, type: cloud.shared.NodeId}
       # design:tenant-clusters step 3: the node's pool as cloud.infrastructure.Node holds it (absent
       # for a node in no pool); `node-pool-differs` ties it to the node.
@@ -943,12 +902,13 @@ commands:
       - {name: isolation, type: cloud.shared.IsolationLevel}
       - {name: bindings, type: List<cloud.shared.BindingId>}
       # design:tenant-clusters step 2b, scheduling: the topology of the request's cluster, as the
-      # Scheduler reads it from weft.cluster's views, like account_id and cluster_id above. The
+      # Scheduler reads it from weft.cluster's views, like scope_id and cluster_id above. The
       # node's pool as a cluster pool (absent for a shared pool), the node's group (absent: no
       # topology, or the pool is in no group), and the groups of the formation's active placements.
       # Guards tie the first two to the node; the Scheduler's word is taken that peer_groups is
       # complete and that a group is given where one exists (design, "Not checked").
-      - {name: cluster_node_pool_id, type: Optional<cloud.shared.ClusterNodePoolId>}
+      # cloudspec: weft's `cluster_node_pool_id` input is cut; a topology group lists node pools
+      # (cloud.shared.NodePoolId), and `group-not-of-node` reads input.node_pool_id.
       - {name: topology_group_id, type: Optional<cloud.shared.TopologyGroupId>}
       - {name: peer_groups, type: List<cloud.shared.TopologyGroupId>}
       # The decision instant on the Scheduler's clock, never minted: it starts the assignment's
@@ -966,9 +926,6 @@ commands:
       - name: no-such-node
         when_related: {via: input.node_id, exists: false}
         error: cloud.scheduling.NotFound
-      - name: no-such-cluster
-        when_related: {via: input.cluster_id, exists: false}
-        error: cloud.scheduling.NotFound
       - name: not-pending
         when_related: {via: input.request_id, predicate: state != Pending}
         error: cloud.scheduling.StateConflict
@@ -978,20 +935,13 @@ commands:
           where: {all: ["request_id == input.request_id", {state: [Reserved, Bound, Evicting]}]}
           exists: true
         error: cloud.scheduling.RequestReserved
-      - name: other-tenant
-        when_related: {via: input.request_id, predicate: tenant_id != input.tenant_id}
-        error: cloud.scheduling.RequestMismatch
       # hardening pass 1 scheduling:767: the account named is the request's.
-      - name: other-account
-        when_related: {via: input.request_id, predicate: account_id != input.account_id}
-        error: cloud.scheduling.RequestMismatch
-      # design:tenant-clusters step 3: the cluster named is the request's.
-      - name: other-cluster
-        when_related: {via: input.request_id, predicate: cluster_id != input.cluster_id}
+      - name: other-scope
+        when_related: {via: input.request_id, predicate: scope_id != input.scope_id}
         error: cloud.scheduling.RequestMismatch
       # hardening pass 1 scheduling:767: every binding placed holds a claim of the request's
       # account, never another account's devices or volumes.
-      - name: binding-of-other-account
+      - name: binding-of-other-scope
         when_related:
           entity: cloud.claims.Binding
           where:
@@ -1001,7 +951,7 @@ commands:
                   exists:
                     in: {entity: cloud.claims.Claim}
                     as: c
-                    that: {all: ["c.claim_id == claim_id", "c.account_id == input.account_id"]}
+                    that: {all: ["c.claim_id == claim_id", "c.scope_id == input.scope_id"]}
           exists: true
         error: cloud.scheduling.RequestMismatch
       # hardening pass 1 scheduling:767: a binding with a node is a binding on the node placed on.
@@ -1027,33 +977,9 @@ commands:
         when: {isolation: [ProcessSandbox]}
         when_related: {via: input.request_id, predicate: min_isolation == Container}
         error: cloud.scheduling.IsolationTooWeak
-      # design:tenant-clusters step 3: "a cluster's minimum isolation raises a workload's minimum,
-      # never lowers it". The cluster's minimum is read when the instance is placed, beside the
-      # request's (the workload's), so the placement is at least the stronger of the two.
-      # OPEN: the decision's `min_isolation` (carried to PlacementBound and the node's assignment)
-      # stays the request's; should it carry the stronger of request and cluster? Taken: no, the
-      # placed `isolation` already satisfies both.
-      - name: below-cluster-microvm
-        when: {isolation: [UserKernel, Container, ProcessSandbox]}
-        when_related: {via: input.cluster_id, predicate: min_isolation == MicroVm}
-        error: cloud.scheduling.IsolationTooWeak
-      - name: below-cluster-user-kernel
-        when: {isolation: [Container, ProcessSandbox]}
-        when_related: {via: input.cluster_id, predicate: min_isolation == UserKernel}
-        error: cloud.scheduling.IsolationTooWeak
-      - name: below-cluster-container
-        when: {isolation: [ProcessSandbox]}
-        when_related: {via: input.cluster_id, predicate: min_isolation == Container}
-        error: cloud.scheduling.IsolationTooWeak
-      # design:tenant-clusters step 2 "zones it may use": a placement outside the cluster's zones is
-      # refused, beside the formation's zones (`outside-zones`). A cluster has at least one zone
-      # (weft.cluster NoZones), so there is no "empty means any" here; `node-zone-differs` ties
-      # input.zone to the node's zone.
-      - name: outside-cluster-zones
-        when_related:
-          via: input.cluster_id
-          predicate: {not: {exists: {in: zones, as: z, that: "z == input.zone"}}}
-        error: cloud.scheduling.ZoneMismatch
+      # cloudspec (C2): weft's guards on the request's tenant cluster (below-cluster-microvm,
+      # below-cluster-user-kernel, below-cluster-container, outside-cluster-zones) are cut with
+      # SchedulingRequest.cluster_id; tenant clusters are the multi-tenant example's.
       - name: outside-zones
         when_related:
           via: input.request_id
@@ -1066,65 +992,26 @@ commands:
           where:
             all:
               - "node_id == input.node_id"
-              - "tenant_id != input.tenant_id"
+              - "scope_id != input.scope_id"
               - {isolation: [UserKernel, Container, ProcessSandbox]}
               - {state: [Reserved, Bound, Evicting]}
           exists: true
-        error: cloud.scheduling.TenantKernelShared
+        error: cloud.scheduling.ScopeKernelShared
       # §9 (cluster, layer 1): the node's lifecycle state, zone and observed isolation facts are
       # stored on cloud.infrastructure.Node, so these are guards on its row, not external facts.
       - name: node-not-schedulable
         when_related: {via: input.node_id, predicate: state != Ready}
         error: cloud.scheduling.NodeNotSchedulable
-      # §11 (Channels: "one long-lived session per node"; Assign is sent over it): a Ready node
-      # whose session is lost or closed cannot take the assignment, and weft.nodes.Assign refuses
-      # `no-open-session`. Refused here, before units are reserved (weft-sim full setup,
-      # 2026-11-26: a placement on a silent node made r4-assign retry without bound, one
-      # PlaceInstance ran over 250 s). A session lost between this check and the assignment is
-      # dropped by r4-assign (ess/components.yaml).
-      - name: node-not-connected
-        when_related:
-          entity: weft.nodes.NodeSession
-          where:
-            all:
-              - node_id == input.node_id
-              - state == Open
-          exists: false
-        error: cloud.scheduling.NodeNotConnected
+      # cloudspec: weft's `node-not-connected` (no open weft.nodes.NodeSession of the node) is cut;
+      # node sessions are weft's runtime records. A placement on a node without a session is
+      # refused by the runtime that assigns it.
       - name: node-zone-differs
         when_related: {via: input.node_id, predicate: zone != input.zone}
         error: cloud.scheduling.ZoneMismatch
-      # design:tenant-clusters step 3: "PlaceInstance refuses a node whose pool is not the
-      # cluster's (the default cluster: the cloud's shared pools)". Three guards, each on stored
-      # rows (cloud.infrastructure.Node, weft.cluster.Cluster and ClusterNodePool, layers 1 and 3):
-      # - the node is in the cluster's cloud;
-      # - the node's pool is not the dedicated pool of another cluster. This one guard holds both
-      #   directions: an account cluster's dedicated pools take only its own instances, and the
-      #   default cluster, whose pools no ClusterNodePool claims, never lands on a dedicated pool;
-      # - a cluster with dedicated pools runs only on them. design default taken: an account
-      #   cluster's instances do not use the cloud's shared pools once it has a dedicated pool that
-      #   is not Removed (a Requested pool counts: its instances wait for it, default deny). An
-      #   account cluster with no dedicated pool runs on the shared pools, as the default cluster.
-      #   A node in no pool (node_pool_id absent) is a shared node.
-      # A pool row's state is not read by the second guard: a Removed pool's infrastructure pool is
-      # deleted with its nodes, and a claim that outlives it refuses rather than admits.
-      - name: node-in-other-cloud
-        when_related:
-          entity: cloud.infrastructure.Node
-          where:
-            all:
-              - node_id == input.node_id
-              - not:
-                  exists:
-                    in: {entity: weft.cluster.Cluster}
-                    as: c
-                    that: {all: ["c.cluster_id == input.cluster_id", "c.cloud_id == cloud_id"]}
-          exists: true
-        error: cloud.scheduling.NodeOutsideCluster
-      # The node's pool is an input tied to the node row (`node-pool-differs`): the third guard
-      # needs the cluster's pools and the node's pool in one walk, and Node inside ClusterNodePool
-      # inside a row walk nests two walks, which ESS 0.99.2 refuses (ESS-COMMAND-005 on the
-      # one-walk form, 2026-11-26).
+      # cloudspec (C2): weft's guards that keep a placement inside its tenant cluster's cloud and
+      # dedicated pools (node-in-other-cloud, node-in-other-clusters-pool,
+      # node-outside-dedicated-pools, cluster-pool-differs) are cut; tenant clusters are the
+      # multi-tenant example's. The node's pool stays an input tied to the node row.
       - name: node-pool-differs
         when_related:
           via: input.node_id
@@ -1133,50 +1020,11 @@ commands:
               - {all: ["defined(node_pool_id)", "node_pool_id != input.node_pool_id"]}
               - {all: ["not defined(node_pool_id)", "defined(input.node_pool_id)"]}
         error: cloud.scheduling.RequestMismatch
-      - name: node-in-other-clusters-pool
-        when_related:
-          entity: weft.cluster.ClusterNodePool
-          where:
-            all:
-              - cluster_id != input.cluster_id
-              - defined(node_pool_id)
-              - node_pool_id == input.node_pool_id
-          exists: true
-        error: cloud.scheduling.NodeOutsideCluster
-      - name: node-outside-dedicated-pools
-        when_related:
-          entity: weft.cluster.ClusterNodePool
-          where:
-            all:
-              - cluster_id == input.cluster_id
-              - state != Removed
-              - not:
-                  exists:
-                    in: {entity: weft.cluster.ClusterNodePool}
-                    as: p
-                    that: {all: ["p.cluster_id == cluster_id", "defined(p.node_pool_id)", "p.node_pool_id == input.node_pool_id"]}
-          exists: true
-        error: cloud.scheduling.NodeOutsideCluster
       # design:tenant-clusters step 2b, scheduling: a placement that crosses a closed link is
-      # refused. Three guards, each one walk (ESS 0.99.2): the cluster pool is the node's pool and
-      # the request's cluster's; the group is Active, of the cluster, and lists that pool; no
-      # declared link with crossable false joins the group and a peer group, either direction.
-      # Derived links are crossable (weft.cluster TopologyLink OPEN), so only a Custom topology's
-      # declared links refuse.
-      - name: cluster-pool-differs
-        when: defined(input.cluster_node_pool_id)
-        when_related:
-          entity: weft.cluster.ClusterNodePool
-          where:
-            all:
-              - cluster_node_pool_id == input.cluster_node_pool_id
-              - any:
-                  - cluster_id != input.cluster_id
-                  - not defined(node_pool_id)
-                  - not defined(input.node_pool_id)
-                  - {all: ["defined(node_pool_id)", "defined(input.node_pool_id)", "node_pool_id != input.node_pool_id"]}
-          exists: true
-        error: cloud.scheduling.TopologyMismatch
+      # refused. Two guards, each one walk (ESS 0.99.2): the group is Active and lists the node's
+      # pool; no declared link with crossable false joins the group and a peer group, either
+      # direction. Derived links are crossable (cloud.topology TopologyLink OPEN), so only a Custom
+      # topology's declared links refuse.
       - name: group-not-of-node
         when: defined(input.topology_group_id)
         when_related:
@@ -1186,9 +1034,8 @@ commands:
               - topology_group_id == input.topology_group_id
               - any:
                   - state != Active
-                  - cluster_id != input.cluster_id
-                  - not defined(input.cluster_node_pool_id)
-                  - not: {exists: {in: node_pools, as: p, that: "p == input.cluster_node_pool_id"}}
+                  - not defined(input.node_pool_id)
+                  - not: {exists: {in: node_pools, as: p, that: "p == input.node_pool_id"}}
           exists: true
         error: cloud.scheduling.TopologyMismatch
       - name: crosses-closed-link
@@ -1234,7 +1081,7 @@ commands:
       # rows inside `exists` over `claims` and `not:`, which ESS 0.99.2 synthesis does not arrange;
       # written as a guard it cost every PlaceInstance branch its scenario (run 2026-11-26).
       - name: quota-exceeded
-        external: the claims exceed the remaining quota at some level of the account tree
+        external: the claims exceed the remaining quota the deployment sets on the scope
         error: cloud.scheduling.QuotaExceeded
       # §6: a device is bindable only after its wipe (cloud.inventory.Device: release -> Wiping ->
       # wiped -> Free). Kept external, though the fact is stored: a device a reserved binding of
@@ -1253,8 +1100,7 @@ commands:
         sets:
           request_id: input.request_id
           instance_id: {related: {via: input.request_id, field: instance_id}}
-          tenant_id: input.tenant_id
-          account_id: {related: {via: input.request_id, field: account_id}}
+          scope_id: {related: {via: input.request_id, field: scope_id}}
           node_id: input.node_id
           zone: input.zone
           isolation: input.isolation
@@ -1407,11 +1253,11 @@ commands:
     naming:
       display: Register a gang
     input:
-      - {name: tenant_id, type: cloud.shared.TenantId}
+      # cloudspec (D1 A): weft's `tenant_id` input is cut; the gang is stored per scope.
       # hardening pass 1 scheduling:982: the account of the gang Job's workload. The job is tied to
       # the tenant through it in two one-level tests (job -> workload -> account -> tenant in one
       # test nests two row walks, which ESS 0.99.2 refuses). Not stored: the gang stays per tenant.
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: job_id, type: cloud.shared.JobId}
       - {name: size, type: Integer}
     outcomes:
@@ -1420,22 +1266,18 @@ commands:
         error: cloud.scheduling.InvalidGangSize
       # hardening pass 1 scheduling:982: the job and the account exist; another tenant's job or
       # account answers as a missing one.
-      - name: unknown-account
-        when_related: {via: input.account_id, exists: false}
+      - name: unknown-scope
+        when_related: {via: input.scope_id, exists: false}
         error: cloud.scheduling.NotFound
       - name: unknown-job
         when_related: {via: input.job_id, exists: false}
-        error: cloud.scheduling.NotFound
-      # hardening pass 1 scheduling:982: the account is of the gang's tenant.
-      - name: account-of-other-tenant
-        when_related: {via: input.account_id, predicate: tenant_id != input.tenant_id}
         error: cloud.scheduling.NotFound
       # hardening pass 1 scheduling:982: §4 Shape: only a `gang` Job has a gang.
       - name: job-not-gang
         when_related: {via: input.job_id, predicate: gang == false}
         error: cloud.scheduling.JobNotGang
       # hardening pass 1 scheduling:982: the job's workload is of that account.
-      - name: job-of-other-account
+      - name: job-of-other-scope
         when_related:
           entity: cloud.workloads.Job
           where:
@@ -1445,14 +1287,14 @@ commands:
                   exists:
                     in: {entity: cloud.workloads.Workload}
                     as: w
-                    that: {all: ["w.workload_id == workload_id", "w.account_id == input.account_id"]}
+                    that: {all: ["w.workload_id == workload_id", "w.scope_id == input.scope_id"]}
           exists: true
         error: cloud.scheduling.NotFound
       - name: registered
         creates: cloud.scheduling.Gang
         instance: gang_id
         sets:
-          tenant_id: input.tenant_id
+          scope_id: input.scope_id
           job_id: input.job_id
           size: input.size
           registered_at: {generated: true}
@@ -1721,10 +1563,10 @@ commands:
       #   synthesis no longer arranged any outcome of this command.
       # Open for the owner: make these guards once ESS arranges them, or leave them to weft.infrastructure.
       - name: node-not-in-pool
-        external: the cluster domain finds the node in another pool, in no pool, or not at all
+        external: the infrastructure block finds the node in another pool, in no pool, or not at all
         error: cloud.scheduling.RequestMismatch
       - name: pool-at-minimum
-        external: the cluster domain finds the node pool at its minimum size
+        external: the infrastructure block finds the node pool at its minimum size
         error: cloud.scheduling.PoolAtLimit
       - name: requested
         creates: cloud.scheduling.ScaleRequest
@@ -1803,10 +1645,8 @@ views:
     fields:
       - {name: request_id, type: cloud.shared.SchedulingRequestId}
       - {name: instance_id, type: cloud.shared.InstanceId}
-      - {name: tenant_id, type: cloud.shared.TenantId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: cloud.shared.FormationId}
-      - {name: cluster_id, type: cloud.shared.ClusterId}
       - {name: claims, type: List<cloud.workloads.ClaimRequest>}
       - {name: min_isolation, type: cloud.shared.IsolationLevel}
       - {name: zones, type: List<cloud.shared.ZoneName>}
@@ -1830,9 +1670,7 @@ views:
     fields:
       - {name: request_id, type: cloud.shared.SchedulingRequestId}
       - {name: instance_id, type: cloud.shared.InstanceId}
-      - {name: tenant_id, type: cloud.shared.TenantId}
-      - {name: account_id, type: cloud.shared.AccountId}
-      - {name: cluster_id, type: cloud.shared.ClusterId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: min_isolation, type: cloud.shared.IsolationLevel}
       - {name: priority_value, type: Integer}
       - {name: gang_id, type: Optional<cloud.shared.GangId>}
@@ -1847,8 +1685,7 @@ views:
     fields:
       - {name: request_id, type: cloud.shared.SchedulingRequestId}
       - {name: instance_id, type: cloud.shared.InstanceId}
-      - {name: tenant_id, type: cloud.shared.TenantId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: gang_id, type: Optional<cloud.shared.GangId>}
       - {name: requested_at, type: Timestamp}
       - {name: unschedulable_reason, type: Optional<cloud.scheduling.UnschedulableReason>}
@@ -1865,10 +1702,8 @@ views:
     fields:
       - {name: request_id, type: cloud.shared.SchedulingRequestId}
       - {name: instance_id, type: cloud.shared.InstanceId}
-      - {name: tenant_id, type: cloud.shared.TenantId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: cloud.shared.FormationId}
-      - {name: cluster_id, type: cloud.shared.ClusterId}
       - {name: claims, type: List<cloud.workloads.ClaimRequest>}
       - {name: min_isolation, type: cloud.shared.IsolationLevel}
       - {name: zones, type: List<cloud.shared.ZoneName>}
@@ -1889,8 +1724,7 @@ views:
       - {name: decision_id, type: cloud.shared.PlacementDecisionId}
       - {name: request_id, type: cloud.shared.SchedulingRequestId}
       - {name: instance_id, type: cloud.shared.InstanceId}
-      - {name: tenant_id, type: cloud.shared.TenantId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: node_id, type: cloud.shared.NodeId}
       - {name: zone, type: cloud.shared.ZoneName}
       # design:tenant-clusters step 2b, scheduling: the Scheduler reads a formation's peer groups
@@ -1924,7 +1758,6 @@ views:
       - {name: decision_id, type: cloud.shared.PlacementDecisionId}
       - {name: request_id, type: cloud.shared.SchedulingRequestId}
       - {name: instance_id, type: cloud.shared.InstanceId}
-      - {name: tenant_id, type: cloud.shared.TenantId}
       - {name: node_id, type: cloud.shared.NodeId}
       - {name: zone, type: cloud.shared.ZoneName}
       - {name: isolation, type: cloud.shared.IsolationLevel}
@@ -1983,7 +1816,6 @@ views:
     fields:
       - {name: decision_id, type: cloud.shared.PlacementDecisionId}
       - {name: instance_id, type: cloud.shared.InstanceId}
-      - {name: tenant_id, type: cloud.shared.TenantId}
       - {name: isolation, type: cloud.shared.IsolationLevel}
       - {name: bindings, type: List<cloud.shared.BindingId>}
       - {name: state, type: cloud.scheduling.PlacementDecision.State}
@@ -2010,7 +1842,6 @@ views:
     consistency: read_your_writes
     fields:
       - {name: gang_id, type: cloud.shared.GangId}
-      - {name: tenant_id, type: cloud.shared.TenantId}
       - {name: job_id, type: cloud.shared.JobId}
       - {name: size, type: Integer}
       - {name: registered_at, type: Timestamp}

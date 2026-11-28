@@ -1,4 +1,6 @@
 # Moved from weft@6798e7d:ess/1-infrastructure/inventory.yaml.
+# Comments are weft's at that commit: "sketch", "section" and "design" cite weft's documents, and
+# where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
 # Inventory: the operator-owned resource classes and the devices the nodes report. Source:
 # docs/domain-sketch.md section 6 "Resources" (lines 384-405), the GPU wipe of section 10 (line
 # 459) and the node reports of section 11 (lines 468-470). Moved here from weft.resources
@@ -16,7 +18,7 @@ domain: cloud.inventory
 
 summary: >-
   The operator-owned inventory of what the nodes offer: resource classes and the devices each node
-  reports. No tenant owns anything here.
+  reports. No scope owns anything here.
 
 naming:
   wire: cloud

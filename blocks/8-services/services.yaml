@@ -1,4 +1,6 @@
 # Moved from weft@6798e7d: ess/7-services/catalog.yaml.
+# Comments are weft's at that commit: "sketch", "section" and "design" cite weft's documents, and
+# where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
 domain: cloud.services
 
 summary: >-
@@ -58,7 +60,7 @@ entities:
   # weft@6798e7d:ess/7-services/catalog.yaml:95
   - name: cloud.services.Engine
     naming:
-      summary: A versioned implementation behind one or more offering kinds; never shown to tenants.
+      summary: A versioned implementation behind one or more offering kinds; never shown to scopes.
     identity:
       name: engine_id
       type: cloud.shared.EngineId
@@ -86,7 +88,7 @@ entities:
   # weft@6798e7d:ess/7-services/catalog.yaml:122
   - name: cloud.services.Offering
     naming:
-      summary: A kind of managed service weft provides by name, with an API of its own.
+      summary: A kind of managed service the cloud provides by name, with an API of its own.
     identity:
       name: offering_id
       type: cloud.shared.OfferingId
@@ -164,13 +166,13 @@ entities:
   # weft@6798e7d:ess/7-services/catalog.yaml:198
   - name: cloud.services.ServiceInstance
     naming:
-      summary: One provisioned offering in an account or a formation, run as a system-owned formation.
+      summary: One provisioned offering in a scope or a formation, run as a system-owned formation.
     identity:
       name: service_instance_id
       type: cloud.shared.ServiceInstanceId
     fields:
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       # Present when the instance belongs to one formation of the account (lines 533-534 "or a
       # formation"); absent when it belongs to the account as a whole.
       - name: formation_id
@@ -218,11 +220,11 @@ entities:
         target: cloud.services.Engine
         cardinality: one
         via: engine_id
-      - name: account
+      - name: scope
         kind: references
-        target: weft.accounts.Account
+        target: cloud.scope.Scope
         cardinality: one
-        via: account_id
+        via: scope_id
       - name: formation
         kind: references
         target: cloud.architecture.Formation
@@ -318,8 +320,8 @@ entities:
         type: cloud.shared.ServiceInstanceId
       # The instance's account, copied when the backup is taken, so an account's backups are
       # listed without reading the instance.
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: failure_reason
         type: Optional<String>
     relations:
@@ -328,11 +330,11 @@ entities:
         target: cloud.services.ServiceInstance
         cardinality: one
         via: service_instance_id
-      - name: account
+      - name: scope
         kind: references
-        target: weft.accounts.Account
+        target: cloud.scope.Scope
         cardinality: one
-        via: account_id
+        via: scope_id
     lifecycle:
       initial: Taking
       states: [Taking, Completed, Failed]
@@ -434,13 +436,13 @@ errors:
     summary: The stated offering is not the service instance's offering.
   # weft@6798e7d:ess/7-services/catalog.yaml:641
   - name: cloud.services.ServiceNameTaken
-    summary: A live service instance with this name already exists in the account.
+    summary: A live service instance with this name already exists in the scope.
   # weft@6798e7d:ess/7-services/catalog.yaml:643
   - name: cloud.services.FormationNotFound
     summary: The named formation does not exist.
   # weft@6798e7d:ess/7-services/catalog.yaml:645
   - name: cloud.services.QuotaExceeded
-    summary: The plan's limits do not fit the remaining quota of the account or one of its parents.
+    summary: The plan's limits do not fit the remaining quota of the scope or one of its parents.
   # weft@6798e7d:ess/7-services/catalog.yaml:647
   - name: cloud.services.StillBound
     summary: An active binding still gives a component access to this service instance.
@@ -516,7 +518,7 @@ events:
   - name: cloud.services.ServiceInstanceProvisioning
     fields:
       - {name: service_instance_id, type: cloud.shared.ServiceInstanceId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: offering_id, type: cloud.shared.OfferingId}
       - {name: plan_id, type: cloud.shared.OfferingPlanId}
       - {name: system_formation_id, type: cloud.shared.FormationId}
@@ -852,7 +854,7 @@ commands:
     naming:
       display: Provision a service instance
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: Optional<cloud.shared.FormationId>}
       - {name: name, type: String}
       - {name: offering_id, type: cloud.shared.OfferingId}
@@ -861,8 +863,8 @@ commands:
     outcomes:
       # hardening pass 1 D3: the instance is provisioned only in the account the caller acts in;
       # another account answers as a missing record.
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.services.NotFound
       - name: no-such-offering
         when_related: {via: input.offering_id, exists: false}
@@ -871,15 +873,15 @@ commands:
         when_related: {via: input.plan_id, exists: false}
         error: cloud.services.PlanNotFound
       # Nothing crosses accounts (§ 1 lines 139-140): a formation of another account is refused.
-      # The formation's account is `cloud.architecture.Formation.account_id`; both formation guards
+      # The formation's account is `cloud.architecture.Formation.scope_id`; both formation guards
       # read the formation only when one is named.
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
         error: cloud.services.FormationNotFound
       # hardening pass 1 disclosure (catalog.yaml:1135): a formation of another account answers
       # as a missing one, right after the existence check, so its existence is not told.
-      - name: formation-outside-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-outside-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.services.FormationNotFound
       - name: offering-retired
         when_related: {via: input.offering_id, predicate: state == Retired}
@@ -893,7 +895,7 @@ commands:
       - name: name-taken
         when_related:
           entity: cloud.services.ServiceInstance
-          where: {all: ["account_id == input.account_id", "name == input.name", "state != Gone"]}
+          where: {all: ["scope_id == input.scope_id", "name == input.name", "state != Gone"]}
           exists: true
         error: cloud.services.ServiceNameTaken
       # § 1 lines 137-138 and § 12 line 477: quotas are checked at every level of the tree.
@@ -902,13 +904,13 @@ commands:
       # account above it, a walk up the parent chain no guard form reads. Same as
       # `cloud.claims.DeclareClaim` and `weft.resources`.
       - name: quota-exceeded
-        external: the plan's limits do not fit the remaining quota of the account or a parent
+        external: the plan's limits do not fit the remaining quota of the scope or a parent
         error: cloud.services.QuotaExceeded
       - name: provisioning
         creates: cloud.services.ServiceInstance
         instance: service_instance_id
         sets:
-          account_id: input.account_id
+          scope_id: input.scope_id
           formation_id: input.formation_id
           name: input.name
           offering_id: input.offering_id
@@ -922,7 +924,7 @@ commands:
         payload:
           cloud.services.ServiceInstanceProvisioning:
             service_instance_id: {generated: true}
-            account_id: input.account_id
+            scope_id: input.scope_id
             offering_id: input.offering_id
             plan_id: input.plan_id
             system_formation_id: {generated: true}
@@ -949,8 +951,8 @@ commands:
         error: cloud.services.NotFound
       # hardening pass 1 D3: only an instance of the account the caller acts in changes plan;
       # another account's instance answers as a missing one, before its offering is told.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.services.NotFound
       - name: offering-mismatch
         when_subject: {predicate: offering_id != input.offering_id}
@@ -966,7 +968,7 @@ commands:
         error: cloud.services.PlanNotOfOffering
       # Kept external: a walk up the account tree, as at ProvisionServiceInstance.
       - name: quota-exceeded
-        external: the new plan's limits do not fit the remaining quota of the account or a parent
+        external: the new plan's limits do not fit the remaining quota of the scope or a parent
         error: cloud.services.QuotaExceeded
       - name: updating
         moves: cloud.services.ServiceInstance.update
@@ -998,8 +1000,8 @@ commands:
         error: cloud.services.NotFound
       # hardening pass 1 D3: only an instance of the account the caller acts in; another
       # account's instance answers as a missing one, before its state is told.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.services.NotFound
       - name: gone
         when_subject: {predicate: {state: [Deprovisioning, Gone]}}
@@ -1130,8 +1132,8 @@ commands:
       - name: no-such-instance
         unknown_instance: true
         error: cloud.services.NotFound
-      # UNMAPPED (hardening pass 1 D3): the caller tie `when_subject: {predicate: account_id !=
-      # caller.account_id}` is refused beside the `still-bound` row set (ess 0.99.2,
+      # UNMAPPED (hardening pass 1 D3): the caller tie `when_subject: {predicate: scope_id !=
+      # caller.scope_id}` is refused beside the `still-bound` row set (ess 0.99.2,
       # ESS-COMMAND-009: one kind of related row per command), and a caller value is compared only
       # in `when:` or `when_subject:`. Not declared; the account check stays weft-api's. Open
       # question for ESS.
@@ -1188,15 +1190,15 @@ commands:
       # The service instance's account, stated by the caller so the instance (account-mismatch)
       # and the component's formation (cross-account) are each checked against it: a guard reads
       # one row at a time.
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: cloud.shared.FormationId}
       - {name: component, type: cloud.shared.ComponentName}
       - {name: mode, type: cloud.services.BindingMode}
     outcomes:
       # hardening pass 1 D3: the stated account is the account the caller acts in; with
       # account-mismatch and cross-account below, the instance and the formation are both of it.
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.services.NotFound
       - name: no-such-instance
         when_related: {via: input.service_instance_id, exists: false}
@@ -1207,8 +1209,8 @@ commands:
       # hardening pass 1 disclosure (catalog.yaml:1424): an instance of another account answers
       # as a missing one, ahead of every state check (was AccountMismatch). ESS answers every
       # existence check before any predicate, so it cannot sit directly after no-such-instance.
-      - name: account-mismatch
-        when_related: {via: input.service_instance_id, predicate: account_id != input.account_id}
+      - name: scope-mismatch
+        when_related: {via: input.service_instance_id, predicate: scope_id != input.scope_id}
         error: cloud.services.ServiceInstanceNotFound
       # § 1 lines 139-140: nothing crosses accounts unless an Export names it. An Export names an
       # endpoint (`weft.formations.Export.endpoint_id`), never a service instance, so a component
@@ -1216,8 +1218,8 @@ commands:
       # the instance's.
       # hardening pass 1 disclosure (catalog.yaml:1431): a formation of another account answers as
       # a missing one, right after the existence check (was CrossAccount).
-      - name: cross-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: cross-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.services.FormationNotFound
       - name: instance-unavailable
         when_related:
@@ -1274,20 +1276,20 @@ commands:
       # hardening pass 1 D3: the account the binding's service instance belongs to, stated by the
       # caller so it is checked against the caller (not-callers-account) and against the instance
       # (instance-of-other-account): a binding row carries no account of its own.
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
     outcomes:
       # hardening pass 1 D3: only a binding in the account the caller acts in is revoked; another
       # account's answers as a missing one.
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.services.NotFound
       - name: no-such-binding
         unknown_instance: true
         error: cloud.services.NotFound
-      - name: instance-of-other-account
+      - name: instance-of-other-scope
         when_related:
           entity: cloud.services.ServiceInstance
-          where: {all: ["service_instance_id == subject.service_instance_id", "account_id != input.account_id"]}
+          where: {all: ["service_instance_id == subject.service_instance_id", "scope_id != input.scope_id"]}
           exists: true
         error: cloud.services.NotFound
       - name: revoked
@@ -1349,11 +1351,11 @@ commands:
       # hardening pass 1 D3: the service instance's account, stated by the caller so it is checked
       # against the caller (not-callers-account) and against the instance (instance-foreign); a
       # guard compares the caller with an input or the subject only, and this command has none.
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
     outcomes:
       # hardening pass 1 D3: only in the account the caller acts in.
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.services.NotFound
       - name: no-such-instance
         when_related: {via: input.service_instance_id, exists: false}
@@ -1361,7 +1363,7 @@ commands:
       # hardening pass 1 D3: an instance of another account answers as a missing one, before its
       # durability or state is told.
       - name: instance-foreign
-        when_related: {via: input.service_instance_id, predicate: account_id != input.account_id}
+        when_related: {via: input.service_instance_id, predicate: scope_id != input.scope_id}
         error: cloud.services.ServiceInstanceNotFound
       - name: not-durable
         when_related: {via: input.service_instance_id, predicate: durability == Ephemeral}
@@ -1376,7 +1378,7 @@ commands:
         instance: backup_id
         sets:
           service_instance_id: input.service_instance_id
-          account_id: {related: {via: input.service_instance_id, field: account_id}}
+          scope_id: {related: {via: input.service_instance_id, field: scope_id}}
         emits: [cloud.services.BackupStarted]
         payload:
           cloud.services.BackupStarted:
@@ -1447,11 +1449,11 @@ commands:
       # hardening pass 1 D3: the service instance's account, stated by the caller so it is checked
       # against the caller (not-callers-account) and against the instance (instance-foreign); a
       # guard compares the caller with an input or the subject only, and this command has none.
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
     outcomes:
       # hardening pass 1 D3: only in the account the caller acts in.
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.services.NotFound
       - name: no-such-instance
         when_related: {via: input.service_instance_id, exists: false}
@@ -1462,7 +1464,7 @@ commands:
       # hardening pass 1 D3: an instance of another account answers as a missing one, before its
       # durability or state is told (after every existence check: ESS answers those first).
       - name: instance-foreign
-        when_related: {via: input.service_instance_id, predicate: account_id != input.account_id}
+        when_related: {via: input.service_instance_id, predicate: scope_id != input.scope_id}
         error: cloud.services.ServiceInstanceNotFound
       # hardening pass 1 disclosure (catalog.yaml:1640): a backup of another instance answers as a
       # missing one, before its state is told (was ForeignBackup).
@@ -1607,11 +1609,11 @@ views:
     source: cloud.services.ServiceInstance
     consistency: read_your_writes
     params:
-      - {name: account_id, type: cloud.shared.AccountId}
-    filter: account_id == param.account_id
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    filter: scope_id == param.scope_id
     fields:
       - {name: service_instance_id, type: cloud.shared.ServiceInstanceId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: Optional<cloud.shared.FormationId>}
       - {name: name, type: String}
       - {name: offering_id, type: cloud.shared.OfferingId}
@@ -1633,7 +1635,7 @@ views:
     filter: service_instance_id == param.service_instance_id
     fields:
       - {name: service_instance_id, type: cloud.shared.ServiceInstanceId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: Optional<cloud.shared.FormationId>}
       - {name: name, type: String}
       - {name: offering_id, type: cloud.shared.OfferingId}
@@ -1652,7 +1654,7 @@ views:
     consistency: read_your_writes
     fields:
       - {name: service_instance_id, type: cloud.shared.ServiceInstanceId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: offering_id, type: cloud.shared.OfferingId}
       - {name: kind, type: cloud.services.OfferingKind}
       - {name: engine_id, type: cloud.shared.EngineId}
@@ -1703,7 +1705,7 @@ views:
     fields:
       - {name: backup_id, type: cloud.shared.BackupId}
       - {name: service_instance_id, type: cloud.shared.ServiceInstanceId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: failure_reason, type: Optional<String>}
       - {name: state, type: cloud.services.Backup.State}
 

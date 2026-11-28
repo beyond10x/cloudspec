@@ -1,4 +1,6 @@
 # Moved from weft@6798e7d: ess/4-applications/formations.yaml.
+# Comments are weft's at that commit: "sketch", "section" and "design" cite weft's documents, and
+# where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
 domain: cloud.architecture
 
 summary: >-
@@ -63,13 +65,13 @@ entities:
   # weft@6798e7d:ess/4-applications/formations.yaml:79
   - name: cloud.architecture.Formation
     naming:
-      summary: A named set of components inside one account, with its private network, secret scope and quota slice.
+      summary: A named set of components inside one scope, with its private network, secret scope and quota slice.
     identity:
       name: formation_id
       type: cloud.shared.FormationId
     fields:
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: name
         type: cloud.architecture.FormationName
       # The private network's DNS domain, `<formation>.internal` (section 3, `InternalName`: `orders.shop.internal`).
@@ -89,10 +91,8 @@ entities:
       # an error of its own would); the scheduler meets such a zone as one with no node.
       - name: zones
         type: List<cloud.shared.ZoneName>
-      # design:tenant-clusters step 3 (integrator, 2026-11-26): the tenant cluster the formation
-      # deploys into; the CLI fills the cloud's default cluster. Fixed at creation.
-      - name: cluster_id
-        type: cloud.shared.ClusterId
+      # cloudspec (C2): weft's `cluster_id` (the tenant cluster the formation deploys into) is
+      # cut; tenant clusters are the multi-tenant example's.
     invariants:
       - forall: {in: quota_slice, as: q, that: q.amount >= 0}
     # OPEN: the sketch gives the formation no lifecycle. Taken: Active until retired; a retired
@@ -110,8 +110,7 @@ entities:
     relations:
       # Section 3: "named, inside one account". The account (layer 2, `weft.accounts`) stands on
       # its own and outlives the link: references.
-      - {name: account, kind: references, target: weft.accounts.Account, cardinality: one, via: account_id}
-      - {name: cluster, kind: references, target: weft.cluster.Cluster, cardinality: one, via: cluster_id}
+      - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
       # Section 10 line 456: a zone (layer 1, `weft.infrastructure`) stands on its own: references.
       - {name: allowed_zones, kind: references, target: cloud.infrastructure.Zone, cardinality: many, via: zones}
       - {name: revisions, kind: owns, target: cloud.architecture.FormationRevision, cardinality: many, via: formation_id}
@@ -176,8 +175,8 @@ entities:
         type: cloud.shared.FormationId
       # Isolation pass 2: the formation's account, copied at create, so a command on the
       # environment ties it to the caller's account without a second hop.
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: name
         type: cloud.architecture.EnvironmentName
       - name: quota_slice
@@ -197,7 +196,7 @@ entities:
       - name: expires_at
         type: Optional<Timestamp>
     relations:
-      - {name: account, kind: references, target: weft.accounts.Account, cardinality: one, via: account_id}
+      - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
     invariants:
       - forall: {in: quota_slice, as: q, that: q.amount >= 0}
     # OPEN: the sketch gives an environment no lifecycle. Taken: Active until retired, like the
@@ -391,15 +390,12 @@ errors:
   # weft@6798e7d:ess/4-applications/formations.yaml:498
   - name: cloud.architecture.FormationStateConflict
     summary: The formation is retired, so it takes no edit, and nothing changed.
-  # weft@6798e7d:ess/4-applications/formations.yaml:500
-  - name: cloud.architecture.NoSuchCluster
-    summary: The cluster does not exist, was deleted, or belongs to another account; nothing was created.
   # weft@6798e7d:ess/4-applications/formations.yaml:502
-  - name: cloud.architecture.NoSuchAccount
-    summary: The account does not exist or is closed, and nothing was created.
+  - name: cloud.architecture.NoSuchScope
+    summary: The scope does not exist or is closed, and nothing was created.
   # weft@6798e7d:ess/4-applications/formations.yaml:504
   - name: cloud.architecture.FormationNameTaken
-    summary: The account already has a formation of this name, and nothing was created.
+    summary: The scope already has a formation of this name, and nothing was created.
   # weft@6798e7d:ess/4-applications/formations.yaml:506
   - name: cloud.architecture.QuotaExceeded
     summary: The slice asked for exceeds the quota its parent has left, and nothing changed.
@@ -475,7 +471,7 @@ events:
   - name: cloud.architecture.FormationCreated
     fields:
       - {name: formation_id, type: cloud.shared.FormationId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: name, type: cloud.architecture.FormationName}
   # weft@6798e7d:ess/4-applications/formations.yaml:587
   - name: cloud.architecture.FormationQuotaSet
@@ -622,46 +618,26 @@ commands:
     naming:
       display: Create a formation
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: name, type: cloud.architecture.FormationName}
       # Section 10 line 456, the formation's zone rules (see Formation.zones). Empty: any zone.
       - {name: zones, type: List<cloud.shared.ZoneName>}
-      # design:tenant-clusters step 3: the cluster to deploy into.
-      - {name: cluster_id, type: cloud.shared.ClusterId}
     outcomes:
-      - name: no-such-account
-        external: the account does not exist or is closed
+      - name: no-such-scope
+        external: the scope does not exist or is closed
         before_row: true
-        error: cloud.architecture.NoSuchAccount
+        error: cloud.architecture.NoSuchScope
       # hardening pass 1 D3: the formation is created only in the account the request acts in;
       # another account answers as a missing one, so its existence is not disclosed.
-      - name: not-callers-account
-        when: account_id != caller.account_id
-        error: cloud.architecture.NoSuchAccount
-      # design:tenant-clusters step 3: a deleted cluster and another account's cluster answer as a
-      # missing one. The default cluster (no account) takes every account.
-      - name: no-such-cluster
-        when_related: {via: input.cluster_id, exists: false}
-        error: cloud.architecture.NoSuchCluster
-      - name: cluster-deleted
-        when_related: {via: input.cluster_id, predicate: state == Deleted}
-        error: cloud.architecture.NoSuchCluster
-      - name: cluster-of-other-account
-        when_related:
-          entity: weft.cluster.Cluster
-          where:
-            all:
-              - cluster_id == input.cluster_id
-              - defined(account_id)
-              - account_id != input.account_id
-          exists: true
-        error: cloud.architecture.NoSuchCluster
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
+        error: cloud.architecture.NoSuchScope
       - name: name-taken
         when_related:
           entity: cloud.architecture.Formation
           where:
             all:
-              - account_id == input.account_id
+              - scope_id == input.scope_id
               - name == input.name
           exists: true
         error: cloud.architecture.FormationNameTaken
@@ -669,17 +645,16 @@ commands:
         creates: cloud.architecture.Formation
         instance: formation_id
         sets:
-          account_id: input.account_id
+          scope_id: input.scope_id
           name: input.name
           internal_domain: {generated: true}
           quota_slice: []
           zones: input.zones
-          cluster_id: input.cluster_id
         emits: [cloud.architecture.FormationCreated]
         payload:
           cloud.architecture.FormationCreated:
             formation_id: {generated: true}
-            account_id: input.account_id
+            scope_id: input.scope_id
             name: input.name
 
   # Section 3, `Formation` "a quota slice"; section 1, `Quota`: "A child's quota is at most its
@@ -705,13 +680,13 @@ commands:
       # hardening pass 1 D3: a formation of another account answers as a missing one, before its
       # state is read.
       - name: not-callers-formation
-        when_subject: {predicate: account_id != caller.account_id}
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.architecture.NoSuchFormation
       - name: retired
         when_subject: {predicate: state == Retired}
         error: cloud.architecture.FormationStateConflict
       - name: over-quota
-        external: the slice exceeds the account's remaining quota of a resource class
+        external: the slice exceeds the scope's remaining quota of a resource class
         error: cloud.architecture.QuotaExceeded
       - name: set
         updates: cloud.architecture.Formation
@@ -739,7 +714,7 @@ commands:
       # hardening pass 1 D3: a formation of another account answers as a missing one, before its
       # releases or its state are read.
       - name: not-callers-formation
-        when_subject: {predicate: account_id != caller.account_id}
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.architecture.NoSuchFormation
       - name: releases-live
         external: a release of this formation is live
@@ -768,20 +743,20 @@ commands:
       - {name: formation_id, type: cloud.shared.FormationId}
       # Isolation pass 2: the account the request acts in, so the formation can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing formation (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.architecture.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
         error: cloud.architecture.NoSuchFormation
       # Isolation pass 2: a formation of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: formation-of-other-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
@@ -816,23 +791,23 @@ commands:
       - {name: formation_id, type: cloud.shared.FormationId}
       # Isolation pass 2: the account the request acts in, so the formation can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: name, type: cloud.architecture.EnvironmentName}
       # Design ci-cd-support § Security: production is marked when the environment is made.
       - {name: protected, type: Boolean}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing formation (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.architecture.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
         error: cloud.architecture.NoSuchFormation
       # Isolation pass 2: a formation of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: formation-of-other-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
@@ -851,7 +826,7 @@ commands:
         instance: environment_id
         sets:
           formation_id: input.formation_id
-          account_id: {related: {via: input.formation_id, field: account_id}}
+          scope_id: {related: {via: input.formation_id, field: scope_id}}
           name: input.name
           quota_slice: []
           origin: Manual
@@ -887,8 +862,8 @@ commands:
         error: cloud.architecture.NoSuchEnvironment
       # Isolation pass 2: only the environment's own account acts on it; another account's
       # environment answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.architecture.NoSuchEnvironment
       - name: retired
         when_subject: {predicate: state == Retired}
@@ -919,7 +894,7 @@ commands:
       - {name: formation_id, type: cloud.shared.FormationId}
       # Isolation pass 2: the account the request acts in, so the formation can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: name, type: cloud.architecture.EnvironmentName}
       - {name: source_repository, type: String}
       - {name: pull_request, type: Integer}
@@ -927,16 +902,16 @@ commands:
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing formation (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.architecture.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
         error: cloud.architecture.NoSuchFormation
       # Isolation pass 2: a formation of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: formation-of-other-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
@@ -955,7 +930,7 @@ commands:
         instance: environment_id
         sets:
           formation_id: input.formation_id
-          account_id: {related: {via: input.formation_id, field: account_id}}
+          scope_id: {related: {via: input.formation_id, field: scope_id}}
           name: input.name
           quota_slice: []
           origin: PullRequest
@@ -1034,8 +1009,8 @@ commands:
         error: cloud.architecture.NoSuchEnvironment
       # Isolation pass 2: only the environment's own account acts on it; another account's
       # environment answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.architecture.NoSuchEnvironment
       - name: retired
         moves: cloud.architecture.Environment.retire
@@ -1058,21 +1033,21 @@ commands:
       - {name: formation_id, type: cloud.shared.FormationId}
       # Isolation pass 2: the account the request acts in, so the formation can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: name, type: cloud.shared.ComponentName}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing formation (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.architecture.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
         error: cloud.architecture.NoSuchFormation
       # Isolation pass 2: a formation of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: formation-of-other-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
@@ -1113,13 +1088,13 @@ commands:
       - {name: formation_id, type: cloud.shared.FormationId}
       # Isolation pass 2: the account the request acts in, so the formation can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: component_id, type: cloud.shared.ComponentId}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing formation (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.architecture.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
@@ -1139,8 +1114,8 @@ commands:
         error: cloud.architecture.NoSuchComponent
       # Isolation pass 2: a formation of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: formation-of-other-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
@@ -1237,13 +1212,13 @@ commands:
       - {name: formation_id, type: cloud.shared.FormationId}
       # Isolation pass 2: the account the request acts in, so the formation can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: component_id, type: cloud.shared.ComponentId}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing formation (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.architecture.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
@@ -1256,8 +1231,8 @@ commands:
         error: cloud.architecture.NoSuchComponent
       # Isolation pass 2: a formation of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: formation-of-other-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
@@ -1357,13 +1332,13 @@ commands:
       - {name: formation_id, type: cloud.shared.FormationId}
       # Isolation pass 2: the account the request acts in, so the formation can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: link_id, type: cloud.shared.LinkId}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing formation (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.architecture.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
@@ -1376,8 +1351,8 @@ commands:
         error: cloud.architecture.NoSuchLink
       # Isolation pass 2: a formation of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: formation-of-other-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
@@ -1442,14 +1417,14 @@ commands:
       - {name: formation_id, type: cloud.shared.FormationId}
       # Isolation pass 2: the account the request acts in, so the formation can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: config_id, type: cloud.shared.ConfigId}
       - {name: data, type: "Map<String, String>"}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing formation (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.architecture.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
@@ -1462,8 +1437,8 @@ commands:
         error: cloud.architecture.NoSuchConfig
       # Isolation pass 2: a formation of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: formation-of-other-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
@@ -1491,13 +1466,13 @@ commands:
       - {name: formation_id, type: cloud.shared.FormationId}
       # Isolation pass 2: the account the request acts in, so the formation can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: config_id, type: cloud.shared.ConfigId}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing formation (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.architecture.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
@@ -1510,8 +1485,8 @@ commands:
         error: cloud.architecture.NoSuchConfig
       # Isolation pass 2: a formation of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: formation-of-other-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
@@ -1608,13 +1583,13 @@ commands:
       - {name: formation_id, type: cloud.shared.FormationId}
       # Isolation pass 2: the account the request acts in, so the formation can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: mount_id, type: cloud.shared.ConfigMountId}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing formation (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.architecture.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
@@ -1627,8 +1602,8 @@ commands:
         error: cloud.architecture.NoSuchMount
       # Isolation pass 2: a formation of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: formation-of-other-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
@@ -1711,14 +1686,14 @@ commands:
       - {name: formation_id, type: cloud.shared.FormationId}
       # Isolation pass 2: the account the request acts in, so the formation can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: override_id, type: cloud.shared.ConfigOverrideId}
       - {name: data, type: "Map<String, String>"}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing formation (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.architecture.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
@@ -1731,8 +1706,8 @@ commands:
         error: cloud.architecture.NoSuchOverride
       # Isolation pass 2: a formation of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: formation-of-other-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
@@ -1760,13 +1735,13 @@ commands:
       - {name: formation_id, type: cloud.shared.FormationId}
       # Isolation pass 2: the account the request acts in, so the formation can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: override_id, type: cloud.shared.ConfigOverrideId}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing formation (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.architecture.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
@@ -1779,8 +1754,8 @@ commands:
         error: cloud.architecture.NoSuchOverride
       # Isolation pass 2: a formation of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: formation-of-other-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
@@ -1808,7 +1783,7 @@ commands:
       - {name: formation_id, type: cloud.shared.FormationId}
       # Isolation pass 2: the account the request acts in, so the formation can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: environment_id, type: cloud.shared.EnvironmentId}
       - {name: component_id, type: cloud.shared.ComponentId}
       - {name: min_replicas, type: Integer}
@@ -1816,8 +1791,8 @@ commands:
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing formation (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.architecture.NoSuchFormation
       - name: bad-bounds
         when:
@@ -1837,8 +1812,8 @@ commands:
         error: cloud.architecture.NoSuchComponent
       # Isolation pass 2: a formation of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: formation-of-other-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
@@ -1892,15 +1867,15 @@ commands:
       - {name: formation_id, type: cloud.shared.FormationId}
       # Isolation pass 2: the account the request acts in, so the formation can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: scale_setting_id, type: cloud.shared.ScaleSettingId}
       - {name: min_replicas, type: Integer}
       - {name: max_replicas, type: Integer}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing formation (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.architecture.NoSuchFormation
       - name: bad-bounds
         when:
@@ -1920,8 +1895,8 @@ commands:
         error: cloud.architecture.NoSuchScaleSetting
       # Isolation pass 2: a formation of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: formation-of-other-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
@@ -1955,13 +1930,13 @@ commands:
       - {name: formation_id, type: cloud.shared.FormationId}
       # Isolation pass 2: the account the request acts in, so the formation can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: scale_setting_id, type: cloud.shared.ScaleSettingId}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing formation (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.architecture.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
@@ -1974,8 +1949,8 @@ commands:
         error: cloud.architecture.NoSuchScaleSetting
       # Isolation pass 2: a formation of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: formation-of-other-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.architecture.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
@@ -1999,19 +1974,14 @@ views:
     source: cloud.architecture.Formation
     consistency: read_your_writes
     params:
-      - {name: account_id, type: cloud.shared.AccountId}
-    filter: account_id == param.account_id
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    filter: scope_id == param.scope_id
     fields:
       - {name: formation_id, type: cloud.shared.FormationId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: name, type: cloud.architecture.FormationName}
       - {name: internal_domain, type: String}
       - {name: quota_slice, type: List<cloud.shared.ResourceAmount>}
-      # Sketch line 46 (`cluster`: "tenant clusters an account creates and deploys formations
-      # into"), design:tenant-clusters step 3: the cluster the formation deploys into, so a reader
-      # checks a placement against the formation's own cluster rather than the copy on
-      # scheduling.SchedulingRequest (weft-sim full setup, 2026-11-26).
-      - {name: cluster_id, type: cloud.shared.ClusterId}
       - {name: state, type: cloud.architecture.Formation.State}
 
   # Section 3, `FormationRevision`: the revisions of one formation, for `weft.deployments` to pick from.

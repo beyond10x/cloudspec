@@ -1,4 +1,6 @@
 # Moved from weft@6798e7d: ess/4-applications/formations.yaml, ess/5-runtime/edge.yaml.
+# Comments are weft's at that commit: "sketch", "section" and "design" cite weft's documents, and
+# where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
 domain: cloud.edge
 
 summary: >-
@@ -149,9 +151,6 @@ errors:
   # weft@6798e7d:ess/4-applications/formations.yaml:530
   - name: cloud.edge.RoutesRemain
     summary: A route still names this component or endpoint, and nothing changed.
-  # weft@6798e7d:ess/4-applications/formations.yaml:532
-  - name: cloud.edge.ExportsRemain
-    summary: An active export still shares this endpoint with another account, and nothing was removed.
   # weft@6798e7d:ess/4-applications/formations.yaml:534
   - name: cloud.edge.NoSuchEndpoint
     summary: No endpoint of this formation has this id, and nothing changed.
@@ -160,7 +159,7 @@ errors:
     summary: Another endpoint already holds this host, and nothing was created.
   # weft@6798e7d:ess/4-applications/formations.yaml:538
   - name: cloud.edge.HostNotVerified
-    summary: The account has not shown that it controls this host, and nothing was created.
+    summary: The scope has not shown that it controls this host, and nothing was created.
   # weft@6798e7d:ess/4-applications/formations.yaml:554
   - name: cloud.edge.NoSuchRoute
     summary: No route of this formation has this id, and nothing changed.
@@ -271,7 +270,7 @@ commands:
           exists: true
         error: cloud.edge.HostTaken
       - name: host-not-verified
-        external: the formation's account has not shown that it controls the host
+        external: the formation's scope has not shown that it controls the host
         error: cloud.edge.HostNotVerified
       - name: added
         creates: cloud.edge.Endpoint
@@ -295,13 +294,13 @@ commands:
       - {name: formation_id, type: cloud.shared.FormationId}
       # Isolation pass 2: the account the request acts in, so the formation can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: endpoint_id, type: cloud.shared.EndpointId}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing formation (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.edge.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
@@ -314,8 +313,8 @@ commands:
         error: cloud.edge.NoSuchEndpoint
       # Isolation pass 2: a formation of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: formation-of-other-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.edge.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}
@@ -329,16 +328,8 @@ commands:
           where: endpoint_id == input.endpoint_id
           exists: true
         error: cloud.edge.RoutesRemain
-      # Integration 2 (decided): an active export names the endpoint; revoke it first.
-      - name: exported
-        when_related:
-          entity: weft.formations.Export
-          where:
-            all:
-              - endpoint_id == input.endpoint_id
-              - state == Active
-          exists: true
-        error: cloud.edge.ExportsRemain
+      # cloudspec: weft's `exported` (an active weft.formations.Export names the endpoint) is cut;
+      # exports between accounts are the multi-tenant example's.
       - name: removed
         deletes: cloud.edge.Endpoint
         instance: endpoint_id
@@ -419,13 +410,13 @@ commands:
       - {name: formation_id, type: cloud.shared.FormationId}
       # Isolation pass 2: the account the request acts in, so the formation can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: route_id, type: cloud.shared.RouteId}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing formation (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.edge.NoSuchFormation
       - name: no-such-formation
         when_related: {via: input.formation_id, exists: false}
@@ -438,8 +429,8 @@ commands:
         error: cloud.edge.NoSuchRoute
       # Isolation pass 2: a formation of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: formation-of-other-account
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+      - name: formation-of-other-scope
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.edge.NoSuchFormation
       - name: retired
         when_related: {via: input.formation_id, predicate: state == Retired}

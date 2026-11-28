@@ -1,4 +1,6 @@
 # Moved from weft@6798e7d:ess/6-delivery/deployments.yaml.
+# Comments are weft's at that commit: "sketch", "section" and "design" cite weft's documents, and
+# where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
 # Deployments: what a user deploys, how weft translates it into a FormationRevision, and how a
 # revision reaches an environment as a release. Source: docs/domain-sketch.md section
 # "5. Deployments" (all of it), with "Goals, in order" items 2 to 5 and "Ecosystem formats".
@@ -354,13 +356,13 @@ entities:
   # weft@6798e7d:ess/6-delivery/deployments.yaml:331
   - name: cloud.deployments.DeploymentSource
     naming:
-      summary: A document a user deploys, by kind and content digest, that weft translates.
+      summary: A document a user deploys, by kind and content digest, that the cloud translates.
     identity:
       name: source_id
       type: cloud.shared.DeploymentSourceId
     fields:
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       # The formation the translation becomes a revision of (section 3: a formation is named
       # inside one account).
       - name: formation_id
@@ -382,9 +384,8 @@ entities:
       - name: submitted_at
         type: Timestamp
     relations:
-      - {name: account, kind: references, target: weft.accounts.Account, cardinality: one, via: account_id}
+      - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
       - {name: formation, kind: references, target: cloud.architecture.Formation, cardinality: one, via: formation_id}
-      - {name: submitter, kind: references, target: weft.accounts.Principal, cardinality: one, via: submitted_by}
     # UNMAPPED: embedded_in.parent_source_id names another DeploymentSource; a relation through a
     # member of an Optional struct is not a relation entry this file found. Open question for the
     # integrator: flatten it into a field `parent_source_id` with a `references` relation.
@@ -421,8 +422,8 @@ entities:
         type: cloud.shared.DeploymentSourceId
       # Isolation pass 2: the source's account, copied so a plan ties the translation to the
       # caller's account without a second hop.
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       # The source's formation, copied so a plan is checked against it.
       - name: formation_id
         type: cloud.shared.FormationId
@@ -456,7 +457,7 @@ entities:
         target: cloud.deployments.Translator
         cardinality: one
         via: translator_id
-      - {name: account, kind: references, target: weft.accounts.Account, cardinality: one, via: account_id}
+      - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
       - {name: formation, kind: references, target: cloud.architecture.Formation, cardinality: one, via: formation_id}
       - {name: environment, kind: references, target: cloud.architecture.Environment, cardinality: one, via: environment_id}
       # The revision this translation produced. formations.FormationRevision stores no
@@ -534,8 +535,8 @@ entities:
       type: cloud.shared.PlanId
     fields:
       # Isolation pass 2: the account of the translation or the release it was made from.
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: formation_id
         type: cloud.shared.FormationId
       - name: environment_id
@@ -575,11 +576,10 @@ entities:
         target: cloud.deployments.Release
         cardinality: one
         via: live_release_id
-      - {name: account, kind: references, target: weft.accounts.Account, cardinality: one, via: account_id}
+      - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
       - {name: formation, kind: references, target: cloud.architecture.Formation, cardinality: one, via: formation_id}
       - {name: environment, kind: references, target: cloud.architecture.Environment, cardinality: one, via: environment_id}
       - {name: formation_revision, kind: references, target: cloud.architecture.FormationRevision, cardinality: one, via: formation_revision_id}
-      - {name: creator, kind: references, target: weft.accounts.Principal, cardinality: one, via: created_by}
     # OPEN: the sketch names no plan states. Taken: Simulating until the control plane records
     # the diff and simulation; Ready (simulation passed) or Blocked (named violations);
     # Discarded by the user. Applying a Ready plan creates its release; the plan stays Ready, and
@@ -613,8 +613,8 @@ entities:
       type: cloud.shared.ReleaseId
     fields:
       # Isolation pass 2: the plan's account, copied at apply.
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: formation_id
         type: cloud.shared.FormationId
       - name: environment_id
@@ -646,11 +646,10 @@ entities:
         target: cloud.deployments.Release
         cardinality: one
         via: rollback_of
-      - {name: account, kind: references, target: weft.accounts.Account, cardinality: one, via: account_id}
+      - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
       - {name: formation, kind: references, target: cloud.architecture.Formation, cardinality: one, via: formation_id}
       - {name: environment, kind: references, target: cloud.architecture.Environment, cardinality: one, via: environment_id}
       - {name: formation_revision, kind: references, target: cloud.architecture.FormationRevision, cardinality: one, via: formation_revision_id}
-      - {name: creator, kind: references, target: weft.accounts.Principal, cardinality: one, via: created_by}
       # "ReleaseStep: ordered steps of a release": a step has no meaning without its release.
       - name: steps
         kind: owns
@@ -831,7 +830,7 @@ errors:
   # weft@6798e7d:ess/6-delivery/deployments.yaml:798
   - name: cloud.deployments.NoTranslator
     summary: >-
-      No registered translator reads this source kind and format version, so weft cannot
+      No registered translator reads this source kind and format version, so the cloud cannot
       translate it (training sources, until their translator exists).
   # weft@6798e7d:ess/6-delivery/deployments.yaml:802
   - name: cloud.deployments.ValuesOnlyForHelm
@@ -881,7 +880,7 @@ errors:
   # weft@6798e7d:ess/6-delivery/deployments.yaml:834
   - name: cloud.deployments.KindNotMappable
     summary: >-
-      The Kubernetes kind is refused or OPEN in weft's checklist, so a translator cannot report it
+      The Kubernetes kind is refused or OPEN in the translator's checklist, so a translator cannot report it
       as mapped.
   # weft@6798e7d:ess/6-delivery/deployments.yaml:838
   - name: cloud.deployments.HasRefusedObjects
@@ -989,12 +988,6 @@ errors:
     summary: >-
       The drifted step has not succeeded (it runs, failed or was skipped), so it is not re-applied
       now.
-  # hardening pass 1 D1.
-  # weft@6798e7d:ess/6-delivery/deployments.yaml:913
-  - name: cloud.deployments.GateNotPassed
-    summary: >-
-      A deploy gate of the release's environment has no passed check for the release's plan, so
-      the release does not start.
   # hardening pass 1 (CompleteTranslation, RecordDrift, StartReleaseStep).
   # weft@6798e7d:ess/6-delivery/deployments.yaml:918
   - name: cloud.deployments.OutsideRelease
@@ -1018,7 +1011,7 @@ events:
   - name: cloud.deployments.SourceSubmitted
     fields:
       - {name: source_id, type: cloud.shared.DeploymentSourceId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: cloud.shared.FormationId}
       - {name: kind, type: cloud.deployments.SourceKind}
       - {name: source_digest, type: cloud.deployments.SourceDigest}
@@ -1235,7 +1228,7 @@ commands:
   # Section 5 "A user deploys a DeploymentSource"; CLI `weft deploy shop.yaml`,
   # `weft deploy chart/ --values prod.yaml`, `weft deploy system.yaml`.
   # The role binding itself is checked by the management API's authorization (section 2: "every
-  # management call is authorized against RoleBindings"), which sets caller.account_id; this
+  # management call is authorized against RoleBindings"), which sets caller.scope_id; this
   # command ties the account, the formation and each values file's environment to it.
   # The submitter is the caller (hardening pass 1 D2): the request no longer names it.
   # weft@6798e7d:ess/6-delivery/deployments.yaml:1131
@@ -1243,7 +1236,7 @@ commands:
     naming:
       display: Submit a deployment source
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: cloud.shared.FormationId}
       - {name: kind, type: cloud.deployments.SourceKind}
       - {name: format_version, type: cloud.deployments.SourceFormatVersion}
@@ -1258,8 +1251,8 @@ commands:
     outcomes:
       # hardening pass 1 D3: the account must be the one the request acts in; another account
       # answers like a missing row, so it is not disclosed.
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.deployments.NotFound
       - name: values-not-helm
         when:
@@ -1288,7 +1281,7 @@ commands:
         error: cloud.deployments.NoTranslator
       # hardening pass 1 W4 (see formation-missing).
       - name: formation-foreign
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.deployments.NotFound
       - name: translator-not-for-source
         when_related:
@@ -1325,7 +1318,7 @@ commands:
         creates: cloud.deployments.DeploymentSource
         instance: source_id
         sets:
-          account_id: input.account_id
+          scope_id: input.scope_id
           formation_id: input.formation_id
           kind: input.kind
           format_version: input.format_version
@@ -1339,7 +1332,7 @@ commands:
         payload:
           cloud.deployments.SourceSubmitted:
             source_id: {generated: true}
-            account_id: input.account_id
+            scope_id: input.scope_id
             formation_id: input.formation_id
             kind: input.kind
             source_digest: input.source_digest
@@ -1357,8 +1350,8 @@ commands:
         error: cloud.deployments.NotFound
       # hardening pass 1 D3: a source of another account than the one the request acts in answers
       # like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.deployments.NotFound
       - name: withdrawn
         moves: cloud.deployments.DeploymentSource.withdraw
@@ -1389,7 +1382,7 @@ commands:
       - {name: source_id, type: cloud.shared.DeploymentSourceId}
       # Isolation pass 2: the account the request acts in, so the source can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: source_kind, type: cloud.deployments.SourceKind}
       - {name: source_format_version, type: cloud.deployments.SourceFormatVersion}
       - {name: translator_id, type: cloud.shared.TranslatorId}
@@ -1397,8 +1390,8 @@ commands:
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing source (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.deployments.NotFound
       - name: environment-required
         when:
@@ -1420,8 +1413,8 @@ commands:
         error: cloud.deployments.NotFound
       # Isolation pass 2: a source of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: source-of-other-account
-        when_related: {via: input.source_id, predicate: account_id != input.account_id}
+      - name: source-of-other-scope
+        when_related: {via: input.source_id, predicate: scope_id != input.scope_id}
         error: cloud.deployments.NotFound
       - name: source-withdrawn
         when_related: {via: input.source_id, predicate: state == Withdrawn}
@@ -1472,7 +1465,7 @@ commands:
         instance: translation_id
         sets:
           source_id: input.source_id
-          account_id: {related: {via: input.source_id, field: account_id}}
+          scope_id: {related: {via: input.source_id, field: scope_id}}
           formation_id: {related: {via: input.source_id, field: formation_id}}
           source_digest: {related: {via: input.source_id, field: source_digest}}
           translator_id: input.translator_id
@@ -1689,14 +1682,14 @@ commands:
       - {name: translation_id, type: cloud.shared.TranslationId}
       # Isolation pass 2: the account the request acts in, so the translation can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: environment_id, type: cloud.shared.EnvironmentId}
       - {name: formation_revision_id, type: cloud.shared.FormationRevisionId}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing translation (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.deployments.NotFound
       - name: no-such-translation
         when_related: {via: input.translation_id, exists: false}
@@ -1707,8 +1700,8 @@ commands:
         error: cloud.deployments.NotFound
       # Isolation pass 2: a translation of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: translation-of-other-account
-        when_related: {via: input.translation_id, predicate: account_id != input.account_id}
+      - name: translation-of-other-scope
+        when_related: {via: input.translation_id, predicate: scope_id != input.scope_id}
         error: cloud.deployments.NotFound
       # hardening pass 1 disclosure (CreatePlan translation_id): the revision tie answers before
       # any state of the translation, with the not-found error, so a translation of another
@@ -1764,7 +1757,7 @@ commands:
         creates: cloud.deployments.Plan
         instance: plan_id
         sets:
-          account_id: {related: {via: input.translation_id, field: account_id}}
+          scope_id: {related: {via: input.translation_id, field: scope_id}}
           formation_id: {related: {via: input.translation_id, field: formation_id}}
           environment_id: input.environment_id
           formation_revision_id: input.formation_revision_id
@@ -1792,21 +1785,21 @@ commands:
       - {name: release_id, type: cloud.shared.ReleaseId}
       # Isolation pass 2: the account the request acts in, so the release can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: environment_id, type: cloud.shared.EnvironmentId}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing release (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.deployments.NotFound
       - name: no-such-release
         when_related: {via: input.release_id, exists: false}
         error: cloud.deployments.NotFound
       # Isolation pass 2: a release of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: release-of-other-account
-        when_related: {via: input.release_id, predicate: account_id != input.account_id}
+      - name: release-of-other-scope
+        when_related: {via: input.release_id, predicate: scope_id != input.scope_id}
         error: cloud.deployments.NotFound
       # hardening pass 1 disclosure (PlanRollback release_id): a release of another environment
       # answers like a missing one, before its state, so its existence is not disclosed.
@@ -1827,7 +1820,7 @@ commands:
         creates: cloud.deployments.Plan
         instance: plan_id
         sets:
-          account_id: {related: {via: input.release_id, field: account_id}}
+          scope_id: {related: {via: input.release_id, field: scope_id}}
           formation_id: {related: {via: input.release_id, field: formation_id}}
           environment_id: input.environment_id
           formation_revision_id: {related: {via: input.release_id, field: formation_revision_id}}
@@ -1911,8 +1904,8 @@ commands:
         error: cloud.deployments.NotFound
       # Isolation pass 2: only the plan's own account acts on it; another account's plan
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.deployments.NotFound
       - name: discarded
         moves: cloud.deployments.Plan.discard
@@ -1939,21 +1932,21 @@ commands:
       - {name: plan_id, type: cloud.shared.PlanId}
       # Isolation pass 2: the account the request acts in, so the plan can be tied to the
       # caller (a related row is not compared with the caller directly).
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: strategy, type: cloud.deployments.RolloutStrategy}
     outcomes:
       # Isolation pass 2: the account must be the one the request acts in; it reads no row and
       # answers like a missing plan (an input guard answers ahead of every row check).
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.deployments.NotFound
       - name: no-such-plan
         when_related: {via: input.plan_id, exists: false}
         error: cloud.deployments.NotFound
       # Isolation pass 2: a plan of another account answers like a missing one, after the
       # existence checks and before its state is read.
-      - name: plan-of-other-account
-        when_related: {via: input.plan_id, predicate: account_id != input.account_id}
+      - name: plan-of-other-scope
+        when_related: {via: input.plan_id, predicate: scope_id != input.scope_id}
         error: cloud.deployments.NotFound
       - name: simulation-violations
         when_related: {via: input.plan_id, predicate: state == Blocked}
@@ -1971,7 +1964,7 @@ commands:
         creates: cloud.deployments.Release
         instance: release_id
         sets:
-          account_id: {related: {via: input.plan_id, field: account_id}}
+          scope_id: {related: {via: input.plan_id, field: scope_id}}
           formation_id: {related: {via: input.plan_id, field: formation_id}}
           environment_id: {related: {via: input.plan_id, field: environment_id}}
           formation_revision_id: {related: {via: input.plan_id, field: formation_revision_id}}
@@ -2031,24 +2024,9 @@ commands:
               - state == Applying
           exists: true
         error: cloud.deployments.ReleaseInProgress
-      # hardening pass 1 D1: design ci-cd-support.md:58 "StartRelease refuses while a gate of the
-      # target environment has no passed check for the plan". Read as: an active gate of the
-      # release's environment for which no Passed weft.pipelines.GateCheck of the release's plan
-      # exists, so a gate with only Waiting or Failed checks, or with none, refuses.
-      - name: gate-not-passed
-        when_related:
-          entity: weft.pipelines.DeployGate
-          where:
-            all:
-              - environment_id == subject.environment_id
-              - state == Active
-              - not:
-                  exists:
-                    in: {entity: weft.pipelines.GateCheck}
-                    as: c
-                    that: {all: [c.deploy_gate_id == deploy_gate_id, c.plan_id == subject.plan_id, c.state == Passed]}
-          exists: true
-        error: cloud.deployments.GateNotPassed
+      # cloudspec: weft's `gate-not-passed` (an active weft.pipelines.DeployGate of the release's
+      # environment with no Passed GateCheck for its plan) is cut; deploy gates are the
+      # multi-tenant example's CI/CD.
       - name: started
         moves: cloud.deployments.Release.start
         instance: release_id
@@ -2691,11 +2669,11 @@ views:
     source: cloud.deployments.DeploymentSource
     consistency: read_your_writes
     params:
-      - {name: account_id, type: cloud.shared.AccountId}
-    filter: account_id == param.account_id
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    filter: scope_id == param.scope_id
     fields:
       - {name: source_id, type: cloud.shared.DeploymentSourceId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: cloud.shared.FormationId}
       - {name: kind, type: cloud.deployments.SourceKind}
       - {name: format_version, type: cloud.deployments.SourceFormatVersion}

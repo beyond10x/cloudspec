@@ -1,4 +1,6 @@
 # Moved from weft@6798e7d:ess/5-runtime/observability.yaml.
+# Comments are weft's at that commit: "sketch", "section" and "design" cite weft's documents, and
+# where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
 # Observability: log streams, metric series, alert rules and their alerts, notification targets,
 # telemetry sinks and the telemetry policy of a formation or environment. Source:
 # docs/domain-sketch.md "16. Observability (logs, metrics, traces)" (lines 613-641), with "15.
@@ -15,15 +17,15 @@
 # - Kept apart from metering (line 615-617): no price, no usage record, no meter here. Metering
 #   (layer 8) may meter the volume of telemetry ingested and stored; it reads this domain, never
 #   the other way.
-# - Isolation (line 638-639): every row of a tenant names its owner account; an account reads only
-#   its own rows (every user view is filtered by `account_id == param.account_id`, the caller's
-#   account bound by `weft.actors`). A node-level series names its node and no account; only the
-#   ClusterOperator reads it. Every guard below that crosses an account refuses; there is no
-#   fallback.
+# - Isolation (line 638-639; cloudspec, D1 A): every owned row names its scope; a caller reads
+#   only the rows of the scope it acts in (every user view is filtered by
+#   `scope_id == param.scope_id`, the caller's scope bound by `cloud.actors`). A node-level series
+#   names its node and no scope; only the ClusterOperator reads it. Every guard below that crosses
+#   a scope refuses; there is no fallback.
 domain: cloud.observability
 
 summary: >-
-  Logs, metrics, alerts and traces of instances, nodes and weft itself: which log streams, metric
+  Logs, metrics, alerts and traces of instances, nodes and the control plane itself: which log streams, metric
   series, alert rules, alerts, notification targets, telemetry sinks and telemetry policies exist,
   who owns them, and where telemetry is forwarded. docs/domain-sketch.md § 16.
 
@@ -103,14 +105,14 @@ entities:
   - name: cloud.observability.LogStream
     naming:
       summary: >-
-        The log of one process of one instance, or weft's own events about one instance, with the
+        The log of one process of one instance, or the control plane's own events about one instance, with the
         retention its stored lines are kept for.
     identity:
       name: log_stream_id
       type: cloud.shared.LogStreamId
     fields:
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: instance_id
         type: cloud.shared.InstanceId
       - name: node_id
@@ -138,7 +140,7 @@ entities:
       - retention_days >= 1
       - retention_days <= 365
     relations:
-      - {name: account, kind: references, target: weft.accounts.Account, cardinality: one, via: account_id}
+      - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
       - {name: instance, kind: references, target: cloud.workloads.Instance, cardinality: one, via: instance_id}
       - {name: node, kind: references, target: cloud.infrastructure.Node, cardinality: one, via: node_id}
     lifecycle:
@@ -164,14 +166,14 @@ entities:
   - name: cloud.observability.TelemetrySink
     naming:
       summary: >-
-        An outside receiver of one account's telemetry: an OTLP endpoint, a syslog endpoint or a
-        bucket of the account, for the signals it lists.
+        An outside receiver of one scope's telemetry: an OTLP endpoint, a syslog endpoint or a
+        bucket of the scope, for the signals it lists.
     identity:
       name: telemetry_sink_id
       type: cloud.shared.TelemetrySinkId
     fields:
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: name
         type: String
       - name: protocol
@@ -193,7 +195,7 @@ entities:
           - all: [protocol == Bucket, defined(bucket_id), not defined(endpoint)]
           - all: [protocol != Bucket, defined(endpoint), not defined(bucket_id)]
     relations:
-      - {name: account, kind: references, target: weft.accounts.Account, cardinality: one, via: account_id}
+      - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
       - {name: bucket, kind: references, target: cloud.resources.Bucket, cardinality: one, via: bucket_id}
     # Brief: configured, active, failing, removed. Configured until the first delivery is
     # confirmed; a failed delivery makes it Failing and a later one Active again.
@@ -216,13 +218,13 @@ entities:
   # weft@6798e7d:ess/5-runtime/observability.yaml:204
   - name: cloud.observability.NotificationTarget
     naming:
-      summary: "Where one account's alerts are sent: a webhook URL, an email address or a catalog queue."
+      summary: "Where one scope's alerts are sent: a webhook URL, an email address or a catalog queue."
     identity:
       name: notification_target_id
       type: cloud.shared.NotificationTargetId
     fields:
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: name
         type: String
       - name: kind
@@ -238,7 +240,7 @@ entities:
       - name: address
         type: String
     relations:
-      - {name: account, kind: references, target: weft.accounts.Account, cardinality: one, via: account_id}
+      - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
     lifecycle:
       initial: Active
       states:
@@ -266,8 +268,8 @@ entities:
   - name: cloud.observability.MetricSeries
     naming:
       summary: >-
-        One metric series, a name with its labels, of one instance (owned by its account) or of
-        one node (owned by no account); system series come from the node agent, custom ones from
+        One metric series, a name with its labels, of one instance (owned by its scope) or of
+        one node (owned by no scope); system series come from the node agent, custom ones from
         the instance.
     identity:
       name: metric_series_id
@@ -286,8 +288,8 @@ entities:
       # Present together: a series of an instance and its owner account.
       - name: instance_id
         type: Optional<cloud.shared.InstanceId>
-      - name: account_id
-        type: Optional<cloud.shared.AccountId>
+      - name: scope_id
+        type: Optional<cloud.shared.ScopeId>
       # Line 628-629 "authenticated by its workload identity": the identity document a custom
       # series was first pushed with, as RegisterInstanceSeries checked it; absent when the
       # registration named none (a System series). Kept so the check reads a declared relation.
@@ -297,12 +299,12 @@ entities:
         type: Timestamp
     invariants:
       - any:
-          - all: [defined(account_id), defined(instance_id)]
-          - all: [not defined(account_id), not defined(instance_id), source == System]
+          - all: [defined(scope_id), defined(instance_id)]
+          - all: [not defined(scope_id), not defined(instance_id), source == System]
     relations:
       - {name: node, kind: references, target: cloud.infrastructure.Node, cardinality: one, via: node_id}
       - {name: instance, kind: references, target: cloud.workloads.Instance, cardinality: one, via: instance_id}
-      - {name: account, kind: references, target: weft.accounts.Account, cardinality: one, via: account_id}
+      - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
       - {name: identity_document, kind: references, target: cloud.identity.IdentityDocument, cardinality: one, via: identity_document_id}
     # OPEN: when a series ends (its instance ended, no sample for a while, its retention passed).
     # Taken: retired by the control plane when its instance ends or its node is removed; its
@@ -328,14 +330,14 @@ entities:
   - name: cloud.observability.AlertRule
     naming:
       summary: >-
-        A condition over one metric series of an account, aggregated over a window and compared
+        A condition over one metric series of a scope, aggregated over a window and compared
         with a threshold, and the target its alerts are sent to.
     identity:
       name: alert_rule_id
       type: cloud.shared.AlertRuleId
     fields:
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: name
         type: String
       - name: metric_series_id
@@ -351,7 +353,7 @@ entities:
       - name: notification_target_id
         type: cloud.shared.NotificationTargetId
     relations:
-      - {name: account, kind: references, target: weft.accounts.Account, cardinality: one, via: account_id}
+      - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
       - {name: series, kind: references, target: cloud.observability.MetricSeries, cardinality: one, via: metric_series_id}
       - {name: target, kind: references, target: cloud.observability.NotificationTarget, cardinality: one, via: notification_target_id}
     # OPEN: silencing a rule for a while (disable, enable). Not written; delete and create again.
@@ -377,8 +379,8 @@ entities:
       name: alert_id
       type: cloud.shared.AlertId
     fields:
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: alert_rule_id
         type: cloud.shared.AlertRuleId
       - name: notification_target_id
@@ -399,7 +401,7 @@ entities:
       - name: notification_error
         type: Optional<String>
     relations:
-      - {name: account, kind: references, target: weft.accounts.Account, cardinality: one, via: account_id}
+      - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
       - {name: rule, kind: references, target: cloud.observability.AlertRule, cardinality: one, via: alert_rule_id}
       - {name: target, kind: references, target: cloud.observability.NotificationTarget, cardinality: one, via: notification_target_id}
     lifecycle:
@@ -431,8 +433,8 @@ entities:
       name: telemetry_policy_id
       type: cloud.shared.TelemetryPolicyId
     fields:
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: formation_id
         type: cloud.shared.FormationId
       - name: environment_id
@@ -466,7 +468,7 @@ entities:
       - traces_retention_days >= 1
       - traces_retention_days <= 365
     relations:
-      - {name: account, kind: references, target: weft.accounts.Account, cardinality: one, via: account_id}
+      - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
       - {name: formation, kind: references, target: cloud.architecture.Formation, cardinality: one, via: formation_id}
       - {name: environment, kind: references, target: cloud.architecture.Environment, cardinality: one, via: environment_id}
       - {name: logs_sink, kind: references, target: cloud.observability.TelemetrySink, cardinality: one, via: logs_sink_id}
@@ -496,7 +498,7 @@ errors:
     summary: No instance has this identity, and nothing changed.
   # weft@6798e7d:ess/5-runtime/observability.yaml:476
   - name: cloud.observability.ForeignInstance
-    summary: The instance belongs to another account, and nothing changed.
+    summary: The instance belongs to another scope, and nothing changed.
   # weft@6798e7d:ess/5-runtime/observability.yaml:478
   - name: cloud.observability.InstanceNotOnNode
     summary: The instance does not run on the calling node, and nothing changed.
@@ -528,8 +530,8 @@ errors:
   - name: cloud.observability.SinkInUse
     summary: An active telemetry policy routes a signal to this sink, so it was not removed.
   # weft@6798e7d:ess/5-runtime/observability.yaml:499
-  - name: cloud.observability.QueueNotInAccount
-    summary: The address names no queue of the account in the catalog, so no target was written.
+  - name: cloud.observability.QueueNotInScope
+    summary: The address names no queue of the scope in the catalog, so no target was written.
   # weft@6798e7d:ess/5-runtime/observability.yaml:501
   - name: cloud.observability.TargetInUse
     summary: An active alert rule names this target, so it was not removed.
@@ -570,7 +572,7 @@ errors:
     summary: The trace sampling ratio is outside 0 to 1, so no policy was written.
   # weft@6798e7d:ess/5-runtime/observability.yaml:527
   - name: cloud.observability.RetentionOverPlan
-    summary: A retention exceeds the bound of the account's plan, so no policy was written.
+    summary: A retention exceeds the bound of the scope's plan, so no policy was written.
   # weft@6798e7d:ess/5-runtime/observability.yaml:529
   - name: cloud.observability.UnknownFormation
     summary: No formation has this identity, so no policy was written.
@@ -597,8 +599,8 @@ errors:
   - name: cloud.observability.SinkSignalMismatch
     summary: The telemetry sink does not list the signal routed to it, so the policy was not written.
   # weft@6798e7d:ess/5-runtime/observability.yaml:546
-  - name: cloud.observability.AccountNotClosed
-    summary: The account does not exist or is still open, so none of its telemetry config was removed.
+  - name: cloud.observability.ScopeNotClosed
+    summary: The scope does not exist or is still open, so none of its telemetry config was removed.
   # weft@6798e7d:ess/5-runtime/observability.yaml:548
   - name: cloud.observability.InstanceNotEnded
     summary: The instance has not exited, failed or been evicted, so its streams and series stay open.
@@ -611,7 +613,7 @@ events:
   - name: cloud.observability.LogStreamOpened
     fields:
       - {name: log_stream_id, type: cloud.shared.LogStreamId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: instance_id, type: cloud.shared.InstanceId}
       - {name: kind, type: cloud.observability.LogStreamKind}
 
@@ -630,7 +632,7 @@ events:
   - name: cloud.observability.TelemetrySinkConfigured
     fields:
       - {name: telemetry_sink_id, type: cloud.shared.TelemetrySinkId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: protocol, type: cloud.observability.SinkProtocol}
       - {name: signals, type: List<cloud.observability.Signal>}
 
@@ -654,7 +656,7 @@ events:
   - name: cloud.observability.NotificationTargetAdded
     fields:
       - {name: notification_target_id, type: cloud.shared.NotificationTargetId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: kind, type: cloud.observability.NotificationKind}
 
   # weft@6798e7d:ess/5-runtime/observability.yaml:596
@@ -679,7 +681,7 @@ events:
   - name: cloud.observability.AlertRuleCreated
     fields:
       - {name: alert_rule_id, type: cloud.shared.AlertRuleId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: metric_series_id, type: cloud.shared.MetricSeriesId}
       - {name: notification_target_id, type: cloud.shared.NotificationTargetId}
 
@@ -728,27 +730,27 @@ events:
   # R6 and instance end (§ 14 line 590): one event per many-rows command, with the number of rows
   # it moved. Each row moved also gets its own event (TelemetryPolicyRemoved, ...).
   # weft@6798e7d:ess/5-runtime/observability.yaml:655
-  - name: cloud.observability.AccountTelemetryPoliciesRemoved
+  - name: cloud.observability.ScopeTelemetryPoliciesRemoved
     fields:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: removed, type: Integer}
 
   # weft@6798e7d:ess/5-runtime/observability.yaml:660
-  - name: cloud.observability.AccountTelemetrySinksRemoved
+  - name: cloud.observability.ScopeTelemetrySinksRemoved
     fields:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: removed, type: Integer}
 
   # weft@6798e7d:ess/5-runtime/observability.yaml:665
-  - name: cloud.observability.AccountAlertRulesDeleted
+  - name: cloud.observability.ScopeAlertRulesDeleted
     fields:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: deleted, type: Integer}
 
   # weft@6798e7d:ess/5-runtime/observability.yaml:670
-  - name: cloud.observability.AccountNotificationTargetsRemoved
+  - name: cloud.observability.ScopeNotificationTargetsRemoved
     fields:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: removed, type: Integer}
 
   # weft@6798e7d:ess/5-runtime/observability.yaml:675
@@ -774,7 +776,7 @@ commands:
     input:
       - {name: instance_id, type: cloud.shared.InstanceId}
       - {name: node_id, type: cloud.shared.NodeId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: kind, type: cloud.observability.LogStreamKind}
       - {name: process, type: Optional<cloud.shared.ProcessName>}
       - {name: retention_days, type: Integer}
@@ -797,7 +799,7 @@ commands:
       - name: foreign-instance
         when_related:
           via: input.instance_id
-          predicate: account_id != input.account_id
+          predicate: scope_id != input.scope_id
         error: cloud.observability.ForeignInstance
       - name: instance-not-on-node
         when_related:
@@ -834,7 +836,7 @@ commands:
         creates: cloud.observability.LogStream
         instance: log_stream_id
         sets:
-          account_id: input.account_id
+          scope_id: input.scope_id
           instance_id: input.instance_id
           node_id: input.node_id
           kind: input.kind
@@ -845,7 +847,7 @@ commands:
         payload:
           cloud.observability.LogStreamOpened:
             log_stream_id: {generated: true}
-            account_id: input.account_id
+            scope_id: input.scope_id
             instance_id: input.instance_id
             kind: input.kind
 
@@ -915,7 +917,7 @@ commands:
     naming:
       display: Configure a telemetry sink
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: name, type: String}
       - {name: protocol, type: cloud.observability.SinkProtocol}
       - {name: endpoint, type: String}
@@ -923,8 +925,8 @@ commands:
     outcomes:
       # hardening pass 1 D3: the sink is written in the caller's account; another account answers
       # like a missing one.
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.observability.NotFound
       # Synthesis gap (ess 0.99.2, 2026-11-26): no scenario (ESS-SYNTH-003, "no candidate
       # satisfies `signals.count == 0`"). The entity invariant `signals.count >= 1` keeps synthesis
@@ -941,7 +943,7 @@ commands:
         creates: cloud.observability.TelemetrySink
         instance: telemetry_sink_id
         sets:
-          account_id: input.account_id
+          scope_id: input.scope_id
           name: input.name
           protocol: input.protocol
           endpoint: input.endpoint
@@ -950,7 +952,7 @@ commands:
         payload:
           cloud.observability.TelemetrySinkConfigured:
             telemetry_sink_id: {generated: true}
-            account_id: input.account_id
+            scope_id: input.scope_id
             protocol: input.protocol
             signals: input.signals
 
@@ -961,15 +963,15 @@ commands:
     naming:
       display: Configure a bucket as a telemetry sink
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: name, type: String}
       - {name: bucket_id, type: cloud.shared.BucketId}
       - {name: signals, type: List<cloud.observability.Signal>}
     outcomes:
       # hardening pass 1 D3: the sink is written in the caller's account; another account answers
       # like a missing one.
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.observability.NotFound
       - name: no-signals
         when: signals.count == 0
@@ -984,7 +986,7 @@ commands:
       - name: foreign-bucket
         when_related:
           via: input.bucket_id
-          predicate: account_id != input.account_id
+          predicate: scope_id != input.scope_id
         error: cloud.observability.UnknownBucket
       - name: bucket-not-available
         when_related:
@@ -995,7 +997,7 @@ commands:
         creates: cloud.observability.TelemetrySink
         instance: telemetry_sink_id
         sets:
-          account_id: input.account_id
+          scope_id: input.scope_id
           name: input.name
           protocol: Bucket
           bucket_id: input.bucket_id
@@ -1004,7 +1006,7 @@ commands:
         payload:
           cloud.observability.TelemetrySinkConfigured:
             telemetry_sink_id: {generated: true}
-            account_id: input.account_id
+            scope_id: input.scope_id
             protocol: Bucket
             signals: input.signals
 
@@ -1120,27 +1122,27 @@ commands:
     naming:
       display: Add a notification target
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: name, type: String}
       - {name: kind, type: cloud.observability.NotificationKind}
       - {name: address, type: String}
     outcomes:
       # hardening pass 1 D3: the target is written in the caller's account; another account
       # answers like a missing one.
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.observability.NotFound
       # The catalog (layer 7) is above this domain; default deny until it confirms the queue is
       # one of the account's. Answers for kind CatalogQueue only.
-      - name: queue-not-in-account
-        external: the target is a catalog queue and its address names no queue of the account
+      - name: queue-not-in-scope
+        external: the target is a catalog queue and its address names no queue of the scope
         before_row: true
-        error: cloud.observability.QueueNotInAccount
+        error: cloud.observability.QueueNotInScope
       - name: added
         creates: cloud.observability.NotificationTarget
         instance: notification_target_id
         sets:
-          account_id: input.account_id
+          scope_id: input.scope_id
           name: input.name
           kind: input.kind
           address: input.address
@@ -1148,7 +1150,7 @@ commands:
         payload:
           cloud.observability.NotificationTargetAdded:
             notification_target_id: {generated: true}
-            account_id: input.account_id
+            scope_id: input.scope_id
             kind: input.kind
 
   # Line 632. A target an active alert rule names is not removed: its alerts would go nowhere.
@@ -1285,7 +1287,7 @@ commands:
           source: input.source
           node_id: input.node_id
           instance_id: input.instance_id
-          account_id: {related: {via: input.instance_id, field: account_id}}
+          scope_id: {related: {via: input.instance_id, field: scope_id}}
           identity_document_id: input.identity_document_id
           registered_at: {generated: true}
         emits: [cloud.observability.MetricSeriesRegistered]
@@ -1327,7 +1329,7 @@ commands:
     naming:
       display: Create an alert rule
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: name, type: String}
       - {name: metric_series_id, type: cloud.shared.MetricSeriesId}
       - {name: aggregation, type: cloud.observability.Aggregation}
@@ -1338,8 +1340,8 @@ commands:
     outcomes:
       # hardening pass 1 D3: the rule is written in the caller's account; another account answers
       # like a missing one.
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.observability.NotFound
       - name: unknown-series
         when_related:
@@ -1358,19 +1360,19 @@ commands:
       - name: node-series
         when_related:
           via: input.metric_series_id
-          predicate: not defined(account_id)
+          predicate: not defined(scope_id)
         error: cloud.observability.UnknownSeries
       - name: foreign-series
         when_related:
           via: input.metric_series_id
-          predicate: account_id != input.account_id
+          predicate: scope_id != input.scope_id
         error: cloud.observability.UnknownSeries
       # hardening pass 1 disclosure (CreateAlertRule notification_target_id): another account's
       # target answers like a missing one, before its state is read.
       - name: foreign-target
         when_related:
           via: input.notification_target_id
-          predicate: account_id != input.account_id
+          predicate: scope_id != input.scope_id
         error: cloud.observability.UnknownTarget
       - name: series-retired
         when_related:
@@ -1386,7 +1388,7 @@ commands:
         creates: cloud.observability.AlertRule
         instance: alert_rule_id
         sets:
-          account_id: input.account_id
+          scope_id: input.scope_id
           name: input.name
           metric_series_id: input.metric_series_id
           aggregation: input.aggregation
@@ -1398,7 +1400,7 @@ commands:
         payload:
           cloud.observability.AlertRuleCreated:
             alert_rule_id: {generated: true}
-            account_id: input.account_id
+            scope_id: input.scope_id
             metric_series_id: input.metric_series_id
             notification_target_id: input.notification_target_id
 
@@ -1417,8 +1419,8 @@ commands:
         error: cloud.observability.NotFound
       # hardening pass 1 D3: only the rule's own account deletes it; another account's rule
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.observability.NotFound
       - name: deleted
         moves: cloud.observability.AlertRule.delete
@@ -1475,7 +1477,7 @@ commands:
         creates: cloud.observability.Alert
         instance: alert_id
         sets:
-          account_id: {related: {via: input.alert_rule_id, field: account_id}}
+          scope_id: {related: {via: input.alert_rule_id, field: scope_id}}
           alert_rule_id: input.alert_rule_id
           notification_target_id: {related: {via: input.alert_rule_id, field: notification_target_id}}
           value: input.value
@@ -1561,7 +1563,7 @@ commands:
     naming:
       display: Set a telemetry policy
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: cloud.shared.FormationId}
       - {name: environment_id, type: Optional<cloud.shared.EnvironmentId>}
       - {name: trace_sampling_ratio, type: Binary64}
@@ -1575,8 +1577,8 @@ commands:
     outcomes:
       # hardening pass 1 D3: the policy is written in the caller's account; another account
       # answers like a missing one.
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.observability.NotFound
       - name: ratio-out-of-bounds
         when: {any: [trace_sampling_ratio < 0.0, trace_sampling_ratio > 1.0]}
@@ -1623,7 +1625,7 @@ commands:
       - name: foreign-formation
         when_related:
           via: input.formation_id
-          predicate: account_id != input.account_id
+          predicate: scope_id != input.scope_id
         error: cloud.observability.UnknownFormation
       # hardening pass 1 disclosure (SetTelemetryPolicy environment_id): an environment carries no
       # account, so it is tied through its formation; an environment of another account's
@@ -1639,23 +1641,23 @@ commands:
                   exists:
                     as: f
                     in: {entity: cloud.architecture.Formation}
-                    that: {all: [{f.formation_id: {eq: {fact: formation_id}}}, f.account_id == input.account_id]}
+                    that: {all: [{f.formation_id: {eq: {fact: formation_id}}}, f.scope_id == input.scope_id]}
           exists: true
         error: cloud.observability.UnknownEnvironment
       - name: foreign-logs-sink
         when_related:
           via: input.logs_sink_id
-          predicate: account_id != input.account_id
+          predicate: scope_id != input.scope_id
         error: cloud.observability.UnknownSink
       - name: foreign-metrics-sink
         when_related:
           via: input.metrics_sink_id
-          predicate: account_id != input.account_id
+          predicate: scope_id != input.scope_id
         error: cloud.observability.UnknownSink
       - name: foreign-traces-sink
         when_related:
           via: input.traces_sink_id
-          predicate: account_id != input.account_id
+          predicate: scope_id != input.scope_id
         error: cloud.observability.UnknownSink
       - name: formation-retired
         when_related:
@@ -1728,13 +1730,13 @@ commands:
         error: cloud.observability.TelemetryPolicyExists
       # Line 622 "bounded by the plan": the plan is above this layer (OPEN on the entity).
       - name: retention-over-plan
-        external: a retention exceeds the bound of the account's plan
+        external: a retention exceeds the bound of the scope's plan
         error: cloud.observability.RetentionOverPlan
       - name: set
         creates: cloud.observability.TelemetryPolicy
         instance: telemetry_policy_id
         sets:
-          account_id: input.account_id
+          scope_id: input.scope_id
           formation_id: input.formation_id
           environment_id: input.environment_id
           trace_sampling_ratio: input.trace_sampling_ratio
@@ -1766,8 +1768,8 @@ commands:
         error: cloud.observability.NotFound
       # hardening pass 1 D3: only the policy's own account removes it; another account's policy
       # answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.observability.NotFound
       - name: removed
         moves: cloud.observability.TelemetryPolicy.remove
@@ -1783,7 +1785,7 @@ commands:
   # Sketch § 14 line 590, R6 (account closed), with lines 623, 631-632 and 636-637: a closed
   # account's telemetry config is removed, so nothing of it is forwarded, evaluated or notified any
   # more. One many-rows command per entity, each bound to weft.accounts.AccountClosed
-  # (account_id): ESS refuses `affects:` beside `instances:` (ESS-COMMAND-009, "a secondary effect
+  # (scope_id): ESS refuses `affects:` beside `instances:` (ESS-COMMAND-009, "a secondary effect
   # is admitted beside one subject in this cut"), and this domain holds no row of the account that
   # could be the one subject. Four bindings: policies, rules, then sinks and targets, which wait
   # (refuse, retried) until the policies and rules that name them are gone, as RemoveTelemetrySink
@@ -1796,31 +1798,31 @@ commands:
 
   # Line 636-637, R6: every active telemetry policy of a closed account is removed.
   # weft@6798e7d:ess/5-runtime/observability.yaml:1697
-  - name: cloud.observability.RemoveAccountTelemetryPolicies
+  - name: cloud.observability.RemoveScopeTelemetryPolicies
     naming:
-      display: Remove every telemetry policy of a closed account
+      display: Remove every telemetry policy of a closed scope
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
     outcomes:
-      - name: no-such-account
-        when_related: {via: input.account_id, exists: false}
-        error: cloud.observability.AccountNotClosed
-      - name: account-open
-        when_related: {via: input.account_id, predicate: state != Closed}
-        error: cloud.observability.AccountNotClosed
+      - name: no-such-scope
+        when_related: {via: input.scope_id, exists: false}
+        error: cloud.observability.ScopeNotClosed
+      - name: scope-open
+        when_related: {via: input.scope_id, predicate: state != Closed}
+        error: cloud.observability.ScopeNotClosed
       - name: removed
         moves: cloud.observability.TelemetryPolicy.remove
         instances:
           where:
             all:
-              - account_id == input.account_id
+              - scope_id == input.scope_id
               - state == Active
         emits:
-          - cloud.observability.AccountTelemetryPoliciesRemoved
+          - cloud.observability.ScopeTelemetryPoliciesRemoved
           - {event: cloud.observability.TelemetryPolicyRemoved, each: changed}
         payload:
-          cloud.observability.AccountTelemetryPoliciesRemoved:
-            account_id: input.account_id
+          cloud.observability.ScopeTelemetryPoliciesRemoved:
+            scope_id: input.scope_id
             removed: {count: changed}
           cloud.observability.TelemetryPolicyRemoved:
             telemetry_policy_id: {changed: telemetry_policy_id}
@@ -1830,24 +1832,24 @@ commands:
   # ForeignSink). Until RemoveAccountTelemetryPolicies ran, it answers SinkInUse, and the binding
   # retries.
   # weft@6798e7d:ess/5-runtime/observability.yaml:1730
-  - name: cloud.observability.RemoveAccountTelemetrySinks
+  - name: cloud.observability.RemoveScopeTelemetrySinks
     naming:
-      display: Remove every telemetry sink of a closed account
+      display: Remove every telemetry sink of a closed scope
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
     outcomes:
-      - name: no-such-account
-        when_related: {via: input.account_id, exists: false}
-        error: cloud.observability.AccountNotClosed
-      - name: account-open
-        when_related: {via: input.account_id, predicate: state != Closed}
-        error: cloud.observability.AccountNotClosed
+      - name: no-such-scope
+        when_related: {via: input.scope_id, exists: false}
+        error: cloud.observability.ScopeNotClosed
+      - name: scope-open
+        when_related: {via: input.scope_id, predicate: state != Closed}
+        error: cloud.observability.ScopeNotClosed
       - name: in-use
         when_related:
           entity: cloud.observability.TelemetryPolicy
           where:
             all:
-              - account_id == input.account_id
+              - scope_id == input.scope_id
               - state == Active
           exists: true
         error: cloud.observability.SinkInUse
@@ -1856,14 +1858,14 @@ commands:
         instances:
           where:
             all:
-              - account_id == input.account_id
+              - scope_id == input.scope_id
               - state != Removed
         emits:
-          - cloud.observability.AccountTelemetrySinksRemoved
+          - cloud.observability.ScopeTelemetrySinksRemoved
           - {event: cloud.observability.TelemetrySinkRemoved, each: changed}
         payload:
-          cloud.observability.AccountTelemetrySinksRemoved:
-            account_id: input.account_id
+          cloud.observability.ScopeTelemetrySinksRemoved:
+            scope_id: input.scope_id
             removed: {count: changed}
           cloud.observability.TelemetrySinkRemoved:
             telemetry_sink_id: {changed: telemetry_sink_id}
@@ -1871,31 +1873,31 @@ commands:
   # Line 631, R6: every active alert rule of a closed account is deleted. Each deleted rule's
   # AlertRuleDeleted resolves its firing alert (ResolveDeletedRuleAlerts).
   # weft@6798e7d:ess/5-runtime/observability.yaml:1770
-  - name: cloud.observability.DeleteAccountAlertRules
+  - name: cloud.observability.DeleteScopeAlertRules
     naming:
-      display: Delete every alert rule of a closed account
+      display: Delete every alert rule of a closed scope
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
     outcomes:
-      - name: no-such-account
-        when_related: {via: input.account_id, exists: false}
-        error: cloud.observability.AccountNotClosed
-      - name: account-open
-        when_related: {via: input.account_id, predicate: state != Closed}
-        error: cloud.observability.AccountNotClosed
+      - name: no-such-scope
+        when_related: {via: input.scope_id, exists: false}
+        error: cloud.observability.ScopeNotClosed
+      - name: scope-open
+        when_related: {via: input.scope_id, predicate: state != Closed}
+        error: cloud.observability.ScopeNotClosed
       - name: deleted
         moves: cloud.observability.AlertRule.delete
         instances:
           where:
             all:
-              - account_id == input.account_id
+              - scope_id == input.scope_id
               - state == Active
         emits:
-          - cloud.observability.AccountAlertRulesDeleted
+          - cloud.observability.ScopeAlertRulesDeleted
           - {event: cloud.observability.AlertRuleDeleted, each: changed}
         payload:
-          cloud.observability.AccountAlertRulesDeleted:
-            account_id: input.account_id
+          cloud.observability.ScopeAlertRulesDeleted:
+            scope_id: input.scope_id
             deleted: {count: changed}
           cloud.observability.AlertRuleDeleted:
             alert_rule_id: {changed: alert_rule_id}
@@ -1905,24 +1907,24 @@ commands:
   # ForeignTarget). Until DeleteAccountAlertRules ran, it answers TargetInUse, and the binding
   # retries.
   # weft@6798e7d:ess/5-runtime/observability.yaml:1803
-  - name: cloud.observability.RemoveAccountNotificationTargets
+  - name: cloud.observability.RemoveScopeNotificationTargets
     naming:
-      display: Remove every notification target of a closed account
+      display: Remove every notification target of a closed scope
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
     outcomes:
-      - name: no-such-account
-        when_related: {via: input.account_id, exists: false}
-        error: cloud.observability.AccountNotClosed
-      - name: account-open
-        when_related: {via: input.account_id, predicate: state != Closed}
-        error: cloud.observability.AccountNotClosed
+      - name: no-such-scope
+        when_related: {via: input.scope_id, exists: false}
+        error: cloud.observability.ScopeNotClosed
+      - name: scope-open
+        when_related: {via: input.scope_id, predicate: state != Closed}
+        error: cloud.observability.ScopeNotClosed
       - name: in-use
         when_related:
           entity: cloud.observability.AlertRule
           where:
             all:
-              - account_id == input.account_id
+              - scope_id == input.scope_id
               - state == Active
           exists: true
         error: cloud.observability.TargetInUse
@@ -1931,14 +1933,14 @@ commands:
         instances:
           where:
             all:
-              - account_id == input.account_id
+              - scope_id == input.scope_id
               - state == Active
         emits:
-          - cloud.observability.AccountNotificationTargetsRemoved
+          - cloud.observability.ScopeNotificationTargetsRemoved
           - {event: cloud.observability.NotificationTargetRemoved, each: changed}
         payload:
-          cloud.observability.AccountNotificationTargetsRemoved:
-            account_id: input.account_id
+          cloud.observability.ScopeNotificationTargetsRemoved:
+            scope_id: input.scope_id
             removed: {count: changed}
           cloud.observability.NotificationTargetRemoved:
             notification_target_id: {changed: notification_target_id}
@@ -2075,11 +2077,11 @@ views:
     source: cloud.observability.LogStream
     consistency: read_your_writes
     params:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: instance_id, type: cloud.shared.InstanceId}
     filter:
       all:
-        - account_id == param.account_id
+        - scope_id == param.scope_id
         - instance_id == param.instance_id
     fields:
       - {name: log_stream_id, type: cloud.shared.LogStreamId}
@@ -2111,23 +2113,23 @@ views:
 
   # Line 630 and `weft metrics`: an account's series, the instance series of its instances.
   # weft@6798e7d:ess/5-runtime/observability.yaml:2003
-  - name: cloud.observability.AccountMetricSeries
+  - name: cloud.observability.ScopeMetricSeries
     source: cloud.observability.MetricSeries
     consistency: read_your_writes
     params:
-      - {name: account_id, type: cloud.shared.AccountId}
-    # `defined(account_id)` says outright that a node-level series (no account) is never a row.
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    # `defined(scope_id)` says outright that a node-level series (no account) is never a row.
     filter:
       all:
-        - defined(account_id)
-        - account_id == param.account_id
+        - defined(scope_id)
+        - scope_id == param.scope_id
     fields:
       - {name: metric_series_id, type: cloud.shared.MetricSeriesId}
       - {name: name, type: cloud.observability.MetricName}
       - {name: labels, type: "Map<String, String>"}
       - {name: source, type: cloud.observability.SeriesSource}
       - {name: instance_id, type: Optional<cloud.shared.InstanceId>}
-      - {name: account_id, type: Optional<cloud.shared.AccountId>}
+      - {name: scope_id, type: Optional<cloud.shared.ScopeId>}
       - {name: registered_at, type: Timestamp}
       - {name: state, type: cloud.observability.MetricSeries.State}
 
@@ -2142,7 +2144,7 @@ views:
     filter:
       all:
         - node_id == param.node_id
-        - not defined(account_id)
+        - not defined(scope_id)
     fields:
       - {name: metric_series_id, type: cloud.shared.MetricSeriesId}
       - {name: name, type: cloud.observability.MetricName}
@@ -2158,11 +2160,11 @@ views:
     source: cloud.observability.AlertRule
     consistency: read_your_writes
     params:
-      - {name: account_id, type: cloud.shared.AccountId}
-    filter: account_id == param.account_id
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    filter: scope_id == param.scope_id
     fields:
       - {name: alert_rule_id, type: cloud.shared.AlertRuleId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: name, type: String}
       - {name: metric_series_id, type: cloud.shared.MetricSeriesId}
       - {name: aggregation, type: cloud.observability.Aggregation}
@@ -2195,11 +2197,11 @@ views:
     source: cloud.observability.Alert
     consistency: read_your_writes
     params:
-      - {name: account_id, type: cloud.shared.AccountId}
-    filter: account_id == param.account_id
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    filter: scope_id == param.scope_id
     fields:
       - {name: alert_id, type: cloud.shared.AlertId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: alert_rule_id, type: cloud.shared.AlertRuleId}
       - {name: notification_target_id, type: cloud.shared.NotificationTargetId}
       - {name: value, type: Binary64}
@@ -2216,11 +2218,11 @@ views:
     source: cloud.observability.NotificationTarget
     consistency: read_your_writes
     params:
-      - {name: account_id, type: cloud.shared.AccountId}
-    filter: account_id == param.account_id
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    filter: scope_id == param.scope_id
     fields:
       - {name: notification_target_id, type: cloud.shared.NotificationTargetId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: name, type: String}
       - {name: kind, type: cloud.observability.NotificationKind}
       - {name: address, type: String}
@@ -2232,11 +2234,11 @@ views:
     source: cloud.observability.TelemetrySink
     consistency: read_your_writes
     params:
-      - {name: account_id, type: cloud.shared.AccountId}
-    filter: account_id == param.account_id
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    filter: scope_id == param.scope_id
     fields:
       - {name: telemetry_sink_id, type: cloud.shared.TelemetrySinkId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: name, type: String}
       - {name: protocol, type: cloud.observability.SinkProtocol}
       - {name: endpoint, type: Optional<String>}
@@ -2251,11 +2253,11 @@ views:
     source: cloud.observability.TelemetryPolicy
     consistency: read_your_writes
     params:
-      - {name: account_id, type: cloud.shared.AccountId}
-    filter: account_id == param.account_id
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    filter: scope_id == param.scope_id
     fields:
       - {name: telemetry_policy_id, type: cloud.shared.TelemetryPolicyId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: cloud.shared.FormationId}
       - {name: environment_id, type: Optional<cloud.shared.EnvironmentId>}
       - {name: trace_sampling_ratio, type: Binary64}
@@ -2283,7 +2285,7 @@ views:
     consistency: read_your_writes
     fields:
       - {name: log_stream_id, type: cloud.shared.LogStreamId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: instance_id, type: cloud.shared.InstanceId}
       - {name: node_id, type: cloud.shared.NodeId}
       - {name: kind, type: cloud.observability.LogStreamKind}
@@ -2300,7 +2302,7 @@ views:
     consistency: read_your_writes
     fields:
       - {name: telemetry_sink_id, type: cloud.shared.TelemetrySinkId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: protocol, type: cloud.observability.SinkProtocol}
       - {name: endpoint, type: Optional<String>}
       - {name: bucket_id, type: Optional<cloud.shared.BucketId>}
@@ -2316,7 +2318,7 @@ views:
     consistency: read_your_writes
     fields:
       - {name: telemetry_policy_id, type: cloud.shared.TelemetryPolicyId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: cloud.shared.FormationId}
       - {name: environment_id, type: Optional<cloud.shared.EnvironmentId>}
       - {name: trace_sampling_ratio, type: Binary64}
@@ -2342,7 +2344,7 @@ views:
       - {name: source, type: cloud.observability.SeriesSource}
       - {name: node_id, type: cloud.shared.NodeId}
       - {name: instance_id, type: Optional<cloud.shared.InstanceId>}
-      - {name: account_id, type: Optional<cloud.shared.AccountId>}
+      - {name: scope_id, type: Optional<cloud.shared.ScopeId>}
       - {name: state, type: cloud.observability.MetricSeries.State}
 
   # Line 631: every alert rule, active or deleted, for the evaluator (ActiveAlertRules holds the
@@ -2353,7 +2355,7 @@ views:
     consistency: read_your_writes
     fields:
       - {name: alert_rule_id, type: cloud.shared.AlertRuleId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: metric_series_id, type: cloud.shared.MetricSeriesId}
       - {name: notification_target_id, type: cloud.shared.NotificationTargetId}
       - {name: state, type: cloud.observability.AlertRule.State}
@@ -2365,7 +2367,7 @@ views:
     consistency: read_your_writes
     fields:
       - {name: alert_id, type: cloud.shared.AlertId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: alert_rule_id, type: cloud.shared.AlertRuleId}
       - {name: notification_target_id, type: cloud.shared.NotificationTargetId}
       - {name: value, type: Binary64}
@@ -2383,7 +2385,7 @@ views:
     consistency: read_your_writes
     fields:
       - {name: notification_target_id, type: cloud.shared.NotificationTargetId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: kind, type: cloud.observability.NotificationKind}
       - {name: address, type: String}
       - {name: state, type: cloud.observability.NotificationTarget.State}

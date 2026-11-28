@@ -1,4 +1,6 @@
 # Moved from weft@6798e7d: ess/8-economy/metering.yaml.
+# Comments are weft's at that commit: "sketch", "section" and "design" cite weft's documents, and
+# where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
 domain: cloud.limits
 
 summary: >-
@@ -16,7 +18,7 @@ entities:
   # that formation. Every limit on the account path of a unit of work applies to it; the
   # strictest decides.
   # Each limit `references` its account and formation (integration pass, 2026-11-26).
-  # That formation_id lies in account_id is checked by the Set commands (hardening pass 1 W5).
+  # That formation_id lies in scope_id is checked by the Set commands (hardening pass 1 W5).
   # UNMAPPED: that component is a component of that formation is `formations`' record; no guard
   # checks it.
   # OPEN: may an admin of an account change or remove a limit that a TenantOwner or the admin of
@@ -36,8 +38,8 @@ entities:
       name: deadline_id
       type: cloud.shared.DeadlineId
     fields:
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: formation_id
         type: Optional<cloud.shared.FormationId>
       - name: component
@@ -47,7 +49,7 @@ entities:
       - name: set_at
         type: Timestamp
     relations:
-      - {name: account, kind: references, target: weft.accounts.Account, cardinality: one, via: account_id}
+      - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
       - {name: formation, kind: references, target: cloud.architecture.Formation, cardinality: one, via: formation_id}
     invariants:
       - max_seconds >= 1
@@ -76,8 +78,8 @@ entities:
       name: concurrency_id
       type: cloud.shared.ConcurrencyId
     fields:
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: formation_id
         type: Optional<cloud.shared.FormationId>
       - name: component
@@ -89,7 +91,7 @@ entities:
       - name: set_at
         type: Timestamp
     relations:
-      - {name: account, kind: references, target: weft.accounts.Account, cardinality: one, via: account_id}
+      - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
       - {name: formation, kind: references, target: cloud.architecture.Formation, cardinality: one, via: formation_id}
     invariants:
       - max_concurrent >= 1
@@ -118,8 +120,8 @@ entities:
       name: rate_id
       type: cloud.shared.RateId
     fields:
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: formation_id
         type: Optional<cloud.shared.FormationId>
       - name: component
@@ -131,7 +133,7 @@ entities:
       - name: set_at
         type: Timestamp
     relations:
-      - {name: account, kind: references, target: weft.accounts.Account, cardinality: one, via: account_id}
+      - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
       - {name: formation, kind: references, target: cloud.architecture.Formation, cardinality: one, via: formation_id}
     invariants:
       - max_requests >= 1
@@ -168,9 +170,6 @@ errors:
   # weft@6798e7d:ess/8-economy/metering.yaml:759
   - name: cloud.limits.NothingAcquired
     summary: No unit of the concurrency is in use, so none is released.
-  # weft@6798e7d:ess/8-economy/metering.yaml:761
-  - name: cloud.limits.BudgetExhausted
-    summary: A budget of the work's scope is spent, so no new work starts there.
   # weft@6798e7d:ess/8-economy/metering.yaml:763
   - name: cloud.limits.DeadlineTooLong
     summary: The work asks to run longer than a deadline of its scope allows, so it does not start.
@@ -180,7 +179,7 @@ events:
   - name: cloud.limits.DeadlineSet
     fields:
       - {name: deadline_id, type: cloud.shared.DeadlineId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: Optional<cloud.shared.FormationId>}
       - {name: component, type: Optional<cloud.shared.ComponentName>}
       - {name: max_seconds, type: Integer}
@@ -197,7 +196,7 @@ events:
   - name: cloud.limits.ConcurrencySet
     fields:
       - {name: concurrency_id, type: cloud.shared.ConcurrencyId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: Optional<cloud.shared.FormationId>}
       - {name: component, type: Optional<cloud.shared.ComponentName>}
       - {name: max_concurrent, type: Integer}
@@ -224,7 +223,7 @@ events:
   - name: cloud.limits.RateSet
     fields:
       - {name: rate_id, type: cloud.shared.RateId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: Optional<cloud.shared.FormationId>}
       - {name: component, type: Optional<cloud.shared.ComponentName>}
       - {name: max_requests, type: Integer}
@@ -248,15 +247,15 @@ commands:
     naming:
       display: Set a deadline
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: Optional<cloud.shared.FormationId>}
       - {name: component, type: Optional<cloud.shared.ComponentName>}
       - {name: max_seconds, type: Integer}
     outcomes:
       # hardening pass 1 D3: the limit's account is the account the request acts in; another
       # account answers as not found.
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.limits.NotFound
       - name: invalid-limit
         when: max_seconds < 1
@@ -271,13 +270,13 @@ commands:
         when_related: {via: input.formation_id, exists: false}
         error: cloud.limits.NotFound
       - name: formation-foreign
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.limits.NotFound
       - name: set
         creates: cloud.limits.Deadline
         instance: deadline_id
         sets:
-          account_id: input.account_id
+          scope_id: input.scope_id
           formation_id: input.formation_id
           component: input.component
           max_seconds: input.max_seconds
@@ -286,7 +285,7 @@ commands:
         payload:
           cloud.limits.DeadlineSet:
             deadline_id: {generated: true}
-            account_id: input.account_id
+            scope_id: input.scope_id
             formation_id: input.formation_id
             component: input.component
             max_seconds: input.max_seconds
@@ -310,8 +309,8 @@ commands:
         error: cloud.limits.NotFound
       # hardening pass 1 D3: a limit of another account than the one the request acts in
       # answers as not found, before any state of it is told.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.limits.NotFound
       - name: removed
         when_subject: {predicate: state == Removed}
@@ -340,8 +339,8 @@ commands:
         error: cloud.limits.NotFound
       # hardening pass 1 D3: a limit of another account than the one the request acts in
       # answers as not found, before any state of it is told.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.limits.NotFound
       - name: removed
         moves: cloud.limits.Deadline.remove
@@ -360,15 +359,15 @@ commands:
     naming:
       display: Set a concurrency limit
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: Optional<cloud.shared.FormationId>}
       - {name: component, type: Optional<cloud.shared.ComponentName>}
       - {name: max_concurrent, type: Integer}
     outcomes:
       # hardening pass 1 D3: the limit's account is the account the request acts in; another
       # account answers as not found.
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.limits.NotFound
       - name: invalid-limit
         when: max_concurrent < 1
@@ -383,13 +382,13 @@ commands:
         when_related: {via: input.formation_id, exists: false}
         error: cloud.limits.NotFound
       - name: formation-foreign
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.limits.NotFound
       - name: set
         creates: cloud.limits.Concurrency
         instance: concurrency_id
         sets:
-          account_id: input.account_id
+          scope_id: input.scope_id
           formation_id: input.formation_id
           component: input.component
           max_concurrent: input.max_concurrent
@@ -399,7 +398,7 @@ commands:
         payload:
           cloud.limits.ConcurrencySet:
             concurrency_id: {generated: true}
-            account_id: input.account_id
+            scope_id: input.scope_id
             formation_id: input.formation_id
             component: input.component
             max_concurrent: input.max_concurrent
@@ -421,8 +420,8 @@ commands:
         error: cloud.limits.NotFound
       # hardening pass 1 D3: a limit of another account than the one the request acts in
       # answers as not found, before any state of it is told.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.limits.NotFound
       - name: removed
         when_subject: {predicate: state == Removed}
@@ -451,8 +450,8 @@ commands:
         error: cloud.limits.NotFound
       # hardening pass 1 D3: a limit of another account than the one the request acts in
       # answers as not found, before any state of it is told.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.limits.NotFound
       - name: removed
         moves: cloud.limits.Concurrency.remove
@@ -473,7 +472,7 @@ commands:
   # transaction across limits here.
   # UNMAPPED (hardening pass 1, metering.yaml:1610): that the instance lies in the limit's scope
   # is not checked here or in ReleaseConcurrency. The scope is an account and everything below
-  # it, and Instance carries its own account_id only (no account path, no formation), so a guard
+  # it, and Instance carries its own scope_id only (no account path, no formation), so a guard
   # cannot tell a sub-account's instance from another tenant's.
   # weft@6798e7d:ess/8-economy/metering.yaml:1742
   - name: cloud.limits.AcquireConcurrency
@@ -541,7 +540,7 @@ commands:
     naming:
       display: Set a rate limit
     input:
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: Optional<cloud.shared.FormationId>}
       - {name: component, type: Optional<cloud.shared.ComponentName>}
       - {name: max_requests, type: Integer}
@@ -549,8 +548,8 @@ commands:
     outcomes:
       # hardening pass 1 D3: the limit's account is the account the request acts in; another
       # account answers as not found.
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.limits.NotFound
       - name: invalid-requests
         when: max_requests < 1
@@ -568,13 +567,13 @@ commands:
         when_related: {via: input.formation_id, exists: false}
         error: cloud.limits.NotFound
       - name: formation-foreign
-        when_related: {via: input.formation_id, predicate: account_id != input.account_id}
+        when_related: {via: input.formation_id, predicate: scope_id != input.scope_id}
         error: cloud.limits.NotFound
       - name: set
         creates: cloud.limits.Rate
         instance: rate_id
         sets:
-          account_id: input.account_id
+          scope_id: input.scope_id
           formation_id: input.formation_id
           component: input.component
           max_requests: input.max_requests
@@ -584,7 +583,7 @@ commands:
         payload:
           cloud.limits.RateSet:
             rate_id: {generated: true}
-            account_id: input.account_id
+            scope_id: input.scope_id
             formation_id: input.formation_id
             component: input.component
             max_requests: input.max_requests
@@ -611,8 +610,8 @@ commands:
         error: cloud.limits.NotFound
       # hardening pass 1 D3: a limit of another account than the one the request acts in
       # answers as not found, before any state of it is told.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.limits.NotFound
       - name: removed
         when_subject: {predicate: state == Removed}
@@ -643,8 +642,8 @@ commands:
         error: cloud.limits.NotFound
       # hardening pass 1 D3: a limit of another account than the one the request acts in
       # answers as not found, before any state of it is told.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.limits.NotFound
       - name: removed
         moves: cloud.limits.Rate.remove
@@ -669,28 +668,20 @@ commands:
     naming:
       display: Admit new work against the limits
     input:
-      - {name: account_path, type: List<cloud.shared.AccountId>}
+      - {name: scope_path, type: List<cloud.shared.ScopeId>}
       - {name: formation_id, type: cloud.shared.FormationId}
       - {name: component, type: cloud.shared.ComponentName}
       - {name: max_seconds, type: Integer}
     outcomes:
-      - name: budget-spent
-        when_related:
-          entity: weft.metering.Budget
-          where:
-            all:
-              - state == Exhausted
-              - exists: {in: input.account_path, as: a, that: account_id == a}
-              - any: ["not defined(formation_id)", formation_id == input.formation_id]
-          exists: true
-        error: cloud.limits.BudgetExhausted
+      # cloudspec: weft's `budget-spent` (an exhausted weft.metering.Budget on the path) is cut;
+      # budgets are the multi-tenant example's.
       - name: deadline-too-long
         when_related:
           entity: cloud.limits.Deadline
           where:
             all:
               - state == Active
-              - exists: {in: input.account_path, as: a, that: account_id == a}
+              - exists: {in: input.scope_path, as: a, that: scope_id == a}
               - any: ["not defined(formation_id)", formation_id == input.formation_id]
               - any: ["not defined(component)", component == input.component]
               - max_seconds < input.max_seconds
@@ -708,11 +699,11 @@ views:
     source: cloud.limits.Deadline
     consistency: read_your_writes
     params:
-      - {name: account_id, type: cloud.shared.AccountId}
-    filter: account_id == param.account_id
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    filter: scope_id == param.scope_id
     fields:
       - {name: deadline_id, type: cloud.shared.DeadlineId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: Optional<cloud.shared.FormationId>}
       - {name: component, type: Optional<cloud.shared.ComponentName>}
       - {name: max_seconds, type: Integer}
@@ -725,11 +716,11 @@ views:
     source: cloud.limits.Concurrency
     consistency: read_your_writes
     params:
-      - {name: account_id, type: cloud.shared.AccountId}
-    filter: account_id == param.account_id
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    filter: scope_id == param.scope_id
     fields:
       - {name: concurrency_id, type: cloud.shared.ConcurrencyId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: Optional<cloud.shared.FormationId>}
       - {name: component, type: Optional<cloud.shared.ComponentName>}
       - {name: max_concurrent, type: Integer}
@@ -743,11 +734,11 @@ views:
     source: cloud.limits.Rate
     consistency: read_your_writes
     params:
-      - {name: account_id, type: cloud.shared.AccountId}
-    filter: account_id == param.account_id
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    filter: scope_id == param.scope_id
     fields:
       - {name: rate_id, type: cloud.shared.RateId}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: formation_id, type: Optional<cloud.shared.FormationId>}
       - {name: component, type: Optional<cloud.shared.ComponentName>}
       - {name: max_requests, type: Integer}

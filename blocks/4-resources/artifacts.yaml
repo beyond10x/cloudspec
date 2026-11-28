@@ -1,4 +1,6 @@
 # Moved from weft@6798e7d:ess/3-resources/artifacts.yaml.
+# Comments are weft's at that commit: "sketch", "section" and "design" cite weft's documents, and
+# where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
 domain: cloud.artifacts
 
 summary: >-
@@ -50,8 +52,8 @@ entities:
       name: artifact_digest
       type: cloud.shared.ArtifactDigest
     fields:
-      - name: account_id
-        type: cloud.shared.AccountId
+      - name: scope_id
+        type: cloud.shared.ScopeId
       - name: kind
         type: cloud.artifacts.ArtifactKind
       - name: size_bytes
@@ -69,11 +71,11 @@ entities:
     relations:
       # Decided in integration 2: references. An artifact is registered by an account; what a
       # close of the account does to its artifacts is a command outcome, not this relation.
-      - name: account_id
+      - name: scope_id
         kind: references
-        target: weft.accounts.Account
+        target: cloud.scope.Scope
         cardinality: one
-        via: account_id
+        via: scope_id
       # The build recipe outlives the artifact it produced, and the reverse.
       - name: recipe
         kind: references
@@ -164,10 +166,10 @@ errors:
     summary: An artifact with this digest is already registered.
   # weft@6798e7d:ess/3-resources/artifacts.yaml:157
   - name: cloud.artifacts.ArtifactUnsigned
-    summary: The artifact carries no signature; weft runs no unsigned bytes.
+    summary: The artifact carries no signature; no unsigned bytes run.
   # weft@6798e7d:ess/3-resources/artifacts.yaml:159
   - name: cloud.artifacts.ArtifactSignatureInvalid
-    summary: The signature does not verify against a key the account trusts.
+    summary: The signature does not verify against a key the scope trusts.
   # weft@6798e7d:ess/3-resources/artifacts.yaml:161
   - name: cloud.artifacts.ArtifactUnavailable
     summary: The artifact is not registered, or it is revoked; nothing was attested.
@@ -189,7 +191,7 @@ events:
   - name: cloud.artifacts.ArtifactRegistered
     fields:
       - {name: artifact_digest, type: cloud.shared.ArtifactDigest}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: kind, type: cloud.artifacts.ArtifactKind}
       - {name: signer_key_id, type: String}
 
@@ -217,7 +219,7 @@ commands:
       display: Register an artifact
     input:
       - {name: artifact_digest, type: cloud.shared.ArtifactDigest}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: kind, type: cloud.artifacts.ArtifactKind}
       - {name: size_bytes, type: Integer}
       - {name: signature, type: String}
@@ -226,8 +228,8 @@ commands:
     outcomes:
       # hardening pass 1 D3: the account the artifact is registered in is the caller's account;
       # another account answers like a missing one.
-      - name: not-callers-account
-        when: account_id != caller.account_id
+      - name: not-callers-scope
+        when: scope_id != caller.scope_id
         error: cloud.artifacts.NotFound
       - name: unsigned
         when: signature == ""
@@ -238,11 +240,11 @@ commands:
       # hardening pass 1 disclosure (RegisterArtifact artifact_digest): the signature is checked
       # from the request, before any row is read, so a caller learns whether a digest is
       # registered only with a signature by a key its account trusts. The digest stays one row
-      # for the whole cluster until D8 keys the artifact by (account_id, artifact_digest).
+      # for the whole cluster until D8 keys the artifact by (scope_id, artifact_digest).
       # OPEN (D8, design change): ArtifactExists still answers for another account's digest, and a
       # first registration squats the digest for every other account.
       - name: bad-signature
-        external: the signature does not verify against a signing key the account trusts
+        external: the signature does not verify against a signing key the scope trusts
         before_row: true
         error: cloud.artifacts.ArtifactSignatureInvalid
       # hardening pass 1 W7: an artifact is built only from a registered artifact of its own
@@ -252,7 +254,7 @@ commands:
         when_related: {via: input.built_from, exists: false}
         error: cloud.artifacts.NotFound
       - name: built-from-foreign
-        when_related: {via: input.built_from, predicate: account_id != input.account_id}
+        when_related: {via: input.built_from, predicate: scope_id != input.scope_id}
         error: cloud.artifacts.NotFound
       - name: exists
         when_related:
@@ -264,7 +266,7 @@ commands:
         creates: cloud.artifacts.Artifact
         instance: artifact_digest
         sets:
-          account_id: input.account_id
+          scope_id: input.scope_id
           kind: input.kind
           size_bytes: input.size_bytes
           signature: input.signature
@@ -274,7 +276,7 @@ commands:
         payload:
           cloud.artifacts.ArtifactRegistered:
             artifact_digest: input.artifact_digest
-            account_id: input.account_id
+            scope_id: input.scope_id
             kind: input.kind
             signer_key_id: input.signer_key_id
 
@@ -293,8 +295,8 @@ commands:
         error: cloud.artifacts.NotFound
       # hardening pass 1 D3: only the artifact's own account revokes it; another account's
       # artifact answers like a missing one, before its state is read.
-      - name: not-callers-account
-        when_subject: {predicate: account_id != caller.account_id}
+      - name: not-callers-scope
+        when_subject: {predicate: scope_id != caller.scope_id}
         error: cloud.artifacts.NotFound
       - name: revoked
         moves: cloud.artifacts.Artifact.revoke
@@ -413,11 +415,11 @@ views:
     source: cloud.artifacts.Artifact
     consistency: read_your_writes
     params:
-      - {name: account_id, type: cloud.shared.AccountId}
-    filter: account_id == param.account_id
+      - {name: scope_id, type: cloud.shared.ScopeId}
+    filter: scope_id == param.scope_id
     fields:
       - {name: artifact_digest, type: cloud.shared.ArtifactDigest}
-      - {name: account_id, type: cloud.shared.AccountId}
+      - {name: scope_id, type: cloud.shared.ScopeId}
       - {name: kind, type: cloud.artifacts.ArtifactKind}
       - {name: size_bytes, type: Integer}
       - {name: signer_key_id, type: String}
