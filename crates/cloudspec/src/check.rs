@@ -18,12 +18,13 @@
 //! The part of an object is its `cloudspec/part` annotation; an object without one is held to the
 //! union of every part's declarations.
 //!
-//! The directory as a whole is held to the generate that wrote it and to the declared
+//! The directory as a whole is held to the generate that wrote it, by its coverage report (beside
+//! the directory as `<dir>.coverage.json` unless `--coverage` names it), and to the declared
 //! architecture. It refuses:
 //!
-//! - `coverage_missing`: no `coverage.json` in the directory;
-//! - `generated_with_refusal`: each refused entry of `coverage.json`, its `object` and its rule as
-//!   `refusal` (a refused generate writes no manifest);
+//! - `coverage_missing`: no coverage report at that path, named as the violation's `manifest`;
+//! - `generated_with_refusal`: each refused entry of the coverage report, its `object` and its
+//!   rule as `refusal` (a refused generate writes no manifest);
 //! - `object_missing`: an object the declared architecture needs, with its `part` and `kind`:
 //!   for each workload part that is not external, its workload object (`Deployment`, or
 //!   `StatefulSet` when a volume is `per` it; `Job` or `CronJob` for an agent of shape `job` or
@@ -102,16 +103,13 @@ const MSG_EGRESS_RULE: &str =
 const MSG_EGRESS_KEY: &str =
     "a key in the egress annotation namespace that is not known (known: destinations)";
 const MSG_COVERAGE_MISSING: &str =
-    "the directory holds no coverage.json: no generate step is recorded for this manifest set";
+    "no coverage report at this path: no generate step is recorded for this manifest set";
 const MSG_REFUSED: &str =
     "the generate that wrote this directory refused an object of its input; a refused generate writes no manifest";
 const MSG_OBJECT: &str =
     "an object the declared architecture needs for this part is not in the directory";
 const MSG_WORKLOAD: &str =
     "the declared architecture needs a workload object (Deployment, StatefulSet, Job or CronJob) for this part; none is in the directory";
-
-/// The report of a generate, written beside its manifests.
-const COVERAGE: &str = "coverage.json";
 
 /// The kinds a `workload` need accepts.
 const WORKLOAD_KINDS: [&str; 4] = ["Deployment", "StatefulSet", "Job", "CronJob"];
@@ -137,12 +135,14 @@ fn declared(arch: &Value, part: Option<&str>) -> Declared {
     d
 }
 
-pub fn check_dir(dir: &Path, arch: &Value) -> Result<Report, String> {
+/// The check of the manifests in `dir`, with the coverage report of the generate that wrote them
+/// at `cov`.
+pub fn check_dir(dir: &Path, cov: &Path, arch: &Value) -> Result<Report, String> {
     let mut files = Vec::new();
     collect(dir, &mut files)?;
     files.sort();
     let mut out = Vec::new();
-    coverage(dir, &mut out)?;
+    coverage(cov, &mut out)?;
     let mut found = BTreeSet::new();
     for f in files {
         let rel = f
@@ -220,14 +220,16 @@ fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
-/// The coverage report of the generate that wrote the directory: `coverage_missing` without one,
-/// `generated_with_refusal` for each refused entry (and for a refused step that lists none).
-fn coverage(dir: &Path, out: &mut Vec<Violation>) -> Result<(), String> {
-    let text = match std::fs::read_to_string(dir.join(COVERAGE)) {
+/// The coverage report of the generate that wrote the directory, at `path`: `coverage_missing`
+/// without one, `generated_with_refusal` for each refused entry (and for a refused step that
+/// lists none). Each names the path as its `manifest`.
+fn coverage(path: &Path, out: &mut Vec<Violation>) -> Result<(), String> {
+    let name = path.to_string_lossy().into_owned();
+    let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             out.push(Violation::new(
-                COVERAGE,
+                &name,
                 0,
                 String::new(),
                 "coverage_missing",
@@ -235,12 +237,11 @@ fn coverage(dir: &Path, out: &mut Vec<Violation>) -> Result<(), String> {
             ));
             return Ok(());
         }
-        Err(e) => return Err(format!("{COVERAGE}: {e}")),
+        Err(e) => return Err(format!("{name}: {e}")),
     };
-    let cov: serde_json::Value =
-        serde_json::from_str(&text).map_err(|e| format!("{COVERAGE}: {e}"))?;
+    let cov: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{name}: {e}"))?;
     if cov["format"] != "cloudspec-coverage/1" {
-        return Err(format!("{COVERAGE}: not cloudspec-coverage/1"));
+        return Err(format!("{name}: not cloudspec-coverage/1"));
     }
     let none = Vec::new();
     for (i, s) in cov["steps"].as_array().unwrap_or(&none).iter().enumerate() {
@@ -251,7 +252,7 @@ fn coverage(dir: &Path, out: &mut Vec<Violation>) -> Result<(), String> {
             }
             listed = true;
             let mut v = Violation::new(
-                COVERAGE,
+                &name,
                 0,
                 format!("steps[{i}].entries[{j}]"),
                 "generated_with_refusal",
@@ -263,7 +264,7 @@ fn coverage(dir: &Path, out: &mut Vec<Violation>) -> Result<(), String> {
         }
         if !listed && s["status"] == "refused" {
             out.push(Violation::new(
-                COVERAGE,
+                &name,
                 0,
                 format!("steps[{i}]"),
                 "generated_with_refusal",

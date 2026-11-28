@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{cloudspec, coverage, fixtures, fx, ok, scratch, REFS, REFUSED};
+use super::{beside, cloudspec, coverage, fixtures, fx, ok, scratch, REFS, REFUSED};
 
 /// Each complete golden set under `fixtures/kubernetes/` and the source it was generated from.
 const SETS: [(&str, &str); 21] = [
@@ -72,14 +72,16 @@ fn check(dir: &Path, declared: &str) -> (Option<i32>, Value) {
     (run.status.code(), report)
 }
 
-/// A copy of a golden set under the scratch directory of `name`.
+/// A copy of a golden set, its coverage report beside it, under the scratch directory of `name`.
 fn copy(set: &str, name: &str) -> PathBuf {
     let dir = scratch(name).join("out");
     std::fs::create_dir_all(&dir).unwrap();
-    for e in std::fs::read_dir(fixtures().join("kubernetes").join(set)).unwrap() {
+    let golden = fixtures().join("kubernetes").join(set);
+    for e in std::fs::read_dir(&golden).unwrap() {
         let p = e.unwrap().path();
         std::fs::copy(&p, dir.join(p.file_name().unwrap())).unwrap();
     }
+    std::fs::copy(beside(&golden), beside(&dir)).unwrap();
     dir
 }
 
@@ -110,19 +112,37 @@ fn missing(report: &Value) -> BTreeSet<(String, String)> {
 
 #[test]
 fn every_complete_golden_set_checks_valid_against_its_declared_source() {
-    let dirs: BTreeSet<String> = std::fs::read_dir(fixtures().join("kubernetes"))
-        .unwrap()
-        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|d| d != "broken")
-        .collect();
+    // A golden set is the directory `<set>` (none for a refused generate) and its coverage
+    // report beside it, `<set>.coverage.json`.
+    let mut dirs = BTreeSet::new();
+    let mut reports = BTreeSet::new();
+    for e in std::fs::read_dir(fixtures().join("kubernetes")).unwrap() {
+        let p = e.unwrap().path();
+        let name = p.file_name().unwrap().to_string_lossy().into_owned();
+        if p.is_dir() {
+            if name != "broken" {
+                dirs.insert(name);
+            }
+        } else {
+            let set = name
+                .strip_suffix(".coverage.json")
+                .unwrap_or_else(|| panic!("{name}: neither a golden set nor its coverage report"));
+            reports.insert(set.to_owned());
+        }
+    }
+    let complete: BTreeSet<String> = SETS.iter().map(|(s, _)| (*s).to_owned()).collect();
     let named: BTreeSet<String> = SETS
         .iter()
         .chain(&REFUSED_SETS)
         .map(|(s, _)| (*s).to_owned())
         .collect();
     assert_eq!(
-        dirs, named,
-        "every golden set names its declared source here"
+        dirs, complete,
+        "every complete golden set names its declared source here"
+    );
+    assert_eq!(
+        reports, named,
+        "every golden set has its coverage report beside it and names its source here"
     );
     for (set, declared) in SETS {
         ok(&[
@@ -156,7 +176,8 @@ fn the_directory_a_refused_generate_left_is_refused_naming_each_refused_entry() 
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
-        assert_eq!(written, ["coverage.json"], "{name}");
+        assert!(written.is_empty(), "{name}: no manifest: {written:?}");
+        assert!(beside(&out).is_file(), "{name}: the coverage report beside");
 
         let (code, report) = check(&out, &fx(from));
         assert_eq!(code, Some(1), "{name}: {report}");
@@ -167,7 +188,7 @@ fn the_directory_a_refused_generate_left_is_refused_naming_each_refused_entry() 
             "{name}: {report}"
         );
 
-        let cov = coverage(&out.join("coverage.json"));
+        let cov = coverage(&beside(&out));
         let want: Vec<(String, String)> = cov["steps"]
             .as_array()
             .unwrap()
@@ -186,7 +207,7 @@ fn the_directory_a_refused_generate_left_is_refused_naming_each_refused_entry() 
             .iter()
             .filter(|v| v["rule"] == "generated_with_refusal")
             .map(|v| {
-                assert_eq!(v["manifest"], "coverage.json", "{v}");
+                assert_eq!(v["manifest"], beside(&out).to_str().unwrap(), "{v}");
                 (
                     v["object"].as_str().unwrap().to_owned(),
                     v["refusal"].as_str().unwrap().to_owned(),
@@ -222,15 +243,15 @@ fn a_refused_generate_of_process_workloads_misses_each_workload_object() {
 }
 
 #[test]
-fn a_directory_without_coverage_is_refused_by_name() {
+fn a_directory_without_coverage_is_refused_naming_the_path_looked_at() {
     let dir = copy("refs", "check-no-coverage");
-    std::fs::remove_file(dir.join("coverage.json")).unwrap();
+    std::fs::remove_file(beside(&dir)).unwrap();
     let (code, report) = check(&dir, &fx(REFS));
     assert_eq!(code, Some(1), "{report}");
     let v = violations(&report);
     assert_eq!(v.len(), 1, "{report}");
     assert_eq!(v[0]["rule"], "coverage_missing");
-    assert_eq!(v[0]["manifest"], "coverage.json");
+    assert_eq!(v[0]["manifest"], beside(&dir).to_str().unwrap());
 }
 
 #[test]
@@ -262,6 +283,165 @@ fn a_directory_lacking_a_declared_object_is_refused_naming_the_part_and_the_kind
     .collect();
     assert_eq!(missing(&report), want, "{report}");
     assert_eq!(violations(&report).len(), want.len(), "{report}");
+}
+
+/// Every file under a directory, by its path.
+fn all_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    for e in std::fs::read_dir(dir).unwrap() {
+        let p = e.unwrap().path();
+        if p.is_dir() {
+            all_files(&p, out);
+        } else {
+            out.push(p);
+        }
+    }
+}
+
+/// Each file under `dir` that is not a Kubernetes object: a document without `apiVersion` or
+/// `kind`, a file that is no YAML or JSON, a file with no document. `kubectl apply -f <dir>`
+/// reads every `.yaml`, `.yml` and `.json` file of the directory.
+fn not_objects(dir: &Path) -> Vec<String> {
+    let mut paths = Vec::new();
+    all_files(dir, &mut paths);
+    let mut bad = Vec::new();
+    for p in paths {
+        let rel = p.strip_prefix(dir).unwrap().to_string_lossy().into_owned();
+        let text = std::fs::read_to_string(&p).unwrap();
+        let mut docs = 0;
+        let mut ok = true;
+        for de in serde_norway::Deserializer::from_str(&text) {
+            let Ok(doc) = <serde_norway::Value as serde::Deserialize>::deserialize(de) else {
+                ok = false;
+                break;
+            };
+            if doc.is_null() {
+                continue;
+            }
+            docs += 1;
+            ok &= doc.get("apiVersion").and_then(|v| v.as_str()).is_some()
+                && doc.get("kind").and_then(|v| v.as_str()).is_some();
+        }
+        if !ok || docs == 0 {
+            bad.push(rel);
+        }
+    }
+    bad
+}
+
+#[test]
+fn every_file_generate_kubernetes_writes_into_its_output_directory_is_a_kubernetes_object() {
+    for (name, from) in [
+        ("objects-bundle", "agenticspec/neutral/neutral.bundle.yaml"),
+        ("objects-refs", REFS),
+        ("objects-host-services", "architectures/host-services.yaml"),
+    ] {
+        let out = scratch(name).join("out");
+        ok(&[
+            "generate",
+            "kubernetes",
+            "--from",
+            &fx(from),
+            "--out",
+            out.to_str().unwrap(),
+        ]);
+        assert!(!files_of(&out).is_empty(), "{name}: manifests written");
+        assert_eq!(not_objects(&out), Vec::<String>::new(), "{name}");
+    }
+    // A refused generate leaves its output directory empty: nothing for kubectl to apply.
+    let out = scratch("objects-refused").join("out");
+    let run = cloudspec(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        &fx(REFUSED),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    assert_eq!(files_of(&out), Vec::<String>::new());
+    // So is every golden set.
+    for set in std::fs::read_dir(fixtures().join("kubernetes")).unwrap() {
+        let set = set.unwrap().path();
+        if set.is_dir() && !set.ends_with("broken") {
+            assert_eq!(not_objects(&set), Vec::<String>::new(), "{}", set.display());
+        }
+    }
+}
+
+fn files_of(dir: &Path) -> Vec<String> {
+    let mut paths = Vec::new();
+    all_files(dir, &mut paths);
+    paths
+        .iter()
+        .map(|p| p.strip_prefix(dir).unwrap().to_string_lossy().into_owned())
+        .collect()
+}
+
+#[test]
+fn the_coverage_lies_beside_the_output_directory_and_check_reads_it_there() {
+    let out = scratch("coverage-default").join("out");
+    ok(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        &fx(REFS),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    let cov = coverage(&beside(&out));
+    assert_eq!(cov["format"], "cloudspec-coverage/1");
+    assert!(!out.join("coverage.json").exists(), "no report inside");
+    let (code, report) = check(&out, &fx(REFS));
+    assert_eq!(code, Some(0), "{report}");
+}
+
+#[test]
+fn coverage_names_the_report_path_for_generate_and_check() {
+    let dir = scratch("coverage-flag");
+    let out = dir.join("out");
+    let report_path = dir.join("reports/refs.json");
+    ok(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        &fx(REFS),
+        "--out",
+        out.to_str().unwrap(),
+        "--coverage",
+        report_path.to_str().unwrap(),
+    ]);
+    assert_eq!(
+        coverage(&report_path)["format"],
+        "cloudspec-coverage/1",
+        "written where --coverage names"
+    );
+    assert!(!beside(&out).exists(), "not at the default");
+    assert!(!out.join("coverage.json").exists(), "not inside");
+
+    // Without --coverage, check looks at the default and names it.
+    let (code, report) = check(&out, &fx(REFS));
+    assert_eq!(code, Some(1), "{report}");
+    let v = violations(&report);
+    assert_eq!(v.len(), 1, "{report}");
+    assert_eq!(v[0]["rule"], "coverage_missing");
+    assert_eq!(v[0]["manifest"], beside(&out).to_str().unwrap());
+
+    let run = cloudspec(&[
+        "check",
+        "kubernetes",
+        "--dir",
+        out.to_str().unwrap(),
+        "--declared",
+        &fx(REFS),
+        "--coverage",
+        report_path.to_str().unwrap(),
+    ]);
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&run.stdout)
+    );
 }
 
 #[test]

@@ -120,6 +120,34 @@ fn files(dir: &Path) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
+/// The coverage report `generate kubernetes` and `generate systemd` write beside the output
+/// directory `<dir>` when `--coverage` names none: `<dir>.coverage.json`.
+fn beside(dir: &Path) -> PathBuf {
+    let name = dir.file_name().unwrap().to_string_lossy();
+    dir.with_file_name(format!("{name}.coverage.json"))
+}
+
+/// The key of the coverage report in [`output`].
+const BESIDE: &str = "<coverage beside>";
+
+/// The files of an output directory, by name, and the coverage report beside it under [`BESIDE`].
+fn output(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+    let files = if dir.is_dir() {
+        files(dir)
+    } else {
+        BTreeMap::new()
+    };
+    with_coverage(dir, files)
+}
+
+/// `files` of the output directory `dir` with the coverage report beside it under [`BESIDE`].
+fn with_coverage(dir: &Path, mut files: BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
+    if let Ok(bytes) = std::fs::read(beside(dir)) {
+        files.insert(BESIDE.into(), bytes);
+    }
+    files
+}
+
 fn generate(from: &str, name: &str) -> PathBuf {
     let out = scratch(name).join("out");
     ok(&[
@@ -228,8 +256,8 @@ fn generate_from_the_bundle_matches_the_golden_manifests() {
     for (case, bundle, _) in CASES {
         let out = generate(&fx(bundle), &format!("generate-bundle-{case}"));
         assert_eq!(
-            files(&out),
-            files(&fixtures().join(format!("kubernetes/{case}"))),
+            output(&out),
+            output(&fixtures().join(format!("kubernetes/{case}"))),
             "{case}"
         );
     }
@@ -248,10 +276,8 @@ fn generate_from_the_translated_architecture_writes_the_same_manifests() {
             &fx(&format!("cloudspec/{case}/{stem}.yaml")),
             &format!("generate-arch-{case}"),
         );
-        let mut want = files(&fixtures().join(format!("kubernetes/{case}")));
-        let mut got = files(&out);
-        want.remove("coverage.json");
-        got.remove("coverage.json");
+        let want = files(&fixtures().join(format!("kubernetes/{case}")));
+        let got = files(&out);
         assert_eq!(got, want, "{case}");
     }
 }
@@ -259,18 +285,18 @@ fn generate_from_the_translated_architecture_writes_the_same_manifests() {
 #[test]
 fn generate_from_a_hand_written_architecture_matches_the_golden_manifests() {
     let out = generate(&fx(REFS), "generate-refs");
-    assert_eq!(files(&out), files(&fixtures().join("kubernetes/refs")));
+    assert_eq!(output(&out), output(&fixtures().join("kubernetes/refs")));
 }
 
 #[test]
 fn a_pod_mounts_the_cluster_api_token_only_for_a_declared_cluster_api_need() {
     let out = generate(&fx(CLUSTER_API), "generate-cluster-api");
     let golden = fixtures().join("kubernetes/cluster-api");
-    assert_eq!(files(&out), files(&golden));
+    assert_eq!(output(&out), output(&golden));
     let read = |f: &str| std::fs::read_to_string(golden.join(f)).unwrap();
     assert!(read("deployment-ops-controller.yaml").contains("automountServiceAccountToken: true\n"));
     assert!(read("deployment-ops-worker.yaml").contains("automountServiceAccountToken: false\n"));
-    let cov = coverage(&golden.join("coverage.json"));
+    let cov = coverage(&beside(&golden));
     let g = "generate kubernetes";
     let e = entry(&cov, g, "parts.controller.needs[0]");
     assert_eq!(e["to"], "automountServiceAccountToken: true");
@@ -299,7 +325,7 @@ fn every_golden_pod_spec_sets_the_token_mount_false_but_for_the_declared_need() 
     let mut pods = 0;
     for set in std::fs::read_dir(fixtures().join("kubernetes")).unwrap() {
         let set = set.unwrap().path();
-        if set.file_name().unwrap() == "broken" {
+        if !set.is_dir() || set.file_name().unwrap() == "broken" {
             continue;
         }
         for (name, bytes) in files(&set) {
@@ -343,7 +369,7 @@ fn pod_specs<'a>(v: &'a serde_norway::Value, out: &mut Vec<&'a serde_norway::Val
 fn two_runs_give_the_same_bytes() {
     let a = generate(&fx(BUNDLE), "determinism-a");
     let b = generate(&fx(BUNDLE), "determinism-b");
-    assert_eq!(files(&a), files(&b));
+    assert_eq!(output(&a), output(&b));
     let dir = scratch("determinism-translate");
     let (x, y) = (dir.join("x.yaml"), dir.join("y.yaml"));
     for p in [&x, &y] {
@@ -365,7 +391,7 @@ fn two_runs_give_the_same_bytes() {
 
 #[test]
 fn coverage_names_each_quirk_of_the_bundle() {
-    let cov = coverage(&fixtures().join("kubernetes/neutral/coverage.json"));
+    let cov = coverage(&fixtures().join("kubernetes/neutral.coverage.json"));
     let t = "translate agenticspec";
     let g = "generate kubernetes";
 
@@ -582,8 +608,9 @@ fn the_check_refuses_each_broken_set_for_its_case_alone_and_never_prints_the_val
     assert_eq!(dirs.len(), cases.len(), "one case per broken set: {dirs:?}");
     for (dir, rule, values) in cases {
         // A broken set is the files that, laid over the complete set `kubernetes/refs` (its
-        // coverage and every object REFS needs), make one refusal of the check.
-        let set = scratch(&format!("broken-{dir}"));
+        // coverage beside it and every object REFS needs), make one refusal of the check.
+        let set = scratch(&format!("broken-{dir}")).join("set");
+        std::fs::create_dir_all(&set).unwrap();
         for from in [
             "kubernetes/refs".to_owned(),
             format!("kubernetes/broken/{dir}"),
@@ -593,6 +620,7 @@ fn the_check_refuses_each_broken_set_for_its_case_alone_and_never_prints_the_val
                 std::fs::copy(&p, set.join(p.file_name().unwrap())).unwrap();
             }
         }
+        std::fs::copy(beside(&fixtures().join("kubernetes/refs")), beside(&set)).unwrap();
         let out = cloudspec(&[
             "check",
             "kubernetes",
@@ -746,7 +774,7 @@ fn every_statefulset_is_governed_by_a_headless_service_beside_its_clusterip_serv
                 svc["spec"]["selector"], sts["spec"]["selector"]["matchLabels"],
                 "{file}"
             );
-            let cov = coverage(&dir.join("coverage.json"));
+            let cov = coverage(&beside(&dir));
             let governing = cov["steps"]
                 .as_array()
                 .unwrap()
@@ -802,7 +830,7 @@ const G: &str = "generate kubernetes";
 
 #[test]
 fn external_parts_are_external_dependencies_with_their_reach_and_never_deployed() {
-    let cov = coverage(&fixtures().join("kubernetes/external/coverage.json"));
+    let cov = coverage(&fixtures().join("kubernetes/external.coverage.json"));
     let arch: serde_norway::Value =
         serde_norway::from_str(&read("cloudspec/external/external.yaml")).unwrap();
     let catalog = &arch["parts"]["catalog"];
@@ -957,7 +985,7 @@ fn ingress_bind_decides_the_service_and_the_probes() {
         sts.contains("startupProbe:\n          exec:\n            command:\n            - worker")
     );
     assert!(!sts.contains("livenessProbe"));
-    let cov = coverage(&fixtures().join("kubernetes/workload/coverage.json"));
+    let cov = coverage(&fixtures().join("kubernetes/workload.coverage.json"));
     let alive = entry(&cov, G, "parts.worker.checks.alive");
     assert_eq!(alive["status"], "mapped_with_loss");
     assert!(alive["note"]
@@ -1007,7 +1035,7 @@ fn a_volume_is_mounted_at_its_mount_and_one_without_is_refused() {
         out.to_str().unwrap(),
     ]);
     assert_eq!(run.status.code(), Some(1));
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     assert_eq!(
         status_rule(entry(&cov, G, "parts.cache")),
         (Some("refused"), Some("volume_mount_missing"))
@@ -1019,11 +1047,11 @@ fn a_volume_is_mounted_at_its_mount_and_one_without_is_refused() {
 fn image_pull_comes_from_the_flag_else_the_binding_else_is_not_written() {
     let sts = read("kubernetes/workload/statefulset-local-worker.yaml");
     assert!(sts.contains("imagePullPolicy: Never"));
-    let cov = coverage(&fixtures().join("kubernetes/workload/coverage.json"));
+    let cov = coverage(&fixtures().join("kubernetes/workload.coverage.json"));
     let e = entry(&cov, G, "binding.document.target.images");
     assert_eq!(e["to"], "containers[].imagePullPolicy");
 
-    let neutral = coverage(&fixtures().join("kubernetes/neutral/coverage.json"));
+    let neutral = coverage(&fixtures().join("kubernetes/neutral.coverage.json"));
     assert!(entry(&neutral, G, "image_pull").get("to").is_none());
     assert!(
         !read("kubernetes/neutral/statefulset-cluster-control-plane-server.yaml")
@@ -1043,7 +1071,7 @@ fn image_pull_comes_from_the_flag_else_the_binding_else_is_not_written() {
     ]);
     let got = std::fs::read_to_string(out.join("statefulset-local-worker.yaml")).unwrap();
     assert!(got.contains("imagePullPolicy: IfNotPresent"));
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     assert_eq!(entry(&cov, G, "--image-pull")["status"], "mapped");
 
     let out = scratch("image-pull-bad").join("out");
@@ -1072,7 +1100,7 @@ fn a_refusal_run_exits_1_and_writes_coverage_with_a_status_on_every_step() {
         out.to_str().unwrap(),
     ]);
     assert_eq!(run.status.code(), Some(1));
-    let bytes = std::fs::read(out.join("coverage.json")).unwrap();
+    let bytes = std::fs::read(beside(&out)).unwrap();
     let cov: Value = serde_json::from_slice(&bytes).unwrap();
     let steps = cov["steps"].as_array().unwrap();
     assert!(!steps.is_empty());
@@ -1080,7 +1108,7 @@ fn a_refusal_run_exits_1_and_writes_coverage_with_a_status_on_every_step() {
         assert!(s["status"].is_string(), "{s}");
     }
     assert_eq!(steps[0]["status"], "refused");
-    assert_eq!(files(&out).len(), 1, "no manifest on a refusal");
+    assert!(files(&out).is_empty(), "no manifest on a refusal");
     for (object, rule) in [
         ("architecture.document.parts.stray", "part_unpacked"),
         ("units.job.egress[0]", "egress_form"),
@@ -1123,7 +1151,7 @@ fn image_of(out: &Path, part: &str) -> (String, Value) {
         .into_iter()
         .find(|(f, _)| f.starts_with("deployment-") || f.starts_with("statefulset-"))
         .unwrap();
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(out));
     let e = entry(&cov, G, &format!("parts.{part}.image")).clone();
     (String::from_utf8(file.1).unwrap(), e)
 }
@@ -1133,7 +1161,7 @@ fn a_local_image_with_a_tag_from_the_bundle_is_written_by_name_and_tag() {
     let sts = read("kubernetes/workload/statefulset-local-worker.yaml");
     assert!(sts.contains("image: worker:dev\n"));
     assert!(sts.contains(&format!("cloudspec/image-digest: {FIVES}")));
-    let cov = coverage(&fixtures().join("kubernetes/workload/coverage.json"));
+    let cov = coverage(&fixtures().join("kubernetes/workload.coverage.json"));
     assert!(entry(&cov, T, "units.worker.code.runtime")["note"]
         .as_str()
         .unwrap()
@@ -1362,7 +1390,7 @@ fn network_rules_deny_by_default_and_allow_each_link_and_addressed_destination()
     assert_eq!(web["spec"]["egress"].as_sequence().unwrap().len(), 2);
 
     // Every rule is mapped: the target enforces network rules.
-    let cov = coverage(&dir.join("coverage.json"));
+    let cov = coverage(&beside(&dir));
     let rules = rule_entries(&cov);
     assert_eq!(rules.len(), 8, "{rules:?}");
     let open = entry(&cov, G, "parts.api.ports[0]");
@@ -1381,12 +1409,12 @@ fn network_rules_deny_by_default_and_allow_each_link_and_addressed_destination()
 fn network_rules_give_the_same_bytes_twice() {
     let a = generate(&fx(NETWORK), "network-determinism-a");
     let b = generate(&fx(NETWORK), "network-determinism-b");
-    assert_eq!(files(&a), files(&b));
+    assert_eq!(output(&a), output(&b));
 }
 
 #[test]
 fn coverage_names_the_link_with_no_served_port_and_the_destination_with_no_address() {
-    let cov = coverage(&fixtures().join("kubernetes/network/coverage.json"));
+    let cov = coverage(&fixtures().join("kubernetes/network.coverage.json"));
     let link = entry(&cov, G, "links[1].network");
     assert_eq!(link["status"], "mapped_with_loss");
     assert!(link["note"].as_str().unwrap().starts_with("no served port"));
@@ -1399,7 +1427,7 @@ fn coverage_names_the_link_with_no_served_port_and_the_destination_with_no_addre
         .starts_with("destination has no address"));
     assert_eq!(entry(&cov, G, "parts.api.egress[0]")["status"], "mapped");
     // A host name has no NetworkPolicy form.
-    let cov = coverage(&fixtures().join("kubernetes/crossing/coverage.json"));
+    let cov = coverage(&fixtures().join("kubernetes/crossing.coverage.json"));
     assert!(entry(&cov, G, "parts.front.egress[0]")["note"]
         .as_str()
         .unwrap()
@@ -1418,12 +1446,10 @@ fn a_target_that_does_not_enforce_network_rules_gets_every_rule_with_loss() {
     );
     let (run, out) = generate_with(&b, "network-not-enforced-out", &[]);
     assert_eq!(run.status.code(), Some(0));
-    let mut want = files(&fixtures().join("kubernetes/network"));
-    let mut got = files(&out);
-    want.remove("coverage.json");
-    got.remove("coverage.json");
+    let want = files(&fixtures().join("kubernetes/network"));
+    let got = files(&out);
     assert_eq!(got, want, "every rule is still written");
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     let rules = rule_entries(&cov);
     assert_eq!(rules.len(), 8);
     for e in rules {
@@ -1445,8 +1471,8 @@ fn required_network_isolation_on_a_target_that_does_not_enforce_it_is_refused() 
     );
     let (run, out) = generate_with(&b, "network-isolation-unmet-out", &[]);
     assert_eq!(run.status.code(), Some(1));
-    assert_eq!(files(&out).len(), 1, "no manifest on a refusal");
-    let cov = coverage(&out.join("coverage.json"));
+    assert!(files(&out).is_empty(), "no manifest on a refusal");
+    let cov = coverage(&beside(&out));
     assert_eq!(
         status_rule(entry(&cov, G, "parts.api.network")),
         (Some("refused"), Some("network_isolation_unmet"))
@@ -1478,7 +1504,7 @@ fn an_egress_address_becomes_an_ip_block_or_a_pod_selector_and_a_host_name_none(
         assert_eq!(run.status.code(), Some(0), "{case}");
         let api = yaml_file(&out.join("networkpolicy-relay-allow-api.yaml"));
         let egress = api["spec"]["egress"].as_sequence().unwrap();
-        let cov = coverage(&out.join("coverage.json"));
+        let cov = coverage(&beside(&out));
         let e = entry(&cov, G, "parts.api.egress[0]");
         match case {
             "cidr" => {
@@ -1517,7 +1543,7 @@ fn declared_ingress_opens_its_port_to_any_source_and_maps_a_link_from_outside() 
     let open = &front["spec"]["ingress"][0];
     assert!(open.get("from").is_none());
     assert_eq!(open["ports"][0]["port"].as_u64(), Some(8080));
-    let cov = coverage(&fixtures().join("kubernetes/crossing/coverage.json"));
+    let cov = coverage(&fixtures().join("kubernetes/crossing.coverage.json"));
     let link = entry(&cov, G, "links[0].network");
     assert_eq!(link["status"], "mapped");
     assert_eq!(link["to"], "NetworkPolicy pair/allow-front ingress[0]");
@@ -1535,7 +1561,7 @@ fn declared_ingress_opens_its_port_to_any_source_and_maps_a_link_from_outside() 
     assert_eq!(ingress[0]["ports"][0]["port"].as_u64(), Some(8080));
 
     // neutral: the operator's link to a server that declares no ingress stays blocked.
-    let cov = coverage(&fixtures().join("kubernetes/neutral/coverage.json"));
+    let cov = coverage(&fixtures().join("kubernetes/neutral.coverage.json"));
     let link = entry(&cov, G, "links[0].network");
     assert_eq!(link["status"], "mapped_with_loss");
     assert!(link["note"]
@@ -1607,7 +1633,7 @@ fn an_ingress_entry_without_unit_or_part_is_the_core_units_control_part() {
     );
     let (run, out) = generate_with(&b, "ingress-defaults-out", &[]);
     assert_eq!(run.status.code(), Some(0));
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     for i in 0..2 {
         let e = entry(&cov, T, &format!("ingress[{i}]"));
         assert_eq!(e["to"], "parts.worker.ports");

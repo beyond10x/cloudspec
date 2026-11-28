@@ -8,8 +8,8 @@
 use serde_json::Value;
 
 use super::{
-    cloudspec, coverage, entry, files, fixtures, fx, scratch, translate_variant, variant_of,
-    yaml_file, G, T,
+    beside, cloudspec, coverage, entry, files, fixtures, fx, scratch, translate_variant,
+    variant_of, yaml_file, G, T,
 };
 
 const WORKLOAD_BUNDLE: &str = "agenticspec/workload/workload.bundle.yaml";
@@ -169,7 +169,7 @@ fn generate(
         let sub: Value = serde_json::from_slice(&std::fs::read(&out).unwrap()).unwrap();
         sub["coverage"].clone()
     } else {
-        coverage(&out.join("coverage.json"))
+        coverage(&beside(&out))
     };
     (run.status.code(), cov, out)
 }
@@ -385,7 +385,7 @@ fn a_local_image_named_by_tag_alone_stays_in_the_binding() {
         "{note}"
     );
 
-    let gen = coverage(&fixtures().join("kubernetes/jobs/coverage.json"));
+    let gen = coverage(&fixtures().join("kubernetes/jobs.coverage.json"));
     let e = entry(&gen, G, "parts.core.image");
     assert_eq!(status_rule(e), ("mapped_with_loss", None));
     assert!(
@@ -433,7 +433,7 @@ fn a_local_image_named_by_tag_alone_stays_in_the_binding() {
         out.to_str().unwrap(),
     ]);
     assert_eq!(run.status.code(), Some(1));
-    let gen = coverage(&out.join("coverage.json"));
+    let gen = coverage(&beside(&out));
     let e = entry(&gen, G, "parts.core.image");
     assert_eq!(status_rule(e), ("refused", Some("image_missing")));
 }

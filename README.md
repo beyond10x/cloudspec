@@ -71,15 +71,16 @@ cargo run -p cloudspec -- translate agenticspec \
   --from fixtures/agenticspec/neutral/neutral.bundle.yaml --out control-plane-server.yaml
 cargo run -p cloudspec -- generate kubernetes \
   --from fixtures/agenticspec/neutral/neutral.bundle.yaml --out manifests
-kubectl apply -f manifests/namespace-cluster.yaml \
-  -f manifests/statefulset-cluster-control-plane-server.yaml
+kubectl apply -f manifests
 ```
 
 `translate` writes a `cloudspec-architecture/1` document and its coverage report
 (`control-plane-server.coverage.json`). `generate` accepts the bundle or that document, writes one
-file per object plus `coverage.json` (not a manifest: apply the `.yaml` files only), and checks
-its own output: no secret or egress reference the input does not declare, no secret value. A
-refused object stops the run with exit 1; `coverage.json` is still written and names the rule.
+file per object into the directory and its coverage report beside it (`manifests.coverage.json`;
+`--coverage <file>` names another path), so `kubectl apply -f manifests` applies the whole
+directory, and checks its own output: no secret or egress reference the input does not declare, no
+secret value. A refused object stops the run with exit 1; the coverage report is still written and
+names the rule.
 
 `translate` reads two bundle formats of agenticspec. In the newer one (a volume claim with `mount`,
 an object in `packing.document.external` or an ingress entry per export) an ingress entry with no
@@ -92,7 +93,7 @@ for, which this slice does not map yet, and its coverage report names each.
 Network rules are NetworkPolicies, default deny: one per namespace, plus one allow per served port
 on every address (from any source), per link between two units and per egress destination with an
 IP or CIDR address (`fixtures/agenticspec/network/`);
-`coverage.json` names each link and destination that got no rule, and why.
+the coverage report names each link and destination that got no rule, and why.
 
 For an image built on the cluster's nodes and never pushed (a k3d cluster with an imported image),
 the bundle's binding says `target.images: local` and every container gets `imagePullPolicy:

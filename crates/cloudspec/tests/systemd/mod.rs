@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{cloudspec, coverage, entry, fixtures, fx, scratch};
+use super::{beside, cloudspec, coverage, entry, fixtures, fx, scratch, with_coverage};
 
 mod host;
 
@@ -30,6 +30,11 @@ fn tree(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     let mut out = BTreeMap::new();
     walk(dir, dir, &mut out);
     out
+}
+
+/// [`tree`] of an output directory with the coverage report beside it.
+fn tree_out(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+    with_coverage(dir, tree(dir))
 }
 
 /// `generate systemd` on one file with extra arguments: the exit code, the stderr and the output
@@ -83,6 +88,30 @@ fn refused(cov: &Value) -> Vec<(String, String)> {
 }
 
 #[test]
+fn generate_systemd_writes_its_coverage_beside_the_output_directory_or_where_named() {
+    let from = fx("weft/snippet.yaml");
+    let (code, err, out) = systemd(&from, "systemd-coverage-default", &[]);
+    assert_eq!(code, Some(0), "{err}");
+    assert!(
+        tree(&out).keys().all(|k| k.ends_with(".service")),
+        "units only: {:?}",
+        tree(&out).into_keys().collect::<Vec<_>>()
+    );
+    assert_eq!(coverage(&beside(&out))["format"], "cloudspec-coverage/1");
+
+    let named = scratch("systemd-coverage-named").join("reports/snippet.json");
+    let (code, err, out) = systemd(
+        &from,
+        "systemd-coverage-flag",
+        &["--coverage", named.to_str().unwrap()],
+    );
+    assert_eq!(code, Some(0), "{err}");
+    assert_eq!(coverage(&named)["format"], "cloudspec-coverage/1");
+    assert!(!beside(&out).exists());
+    assert!(!out.join("coverage.json").exists());
+}
+
+#[test]
 fn each_scope_of_the_build_pool_daemon_gives_its_golden_units() {
     let from = fx("architectures/host-daemon.yaml");
     for scope in ["workstation", "build-node"] {
@@ -93,16 +122,12 @@ fn each_scope_of_the_build_pool_daemon_gives_its_golden_units() {
         );
         assert_eq!(code, Some(0), "{err}");
         let golden = fixtures().join("systemd/host-daemon").join(scope);
-        assert_eq!(tree(&out), tree(&golden), "{scope}: byte for byte");
+        assert_eq!(tree_out(&out), tree_out(&golden), "{scope}: byte for byte");
     }
     let ws = fixtures().join("systemd/host-daemon/workstation");
     assert_eq!(
         tree(&ws).into_keys().collect::<Vec<_>>(),
-        [
-            "coverage.json",
-            "user/build-job.service",
-            "user/pool-daemon.service"
-        ]
+        ["user/build-job.service", "user/pool-daemon.service"]
     );
     let daemon = text(&ws.join("user/pool-daemon.service"));
     for line in [
@@ -143,7 +168,7 @@ fn each_scope_of_the_build_pool_daemon_gives_its_golden_units() {
         "{node}"
     );
 
-    let cov = coverage(&ws.join("coverage.json"));
+    let cov = coverage(&beside(&ws));
     for (object, status) in [
         ("parts.workstation.placement", "mapped_with_loss"),
         ("parts.pool-daemon.upgrade", "mapped"),
@@ -166,7 +191,7 @@ fn each_scope_of_the_build_pool_daemon_gives_its_golden_units() {
         sock.contains("bound by the process") && sock.contains("no socket unit"),
         "{sock}"
     );
-    let bn = coverage(&fixtures().join("systemd/host-daemon/build-node/coverage.json"));
+    let bn = coverage(&fixtures().join("systemd/host-daemon/build-node.coverage.json"));
     let ssh = entry(&bn, S, "parts.node-daemon.ports[0]");
     assert_eq!(ssh["status"], "mapped_with_loss");
     assert!(
@@ -233,7 +258,6 @@ fn socket_activation_writes_a_socket_unit_per_port_and_the_words_are_quoted_for_
     assert_eq!(
         tree(&out).into_keys().collect::<Vec<_>>(),
         [
-            "coverage.json",
             "user/client.service",
             "user/d-control.socket",
             "user/d-slots.socket",
@@ -266,7 +290,7 @@ fn socket_activation_writes_a_socket_unit_per_port_and_the_words_are_quoted_for_
     ] {
         assert!(d.lines().any(|l| l == line), "{line} in\n{d}");
     }
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     assert_eq!(entry(&cov, S, "links[0]")["to"], "d-control.socket");
     assert!(entry(&cov, S, "links[1]")["to"].is_null());
     // A socket under the user's runtime directory is the user's to create; one under /run is not.
@@ -326,9 +350,9 @@ fn parts_without_a_systemd_form_are_refused_by_name_and_the_other_units_are_writ
     assert_eq!(code, Some(1), "{err}");
     assert_eq!(
         tree(&out).into_keys().collect::<Vec<_>>(),
-        ["coverage.json", "user/d.service"]
+        ["user/d.service"]
     );
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     let want: Vec<(String, String)> = [
         ("parts.d.secrets.token", "secret_no_systemd_form"),
         ("parts.sandboxed.isolation", "isolation_no_systemd_form"),
@@ -354,7 +378,7 @@ fn parts_without_a_systemd_form_are_refused_by_name_and_the_other_units_are_writ
         &[],
     );
     assert_eq!(code, Some(1));
-    let rules: Vec<String> = refused(&coverage(&out.join("coverage.json")))
+    let rules: Vec<String> = refused(&coverage(&beside(&out)))
         .into_iter()
         .map(|(_, r)| r)
         .collect();
@@ -372,7 +396,7 @@ fn a_snippet_is_a_oneshot_user_unit_and_a_snippet_without_a_form_is_refused_by_n
     let (code, err, out) = systemd(&fx("weft/snippet.yaml"), "systemd-snippet", &[]);
     assert_eq!(code, Some(0), "{err}");
     let golden = fixtures().join("systemd/snippet");
-    assert_eq!(tree(&out), tree(&golden), "byte for byte");
+    assert_eq!(tree_out(&out), tree_out(&golden), "byte for byte");
     let unit = text(&golden.join("user/hello.service"));
     for line in [
         "Type=oneshot",
@@ -414,7 +438,7 @@ fn a_snippet_is_a_oneshot_user_unit_and_a_snippet_without_a_form_is_refused_by_n
         );
         let (code, err, out) = systemd(&from, &format!("systemd-snippet-{name}-out"), &[]);
         assert_eq!(code, Some(1), "{name}: {err}");
-        let cov = coverage(&out.join("coverage.json"));
+        let cov = coverage(&beside(&out));
         assert_eq!(
             refused(&cov),
             [(object.to_owned(), rule.to_owned())],
@@ -554,7 +578,7 @@ fn home_and_runtime_dir_are_specifiers_in_every_word_of_command_and_in_environme
         assert!(d.lines().any(|l| l == line), "{line} in\n{d}");
     }
     assert!(!d.contains("${"), "{d}");
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     let note = entry(&cov, S, "parts.d")["note"].as_str().unwrap();
     assert!(!note.contains("looked up"), "a path, not a name: {note}");
 
@@ -603,7 +627,7 @@ fn home_and_runtime_dir_are_specifiers_in_every_word_of_command_and_in_environme
     let weft: Value = serde_json::from_slice(&std::fs::read(&weft).unwrap()).unwrap();
     for (cov, step, rule) in [
         (
-            coverage(&k8s.join("coverage.json")),
+            coverage(&beside(&k8s)),
             "generate kubernetes",
             "deployer_path_no_kubernetes_form",
         ),
