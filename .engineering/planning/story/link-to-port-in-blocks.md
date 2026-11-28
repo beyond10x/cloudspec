@@ -2,12 +2,16 @@
 format: aep.planning-md/3
 id: story:link-to-port-in-blocks
 kind: story
-status: draft
+status: implemented
 title: The ESS Link carries a link to a named port, unix and FIFO included
 relations:
 - decomposes: epic:building-blocks
 - serves: vision:cloudspec
-revision: 1
+revision: 4
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T18:58:54Z", actor: "human:operator", revision: 2}
+- {from: "proposed", to: "active", at: "2026-11-28T18:58:54Z", actor: "human:operator", revision: 3}
+- {from: "active", to: "implemented", at: "2026-11-28T18:58:54Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 
