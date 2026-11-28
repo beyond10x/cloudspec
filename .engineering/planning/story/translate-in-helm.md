@@ -8,7 +8,7 @@ relations:
 - decomposes: epic:translation
 - serves: vision:cloudspec
 - depends_on: story:architecture-format-constructs
-revision: 7
+revision: 8
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-28T15:14:23Z", actor: "human:operator", revision: 5}
 - {from: "proposed", to: "active", at: "2026-11-28T15:14:23Z", actor: "human:operator", revision: 6}
@@ -59,3 +59,4 @@ Known custom-resource kinds map through `story:kubernetes-kinds-table`; only unk
 - Built first, before the kinds and links tables are complete: Deployment, StatefulSet, DaemonSet, Job, CronJob, containers, probes, Service, Ingress, ConfigMap and Secret by name, PVC, resources and limits, ServiceAccount, NetworkPolicy, and `spread` read back from a required or preferred podAntiAffinity on the host name or a topologySpreadConstraint on the zone.
 - Round trip: `generate kubernetes` of an architecture, then `translate kubernetes` of the output, gives back the same parts, links, `spread`, `limits`, `environment`, `args` and `secret_files` for every hand-written architecture the generator accepts; a test holds it.
 - The consumer filed this as gap N8.
+- Next round, after the first lands on main beside node pools (e9231cb): a nodeSelector or required node affinity on the architecture label reads back to `node.arch`, on a node-group label to `node.pool` (the consumer pins 4 workloads this way, two of them on node groups of 1 node); tolerations read back to `tolerations`.
