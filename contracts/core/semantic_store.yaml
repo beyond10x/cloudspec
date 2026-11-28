@@ -1,0 +1,12 @@
+format: cloudspec-contract/1
+contract: semantic_store
+version: 1
+summary: A semantic store. One vector dimension and one embedding route per store; a put is visible to queries within a declared lag.
+operations:
+- {name: put, summary: "store an item with a vector supplied or made over the store's model route", refusals: [model_route_missing]}
+- {name: nearest, summary: "the nearest k items to a vector or a text, with a filter over the payload"}
+- {name: delete, summary: "remove an item"}
+refusals: [model_route_missing]
+kpis:
+- {id: semantic_store.query_latency_p99, event: nearest, measure: latency_p99, unit: ms}
+- {id: semantic_store.recall_at_k, event: nearest, measure: ratio, unit: recall}

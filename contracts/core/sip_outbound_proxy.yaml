@@ -1,0 +1,14 @@
+format: cloudspec-contract/1
+contract: sip_outbound_proxy
+version: 1
+summary: A SIP outbound proxy over the protocol sip, looking up contacts at a sip_registrar. No request leaves without a route; a request over its hop limit is refused.
+operations:
+- {name: route, summary: "route an outbound request to its next hop", refusals: [hop_limit_exceeded, no_route]}
+- {name: keep_alive, summary: "keep a flow to a registered client alive"}
+- {name: fail_over, summary: "move to the next hop of a declared list"}
+refusals: [hop_limit_exceeded, no_route]
+guarantees:
+  transaction_state: [stateless, transaction]
+kpis:
+- {id: sip_outbound_proxy.first_response_p99, event: route, measure: latency_p99, unit: ms}
+- {id: sip_outbound_proxy.failovers, event: fail_over, measure: count, unit: failovers}

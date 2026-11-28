@@ -1,0 +1,25 @@
+format: cloudspec-contract/1
+contract: job_runner
+version: 1
+summary: Runs one job, a command over a source tree, and returns its exit code unchanged. A runner farm, a hosted CI service or a local daemon plays it; which one is a binding.
+operations:
+- {name: submit, summary: "submit a job: its argv, the source tree, its environment, the tokens it holds and its timeout", refusals: [tree_unknown, run_limit_exceeded], events: [queued, started, ended]}
+- {name: cancel, summary: "end a queued or running job", refusals: [job_unknown]}
+- {name: status, summary: "the state of a job and, once ended, its exit code", refusals: [job_unknown]}
+refusals: [tree_unknown, run_limit_exceeded, job_unknown]
+guarantees:
+  exit_code: [passed_unchanged]
+  did_not_run_code: [reserved]
+  run_limit: [named_maximum]
+  queue_order: [fifo, priority]
+  placement: [local, remote_only_when_asked]
+  toolchain_parity: [none, checked_before_remote]
+kpis:
+- {id: job_runner.queue_wait, event: started, measure: duration, unit: s}
+- {id: job_runner.run_time, event: ended, measure: duration, unit: s}
+- {id: job_runner.cpu_seconds, event: ended, measure: sum, unit: cpu_s}
+- {id: job_runner.peak_memory, event: ended, measure: max, unit: bytes}
+- {id: job_runner.slot_hours, event: ended, measure: sum, unit: slot_h}
+- {id: job_runner.sync_time, event: started, measure: duration, unit: s}
+- {id: job_runner.sync_bytes, event: started, measure: sum, unit: bytes}
+- {id: job_runner.return_time, event: ended, measure: duration, unit: s}

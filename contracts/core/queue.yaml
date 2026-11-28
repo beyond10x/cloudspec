@@ -1,0 +1,18 @@
+format: cloudspec-contract/1
+contract: queue
+version: 1
+summary: A queue hands each message to one of its consumers. A received message is invisible for a declared time, then delivered again; after a declared number of deliveries it goes to the dead-letter queue.
+operations:
+- {name: enqueue, summary: "add a message"}
+- {name: receive, summary: "take a message, invisible to others for a declared time"}
+- {name: acknowledge, summary: "end a received message"}
+- {name: reject, summary: "return a message to the queue or move it to the dead-letter queue"}
+- {name: expire, summary: "end a message past retention"}
+guarantees:
+  delivery: [at_most_once, at_least_once]
+  order: [none, per_key, total]
+kpis:
+- {id: queue.backlog_depth, event: enqueue, measure: gauge, unit: messages}
+- {id: queue.oldest_message_age, event: receive, measure: age, unit: s}
+- {id: queue.delivery_latency_p99, event: receive, measure: latency_p99, unit: ms}
+- {id: queue.lost_messages, event: enqueue, measure: count, unit: messages}

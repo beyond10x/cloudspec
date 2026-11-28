@@ -1,0 +1,17 @@
+format: cloudspec-contract/1
+contract: container_registry
+version: 1
+summary: A container registry. Content-addressed and immutable by digest; a tag is the one thing that moves; access by right per caller, default deny.
+operations:
+- {name: push, summary: "push a blob and a manifest", refusals: [access_denied]}
+- {name: pull, summary: "pull by digest", refusals: [access_denied]}
+- {name: resolve, summary: "resolve a tag to a digest"}
+- {name: list_tags, summary: "list the tags of a repository"}
+- {name: delete_tag, summary: "delete a tag", refusals: [access_denied]}
+refusals: [access_denied]
+guarantees:
+  durability: [none, instance, zone, region]
+kpis:
+- {id: container_registry.pull_latency_p99, event: pull, measure: latency_p99, unit: ms}
+- {id: container_registry.push_latency_p99, event: push, measure: latency_p99, unit: ms}
+- {id: container_registry.digest_mismatches, event: pull, measure: count, unit: mismatches}
