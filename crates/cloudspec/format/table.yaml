@@ -10,8 +10,8 @@ link:
   protocol:
     from: cloud.architecture.Link.protocol
     enum: cloud.architecture.LinkProtocol
-    extra: [a2a]
-    note: a2a is a transport the agenticspec translator writes as a link protocol; LinkProtocol lacks it
+    extra: [a2a, schedule]
+    note: a2a and schedule are transports the agenticspec translator writes as a link protocol (schedule, a clock of one unit starting a scheduled unit); LinkProtocol lacks them
   from_port: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
   to_port: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
   source: {note: "story:source-field; not in blocks/"}
@@ -25,7 +25,7 @@ blocks:
         fields:
           replicas: {from: cloud.workloads.Service.replicas}
           image: {from: cloud.workloads.Workload.artifact_digest}
-          package: {from: cloud.workloads.Workload.package_kind}
+          package: {from: cloud.workloads.Workload.package_kind, note: "an image by digest, or kind build_context (cloud.workloads.BuildContext) built by an image_build provider"}
           claims: {from: cloud.workloads.Workload.claims}
           isolation:
             from: cloud.workloads.Workload.isolation
@@ -61,6 +61,23 @@ blocks:
           network: {note: "network isolation of a workload; not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
           role: {note: "roles of runtimes, layer 10; not in blocks/"}
+      frontend:
+        fields:
+          package: {from: cloud.workloads.WebBundle, note: "kind web_bundle, the built bundle by digest"}
+          route: {from: cloud.edge.Route}
+          forward: {note: "routes on the frontend's endpoint forwarded to a unit's port, docs/layers.md section 5 Frontends; not in blocks/"}
+          replicas: {from: cloud.workloads.Service.replicas}
+          claims: {from: cloud.workloads.Workload.claims}
+          isolation:
+            from: cloud.workloads.Workload.isolation
+            enum: cloud.shared.IsolationLevel
+            extra: [none, process, vm]
+            note: none, process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
+          checks: {from: cloud.workloads.Process.checks}
+          secrets: {from: cloud.secrets.Secret.name}
+          egress: {from: cloud.claims.Claim.egress_allow}
+          ports: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
+          network: {note: "network isolation of a workload; not in blocks/"}
   resources:
     from: cloud.resources.Volume
     kinds:
