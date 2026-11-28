@@ -667,6 +667,26 @@ format `cloudspec-weft-submission/1`:
   refuses, writes nothing. Otherwise, as with the Kubernetes generator, a refusal makes the exit
   code 1; the file is still written and each refusal is listed.
 
+## Rendering by layer
+
+`cloudspec render html` draws the stack: the top-level regions of the page model are bands, one
+per layer present, in layer order (1 contracts, 3 scope, 4 resources, 5 workloads, 6 platform,
+7 edge, 8 service instances, 10 binding with `--binding`, 13 actors), and a last band "outside the
+layers" for an external part that keeps a block of its source. A node sits in the band of its
+block's layer, read from one table of block and `blocks/` directory
+(`crates/cloudspec/src/render/layers.rs`); the badge `layer` names it in the model. Scope regions
+nest inside the workload band (inside a scope band when no workload is drawn); a part of another
+layer in a scope names that scope in a badge. Links cross bands. The panel "Coverage by layer"
+totals the coverage entries per layer of the part they produced. A link with an end that is no
+node (a scope, or a name of no part) is no edge, which the renderer would drop silently; it is
+listed in the panel "Links not drawn".
+
+Limitation: agenticspec's renderer (`agenticspec-render` at cf83d9e) reads the regions in the
+given order but places each by the layout of its nodes (rows by the longest chain of edges), so
+the bands are not guaranteed to come out stacked in layer order on the page. The model names the
+layer of each node; a field that makes the renderer draw top-level regions as ordered bands is
+for agenticspec to add.
+
 ## Layout
 
 The layout is the one orgspec and agenticspec share, so metaspec reads cloudspec as a pack with no

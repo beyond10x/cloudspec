@@ -4,24 +4,45 @@
   "summary": "A hand-written neutral architecture for the page renderer. An operator scope holds a tenant scope, which holds one sandbox per agent; a public endpoint on the border reaches the shop API, which calls the agent, publishes to a stream and needs a key-value store; the agent uses a speech engine over two parallel links; one use port has no link.",
   "regions": [
     {
-      "id": "operator",
-      "label": "operator",
+      "id": "layer-1",
+      "label": "1 contracts",
+      "regions": []
+    },
+    {
+      "id": "layer-5",
+      "label": "5 workloads",
       "regions": [
         {
-          "id": "tenant-a",
-          "label": "tenant-a",
-          "in": "operator",
+          "id": "operator",
+          "label": "operator",
           "regions": [
             {
-              "id": "sandbox",
-              "label": "sandbox",
-              "in": "tenant-a",
-              "per": "agent",
-              "regions": []
+              "id": "tenant-a",
+              "label": "tenant-a",
+              "in": "operator",
+              "regions": [
+                {
+                  "id": "sandbox",
+                  "label": "sandbox",
+                  "in": "tenant-a",
+                  "per": "agent",
+                  "regions": []
+                }
+              ]
             }
           ]
         }
       ]
+    },
+    {
+      "id": "layer-7",
+      "label": "7 edge",
+      "regions": []
+    },
+    {
+      "id": "layer-13",
+      "label": "13 actors",
+      "regions": []
     }
   ],
   "nodes": [
@@ -36,6 +57,11 @@
           "on": "panel"
         },
         {
+          "name": "layer",
+          "value": "13 actors",
+          "on": "panel"
+        },
+        {
           "name": "kind",
           "value": "human"
         },
@@ -47,7 +73,8 @@
           "name": "border",
           "value": "faces outside"
         }
-      ]
+      ],
+      "region": "layer-13"
     },
     {
       "id": "public",
@@ -57,6 +84,11 @@
         {
           "name": "block",
           "value": "endpoints",
+          "on": "panel"
+        },
+        {
+          "name": "layer",
+          "value": "7 edge",
           "on": "panel"
         },
         {
@@ -72,7 +104,8 @@
           "name": "border",
           "value": "faces outside"
         }
-      ]
+      ],
+      "region": "layer-7"
     },
     {
       "id": "api",
@@ -82,6 +115,11 @@
         {
           "name": "block",
           "value": "workloads",
+          "on": "panel"
+        },
+        {
+          "name": "layer",
+          "value": "5 workloads",
           "on": "panel"
         },
         {
@@ -121,6 +159,11 @@
           "on": "panel"
         },
         {
+          "name": "layer",
+          "value": "5 workloads",
+          "on": "panel"
+        },
+        {
           "name": "kind",
           "value": "agent"
         },
@@ -149,6 +192,11 @@
         {
           "name": "block",
           "value": "workloads",
+          "on": "panel"
+        },
+        {
+          "name": "layer",
+          "value": "5 workloads",
           "on": "panel"
         },
         {
@@ -183,6 +231,11 @@
           "on": "panel"
         },
         {
+          "name": "layer",
+          "value": "5 workloads",
+          "on": "panel"
+        },
+        {
           "name": "kind",
           "value": "service"
         },
@@ -214,6 +267,16 @@
           "on": "panel"
         },
         {
+          "name": "layer",
+          "value": "1 contracts",
+          "on": "panel"
+        },
+        {
+          "name": "scope",
+          "value": "tenant-a",
+          "on": "panel"
+        },
+        {
           "name": "contract",
           "value": "stream",
           "on": "panel"
@@ -229,7 +292,7 @@
           "on": "panel"
         }
       ],
-      "region": "tenant-a"
+      "region": "layer-1"
     },
     {
       "id": "cache",
@@ -239,6 +302,16 @@
         {
           "name": "block",
           "value": "key_value_store",
+          "on": "panel"
+        },
+        {
+          "name": "layer",
+          "value": "1 contracts",
+          "on": "panel"
+        },
+        {
+          "name": "scope",
+          "value": "tenant-a",
           "on": "panel"
         },
         {
@@ -262,7 +335,7 @@
           "on": "panel"
         }
       ],
-      "region": "tenant-a"
+      "region": "layer-1"
     }
   ],
   "ports": [
