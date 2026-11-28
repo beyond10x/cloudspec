@@ -3,7 +3,8 @@
 //!
 //! The units of one scope are written: the scope `--scope` names, else the one scope that holds a
 //! workload. A part in another scope is listed as not selected; the scope's `placement` is only
-//! noted (systemd does not choose the host its units are installed on).
+//! noted (systemd does not choose the host its units are installed on); of a scope of several
+//! `pools`, the default, the first, on which every process runs (a process takes no `node`).
 //!
 //! A `workloads` part of kind `process` becomes `<part>.service`: a user unit under `user/` when
 //! `run_as.user` is `deployer` (installed in the deploying user's `systemd --user`), else a system
@@ -630,11 +631,22 @@ fn placement(step: &mut Step, pn: &str, v: &Value) {
             &format!("the units are for host {h}: systemd does not choose the host its units are installed on, whoever installs them does"),
         );
     }
-    if let Some(pool) = str_at(v, &["pool"]) {
+    // A scope of several pools: its processes take no node requirement, so each runs on the
+    // default, the first.
+    let pools = crate::arch::pools::allowed(v);
+    if let Some(pool) = pools.first() {
+        let which = if v.get("pools").is_some() {
+            format!(
+                ", the default of the pools its scope allows ({}), where every process runs",
+                pools.join(", ")
+            )
+        } else {
+            String::new()
+        };
         step.loss(
             &obj,
             None,
-            &format!("the units are for a machine of pool {pool}: systemd does not choose the host its units are installed on, the runtime that leases the machine does"),
+            &format!("the units are for a machine of pool {pool}{which}: systemd does not choose the host its units are installed on, the runtime that leases the machine does"),
         );
         if let Some(l) = v.get("lease") {
             let hours = at(l, &["max_hours"]).and_then(text).unwrap_or_default();

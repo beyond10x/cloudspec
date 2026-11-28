@@ -14,7 +14,10 @@
 //! field of the binding (a loss: no binding is written), or ignored with a reason; any other kind,
 //! a custom resource above all, is `foreign` and refused by name. The constructs:
 //!
-//! - a namespace (a Namespace object, or a namespace objects name) is a `scope` part;
+//! - a namespace (a Namespace object, or a namespace objects name) is a `scope` part; when each
+//!   of its workloads names a pool (`node.pool`, below), the scope allows those pools
+//!   (`placement.pools`, in the order the workloads first name them) and each workload keeps its
+//!   own;
 //! - a workload object is a `workloads` part of kind `service`, named after the object: a
 //!   Deployment or a StatefulSet of shape `service` (`replicas`), a DaemonSet of shape `daemon` (no
 //!   `replicas`), a Job of shape `job` (`replicas` its `parallelism`), a CronJob of shape `schedule`
@@ -2482,6 +2485,23 @@ impl<'a> Tr<'a> {
         }
     }
 
+    /// The pools of a namespace's workloads when each of them names one (`node.pool`): the
+    /// scope's `pools` (`story:scope-node-pools`), in the order the workloads first name them.
+    /// None when a workload names none, which a placement would put on the default.
+    fn scope_pools(&self, ns: &str) -> Option<Vec<String>> {
+        let mut out: Vec<String> = Vec::new();
+        for w in self.workloads.iter().filter(|w| w.ns == ns) {
+            let pool =
+                w.m.get("node")
+                    .and_then(|n| n.get("pool"))
+                    .and_then(Value::as_str)?;
+            if !out.iter().any(|x| x == pool) {
+                out.push(pool.to_owned());
+            }
+        }
+        (!out.is_empty()).then_some(out)
+    }
+
     fn finish(mut self, name: &str) -> (Value, Step) {
         self.node_addresses();
         for (sn, _) in &self.scopes {
@@ -2503,7 +2523,34 @@ impl<'a> Tr<'a> {
         }
         let mut parts = Mapping::new();
         for (sn, v) in &self.scopes {
-            parts.insert(s(sn), v.clone());
+            let Some(pools) = self.scope_pools(sn) else {
+                parts.insert(s(sn), v.clone());
+                continue;
+            };
+            let id = self
+                .taken
+                .get(sn)
+                .cloned()
+                .unwrap_or_else(|| format!("namespace {sn}"));
+            self.step.mapped(
+                &id,
+                &format!("parts.{sn}.placement.pools"),
+                &format!(
+                    "every workload of the namespace runs on a pool its node affinity names: the scope allows those pools, {}, in the order its workloads first name them, the first its default; each workload keeps its node.pool",
+                    pools.join(", ")
+                ),
+            );
+            let mut m = Mapping::new();
+            for (k, x) in v.as_mapping().into_iter().flatten() {
+                m.insert(k.clone(), x.clone());
+                if k.as_str() == Some("block") {
+                    m.insert(
+                        s("placement"),
+                        map([("pools", list(pools.iter().map(|x| s(x)).collect()))]),
+                    );
+                }
+            }
+            parts.insert(s(sn), Value::Mapping(m));
         }
         for w in &mut self.workloads {
             for p in &mut w.ports {

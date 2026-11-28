@@ -30,6 +30,7 @@ mod packing;
 mod placement;
 mod pools;
 mod render;
+mod scope_pools;
 mod scratchdirs;
 mod simulate;
 mod spread;

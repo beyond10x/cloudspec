@@ -10,6 +10,9 @@ parts:
   leased:
     block: scope
     placement: {pool: build, lease: {max_hours: 8}}
+  pooled:
+    block: scope
+    placement: {pools: [build, build-arm]}
   hello:
     block: workloads
     kind: snippet

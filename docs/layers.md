@@ -668,15 +668,16 @@ scope (§ Scope placement). `arch` is the instruction set of the node's processo
 node pool of layer 2. The checker refuses another form (`unknown_value`, at
 `parts.<part>.node`; at least one of the two) and a pool the scope does not allow
 (`node_pool_outside_scope`, at `parts.<part>.node.pool`): any pool in a scope placed on a host,
-and another pool than the scope's own in a scope placed on a pool. A scope with no placement allows
-every pool. A process takes no node requirement (`unknown_field`).
+another pool than the scope's own in a scope placed on a pool, and a pool not among a scope's
+`pools`. A scope with no placement allows every pool. A process takes no node requirement
+(`unknown_field`).
 
 The Kubernetes generator writes, in the pod template:
 
 | node | pod spec |
 |---|---|
 | `arch` | `nodeSelector` `kubernetes.io/arch: <arch>`, beside the host of a scope placed on a host |
-| `pool` | the required node affinity on `cloudspec/pool` of § Scope placement; one term when the scope is placed on the same pool |
+| `pool` | the required node affinity on `cloudspec/pool` of § Scope placement; one term when the scope allows that pool |
 
 The coverage entries `parts.<part>.node.arch` and `parts.<part>.node.pool` name what was written.
 The systemd generator and the weft submission refuse a service, an agent and a frontend as before.
@@ -685,8 +686,10 @@ The systemd generator and the weft submission refuse a service, an agent and a f
 
 A part of block `node_pool` (`cloud.infrastructure.NodePool`, layer 2) is a pool of the target's
 nodes, in no scope (it takes `block` alone of the fields every part has). A scope names its pool
-by `placement: {pool: <name>}` (§ Scope placement), a workload by `node.pool` (§ Node
-requirements); a workload's pool is the one it names, else the one its scope is placed on.
+by `placement: {pool: <name>}`, or several by `placement: {pools: [<name>, ...]}` (§ Scope
+placement), a workload by `node.pool` (§ Node requirements). A workload's pool is the one it
+names; else, with a `node.arch`, the first pool its scope allows whose `arch` is that one; else
+its scope's default, the one pool of `pool` or the first of `pools`.
 
 | field | meaning | example |
 |---|---|---|
@@ -712,10 +715,12 @@ The checker refuses:
   that are no whole numbers or break `min_size <= desired_size <= max_size`, `limits` of another
   form, a taint of another form (`node_pool_form`, at the field); an `arch` outside the list is
   `unknown_value`;
-- in a document that declares a node pool, a `placement.pool` or a `node.pool` that names no
-  `node_pool` part (`unknown_node_pool`); a document that declares none names pools freely;
+- in a document that declares a node pool, a `placement.pool`, an entry of `placement.pools`
+  (at `parts.<scope>.placement.pools[<i>]`) or a `node.pool` that names no `node_pool` part
+  (`unknown_node_pool`); a document that declares none names pools freely;
 - a workload whose `node.arch` is not its pool's `arch` (`node_arch_unmet`, at
-  `parts.<part>.node.arch`);
+  `parts.<part>.node.arch`): the pool it names, or, with no `node.pool`, when no pool its scope
+  allows is of that arch;
 - a taint of the workload's pool of effect `no_schedule` or `no_execute` that none of its
   tolerations meets (`node_taint_unmet`, at `parts.<part>.tolerations`); a taint of effect
   `prefer_no_schedule` only steers the scheduler;
@@ -1043,7 +1048,7 @@ gives the same bytes. Source and code: `crates/cloudspec/src/translate/kubernete
 
 | Kubernetes | architecture |
 |---|---|
-| Namespace, or a namespace objects name | a `scope` part |
+| Namespace, or a namespace objects name | a `scope` part; when each of its workloads names a pool (`node.pool`, below), the scope allows those pools, `placement: {pools: [...]}` in the order its workloads first name them, and each workload keeps its own |
 | Deployment, StatefulSet | a `workloads` part of kind `service`, named after the object, with `replicas` |
 | DaemonSet | the same of shape `daemon`, no `replicas` |
 | Pod (a bare pod, no controller) | the same of one instance, with loss: nothing replaces it when it fails |
@@ -1084,7 +1089,8 @@ architecture the generator accepts, but what the manifests do not carry; the tes
 (`crates/cloudspec/tests/kubernetes_in/`) names each such loss with its reason: an actor or an
 external part, a group, a node pool, a link from an actor or to an external part, a second link
 between the same two workloads, every field of a link but its ends, the pool of a scope's
-placement (it comes back as each workload's `node.pool`), the name of a UDP range, the protocol
+placement or the pool its `pools` choose for a workload (it comes back as each workload's
+`node.pool`), the name of a UDP range, the protocol
 of a load balancer of TCP and UDP ports, a frontend (a service of its static image, its route a
 served port), and an agent, which comes back as a service of its runtime image with the
 variables the generator wrote for it. It also names each part a translation adds, with the
@@ -1153,14 +1159,30 @@ containers, not a host's programs; beside it, each host setting by name: `limits
 ### Scope placement
 
 A scope part may carry `placement` (`cloud.scope.Placement`, `blocks/3-scope/scope.yaml`), the
-constraint on where it runs: `{host: <name>}`, a named host, or `{pool: <name>, lease:
-{max_hours}}`, a machine leased from a node pool, held at most `max_hours` (the lease is optional).
-The runtime decides the placement within it. The checker refuses a placement naming both a host
-and a pool or neither, a lease without a pool, and a lease of less than one whole hour
-(`placement_form`). The Kubernetes generator writes on every pod of the scope's namespace a
-`nodeSelector` on `kubernetes.io/hostname` for a host, mapped with loss (a host that is no node is
-never reached, and the namespace shares the cluster), and a required node affinity on the node
-label `cloudspec/pool` for a pool; the lease has no Kubernetes form (loss).
+constraint on where it runs: `{host: <name>}`, a named host, `{pool: <name>, lease:
+{max_hours}}`, a machine leased from a node pool, held at most `max_hours` (the lease is optional),
+or `{pools: [<name>, ...], lease?}`, several node pools (`cloud.scope.Placement.pools`), distinct,
+the first the default. The runtime decides the placement within it. The checker refuses a
+placement naming more than one of a host, a pool and pools (`pool` and `pools` together
+included) or none of them, `pools` that is no non-empty list of distinct names, a lease without
+a pool, and a lease of less than one whole hour (`placement_form`).
+
+In a scope of several `pools` a workload's `node.pool` is one of them
+(`node_pool_outside_scope` otherwise, § Node requirements); a workload without one runs on the
+default, and one with a `node.arch` on the first of the pools whose `arch` is that one
+(`node_arch_unmet` only when none is, § Node pools). Its failure domains are that pool's zones
+(§ Journeys and single points of failure). `architectures/scope-pools.yaml` declares an amd64
+default and an arm64 pool (`fixtures/kubernetes/scope-pools`).
+
+The Kubernetes generator writes on every pod of the scope's namespace a `nodeSelector` on
+`kubernetes.io/hostname` for a host, mapped with loss (a host that is no node is never reached,
+and the namespace shares the cluster), and a required node affinity on the node label
+`cloudspec/pool` for a pool, in a scope of several `pools` on the pool each workload runs on;
+the lease has no Kubernetes form (loss). `translate kubernetes` reads the pools of a
+namespace whose workloads each name one back to the scope's `pools` (§ Rendered Kubernetes
+manifests). The systemd generator notes the default pool: a process takes no node requirement,
+so every unit of the scope runs there. The weft submission refuses a placement of several
+`pools` by name (`weft_scope_pools_unsupported`, § 11): weft reads one pool of a scope.
 
 A runtime resolves `host: <name>` to the node of that name (`cloud.infrastructure.Node.name`, one
 that is not `Gone`), `pool: <name>` to the node pool of that name (`cloud.infrastructure.NodePool.name`,
@@ -1247,7 +1269,8 @@ the directory as `<dir>.coverage.json`, as `generate kubernetes` does (§ Layout
 violation no unit is written. The scope is the one `--scope` names, else the one scope that holds
 a workload; with several such scopes and no `--scope` the run stops (exit 2), as their units go to
 different hosts. A part of another scope is listed as not selected. The scope's `placement` is
-only noted (loss): systemd does not choose the host its units are installed on.
+only noted (loss): systemd does not choose the host its units are installed on. Of a scope of
+several `pools` it notes the default, where every process runs (a process takes no `node`).
 `fixtures/systemd/host-daemon/<scope>` holds the units of `architectures/host-daemon.yaml`
 for each of its scopes. `fixtures/systemd/host-pool/<scope>` holds those of
 `architectures/host-pool.yaml` with its binding: the units a build-pool daemon runs with,
@@ -1367,7 +1390,7 @@ format `cloudspec-weft-submission/1`:
   | `source-withdrawn` | `SourceIsWithdrawn`: the source was withdrawn |
   | `environment-foreign` | `NotFound`: the environment belongs to another formation |
   | `unplaced-per-scope` | `UnplacedPerScope`: a part runs `per` instance of a scope of the source that has no placement |
-  | `unknown-placement-pool` | `UnknownPlacementPool`: a scope is placed on a pool no node pool that is not `Deleted` is named |
+  | `unknown-placement-pool` | `UnknownPlacementPool`: a scope is placed on a pool, or allows `pools`, one of which no node pool that is not `Deleted` is named |
   | `unknown-placement-host` | `UnknownPlacementHost`: a scope is placed on a host no node that is not `Gone` is named |
   | `planned` | the Plan, with `source_id` set and `translation_id` absent |
 
@@ -1395,7 +1418,8 @@ format `cloudspec-weft-submission/1`:
   placed (`weft.placement/per-host`, `weft.placement/per-pool`), and so does each `${instance}`
   of its `command` or `environment`: weft writes the name of the instance's scope node, which is
   the node's identity until a node has a name. A host or a pool weft does not know is weft's
-  `422` at apply (`UnknownPlacementHost`, `UnknownPlacementPool`).
+  `422` at apply (`UnknownPlacementHost`, `UnknownPlacementPool`). A placement of several
+  `pools` is refused by name (`weft_scope_pools_unsupported`): weft reads one pool of a scope.
 - A process's host directories map when each is seen at its own path (`mount: same`, isolation
   `None` sees the host without a mount), and so does each `${home}` or `${runtime_dir}` of its
   `command`, its `environment` values, a `host_path` or a `mount`: weft writes the home and the
@@ -1434,6 +1458,7 @@ format `cloudspec-weft-submission/1`:
   | `weft_mount_not_same` | a process with a host directory whose `mount` is not `same` |
   | `weft_deployer_unresolved` | a process that needs the deploying user (`run_as: deployer`, `${home}`, `${runtime_dir}`) in a scope with no placement, or `per` a scope while its own scope is on no host |
   | `weft_data_link_port` | a link with `data` whose port weft cannot name |
+  | `weft_scope_pools_unsupported` | a scope that allows several node pools (`placement.pools`): weft reads one pool of a scope (`placement.pool`), so the scope would reach it unplaced |
   | `weft_process_field_unsupported` | a process carrying `limits`, `priority`, `environment_files`, `upgrade.reload.new_pid` or a socket port |
   | `weft_network_unsupported` | a TCP port, a UDP port, a `tcp_udp` port or a range of UDP ports (named with its address), a contract port, an egress destination, a link, an ingress on the border, an `endpoints` part (named with its `layer` and whether it is `dedicated`) |
   | `weft_socket_unsupported` | a unix socket or FIFO port |

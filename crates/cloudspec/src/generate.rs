@@ -3,7 +3,8 @@
 //!
 //! A `scope` part becomes a Namespace; its `placement` constrains every pod in it: a host is a
 //! `nodeSelector` on `kubernetes.io/hostname`, with loss, a pool a required node affinity on
-//! `cloudspec/pool`, and a lease has no form (loss). A workload's `node` narrows it: `arch` a
+//! `cloudspec/pool`, several `pools` the same on the pool each workload runs on
+//! ([`crate::arch::pools::chosen`]), and a lease has no form (loss). A workload's `node` narrows it: `arch` a
 //! `nodeSelector` on `kubernetes.io/arch`, `pool` the same node affinity ([`node_place`]); its
 //! `tolerations` are the pod's ([`tolerate`]). A `node_pool` part writes no object (loss). A
 //! `workloads` part of kind `service` becomes
@@ -556,6 +557,7 @@ pub fn generate(
                     .iter()
                     .find(|(x, _)| *x == ns)
                     .and_then(|(_, sp)| sp.get("placement"));
+                let pool = crate::arch::pools::chosen(&parts, pn, p);
                 // The node_address endpoints before the workload have no object: their names
                 // ride on the workload's objects (`story:node-address-endpoint`).
                 let at_node: Vec<&str> = seq(arch.get("links"))
@@ -573,7 +575,7 @@ pub fn generate(
                     wprov.push((NODE_ADDRESS_KEY.into(), at_node.join(",")));
                 }
                 workload(
-                    &mut step, &mut out, pn, p, ns, &vols, &shared, &wprov, pull, &src, placement,
+                    &mut step, &mut out, pn, p, ns, &vols, &shared, &wprov, pull, &src, placement, pool,
                 );
                 if str_at(p, &["kind"]) == Some("frontend") {
                     ingress(&mut step, &mut out, &parts, pn, p, ns, &prov);
@@ -925,6 +927,7 @@ fn workload(
     pull: &Pull,
     src: &Sources,
     placement: Option<&Value>,
+    pool: Option<(&str, crate::arch::pools::Chosen)>,
 ) {
     let binding = src.binding;
     let pp = format!("parts.{pn}");
@@ -1685,8 +1688,8 @@ fn workload(
         pod.insert(s("hostNetwork"), Value::Bool(true));
         pod.insert(s("dnsPolicy"), s("ClusterFirstWithHostNet"));
     }
-    place(&mut pod, placement);
-    node_place(step, &mut pod, &pp, p, placement);
+    place(&mut pod, placement, pool);
+    node_place(step, &mut pod, &pp, p, placement, pool);
     spread(step, &mut pod, &pp, p, &selector);
     tolerate(step, &mut pod, &pp, p);
     if !pod_volumes.is_empty() {
@@ -2632,12 +2635,24 @@ fn placement_coverage(step: &mut Step, pn: &str, v: &Value) {
             &format!("host {h} is matched against the node label {HOST_LABEL}: a host that is no node of the cluster is never reached, and the scope shares the cluster's nodes and control plane with every other namespace"),
         );
     }
+    let pools = crate::arch::pools::allowed(v);
     if let Some(pool) = str_at(v, &["pool"]) {
         step.mapped(
             &obj,
             &format!("nodeAffinity {POOL_LABEL} In [{pool}] on every pod of namespace {pn}"),
             &format!("required node affinity: the target's nodes of pool {pool} carry the label {POOL_LABEL}: {pool}"),
         );
+    } else if let Some(default) = pools.first() {
+        step.mapped(
+            &obj,
+            &format!("nodeAffinity {POOL_LABEL} In [<the pool of the workload>] on every pod of namespace {pn}"),
+            &format!(
+                "required node affinity on the pool each workload runs on, one of {}: its node.pool, else the first of them whose arch its node.arch names, else {default}, the default; the target's nodes of pool <name> carry the label {POOL_LABEL}: <name>",
+                pools.join(", ")
+            ),
+        );
+    }
+    if !pools.is_empty() {
         if let Some(l) = v.get("lease") {
             let hours = at(l, &["max_hours"]).and_then(text).unwrap_or_default();
             step.loss(
@@ -2650,12 +2665,17 @@ fn placement_coverage(step: &mut Step, pn: &str, v: &Value) {
 }
 
 /// The scheduling constraint of a pod in a placed scope: `nodeSelector` for a host, a required
-/// `nodeAffinity` for a pool.
-fn place(pod: &mut Mapping, placement: Option<&Value>) {
+/// `nodeAffinity` for a pool: the workload's pool ([`crate::arch::pools::chosen`]), one of the
+/// pools the scope allows.
+fn place(
+    pod: &mut Mapping,
+    placement: Option<&Value>,
+    pool: Option<(&str, crate::arch::pools::Chosen)>,
+) {
     let Some(v) = placement else { return };
     if let Some(h) = str_at(v, &["host"]) {
         pod.insert(s("nodeSelector"), map([(HOST_LABEL, s(h))]));
-    } else if let Some(pool) = str_at(v, &["pool"]) {
+    } else if let Some((pool, _)) = pool {
         pod.insert(s("affinity"), pool_affinity(pool));
     }
 }
@@ -2684,12 +2704,22 @@ const ARCH_LABEL: &str = "kubernetes.io/arch";
 
 /// A workload's node requirement (`story:workload-node-requirements`) in its pod spec, narrowing
 /// the placement of its scope: `arch` a node selector on [`ARCH_LABEL`] beside the host of a host
-/// placement, `pool` the required node affinity on the pool (written once when the scope is
-/// placed on the same pool; the check refuses another).
-fn node_place(step: &mut Step, pod: &mut Mapping, pp: &str, p: &Value, placement: Option<&Value>) {
+/// placement, `pool` the required node affinity on the pool (written once when the scope allows
+/// it; the check refuses another). Without a `pool`, an `arch` in a scope of several pools names
+/// the pool it chose.
+fn node_place(
+    step: &mut Step,
+    pod: &mut Mapping,
+    pp: &str,
+    p: &Value,
+    placement: Option<&Value>,
+    chosen: Option<(&str, crate::arch::pools::Chosen)>,
+) {
+    use crate::arch::pools::Chosen;
     let Some(req) = crate::arch::node(p) else {
         return;
     };
+    let several = placement.is_some_and(|v| v.get("pools").is_some());
     if let Some(a) = req.arch {
         match pod.get_mut("nodeSelector") {
             Some(Value::Mapping(m)) => {
@@ -2699,21 +2729,32 @@ fn node_place(step: &mut Step, pod: &mut Mapping, pp: &str, p: &Value, placement
                 pod.insert(s("nodeSelector"), map([(ARCH_LABEL, s(a))]));
             }
         }
+        let on = match chosen {
+            Some((c, Chosen::Arch)) if several => {
+                format!(", on pool {c}, the first pool of its scope whose nodes are {a}")
+            }
+            Some((c, Chosen::Default)) if several => {
+                format!(", on pool {c}, its scope's default: no pool of its scope is known to make {a} nodes")
+            }
+            _ => String::new(),
+        };
         step.mapped(
             &format!("{pp}.node.arch"),
             &format!("nodeSelector {ARCH_LABEL}: {a}"),
-            &format!("the pods run only on nodes whose processor is {a}"),
+            &format!("the pods run only on nodes whose processor is {a}{on}"),
         );
     }
     if let Some(pool) = req.pool {
-        let scoped = placement.and_then(|v| str_at(v, &["pool"])) == Some(pool);
+        let scoped = placement.is_some_and(|v| crate::arch::pools::allowed(v).contains(&pool));
         if !scoped {
             pod.insert(s("affinity"), pool_affinity(pool));
         }
         step.mapped(
             &format!("{pp}.node.pool"),
             &format!("nodeAffinity {POOL_LABEL} In [{pool}]"),
-            &if scoped {
+            &if scoped && several {
+                format!("one of the pools of the scope's placement, written once: the target's nodes of pool {pool} carry the label {POOL_LABEL}: {pool}")
+            } else if scoped {
                 format!("the pool of the scope's placement, written once: the target's nodes of pool {pool} carry the label {POOL_LABEL}: {pool}")
             } else {
                 format!("required node affinity: the target's nodes of pool {pool} carry the label {POOL_LABEL}: {pool}")

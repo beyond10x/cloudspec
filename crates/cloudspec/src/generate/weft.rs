@@ -8,8 +8,9 @@
 //! its command, `run_as`, `prestart`, `stop`, `restart`, `per`, each host directory at its own
 //! path, each `${instance}` of its command or environment and each `${home}` or `${runtime_dir}`
 //! of its command, environment or host directories, unless weft would run it otherwise than
-//! written ([`process_row`]); a scope's placement maps (its lease with loss); a data link maps
-//! with loss (weft records it and moves no data); the text variables of an environment and the
+//! written ([`process_row`]); a scope's placement maps (its lease with loss), a placement of
+//! several `pools` is refused by name (weft reads one pool of a scope); a data link maps with
+//! loss (weft records it and moves no data); the text variables of an environment and the
 //! arguments of a service or an agent map. Every other workload kind (service, agent,
 //! frontend), a port (TCP, contract, unix socket, FIFO), an egress destination, a link, an
 //! ingress on the border, an endpoint, a secret, a volume, a host directory of a service or an
@@ -580,7 +581,17 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
         match (str_at(p, &["block"]), kind) {
             (Some("scope"), _) => {
                 cover(&mut step, runs::SCOPE, &pp, pn);
-                if let Some(pl) = p.get("placement") {
+                if let Some(pl) = p.get("placement").filter(|pl| pl.get("pools").is_some()) {
+                    // weft's reader takes `placement.pool` alone: the scope would reach it
+                    // unplaced.
+                    let pools = crate::arch::pools::allowed(pl).join(", ");
+                    cover(
+                        &mut step,
+                        runs::SCOPE_POOLS,
+                        &format!("{pp}.placement"),
+                        &format!("{pn} on pools {pools}"),
+                    );
+                } else if let Some(pl) = p.get("placement") {
                     let on = str_at(pl, &["host"])
                         .map(|h| format!("host {h}"))
                         .or_else(|| str_at(pl, &["pool"]).map(|x| format!("pool {x}")))

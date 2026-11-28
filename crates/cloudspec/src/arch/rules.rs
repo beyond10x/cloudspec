@@ -3,8 +3,10 @@
 //!
 //! - `run_as_missing`: a workload of kind `process` under isolation `none` with no
 //!   `run_as: {user}` (`story:workload-process-daemon`);
-//! - `placement_form`: a scope `placement` that is not `{host: <name>}` or `{pool: <name>,
-//!   lease: {max_hours: <n >= 1>}}` (lease optional) (`story:scope-placement`);
+//! - `placement_form`: a scope `placement` that is not `{host: <name>}`, `{pool: <name>,
+//!   lease: {max_hours: <n >= 1>}}` (lease optional) (`story:scope-placement`) or `{pools:
+//!   [<name>, ...], lease?}`, distinct names, the first the default (`story:scope-node-pools`);
+//!   `pool` and `pools` on one scope are refused;
 //! - `host_path_relative`: a workload `volumes` entry whose `host_path` is not absolute, or whose
 //!   `mount` is neither `same` nor absolute (`story:host-path-volume`);
 //! - `socket_cross_scope`: a link whose `to_port` names a `unix` or `fifo` port of its target,
@@ -57,7 +59,7 @@
 //!   (`story:workload-spread`);
 //! - `node_pool_outside_scope`: a `node.pool` on a service, an agent or a frontend that its scope
 //!   does not allow: any pool in a scope placed on a host, another pool in a scope placed on a
-//!   pool; a node requirement that is no `{arch?: amd64 | arm64, pool?: <name>}` (at least one) is
+//!   pool, a pool not among a scope's `pools`; a node requirement that is no `{arch?: amd64 | arm64, pool?: <name>}` (at least one) is
 //!   `unknown_value` (`story:workload-node-requirements`);
 //! - `unknown_value` also for a port below HTTP (`udp`, `tcp_udp`, `udp_range`) with a number
 //!   outside 1-65535, a range that is no `[first, last]` with `first <= last`, or a `bind` or a
@@ -381,7 +383,7 @@ pub fn scope_placement<'a>(parts: &[(&'a str, &'a Value)], pn: &'a str) -> Optio
 
 /// `unknown_value` for a node requirement of another form; `node_pool_outside_scope` for a pool
 /// the workload's scope does not allow: any pool under a host placement, another pool under a
-/// pool placement.
+/// pool placement, a pool not among the scope's `pools`.
 fn node_rule(c: &mut Checker, pn: &str, pp: &str, p: &Value, parts: &[(&str, &Value)]) {
     let np = format!("{pp}.node");
     let Some(n) = node(p) else {
@@ -400,12 +402,17 @@ fn node_rule(c: &mut Checker, pn: &str, pp: &str, p: &Value, parts: &[(&str, &Va
     else {
         return;
     };
+    let allowed = super::pools::allowed(pl);
     let why = match (str_at(pl, &["host"]), str_at(pl, &["pool"])) {
         (Some(h), _) => Some(format!(
             "scope {scope} is placed on host {h}, and a host placement allows no pool"
         )),
         (None, Some(sp)) if sp != pool => Some(format!(
             "scope {scope} is placed on pool {sp}, the one pool its workloads run on"
+        )),
+        (None, None) if !allowed.contains(&pool) => Some(format!(
+            "scope {scope} allows pools {}, the first its default",
+            allowed.join(", ")
         )),
         _ => None,
     };
@@ -1357,19 +1364,38 @@ pub fn placement_fault(v: &Value) -> Option<&'static str> {
     let keys: Vec<&str> = entries(Some(v)).iter().map(|(k, _)| *k).collect();
     if keys
         .iter()
-        .any(|k| !matches!(*k, "host" | "pool" | "lease"))
+        .any(|k| !matches!(*k, "host" | "pool" | "pools" | "lease"))
     {
-        return Some("a placement holds host, or pool with an optional lease, and nothing else");
+        return Some(
+            "a placement holds host, or pool or pools with an optional lease, and nothing else",
+        );
     }
-    match (v.get("host"), v.get("pool")) {
+    let pools = v.get("pools");
+    if v.get("pool").is_some() && pools.is_some() {
+        return Some(
+            "a placement gives pool and pools: it names one pool or a list of pools, not both",
+        );
+    }
+    match (v.get("host"), v.get("pool").or(pools)) {
         (Some(_), Some(_)) => return Some("a placement names a host or a pool, not both"),
-        (None, None) => return Some("a placement names a host or a pool"),
+        (None, None) => return Some("a placement names a host, a pool or pools"),
         (Some(h), None) if !name(Some(h)) => return Some("host is a name"),
-        (None, Some(p)) if !name(Some(p)) => return Some("pool is a name"),
+        (None, Some(p)) if pools.is_none() && !name(Some(p)) => return Some("pool is a name"),
         _ => {}
     }
+    if let Some(list) = pools {
+        let names = list.as_sequence().filter(|l| {
+            !l.is_empty()
+                && l.iter()
+                    .enumerate()
+                    .all(|(i, x)| name(Some(x)) && !l[..i].iter().any(|y| y.as_str() == x.as_str()))
+        });
+        if names.is_none() {
+            return Some("pools is a non-empty list of distinct pool names, the first the default");
+        }
+    }
     if let Some(l) = v.get("lease") {
-        if v.get("pool").is_none() {
+        if v.get("pool").is_none() && pools.is_none() {
             return Some("a lease is of a pool's machine; a host placement has none");
         }
         let keys: Vec<&str> = entries(Some(l)).iter().map(|(k, _)| *k).collect();
@@ -1381,7 +1407,8 @@ pub fn placement_fault(v: &Value) -> Option<&'static str> {
     None
 }
 
-/// `placement_form` for a placement that is neither `{host}` nor `{pool, lease?}`.
+/// `placement_form` for a placement that is neither `{host}`, `{pool, lease?}` nor `{pools,
+/// lease?}`.
 fn placement(c: &mut Checker, pn: &str, pp: &str, v: &Value) {
     if let Some(why) = placement_fault(v) {
         c.add(

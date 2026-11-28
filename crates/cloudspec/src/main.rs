@@ -55,7 +55,7 @@
 //! - `provides: [{contract, port?, guarantees?}]` on a workload of kind `service`, `agent` or
 //!   `process`: a contract it serves; a need on that contract resolves to it;
 //! - `parts`: a map from a name to `{block, ...fields}` with the blocks `scope` (layer 3; with
-//!   `placement` `{host}` or `{pool, lease: {max_hours}}`),
+//!   `placement` `{host}`, `{pool, lease: {max_hours}}` or `{pools: [<pool>...], lease?}`),
 //!   `workloads` (layer 5; `kind: service` with `shape` `service`, `job`, `schedule` (with `calendar`)
 //!   or `daemon`, `replicas`, `image` as `name@sha256:<digest>`,
 //!   `claims` `{cpu_millis, memory_mib}`, `limits`, `isolation`, `ports` (a number: served on every

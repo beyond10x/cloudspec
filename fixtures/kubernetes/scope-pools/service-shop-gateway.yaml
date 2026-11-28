@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  namespace: shop
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: gateway
+  annotations:
+    cloudspec/part: gateway
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:56dc69fc4cb7fdd2c10bf842532e584d681eaef2ef5e61a31e682820776de0e7
+    cloudspec/source-path: parts.gateway
+spec:
+  selector:
+    app.kubernetes.io/name: gateway
+  ports:
+  - port: 8080
+    targetPort: 8080
