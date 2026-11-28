@@ -9,7 +9,7 @@
         "digest": "sha256:9bd8816f91d1875032309336ec4e7d15f9f91125fec698342df2cb4ee5373fb4"
       },
       "counts": {
-        "mapped": 37,
+        "mapped": 38,
         "mapped_with_loss": 3,
         "refused": 0
       },
@@ -233,6 +233,12 @@
           "object": "NetworkPolicy media/edge",
           "status": "mapped",
           "note": "the pods of edge; ingress[0] open to any peer on their ports: no link; a rule on a run of UDP ports (endPort) makes them one udp_range: edge 30000-30003"
+        },
+        {
+          "object": "Deployment media/edge: node address edge-node",
+          "status": "mapped",
+          "to": "parts.edge-node",
+          "note": "callers reach edge at the address of the node that runs it (its pods on the host network serve UDP 30000-30003, UDP 40000, UDP 40001 that no Service fronts): an endpoint of kind node_address on the border, linked to edge"
         },
         {
           "object": "binding: grants.host_network",

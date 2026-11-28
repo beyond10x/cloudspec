@@ -103,5 +103,6 @@ fn a_load_balancer_service_comes_back_as_a_dedicated_l4_endpoint_on_the_border()
         .map(|l| (l["from"].as_str().unwrap(), l["to"].as_str().unwrap()))
         .collect();
     assert!(links.contains(&("edge-lb", "edge")), "{links:?}");
-    assert_eq!(a["border"], y("[edge-lb]"));
+    // The UDP range and the two ports no Service fronts reach the pods at their node's address.
+    assert_eq!(a["border"], y("[edge-lb, edge-node]"));
 }

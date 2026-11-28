@@ -938,6 +938,28 @@ has no Kubernetes form, as before (`block_unmapped`). The systemd generator refu
 (`block_no_systemd_form`); the weft submission refuses it (`weft_network_unsupported`), named
 with its layer and whether it is dedicated.
 
+### Endpoints at a node's address
+
+An endpoint of `kind: node_address` (`layer: l4`, `story:node-address-endpoint`) puts a workload
+on the host network on the border: callers reach it at the address of the node it runs on, on
+the ports its pods bind there, with no load balancer between. Its links lead to that workload:
+
+```yaml
+signalling-node: {block: endpoints, kind: node_address, protocol: udp, layer: l4}
+```
+
+The check refuses one whose link leads to a part that is no workload with `network: host`, or
+that no link leaves (`node_address_without_host_network`), and a `layer` other than `l4` or
+`dedicated: true` on it (`unknown_value`). A journey enters through it like through any border
+part; the single point of failure rule judges the workload behind it on its nodes: one instance
+is a finding that says the failure of its node fails the journey, and instances on the host
+network that serve a port count as apart over nodes. `generate kubernetes` writes no object for
+it and maps it, its border entry and its links (the host port is the pod's own); it names the
+endpoint on the workload's objects in the annotation `cloudspec/node-address`. `translate
+kubernetes` reads such an endpoint back from that annotation, and from a pod on the host network
+that serves a port no Service fronts (a UDP range above all), as `<workload>-node`.
+`architectures/node-address.yaml` holds the journey caller, endpoint, signalling, media.
+
 ### Host network
 
 A workload of kind `service`, `agent` or `frontend` may need `network: host`
@@ -1014,6 +1036,7 @@ gives the same bytes. Source and code: `crates/cloudspec/src/translate/kubernete
 | a topology spread constraint on `kubernetes.io/hostname` against its own pods | `spread: {over: node}`, `required: true` for `DoNotSchedule`, preferred for `ScheduleAnyway` |
 | Ingress, a `NodePort` Service | the workloads behind it on the `border`; the hosts and paths are a loss |
 | a `LoadBalancer` Service | an endpoint `{block: endpoints, kind: public, protocol, layer: l4, dedicated: true}` named after the Service (`<name>-endpoint` when a workload has the name) on the `border`, linked to each workload it selects; `protocol` `tcp` or `udp` when every port has it, none for both |
+| a pod on the host network serving a port no Service fronts, or naming endpoints in `cloudspec/node-address` | an endpoint `{block: endpoints, kind: node_address, protocol, layer: l4}` named `<workload>-node` (or as the annotation names it) on the `border`, linked to the workload |
 | NetworkPolicy | one link `{from, to}` per pair of workloads its rules allow, whatever the number of rules; an `ipBlock` egress as an `egress` entry `<cidr>[:<port>]`; the cluster's resolver is no link |
 | ConfigMap, Secret, ServiceAccount | listed with the workloads that read them; a Secret's values are never read, a ConfigMap mounted as files is a loss |
 
@@ -1029,7 +1052,9 @@ between the same two workloads, every field of a link but its ends, the pool of 
 placement (it comes back as each workload's `node.pool`), the name of a UDP range, the protocol
 of a load balancer of TCP and UDP ports, a frontend (a service of its static image, its route a
 served port), and an agent, which comes back as a service of its runtime image with the
-variables the generator wrote for it.
+variables the generator wrote for it. It also names each part a translation adds, with the
+reason: on `l4-media.yaml`, the endpoint `media-node`, since media serves a UDP range on the host
+network that no Service fronts and the architecture puts media on the border with no endpoint.
 
 ### The kinds table
 

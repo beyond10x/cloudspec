@@ -1,0 +1,70 @@
+format: cloudspec-architecture/1
+architecture: signal
+source:
+  format: kubernetes-manifests
+  digest: sha256:4796dbe851e753b089f6f3d0b7f03b1b0f303a7485657e3d20a7a6c273b5f822
+  path: .
+parts:
+  voice:
+    block: scope
+    source:
+      format: kubernetes-manifests
+      digest: sha256:4796dbe851e753b089f6f3d0b7f03b1b0f303a7485657e3d20a7a6c273b5f822
+      path: Namespace voice
+  sip:
+    block: workloads
+    kind: service
+    in: voice
+    replicas: 1
+    image: registry.example/sip@sha256:a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    ports:
+    - udp: 5060
+    network: host
+    source:
+      format: kubernetes-manifests
+      digest: sha256:4796dbe851e753b089f6f3d0b7f03b1b0f303a7485657e3d20a7a6c273b5f822
+      path: Deployment voice/sip
+  mixer:
+    block: workloads
+    kind: service
+    in: voice
+    replicas: 2
+    image: registry.example/mixer@sha256:b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    ports:
+    - name: control
+      udp: 7000
+    network: host
+    source:
+      format: kubernetes-manifests
+      digest: sha256:4796dbe851e753b089f6f3d0b7f03b1b0f303a7485657e3d20a7a6c273b5f822
+      path: Deployment voice/mixer
+  sip-node:
+    block: endpoints
+    kind: node_address
+    protocol: udp
+    layer: l4
+    source:
+      format: kubernetes-manifests
+      digest: sha256:4796dbe851e753b089f6f3d0b7f03b1b0f303a7485657e3d20a7a6c273b5f822
+      path: Deployment voice/sip
+links:
+- from: sip
+  to: mixer
+  source:
+    format: kubernetes-manifests
+    digest: sha256:4796dbe851e753b089f6f3d0b7f03b1b0f303a7485657e3d20a7a6c273b5f822
+    path: NetworkPolicy voice/mixer
+- from: sip-node
+  to: sip
+  source:
+    format: kubernetes-manifests
+    digest: sha256:4796dbe851e753b089f6f3d0b7f03b1b0f303a7485657e3d20a7a6c273b5f822
+    path: Deployment voice/sip
+border:
+- sip-node

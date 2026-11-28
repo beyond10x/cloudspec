@@ -354,6 +354,11 @@ struct Workload<'a> {
     governing: Option<&'a str>,
     /// The volume parts of its claim templates, written after it.
     volumes: Vec<(String, Mapping)>,
+    /// The node_address endpoints `generate kubernetes` names on the object
+    /// (`cloudspec/node-address`).
+    at_node: Vec<String>,
+    /// The served ports a Service fronts: number and UDP.
+    fronted: BTreeSet<(u64, bool)>,
 }
 
 /// Who reads a ConfigMap, a Secret, a ServiceAccount or a claim: `(kind, namespace, name)` to the
@@ -722,6 +727,18 @@ impl<'a> Tr<'a> {
             egress: Vec::new(),
             governing: spec.and_then(|x| str_at(x, &["serviceName"])),
             volumes: Vec::new(),
+            at_node: o
+                .doc
+                .get("metadata")
+                .and_then(|m| str_at(m, &["annotations", crate::generate::NODE_ADDRESS_KEY]))
+                .map(|x| {
+                    x.split(',')
+                        .filter(|n| !n.is_empty())
+                        .map(String::from)
+                        .collect()
+                })
+                .unwrap_or_default(),
+            fronted: BTreeSet::new(),
         };
         self.pod(&mut w, pod, spec);
         self.workloads.push(w);
@@ -1848,6 +1865,7 @@ impl<'a> Tr<'a> {
                     continue;
                 };
                 let entry = port_entry(&mut w.ports, target, udp);
+                w.fronted.insert((target, udp));
                 let e = &mut w.ports[entry];
                 if port != target && udp {
                     lost.push(format!(
@@ -2336,7 +2354,107 @@ impl<'a> Tr<'a> {
 
     /// The architecture: the scopes, each workload with its claim templates' volumes, the claims;
     /// the links by their ends; the border.
+    /// The endpoints of kind `node_address` (`story:node-address-endpoint`): a workload on its
+    /// node's network that serves a port no Service fronts (a range above all) is reached at its
+    /// node's address, an endpoint `<part>-node` on the border linked to it; the endpoints
+    /// `generate kubernetes` names on the object (`cloudspec/node-address`) come back by their
+    /// names.
+    fn node_addresses(&mut self) {
+        for wi in 0..self.workloads.len() {
+            let w = &self.workloads[wi];
+            if w.m.get("network").and_then(Value::as_str) != Some("host") {
+                continue;
+            }
+            let open: Vec<&Port> = w
+                .ports
+                .iter()
+                .filter(|p| {
+                    p.end.is_some()
+                        || (p.tcp && !w.fronted.contains(&(p.port, false)))
+                        || (p.udp && !w.fronted.contains(&(p.port, true)))
+                })
+                .collect();
+            let (names, reached, why): (Vec<String>, Vec<&Port>, String) = if !w.at_node.is_empty()
+            {
+                (
+                    w.at_node.clone(),
+                    w.ports.iter().collect(),
+                    format!(
+                        "named by the annotation {} that generate kubernetes writes",
+                        crate::generate::NODE_ADDRESS_KEY
+                    ),
+                )
+            } else if !open.is_empty() {
+                let which: Vec<String> = open
+                    .iter()
+                    .map(|p| match (p.end, p.tcp, p.udp) {
+                        (Some(b), _, _) => format!("UDP {}-{b}", p.port),
+                        (None, true, true) => format!("TCP and UDP {}", p.port),
+                        (None, false, true) => format!("UDP {}", p.port),
+                        _ => format!("TCP {}", p.port),
+                    })
+                    .collect();
+                (
+                    vec![format!("{}-node", w.part)],
+                    open.clone(),
+                    format!(
+                        "its pods on the host network serve {} that no Service fronts",
+                        which.join(", ")
+                    ),
+                )
+            } else {
+                continue;
+            };
+            let flags: BTreeSet<bool> = reached
+                .iter()
+                .flat_map(|p| {
+                    let mut f = Vec::new();
+                    if p.tcp && p.end.is_none() {
+                        f.push(false);
+                    }
+                    if p.udp {
+                        f.push(true);
+                    }
+                    f
+                })
+                .collect();
+            let (part, id) = (w.part.clone(), w.id.clone());
+            for name in names {
+                if !self.take(&name, &format!("{id}: node address {name}")) {
+                    continue;
+                }
+                let mut m = Mapping::new();
+                m.insert(s("block"), s("endpoints"));
+                m.insert(s("kind"), s("node_address"));
+                match flags.iter().collect::<Vec<_>>().as_slice() {
+                    [false] => {
+                        m.insert(s("protocol"), s("tcp"));
+                    }
+                    [true] => {
+                        m.insert(s("protocol"), s("udp"));
+                    }
+                    _ => {}
+                }
+                m.insert(s("layer"), s("l4"));
+                m.insert(s("source"), source(self.digest, &id));
+                self.links
+                    .entry((name.clone(), part.clone()))
+                    .or_insert_with(|| id.clone());
+                if !self.border.contains(&name) {
+                    self.border.push(name.clone());
+                }
+                self.step.mapped(
+                    &format!("{id}: node address {name}"),
+                    &format!("parts.{name}"),
+                    &format!("callers reach {part} at the address of the node that runs it ({why}): an endpoint of kind node_address on the border, linked to {part}"),
+                );
+                self.endpoints.push((name, m));
+            }
+        }
+    }
+
     fn finish(mut self, name: &str) -> (Value, Step) {
+        self.node_addresses();
         for (sn, _) in &self.scopes {
             if !self
                 .taken

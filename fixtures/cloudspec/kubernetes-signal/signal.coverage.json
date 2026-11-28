@@ -1,0 +1,169 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "kubernetes-manifests",
+        "digest": "sha256:4796dbe851e753b089f6f3d0b7f03b1b0f303a7485657e3d20a7a6c273b5f822"
+      },
+      "counts": {
+        "mapped": 26,
+        "mapped_with_loss": 1,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "translation/kubernetes-kinds.yaml",
+          "status": "mapped",
+          "note": "the kinds table sha256:2e91d596010c1be2ab4e714b1ea3d2e54c529368e924805ef6facc9ca4d0c5d0, read once for this run: 21 rows"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: policy/v1 PodDisruptionBudget",
+          "status": "mapped",
+          "note": "ignored: how many pods of a workload a voluntary disruption (a drain, an upgrade) may take at once; the architecture has no disruption budget (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: storage.k8s.io/v1 StorageClass",
+          "status": "mapped",
+          "note": "ignored: a class of the cluster's storage, a fact of the target; a claim's class is not kept either (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: apiextensions.k8s.io/v1 CustomResourceDefinition",
+          "status": "mapped",
+          "note": "ignored: defines a kind of the cluster's API; it runs nothing (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 Role",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 RoleBinding",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 ClusterRole",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 ClusterRoleBinding",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "Namespace voice",
+          "status": "mapped",
+          "to": "parts.voice",
+          "note": "a namespace: one scope"
+        },
+        {
+          "object": "Deployment voice/sip",
+          "status": "mapped",
+          "to": "parts.sip",
+          "note": "Deployment: a service of 1 replicas"
+        },
+        {
+          "object": "Deployment voice/sip: containers[0].image",
+          "status": "mapped",
+          "to": "parts.sip.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "Deployment voice/sip: containers[0].ports[0]",
+          "status": "mapped",
+          "to": "parts.sip.ports",
+          "note": "served on UDP port 5060"
+        },
+        {
+          "object": "Deployment voice/sip: containers[0].resources",
+          "status": "mapped",
+          "to": "parts.sip.claims",
+          "note": "requests as claims, a limit above its request as limits (a request left out is the limit)"
+        },
+        {
+          "object": "Deployment voice/sip: hostNetwork",
+          "status": "mapped",
+          "to": "parts.sip.network",
+          "note": "the pods run on their node's own network: network host, which the binding grants (grants.host_network)"
+        },
+        {
+          "object": "Deployment voice/sip: dnsPolicy",
+          "status": "mapped",
+          "note": "the cluster's names, as generate kubernetes writes for the network"
+        },
+        {
+          "object": "Deployment voice/sip: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "Deployment voice/mixer",
+          "status": "mapped",
+          "to": "parts.mixer",
+          "note": "Deployment: a service of 2 replicas"
+        },
+        {
+          "object": "Deployment voice/mixer: containers[0].image",
+          "status": "mapped",
+          "to": "parts.mixer.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "Deployment voice/mixer: containers[0].ports[0]",
+          "status": "mapped",
+          "to": "parts.mixer.ports",
+          "note": "served on UDP port 7000"
+        },
+        {
+          "object": "Deployment voice/mixer: containers[0].resources",
+          "status": "mapped",
+          "to": "parts.mixer.claims",
+          "note": "requests as claims, a limit above its request as limits (a request left out is the limit)"
+        },
+        {
+          "object": "Deployment voice/mixer: hostNetwork",
+          "status": "mapped",
+          "to": "parts.mixer.network",
+          "note": "the pods run on their node's own network: network host, which the binding grants (grants.host_network)"
+        },
+        {
+          "object": "Deployment voice/mixer: dnsPolicy",
+          "status": "mapped",
+          "note": "the cluster's names, as generate kubernetes writes for the network"
+        },
+        {
+          "object": "Deployment voice/mixer: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "Service voice/mixer",
+          "status": "mapped",
+          "to": "parts.mixer.ports",
+          "note": "the ports of mixer: the Service port as published where it differs from the port served"
+        },
+        {
+          "object": "NetworkPolicy voice/mixer",
+          "status": "mapped",
+          "to": "links",
+          "note": "the pods of mixer; links sip->mixer"
+        },
+        {
+          "object": "Deployment voice/sip: node address sip-node",
+          "status": "mapped",
+          "to": "parts.sip-node",
+          "note": "callers reach sip at the address of the node that runs it (its pods on the host network serve UDP 5060 that no Service fronts): an endpoint of kind node_address on the border, linked to sip"
+        },
+        {
+          "object": "binding: grants.host_network",
+          "status": "mapped_with_loss",
+          "note": "the binding grant the host network needs, grants.host_network: [sip, mixer]; translate kubernetes writes no binding, so generate kubernetes refuses these parts (host_network_ungranted) until a binding grants them"
+        }
+      ]
+    }
+  ]
+}
