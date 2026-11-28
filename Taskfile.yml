@@ -5,7 +5,7 @@ tasks:
     cmds: [{task: check}]
 
   check:
-    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, validate the planning store, then each ESS specification that exists (no warning), the layer rule of blocks/, the rename lists of docs/renames/, the vendoring script and the digest of the architecture check's format table, then test the Rust crates.
+    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, validate the planning store, then each ESS specification that exists (no warning), the layer rule of blocks/, the rename lists of docs/renames/, the vendoring script and the digest of the architecture check's format table and the formatting of the Rust sources (cargo fmt), then test the Rust crates.
     cmds:
       - task: check:ci-paths
       - task: check:plan
@@ -14,6 +14,7 @@ tasks:
       - task: check:renames
       - task: check:vendor
       - task: check:format
+      - task: check:rustfmt
       - task: check:rust
 
   check:format:
@@ -73,6 +74,11 @@ tasks:
     desc: Vendor blocks/ as system demo into target/, validate it, and prove that scripts/vendor.sh --check refuses a changed output.
     cmds:
       - sh scripts/test-vendor.sh
+
+  check:rustfmt:
+    desc: Every Rust source of the workspace is as cargo fmt writes it (rustfmt of the toolchain in rust-toolchain.toml); no build. On a difference run cargo fmt --all.
+    cmds:
+      - cargo fmt --all --check
 
   check:rust:
     desc: Test every crate of the workspace (crates/cloudspec-sim, crates/cloudspec). Builds the test binaries first; then a test over 60 s is killed (.config/nextest.toml), the test step over 120 s fails, and the ten slowest tests are printed.
