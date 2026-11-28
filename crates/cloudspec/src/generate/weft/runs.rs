@@ -55,8 +55,12 @@ pub const ENVIRONMENT_FILES: usize = 35;
 pub const PER_PROCESS: usize = 36;
 pub const INSTANCE: usize = 37;
 pub const NEW_PID: usize = 38;
+pub const CONTAINER_ENVIRONMENT: usize = 39;
+pub const ARGS: usize = 40;
+pub const SECRET_ENVIRONMENT: usize = 41;
+pub const SECRET_FILE: usize = 42;
 
-pub const TABLE: [Row; 39] = [
+pub const TABLE: [Row; 43] = [
     Row {
         what: "one bounded command on the local placement, package kind snippet",
         runs: Runs::Yes("cloud.workloads.Workload package_kind Snippet"),
@@ -212,5 +216,21 @@ pub const TABLE: [Row; 39] = [
     Row {
         what: "the process ID a reloaded host process continues under",
         runs: Runs::No("weft_new_pid_unsupported"),
+    },
+    Row {
+        what: "the environment of a container workload (service, agent)",
+        runs: Runs::No("weft_environment_unsupported"),
+    },
+    Row {
+        what: "the arguments of a container workload (service, agent)",
+        runs: Runs::No("weft_args_unsupported"),
+    },
+    Row {
+        what: "a variable of the environment from a secret",
+        runs: Runs::No("weft_secret_unsupported"),
+    },
+    Row {
+        what: "a secret mounted as a file",
+        runs: Runs::No("weft_secret_unsupported"),
     },
 ];

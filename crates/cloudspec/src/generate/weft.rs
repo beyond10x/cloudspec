@@ -8,11 +8,12 @@
 //! (service, agent, frontend, a host process), a port (TCP, contract, unix socket, FIFO), an egress
 //! destination, a link and a data link, an ingress on the border, an endpoint, a secret, a volume,
 //! a host directory, a scope placement, a parity, the activation of a socket port, a path of the
-//! deploying user, the environment of a host process and each host setting of a process (limits,
-//! priority, stop, prestart, restart, environment files, per, `${instance}`, `new_pid`) is
-//! refused by name with the note "weft does not run this yet". The architecture check runs first
-//! and refuses as in every other command. As the Kubernetes generator does, the file is written
-//! and a refusal makes the exit code 1.
+//! deploying user, the environment of a host process, of a service or of an agent, the arguments
+//! of a service or an agent, a variable from a secret, a secret file and each host setting of a
+//! process (limits, priority, stop, prestart, restart, environment files, per, `${instance}`,
+//! `new_pid`) is refused by name with the note "weft does not run this yet". The architecture
+//! check runs first and refuses as in every other command. As the Kubernetes generator does, the
+//! file is written and a refusal makes the exit code 1.
 //!
 //! A snippet part: `{block: workloads, kind: snippet, command: [<argv>...], environment?: {<name>:
 //! <value>}, shape?: job, in?: <scope part>, source?}` (`blocks/5-workloads/workloads.yaml`:
@@ -191,6 +192,38 @@ fn host_settings(step: &mut Step, pp: &str, pn: &str, p: &Value) {
     }
 }
 
+/// The arguments of a workload, each variable of its environment from a secret and each secret
+/// file (`story:workload-config-env-args`), refused by name.
+fn config(step: &mut Step, pp: &str, p: &Value) {
+    if p.get("args").is_some() {
+        let n = crate::config::args(p).len();
+        cover(
+            step,
+            runs::ARGS,
+            &format!("{pp}.args"),
+            &format!("{n} words"),
+        );
+    }
+    for (k, v) in crate::config::variables(p) {
+        if let Some(crate::config::Var::Secret { secret, key }) = v {
+            cover(
+                step,
+                runs::SECRET_ENVIRONMENT,
+                &format!("{pp}.environment.{k}"),
+                &format!("{k} from secret {secret}, key {key}"),
+            );
+        }
+    }
+    for (i, f) in crate::config::secret_files(p) {
+        cover(
+            step,
+            runs::SECRET_FILE,
+            &format!("{pp}.secret_files[{i}]"),
+            &format!("secret {} at {}", f.secret, f.path),
+        );
+    }
+}
+
 /// A snippet part: the part, its command and environment mapped; a shape other than job
 /// refused. The architecture check admits no other field on a snippet.
 fn snippet(step: &mut Step, pp: &str, pn: &str, p: &Value) {
@@ -295,8 +328,14 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
                 }
                 if p.get("environment").is_some() {
                     let o = format!("{pp}.environment");
-                    cover(&mut step, runs::PROCESS_ENVIRONMENT, &o, pn);
+                    let row = if k == "process" {
+                        runs::PROCESS_ENVIRONMENT
+                    } else {
+                        runs::CONTAINER_ENVIRONMENT
+                    };
+                    cover(&mut step, row, &o, pn);
                 }
+                config(&mut step, &pp, p);
             }
             (Some("resources"), Some("volume")) => cover(&mut step, runs::VOLUME, &pp, pn),
             (Some("endpoints"), _) => cover(&mut step, runs::ENDPOINT, &pp, pn),

@@ -219,6 +219,10 @@
       "kinds": {
         "agent": {
           "fields": {
+            "args": {
+              "from": "cloud.workloads.Workload.args",
+              "note": "the arguments of the container program, a list of strings"
+            },
             "calendar": {
               "from": "cloud.workloads.ScheduleSettings.calendar"
             },
@@ -231,6 +235,10 @@
             },
             "egress": {
               "from": "cloud.claims.Claim.egress_allow"
+            },
+            "environment": {
+              "from": "cloud.workloads.Workload.environment",
+              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue)"
             },
             "isolation": {
               "from": "cloud.workloads.Workload.isolation",
@@ -275,6 +283,10 @@
             },
             "role": {
               "note": "roles of runtimes, layer 10; not in blocks/"
+            },
+            "secret_files": {
+              "from": "cloud.workloads.Workload.secret_files",
+              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice"
             },
             "secrets": {
               "from": "cloud.secrets.Secret.name"
@@ -368,8 +380,8 @@
               "from": "cloud.claims.Claim.egress_allow"
             },
             "environment": {
-              "from": "cloud.workloads.Process.environment",
-              "note": "a map from a variable name to a scalar, not secret"
+              "from": "cloud.workloads.Workload.environment",
+              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue)"
             },
             "environment_files": {
               "from": "cloud.workloads.Workload.environment_files",
@@ -427,6 +439,10 @@
               "from": "cloud.workloads.Workload.run_as",
               "note": "{user: <name> | deployer}; required under isolation none (run_as_missing)"
             },
+            "secret_files": {
+              "from": "cloud.workloads.Workload.secret_files",
+              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice"
+            },
             "secrets": {
               "from": "cloud.secrets.Secret.name"
             },
@@ -459,6 +475,10 @@
         },
         "service": {
           "fields": {
+            "args": {
+              "from": "cloud.workloads.Workload.args",
+              "note": "the arguments of the container program, a list of strings"
+            },
             "checks": {
               "from": "cloud.workloads.Process.checks",
               "note": "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"
@@ -468,6 +488,10 @@
             },
             "egress": {
               "from": "cloud.claims.Claim.egress_allow"
+            },
+            "environment": {
+              "from": "cloud.workloads.Workload.environment",
+              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue)"
             },
             "image": {
               "from": "cloud.workloads.Workload.artifact_digest"
@@ -519,6 +543,10 @@
             },
             "scale": {
               "from": "cloud.workloads.Service.scale_rule"
+            },
+            "secret_files": {
+              "from": "cloud.workloads.Workload.secret_files",
+              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice"
             },
             "secrets": {
               "from": "cloud.secrets.Secret.name"

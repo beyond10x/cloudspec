@@ -14,6 +14,7 @@ mod agents;
 mod arch;
 mod bundles;
 mod check;
+mod config;
 mod contracts;
 mod frontends;
 mod host;
@@ -33,6 +34,15 @@ fn fixtures() -> PathBuf {
 
 fn fx(rel: &str) -> String {
     fixtures().join(rel).to_string_lossy().into_owned()
+}
+
+/// The hand-written architectures, `architectures/` at the repository root.
+fn architectures() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../architectures")
+}
+
+fn ax(rel: &str) -> String {
+    architectures().join(rel).to_string_lossy().into_owned()
 }
 
 /// The name of the running test: `NEXTEST_TEST_NAME` under cargo-nextest (one process per

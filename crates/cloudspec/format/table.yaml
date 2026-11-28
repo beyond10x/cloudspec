@@ -42,6 +42,9 @@ blocks:
           limits: {from: cloud.workloads.Workload.limits, note: "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits); generate kubernetes writes resources.limits"}
           checks: {from: cloud.workloads.Process.checks, note: "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"}
           secrets: {from: cloud.secrets.Secret.name}
+          environment: {from: cloud.workloads.Workload.environment, note: "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue)"}
+          args: {from: cloud.workloads.Workload.args, note: "the arguments of the container program, a list of strings"}
+          secret_files: {from: cloud.workloads.Workload.secret_files, note: "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice"}
           egress: {from: cloud.claims.Claim.egress_allow}
           scale: {from: cloud.workloads.Service.scale_rule}
           ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"}
@@ -67,6 +70,9 @@ blocks:
           limits: {from: cloud.workloads.Workload.limits, note: "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits); generate kubernetes writes resources.limits"}
           checks: {from: cloud.workloads.Process.checks, note: "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"}
           secrets: {from: cloud.secrets.Secret.name}
+          environment: {from: cloud.workloads.Workload.environment, note: "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue)"}
+          args: {from: cloud.workloads.Workload.args, note: "the arguments of the container program, a list of strings"}
+          secret_files: {from: cloud.workloads.Workload.secret_files, note: "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice"}
           egress: {from: cloud.claims.Claim.egress_allow}
           ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"}
           network: {note: "network isolation of a workload; not in blocks/"}
@@ -80,7 +86,7 @@ blocks:
             enum: cloud.workloads.ShapeKind
           package: {from: cloud.workloads.Workload.package_kind, note: "kind process: a program run on the host"}
           command: {from: cloud.workloads.Process.command}
-          environment: {from: cloud.workloads.Process.environment, note: "a map from a variable name to a scalar, not secret"}
+          environment: {from: cloud.workloads.Workload.environment, note: "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue)"}
           claims: {from: cloud.workloads.Workload.claims}
           volumes: {from: cloud.workloads.Workload.volumes, note: "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer"}
           isolation:
@@ -98,6 +104,7 @@ blocks:
           environment_files: {from: cloud.workloads.Workload.environment_files, note: "[{path: <abs>, optional?: false}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer (cloud.workloads.EnvironmentFile)"}
           checks: {from: cloud.workloads.Process.checks, note: "{<name>: {kind: http, path?, port?} | {kind: tcp, port?} | {kind: exec, command, port?} | {kind: role, role, step}} (cloud.workloads.CheckKind); another kind is unknown_value, a field of another kind check_form"}
           secrets: {from: cloud.secrets.Secret.name}
+          secret_files: {from: cloud.workloads.Workload.secret_files, note: "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice"}
           egress: {from: cloud.claims.Claim.egress_allow}
           ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}

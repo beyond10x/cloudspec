@@ -9,8 +9,8 @@
         "digest": "sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9"
       },
       "counts": {
-        "mapped": 135,
-        "mapped_with_loss": 42,
+        "mapped": 139,
+        "mapped_with_loss": 41,
         "refused": 0
       },
       "entries": [
@@ -29,11 +29,6 @@
           "object": "architecture.document.view",
           "status": "mapped_with_loss",
           "note": "an architecture field this translator does not read"
-        },
-        {
-          "object": "units.gateway.config",
-          "status": "mapped_with_loss",
-          "note": "not mapped: no field of workloads carries a unit's env or args; a secret an env value names is not referenced"
         },
         {
           "object": "ingress[0]",
@@ -284,6 +279,30 @@
           "status": "mapped",
           "to": "parts.gateway.secrets",
           "note": "by name, never a value"
+        },
+        {
+          "object": "units.gateway.config.env.ALLOWED_HOSTS",
+          "status": "mapped",
+          "to": "parts.gateway.environment.ALLOWED_HOSTS",
+          "note": "a text"
+        },
+        {
+          "object": "units.gateway.config.env.MODEL_CREDENTIAL",
+          "status": "mapped",
+          "to": "parts.gateway.environment.MODEL_CREDENTIAL",
+          "note": "Secret model-api-key, key MODEL_CREDENTIAL, the variable name: by name, never a value"
+        },
+        {
+          "object": "units.gateway.config.env.PORT",
+          "status": "mapped",
+          "to": "parts.gateway.environment.PORT",
+          "note": "a text"
+        },
+        {
+          "object": "units.gateway.config.args",
+          "status": "mapped",
+          "to": "parts.gateway.args",
+          "note": "the program's arguments, in order (2)"
         },
         {
           "object": "units.gateway.egress[0]",
@@ -1018,10 +1037,10 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/1",
-        "digest": "sha256:1dc15a5acd9df8f00f5ec84c1bc213cac756706cb67e61a5958b49ae24e2737b"
+        "digest": "sha256:d557a96837d6c7eb6c1d24435dd557670f9a8153aa734d6eeb52736a52403214"
       },
       "counts": {
-        "mapped": 91,
+        "mapped": 94,
         "mapped_with_loss": 36,
         "refused": 0
       },
@@ -1119,6 +1138,12 @@
           "note": "name@digest"
         },
         {
+          "object": "parts.gateway.args",
+          "status": "mapped",
+          "to": "args",
+          "note": "the arguments of the image's entrypoint, in order (2)"
+        },
+        {
           "object": "parts.gateway.ports",
           "status": "mapped",
           "note": "no port served on every address: no containerPort, no Service"
@@ -1140,6 +1165,18 @@
           "status": "mapped",
           "to": "readinessProbe",
           "note": ""
+        },
+        {
+          "object": "parts.gateway.environment.MODEL_CREDENTIAL",
+          "status": "mapped",
+          "to": "env[MODEL_CREDENTIAL].valueFrom.secretKeyRef",
+          "note": "by name, never a value; the cluster must hold Secret workstation-operator-ui/model-api-key (key MODEL_CREDENTIAL) before the roll"
+        },
+        {
+          "object": "parts.gateway.environment",
+          "status": "mapped",
+          "to": "env",
+          "note": "each text variable as env[].value, in document order (2)"
         },
         {
           "object": "parts.gateway.secrets",
