@@ -2,12 +2,16 @@
 format: aep.planning-md/3
 id: story:ess-system-fields
 kind: story
-status: draft
+status: implemented
 title: ess_system carries replicas, secrets, scale and configuration; public endpoints name a certificate
 relations:
 - decomposes: epic:runtimes
 - serves: vision:cloudspec
-revision: 1
+revision: 4
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T21:45:19Z", actor: "human:operator", revision: 2}
+- {from: "proposed", to: "active", at: "2026-11-28T21:45:19Z", actor: "human:operator", revision: 3}
+- {from: "active", to: "implemented", at: "2026-11-28T21:45:19Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 
