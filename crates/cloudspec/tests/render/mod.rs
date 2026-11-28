@@ -1,19 +1,19 @@
 //! `cloudspec render html` on the hand-written fixture of `fixtures/render/`: the page model
-//! equals the golden JSON, the page is the same bytes on every run and loads nothing from the
-//! network, refusals and collapsed links are drawn, and the vendored page assets match their
-//! lock.
+//! equals the golden JSON and is a valid `agenticspec-render-model/1` document by the renderer
+//! crate's own type, the page is the same bytes on every run and loads nothing from the network,
+//! refusals, unresolved ports, transports, regions and collapsed links are drawn.
 
-use std::path::{Path, PathBuf};
-
+use agenticspec_render::page::Page;
 use serde_json::Value;
 
 use super::{cloudspec, fixtures, fx, ok, scratch};
 
 const ARCH: &str = "render/shop.yaml";
-const MODEL_OPEN: &str = "<script id=\"render-model\" type=\"application/json\">";
+const MODEL_OPEN: &str = "<script id=\"agenticspec-data\" type=\"application/json\">";
 
-/// Render the fixture with the given extra inputs; the page and its model file.
-fn render(name: &str, full: bool) -> (String, Value) {
+/// Render the fixture with the given extra inputs; the page, its model file parsed, and the
+/// model file's bytes.
+fn render_raw(name: &str, full: bool) -> (String, Value, String) {
     let dir = scratch(name);
     let page = dir.join("page.html");
     let model = dir.join("model.json");
@@ -44,10 +44,17 @@ fn render(name: &str, full: bool) -> (String, Value) {
     }
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     ok(&args);
+    let text = std::fs::read_to_string(&model).unwrap();
     (
         std::fs::read_to_string(&page).unwrap(),
-        serde_json::from_slice(&std::fs::read(&model).unwrap()).unwrap(),
+        serde_json::from_str(&text).unwrap(),
+        text,
     )
+}
+
+fn render(name: &str, full: bool) -> (String, Value) {
+    let (page, model, _) = render_raw(name, full);
+    (page, model)
 }
 
 /// The model embedded in a page, and the page with that script element removed.
@@ -86,6 +93,19 @@ fn the_page_model_matches_the_golden_json() {
 }
 
 #[test]
+fn the_model_file_round_trips_through_the_renderer_crate_type() {
+    for (name, full) in [("render-type-full", true), ("render-type-bare", false)] {
+        let (_, _, text) = render_raw(name, full);
+        let page: Page = serde_json::from_str(&text)
+            .expect("--model output is an agenticspec-render-model/1 page");
+        assert_eq!(page.format, agenticspec_render::page::FORMAT);
+        let mut again = serde_json::to_string_pretty(&page).unwrap();
+        again.push('\n');
+        assert!(again == text, "{name}: the round trip changed the model");
+    }
+}
+
+#[test]
 fn the_same_inputs_give_the_same_bytes() {
     let (a, _) = render("render-twice-a", true);
     let (b, _) = render("render-twice-b", true);
@@ -116,6 +136,15 @@ fn marks<'a>(model: &'a Value, name: &str) -> Vec<&'a Value> {
         .collect()
 }
 
+fn port<'a>(model: &'a Value, node: &str, name: &str) -> &'a Value {
+    model["ports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["node"] == node && p["name"] == name)
+        .unwrap_or_else(|| panic!("no port {node}.{name}"))
+}
+
 #[test]
 fn a_refusal_of_the_check_result_is_drawn_on_its_port_and_its_part() {
     let (page, model) = render("render-refusal", true);
@@ -134,11 +163,15 @@ fn a_refusal_of_the_check_result_is_drawn_on_its_port_and_its_part() {
         assert_eq!(m["level"], "refusal");
     }
     let (_, svg) = split(&page);
-    assert!(svg.contains("<g class=\"port out refused\" data-port=\"orders\">"));
-    assert!(svg.contains("<tspan class=\"rule\"> use_unresolved</tspan>"));
-    assert!(svg.contains("<path class=\"unresolved\""));
-    assert!(svg.contains("<rect class=\"refusal-ring\""));
-    assert!(svg.contains("<tspan class=\"rule\">✕ public_channel_off_edge</tspan>"));
+    for s in [
+        "<g class=\"port refused unresolved\" data-port=\"api.orders\">",
+        "<tspan class=\"rule\">use_unresolved</tspan>",
+        "<path class=\"unresolved-end\"",
+        "refused\" data-part=\"api\"><rect class=\"refusal-ring\"",
+        "<g class=\"chip refusal\"><title>public_channel_off_edge: ",
+    ] {
+        assert!(svg.contains(s), "the page lacks {s}");
+    }
 }
 
 #[test]
@@ -156,10 +189,91 @@ fn without_a_check_result_the_renderer_marks_the_unlinked_required_use_port() {
         .unwrap()
         .contains("drawn by the renderer"));
     assert!(marks(&model, "public_channel_off_edge").is_empty());
-    assert!(marks(&model, "transport").is_empty());
+    assert!(port(&model, "agent", "call").get("via").is_none());
     assert!(split(&page)
         .1
-        .contains("<tspan class=\"rule\"> use_unresolved</tspan>"));
+        .contains("<tspan class=\"rule\">use_unresolved</tspan>"));
+}
+
+#[test]
+fn an_unresolved_port_and_a_transport_via_are_in_the_model() {
+    let (_, model) = render("render-port-fields", true);
+    assert_eq!(port(&model, "api", "orders")["unresolved"], true);
+    let flagged: Vec<String> = model["ports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["unresolved"] == true)
+        .map(|p| {
+            format!(
+                "{}.{}",
+                p["node"].as_str().unwrap(),
+                p["name"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(flagged, ["api.orders"], "linked and optional ports resolve");
+    assert_eq!(port(&model, "agent", "call")["via"], "sip + rtp");
+    assert_eq!(port(&model, "stt-engine", "audio")["via"], "media_bridge");
+    let vias = model["ports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p.get("via").is_some())
+        .count();
+    assert_eq!(vias, 2, "only the binding's session ports carry a via");
+}
+
+/// The four numbers of an SVG `data-box` or rect: x, y, width, height.
+fn rect(s: &str) -> [f64; 4] {
+    let v: Vec<f64> = s.split(' ').map(|x| x.parse().unwrap()).collect();
+    [v[0], v[1], v[2], v[3]]
+}
+
+fn attr<'a>(tag: &'a str, name: &str) -> &'a str {
+    let open = format!("{name}=\"");
+    let start = tag.find(&open).unwrap() + open.len();
+    &tag[start..start + tag[start..].find('"').unwrap()]
+}
+
+#[test]
+fn a_node_sits_inside_its_scope_region() {
+    let (page, model) = render("render-region", true);
+    let node = |id: &str| {
+        model["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(node("agent")["region"], "sandbox");
+    assert_eq!(node("api")["region"], "tenant-a");
+    assert!(node("customer").get("region").is_none());
+    let sandbox = &model["regions"][0]["regions"][0]["regions"][0];
+    assert_eq!(sandbox["id"], "sandbox");
+    assert_eq!(sandbox["in"], "tenant-a");
+
+    let (_, svg) = split(&page);
+    let frame_at = svg
+        .find("data-region=\"sandbox\"><rect class=\"region-bg\"")
+        .expect("the sandbox region is drawn");
+    let frame_tag = &svg[frame_at..frame_at + svg[frame_at..].find("/>").unwrap()];
+    let [fx_, fy, fw, fh] = rect(&format!(
+        "{} {} {} {}",
+        attr(frame_tag, "x"),
+        attr(frame_tag, "y"),
+        attr(frame_tag, "width"),
+        attr(frame_tag, "height")
+    ));
+    let card_at = svg.find("data-part=\"agent\">").expect("the agent card");
+    let card = &svg[card_at..card_at + svg[card_at..].find("/>").unwrap()];
+    let [x, y, w, h] = rect(attr(card, "data-box"));
+    assert!(
+        x >= fx_ && y >= fy && x + w <= fx_ + fw && y + h <= fy + fh,
+        "the agent card ({x} {y} {w} {h}) lies inside the sandbox frame ({fx_} {fy} {fw} {fh})"
+    );
 }
 
 #[test]
@@ -169,21 +283,22 @@ fn parallel_links_of_one_contract_are_one_edge_with_a_count() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|e| e["from"] == "agent" && e["to"] == "stt-engine")
+        .filter(|e| e["from"] == "agent" && e["to"] == "stt-engine.audio")
         .collect();
-    assert_eq!(edges.len(), 1);
+    assert_eq!(edges.len(), 1, "two links from different ports to one port");
     assert_eq!(edges[0]["label"], "speech_to_text/1");
     assert_eq!(edges[0]["count"], 2);
     let others = model["edges"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|e| e["count"] != 1)
+        .filter(|e| e.get("count").is_some())
         .count();
     assert_eq!(others, 1, "no other edge is collapsed");
-    let (_, svg) = split(&page);
-    assert!(svg.contains("data-from=\"agent\" data-to=\"stt-engine\" data-count=\"2\""));
-    assert!(svg.contains("text-anchor=\"middle\">×2</text></g></g>"));
+    let (_, html) = split(&page);
+    assert!(html.contains(
+        "<th scope=\"row\">agent</th><td>stt-engine.audio</td><td>speech_to_text/1</td><td>2</td>"
+    ));
 }
 
 #[test]
@@ -194,22 +309,6 @@ fn the_page_shows_regions_parts_ports_transports_and_coverage() {
     assert_eq!(ids(top), "operator");
     assert_eq!(ids(&top["regions"][0]), "tenant-a");
     assert_eq!(top["regions"][0]["regions"][0]["per"], "agent");
-    let transports: Vec<(String, String)> = marks(&model, "transport")
-        .iter()
-        .map(|m| {
-            (
-                m["target"]["port"].as_str().unwrap().into(),
-                m["detail"].as_str().unwrap().into(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        transports,
-        [
-            ("call".into(), "sip + rtp".into()),
-            ("audio".into(), "media_bridge".into())
-        ]
-    );
     let kinds: std::collections::BTreeSet<&str> = model["ports"]
         .as_array()
         .unwrap()
@@ -218,30 +317,24 @@ fn the_page_shows_regions_parts_ports_transports_and_coverage() {
         .map(|p| p["kind"].as_str().unwrap())
         .collect();
     assert_eq!(kinds.len(), 6, "api has ports of six kinds: {kinds:?}");
-    for m in marks(&model, "transport") {
-        assert_eq!(m["level"], "info");
-    }
-    let orders = model["ports"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|p| p["node"] == "api" && p["name"] == "orders")
-        .unwrap();
-    assert_eq!(orders["contract"], "orders/1");
+    assert_eq!(port(&model, "api", "orders")["contract"], "orders/1");
     let panels: Vec<&str> = model["panels"]
         .as_array()
         .unwrap()
         .iter()
         .map(|p| p["title"].as_str().unwrap())
         .collect();
-    assert_eq!(panels, ["Ports", "Refusals", "Coverage"]);
+    assert_eq!(panels, ["Parts", "Links", "Ports", "Refusals", "Coverage"]);
     let (_, html) = split(&page);
     for s in [
         "data-region=\"sandbox\"",
-        "<g class=\"node f-collab on-border\" data-part=\"public\">",
-        "<tspan class=\"via\"> via sip + rtp</tspan>",
-        "<span class=\"status out\"><span class=\"dot\"></span>refused</span>",
-        "<span class=\"status ok\"><span class=\"dot\"></span>mapped_with_loss</span>",
+        "<text class=\"region-sub\"",
+        ">per agent</text>",
+        "data-part=\"public\"",
+        "aria-label=\"public, edge, kind public, border faces outside\"",
+        "<tspan class=\"via\">sip + rtp</tspan>",
+        "<th scope=\"row\">agent</th><td>package</td><td>shop-agent</td>",
+        "<td>mapped_with_loss</td>",
     ] {
         assert!(html.contains(s), "the page lacks {s}");
     }
@@ -281,36 +374,4 @@ fn render_without_out_is_a_usage_error() {
     let out = cloudspec(&["render", "html", "--from", &fx(ARCH)]);
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("missing --out"));
-}
-
-fn script() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../scripts/check-render-assets.sh")
-}
-
-fn assets() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/agenticspec-render")
-}
-
-fn run_check(dir: &Path) -> Option<i32> {
-    std::process::Command::new("sh")
-        .arg(script())
-        .arg(dir)
-        .output()
-        .unwrap()
-        .status
-        .code()
-}
-
-#[test]
-fn the_vendored_assets_match_their_lock_and_a_changed_byte_is_refused() {
-    assert_eq!(run_check(&assets()), Some(0));
-    let dir = scratch("render-assets");
-    for f in ["LOCK", "page.css", "page.js"] {
-        std::fs::copy(assets().join(f), dir.join(f)).unwrap();
-    }
-    assert_eq!(run_check(&dir), Some(0));
-    let mut js = std::fs::read(dir.join("page.js")).unwrap();
-    js[0] ^= 1;
-    std::fs::write(dir.join("page.js"), js).unwrap();
-    assert_eq!(run_check(&dir), Some(1));
 }

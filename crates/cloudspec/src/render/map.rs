@@ -1,31 +1,38 @@
 //! A `cloudspec-architecture/1` document, with its coverage report, a check result and a binding
-//! when given, as the neutral page model. This is the only module that knows cloudspec terms;
-//! the page is drawn from the model alone.
+//! when given, as agenticspec's render model (`agenticspec_render::page::Page`). This is the only
+//! module that knows cloudspec terms; the page is drawn from the model alone.
 //!
 //! - `scope` parts are regions, nested by `in`; a scope with `per` is one copy per instance of
-//!   that part.
-//! - Every other part is a node: `workloads` (kind, role, package, replicas, scale), `stream`,
-//!   a need (a part whose block is a contract of layer 1, or that has `engines` or `floor`),
-//!   `resources`, `actors`, `endpoints` (layer 7); a part on the `border` gets the badge
-//!   `border`.
+//!   that part. A part whose `in` names a scope sits in that region.
+//! - Every other part is a node of a group: `workload`, `stream`, `need` (a part whose block is a
+//!   contract of layer 1, or that has `engines` or `floor`), `resource`, `actor`, `edge`
+//!   (layer 7 endpoints), `other`. The node's badges are its `kind`, `replicas`, `external` and
+//!   `border` (a part on the `border`); its other properties (block, role, package, scale, served
+//!   ports, contract, engines, floor, ...) are rows of the panel `Parts`.
 //! - A workload's ports (`docs/layers.md` § 5) are the entries of `ports` that are mappings with
 //!   `direction`; a number or `{port, bind}` there is a served network port.
-//! - Links collapse by `from`, `to` and `carries` into one edge with a count.
-//! - The binding's `sessions` (`[{part, port, transport}]`) mark each session port with its
-//!   transport, a mark of level `info`; every other mark is a `refusal`.
+//! - A required `use` or `usage` port that no link leaves from (`from_port`) is `unresolved`.
+//! - Links collapse by `from`, `to` and `carries` into one edge with a count. An end names the
+//!   port (`node.port`) when every collapsed link names the same declared port there.
+//! - The binding's `sessions` (`[{part, port, transport}]`) set each session port's `via` to its
+//!   transport.
 //! - A check result (`cloudspec check --json`: one object or an array of them, each with
 //!   `violations` `{rule, gate, message, subject}`) marks the part its `subject` names, or the
 //!   port when the violation names one in `port`; a link subject `from->to:carries` marks `from`.
-//!   Without a check result the renderer marks each required `use` or `usage` port that no link
-//!   leaves from as `use_unresolved`; with one, only the check's refusals are drawn.
+//!   Without a check result the renderer marks each unresolved port as `use_unresolved`; with
+//!   one, only the check's refusals are drawn.
 //! - The coverage report's entries are listed by the part they produced (`to: parts.<name>...`).
+//! - The panel `Links` lists every edge: the renderer draws no edge between two nodes that sit
+//!   in the same outermost region.
 
 use std::collections::BTreeMap;
 
+use agenticspec_render::page::{
+    Badge, Direction, Edge, Level, Mark, Node, Page, Panel, Port, Region, Target, FORMAT,
+};
 use serde_json::Value as Json;
 use serde_norway::Value;
 
-use super::{Badge, Edge, Level, Mark, Node, Page, Panel, Port, Region, Target, FORMAT};
 use crate::yaml::{entries, seq, str_at, text};
 
 /// The contracts of layer 1 (`docs/layers.md` § 1): a part whose block is one of them is a need.
@@ -43,6 +50,9 @@ const CONTRACTS: [&str; 12] = [
     "sip_registrar",
     "stream",
 ];
+
+/// The badges drawn on a node's card; every other property is a row of the panel `Parts`.
+const ON_CARD: [&str; 4] = ["kind", "replicas", "external", "border"];
 
 pub struct Inputs<'a> {
     pub coverage: Option<&'a Json>,
@@ -97,7 +107,8 @@ fn badge(name: &str, value: String) -> Badge {
     }
 }
 
-fn badges(p: &Value, border: bool) -> Vec<Badge> {
+/// Every property of a part, in order; `ON_CARD` ones become badges, the rest panel rows.
+fn properties(p: &Value, border: bool) -> Vec<Badge> {
     let mut out = Vec::new();
     let block = str_at(p, &["block"]).unwrap_or("");
     let field = |k: &str| p.get(k).map(short).filter(|s| !s.is_empty());
@@ -186,7 +197,7 @@ fn regions(scopes: &[(&str, &Value)], parent: Option<&str>) -> Vec<Region> {
         .map(|(n, p)| Region {
             id: (*n).into(),
             label: (*n).into(),
-            in_: parent.map(Into::into),
+            r#in: parent.map(Into::into),
             per: str_at(p, &["per"]).map(Into::into),
             regions: regions(scopes, Some(n)),
         })
@@ -257,6 +268,33 @@ fn produced(to: &str, links: &[Value]) -> String {
     String::new()
 }
 
+fn direction(d: &str) -> Direction {
+    match d {
+        "in" => Direction::In,
+        "out" => Direction::Out,
+        _ => Direction::Both,
+    }
+}
+
+/// One collapsed edge while links are read: the port each end names while every link agrees.
+struct Collapsed {
+    from: String,
+    to: String,
+    label: String,
+    count: u64,
+    from_port: Option<Option<String>>,
+    to_port: Option<Option<String>>,
+}
+
+/// `Some(Some(p))` while every link named `p`, `Some(None)` once two disagree or one named none.
+fn agree(seen: &mut Option<Option<String>>, port: Option<&str>) {
+    *seen = match seen.take() {
+        None => Some(port.map(String::from)),
+        Some(prev) if prev.as_deref() == port => Some(prev),
+        Some(_) => Some(None),
+    };
+}
+
 pub fn page(arch: &Value, inputs: &Inputs) -> Page {
     let all = entries(arch.get("parts"));
     let border: Vec<String> = seq(arch.get("border")).iter().filter_map(text).collect();
@@ -273,64 +311,93 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
     let is_scope = |n: &str| scopes.iter().any(|(s, _)| *s == n);
     let links = seq(arch.get("links"));
 
-    let nodes: Vec<Node> = parts
-        .iter()
-        .map(|(n, p)| Node {
+    let mut nodes = Vec::new();
+    let mut part_rows: Vec<Vec<String>> = Vec::new();
+    for (n, p) in &parts {
+        let props = properties(p, border.iter().any(|b| b == n));
+        for b in props.iter().filter(|b| !ON_CARD.contains(&b.name.as_str())) {
+            part_rows.push(vec![(*n).into(), b.name.clone(), b.value.clone()]);
+        }
+        nodes.push(Node {
             id: (*n).into(),
             label: (*n).into(),
             group: group(p).into(),
-            badges: badges(p, border.iter().any(|b| b == n)),
+            badges: props
+                .into_iter()
+                .filter(|b| ON_CARD.contains(&b.name.as_str()))
+                .collect(),
             region: str_at(p, &["in"]).filter(|i| is_scope(i)).map(Into::into),
-        })
-        .collect();
+        });
+    }
+
     let wports = ports(&parts);
+    let transport = transports(inputs.binding);
+    let unresolved = |w: &WPort| {
+        w.direction == "out"
+            && (w.kind == "use" || w.kind == "usage")
+            && w.required
+            && !links.iter().any(|l| {
+                str_at(l, &["from"]) == Some(&w.node) && str_at(l, &["from_port"]) == Some(&w.name)
+            })
+    };
     let model_ports: Vec<Port> = wports
         .iter()
         .map(|w| Port {
             node: w.node.clone(),
             name: w.name.clone(),
             kind: w.kind.clone(),
-            direction: w.direction.clone(),
+            direction: direction(&w.direction),
             contract: (!w.contract.is_empty()).then(|| w.contract.clone()),
+            via: transport.get(&(w.node.clone(), w.name.clone())).cloned(),
+            unresolved: unresolved(w),
         })
         .collect();
+    let declared = |node: &str, port: &str| wports.iter().any(|w| w.node == node && w.name == port);
 
-    let mut edges: Vec<Edge> = Vec::new();
+    let mut collapsed: Vec<Collapsed> = Vec::new();
     for l in links {
         let (Some(from), Some(to)) = (str_at(l, &["from"]), str_at(l, &["to"])) else {
             continue;
         };
         let label = l.get("carries").map(short).unwrap_or_default();
-        match edges
-            .iter_mut()
-            .find(|e| e.from == from && e.to == to && e.label == label)
+        let i = match collapsed
+            .iter()
+            .position(|e| e.from == from && e.to == to && e.label == label)
         {
-            Some(e) => e.count += 1,
-            None => edges.push(Edge {
-                from: from.into(),
-                to: to.into(),
-                label,
-                count: 1,
-            }),
-        }
+            Some(i) => i,
+            None => {
+                collapsed.push(Collapsed {
+                    from: from.into(),
+                    to: to.into(),
+                    label,
+                    count: 0,
+                    from_port: None,
+                    to_port: None,
+                });
+                collapsed.len() - 1
+            }
+        };
+        let e = &mut collapsed[i];
+        e.count += 1;
+        agree(&mut e.from_port, str_at(l, &["from_port"]));
+        agree(&mut e.to_port, str_at(l, &["to_port"]));
     }
+    let end = |node: &str, port: Option<Option<String>>| match port.flatten() {
+        Some(p) if declared(node, &p) => format!("{node}.{p}"),
+        _ => node.to_string(),
+    };
+    let edges: Vec<Edge> = collapsed
+        .into_iter()
+        .map(|e| Edge {
+            from: end(&e.from, e.from_port),
+            to: end(&e.to, e.to_port),
+            label: e.label,
+            count: (e.count > 1).then_some(e.count),
+        })
+        .collect();
 
     let mut marks = Vec::new();
     let mut refusals: Vec<Vec<String>> = Vec::new();
-    let transport = transports(inputs.binding);
-    for w in &wports {
-        if let Some(t) = transport.get(&(w.node.clone(), w.name.clone())) {
-            marks.push(Mark {
-                target: Target {
-                    node: w.node.clone(),
-                    port: Some(w.name.clone()),
-                },
-                name: "transport".into(),
-                level: Level::Info,
-                detail: t.clone(),
-            });
-        }
-    }
     match inputs.check {
         Some(check) => {
             let files: Vec<&Json> = match check {
@@ -356,7 +423,7 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                     },
                     name: js(v, "rule").into(),
                     level: Level::Refusal,
-                    detail: js(v, "message").into(),
+                    detail: Some(js(v, "message").to_string()).filter(|d| !d.is_empty()),
                 });
                 refusals.push(vec![
                     node.into(),
@@ -368,16 +435,7 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
             }
         }
         None => {
-            for w in wports.iter().filter(|w| {
-                w.direction == "out" && (w.kind == "use" || w.kind == "usage") && w.required
-            }) {
-                let linked = links.iter().any(|l| {
-                    str_at(l, &["from"]) == Some(&w.node)
-                        && str_at(l, &["from_port"]) == Some(&w.name)
-                });
-                if linked {
-                    continue;
-                }
+            for w in wports.iter().filter(|w| unresolved(w)) {
                 let detail = format!(
                     "{}: required {} port {} on {} has no link to a provider (drawn by the renderer: no check result given)",
                     w.node, w.kind, w.name, w.contract
@@ -389,7 +447,7 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                     },
                     name: "use_unresolved".into(),
                     level: Level::Refusal,
-                    detail: detail.clone(),
+                    detail: Some(detail.clone()),
                 });
                 refusals.push(vec![
                     w.node.clone(),
@@ -403,6 +461,32 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
     }
 
     let mut panels = Vec::new();
+    if !part_rows.is_empty() {
+        panels.push(Panel {
+            title: "Parts".into(),
+            columns: ["part", "property", "value"].map(String::from).to_vec(),
+            rows: part_rows,
+        });
+    }
+    if !edges.is_empty() {
+        panels.push(Panel {
+            title: "Links".into(),
+            columns: ["from", "to", "carries", "links"]
+                .map(String::from)
+                .to_vec(),
+            rows: edges
+                .iter()
+                .map(|e| {
+                    vec![
+                        e.from.clone(),
+                        e.to.clone(),
+                        e.label.clone(),
+                        e.count.unwrap_or(1).to_string(),
+                    ]
+                })
+                .collect(),
+        });
+    }
     if !wports.is_empty() {
         panels.push(Panel {
             title: "Ports".into(),
@@ -484,7 +568,9 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
         title: str_at(arch, &["architecture"])
             .unwrap_or("architecture")
             .into(),
-        summary: str_at(arch, &["summary"]).unwrap_or("").into(),
+        summary: str_at(arch, &["summary"])
+            .filter(|s| !s.is_empty())
+            .map(Into::into),
         regions: regions(&scopes, None),
         nodes,
         ports: model_ports,

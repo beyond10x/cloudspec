@@ -9,8 +9,9 @@
 //!     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
 //! ```
 //!
-//! `render html` writes one self-contained page (`src/render/`): the architecture's scopes as
-//! regions, its parts, ports and links, the refusals of a check result, a binding's session
+//! `render html` writes one self-contained page, drawn by agenticspec's renderer crate
+//! (`agenticspec-render`; `src/render/` maps the architecture onto its model): the scopes as
+//! regions, the parts, ports and links, the refusals of a check result, a binding's session
 //! transports and the coverage report. Given a bundle, it translates it in memory and lists that
 //! translation's coverage unless `--coverage` names a file. `--model` also writes the page model
 //! (`agenticspec-render-model/1`) as JSON.
