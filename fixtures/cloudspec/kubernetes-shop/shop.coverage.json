@@ -9,11 +9,41 @@
         "digest": "sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2"
       },
       "counts": {
-        "mapped": 69,
+        "mapped": 75,
         "mapped_with_loss": 4,
         "refused": 0
       },
       "entries": [
+        {
+          "object": "translation/kubernetes-kinds.yaml",
+          "status": "mapped",
+          "note": "the kinds table sha256:64cae66f9a8600397b7b0eb37a9655847445d93107620586f928775567aa76e0, read once for this run: 18 rows"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: apiextensions.k8s.io/v1 CustomResourceDefinition",
+          "status": "mapped",
+          "note": "ignored: defines a kind of the cluster's API; it runs nothing (1 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 Role",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (1 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 RoleBinding",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (1 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 ClusterRole",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 ClusterRoleBinding",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
         {
           "object": "CustomResourceDefinition widgets.example.org",
           "status": "mapped",

@@ -12,6 +12,8 @@ use serde_norway::Value;
 
 use super::{architectures, cloudspec, coverage, files, fixtures, fx, ok, scratch};
 
+mod kinds;
+
 /// The rendered-manifest inputs with a golden translation: the input directory under
 /// `fixtures/`, the golden directory under `fixtures/` and the stem of the architecture in it.
 const SETS: [(&str, &str, &str); 1] = [("kubernetes-in/shop", "cloudspec/kubernetes-shop", "shop")];

@@ -63,6 +63,10 @@ new code is written before the specification of what it implements.
   roles, and per inbound translator the source kinds it maps with the refusal name of each one it
   does not (`story:accepted-kinds-and-roles`). It is compiled into the CLI; a translator decides
   by it alone.
+- `translation/kubernetes-kinds.yaml` (`cloudspec-kubernetes-kinds/1`): what `translate
+  kubernetes` makes of each `apiVersion` and `kind`, a construct of the format table, a field of
+  the binding or `ignored` with its reason (`story:kubernetes-kinds-table`, `docs/layers.md` § The
+  kinds table). Compiled into the CLI; a kind not listed is foreign. A new kind is a new row.
 - `architectures/` (`cloudspec-architecture/1`): the hand-written architectures, composed
   documents (`parts`, `links`, `border`, containment by `in` or `per`), one per file,
   `architectures/<name>.yaml` (`minimal.yaml` is the valid example the broken ones are made

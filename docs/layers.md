@@ -805,6 +805,20 @@ external part, a group, a link from an actor or to an external part, a second li
 same two workloads, every field of a link but its ends, and an agent, which comes back as a service
 of its runtime image with the variables the generator wrote for it.
 
+### The kinds table
+
+Which `apiVersion` and `kind` becomes which construct is not in the code:
+`translation/kubernetes-kinds.yaml` (`cloudspec-kubernetes-kinds/1`,
+`story:kubernetes-kinds-table`) lists each row with one of
+`construct` (a path of `crates/cloudspec/format/table.yaml`, and the `shape` of a workload),
+`binding` (a field of the binding; the object is a loss, as `translate kubernetes` writes no
+binding) or `ignored` with its reason, and `cluster: true` for a kind with no namespace. A kind not
+listed is foreign. The table is compiled into the CLI and read once per run; a row whose construct
+the format table does not know, or which the translator has no reading for, stops the run with
+exit 2. The coverage report lists the table with its sha256 and every ignored row with its reason
+and the number of its objects in the input; a test fails when a construct of the table is unknown
+to the format table (`crates/cloudspec/tests/kubernetes_in/kinds.rs`).
+
 ## Hosts
 
 An architecture may run on hosts rather than in a cluster: a workstation, a build host, a leased

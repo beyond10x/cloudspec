@@ -6,11 +6,13 @@
 //! document of it and each item of a `List`. The source digest is the sha256 of the lines
 //! `<sha256 of the file>  <path>` of every file read, the form `sha256sum` prints. An object with no
 //! `metadata.namespace` is in namespace `default`, unless its kind has no namespace (a Namespace, a
-//! cluster role, a resource definition).
+//! cluster role, a resource definition: `cluster: true` in the kinds table).
 //!
-//! What a kind becomes is decided by its `apiVersion` and `kind` ([`row`]): a construct of the
-//! architecture, or ignored with a reason; any other kind, a custom resource above all, is
-//! `foreign` and refused by name. The constructs:
+//! What a kind becomes is decided by its `apiVersion` and `kind` in the kinds table
+//! (`translation/kubernetes-kinds.yaml`, [`super::kinds`], read once per run, listed in the
+//! coverage report with its digest and every ignored row): a construct of the architecture, a
+//! field of the binding (a loss: no binding is written), or ignored with a reason; any other kind,
+//! a custom resource above all, is `foreign` and refused by name. The constructs:
 //!
 //! - a namespace (a Namespace object, or a namespace objects name) is a `scope` part;
 //! - a workload object is a `workloads` part of kind `service`, named after the object: a
@@ -55,6 +57,7 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_norway::{Mapping, Value};
 
+use super::kinds;
 use crate::cover::Step;
 use crate::yaml::{at, entries, list, map, n, s, seq, str_at, text};
 
@@ -98,58 +101,15 @@ pub enum Row {
         construct: String,
         shape: Option<String>,
     },
+    /// A field of the binding, which this translator does not write.
+    Binding(String),
     /// No meaning in an architecture, with the reason.
     Ignored(String),
 }
 
-/// The kinds with no namespace.
-const CLUSTER: [&str; 4] = [
-    "Namespace",
-    "CustomResourceDefinition",
-    "ClusterRole",
-    "ClusterRoleBinding",
-];
-
-/// The row of an `apiVersion` and a `kind`, `None` for a kind this translator does not know.
-pub fn row(api: &str, kind: &str) -> Option<Row> {
-    let c = |construct: &str, shape: Option<&str>| {
-        Some(Row::Construct {
-            construct: construct.into(),
-            shape: shape.map(Into::into),
-        })
-    };
-    let rbac = "permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api)";
-    match (api, kind) {
-        ("v1", "Namespace") => c("scope", None),
-        ("apps/v1", "Deployment" | "StatefulSet") => c("workloads.service", Some("service")),
-        ("apps/v1", "DaemonSet") => c("workloads.service", Some("daemon")),
-        ("batch/v1", "Job") => c("workloads.service", Some("job")),
-        ("batch/v1", "CronJob") => c("workloads.service", Some("schedule")),
-        ("v1", "Service") => c("workloads.service.ports", None),
-        ("networking.k8s.io/v1", "Ingress") => c("border", None),
-        ("v1", "ConfigMap") => c("workloads.service.environment", None),
-        ("v1", "Secret") => c("workloads.service.secrets", None),
-        ("v1", "PersistentVolumeClaim") => c("resources.volume", None),
-        ("v1", "ServiceAccount") => c("workloads.service.needs", None),
-        ("networking.k8s.io/v1", "NetworkPolicy") => c("links", None),
-        ("apiextensions.k8s.io/v1", "CustomResourceDefinition") => Some(Row::Ignored(
-            "defines a kind of the cluster's API; it runs nothing".into(),
-        )),
-        (
-            "rbac.authorization.k8s.io/v1",
-            "Role" | "RoleBinding" | "ClusterRole" | "ClusterRoleBinding",
-        ) => Some(Row::Ignored(rbac.into())),
-        _ => None,
-    }
-}
-
-/// Whether a kind has no namespace.
-fn cluster_scoped(kind: &str) -> bool {
-    CLUSTER.contains(&kind)
-}
-
 /// Every object under `dir` and the digest of the files read.
 pub fn read(dir: &Path) -> Result<(Vec<Obj>, String), String> {
+    let table = kinds::get()?;
     if !dir.is_dir() {
         return Err(format!("{}: not a directory", dir.display()));
     }
@@ -186,8 +146,10 @@ pub fn read(dir: &Path) -> Result<(Vec<Obj>, String), String> {
                 };
                 let ns = match str_at(&d, &["metadata", "namespace"]) {
                     Some(x) => Some(x.to_owned()),
-                    None if cluster_scoped(kind) || row(api, kind).is_none() => None,
-                    None => Some("default".to_owned()),
+                    None => match table.row(api, kind) {
+                        Some(e) if !e.cluster => Some("default".to_owned()),
+                        _ => None,
+                    },
                 };
                 objs.push(Obj {
                     api: api.into(),
@@ -304,51 +266,84 @@ pub fn translate(name: &str, objs: &[Obj], digest: &str) -> Result<(Value, Step)
         accounts: BTreeMap::new(),
         services: BTreeMap::new(),
     };
+    let table = kinds::get()?;
+    t.step.mapped(
+        kinds::PATH,
+        "",
+        &format!(
+            "the kinds table {}, read once for this run: {} rows",
+            table.digest,
+            table.rows.len()
+        ),
+    );
+    for e in &table.rows {
+        if let Row::Ignored(reason) = &e.row {
+            let count = objs
+                .iter()
+                .filter(|o| o.api == e.api && o.kind == e.kind)
+                .count();
+            t.step.mapped(
+                &format!("{}: {} {}", kinds::PATH, e.api, e.kind),
+                "",
+                &format!("ignored: {reason} ({count} in the input)"),
+            );
+        }
+    }
     let mut seen = BTreeSet::new();
-    let mut by: BTreeMap<String, Vec<&Obj>> = BTreeMap::new();
+    let mut by: BTreeMap<String, Vec<(&Obj, Option<&str>)>> = BTreeMap::new();
     for o in objs {
         if !seen.insert(o.id()) {
             return Err(format!("{}: declared twice in the input", o.id()));
         }
-        match row(&o.api, &o.kind) {
-            None => t.step.refuse(
+        let Some(entry) = table.row(&o.api, &o.kind) else {
+            t.step.refuse(
                 &o.id(),
                 "foreign",
                 &format!(
-                    "{} of {} is not in the kinds this translator maps: a custom resource stays foreign",
-                    o.kind, o.api
+                    "{} of {} is not in the kinds table ({}): a custom resource stays foreign",
+                    o.kind,
+                    o.api,
+                    kinds::PATH
                 ),
+            );
+            continue;
+        };
+        match &entry.row {
+            Row::Ignored(reason) => t.step.mapped(&o.id(), "", &format!("ignored: {reason}")),
+            Row::Binding(field) => t.step.loss(
+                &o.id(),
+                None,
+                &format!("a fact of the binding ({field}): translate kubernetes writes no binding"),
             ),
-            Some(Row::Ignored(reason)) => {
-                t.step.mapped(&o.id(), "", &format!("ignored: {reason}"))
-            }
-            Some(Row::Construct { construct, .. }) => {
-                by.entry(construct).or_default().push(o);
+            Row::Construct { construct, shape } => {
+                by.entry(construct.clone())
+                    .or_default()
+                    .push((o, shape.as_deref()));
                 if let Some(ns) = &o.ns {
                     t.scope(ns, None);
                 }
+                match (construct.as_str(), &o.ns) {
+                    ("workloads.service.environment", Some(ns)) => {
+                        t.configmaps.insert((ns.clone(), o.name.clone()), &o.doc);
+                    }
+                    ("workloads.service.needs", Some(ns)) => {
+                        t.accounts.insert((ns.clone(), o.name.clone()), &o.doc);
+                    }
+                    _ => {}
+                }
             }
-        }
-        match (o.kind.as_str(), &o.ns) {
-            ("ConfigMap", Some(ns)) => {
-                t.configmaps.insert((ns.clone(), o.name.clone()), &o.doc);
-            }
-            ("ServiceAccount", Some(ns)) => {
-                t.accounts.insert((ns.clone(), o.name.clone()), &o.doc);
-            }
-            _ => {}
         }
     }
-    let group = |c: &str| by.get(c).cloned().unwrap_or_default();
+    let group = |c: &str| -> Vec<&Obj> {
+        by.get(c)
+            .map(|v| v.iter().map(|(o, _)| *o).collect())
+            .unwrap_or_default()
+    };
     for o in group("scope") {
         t.scope(&o.name, Some(o));
     }
-    for o in group("workloads.service") {
-        let shape = match row(&o.api, &o.kind) {
-            Some(Row::Construct { shape, .. }) => shape.unwrap_or_else(|| "service".into()),
-            _ => "service".into(),
-        };
-        t.workload(o, &shape);
+    for (o, shape) in by.get("workloads.service").cloned().unwrap_or_default() {
+        t.workload(o, shape.unwrap_or("service"));
     }
     for o in group("workloads.service.ports") {
         t.service(o);
