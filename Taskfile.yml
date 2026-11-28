@@ -1,5 +1,9 @@
 version: '3'
 
+env:
+  ESS_TOOLCHAIN:
+    sh: sed -n 's/^requires:[[:space:]]*ess[[:space:]]*\([^[:space:]]*\).*/\1/p' blocks/ess-inputs.yaml | head -n 1
+
 tasks:
   default:
     cmds: [{task: check}]

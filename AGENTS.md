@@ -168,6 +168,11 @@ path or a field below is a change for metaspec too.
 - Every block, command and view that comes from weft names its source as
   `weft@<commit>:<path>:<line>` in a comment, until the move is complete.
 - `ess specify validate --path blocks --strict-requires` is part of the gate.
+- The `requires: ess <release>` line of `blocks/ess-inputs.yaml` is the one ess pin. The gate in
+  CI installs that release; `Taskfile.yml` sets `ESS_TOOLCHAIN` from it, so locally any installed
+  `ess` (0.34.0 or later) hands every call of a task to that release and downloads it into
+  `~/.cache/ess/toolchains/` on first use. Every other `ess-inputs.yaml` in the repository names
+  the same release; a pin moves in all of them in one change.
 - Generated files are never edited by hand.
 
 ## Documents
