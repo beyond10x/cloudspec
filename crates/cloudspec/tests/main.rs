@@ -11,6 +11,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 mod agents;
+mod bundles;
 mod render;
 
 const BUNDLE: &str = "agenticspec/neutral/neutral.bundle.yaml";
@@ -140,7 +141,7 @@ fn input_fixtures_match_their_sha256sums() {
             n += 1;
         }
     }
-    assert_eq!(n, 10);
+    assert_eq!(n, 13);
 }
 
 #[test]
@@ -297,6 +298,10 @@ fn every_generated_object_carries_its_source() {
         "kubernetes/crossing",
         "kubernetes/workload",
         "kubernetes/network",
+        "kubernetes/split",
+        "kubernetes/operator-ui",
+        "kubernetes/jobs",
+        "kubernetes/registry",
     ] {
         for (name, bytes) in files(&fixtures().join(set)) {
             if !name.ends_with(".yaml") {

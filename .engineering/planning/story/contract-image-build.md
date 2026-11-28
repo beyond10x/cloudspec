@@ -2,14 +2,26 @@
 format: aep.planning-md/3
 id: story:contract-image-build
 kind: story
-status: draft
+status: active
 title: 'Contract image_build: a source archive by digest becomes an image, provided by a runtime'
 relations:
 - decomposes: epic:service-contracts
 - serves: vision:cloudspec
 - depends_on: story:contract-container-registry
 - informed_by: story:frontend-web-bundle
-revision: 2
+scope:
+- confidence: cited
+  path: crates/cloudspec/src/generate.rs
+- confidence: cited
+  path: crates/cloudspec/src/translate.rs
+- confidence: cited
+  path: docs/layers.md
+- confidence: cited
+  path: fixtures/
+revision: 5
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T08:38:29Z", actor: "human:operator", revision: 3}
+- {from: "proposed", to: "active", at: "2026-11-28T08:38:29Z", actor: "human:operator", revision: 4}
 ---
 ## Epic
 

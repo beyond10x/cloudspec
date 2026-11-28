@@ -31,10 +31,6 @@
       "group": "actor",
       "badges": [
         {
-          "name": "block",
-          "value": "actors"
-        },
-        {
           "name": "kind",
           "value": "human"
         },
@@ -54,16 +50,8 @@
       "group": "edge",
       "badges": [
         {
-          "name": "block",
-          "value": "endpoints"
-        },
-        {
           "name": "kind",
           "value": "public"
-        },
-        {
-          "name": "protocol",
-          "value": "https"
         },
         {
           "name": "border",
@@ -77,28 +65,12 @@
       "group": "workload",
       "badges": [
         {
-          "name": "block",
-          "value": "workloads"
-        },
-        {
           "name": "kind",
           "value": "service"
         },
         {
-          "name": "role",
-          "value": "gateway"
-        },
-        {
-          "name": "package",
-          "value": "shop-api"
-        },
-        {
           "name": "replicas",
           "value": "2"
-        },
-        {
-          "name": "scale",
-          "value": "min 2, max 6, signal cloud.requests_per_second"
         }
       ],
       "region": "tenant-a"
@@ -109,20 +81,8 @@
       "group": "workload",
       "badges": [
         {
-          "name": "block",
-          "value": "workloads"
-        },
-        {
           "name": "kind",
           "value": "agent"
-        },
-        {
-          "name": "role",
-          "value": "assistant"
-        },
-        {
-          "name": "package",
-          "value": "shop-agent"
         },
         {
           "name": "replicas",
@@ -137,20 +97,8 @@
       "group": "workload",
       "badges": [
         {
-          "name": "block",
-          "value": "workloads"
-        },
-        {
           "name": "kind",
           "value": "service"
-        },
-        {
-          "name": "role",
-          "value": "speech_to_text"
-        },
-        {
-          "name": "package",
-          "value": "stt"
         },
         {
           "name": "replicas",
@@ -165,20 +113,8 @@
       "group": "workload",
       "badges": [
         {
-          "name": "block",
-          "value": "workloads"
-        },
-        {
           "name": "kind",
           "value": "service"
-        },
-        {
-          "name": "role",
-          "value": "fulfilment"
-        },
-        {
-          "name": "package",
-          "value": "shop-worker"
         },
         {
           "name": "replicas",
@@ -191,52 +127,14 @@
       "id": "events",
       "label": "events",
       "group": "stream",
-      "badges": [
-        {
-          "name": "block",
-          "value": "stream"
-        },
-        {
-          "name": "contract",
-          "value": "stream"
-        },
-        {
-          "name": "floor",
-          "value": "order per_key, delivery at_least_once"
-        },
-        {
-          "name": "retention",
-          "value": "7d"
-        }
-      ],
+      "badges": [],
       "region": "tenant-a"
     },
     {
       "id": "cache",
       "label": "cache",
       "group": "need",
-      "badges": [
-        {
-          "name": "block",
-          "value": "key_value_store"
-        },
-        {
-          "name": "contract",
-          "value": "key_value_store"
-        },
-        {
-          "name": "engines required",
-          "value": "valkey"
-        },
-        {
-          "name": "engines refused",
-          "value": "memcached"
-        },
-        {
-          "name": "floor",
-          "value": "durability zone, consistency strong"
-        }
-      ],
+      "badges": [],
       "region": "tenant-a"
     }
   ],
@@ -260,7 +158,8 @@
       "name": "orders",
       "kind": "use",
       "direction": "out",
-      "contract": "orders/1"
+      "contract": "orders/1",
+      "unresolved": true
     },
     {
       "node": "api",
@@ -337,42 +236,36 @@
     {
       "from": "customer",
       "to": "public",
-      "label": "https",
-      "count": 1
+      "label": "https"
     },
     {
       "from": "public",
-      "to": "api",
-      "label": "http/1",
-      "count": 1
+      "to": "api.web",
+      "label": "http/1"
     },
     {
-      "from": "api",
-      "to": "agent",
-      "label": "shop.assist/1",
-      "count": 1
+      "from": "api.assist",
+      "to": "agent.assist",
+      "label": "shop.assist/1"
     },
     {
-      "from": "api",
+      "from": "api.placed",
       "to": "events",
-      "label": "stream.append",
-      "count": 1
+      "label": "stream.append"
     },
     {
       "from": "worker",
       "to": "events",
-      "label": "stream.read",
-      "count": 1
+      "label": "stream.read"
     },
     {
-      "from": "api",
+      "from": "api.cache",
       "to": "cache",
-      "label": "key_value_store.put",
-      "count": 1
+      "label": "key_value_store.put"
     },
     {
       "from": "agent",
-      "to": "stt-engine",
+      "to": "stt-engine.audio",
       "label": "speech_to_text/1",
       "count": 2
     }
@@ -384,11 +277,199 @@
         "port": "orders"
       },
       "name": "use_unresolved",
-      "level": "refusal",
-      "detail": "api: required use port orders on orders/1 has no link to a provider (drawn by the renderer: no check result given)"
+      "detail": "api: required use port orders on orders/1 has no link to a provider (drawn by the renderer: no check result given)",
+      "level": "refusal"
     }
   ],
   "panels": [
+    {
+      "title": "Parts",
+      "columns": [
+        "part",
+        "property",
+        "value"
+      ],
+      "rows": [
+        [
+          "customer",
+          "block",
+          "actors"
+        ],
+        [
+          "public",
+          "block",
+          "endpoints"
+        ],
+        [
+          "public",
+          "protocol",
+          "https"
+        ],
+        [
+          "api",
+          "block",
+          "workloads"
+        ],
+        [
+          "api",
+          "role",
+          "gateway"
+        ],
+        [
+          "api",
+          "package",
+          "shop-api"
+        ],
+        [
+          "api",
+          "scale",
+          "min 2, max 6, signal cloud.requests_per_second"
+        ],
+        [
+          "agent",
+          "block",
+          "workloads"
+        ],
+        [
+          "agent",
+          "role",
+          "assistant"
+        ],
+        [
+          "agent",
+          "package",
+          "shop-agent"
+        ],
+        [
+          "stt-engine",
+          "block",
+          "workloads"
+        ],
+        [
+          "stt-engine",
+          "role",
+          "speech_to_text"
+        ],
+        [
+          "stt-engine",
+          "package",
+          "stt"
+        ],
+        [
+          "worker",
+          "block",
+          "workloads"
+        ],
+        [
+          "worker",
+          "role",
+          "fulfilment"
+        ],
+        [
+          "worker",
+          "package",
+          "shop-worker"
+        ],
+        [
+          "events",
+          "block",
+          "stream"
+        ],
+        [
+          "events",
+          "contract",
+          "stream"
+        ],
+        [
+          "events",
+          "floor",
+          "order per_key, delivery at_least_once"
+        ],
+        [
+          "events",
+          "retention",
+          "7d"
+        ],
+        [
+          "cache",
+          "block",
+          "key_value_store"
+        ],
+        [
+          "cache",
+          "contract",
+          "key_value_store"
+        ],
+        [
+          "cache",
+          "engines required",
+          "valkey"
+        ],
+        [
+          "cache",
+          "engines refused",
+          "memcached"
+        ],
+        [
+          "cache",
+          "floor",
+          "durability zone, consistency strong"
+        ]
+      ]
+    },
+    {
+      "title": "Links",
+      "columns": [
+        "from",
+        "to",
+        "carries",
+        "links"
+      ],
+      "rows": [
+        [
+          "customer",
+          "public",
+          "https",
+          "1"
+        ],
+        [
+          "public",
+          "api.web",
+          "http/1",
+          "1"
+        ],
+        [
+          "api.assist",
+          "agent.assist",
+          "shop.assist/1",
+          "1"
+        ],
+        [
+          "api.placed",
+          "events",
+          "stream.append",
+          "1"
+        ],
+        [
+          "worker",
+          "events",
+          "stream.read",
+          "1"
+        ],
+        [
+          "api.cache",
+          "cache",
+          "key_value_store.put",
+          "1"
+        ],
+        [
+          "agent",
+          "stt-engine.audio",
+          "speech_to_text/1",
+          "2"
+        ]
+      ]
+    },
     {
       "title": "Ports",
       "columns": [

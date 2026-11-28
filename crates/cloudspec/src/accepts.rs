@@ -107,6 +107,13 @@ pub fn check_kinds(translator: &str) -> Vec<&'static str> {
         .collect()
 }
 
+/// The workload kind a translator maps a unit's code kind to (`code_kinds.<kind>.to`), and the
+/// `to` of the role the unit must also hold (`needs_role`), if the kind is on the list.
+pub fn code_kind(translator: &str, kind: &str) -> Option<(&'static str, Option<&'static str>)> {
+    let c = at(list(), &["translators", translator, "code_kinds", kind])?;
+    Some((str_at(c, &["to"])?, str_at(c, &["needs_role"])))
+}
+
 /// The workload shape a translator maps a source shape to, if it is on the list.
 pub fn unit_shape(translator: &str, shape: &str) -> Option<&'static str> {
     str_at(list(), &["translators", translator, "shapes", shape, "to"])

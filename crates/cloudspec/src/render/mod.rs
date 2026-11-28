@@ -1,16 +1,10 @@
-//! `cloudspec render html`: one self-contained page per architecture, in agenticspec's visual
-//! language.
+//! `cloudspec render html`: one self-contained page per architecture, drawn by agenticspec's
+//! renderer (`agenticspec_render::page::render`, crate `agenticspec-render`, pinned by `rev` in
+//! `Cargo.toml`).
 //!
-//! `map` turns the architecture into the neutral page model; `model`, `page` and `graph` draw
-//! that model with the page assets vendored from agenticspec (`assets/agenticspec-render/`,
-//! checked against its `LOCK`). When agenticspec publishes its entry point
-//! (`agenticspec_render::page::render(&Page)`), the two `pub use` lines below point at it and
-//! `model`, `page`, `graph`, the vendored assets and `assets/render-extra.css` go.
+//! `map` turns the architecture into that crate's render model (`agenticspec-render-model/1`,
+//! `agenticspec_render::page::Page`); the crate draws the page from the model alone.
 
-mod graph;
 pub mod map;
-mod model;
-mod page;
 
-pub use model::{Badge, Edge, Level, Mark, Node, Page, Panel, Port, Region, Target, FORMAT};
-pub use page::render;
+pub use agenticspec_render::page::render;

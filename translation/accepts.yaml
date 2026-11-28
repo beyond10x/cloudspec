@@ -7,6 +7,9 @@ workload_kinds:
   agent:
     shapes: [service, job, schedule]
     summary: an agent document by digest, run by the runtime bound to role agent-runtime; it stays an agent and never becomes a generic process
+  frontend:
+    shapes: [service]
+    summary: a static web bundle by digest (package web_bundle) served on one route, with out use ports reached from the browser; served by an image the binding's image_build provider built from the bundle
 shapes:
   service: persistent replicas, restarted when they end
   job: runs its task to the end, one run per replica
@@ -22,9 +25,13 @@ roles:
     arg: route
     grants: calls to the model route <name>, a contract need on model_endpoint (docs/layers.md layer 1); unbound unless the binding names an engine
   operator-ui:
-    kinds: [service]
-    to: ''
-    grants: the unit serves the operator's user interface; a frontend workload kind is story:frontend-web-bundle, until then the unit stays a service
+    kinds: [frontend]
+    to: frontend
+    grants: the unit serves the operator's user interface, a static web bundle; a unit with static code and this role is a frontend workload
+  control-plane-ui:
+    kinds: [frontend]
+    to: frontend
+    grants: the unit serves the control plane's user interface, a static web bundle; a unit with static code and this role is a frontend workload
 translators:
   agenticspec:
     format: agenticspec-deployment/1
@@ -49,6 +56,11 @@ translators:
       scheduled:
         to: schedule
         needs: schedule
+    code_kinds:
+      static:
+        to: frontend
+        needs_role: frontend
+        note: a static archive by digest; with a role whose `to` is frontend, the unit is a frontend workload
     check_kinds:
       http:
         to: http
@@ -65,5 +77,12 @@ translators:
       check_kind: a check kind not listed under check_kinds
       shape_unknown: a unit shape not listed under shapes
       shape_form: shape scheduled without a schedule, or a schedule on another shape
+      schedule_not_cron: a scheduled unit whose clock agenticspec could state as no exact cron rule (no `schedule`), or a `schedule` that is not five cron fields
+      runtime_role_renamed: a runtime under the older key `runtimes.agent`; the runtime of the agent units is `runtimes.agent-runtime`, the role it plays
+      code_kind: a code kind not listed under code_kinds, or static code on a unit with no role whose `to` is frontend
+      upstream_unknown: a frontend's `upstream` that names no unit of the bundle or no port
+      package_digest_missing: a frontend whose static code names no sha256 digest
+      route_form: a frontend served on no port or on more than one
+      archive_digest_mismatch: a `files` entry whose digest differs from the digest of the unit that names its archive
       agent_digest_mismatch: the sha256 of an agent's content_base64 differs from its digest
       agent_runtime_unbound: an agent unit whose runtime role neither the bundle's runtimes nor the binding names

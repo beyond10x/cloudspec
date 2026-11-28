@@ -1,0 +1,568 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate agenticspec",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "agenticspec-deployment/1",
+        "digest": "sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb"
+      },
+      "counts": {
+        "mapped": 50,
+        "mapped_with_loss": 50,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "binding.name",
+          "status": "mapped",
+          "to": "parts.jobs",
+          "note": "the bundle declares no scope; its one scope (one namespace) takes the binding's name"
+        },
+        {
+          "object": "architecture.document.policies",
+          "status": "mapped_with_loss",
+          "note": "an architecture field this translator does not read"
+        },
+        {
+          "object": "ingress[0]",
+          "status": "mapped_with_loss",
+          "note": "bound to loopback with no port: nothing served on the network, nothing written"
+        },
+        {
+          "object": "ingress[1]",
+          "status": "mapped_with_loss",
+          "note": "bound to loopback with no port: nothing served on the network, nothing written"
+        },
+        {
+          "object": "ingress[2]",
+          "status": "mapped_with_loss",
+          "note": "bound to loopback with no port: nothing served on the network, nothing written"
+        },
+        {
+          "object": "ingress[3]",
+          "status": "mapped_with_loss",
+          "note": "bound to loopback with no port: nothing served on the network, nothing written"
+        },
+        {
+          "object": "ingress[4]",
+          "status": "mapped_with_loss",
+          "note": "bound to loopback with no port: nothing served on the network, nothing written"
+        },
+        {
+          "object": "architecture.document.parts.builds.capacity",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.builds.job_limit",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.builds",
+          "status": "mapped_with_loss",
+          "to": "parts.core",
+          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own"
+        },
+        {
+          "object": "architecture.document.parts.clock.every",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.clock",
+          "status": "mapped_with_loss",
+          "to": "parts.core",
+          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own"
+        },
+        {
+          "object": "architecture.document.parts.gateway.rate_limit_per_minute",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.gateway",
+          "status": "mapped_with_loss",
+          "to": "parts.core",
+          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own"
+        },
+        {
+          "object": "architecture.document.parts.model.route",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.model",
+          "status": "mapped",
+          "to": "parts.model",
+          "note": "an external dependency: never deployed, keeps its block"
+        },
+        {
+          "object": "packing.document.external[0]",
+          "status": "mapped",
+          "to": "parts.model.reach",
+          "note": "reached by a destination name"
+        },
+        {
+          "object": "architecture.document.parts.nightly.every",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.nightly.next_fire_at",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.nightly",
+          "status": "mapped_with_loss",
+          "to": "parts.core",
+          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own"
+        },
+        {
+          "object": "architecture.document.parts.owner",
+          "status": "mapped",
+          "to": "parts.owner",
+          "note": "an external principal: an actor"
+        },
+        {
+          "object": "packing.document.external[1]",
+          "status": "mapped",
+          "to": "parts.owner.reach",
+          "note": "reached by a destination name"
+        },
+        {
+          "object": "architecture.document.parts.sweep.max_parallel",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.sweep.policy",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.sweep.schedule",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.sweep.task_template",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.sweep",
+          "status": "mapped_with_loss",
+          "to": "parts.core",
+          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own"
+        },
+        {
+          "object": "architecture.document.parts.sweeper.harness",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "units.sweeper",
+          "status": "mapped",
+          "to": "parts.sweeper",
+          "note": "a unit of kind agent: a workload of kind agent"
+        },
+        {
+          "object": "units.sweeper.schedule",
+          "status": "mapped",
+          "to": "parts.sweeper.shape",
+          "note": "shape scheduled: a job started on the unit's `schedule` (cron)"
+        },
+        {
+          "object": "units.sweeper.clock",
+          "status": "mapped_with_loss",
+          "note": "the clock that wakes the unit (every, first firing, overlap policy): no construct in this slice; its cron rule is the unit's `schedule`"
+        },
+        {
+          "object": "units.sweeper.code.agents[0]",
+          "status": "mapped",
+          "to": "parts.sweeper.package.agent",
+          "note": "the agent document's exact bytes (agents.<digest>.content_base64), their sha256 equal to the digest; the agent of part sweeper"
+        },
+        {
+          "object": "units.sweeper.code.role",
+          "status": "mapped",
+          "to": "parts.sweeper.package.runtime",
+          "note": "the runtime is the one bound to role agent-runtime at generation; grants: the unit is run by the runtime the deployment binds to role agent-runtime; that runtime receives the unit's agent document by digest and declares the unit's role checks"
+        },
+        {
+          "object": "units.sweeper.claims",
+          "status": "mapped",
+          "to": "parts.sweeper.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.sweeper.isolation",
+          "status": "mapped",
+          "to": "parts.sweeper.isolation",
+          "note": "the least level the unit's parts need (none); the target gives none"
+        },
+        {
+          "object": "units.sweeper.checks.startup",
+          "status": "mapped",
+          "to": "parts.sweeper.checks.startup",
+          "note": "the check the runtime bound to role agent-runtime declares as step check; resolved from the binding at generation"
+        },
+        {
+          "object": "units.sweeper.ports[0]",
+          "status": "mapped_with_loss",
+          "note": "harness.session: a protocol port; the protocol stays in the package, no construct in this slice"
+        },
+        {
+          "object": "units.sweeper.ports[1]",
+          "status": "mapped_with_loss",
+          "note": "model.inference: a protocol port; the protocol stays in the package, no construct in this slice"
+        },
+        {
+          "object": "units.sweeper.ports[2]",
+          "status": "mapped_with_loss",
+          "note": "question.question: a protocol port; the protocol stays in the package, no construct in this slice"
+        },
+        {
+          "object": "units.sweeper.ports[3]",
+          "status": "mapped_with_loss",
+          "note": "resource.claim: a protocol port; the protocol stays in the package, no construct in this slice"
+        },
+        {
+          "object": "units.sweeper.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.sweeper.egress[2]",
+          "status": "mapped",
+          "to": "parts.sweeper.egress",
+          "note": "a destination by name; carries and link kept as provenance"
+        },
+        {
+          "object": "units.sweeper.roles[0]",
+          "status": "mapped",
+          "to": "parts.sweeper.package.runtime",
+          "note": "grants: the unit is run by the runtime the deployment binds to role agent-runtime; that runtime receives the unit's agent document by digest and declares the unit's role checks"
+        },
+        {
+          "object": "architecture.document.parts.sweeper",
+          "status": "mapped",
+          "to": "parts.sweeper",
+          "note": "the part its unit is named after: a workload"
+        },
+        {
+          "object": "architecture.document.parts.triage.max_parallel",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.triage.policy",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.triage.schedule",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.triage.takes",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.triage",
+          "status": "mapped_with_loss",
+          "to": "parts.core",
+          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own"
+        },
+        {
+          "object": "architecture.document.parts.triager.count",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.triager.harness",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.triager",
+          "status": "mapped_with_loss",
+          "to": "parts.core",
+          "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own"
+        },
+        {
+          "object": "units.core",
+          "status": "mapped",
+          "to": "parts.core",
+          "note": "a unit of kind core: a workload of kind service"
+        },
+        {
+          "object": "units.core.code.runtime",
+          "status": "mapped_with_loss",
+          "to": "parts.core.image",
+          "note": "a local image (target.images local) by name:tag, without a digest: the target's own store resolves it; nothing pins its bytes"
+        },
+        {
+          "object": "units.core.claims",
+          "status": "mapped",
+          "to": "parts.core.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.core.isolation",
+          "status": "mapped",
+          "to": "parts.core.isolation",
+          "note": "the least level the unit's parts need (none); the target gives none"
+        },
+        {
+          "object": "units.core.checks.alive",
+          "status": "mapped",
+          "to": "parts.core.checks.alive",
+          "note": "the check names no port"
+        },
+        {
+          "object": "units.core.checks.ready",
+          "status": "mapped",
+          "to": "parts.core.checks.ready",
+          "note": "the check names no port"
+        },
+        {
+          "object": "units.core.ports[0]",
+          "status": "mapped_with_loss",
+          "note": "resource.claim: a protocol port; the protocol stays in the package, no construct in this slice"
+        },
+        {
+          "object": "units.core.ports[1]",
+          "status": "mapped_with_loss",
+          "note": "trigger.schedule: a protocol port; the protocol stays in the package, no construct in this slice"
+        },
+        {
+          "object": "units.core.ports[2]",
+          "status": "mapped_with_loss",
+          "note": "gateway.call: a protocol port; the protocol stays in the package, no construct in this slice"
+        },
+        {
+          "object": "units.core.ports[3]",
+          "status": "mapped_with_loss",
+          "note": "trigger.schedule: a protocol port; the protocol stays in the package, no construct in this slice"
+        },
+        {
+          "object": "units.core.ports[4]",
+          "status": "mapped_with_loss",
+          "note": "trigger.firing: a protocol port; the protocol stays in the package, no construct in this slice"
+        },
+        {
+          "object": "units.core.ports[5]",
+          "status": "mapped_with_loss",
+          "note": "trigger.firing: a protocol port; the protocol stays in the package, no construct in this slice"
+        },
+        {
+          "object": "units.core.ports[6]",
+          "status": "mapped_with_loss",
+          "note": "harness.session: a protocol port; the protocol stays in the package, no construct in this slice"
+        },
+        {
+          "object": "units.core.ports[7]",
+          "status": "mapped_with_loss",
+          "note": "model.inference: a protocol port; the protocol stays in the package, no construct in this slice"
+        },
+        {
+          "object": "units.core.ports[8]",
+          "status": "mapped_with_loss",
+          "note": "question.question: a protocol port; the protocol stays in the package, no construct in this slice"
+        },
+        {
+          "object": "units.core.ports[9]",
+          "status": "mapped_with_loss",
+          "note": "resource.claim: a protocol port; the protocol stays in the package, no construct in this slice"
+        },
+        {
+          "object": "units.core.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.core.egress[0]",
+          "status": "mapped",
+          "to": "parts.core.egress",
+          "note": "a destination by name; carries and link kept as provenance"
+        },
+        {
+          "object": "units.core.egress[2]",
+          "status": "mapped",
+          "to": "parts.core.egress",
+          "note": "a destination by name; carries and link kept as provenance"
+        },
+        {
+          "object": "units.core.roles[0]",
+          "status": "mapped",
+          "to": "parts.core.needs[0]",
+          "note": "a contract need on model_endpoint with route frontier; unbound until a binding names an engine; grants: calls to the model route frontier, a contract need on model_endpoint (docs/layers.md layer 1); unbound unless the binding names an engine"
+        },
+        {
+          "object": "architecture.document.links[0]",
+          "status": "mapped",
+          "to": "links[0]",
+          "note": ""
+        },
+        {
+          "object": "units.core.egress[1]",
+          "status": "mapped",
+          "to": "links[1].protocol",
+          "note": "a link between two units: the transport is the link's protocol; no egress"
+        },
+        {
+          "object": "architecture.document.links[1]",
+          "status": "mapped",
+          "to": "links[1]",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.links[2]",
+          "status": "mapped",
+          "to": "links[2]",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.links[3]",
+          "status": "mapped",
+          "to": "links[3]",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.links[4]",
+          "status": "mapped",
+          "to": "links[4]",
+          "note": ""
+        },
+        {
+          "object": "units.sweeper.egress[1]",
+          "status": "mapped",
+          "to": "links[5].protocol",
+          "note": "a link between two units: the transport is the link's protocol; no egress"
+        },
+        {
+          "object": "architecture.document.links[5]",
+          "status": "mapped",
+          "to": "links[5]",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.links[6]",
+          "status": "mapped",
+          "to": "links[6]",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.links[7]",
+          "status": "mapped",
+          "to": "links[7]",
+          "note": ""
+        },
+        {
+          "object": "units.sweeper.egress[0]",
+          "status": "mapped",
+          "to": "links[8].protocol",
+          "note": "a link between two units: the transport is the link's protocol; no egress"
+        },
+        {
+          "object": "architecture.document.links[8]",
+          "status": "mapped",
+          "to": "links[8]",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.links[9]",
+          "status": "mapped",
+          "to": "links[9]",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.border",
+          "status": "mapped",
+          "to": "border",
+          "note": ""
+        },
+        {
+          "object": "architecture.name",
+          "status": "mapped",
+          "to": "architecture",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.summary",
+          "status": "mapped",
+          "to": "summary",
+          "note": ""
+        },
+        {
+          "object": "packing",
+          "status": "mapped",
+          "note": "units and external parts, read through units[], external and the parts"
+        },
+        {
+          "object": "binding.document.target.isolation",
+          "status": "mapped",
+          "note": "what the target gives; each unit's isolation (what its parts need) is checked against it"
+        },
+        {
+          "object": "binding.document.target.images",
+          "status": "mapped",
+          "note": "where the target pulls images from: a target fact, not in the architecture; read by generate kubernetes"
+        },
+        {
+          "object": "binding.document.claims",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.parts",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.packing",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.runtimes.core",
+          "status": "mapped_with_loss",
+          "note": "a local image (target.images local) by name and tag, without a digest: the target's own store resolves it by name:tag; nothing pins its bytes"
+        },
+        {
+          "object": "runtimes.agenticspec-core:dev",
+          "status": "mapped_with_loss",
+          "note": "a local image (target.images local) by name and tag, without a digest: the target's own store resolves it by name:tag; nothing pins its bytes"
+        },
+        {
+          "object": "contract",
+          "status": "mapped_with_loss",
+          "note": "ports, protocols and invariants of the contract have no construct in this slice"
+        },
+        {
+          "object": "requirements",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "nested",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "agents.sha256:dfb59051942244abdc7970effb4a67dd774bb643d7f61fe142802244ac8798b8",
+          "status": "mapped",
+          "to": "parts.sweeper.package.agent",
+          "note": "the agent document of the agent workload sweeper, delivered by digest"
+        }
+      ]
+    }
+  ]
+}

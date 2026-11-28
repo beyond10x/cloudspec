@@ -25,6 +25,15 @@
 //! bound when the binding names an engine (`needs.<contract>.<name>.engine`), else unbound; it is
 //! never refused and writes no object.
 //!
+//! A `workloads` part of kind `frontend` is lowered with loss to a Deployment of the image the
+//! binding's `image_build` provider built from its web bundle, a Service on its route port and an
+//! Ingress that forwards each `forward` path to its unit's Service and `/` to its own; a `service`
+//! with a `build_context` package runs the image built from it. Without the provider and the built
+//! image the part is refused (`image_build_unprovided`). An image need on `container_registry` is
+//! resolved through the target's `target.registry`, else its local form, else refused
+//! (`registry_unbound`); an image address is resolved through `target.registry` when one is
+//! declared, its registry host dropped with loss.
+//!
 //! The network rules of the units (default deny, one allow rule per link and per addressed egress
 //! destination) are written by [`network`].
 
@@ -57,6 +66,47 @@ pub struct Pull {
     pub object: String,
     pub note: String,
     pub tags: BTreeMap<String, String>,
+    /// The registry the target declares (`target.registry: <host[:port]/prefix>`) and the object
+    /// of the input that declares it.
+    pub registry: Option<(String, String)>,
+}
+
+/// The registry host of an image name, and the rest: the first path segment when it holds a dot
+/// or a colon or is `localhost`.
+fn registry_host(name: &str) -> Option<(&str, &str)> {
+    let (first, rest) = name.split_once('/')?;
+    (first.contains(['.', ':']) || first == "localhost").then_some((first, rest))
+}
+
+/// An image through the target's registry: `<registry>/<name>@<digest>`, the registry host the
+/// name carried dropped (with loss, the host named), else mapped.
+fn through_registry(
+    step: &mut Step,
+    obj: &str,
+    to: &str,
+    name: &str,
+    digest: &str,
+    registry: &(String, String),
+) -> String {
+    let (r, from) = registry;
+    match registry_host(name) {
+        Some((host, rest)) => {
+            step.loss(
+                obj,
+                Some(to),
+                &format!("registry host {host} dropped: the image is resolved through the registry {from} declares ({r}), by digest"),
+            );
+            format!("{r}/{rest}@{digest}")
+        }
+        None => {
+            step.mapped(
+                obj,
+                to,
+                &format!("resolved through the registry {from} declares ({r}), by digest"),
+            );
+            format!("{r}/{name}@{digest}")
+        }
+    }
 }
 
 /// An image reference `name[:tag][@digest]` in its three pieces. A colon before the last slash
@@ -110,6 +160,9 @@ fn container_image(
         step.mapped(&obj, to, "as written: the image names no digest");
         return (image.into(), None);
     };
+    if let Some(r) = &pull.registry {
+        return (through_registry(step, &obj, to, name, d, r), None);
+    }
     let note = match tag {
         Some((_, from)) => format!(
             "name@digest; the tag from {from} is ignored: a registry image is pulled by digest"
@@ -120,11 +173,21 @@ fn container_image(
     (format!("{name}@{d}"), None)
 }
 
+/// The entries of a workload that serve a port: its `ports` but the out ports (`direction: out`,
+/// a frontend's `use`), and a frontend's `route`.
+fn serving(p: &Value) -> Vec<&Value> {
+    seq(p.get("ports"))
+        .iter()
+        .filter(|x| str_at(x, &["direction"]) != Some("out"))
+        .chain(p.get("route"))
+        .collect()
+}
+
 /// A workload's served ports: those on every address and those on loopback only; `None` when an
 /// entry is neither a number nor `{port, bind}`.
 fn served(p: &Value) -> Option<(Vec<u64>, Vec<u64>)> {
     let (mut all, mut lo) = (Vec::new(), Vec::new());
-    for x in seq(p.get("ports")) {
+    for x in serving(p) {
         let port = at(x, &["port"]).and_then(Value::as_u64);
         match (x.as_u64(), port, str_at(x, &["bind"])) {
             (Some(v), _, _) | (None, Some(v), Some("all")) => all.push(v),
@@ -141,8 +204,8 @@ fn served(p: &Value) -> Option<(Vec<u64>, Vec<u64>)> {
 /// `appProtocol` when the port's protocol is `http` or `https`.
 fn service_ports(p: &Value, ports: &[u64]) -> Vec<Value> {
     let own = |port: u64, k: &str| {
-        seq(p.get("ports"))
-            .iter()
+        serving(p)
+            .into_iter()
             .filter(|x| at(x, &["port"]).and_then(Value::as_u64) == Some(port))
             .find_map(|x| str_at(x, &[k]))
     };
@@ -284,6 +347,9 @@ pub fn generate(
                 workload(
                     &mut step, &mut out, pn, p, ns, &vols, &prov, digest, pull, binding,
                 );
+                if str_at(p, &["kind"]) == Some("frontend") {
+                    ingress(&mut step, &mut out, &parts, pn, p, ns, &prov);
+                }
             }
             Some("resources") => {
                 let owner = str_at(p, &["per"]).unwrap_or("");
@@ -361,14 +427,15 @@ fn workload(
     binding: Option<&Value>,
 ) {
     let pp = format!("parts.{pn}");
-    let agent = match str_at(p, &["kind"]) {
-        Some("service") => false,
-        Some("agent") => true,
+    let (agent, frontend) = match str_at(p, &["kind"]) {
+        Some("service") => (false, false),
+        Some("agent") => (true, false),
+        Some("frontend") => (false, true),
         _ => {
             step.refuse(
                 &pp,
                 "workload_kind",
-                "only workloads of kind service and agent map in this slice",
+                "only workloads of kind service, agent and frontend map in this slice",
             );
             return;
         }
@@ -409,6 +476,9 @@ fn workload(
         );
         return;
     }
+    let mut build: Option<Built> = None;
+    let mut image_need: Option<Need> = None;
+    let package = str_at(p, &["package", "kind"]);
     let (image, runtime_checks, document) = if agent {
         let Some((image, checks)) = agent_runtime(step, &pp, pn, p, binding) else {
             return;
@@ -417,16 +487,26 @@ fn workload(
             return;
         };
         (image, checks, Some(doc))
-    } else {
-        let Some(image) = str_at(p, &["image"]) else {
-            step.refuse(
-                &format!("{pp}.image"),
-                "image_missing",
-                "a workload needs an image with its digest",
-            );
+    } else if frontend || package == Some("build_context") {
+        let Some(b) = built(step, &pp, pn, p, frontend, binding) else {
             return;
         };
+        let image = b.image.clone();
+        build = Some(b);
+        (image, None, None)
+    } else if let Some(image) = str_at(p, &["image"]) {
         (image.to_owned(), None, None)
+    } else if let Some(n) = registry_need(p) {
+        let image = n.name.to_owned();
+        image_need = Some(n);
+        (image, None, None)
+    } else {
+        step.refuse(
+            &format!("{pp}.image"),
+            "image_missing",
+            "a workload needs an image with its digest, a container_registry need with a digest, or a package an image_build provider built",
+        );
+        return;
     };
     let image = image.as_str();
     if agent {
@@ -434,6 +514,12 @@ fn workload(
             &pp,
             Some(&format!("{kind} {ns}/{pn}")),
             &format!("an agent workload of shape {shape}: the agent-runtime image runs the agent document, delivered by digest; Kubernetes has no agent kind"),
+        );
+    } else if frontend {
+        step.loss(
+            &pp,
+            Some(&format!("{kind} {ns}/{pn}")),
+            "a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress",
         );
     } else {
         step.mapped(
@@ -466,7 +552,15 @@ fn workload(
 
     let mut container = Mapping::new();
     container.insert(s("name"), s(pn));
-    let (image, image_digest) = container_image(step, &pp, pn, image, pull);
+    let (image, image_digest) = match &image_need {
+        Some(n) => {
+            let Some(x) = need_image(step, &pp, pn, n, pull) else {
+                return;
+            };
+            x
+        }
+        None => container_image(step, &pp, pn, image, pull),
+    };
     container.insert(s("image"), s(&image));
     if let Some(policy) = pull.policy {
         container.insert(s("imagePullPolicy"), s(policy));
@@ -802,6 +896,14 @@ fn workload(
     if let Some(d) = agent_digest {
         template_prov.push((AGENT_DIGEST_KEY.into(), d));
     }
+    if let Some(b) = &build {
+        template_prov.push(("cloudspec/package-kind".into(), b.kind.clone()));
+        template_prov.push(("cloudspec/package-digest".into(), b.digest.clone()));
+        if let Some(a) = &b.archive {
+            template_prov.push(("cloudspec/package-archive".into(), a.clone()));
+        }
+        template_prov.push(("cloudspec/image-build-provider".into(), b.provider.clone()));
+    }
 
     let selector = map([("app.kubernetes.io/name", s(pn))]);
     let mut pod = Mapping::new();
@@ -1015,13 +1117,312 @@ fn agent_document(step: &mut Step, pp: &str, p: &Value) -> Option<(String, Agent
     }
 }
 
+/// The image of a workload's package (`web_bundle` of a frontend, `build_context` of a service)
+/// as the binding's `image_build` provider built it.
+struct Built {
+    image: String,
+    provider: String,
+    kind: String,
+    digest: String,
+    archive: Option<String>,
+}
+
+/// The image an `image_build` provider built from a workload's package: the binding names the
+/// provider (`image_build.provider`) and the built image by digest (`image_build.images.<part>`).
+/// Without either the workload is refused (`image_build_unprovided`, naming it); cloudspec runs
+/// no build. `None` after a refusal.
+fn built(
+    step: &mut Step,
+    pp: &str,
+    pn: &str,
+    p: &Value,
+    frontend: bool,
+    binding: Option<&Value>,
+) -> Option<Built> {
+    let obj = format!("{pp}.package");
+    let kind = str_at(p, &["package", "kind"]).unwrap_or("");
+    let want = if frontend {
+        "web_bundle"
+    } else {
+        "build_context"
+    };
+    if kind != want {
+        step.refuse(
+            &obj,
+            "package_kind",
+            &format!(
+                "a {} workload's package is of kind {want}",
+                if frontend { "frontend" } else { "service" }
+            ),
+        );
+        return None;
+    }
+    let field = if frontend { "digest" } else { "archive" };
+    let Some(digest) = str_at(p, &["package", field]).filter(|d| d.starts_with("sha256:")) else {
+        step.refuse(
+            &format!("{obj}.{field}"),
+            "package_digest_missing",
+            &format!("workload {pn}: its {kind} package names no sha256 {field}"),
+        );
+        return None;
+    };
+    let build_kind = if frontend {
+        Some("static")
+    } else {
+        str_at(p, &["package", "build"])
+    };
+    let provider = binding.and_then(|b| str_at(b, &["image_build", "provider"]));
+    let image = binding.and_then(|b| str_at(b, &["image_build", "images", pn]));
+    let (Some(provider), Some(image)) = (provider, image) else {
+        step.refuse(
+            &obj,
+            "image_build_unprovided",
+            &format!("workload {pn}: its {kind} package ({digest}) is served from an image an image_build provider builds, and the binding names no provider (image_build.provider) or no built image for {pn} (image_build.images.{pn}); cloudspec runs no build"),
+        );
+        return None;
+    };
+    if split_image(image)
+        .2
+        .is_none_or(|d| !d.starts_with("sha256:"))
+    {
+        step.refuse(
+            &obj,
+            "image_build_unprovided",
+            &format!("workload {pn}: the built image the binding names (image_build.images.{pn}) has no sha256 digest"),
+        );
+        return None;
+    }
+    step.mapped(
+        &obj,
+        "containers[0].image",
+        &format!(
+            "the {kind} package by digest {digest}: the image the image_build provider {provider} built from it (build kind {}), named by the binding; no build runs",
+            build_kind.unwrap_or("not declared")
+        ),
+    );
+    Some(Built {
+        image: image.to_owned(),
+        provider: provider.to_owned(),
+        kind: kind.to_owned(),
+        digest: digest.to_owned(),
+        archive: str_at(p, &["package", "archive"])
+            .filter(|_| frontend)
+            .map(Into::into),
+    })
+}
+
+/// A workload's image as a need on `container_registry`: `{contract: container_registry, image:
+/// <name>, digest, tag?}` in `needs`.
+struct Need {
+    object: String,
+    name: String,
+    digest: Option<String>,
+    tag: Option<String>,
+}
+
+fn registry_need(p: &Value) -> Option<Need> {
+    seq(p.get("needs")).iter().enumerate().find_map(|(i, x)| {
+        (str_at(x, &["contract"]) == Some(REGISTRY)).then(|| Need {
+            object: format!("needs[{i}]"),
+            name: str_at(x, &["image"]).unwrap_or("").to_owned(),
+            digest: str_at(x, &["digest"])
+                .filter(|d| d.starts_with("sha256:"))
+                .map(Into::into),
+            tag: at(x, &["tag"]).and_then(text),
+        })
+    })
+}
+
+/// The contract a workload's image is a need on.
+const REGISTRY: &str = "container_registry";
+
+/// The image of a registry need: on a local target (`target.images: local` or `--image-pull
+/// never`) the local form `name:tag` (the tag from `--image-tag`, else the need's), else
+/// `<registry>/<name>@<digest>` through the registry the target declares (`target.registry`);
+/// with neither the workload is refused (`registry_unbound`, naming it and the need). `None`
+/// after a refusal.
+fn need_image(
+    step: &mut Step,
+    pp: &str,
+    pn: &str,
+    n: &Need,
+    pull: &Pull,
+) -> Option<(String, Option<String>)> {
+    let obj = format!("{pp}.{}", n.object);
+    let to = "containers[0].image";
+    let Some(d) = n.digest.as_deref().filter(|_| !n.name.is_empty()) else {
+        step.refuse(
+            &obj,
+            "image_missing",
+            &format!("workload {pn}: its {REGISTRY} need names no image or no sha256 digest"),
+        );
+        return None;
+    };
+    if pull.policy == Some("Never") {
+        let tag = pull
+            .tags
+            .get(pn)
+            .map(|t| (t.as_str(), "--image-tag"))
+            .or(n.tag.as_deref().map(|t| (t, "the need's tag")));
+        return Some(match tag {
+            Some((t, from)) => {
+                step.mapped(
+                    &obj,
+                    to,
+                    &format!("local images: name:tag, the tag from {from}; the digest kept in cloudspec/image-digest; no registry"),
+                );
+                (format!("{}:{t}", n.name), Some(d.to_owned()))
+            }
+            None => {
+                step.loss(
+                    &obj,
+                    Some(to),
+                    "local image without tag: a never-pushed image resolves by name:tag only",
+                );
+                (format!("{}@{d}", n.name), None)
+            }
+        });
+    }
+    let Some(r) = &pull.registry else {
+        step.refuse(
+            &obj,
+            "registry_unbound",
+            &format!("workload {pn}: its image need {} ({REGISTRY}, image {}) is bound to no registry: the binding declares neither target.registry nor target.images: local (nor --image-pull never)", n.object, n.name),
+        );
+        return None;
+    };
+    Some((through_registry(step, &obj, to, &n.name, d, r), None))
+}
+
+/// The Ingress of a frontend whose route is served on every address: each `forward` path to the
+/// Service of the unit it names on its port, then `/` to the frontend's own Service on its route
+/// port. A forward to a part that serves no such port on every address is refused
+/// (`forward_unserved`). Kubernetes routes by path prefix, the longest first.
+fn ingress(
+    step: &mut Step,
+    out: &mut Vec<Manifest>,
+    parts: &[(&str, &Value)],
+    pn: &str,
+    p: &Value,
+    ns: &str,
+    prov: &[(String, String)],
+) {
+    let pp = format!("parts.{pn}");
+    let route = p.get("route");
+    let port = route.and_then(|r| at(r, &["port"])).and_then(Value::as_u64);
+    let (Some(r), Some(port)) = (route, port) else {
+        step.refuse(
+            &format!("{pp}.route"),
+            "route_form",
+            "a frontend needs `route` with an integer `port`",
+        );
+        return;
+    };
+    let name = format!("Ingress {ns}/{pn}");
+    if str_at(r, &["bind"]) == Some("loopback") {
+        step.loss(
+            &format!("{pp}.route"),
+            None,
+            "bound to loopback: no Ingress, nothing reaches the frontend from outside the pod",
+        );
+        return;
+    }
+    let backend = |svc: &str, port: u64| {
+        map([(
+            "service",
+            map([("name", s(svc)), ("port", map([("number", n(port))]))]),
+        )])
+    };
+    let path = |p: &str, svc: &str, port: u64| {
+        map([
+            ("path", s(p)),
+            ("pathType", s("Prefix")),
+            ("backend", backend(svc, port)),
+        ])
+    };
+    let mut paths = Vec::new();
+    for (i, f) in seq(p.get("forward")).iter().enumerate() {
+        let obj = format!("{pp}.forward[{i}]");
+        let to = str_at(f, &["to"]).unwrap_or("");
+        let fport = at(f, &["port"]).and_then(Value::as_u64);
+        let fpath = str_at(f, &["path"]).filter(|x| x.starts_with('/'));
+        let target = parts.iter().find(|(x, _)| *x == to).map(|(_, v)| *v);
+        let ok = target.is_some_and(|t| {
+            str_at(t, &["block"]) == Some("workloads")
+                && str_at(t, &["in"]) == Some(ns)
+                && serves(t)
+                && fport.is_some_and(|fp| served(t).is_some_and(|(all, _)| all.contains(&fp)))
+        });
+        let (Some(fport), Some(fpath), true) = (fport, fpath, ok) else {
+            step.refuse(
+                &obj,
+                "forward_unserved",
+                &format!("frontend {pn}: a forward needs an absolute `path` and a workload `to` in scope {ns} that serves its `port` on every address"),
+            );
+            return;
+        };
+        paths.push(path(fpath, to, fport));
+        step.mapped(
+            &obj,
+            &format!("{name} spec.rules[0].http.paths[{}]", paths.len() - 1),
+            &format!("the forward of {fpath} on the frontend's route to Service {to} port {fport}"),
+        );
+    }
+    for (i, u) in seq(p.get("ports")).iter().enumerate() {
+        if str_at(u, &["direction"]) != Some("out") {
+            continue;
+        }
+        let note = if str_at(u, &["exposed_by"]) == Some("forward") {
+            "an out use port, reached from the browser through the frontend's own forward: public by it; no pod-to-pod rule"
+        } else {
+            "an out use port, reached from the browser: no pod-to-pod rule; its provider is exposed by its own route"
+        };
+        step.mapped(&format!("{pp}.ports[{i}]"), "", note);
+    }
+    paths.push(path("/", pn, port));
+    step.mapped(
+        &format!("{pp}.route"),
+        &format!("{name} spec.rules[0].http.paths[{}]", paths.len() - 1),
+        "the frontend's route: / to its own Service on the route port",
+    );
+    out.push(Manifest {
+        file: format!("ingress-{ns}-{pn}.yaml"),
+        doc: map([
+            ("apiVersion", s("networking.k8s.io/v1")),
+            ("kind", s("Ingress")),
+            ("metadata", meta(pn, Some(ns), pn, prov, None)),
+            (
+                "spec",
+                map([(
+                    "rules",
+                    list(vec![map([("http", map([("paths", list(paths))]))])]),
+                )]),
+            ),
+        ]),
+    });
+}
+
 /// The contract needs of a workload: bound when the binding names an engine for the contract and
 /// the need's name (`needs.<contract>.<name>.engine`), else listed as unbound by name. Neither
-/// writes an object in this slice, and neither is refused.
+/// writes an object in this slice, and neither is refused. A need on `container_registry` is the
+/// workload's image, resolved with it.
 fn needs(step: &mut Step, pn: &str, p: &Value, binding: Option<&Value>) {
     for (i, x) in seq(p.get("needs")).iter().enumerate() {
         let obj = format!("parts.{pn}.needs[{i}]");
         let contract = str_at(x, &["contract"]).unwrap_or("");
+        if contract == REGISTRY {
+            let own = p.get("image").is_some()
+                || p.get("package").is_some()
+                || registry_need(p).is_some_and(|n| n.object != format!("needs[{i}]"));
+            if own {
+                step.loss(
+                    &obj,
+                    None,
+                    "a container_registry need of a workload whose image comes from elsewhere (its image, its package or an earlier need): not read",
+                );
+            }
+            continue;
+        }
         let (field, name) = entries(Some(x))
             .into_iter()
             .find(|(k, _)| *k != "contract")
