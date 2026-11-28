@@ -10,7 +10,7 @@
 //! of its command, environment or host directories, unless weft would run it otherwise than
 //! written ([`process_row`]); a scope's placement maps (its lease with loss); a data link maps
 //! with loss (weft records it and moves no data); the text variables of an environment and the
-//! arguments of a service or an agent map. Every other workload kind (service, agent,
+//! arguments of a service or an agent map. Every other workload kind (service, agent, ess_system,
 //! frontend), a port (TCP, contract, unix socket, FIFO), an egress destination, a link, an
 //! ingress on the border, an endpoint, a secret, a volume, a host directory of a service or an
 //! agent, a parity, the activation of a socket port, a path of the deploying user where weft does
@@ -605,6 +605,15 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
                 }
             }
             (Some("workloads"), Some("snippet")) => snippet(&mut step, &pp, pn, p, &parts),
+            (Some("workloads"), Some(k @ crate::arch::ess::KIND)) => {
+                cover(
+                    &mut step,
+                    runs::ESS_SYSTEM,
+                    &pp,
+                    &format!("{pn}, workload kind {k}"),
+                );
+                host_and_network(&mut step, &pp, p, false);
+            }
             (Some("workloads"), Some(k @ ("service" | "agent" | "frontend" | "process"))) => {
                 let (row, more) = match k {
                     "service" => (runs::SERVICE, String::new()),

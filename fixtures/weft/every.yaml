@@ -67,6 +67,17 @@ parts:
     block: workloads
     kind: frontend
     in: shop
+  rules:
+    block: workloads
+    kind: ess_system
+    in: shop
+    package:
+      repository: https://git.example/example/rules.git
+      ref: 4b8d47c0e1f2a3b4c5d6e7f8091a2b3c4d5e6f70
+      path: spec
+      system: rules
+    needs:
+    - contract: ess_runtime
   daemon:
     block: workloads
     kind: process

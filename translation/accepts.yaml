@@ -13,6 +13,9 @@ workload_kinds:
   frontend:
     shapes: [service]
     summary: a static web bundle by digest (package web_bundle) served on one route, with out use ports reached from the browser; served by an image the binding's image_build provider built from the bundle, or as files in ConfigMaps by the binding's static-file server (frontend lowering files)
+  ess_system:
+    shapes: []
+    summary: an ESS system, or one domain of it, in a repository at a full revision (package {repository, ref, path, domain | system}), run by the runtime the binding maps its contract need on ess_runtime to; no inbound translator writes it yet, and generate kubernetes, systemd and weft refuse it (ess_system_no_kubernetes_form, ess_system_no_systemd_form, weft_ess_system_unsupported)
   snippet:
     shapes: [job]
     summary: one bounded command (command, environment) run to its end, package kind snippet; generated for weft only, no inbound translator maps to it
