@@ -644,6 +644,7 @@ fn a_process_architecture_gives_the_golden_submission_with_every_field_mapped() 
         ),
         ("parts.agentd.environment_files[1].path", deployer),
         ("parts.agentd.upgrade", "cloud.workloads.Workload.upgrade"),
+        ("parts.agentd.stop", "cloud.workloads.Workload.stop"),
         (
             "parts.agentd.checks.ready",
             "cloud.workloads.Process.checks: a Ready check of kind Command the node runs",
@@ -1022,22 +1023,14 @@ fn a_member_weft_drops_is_refused_and_its_part_maps_with_loss() {
         &'a str,
     );
     const STOP: &str = "    stop: {grace: 10s, kill: group}\n";
-    let cases: [Case; 8] = [
-        (
-            "stop-grace",
-            "poold",
-            &[(STOP, "    stop: {grace: 30s, kill: group}\n")],
-            "stop.grace",
-            "weft_stop_unsupported",
-            "weft stops it after its own 10 s",
-        ),
+    let cases: [Case; 7] = [
         (
             "stop-kill",
             "poold",
-            &[(STOP, "    stop: {grace: 10s, kill: mixed}\n")],
+            &[(STOP, "    stop: {grace: 2h, kill: main}\n")],
             "stop.kill",
             "weft_stop_unsupported",
-            "kills the whole group",
+            "the main process alone: weft kills the whole group",
         ),
         (
             "open-files",
@@ -1131,6 +1124,96 @@ fn a_member_weft_drops_is_refused_and_its_part_maps_with_loss() {
             "{case}: {note}"
         );
     }
+}
+
+/// `story:weft-stop-grace`: weft (1c001f7, weft#45) keeps any stop grace and the kill scopes
+/// `group` and `mixed` itself; it refuses `kill: main` at start (`NotServed` `stop.kill`). A
+/// process's stop with a grace over 10 s, `kill: mixed`, either alone, or a grace up to 10 s with
+/// `kill: group` maps whole: the part maps, its stop maps to `Workload.stop`, no member of the
+/// stop is refused, and the submission carries the stop as written. `kill: main` stays refused
+/// as the member `stop.kill` while the grace beside it maps.
+#[test]
+fn a_stop_weft_keeps_maps_whole_and_kill_main_stays_refused() {
+    const STOP: &str = "    stop: {grace: 10s, kill: group}\n";
+    let cases: [(&str, &str, Value); 5] = [
+        (
+            "2h-mixed",
+            "{grace: 2h, kill: mixed}",
+            serde_json::json!({"grace": "2h", "kill": "mixed"}),
+        ),
+        (
+            "10s-group",
+            "{grace: 10s, kill: group}",
+            serde_json::json!({"grace": "10s", "kill": "group"}),
+        ),
+        (
+            "11s-group",
+            "{grace: 11s, kill: group}",
+            serde_json::json!({"grace": "11s", "kill": "group"}),
+        ),
+        ("90m", "{grace: 90m}", serde_json::json!({"grace": "90m"})),
+        (
+            "mixed",
+            "{kill: mixed}",
+            serde_json::json!({"kill": "mixed"}),
+        ),
+    ];
+    for (case, stop, written) in cases {
+        let name = format!("weft-stop-{case}");
+        let text = std::fs::read_to_string(fx(PROCESS)).unwrap();
+        assert!(text.contains(STOP), "{case}");
+        let text = text.replacen(STOP, &format!("    stop: {stop}\n"), 1);
+        let arch = scratch(&name).join("process.yaml");
+        std::fs::write(&arch, text).unwrap();
+        let (run, _, doc) = weft(&format!("{name}-out"), &["--from", arch.to_str().unwrap()]);
+        assert_eq!(
+            run.status.code(),
+            Some(0),
+            "{case}: {}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        assert_eq!(entry(&doc, "parts.poold")["status"], "mapped", "{case}");
+        let e = entry(&doc, "parts.poold.stop");
+        assert_eq!(
+            (e["status"].as_str(), e["to"].as_str()),
+            (Some("mapped"), Some("cloud.workloads.Workload.stop")),
+            "{case}"
+        );
+        let members: Vec<&Value> = entries(&doc)
+            .into_iter()
+            .filter(|e| {
+                e["object"]
+                    .as_str()
+                    .is_some_and(|o| o.starts_with("parts.poold.stop."))
+            })
+            .collect();
+        assert!(members.is_empty(), "{case}: {members:?}");
+        assert_eq!(
+            doc["architecture"]["parts"]["poold"]["stop"], written,
+            "{case}"
+        );
+    }
+    let text = std::fs::read_to_string(fx(PROCESS)).unwrap().replacen(
+        STOP,
+        "    stop: {grace: 2h, kill: main}\n",
+        1,
+    );
+    let arch = scratch("weft-stop-main").join("process.yaml");
+    std::fs::write(&arch, text).unwrap();
+    let (run, _, doc) = weft("weft-stop-main-out", &["--from", arch.to_str().unwrap()]);
+    assert_eq!(run.status.code(), Some(1));
+    let e = entry(&doc, "parts.poold.stop.kill");
+    assert_eq!(
+        (e["status"].as_str(), e["rule"].as_str()),
+        (Some("refused"), Some("weft_stop_unsupported"))
+    );
+    assert!(
+        e["note"].as_str().unwrap().contains("stop.kill main"),
+        "{e}"
+    );
+    assert!(entries(&doc)
+        .iter()
+        .all(|e| e["object"] != "parts.poold.stop.grace"));
 }
 
 /// `story:weft-daemon-user`: weft (a280b18, weft#41) refuses at start today, by name, a `run_as`

@@ -407,7 +407,7 @@ pub const TABLE: [Row; 82] = [
         runs: Runs::No("weft_data_link_port"),
     },
     Row {
-        what: "a stop of a host process weft does not keep: a grace over 10 s, or a kill other than group (weft refuses it at start today: NotServed stop.grace, stop.kill)",
+        what: "a stop of a host process weft does not keep: kill main, the main process alone (weft refuses it at start today: NotServed stop.kill)",
         runs: Runs::No("weft_stop_unsupported"),
     },
     Row {
@@ -453,7 +453,7 @@ pub struct Member {
 }
 
 /// The decision for each member weft does not apply, held to the table of `docs/layers.md` § 11.
-pub const MEMBERS: [Member; 15] = [
+pub const MEMBERS: [Member; 14] = [
     Member {
         field: "limits.open_files",
         part: false,
@@ -465,14 +465,9 @@ pub const MEMBERS: [Member; 15] = [
         lost: "the hand-over to a successor process: the node keeps following the first process ID",
     },
     Member {
-        field: "stop.grace (over 10 s)",
+        field: "stop.kill (main)",
         part: false,
-        lost: "weft stops it after its own 10 s",
-    },
-    Member {
-        field: "stop.kill (other than group)",
-        part: false,
-        lost: "weft kills the whole group",
+        lost: "the kill of the main process alone: weft kills the whole group",
     },
     Member {
         field: "checks (not ready, or of a kind other than exec)",
