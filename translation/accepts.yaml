@@ -78,6 +78,8 @@ translators:
     check_kinds:
       http:
         to: http
+      tcp:
+        to: tcp
       exec:
         to: exec
       command:
@@ -89,6 +91,7 @@ translators:
       role_unknown: a role not listed under roles
       role_kind: a listed role on a workload kind it is not for
       check_kind: a check kind not listed under check_kinds
+      check_form: a role check without `role` and `step`, an exec check without `command`, a tcp check with `path` or `command`, or a check whose port is no integer
       shape_unknown: a unit shape not listed under shapes
       shape_form: shape scheduled without a schedule, or a schedule on another shape
       schedule_not_cron: a scheduled unit whose clock agenticspec could state as no exact cron rule (no `schedule`), or a `schedule` that is not five cron fields
