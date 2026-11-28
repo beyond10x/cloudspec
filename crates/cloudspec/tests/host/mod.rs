@@ -5,7 +5,7 @@
 
 use serde_json::Value;
 
-use super::{cloudspec, coverage, entry, files, fixtures, fx, ok, scratch, G};
+use super::{beside, cloudspec, coverage, entry, files, fixtures, fx, ok, output, scratch, G};
 
 /// The head of every architecture of these tests: one scope `ws`.
 const HEAD: &str = "format: cloudspec-architecture/1
@@ -83,7 +83,7 @@ fn generate(file: &str, name: &str) -> (Option<i32>, Value, Vec<String>, std::pa
         "--out",
         out.to_str().unwrap(),
     ]);
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     let names = files(&out).into_keys().collect();
     (run.status.code(), cov, names, out)
 }
@@ -162,7 +162,7 @@ fn generate_kubernetes_refuses_a_process_workload_by_name_and_writes_no_manifest
     );
     let (code, cov, written, _) = generate(&f, "host-generate-process-out");
     assert_eq!(code, Some(1));
-    assert_eq!(written, ["coverage.json"], "no manifest on a refusal");
+    assert!(written.is_empty(), "no manifest on a refusal: {written:?}");
     let e = entry(&cov, G, "parts.poold");
     assert_eq!(
         status_rule(e),
@@ -230,7 +230,7 @@ fn a_host_placement_is_a_node_selector_with_loss_and_a_pool_a_node_affinity() {
         out.to_str().unwrap(),
     ]);
     let golden = fixtures().join("kubernetes/host-services");
-    assert_eq!(files(&out), files(&golden));
+    assert_eq!(output(&out), output(&golden));
     let read = |f: &str| -> serde_norway::Value {
         serde_norway::from_slice(&std::fs::read(golden.join(f)).unwrap()).unwrap()
     };
@@ -249,7 +249,7 @@ fn a_host_placement_is_a_node_selector_with_loss_and_a_pool_a_node_affinity() {
     assert_eq!(expr["operator"].as_str(), Some("In"));
     assert_eq!(expr["values"][0].as_str(), Some("build"));
     assert!(pod.get("nodeSelector").is_none());
-    let cov = coverage(&golden.join("coverage.json"));
+    let cov = coverage(&beside(&golden));
     assert_eq!(
         entry(&cov, G, "parts.workstation.placement")["status"],
         "mapped_with_loss"
@@ -339,7 +339,7 @@ fn a_host_directory_is_a_host_path_volume_mapped_with_loss() {
     assert_eq!(mount["name"], vol["name"]);
     assert_eq!(mount["mountPath"].as_str(), Some("/srv/checkouts"));
     assert_eq!(mount["readOnly"].as_bool(), Some(true));
-    let cov = coverage(&golden.join("coverage.json"));
+    let cov = coverage(&beside(&golden));
     for (part, at) in [("runner", "/srv/checkouts"), ("queue", "/data")] {
         let e = entry(&cov, G, &format!("parts.{part}.volumes[0]"));
         assert_eq!(e["status"], "mapped_with_loss", "{e}");
@@ -470,7 +470,7 @@ fn generate_kubernetes_refuses_unix_and_fifo_ports_by_name_and_maps_the_tcp_form
     );
     let (code, cov, written, _) = generate(&f, "host-generate-sockets-out");
     assert_eq!(code, Some(1));
-    assert_eq!(written, ["coverage.json"]);
+    assert!(written.is_empty(), "no manifest: {written:?}");
     for i in [0, 1] {
         let e = entry(&cov, G, &format!("parts.api.ports[{i}]"));
         assert_eq!(
@@ -574,7 +574,7 @@ fn data_on_a_protocol_that_moves_none_is_refused_as_data_protocol() {
 
 #[test]
 fn two_data_links_between_the_same_scopes_with_opposite_data_both_appear_in_coverage() {
-    let cov = coverage(&fixtures().join("kubernetes/host-services/coverage.json"));
+    let cov = coverage(&fixtures().join("kubernetes/host-services.coverage.json"));
     for (i, d, carries) in [(1, "push", "tree"), (2, "pull", "products")] {
         let e = entry(&cov, G, &format!("links[{i}]"));
         assert_eq!(e["status"], "mapped_with_loss", "{e}");
@@ -645,7 +645,7 @@ fn a_parity_naming_an_undeclared_scope_or_no_fact_is_refused_by_name() {
 
 #[test]
 fn a_parity_is_mapped_with_loss_as_checked_by_the_runtime() {
-    let cov = coverage(&fixtures().join("kubernetes/host-services/coverage.json"));
+    let cov = coverage(&fixtures().join("kubernetes/host-services.coverage.json"));
     let e = entry(&cov, G, "parity[0]");
     assert_eq!(e["status"], "mapped_with_loss");
     let note = e["note"].as_str().unwrap();
@@ -660,8 +660,12 @@ fn the_build_pool_daemon_is_valid_and_kubernetes_refuses_its_processes_by_name()
     let (code, cov, written, out) = generate(&from, "host-daemon");
     assert_eq!(code, Some(1));
     let golden = fixtures().join("kubernetes/host-daemon");
-    assert_eq!(files(&out), files(&golden), "coverage only, byte for byte");
-    assert_eq!(written, ["coverage.json"]);
+    assert_eq!(
+        output(&out),
+        output(&golden),
+        "coverage only, byte for byte"
+    );
+    assert!(written.is_empty(), "no manifest: {written:?}");
     let refused: Vec<(&str, &str)> = cov["steps"][0]["entries"]
         .as_array()
         .unwrap()

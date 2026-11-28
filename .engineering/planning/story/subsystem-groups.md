@@ -2,12 +2,15 @@
 format: aep.planning-md/3
 id: story:subsystem-groups
 kind: story
-status: draft
+status: active
 title: Subsystems as grouping parts, rendered collapsed
 relations:
 - decomposes: epic:studio
 - serves: vision:cloudspec
-revision: 2
+revision: 5
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T14:19:05Z", actor: "human:operator", revision: 3}
+- {from: "proposed", to: "active", at: "2026-11-28T14:19:05Z", actor: "human:operator", revision: 4}
 ---
 ## Epic
 
@@ -27,3 +30,9 @@ Decomposes `epic:studio`: a large architecture reads as a few subsystems, each o
 - A neutral fixture of about 40 parts in 6 groups pins the collapsed edge counts.
 - Row wrapping: inside a band, region or open group the nodes wrap into rows to an aspect ratio (the renderer's W, asked of agenticspec), so a page with more than about 15 nodes per band opens readable; the pin moves when it lands.
 - Scope (owner, D3 = A, relayed by the host operator 2026-11-28): the page moves to the downstream pack; cloudspec render html is kept, not extended. Hub badges, views by carries, a matrix and focus are dropped (story:render-hubs-and-views archived).
+
+## Batch-6 re-pin (agenticspec, 2026-11-28)
+
+- One collapsed region is open at a time among siblings; nested regions open independently inside it.
+- Merged edges read "×<n>".
+- A collapsed region with no node of its own is refused as `region_collapsed_empty`: cloudspec sets `collapsed: true` only on a group that holds at least one part.

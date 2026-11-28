@@ -14,7 +14,7 @@ use serde_json::Value;
 use serde_norway::Value as Yaml;
 use sha2::{Digest, Sha256};
 
-use super::{cloudspec, ok, scratch};
+use super::{beside, cloudspec, ok, scratch, BESIDE};
 
 const GROUPS: &str = "groups.yaml";
 const HOST: &str = "groups-host.yaml";
@@ -100,7 +100,8 @@ fn tree(dir: &Path) -> BTreeMap<String, String> {
     out
 }
 
-/// One generator run into a fresh directory: the run and every file it wrote.
+/// One generator run into a fresh directory: the run and every file it wrote, the coverage
+/// report beside the directory under [`BESIDE`].
 fn generate(
     target: &str,
     from: &str,
@@ -112,7 +113,11 @@ fn generate(
     args.push(dir.to_str().unwrap());
     args.extend_from_slice(extra);
     let run = cloudspec(&args);
-    (run, tree(&dir))
+    let mut files = tree(&dir);
+    if let Ok(text) = std::fs::read_to_string(beside(&dir)) {
+        files.insert(BESIDE.into(), text);
+    }
+    (run, files)
 }
 
 /// `generate weft` into a fresh file: the run and the file's bytes.
@@ -433,7 +438,7 @@ fn a_part_in_groups_is_in_its_innermost_scope() {
             files.keys()
         );
         assert!(
-            !files["coverage.json"].contains(&format!("parts.{g}\"")),
+            !files[BESIDE].contains(&format!("parts.{g}\"")),
             "{g} has no coverage entry"
         );
     }

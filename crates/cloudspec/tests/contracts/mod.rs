@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{architectures, cloudspec, coverage, entry, fx, generate, scratch, G};
+use super::{architectures, beside, cloudspec, coverage, entry, fx, generate, scratch, G};
 
 const HOSTED: &str = "architectures/hosted-contract.yaml";
 
@@ -151,7 +151,7 @@ fn the_hosted_contract_is_named_from_a_sibling_file_provided_and_needed() {
 #[test]
 fn generate_kubernetes_lists_a_need_resolved_to_its_providing_part_by_name() {
     let out = generate(&fx(HOSTED), "contracts-generate");
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     let need = entry(&cov, G, "parts.worker.needs[0]");
     assert_eq!(need["status"], "mapped");
     assert_eq!(need["to"], "parts.queue.provides[0]");
@@ -180,7 +180,7 @@ fn of_several_providers_the_linked_one_resolves_and_none_linked_leaves_the_bindi
         second,
         &format!("{provider}{second}"),
     );
-    let cov = coverage(&generate(&linked, "contracts-two-linked-out").join("coverage.json"));
+    let cov = coverage(&beside(&generate(&linked, "contracts-two-linked-out")));
     assert_eq!(
         entry(&cov, G, "parts.worker.needs[0]")["to"],
         "parts.queue.provides[0]"
@@ -191,7 +191,7 @@ fn of_several_providers_the_linked_one_resolves_and_none_linked_leaves_the_bindi
         .replacen("- {from: worker, to: queue, carries: job_queue.SubmitJob, protocol: http, to_port: jobs}\n", "[]\n", 1)
         .replacen("links:\n[]", "links: []", 1);
     std::fs::write(&linked, text).unwrap();
-    let cov = coverage(&generate(&linked, "contracts-two-unlinked-out").join("coverage.json"));
+    let cov = coverage(&beside(&generate(&linked, "contracts-two-unlinked-out")));
     let need = entry(&cov, G, "parts.worker.needs[0]");
     assert_eq!(need["status"], "mapped_with_loss", "{need}");
     assert!(

@@ -9,7 +9,7 @@ relations:
 - depends_on: epic:building-blocks
 - depends_on: epic:kpis
 - depends_on: epic:memory-runtime
-revision: 2
+revision: 3
 ---
 ## Outcome
 
@@ -51,3 +51,12 @@ runtime and weft runs its experiments through it. Serves objective 3 of `vision:
 
 - One engine over the interpreted ESS model (weft-sim) or a second, quantitative model per block
   (agenticspec-sim's form) for load: requires-stakeholder-input.
+
+## Shared search (owner decision, 2026-11-28, relayed by the host operator)
+
+The search loop moves out of this epic: metaspec runs it once for every pack (hill climbing, beam, bounded enumeration), recorded in metaspec as architecture-decision-record:shared-search and epic:shared-search. Parked here:
+
+- The scope bullets "Mutation points over block choices" and "A use-case input ... an objective over the KPI catalogue", and the acceptance line "A search over at least two block choices returns the best point". cloudspec builds none of them.
+- The search moved from weft-sim (`crates/cloudspec-sim/src/experiment.rs`: `Search`, `fn search`, modes `exhaustive` and `fit`) stays as it is and is not extended.
+
+cloudspec keeps: `check --json` and `simulate` answering in JSON on one document; variable values written as `{value, vary}` in composed documents; a `direction` on each KPI; its own edit verbs, declared in its manifest. A batch scoring mode (many variants in one run) gets a story when metaspec specifies it.

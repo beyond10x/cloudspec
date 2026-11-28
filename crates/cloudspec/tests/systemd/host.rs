@@ -5,8 +5,8 @@
 
 use serde_json::Value;
 
-use super::{arch, refused, systemd, text, tree, violations, S};
-use crate::{cloudspec, coverage, entry, fixtures, fx, scratch};
+use super::{arch, refused, systemd, text, tree, tree_out, violations, S};
+use crate::{beside, cloudspec, coverage, entry, fixtures, fx, scratch};
 
 /// A scope `ws`, a scope `node` and a process run as the user `builder`, with every host
 /// setting; and a refresh job per `node` naming its instance.
@@ -61,11 +61,7 @@ fn each_host_setting_of_a_process_is_its_directive_and_claims_are_no_ceiling() {
     assert_eq!(code, Some(0), "{err}");
     assert_eq!(
         tree(&out).into_keys().collect::<Vec<_>>(),
-        [
-            "coverage.json",
-            "system/d.service",
-            "system/refresh@.service"
-        ]
+        ["system/d.service", "system/refresh@.service"]
     );
     let d = text(&out.join("system/d.service"));
     let service = service_lines(&d);
@@ -93,7 +89,7 @@ fn each_host_setting_of_a_process_is_its_directive_and_claims_are_no_ceiling() {
         ],
         "{d}"
     );
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     let claims = entry(&cov, S, "parts.d.claims");
     assert_eq!(claims["status"], "mapped_with_loss");
     assert!(claims["to"].is_null(), "{claims}");
@@ -155,7 +151,7 @@ fn a_reload_keeps_the_main_process_unless_it_continues_under_a_new_pid() {
     let d = text(&out.join("system/d.service"));
     assert!(d.lines().any(|l| l == "KillMode=process"), "{d}");
     assert!(!d.contains("KillMode=mixed"), "{d}");
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     assert_eq!(
         entry(&cov, S, "parts.d.upgrade")["status"],
         "mapped_with_loss"
@@ -190,7 +186,7 @@ fn a_restart_always_on_a_job_and_a_socket_per_instance_are_refused_by_name() {
     let (code, err, out) = systemd(&from, "host-job-always-out", &[]);
     assert_eq!(code, Some(1), "{err}");
     assert_eq!(
-        refused(&coverage(&out.join("coverage.json"))),
+        refused(&coverage(&beside(&out))),
         [
             (
                 "parts.refresh.restart".to_owned(),
@@ -292,7 +288,7 @@ fn kubernetes_refuses_each_host_setting_of_a_process_by_name() {
         out.to_str().unwrap(),
     ]);
     assert_eq!(run.status.code(), Some(1));
-    let cov: Value = coverage(&out.join("coverage.json"));
+    let cov: Value = coverage(&beside(&out));
     let g = "generate kubernetes";
     for (object, rule) in [
         ("parts.d.limits", "limits_no_kubernetes_form"),
@@ -378,7 +374,7 @@ fn a_binding_passes_settings_through_listed_as_unmodelled_and_never_a_modelled_k
     let r = text(&out.join("system/refresh@.service"));
     assert!(r.lines().any(|l| l == "Slice=builds.slice"), "{r}");
 
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     for object in [
         "binding.systemd.d.service.Unit.After",
         "binding.systemd.d.service.Service.ProtectSystem",
@@ -419,7 +415,7 @@ fn a_binding_passes_settings_through_listed_as_unmodelled_and_never_a_modelled_k
         "--out",
         k8s.to_str().unwrap(),
     ]);
-    let cov = coverage(&k8s.join("coverage.json"));
+    let cov = coverage(&beside(&k8s));
     let e = entry(&cov, "generate kubernetes", "binding.systemd.d.service");
     assert_eq!(e["status"], "mapped_with_loss", "{e}");
 }
@@ -448,7 +444,7 @@ fn the_hand_written_units_of_a_host_daemon_are_reproduced_from_a_neutral_fixture
         );
         assert_eq!(code, Some(0), "{scope}: {err}");
         let golden = fixtures().join("systemd/host-pool").join(scope);
-        assert_eq!(tree(&out), tree(&golden), "{scope}: byte for byte");
+        assert_eq!(tree_out(&out), tree_out(&golden), "{scope}: byte for byte");
     }
     let ws = fixtures().join("systemd/host-pool/workstation");
     assert_eq!(
@@ -492,7 +488,7 @@ fn the_hand_written_units_of_a_host_daemon_are_reproduced_from_a_neutral_fixture
     );
     assert!(node.contains("\nAfter=network-online.target\n"), "{node}");
 
-    let cov = coverage(&ws.join("coverage.json"));
+    let cov = coverage(&beside(&ws));
     for (object, status) in [
         ("parts.pool-daemon.claims", "mapped_with_loss"),
         ("parts.pool-daemon.upgrade", "mapped"),
