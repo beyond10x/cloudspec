@@ -127,7 +127,7 @@ pub fn replay(
     // fail is printed at the step, and once more when it passes again. One whose views the spec
     // lacks is printed as skipped.
     let all: BTreeSet<String> = ALL_INVARIANTS.iter().map(|s| (*s).to_owned()).collect();
-    let (invariants, skipped) = needs::resolve_invariants(cat, &all, None)?;
+    let (invariants, skipped) = needs::resolve_invariants(&cat.ir, &all, None)?;
     for s in &skipped {
         println!("{}", s.line());
     }
@@ -344,9 +344,13 @@ struct Sim<'a, 'c> {
     light: bool,
     /// The non-`steady` controllers that sent requests in the last tick, with the count.
     last_work: Vec<(String, usize)>,
-    /// The spec declares every view a traffic's routing reads ([`needs::TRAFFIC_VIEWS`]); when
-    /// not, no traffic is routed and `run` reported each traffic as skipped.
-    route: bool,
+    /// The views a traffic's routing reads ([`needs::TRAFFIC_VIEWS`]), found by short name.
+    routing: needs::Routing,
+    /// The traffics routed, by name; `run` reported every other one with a pattern and a
+    /// formation as skipped, with the reason.
+    routed: BTreeSet<String>,
+    /// The actor a `node_loss` fault without `silent_actor` silences ([`Plan::silent_actor`]).
+    silent_actor: Option<String>,
 }
 
 pub const ALL_INVARIANTS: [&str; 5] = [
@@ -373,28 +377,40 @@ fn terminal(sess: &Session, entity: &str, state: Option<&Node>) -> bool {
 
 /// The system invariants read from the store's views (`closed-link`, `no-double-placement`,
 /// `quota-conservation`, `tenant-isolation`; `idempotency` needs a second send and is
-/// [`idempotency_check`]), each with the number of rows or nodes that break it. The views are the
-/// system's own (`<system>.<domain>.<View>`, [`needs::invariant_views`]); the callers run only
-/// the invariants whose views the spec declares ([`needs::resolve_invariants`]), and a view that
+/// [`idempotency_check`]), each with the number of rows or nodes that break it. The views are
+/// found by their short name in whichever domain declares them ([`needs::invariant_views`]), and
+/// a row's terminal states are those of the view's source entity; the callers run only the
+/// invariants whose views the spec declares ([`needs::resolve_invariants`]), and a view that
 /// still cannot be read passes with a detail that says so. `simulate` runs them after every step,
 /// `explore` after every N steps of a walk.
 pub fn system_checks(sess: &Session, invariants: &BTreeSet<String>) -> Vec<(Check, usize)> {
     let mut out = Vec::new();
-    let view = |name: &str| sess.view(name, BTreeMap::new()).ok();
+    let find = |short: &str| needs::find_view(&sess.cat.ir, short).ok();
+    let read = |v: &Option<needs::View>| {
+        v.as_ref()
+            .and_then(|v| sess.view(&v.name, BTreeMap::new()).ok())
+    };
+    let label = |v: &Option<needs::View>, short: &str| {
+        v.as_ref()
+            .map_or_else(|| short.to_owned(), |v| v.name.clone())
+    };
+    let source = |v: &Option<needs::View>| v.as_ref().map(|v| v.source.clone()).unwrap_or_default();
     let id_of = |r: &BTreeMap<String, Node>, f: &str| {
         r.get(f)
             .map(|n| to_value(n).to_string())
             .unwrap_or_default()
     };
     let wants = |name: &str| invariants.contains(name);
-    let q = |rel: &str| needs::qualified(sess.cat, rel);
+    let assignments_view = find("Assignments");
+    let decisions_view = find("PlacementDecisions");
+    let quota_view = find("QuotaIndex");
     let assignments = if wants("no-double-placement") || wants("tenant-isolation") {
-        view(&q("nodes.Assignments"))
+        read(&assignments_view)
     } else {
         None
     };
     let decisions = if wants("tenant-isolation") || wants("closed-link") {
-        view(&q("scheduling.PlacementDecisions"))
+        read(&decisions_view)
     } else {
         None
     };
@@ -404,14 +420,17 @@ pub fn system_checks(sess: &Session, invariants: &BTreeSet<String>) -> Vec<(Chec
                 Check {
                     name: "no-double-placement".into(),
                     ok: true,
-                    detail: format!("view {} not readable", q("nodes.Assignments")),
+                    detail: format!(
+                        "view {} not readable",
+                        label(&assignments_view, "Assignments")
+                    ),
                 },
                 0,
             ),
             Some(rows) => {
                 let mut active: BTreeMap<String, Vec<String>> = BTreeMap::new();
                 for r in rows {
-                    if terminal(sess, &q("nodes.Assignment"), r.get("state")) {
+                    if terminal(sess, &source(&assignments_view), r.get("state")) {
                         continue;
                     }
                     active
@@ -437,12 +456,12 @@ pub fn system_checks(sess: &Session, invariants: &BTreeSet<String>) -> Vec<(Chec
         out.push(check);
     }
     if wants("quota-conservation") {
-        let check = match view(&q("accounts.QuotaIndex")) {
+        let check = match read(&quota_view) {
             None => (
                 Check {
                     name: "quota-conservation".into(),
                     ok: true,
-                    detail: format!("view {} not readable", q("accounts.QuotaIndex")),
+                    detail: format!("view {} not readable", label(&quota_view, "QuotaIndex")),
                 },
                 0,
             ),
@@ -467,7 +486,7 @@ pub fn system_checks(sess: &Session, invariants: &BTreeSet<String>) -> Vec<(Chec
                         }
                     }
                     if let (Some(p), Some(limit)) = (r.get("parent_quota_id"), num(r, "limit")) {
-                        if *p != Node::Null && !terminal(sess, &q("accounts.Quota"), r.get("state"))
+                        if *p != Node::Null && !terminal(sess, &source(&quota_view), r.get("state"))
                         {
                             *children.entry(to_value(p).to_string()).or_default() += limit;
                         }
@@ -513,7 +532,7 @@ pub fn system_checks(sess: &Session, invariants: &BTreeSet<String>) -> Vec<(Chec
                     .collect();
                 let mut per_node: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
                 for r in assignments {
-                    if terminal(sess, &q("nodes.Assignment"), r.get("state")) {
+                    if terminal(sess, &source(&assignments_view), r.get("state")) {
                         continue;
                     }
                     let d = id_of(r, "placement_decision_id");
@@ -564,48 +583,70 @@ pub fn system_checks(sess: &Session, invariants: &BTreeSet<String>) -> Vec<(Chec
         out.push(check);
     }
     if wants("closed-link") {
-        out.push(closed_link_check(sess, decisions.as_deref()));
+        out.push(closed_link_check(
+            sess,
+            decisions_view.as_ref(),
+            decisions.as_deref(),
+        ));
     }
     out
 }
 
 /// `closed-link` (weft's design:tenant-clusters, Step 2b scheduling): no two active placements of
 /// one formation sit in topology groups that a Declared link with `crossable == false` joins,
-/// either direction. Reads `<system>.scheduling.PlacementDecisions` (a decision that is not
-/// Released, with a group) and, for an account with a formation placed in two groups or more,
-/// `<system>.cluster.TopologyLinks`.
+/// either direction. Reads the view `PlacementDecisions` (a decision that is not in a terminal
+/// state, with a group) and, for a formation placed in two groups or more, the view
+/// `TopologyLinks`, its parameters bound by name from the formation's decisions (an `account_id`,
+/// a `topology_id`; [`needs::invariant_reads`]).
 fn closed_link_check(
     sess: &Session,
+    decisions_view: Option<&needs::View>,
     decisions: Option<&[BTreeMap<String, Node>]>,
 ) -> (Check, usize) {
-    let q = |rel: &str| needs::qualified(sess.cat, rel);
     let text = |r: &BTreeMap<String, Node>, f: &str| match r.get(f) {
         None | Some(Node::Null) => String::new(),
         Some(n) => key_text(&to_value(n)),
     };
-    let Some(decisions) = decisions else {
+    let links_view = needs::find_view(&sess.cat.ir, "TopologyLinks").ok();
+    let (Some(decisions_view), Some(decisions), Some(links_view)) =
+        (decisions_view, decisions, links_view)
+    else {
         return (
             Check {
                 name: "closed-link".into(),
                 ok: true,
-                detail: format!("view {} not readable", q("scheduling.PlacementDecisions")),
+                detail: "views PlacementDecisions and TopologyLinks not readable".into(),
             },
             0,
         );
     };
-    // formation -> group -> the decisions placed there; formation -> its account's raw id.
+    // formation -> group -> the decisions placed there; formation -> the parameters of a read
+    // of TopologyLinks its decisions give, by their text.
     let mut groups_of: BTreeMap<String, BTreeMap<String, Vec<String>>> = BTreeMap::new();
-    let mut account_of: BTreeMap<String, Node> = BTreeMap::new();
+    let mut params_of: BTreeMap<String, BTreeMap<String, BTreeMap<String, Node>>> = BTreeMap::new();
     for r in decisions {
-        if terminal(sess, &q("scheduling.PlacementDecision"), r.get("state")) {
+        if terminal(sess, &decisions_view.source, r.get("state")) {
             continue;
         }
         let (formation, group) = (text(r, "formation_id"), text(r, "topology_group_id"));
         if formation.is_empty() || group.is_empty() {
             continue;
         }
-        if let Some(a) = r.get("account_id") {
-            account_of.insert(formation.clone(), a.clone());
+        let params: BTreeMap<String, Node> = links_view
+            .params
+            .iter()
+            .filter_map(|p| {
+                r.get(p)
+                    .filter(|n| **n != Node::Null)
+                    .map(|n| (p.clone(), n.clone()))
+            })
+            .collect();
+        if params.len() == links_view.params.len() {
+            let key = to_value(&Node::Map(params.clone())).to_string();
+            params_of
+                .entry(formation.clone())
+                .or_default()
+                .insert(key, params);
         }
         groups_of
             .entry(formation)
@@ -614,18 +655,15 @@ fn closed_link_check(
             .or_default()
             .push(text(r, "decision_id"));
     }
-    let mut accounts: BTreeMap<String, Node> = BTreeMap::new();
+    let mut reads: BTreeMap<String, BTreeMap<String, Node>> = BTreeMap::new();
     for (formation, groups) in &groups_of {
-        if let (true, Some(a)) = (groups.len() > 1, account_of.get(formation)) {
-            accounts.insert(key_text(&to_value(a)), a.clone());
+        if groups.len() > 1 {
+            reads.extend(params_of.get(formation).cloned().unwrap_or_default());
         }
     }
     let mut closed: BTreeSet<(String, String)> = BTreeSet::new();
-    for account in accounts.values() {
-        let Ok(links) = sess.view(
-            &q("cluster.TopologyLinks"),
-            [("account_id".to_owned(), account.clone())].into(),
-        ) else {
+    for params in reads.into_values() {
+        let Ok(links) = sess.view(&links_view.name, params) else {
             continue;
         };
         for l in links {
@@ -846,25 +884,28 @@ impl<'a, 'c> Sim<'a, 'c> {
         }
     }
 
-    /// `rel` (`<domain>.<Name>`) under the system of the loaded spec.
-    fn q(&self, rel: &str) -> String {
-        needs::qualified(self.sess.cat, rel)
-    }
-
-    fn view(
+    /// The rows of the routing view `short` ([`needs::TRAFFIC_VIEWS`]), each of its parameters
+    /// bound by name from the first map of `from` that holds a value for it. No rows when the
+    /// spec has no such view or a parameter has no value.
+    fn routing_rows(
         &self,
-        name: &str,
-        params: BTreeMap<String, Node>,
-    ) -> Option<Vec<BTreeMap<String, Node>>> {
-        self.sess.view(name, params).ok()
-    }
-
-    fn view_with(&self, name: &str, key: &str, value: &Value) -> Vec<BTreeMap<String, Node>> {
-        let Ok(n) = node(value) else {
+        short: &str,
+        from: &[&BTreeMap<String, Node>],
+    ) -> Vec<BTreeMap<String, Node>> {
+        let Some(v) = self.routing.get(short) else {
             return Vec::new();
         };
-        self.view(name, [(key.to_owned(), n)].into())
-            .unwrap_or_default()
+        let mut params = BTreeMap::new();
+        for p in &v.params {
+            let Some(n) = from
+                .iter()
+                .find_map(|m| m.get(p).filter(|n| **n != Node::Null))
+            else {
+                return Vec::new();
+            };
+            params.insert(p.clone(), n.clone());
+        }
+        self.sess.view(&v.name, params).unwrap_or_default()
     }
 
     fn checks(&mut self) -> Vec<Check> {
@@ -1206,49 +1247,72 @@ impl<'a, 'c> Sim<'a, 'c> {
         Ok(n)
     }
 
-    /// The topology group of each node of an account's clusters, and the hop distance between
-    /// groups (BFS over the links the topology kind derives, or the declared links of `Custom`).
+    /// The topology group of each node of the topologies in `scope` (the traffic's `scope:`), and
+    /// the hop distance between groups (BFS over the links the topology kind derives, or the
+    /// declared links of `Custom`). The views are bound by parameter name
+    /// ([`needs::routing_unbound`]): `Topologies` from the scope, `TopologyGroups` and
+    /// `TopologyLinks` from a topology's row and the scope. A group's `node_pools` are node pools,
+    /// or cluster node pools where the spec declares `ClusterNodePools`.
     fn topology(
         &self,
-        account: &Value,
+        scope: &BTreeMap<String, Node>,
     ) -> (BTreeMap<String, String>, BTreeMap<(String, String), usize>) {
         let text = |r: &BTreeMap<String, Node>, f: &str| {
             r.get(f).map(|n| key_text(&to_value(n))).unwrap_or_default()
         };
+        // A row belongs to topology `tid` when it names it, or names none.
+        let of_topology = |r: &BTreeMap<String, Node>, tid: &str| {
+            r.get("topology_id").is_none() || text(r, "topology_id") == tid
+        };
+        let mapped = self.routing.get("ClusterNodePools").is_some();
         let mut pool_of_cnp: BTreeMap<String, String> = BTreeMap::new();
-        for r in self.view_with(&self.q("cluster.ClusterNodePools"), "account_id", account) {
+        for r in self.routing_rows("ClusterNodePools", &[scope]) {
             if let Some(p) = r.get("node_pool_id").filter(|n| **n != Node::Null) {
                 pool_of_cnp.insert(text(&r, "cluster_node_pool_id"), key_text(&to_value(p)));
             }
         }
-        let topologies: BTreeMap<String, String> = self
-            .view_with(&self.q("cluster.Topologies"), "account_id", account)
-            .iter()
-            .filter(|r| text(r, "state") != "Removed")
-            .map(|r| (text(r, "topology_id"), text(r, "kind")))
-            .collect();
-        let groups: Vec<BTreeMap<String, Node>> = self
-            .view_with(&self.q("cluster.TopologyGroups"), "account_id", account)
+        let topologies: BTreeMap<String, BTreeMap<String, Node>> = self
+            .routing_rows("Topologies", &[scope])
             .into_iter()
-            .filter(|r| {
-                text(r, "state") != "Removed" && topologies.contains_key(&text(r, "topology_id"))
-            })
+            .filter(|r| text(r, "state") != "Removed")
+            .map(|r| (text(&r, "topology_id"), r))
             .collect();
+        // (topology, group row), and the declared links of each topology.
+        let mut groups: Vec<(String, BTreeMap<String, Node>)> = Vec::new();
+        let mut declared: BTreeMap<String, Vec<BTreeMap<String, Node>>> = BTreeMap::new();
+        for (tid, t) in &topologies {
+            groups.extend(
+                self.routing_rows("TopologyGroups", &[t, scope])
+                    .into_iter()
+                    .filter(|g| text(g, "state") != "Removed" && of_topology(g, tid))
+                    .map(|g| (tid.clone(), g)),
+            );
+            declared.insert(
+                tid.clone(),
+                self.routing_rows("TopologyLinks", &[t, scope])
+                    .into_iter()
+                    .filter(|l| of_topology(l, tid))
+                    .collect(),
+            );
+        }
         let mut group_of_pool: BTreeMap<String, String> = BTreeMap::new();
-        for g in &groups {
+        for (_, g) in &groups {
             if let Some(Node::Seq(pools)) = g.get("node_pools") {
-                for cnp in pools {
-                    if let Some(pool) = pool_of_cnp.get(&key_text(&to_value(cnp))) {
-                        group_of_pool.insert(pool.clone(), text(g, "topology_group_id"));
+                for entry in pools {
+                    let entry = key_text(&to_value(entry));
+                    let pool = if mapped {
+                        pool_of_cnp.get(&entry).cloned()
+                    } else {
+                        Some(entry)
+                    };
+                    if let Some(pool) = pool {
+                        group_of_pool.insert(pool, text(g, "topology_group_id"));
                     }
                 }
             }
         }
         let mut group_of_node = BTreeMap::new();
-        for n in self
-            .view(&self.q("infrastructure.Nodes"), BTreeMap::new())
-            .unwrap_or_default()
-        {
+        for n in self.routing_rows("Nodes", &[scope]) {
             if let Some(g) = group_of_pool.get(&text(&n, "node_pool_id")) {
                 group_of_node.insert(text(&n, "node_id"), g.clone());
             }
@@ -1259,10 +1323,12 @@ impl<'a, 'c> Sim<'a, 'c> {
             edges.entry(a.to_owned()).or_default().insert(b.to_owned());
             edges.entry(b.to_owned()).or_default().insert(a.to_owned());
         };
-        for (tid, kind) in &topologies {
+        for (tid, t) in &topologies {
+            let kind = text(t, "kind");
             let mine: Vec<&BTreeMap<String, Node>> = groups
                 .iter()
-                .filter(|g| text(g, "topology_id") == *tid)
+                .filter(|(of, _)| of == tid)
+                .map(|(_, g)| g)
                 .collect();
             let id = |g: &BTreeMap<String, Node>| text(g, "topology_group_id");
             let mut ordered = mine.clone();
@@ -1292,13 +1358,9 @@ impl<'a, 'c> Sim<'a, 'c> {
                     }
                 }
                 "Custom" => {
-                    for l in self.view_with(&self.q("cluster.TopologyLinks"), "account_id", account)
-                    {
-                        if text(&l, "topology_id") == *tid
-                            && text(&l, "crossable") == "true"
-                            && text(&l, "state") != "Removed"
-                        {
-                            link(&text(&l, "from_group_id"), &text(&l, "to_group_id"));
+                    for l in declared.get(tid).into_iter().flatten() {
+                        if text(l, "crossable") == "true" && text(l, "state") != "Removed" {
+                            link(&text(l, "from_group_id"), &text(l, "to_group_id"));
                         }
                     }
                 }
@@ -1343,7 +1405,7 @@ impl<'a, 'c> Sim<'a, 'c> {
         ) else {
             return;
         };
-        if !self.route {
+        if !self.routed.contains(&t.name) {
             return;
         }
         let rate = t
@@ -1351,29 +1413,30 @@ impl<'a, 'c> Sim<'a, 'c> {
             .as_ref()
             .and_then(|r| substitute(r, &self.vars, &[]).as_u64())
             .unwrap_or(1) as usize;
-        let account = t
-            .account
-            .as_ref()
-            .map(|a| substitute(a, &self.vars, &[]))
-            .unwrap_or(Value::Null);
+        let scope: BTreeMap<String, Node> = t
+            .scope()
+            .iter()
+            .filter_map(|(k, v)| {
+                node(&substitute(v, &self.vars, &[]))
+                    .ok()
+                    .map(|n| (k.clone(), n))
+            })
+            .collect();
+        let of_formation: BTreeMap<String, Node> = node(&formation)
+            .ok()
+            .map(|n| ("formation_id".to_owned(), n))
+            .into_iter()
+            .collect();
         let text = |r: &BTreeMap<String, Node>, f: &str| {
             r.get(f).map(|n| key_text(&to_value(n))).unwrap_or_default()
         };
         let component: BTreeMap<String, String> = self
-            .view_with(
-                &self.q("formations.FormationComponents"),
-                "formation_id",
-                &formation,
-            )
+            .routing_rows("FormationComponents", &[&of_formation, &scope])
             .iter()
             .map(|r| (text(r, "component_id"), text(r, "name")))
             .collect();
         let links: Vec<(String, String)> = self
-            .view_with(
-                &self.q("formations.FormationLinks"),
-                "formation_id",
-                &formation,
-            )
+            .routing_rows("FormationLinks", &[&of_formation, &scope])
             .iter()
             .map(|r| {
                 (
@@ -1390,17 +1453,10 @@ impl<'a, 'c> Sim<'a, 'c> {
             .collect();
         // Running instances per component, in replica order, by node.
         let mut nodes_of: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for w in self.view_with(
-            &self.q("workloads.WorkloadList"),
-            "formation_id",
-            &formation,
-        ) {
+        for w in self.routing_rows("WorkloadList", &[&of_formation, &scope]) {
             let name = text(&w, "component");
-            let Some(id) = w.get("workload_id").map(to_value) else {
-                continue;
-            };
             let mut running: Vec<(i64, String)> = self
-                .view_with(&self.q("workloads.InstanceList"), "workload_id", &id)
+                .routing_rows("InstanceList", &[&w, &scope])
                 .iter()
                 .filter(|i| text(i, "state") == "Running")
                 .map(|i| {
@@ -1416,7 +1472,7 @@ impl<'a, 'c> Sim<'a, 'c> {
                 .or_default()
                 .extend(running.into_iter().map(|(_, n)| n));
         }
-        let (group_of_node, hops) = self.topology(&account);
+        let (group_of_node, hops) = self.topology(&scope);
         for (caller, target) in &links {
             let cs = nodes_of.get(caller).cloned().unwrap_or_default();
             let ts = nodes_of.get(target).cloned().unwrap_or_default();
@@ -1543,7 +1599,8 @@ impl<'a, 'c> Sim<'a, 'c> {
                                 let actor = fault
                                     .silent_actor
                                     .clone()
-                                    .unwrap_or_else(|| self.q("actors.NodeAgent"));
+                                    .or_else(|| self.silent_actor.clone())
+                                    .unwrap_or_default();
                                 self.lost.insert(key_text(&v), actor);
                             }
                         }
@@ -1964,7 +2021,11 @@ fn new_sim<'a, 'c>(
     sess.step_seconds = 0;
     sess.begin(walk, exp.seed)?;
     let Plan {
-        invariants, route, ..
+        invariants,
+        routing,
+        routed,
+        silent_actor,
+        ..
     } = plan(cat, exp)?;
     Ok(Sim {
         sess,
@@ -1988,7 +2049,9 @@ fn new_sim<'a, 'c>(
         logging: false,
         light: false,
         last_work: Vec::new(),
-        route,
+        routing,
+        routed,
+        silent_actor,
     })
 }
 
@@ -1998,15 +2061,22 @@ pub struct Plan {
     /// The invariants checked: those of the experiment's `invariants:`, else every one of
     /// [`ALL_INVARIANTS`] whose views the spec declares.
     pub invariants: BTreeSet<String>,
-    /// Whether the traffic with a `pattern` and a `formation` is routed.
-    pub route: bool,
-    /// The default invariants and the traffics left out because the spec lacks a view they read.
+    /// The views the traffic routing reads, found by short name.
+    pub routing: needs::Routing,
+    /// The traffics with a `pattern` and a `formation` that are routed, by name.
+    pub routed: BTreeSet<String>,
+    /// The actor a `node_loss` fault without `silent_actor` silences (`NodeAgent`); `None` when
+    /// no fault needs it.
+    pub silent_actor: Option<String>,
+    /// The default invariants and the traffics left out because the spec lacks a view they read,
+    /// or cannot bind its parameters.
     pub skipped: Vec<needs::Skipped>,
 }
 
 /// The invariants and the traffic routing `exp` runs on `cat`'s spec. An invariant the experiment
 /// names in `invariants:` whose views the spec lacks is an error naming the missing view; a default
-/// invariant or a routing that lacks one is skipped and listed in `skipped`.
+/// invariant or a routing that lacks one is skipped and listed in `skipped`. A fault that silences
+/// nodes without `silent_actor` on a spec that declares no actor `NodeAgent` is an error.
 pub fn plan(cat: &Catalog, exp: &Experiment) -> Result<Plan, String> {
     let (wanted, explicit): (BTreeSet<String>, _) = if exp.invariants.is_empty() {
         (
@@ -2019,23 +2089,58 @@ pub fn plan(cat: &Catalog, exp: &Experiment) -> Result<Plan, String> {
             Some(format!("experiment {}: invariants", exp.name)),
         )
     };
-    let (invariants, mut skipped) = needs::resolve_invariants(cat, &wanted, explicit.as_deref())?;
-    let missing = needs::missing_views(cat, &needs::TRAFFIC_VIEWS);
-    let route = missing.is_empty();
-    if !route {
-        for t in &exp.traffic {
-            if t.formation.is_some() && t.pattern.is_some() {
-                skipped.push(needs::Skipped {
-                    kind: "traffic".into(),
-                    name: t.name.clone(),
-                    missing: missing.clone(),
-                });
+    let (invariants, mut skipped) =
+        needs::resolve_invariants(&cat.ir, &wanted, explicit.as_deref())?;
+    let (routing, missing, problems) = needs::routing_views(&cat.ir);
+    let mut routed = BTreeSet::new();
+    for t in exp
+        .traffic
+        .iter()
+        .filter(|t| t.formation.is_some() && t.pattern.is_some())
+    {
+        let mut why = problems.clone();
+        if missing.is_empty() {
+            why.extend(needs::routing_unbound(
+                &routing,
+                &t.scope().keys().cloned().collect(),
+            ));
+        }
+        if missing.is_empty() && why.is_empty() {
+            routed.insert(t.name.clone());
+        } else {
+            skipped.push(needs::skipped_traffic(&t.name, missing.clone(), why));
+        }
+    }
+    let mut silent_actor = None;
+    for f in exp
+        .faults
+        .iter()
+        .filter(|f| !f.silence.is_empty() && f.silent_actor.is_none())
+    {
+        match needs::find_actor(&cat.ir, "NodeAgent") {
+            Ok(a) => silent_actor = Some(a),
+            Err(needs::Lack::Absent(_)) => {
+                return Err(format!(
+                    "experiment {}: fault {} at tick {} silences nodes without `silent_actor`, and the spec of system `{}` declares no actor NodeAgent in any domain",
+                    exp.name,
+                    f.kind,
+                    f.at,
+                    cat.ir.system()
+                ))
+            }
+            Err(needs::Lack::Unusable(p)) => {
+                return Err(format!(
+                    "experiment {}: fault {} at tick {} silences nodes without `silent_actor`, and {p}",
+                    exp.name, f.kind, f.at
+                ))
             }
         }
     }
     Ok(Plan {
         invariants,
-        route,
+        routing,
+        routed,
+        silent_actor,
         skipped,
     })
 }

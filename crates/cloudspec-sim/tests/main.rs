@@ -1,5 +1,6 @@
 //! The one integration-test binary of cloudspec-sim. Every test reads only files of this crate:
-//! the fixtures under `tests/` (`tests/fixture` is a two-command model).
+//! the fixtures under `tests/` (`tests/fixture` is a two-command model). One test also reads the
+//! repository's `blocks/`, to check the views the simulator reads against it.
 
 use std::path::PathBuf;
 
@@ -2326,16 +2327,16 @@ fn a_default_invariant_without_its_views_is_skipped_by_name() {
         result["info"]["skipped"],
         serde_json::json!([
             {"kind": "invariant", "name": "closed-link",
-             "missing": ["cloud.scheduling.PlacementDecisions", "cloud.cluster.TopologyLinks"]},
+             "missing": ["PlacementDecisions", "TopologyLinks"]},
             {"kind": "invariant", "name": "quota-conservation",
-             "missing": ["cloud.accounts.QuotaIndex"]},
+             "missing": ["QuotaIndex"]},
             {"kind": "invariant", "name": "tenant-isolation",
-             "missing": ["cloud.scheduling.PlacementDecisions"]},
+             "missing": ["PlacementDecisions"]},
         ])
     );
     assert!(
         err.contains(
-            "invariant quota-conservation skipped: the spec has no view cloud.accounts.QuotaIndex"
+            "invariant quota-conservation skipped: the spec has no view QuotaIndex in any domain"
         ),
         "{err}"
     );
@@ -2368,7 +2369,7 @@ fn an_invariant_named_without_its_views_is_an_error() {
     assert_eq!(code, Some(2), "{err}");
     assert!(result.is_null(), "no run");
     assert!(
-        err.contains("--invariants: invariant `quota-conservation` reads view cloud.accounts.QuotaIndex, which the spec of system `cloud` does not declare"),
+        err.contains("--invariants: invariant `quota-conservation` reads view QuotaIndex, which the spec of system `cloud` does not declare in any domain"),
         "{err}"
     );
 
@@ -2398,7 +2399,7 @@ fn an_invariant_named_without_its_views_is_an_error() {
     );
     assert_eq!(code, Some(2), "{err}");
     assert!(
-        err.contains("experiment closed-link-fixture: invariants: invariant `tenant-isolation` reads view cloud.nodes.Assignments"),
+        err.contains("experiment closed-link-fixture: invariants: invariant `tenant-isolation` reads view Assignments,"),
         "{err}"
     );
 }
@@ -2436,16 +2437,286 @@ fn a_traffic_without_its_views_is_skipped_by_name() {
     let skipped = &result["info"]["skipped"];
     assert_eq!(skipped[0]["kind"], "traffic", "{skipped}");
     assert_eq!(skipped[0]["name"], "f-fan-in");
-    assert_eq!(
-        skipped[0]["missing"][0],
-        "cloud.formations.FormationComponents"
-    );
+    assert_eq!(skipped[0]["missing"][0], "FormationComponents");
     assert!(
-        err.contains(
-            "traffic f-fan-in skipped: the spec has no view cloud.formations.FormationComponents"
-        ),
+        err.contains("traffic f-fan-in skipped: the spec has no view FormationComponents, "),
         "{err}"
     );
     assert_eq!(result["run"]["result"]["kpis"]["messages"], 0);
     assert_eq!(result["run"]["result"]["kpis"]["messages_unrouted"], 0);
+}
+
+// ---- views found by short name, in the domains of blocks/ ------------------------------------
+
+/// The closed-link fixture as blocks/ names it, under a system of its own (`demo`): the links in
+/// domain `topology` and read by `topology_id`, which the placement decisions carry too.
+fn blocks_named(text: String) -> String {
+    text.replace("demo.cluster", "demo.topology")
+        .replace("account_id", "topology_id")
+        .replace("AccountId", "TopologyId")
+}
+
+/// The views are found by their short name in whichever domain declares them, and TopologyLinks
+/// is read with the parameters a placement decision gives by name: closed-link runs on a spec
+/// that declares `<system>.topology.TopologyLinks(topology_id)`. With the guard the experiment
+/// runs to exit 0; without it, it finds the one violation weft-sim found (`tests/golden`).
+#[test]
+fn closed_link_reads_topology_links_in_the_domain_of_blocks() {
+    let guarded = variant(
+        &fixture_closed_link(),
+        "blocks-closed-link",
+        "",
+        "demo",
+        &|file, text| {
+            let text = blocks_named(text);
+            if file == "setup.yaml" {
+                text.replace(
+                    "peer_groups: [\"${b}\", \"${c}\"]}}",
+                    "peer_groups: [\"${b}\", \"${c}\"]}, expect: crosses-closed-link}",
+                )
+            } else {
+                text
+            }
+        },
+    );
+    let (spec, setup) = (
+        guarded.display().to_string(),
+        guarded.join("setup.yaml").display().to_string(),
+    );
+    let (code, err, result) = sim_run(
+        "blocks-closed-link",
+        &["simulate", "--spec", &spec, "--experiment", &setup],
+    );
+    assert_eq!(code, Some(0), "{err}");
+    // closed-link is checked after each of the 8 setup steps, and nothing is skipped.
+    assert_eq!(result["run"]["result"]["checks"], 8, "{err}");
+    let checked: std::collections::BTreeSet<&str> = result["timeline"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|t| t["checks"].as_array().cloned().unwrap_or_default())
+        .map(|c| {
+            if c["name"] == "closed-link" {
+                "closed-link"
+            } else {
+                "other"
+            }
+        })
+        .collect();
+    assert_eq!(checked, ["closed-link"].into());
+    assert!(result["info"]["skipped"].is_null(), "{}", result["info"]);
+    assert_eq!(result["run"]["result"]["kpis"]["closed_link_pairs"], 0);
+
+    let unguarded = variant(
+        &fixture_closed_link(),
+        "blocks-closed-link-unguarded",
+        "scheduling.yaml",
+        "demo",
+        &|_, text| blocks_named(text),
+    );
+    let (spec, setup) = (
+        unguarded.display().to_string(),
+        unguarded.join("setup.yaml").display().to_string(),
+    );
+    let (code, err, result) = sim_run(
+        "blocks-closed-link-unguarded",
+        &[
+            "simulate",
+            "--spec",
+            &spec,
+            "--experiment",
+            &setup,
+            "--threads",
+            "1",
+        ],
+    );
+    assert_eq!(code, Some(1), "one violation: {err}");
+    // The hit counters are listed in the order of the qualified names, which the domain rename
+    // changes: compare them as sorted lists, everything else as it is.
+    let sorted_hits = |mut p: serde_json::Value| {
+        for key in ["outcome_hits", "state_hits", "transition_hits"] {
+            let mut hits: Vec<u64> = p[key]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|n| n.as_u64().unwrap())
+                .collect();
+            hits.sort_unstable();
+            p[key] = serde_json::json!(hits);
+        }
+        p
+    };
+    let got = projection(&result);
+    assert!(
+        !serde_json::to_string(&got).unwrap().contains("weft."),
+        "names under demo"
+    );
+    assert_eq!(sorted_hits(got), sorted_hits(golden("closed-link")));
+}
+
+fn fixture_traffic() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixture-traffic")
+}
+
+/// `tests/fixture-traffic/traffic.yaml` with `edit` applied, in `CARGO_TARGET_TMPDIR/<name>.yaml`.
+fn traffic_experiment(name: &str, edit: &dyn Fn(String) -> String) -> String {
+    let text = std::fs::read_to_string(fixture_traffic().join("traffic.yaml")).unwrap();
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.yaml"));
+    std::fs::write(&path, edit(text)).unwrap();
+    path.display().to_string()
+}
+
+/// A traffic over a spec with the views and parameters of blocks/ under its own system name is
+/// routed: each message counts the topology links between its two nodes' groups. Custom topology,
+/// links g0-g1 and g1-g2 open, g0-g2 closed: caller (n0 in g0) -> target (n2 in g2) crosses 2
+/// links a message; caller -> idle has no running instance at one end.
+#[test]
+fn a_traffic_over_the_views_of_blocks_counts_the_links_it_crosses() {
+    let spec = fixture_traffic().display().to_string();
+    let exp = fixture_traffic().join("traffic.yaml").display().to_string();
+    let (code, err, result) = sim_run(
+        "blocks-traffic",
+        &[
+            "simulate",
+            "--spec",
+            &spec,
+            "--experiment",
+            &exp,
+            "--threads",
+            "1",
+        ],
+    );
+    assert_eq!(code, Some(0), "{err}");
+    let kpis = &result["run"]["result"]["kpis"];
+    // 2 ticks of 3 messages on each of the two formation links.
+    assert_eq!(kpis["messages"], 6, "{kpis}");
+    assert_eq!(kpis["link_crossings"], 12, "{kpis}");
+    assert_eq!(kpis["messages_unrouted"], 6, "{kpis}");
+    let skipped = result["info"]["skipped"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    assert!(
+        skipped.iter().all(|s| s["kind"] != "traffic"),
+        "{skipped:?}"
+    );
+}
+
+/// A traffic that does not give a parameter a topology view takes is not routed, and the run
+/// names the view and the parameter. Here `account:` gives `account_id`; Topologies takes
+/// `cloud_id`.
+#[test]
+fn a_traffic_whose_scope_does_not_bind_a_view_is_skipped_by_name() {
+    let spec = fixture_traffic().display().to_string();
+    let exp = traffic_experiment("unbound-traffic", &|text| {
+        text.replace("scope: {cloud_id: \"${cloud}\"}", "account: \"${cloud}\"")
+    });
+    let (code, err, result) = sim_run(
+        "unbound-traffic",
+        &["simulate", "--spec", &spec, "--experiment", &exp],
+    );
+    assert_eq!(code, Some(0), "{err}");
+    let traffic: Vec<&serde_json::Value> = result["info"]["skipped"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["kind"] == "traffic")
+        .collect();
+    assert_eq!(traffic.len(), 1, "{traffic:?}");
+    assert_eq!(
+        traffic[0]["problems"],
+        serde_json::json!([
+            "view demo.topology.Topologies takes parameter `cloud_id`, which the traffic's scope does not give"
+        ])
+    );
+    assert!(
+        err.contains(
+            "traffic calls skipped: view demo.topology.Topologies takes parameter `cloud_id`"
+        ),
+        "{err}"
+    );
+    assert_eq!(result["run"]["result"]["kpis"]["messages"], 0);
+}
+
+/// A node_loss fault without `silent_actor` silences the actor `NodeAgent`; on a spec that
+/// declares none the experiment is an error naming it, not a fault that silences nothing.
+#[test]
+fn a_node_loss_without_silent_actor_on_a_spec_without_node_agent_is_an_error() {
+    let spec = fixture_traffic().display().to_string();
+    let exp = traffic_experiment("no-node-agent", &|text| {
+        text + "faults:\n  - {at: 1, kind: node_loss, silence: [\"${n0}\"]}\n"
+    });
+    let (code, err, _) = sim_run(
+        "no-node-agent",
+        &["simulate", "--spec", &spec, "--experiment", &exp],
+    );
+    assert_eq!(code, Some(2), "{err}");
+    assert!(
+        err.contains("experiment traffic-fixture: fault node_loss at tick 1 silences nodes without `silent_actor`, and the spec of system `demo` declares no actor NodeAgent in any domain"),
+        "{err}"
+    );
+}
+
+/// Every view the simulator reads, checked against this repository's blocks/: the traffic
+/// routing finds all but InstanceList (blocks/ declares no instances; a spec that vendors it adds
+/// them), in the domains of blocks/, and a traffic with `scope: {cloud_id}` binds every
+/// parameter; closed-link finds TopologyLinks and lacks only PlacementDecisions.
+#[test]
+fn the_views_the_simulator_reads_are_found_in_blocks() {
+    use cloudspec_sim::needs;
+    let blocks = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../blocks");
+    let ir = cloudspec_sim::spec::load(&blocks).expect("blocks/ compiles");
+    let (routing, missing, problems) = needs::routing_views(&ir);
+    assert_eq!(missing, ["InstanceList"]);
+    assert!(problems.is_empty(), "{problems:?}");
+    let found: Vec<(&str, &str, Vec<String>)> = routing
+        .views
+        .iter()
+        .map(|(short, v)| (*short, v.name.as_str(), v.params.clone()))
+        .collect();
+    let p = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>();
+    assert_eq!(
+        found,
+        vec![
+            (
+                "FormationComponents",
+                "cloud.architecture.FormationComponents",
+                p(&["formation_id"])
+            ),
+            (
+                "FormationLinks",
+                "cloud.architecture.FormationLinks",
+                p(&["formation_id"])
+            ),
+            ("Nodes", "cloud.infrastructure.Nodes", p(&[])),
+            ("Topologies", "cloud.topology.Topologies", p(&["cloud_id"])),
+            (
+                "TopologyGroups",
+                "cloud.topology.TopologyGroups",
+                p(&["topology_id"])
+            ),
+            (
+                "TopologyLinks",
+                "cloud.topology.TopologyLinks",
+                p(&["topology_id"])
+            ),
+            (
+                "WorkloadList",
+                "cloud.workloads.WorkloadList",
+                p(&["formation_id"])
+            ),
+        ]
+    );
+    assert!(
+        needs::routing_unbound(&routing, &["cloud_id".to_owned()].into()).is_empty(),
+        "a scope with cloud_id binds every routing view of blocks/"
+    );
+    assert_eq!(
+        needs::invariant_reads(&ir, "closed-link").unwrap_err(),
+        vec![needs::Lack::Absent("PlacementDecisions".into())]
+    );
+    assert_eq!(
+        needs::find_actor(&ir, "NodeAgent"),
+        Err(needs::Lack::Absent("NodeAgent".into()))
+    );
 }

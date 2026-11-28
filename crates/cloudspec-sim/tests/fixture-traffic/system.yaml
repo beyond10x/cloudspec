@@ -1,0 +1,18 @@
+format: ess/37
+system: demo
+version: v1
+
+summary: >-
+  Topologies of a cloud with their groups and declared links, nodes in node pools, a formation's
+  components and links, its workloads and their running instances. The domains, views and view
+  parameters are those of blocks/ (topology, infrastructure, architecture, workloads) under a
+  system name of its own, as a spec that vendors the blocks has them; for the test of the traffic
+  routing.
+
+domains:
+  - demo.shared
+  - demo.infrastructure
+  - demo.topology
+  - demo.architecture
+  - demo.workloads
+  - demo.actors
