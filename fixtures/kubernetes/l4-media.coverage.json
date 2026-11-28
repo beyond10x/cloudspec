@@ -1,0 +1,271 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:78ce4cb43ecc3ece39ec9a079e5e982f0097aa5eaa9d0e961c4ec2c72b68c5b4"
+      },
+      "counts": {
+        "mapped": 39,
+        "mapped_with_loss": 5,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "binding.grants.host_network[0]",
+          "status": "mapped",
+          "note": "grants signalling the host network it needs"
+        },
+        {
+          "object": "binding.grants.host_network[1]",
+          "status": "mapped",
+          "note": "grants media the host network it needs"
+        },
+        {
+          "object": "parts.calls",
+          "status": "mapped",
+          "to": "Namespace calls",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.caller",
+          "status": "mapped_with_loss",
+          "note": "an actor outside the cluster has no Kubernetes form"
+        },
+        {
+          "object": "parts.signalling-edge",
+          "status": "mapped",
+          "to": "Service calls/signalling-edge (LoadBalancer)",
+          "note": "a load balancer of its own (dedicated, layer l4) before the pods of signalling; TCP and UDP on one load balancer (mixed protocols, Kubernetes 1.26 or later)"
+        },
+        {
+          "object": "parts.signalling",
+          "status": "mapped",
+          "to": "Deployment calls/signalling",
+          "note": "a service"
+        },
+        {
+          "object": "parts.signalling.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.signalling.network",
+          "status": "mapped_with_loss",
+          "to": "hostNetwork: true, dnsPolicy: ClusterFirstWithHostNet",
+          "note": "the need network: host, granted by the binding (grants.host_network): the pod runs on its node's network and its ports are the node's, so no two instances that serve a port share a node; dnsPolicy ClusterFirstWithHostNet keeps the cluster's names; the network rules of most network plugins do not select a pod on the host network"
+        },
+        {
+          "object": "parts.signalling.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.signalling.ports",
+          "status": "mapped",
+          "to": "containerPort and Service signalling",
+          "note": "port 5060 on TCP and UDP (tcp_udp): a containerPort and a Service port of each protocol"
+        },
+        {
+          "object": "parts.signalling.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.signalling.checks.ready",
+          "status": "mapped",
+          "to": "readinessProbe",
+          "note": "tcpSocket: a TCP connect"
+        },
+        {
+          "object": "parts.signalling.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.signalling.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.signalling.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.media",
+          "status": "mapped",
+          "to": "Deployment calls/media",
+          "note": "a service"
+        },
+        {
+          "object": "parts.media.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.media.network",
+          "status": "mapped_with_loss",
+          "to": "hostNetwork: true, dnsPolicy: ClusterFirstWithHostNet",
+          "note": "the need network: host, granted by the binding (grants.host_network): the pod runs on its node's network and its ports are the node's, so no two instances that serve a port share a node; dnsPolicy ClusterFirstWithHostNet keeps the cluster's names; the network rules of most network plugins do not select a pod on the host network"
+        },
+        {
+          "object": "parts.media.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.media.ports[1]",
+          "status": "mapped_with_loss",
+          "to": "containerPort 20000-20009 (UDP)",
+          "note": "UDP ports 20000-20009: a containerPort of protocol UDP each; a Service cannot carry a range, so no Service port: callers reach the pods at their own address (on the host network, the node's)"
+        },
+        {
+          "object": "parts.media.ports",
+          "status": "mapped",
+          "to": "containerPort and Service media",
+          "note": "UDP port 7000: a containerPort and a Service port of protocol UDP"
+        },
+        {
+          "object": "parts.media.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.media.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.media.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.media.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "to": "Service calls/signalling-edge (LoadBalancer)",
+          "note": "reaches the endpoint's own load balancer"
+        },
+        {
+          "object": "links[1]",
+          "status": "mapped",
+          "to": "Service signalling",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[2]",
+          "status": "mapped",
+          "to": "Service media",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[3]",
+          "status": "mapped_with_loss",
+          "note": "to a range of UDP ports: a Service cannot carry a range; the caller reaches the target's pods at their own address (on the host network, the node's)"
+        },
+        {
+          "object": "border.signalling-edge",
+          "status": "mapped",
+          "to": "Service calls/signalling-edge (LoadBalancer)",
+          "note": "faces outside through its own load balancer"
+        },
+        {
+          "object": "border.media",
+          "status": "mapped",
+          "to": "Service media",
+          "note": ""
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.calls.network",
+          "status": "mapped",
+          "to": "NetworkPolicy calls/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.media.ports[0].udp",
+          "status": "mapped",
+          "to": "NetworkPolicy calls/allow-media ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on UDP port 7000"
+        },
+        {
+          "object": "parts.media.ports[1].udp_range",
+          "status": "mapped",
+          "to": "NetworkPolicy calls/allow-media ingress[1]",
+          "note": "declared ingress: served on every address, open to any source on UDP ports 20000-20009"
+        },
+        {
+          "object": "parts.signalling.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy calls/allow-signalling ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 5060"
+        },
+        {
+          "object": "parts.signalling.ports[1]",
+          "status": "mapped",
+          "to": "NetworkPolicy calls/allow-signalling ingress[1]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "parts.signalling.ports[0].udp",
+          "status": "mapped",
+          "to": "NetworkPolicy calls/allow-signalling ingress[2]",
+          "note": "declared ingress: served on every address, open to any source on UDP port 5060"
+        },
+        {
+          "object": "links[0].network",
+          "status": "mapped",
+          "note": "neither end is a unit: no network rule"
+        },
+        {
+          "object": "links[1].network",
+          "status": "mapped",
+          "to": "NetworkPolicy calls/allow-signalling ingress[0], NetworkPolicy calls/allow-signalling ingress[1], NetworkPolicy calls/allow-signalling ingress[2]",
+          "note": "from outside the cluster: allowed by the target's declared ingress"
+        },
+        {
+          "object": "links[2].network",
+          "status": "mapped",
+          "to": "NetworkPolicy calls/allow-media ingress[2], NetworkPolicy calls/allow-signalling egress[0]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "links[3].network",
+          "status": "mapped",
+          "to": "NetworkPolicy calls/allow-media ingress[0], NetworkPolicy calls/allow-media ingress[1]",
+          "note": "from outside the cluster: allowed by the target's declared ingress"
+        },
+        {
+          "object": "parts.signalling.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy calls/allow-signalling egress[1]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
+        }
+      ]
+    }
+  ]
+}

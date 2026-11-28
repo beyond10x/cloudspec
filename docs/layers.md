@@ -864,6 +864,94 @@ The manifest check (`cloudspec check kubernetes --declared`) refuses a workload 
 object's kind): a mount at a path no entry declares, of another medium or size limit, or
 read-only, and a declared entry with no mount.
 
+## Media below HTTP
+
+Signalling and media of a call run below HTTP: UDP ports, one port on TCP and UDP, ranges of UDP
+ports, an entry point with a load balancer of its own, and workloads that bind many ports on
+their node's network. `architectures/l4-media.yaml` uses each form, with its binding
+`architectures/l4-media.binding.yaml` (`fixtures/kubernetes/l4-media`).
+
+### Ports below HTTP
+
+A served port (`cloud.workloads.ServedPort`) may have one of three more addresses:
+
+| address | what | example |
+|---|---|---|
+| `udp: <n>` | a UDP port | `{name: control, udp: 7000}` |
+| `tcp_udp: <n>` | one port served on TCP and on UDP, under one name | `{name: sip, tcp_udp: 5060}` |
+| `udp_range: [<first>, <last>]` | the UDP ports from `first` to `last`, both included | `{name: rtp, udp_range: [20000, 20009]}` |
+
+Each is served on every address and reached on its own number. The checker refuses a number
+outside 1-65535, a range that is no two such numbers with `first <= last`, a second address on
+the port, and `bind` or `published` on one of them (`unknown_value`, at `parts.<part>.ports[<i>]`).
+A `tcp_udp` port is a TCP port too: a link's numeric `to_port`, a frontend's `forward` and a `tcp`
+check reach it.
+
+The Kubernetes generator writes:
+
+| port | container | Service |
+|---|---|---|
+| `udp` | `containerPort`, `protocol: UDP` | a port of `protocol: UDP` |
+| `tcp_udp` | two `containerPort`s, TCP and UDP | two ports, `<name>-tcp` and `<name>-udp` |
+| `udp_range` | one `containerPort` of `protocol: UDP` per number | none, with loss: a Service cannot carry a range; callers reach the pods' addresses (on the host network, the node's) |
+
+The container ports list the TCP ports first, then the UDP ports, then each range. A UDP Service
+port without a name is `udp-<n>` when the Service has several ports. A workload with a range alone
+gets no Service. The network rules open each UDP port, and a range whole (`port` and `endPort`).
+The coverage entry `parts.<part>.ports` names the protocols written and `parts.<part>.ports[<i>]`
+each range, mapped with loss. The systemd generator maps each on a process: the process binds
+it, no unit is written. The weft submission refuses each as a port (`weft_network_unsupported`),
+named with its address.
+
+### Endpoints below HTTP
+
+An endpoint (block `endpoints`, layer 7) takes:
+
+| field | what | example |
+|---|---|---|
+| `layer` | `l4`: a transport listener (`udp`, `tcp`) that forwards packets; `l7` (the default): an application protocol | `l4` |
+| `dedicated` | `true`: a load balancer of its own; `false` (the default): the target's shared entry | `true` |
+
+The checker refuses another value of either (`unknown_value`). The Kubernetes generator writes a
+dedicated endpoint as a Service of type `LoadBalancer` named after the endpoint, in the namespace
+of the one workload its links reach (`from: <endpoint>`), selecting that workload's pods. Its ports
+are those the links name by `to_port` (by name or number; every served port when a link names
+none), each with its protocols: a `tcp_udp` port is a TCP and a UDP port of the load balancer
+(mixed protocols, Kubernetes 1.26 or later); a range has no Service port (loss). The coverage of
+the endpoint, of its border entry and of a link to it names `Service <namespace>/<endpoint>
+(LoadBalancer)`. A dedicated endpoint whose links reach no workload or more than one, or no port a
+Service carries, is refused (`dedicated_endpoint_unmapped`). An endpoint that is not dedicated
+has no Kubernetes form, as before (`block_unmapped`). The systemd generator refuses every endpoint
+(`block_no_systemd_form`); the weft submission refuses it (`weft_network_unsupported`), named
+with its layer and whether it is dedicated.
+
+### Host network
+
+A workload of kind `service`, `agent` or `frontend` may need `network: host`
+(`cloud.workloads.Workload.network`, `cloud.workloads.NetworkNeed`, beside `isolated`): it runs
+on its node's own network and its ports are the node's. It is a placement need, granted by the
+binding per workload:
+
+```yaml
+grants:
+  host_network: [signalling, media]
+```
+
+Admission refuses a workload that needs the host network and that the binding does not grant it
+(`host_network_ungranted`, at `parts.<part>.network`): `generate kubernetes` without a binding, or
+with a binding that does not name the part, writes nothing. Granted, the pod spec gets
+`hostNetwork: true` and `dnsPolicy: ClusterFirstWithHostNet` (it keeps the cluster's names), with
+loss: the network rules of most network plugins do not select a pod on the host network. A grant
+of a part that does not need it is listed with loss and writes nothing. The checker refuses
+another value of `network` (`unknown_value`). The systemd generator refuses a service, an agent
+and a frontend as a whole, its need with it; a process takes no `network` (`unknown_field`). The
+weft submission refuses it by name (`weft_host_network_unsupported`).
+
+A workload on the host network that serves a port has its instances on distinct nodes: two of
+them would bind the same port of one node, and the scheduler places no such pair together. The
+architecture check reads that as a required spread over nodes (§ Journeys and single points of
+failure).
+
 ## Hosts
 
 An architecture may run on hosts rather than in a cluster: a workstation, a build host, a leased
@@ -950,8 +1038,8 @@ quote it.
 
 A served port (`cloud.workloads.ServedPort`) has one address: `{tcp: <n>}` (or `{port: <n>}`, the
 form the translators write; a bare number is the same on every address), `{unix: <path>}` or
-`{fifo: <path>}`, with an optional `name`; `bind` and `protocol` apply to TCP only. A unix socket
-or a FIFO is reached on its host's file system: a link to one names it in `to_port` and takes no
+`{fifo: <path>}` (or one of § Ports below HTTP), with an optional `name`; `bind` and `protocol`
+apply to TCP only. A unix socket or a FIFO is reached on its host's file system: a link to one names it in `to_port` and takes no
 `protocol` word, since the protocol is the kind of the port. The checker refuses a link to a unix
 or FIFO port from a part outside the target's scope (`socket_cross_scope`), and a port with no
 single address, a relative socket path or a `bind` on a socket (`unknown_value`). The Kubernetes
@@ -1024,6 +1112,7 @@ workloads, a template unit and settings passed through).
 | unix or FIFO port, `activation: socket` | `<part>-<port>.socket` with `ListenStream=` or `ListenFIFO=`, `Accept=no`, `FileDescriptorName=<port>`, and the service's `Sockets=` |
 | unix or FIFO port, `activation: none` | no unit: bound by the process |
 | TCP port | no unit: the process binds it; below 1024 for a user other than root, loss (no `CAP_NET_BIND_SERVICE` is granted) |
+| UDP port, `tcp_udp` port, range of UDP ports (§ Ports below HTTP) | no unit: the process binds it, mapped and named with its protocol; below 1024 for a user other than root, loss |
 | host directory | `ReadOnlyPaths=` at its own path for `mode: ro`, `BindPaths=` or `BindReadOnlyPaths=` at another; read-write at its own path, `ReadWritePaths=` only when a protection setting (`ProtectSystem=`, `ProtectHome=`) is on, else no line |
 | `scratch` | `RuntimeDirectory=<rel>` in memory at `/run/<rel>` (system unit) or `${runtime_dir}/<rel>` (user unit); `StateDirectory=<rel>` on disk at `/var/lib/<rel>` (system unit), with loss: kept, never emptied; a `size` is a loss; another path is refused (`scratch_no_systemd_form`), § Scratch directories |
 | `${runtime_dir}`, `${home}`, `${instance}` in a path, a word of `command` or `prestart`, an `environment` value or an `environment_files` path | `%t`, `%h`, `%i`, wherever they stand |
@@ -1124,7 +1213,7 @@ format `cloudspec-weft-submission/1`:
   | `weft_service_unsupported` | a workload of kind `service` |
   | `weft_kind_unsupported` | a workload of kind `agent` or `frontend` |
   | `weft_process_unsupported` | a workload of kind `process` (§ Hosts) |
-  | `weft_network_unsupported` | a TCP port, a contract port, an egress destination, a link, an ingress on the border, an `endpoints` part |
+  | `weft_network_unsupported` | a TCP port, a UDP port, a `tcp_udp` port or a range of UDP ports (named with its address), a contract port, an egress destination, a link, an ingress on the border, an `endpoints` part (named with its `layer` and whether it is `dedicated`) |
   | `weft_socket_unsupported` | a unix socket or FIFO port |
   | `weft_data_link_unsupported` | a link with `data` |
   | `weft_secret_unsupported` | a secret, a variable of an `environment` from a secret, a secret file |
@@ -1151,6 +1240,7 @@ format `cloudspec-weft-submission/1`:
   | `weft_new_pid_unsupported` | `upgrade.reload.new_pid` |
   | `weft_environment_unsupported` | the `environment` of a service or an agent |
   | `weft_args_unsupported` | the `args` of a service or an agent |
+  | `weft_host_network_unsupported` | the need `network: host` of a workload (§ Host network) |
 
   The table is one constant, `crates/cloudspec/src/generate/weft/runs.rs`; it shrinks as weft
   grows.
@@ -1241,9 +1331,11 @@ journeys:
   such a link survives the failure of its target, and so of every part past it.
 - `single_point_of_failure`: a workload in the blast radius of a journey (not external) that
   - has one instance (`one_instance`; no `replicas` is one, `{value, vary}` judged by its value);
-  - has more, but no required `spread` (§ Spread) keeps them apart (`one_failure_domain`); in a
-    document that declares node pools (§ Node pools), on a pool of one zone whatever its spread,
-    and on a pool of several zones unless the spread required is over `zone`;
+  - has more, but no required `spread` (§ Spread) keeps them apart (`one_failure_domain`; a
+    workload on the host network that serves a port counts as spread over nodes, required,
+    § Host network); in a document that declares node pools (§ Node pools), on a pool of one
+    zone whatever its spread, and on a pool of several zones unless the spread required is over
+    `zone`;
   - holds an exclusive volume (`exclusive_volume`): a `resources` volume `per` it of access
     `read_write_once` (the default) or sharing `exclusive`, which one instance alone reaches, or
     a host directory (`volumes`), which ties an instance to its host.
@@ -1287,6 +1379,10 @@ result (`--check`) marks each finding's part at level `info` and lists the findi
 each reason once on two journeys, none on a part of two instances spread over nodes, and each
 spread in its manifests (`fixtures/kubernetes/journeys`). `architectures/node-pools.yaml` shows
 a workload of two instances spread over nodes on a pool of one zone, found `one_failure_domain`.
+A journey enters over any link: `architectures/l4-media.yaml` holds a call journey from a caller
+across an L4 endpoint over UDP to a signalling workload and on to a media workload, both on the
+host network, and a media journey straight to the media workload over its range of UDP ports;
+the check finds the signalling workload of one instance and nothing on the two media instances.
 
 ## Rendering by layer
 
