@@ -12,6 +12,7 @@ use serde_norway::Value;
 
 use super::{architectures, cloudspec, coverage, files, fixtures, fx, ok, scratch};
 
+mod claims;
 mod kinds;
 mod readback;
 mod round3;
@@ -187,7 +188,7 @@ fn every_construct_of_the_first_round_is_read_from_the_rendered_manifests() {
     for (k, v) in [
         ("block", "resources"),
         ("kind", "volume"),
-        ("in", "shop"),
+        ("in", "api"),
         ("access", "read_write_many"),
         ("size", "5Gi"),
         ("sharing", "shared_read_write"),

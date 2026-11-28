@@ -93,7 +93,8 @@
           "object": "architecture.document.parts.worker",
           "status": "mapped",
           "to": "parts.worker",
-          "note": "the part its unit is named after: a workload"
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
         },
         {
           "object": "units.worker.claims.volumes.cache.mount",
@@ -105,7 +106,8 @@
           "object": "architecture.document.parts.cache",
           "status": "mapped",
           "to": "parts.cache",
-          "note": "a volume, one per instance of its unit"
+          "note": "a volume, one per instance of its unit",
+          "placement": "kept"
         },
         {
           "object": "units.worker.claims.volumes.cache",

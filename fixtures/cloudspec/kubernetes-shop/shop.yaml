@@ -193,7 +193,7 @@ parts:
   uploads:
     block: resources
     kind: volume
-    in: shop
+    in: api
     access: read_write_many
     size: 5Gi
     sharing: shared_read_write

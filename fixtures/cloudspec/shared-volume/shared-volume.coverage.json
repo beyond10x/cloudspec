@@ -1,0 +1,220 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate agenticspec",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "agenticspec-deployment/1",
+        "digest": "sha256:f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7"
+      },
+      "counts": {
+        "mapped": 28,
+        "mapped_with_loss": 7,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "binding.name",
+          "status": "mapped",
+          "to": "parts.desk",
+          "note": "the bundle declares no scope; its one scope (one namespace) takes the binding's name"
+        },
+        {
+          "object": "ingress[0]",
+          "status": "mapped",
+          "to": "parts.journal.ports",
+          "note": "served on every address: a Service port; protocol http"
+        },
+        {
+          "object": "architecture.document.parts.runtime.durable_state",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.runtime.state_writers",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.runtime",
+          "status": "mapped_with_loss",
+          "to": "parts.journal",
+          "note": "packed in unit journal: runs inside its workload; the part's block has no construct of its own",
+          "placement": "packed_in",
+          "unit": "journal"
+        },
+        {
+          "object": "architecture.document.parts.indexer",
+          "status": "mapped_with_loss",
+          "to": "parts.journal",
+          "note": "packed in unit journal: runs inside its workload; the part's block has no construct of its own",
+          "placement": "packed_in",
+          "unit": "journal"
+        },
+        {
+          "object": "architecture.document.parts.reader",
+          "status": "mapped",
+          "to": "parts.reader",
+          "note": "an external principal: an actor",
+          "placement": "kept"
+        },
+        {
+          "object": "packing.document.external[0]",
+          "status": "mapped",
+          "to": "parts.reader.reach",
+          "note": "reached by a destination name"
+        },
+        {
+          "object": "units.journal",
+          "status": "mapped",
+          "to": "parts.journal",
+          "note": "a unit of kind core: a workload of kind service"
+        },
+        {
+          "object": "units.journal.code.runtime",
+          "status": "mapped",
+          "to": "parts.journal.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime"
+        },
+        {
+          "object": "units.journal.claims",
+          "status": "mapped",
+          "to": "parts.journal.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.journal.isolation",
+          "status": "mapped",
+          "to": "parts.journal.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.journal.checks.ready",
+          "status": "mapped",
+          "to": "parts.journal.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.journal.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.journal.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.journal.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.journal.claims.volumes.journal-state.mount",
+          "status": "mapped",
+          "to": "parts.journal-state.mount",
+          "note": "the volume's mount path"
+        },
+        {
+          "object": "units.journal.claims.volumes.journal-state.writers",
+          "status": "mapped",
+          "to": "parts.journal",
+          "note": "written by runtime, indexer, parts packed in workload journal, which mounts the volume; the writers have no field of their own"
+        },
+        {
+          "object": "units.journal.claims.volumes.journal-state",
+          "status": "mapped",
+          "to": "parts.journal-state",
+          "note": "a claim named after no part: volume journal-state in the workload journal, one shared by every instance, with its size and access"
+        },
+        {
+          "object": "architecture.document.links[0]",
+          "status": "mapped",
+          "to": "links[0]",
+          "note": "an end packed in a unit not named after it names that unit"
+        },
+        {
+          "object": "architecture.document.links[1]",
+          "status": "mapped_with_loss",
+          "to": "parts.journal",
+          "note": "a link between two parts packed in unit journal: inside its workload, no link"
+        },
+        {
+          "object": "architecture.document.border[0]",
+          "status": "mapped_with_loss",
+          "to": "border[0]",
+          "note": "packed in unit journal: the border names the unit, whose workload serves the part"
+        },
+        {
+          "object": "architecture.document.border",
+          "status": "mapped",
+          "to": "border",
+          "note": ""
+        },
+        {
+          "object": "architecture.name",
+          "status": "mapped",
+          "to": "architecture",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.summary",
+          "status": "mapped",
+          "to": "summary",
+          "note": ""
+        },
+        {
+          "object": "packing",
+          "status": "mapped",
+          "note": "units and external parts, read through units[], external and the parts"
+        },
+        {
+          "object": "binding.document.target.isolation",
+          "status": "mapped",
+          "note": "what the target gives; each unit's isolation (what its parts need) is checked against it"
+        },
+        {
+          "object": "binding.document.claims",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.parts",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.packing",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "runtimes.sha256:7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "contract",
+          "status": "mapped_with_loss",
+          "note": "ports, protocols and invariants of the contract have no construct in this slice"
+        },
+        {
+          "object": "requirements",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "nested",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "agents",
+          "status": "mapped",
+          "note": "none declared"
+        }
+      ]
+    }
+  ]
+}

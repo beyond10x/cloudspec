@@ -30,8 +30,9 @@
 //!   `StatefulSet` when a volume is `per` it; `Job` or `CronJob` for an agent or a service of shape `job` or
 //!   `schedule`, `DaemonSet` for a service of shape `daemon`; `workload`, any of these, for a part the generator has no form for), its
 //!   `Service` when it serves a port on every address, and the `Ingress` of a frontend's route
-//!   that is not bound to loopback. An object is found by kind, name (the part) and namespace (the
-//!   scope the part is `in`);
+//!   that is not bound to loopback; for each volume `in` a workload part, its
+//!   `PersistentVolumeClaim`, with the volume as `part`. An object is found by kind, name (the
+//!   part) and namespace (the scope the part, or the workload a volume is in, is `in`);
 //! - `claim_template_changed`: a StatefulSet of a workload part whose claim templates differ from
 //!   the volumes `per` that part (access mode, size, a volume added or removed), with its `part`:
 //!   `kubectl apply` cannot change a claim template, so the StatefulSet must be replaced. Checked
@@ -40,6 +41,9 @@
 //!   workload part whose `emptyDir` mounts differ from the part's `scratch`
 //!   (`story:workload-scratch-directories`), with its `part`: a mount at a path no entry declares,
 //!   of another medium or size limit, or read-only, and a declared entry with no mount.
+//! - `shared_volume_unmounted`: a workload object of a workload part that does not mount a volume
+//!   `in` that part (`story:shared-volume-claim`), with its `part`: no pod volume of the volume's
+//!   PersistentVolumeClaim, or no container mount of it at the volume's `mount`.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -122,6 +126,8 @@ const MSG_WORKLOAD: &str =
     "the declared architecture needs a workload object (Deployment, StatefulSet, Job, CronJob or DaemonSet) for this part; none is in the directory";
 const MSG_SCRATCH: &str =
     "an emptyDir mount of this workload differs from the scratch directories declared for its part (a path added, removed or moved, its medium or size limit, or a read-only mount)";
+const MSG_SHARED: &str =
+    "this workload does not mount a volume declared in its part (a pod volume of its PersistentVolumeClaim, mounted at the volume's mount)";
 
 /// The kinds a `workload` need accepts.
 const WORKLOAD_KINDS: [&str; 5] = ["Deployment", "StatefulSet", "Job", "CronJob", "DaemonSet"];
@@ -245,6 +251,7 @@ pub fn check_dir(dir: &Path, cov: &Path, arch: &Value) -> Result<Report, String>
     }
     for p in &pods {
         scratch_mounts(arch, p, &mut out);
+        shared_mounts(arch, p, &mut out);
     }
     Ok(Report {
         format: "cloudspec-check/1",
@@ -532,8 +539,70 @@ fn needed(arch: &Value) -> Vec<Need> {
         {
             out.push(need("Ingress", &format!("{pp}.route")));
         }
+        for (vn, _) in shared_volumes(&parts, pn) {
+            out.push(Need {
+                part: vn.to_owned(),
+                ns: ns.clone(),
+                kind: "PersistentVolumeClaim",
+                path: format!("parts.{vn}"),
+            });
+        }
     }
     out
+}
+
+/// The volumes `in` a workload part (not `per` it): its one claim each, shared by every pod.
+fn shared_volumes<'a>(parts: &[(&'a str, &'a Value)], pn: &str) -> Vec<(&'a str, &'a Value)> {
+    parts
+        .iter()
+        .filter(|(_, v)| crate::generate::shared_in(v) == Some(pn))
+        .copied()
+        .collect()
+}
+
+/// `shared_volume_unmounted`: a workload object of a workload part that does not mount a volume
+/// `in` that part as `generate kubernetes` writes it (`src/generate.rs`): a pod volume whose
+/// `persistentVolumeClaim.claimName` is the volume, and a container mount of that pod volume at
+/// the volume's `mount`. The claim itself is an `object_missing` need.
+fn shared_mounts(arch: &Value, pod: &Pod, out: &mut Vec<Violation>) {
+    let parts = entries(arch.get("parts"));
+    let Some((pn, p)) = parts
+        .iter()
+        .find(|(n, _)| *n == pod.name)
+        .filter(|(_, p)| str_at(p, &["block"]) == Some("workloads"))
+    else {
+        return;
+    };
+    if str_at(p, &["in"]).is_some_and(|ns| ns != pod.ns) {
+        return;
+    }
+    for (vn, v) in shared_volumes(&parts, pn) {
+        let want = str_at(v, &["mount"]).unwrap_or("");
+        let names: Vec<&str> = seq(pod.spec.get("volumes"))
+            .iter()
+            .filter(|x| str_at(x, &["persistentVolumeClaim", "claimName"]) == Some(vn))
+            .filter_map(|x| str_at(x, &["name"]))
+            .collect();
+        let mounted = seq(pod.spec.get("containers")).iter().any(|c| {
+            seq(c.get("volumeMounts")).iter().any(|m| {
+                str_at(m, &["name"]).is_some_and(|n| names.contains(&n))
+                    && str_at(m, &["mountPath"]).map(crate::config::trimmed)
+                        == Some(crate::config::trimmed(want))
+            })
+        });
+        if !mounted {
+            let mut x = Violation::new(
+                &pod.manifest,
+                pod.doc,
+                format!("{}.volumes", pod.prefix),
+                "shared_volume_unmounted",
+                MSG_SHARED,
+            );
+            x.part = Some((*pn).to_owned());
+            x.kind = Some(pod.kind.clone());
+            out.push(x);
+        }
+    }
 }
 
 /// A path segment: `.key`, or `["key"]` when the key holds a dot or a slash.

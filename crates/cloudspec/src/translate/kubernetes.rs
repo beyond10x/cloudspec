@@ -49,8 +49,9 @@
 //!   linked to the workloads it selects;
 //! - an Ingress puts the workloads of the Services it routes to on the `border`; its hosts and paths
 //!   are a loss;
-//! - a PersistentVolumeClaim is a `resources` volume in its scope, mounted where its workloads
-//!   mount it;
+//! - a PersistentVolumeClaim mounted by exactly one workload is a `resources` volume `in` that
+//!   workload, mounted where it mounts it; one mounted by several workloads, or by none, a volume
+//!   in its scope, which workloads mount it a loss;
 //! - a NetworkPolicy: a rule between the pods of two workloads is a link between them, one link
 //!   per pair whatever the number of rules; an `ipBlock` an egress gives is an `egress` entry of
 //!   the address; the cluster's resolver is no link; an ingress rule on UDP `port` to `endPort`
@@ -2251,39 +2252,67 @@ impl<'a> Tr<'a> {
         if !self.take(&name, &id) {
             return;
         }
-        let mut v = Mapping::new();
-        let mut notes = Vec::new();
-        v.insert(s("block"), s("resources"));
-        v.insert(s("kind"), s("volume"));
-        v.insert(s("in"), s(&ns));
-        volume_fields(&mut v, o.doc.get("spec"), &mut notes);
         let users = self
             .uses
             .get(&("PersistentVolumeClaim".into(), ns.clone(), o.name.clone()))
             .cloned()
             .unwrap_or_default();
         let paths: BTreeSet<&str> = users.iter().map(|(_, p)| p.as_str()).collect();
+        let mounters: BTreeSet<&str> = users.iter().map(|(w, _)| w.as_str()).collect();
         let who: Vec<String> = users.iter().map(|(w, p)| format!("{w} at {p}")).collect();
-        match paths.iter().collect::<Vec<_>>().as_slice() {
-            [] => notes.push("mounted by no workload".into()),
+        // Mounted by exactly one workload: a volume `in` it, one claim all its pods share.
+        let holder = match mounters.iter().collect::<Vec<_>>().as_slice() {
+            [one] => Some(**one),
+            _ => None,
+        };
+        let mut v = Mapping::new();
+        let mut losses = Vec::new();
+        v.insert(s("block"), s("resources"));
+        v.insert(s("kind"), s("volume"));
+        v.insert(s("in"), s(holder.unwrap_or(&ns)));
+        volume_fields(&mut v, o.doc.get("spec"), &mut losses);
+        let single = match paths.iter().collect::<Vec<_>>().as_slice() {
             [one] => {
                 v.insert(s("mount"), s(one));
-                notes.push(format!(
-                    "mounted by {}; the architecture names no workload that mounts a shared volume",
+                true
+            }
+            _ => false,
+        };
+        let placed = match (holder, single) {
+            (Some(w), true) => format!(
+                "a volume in the workload {w}, one claim every pod of it mounts at {}",
+                paths.iter().next().copied().unwrap_or_default()
+            ),
+            (Some(w), false) => {
+                losses.push(format!(
+                    "mounted at several paths ({}): no mount written",
                     who.join(", ")
                 ));
+                format!("a volume in the workload {w}")
             }
-            _ => notes.push(format!(
-                "mounted at several paths ({}): no mount written",
-                who.join(", ")
-            )),
-        }
+            (None, _) if users.is_empty() => {
+                losses.push("mounted by no workload".into());
+                format!("a volume in scope {ns}")
+            }
+            (None, _) => {
+                losses.push(format!(
+                    "mounted by several workloads ({}): a volume `in` a workload names one, so it stays in its scope and which workloads mount it is not written",
+                    who.join(", ")
+                ));
+                if !single {
+                    losses.push("mounted at several paths: no mount written".into());
+                }
+                format!("a volume in scope {ns}")
+            }
+        };
         v.insert(s("source"), source(self.digest, &id));
-        self.step.loss(
-            &id,
-            Some(&format!("parts.{name}")),
-            &format!("a volume in scope {ns}; {}", notes.join("; ")),
-        );
+        let to = format!("parts.{name}");
+        if losses.is_empty() {
+            self.step.mapped(&id, &to, &placed);
+        } else {
+            self.step
+                .loss(&id, Some(&to), &format!("{placed}; {}", losses.join("; ")));
+        }
         self.volumes.push((name, v));
     }
 

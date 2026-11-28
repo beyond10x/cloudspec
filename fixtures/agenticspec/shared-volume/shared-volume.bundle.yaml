@@ -1,0 +1,59 @@
+format: agenticspec-deployment/1
+generator: agenticspec 0.5.0
+architecture:
+  name: journal
+  document:
+    format: agenticspec-architecture/1
+    architecture: journal
+    summary: One unit that packs a runtime and an indexer; the runtime keeps durable state that both write, on one volume of the unit shared by its instances.
+    parts:
+      runtime: {block: runtime, durable_state: true, state_writers: [runtime, indexer]}
+      indexer: {block: loop}
+      reader: {block: principal, kind: human}
+    links:
+    - {from: reader, to: runtime, carries: request}
+    - {from: runtime, to: indexer, carries: task}
+    border: [runtime]
+binding:
+  name: desk
+  document:
+    format: agenticspec-binding/1
+    binding: desk
+    architecture: journal
+    target: {isolation: container}
+packing:
+  strategy: units
+  document:
+    units:
+    - {name: journal, kind: core, parts: [runtime, indexer], replicas: 1}
+    external:
+    - {part: reader, kind: principal, reach: {name: reader}}
+external: []
+units:
+- name: journal
+  kind: core
+  parts: [runtime, indexer]
+  replicas: 1
+  code: {runtime: "sha256:7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a"}
+  claims:
+    accelerators: 0
+    cpu_millis: 500
+    memory_mib: 256
+    volumes:
+    - {name: journal-state, per_instance: false, writers: [runtime, indexer], size: 1Gi, access: read_write_once, mount: /var/lib/journal}
+  isolation: none
+  checks:
+    ready: {kind: http, path: /ready, port: 8080}
+  egress: []
+  secrets: []
+  roles: []
+ingress:
+- {unit: journal, part: runtime, ingress: web, protocol: http, port: 8080, bind: all}
+requirements: []
+nested: {}
+agents: {}
+runtimes:
+  sha256:7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a:
+    image: registry.example/journal
+    name: journal
+digest: sha256:f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7

@@ -50,7 +50,7 @@
 //!   or an entry with a path that is not absolute, `scratch_path_twice`: two scratch directories
 //!   of one workload on one path, and `scratch_path_overlaps`: a scratch path equal to, inside or
 //!   holding a secret file, a host directory or the mount of a volume per instance of the
-//!   workload (`story:workload-scratch-directories`); a scratch path relative to the deploying
+//!   workload or `in` it (`story:workload-scratch-directories`); a scratch path relative to the deploying
 //!   user is `deployer_path_without_deployer` as the other paths are;
 //! - `spread_single_instance`: a required `spread` on a service, an agent or a frontend of one
 //!   instance; a spread that is no `{over: node | zone, required?: <bool>}` is `unknown_value`
@@ -876,7 +876,7 @@ fn config(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
 
 /// The paths mounted into a workload part other than its scratch directories, each with the
 /// object path that names it: its secret files, its host directories (`mount`, or `host_path`
-/// when the mount is `same`) and the `mount` of each volume per instance of it.
+/// when the mount is `same`) and the `mount` of each volume per instance of it or `in` it.
 fn mounted<'a>(
     pn: &str,
     pp: &str,
@@ -897,7 +897,8 @@ fn mounted<'a>(
         }
     }
     for (vn, v) in parts {
-        if str_at(v, &["block"]) == Some("resources") && str_at(v, &["per"]) == Some(pn) {
+        let per = str_at(v, &["block"]) == Some("resources") && str_at(v, &["per"]) == Some(pn);
+        if per || crate::generate::shared_in(v) == Some(pn) {
             if let Some(m) = str_at(v, &["mount"]) {
                 out.push((format!("parts.{vn}.mount"), m));
             }

@@ -9,8 +9,8 @@
         "digest": "sha256:24dc7dcdd1d34e6a2ab6666c36452ac4aebeb79346cfef5c311e275a89f12f42"
       },
       "counts": {
-        "mapped": 27,
-        "mapped_with_loss": 5,
+        "mapped": 28,
+        "mapped_with_loss": 4,
         "refused": 0
       },
       "entries": [
@@ -180,9 +180,9 @@
         },
         {
           "object": "PersistentVolumeClaim default/cache",
-          "status": "mapped_with_loss",
+          "status": "mapped",
           "to": "parts.cache-cache",
-          "note": "a volume in scope default; mounted by cache at /var/lib/cache; the architecture names no workload that mounts a shared volume"
+          "note": "a volume in the workload cache, one claim every pod of it mounts at /var/lib/cache"
         },
         {
           "object": "namespace default",

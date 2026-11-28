@@ -82,7 +82,8 @@
           "object": "architecture.document.parts.front",
           "status": "mapped",
           "to": "parts.front",
-          "note": "the part its unit is named after: a workload"
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
         },
         {
           "object": "units.index",
@@ -133,13 +134,15 @@
           "object": "architecture.document.parts.index",
           "status": "mapped",
           "to": "parts.index",
-          "note": "the part its unit is named after: a workload"
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
         },
         {
           "object": "architecture.document.parts.user",
           "status": "mapped",
           "to": "parts.user",
-          "note": "an external principal: an actor"
+          "note": "an external principal: an actor",
+          "placement": "kept"
         },
         {
           "object": "external[0]",

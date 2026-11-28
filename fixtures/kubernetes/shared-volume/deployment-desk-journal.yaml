@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: journal
+  namespace: desk
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: journal
+  annotations:
+    cloudspec/part: journal
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7
+    cloudspec/source-path: units.journal
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: journal
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: journal
+      annotations:
+        cloudspec/part: journal
+        cloudspec/source-format: agenticspec-deployment/1
+        cloudspec/source-digest: sha256:f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7
+        cloudspec/source-path: units.journal
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: journal
+        image: registry.example/journal@sha256:7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a
+        ports:
+        - containerPort: 8080
+        resources:
+          requests:
+            cpu: 500m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8080
+        volumeMounts:
+        - name: journal-state
+          mountPath: /var/lib/journal
+      volumes:
+      - name: journal-state
+        persistentVolumeClaim:
+          claimName: journal-state

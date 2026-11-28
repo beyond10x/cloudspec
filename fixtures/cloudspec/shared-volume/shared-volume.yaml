@@ -1,0 +1,71 @@
+format: cloudspec-architecture/1
+architecture: journal
+summary: One unit that packs a runtime and an indexer; the runtime keeps durable state that both write, on one volume of the unit shared by its instances.
+source:
+  format: agenticspec-deployment/1
+  digest: sha256:f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7
+  path: architecture.document
+parts:
+  desk:
+    block: scope
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7
+      path: binding.name
+  reader:
+    block: actors
+    kind: human
+    external: true
+    reach:
+      name: reader
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7
+      path: architecture.document.parts.reader
+  journal:
+    block: workloads
+    kind: service
+    in: desk
+    replicas: 1
+    image: registry.example/journal@sha256:7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a
+    claims:
+      cpu_millis: 500
+      memory_mib: 256
+    isolation: none
+    ports:
+    - port: 8080
+      bind: all
+      name: http
+      protocol: http
+    checks:
+      ready:
+        kind: http
+        path: /ready
+        port: 8080
+    secrets: []
+    egress: []
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7
+      path: units.journal
+  journal-state:
+    block: resources
+    kind: volume
+    in: journal
+    access: read_write_once
+    size: 1Gi
+    mount: /var/lib/journal
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7
+      path: units.journal.claims.volumes.journal-state
+links:
+- from: reader
+  to: journal
+  carries: request
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7
+    path: architecture.document.links[0]
+border:
+- journal

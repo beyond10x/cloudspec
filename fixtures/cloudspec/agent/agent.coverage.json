@@ -87,7 +87,8 @@
           "object": "architecture.document.parts.assistant",
           "status": "mapped",
           "to": "parts.assistant",
-          "note": "the part its unit is named after: a workload"
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
         },
         {
           "object": "units.digest",
@@ -145,7 +146,8 @@
           "object": "architecture.document.parts.digest",
           "status": "mapped",
           "to": "parts.digest",
-          "note": "the part its unit is named after: a workload"
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
         },
         {
           "object": "units.nightly",
@@ -203,7 +205,8 @@
           "object": "architecture.document.parts.nightly",
           "status": "mapped",
           "to": "parts.nightly",
-          "note": "the part its unit is named after: a workload"
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
         },
         {
           "object": "architecture.document.border",

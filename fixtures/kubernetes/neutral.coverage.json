@@ -100,13 +100,15 @@
           "object": "architecture.document.parts.control-plane-server",
           "status": "mapped",
           "to": "parts.control-plane-server",
-          "note": "the part its unit is named after: a workload"
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
         },
         {
           "object": "architecture.document.parts.operator",
           "status": "mapped",
           "to": "parts.operator",
-          "note": "an external principal: an actor"
+          "note": "an external principal: an actor",
+          "placement": "kept"
         },
         {
           "object": "packing.document.external[0]",
@@ -123,7 +125,8 @@
           "object": "architecture.document.parts.state",
           "status": "mapped",
           "to": "parts.state",
-          "note": "a volume, one per instance of its unit"
+          "note": "a volume, one per instance of its unit",
+          "placement": "kept"
         },
         {
           "object": "units.control-plane-server.claims.volumes.state",
