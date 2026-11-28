@@ -14,11 +14,15 @@
 //! - `unknown_protocol`: a link `protocol` outside `LinkProtocol` (`blocks/9-composition/`);
 //! - `unknown_value`: an enum field with a value outside its list, or a `kind` the part's block
 //!   does not have;
-//! - the rules on the constructs of a host and its scopes, in `rules.rs`.
+//! - the rules on the constructs of a host and its scopes, in `rules.rs`;
+//! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`.
 //!
-//! `subject` is the part, the link written `from->to:carries`, or the name on the border. Fields
-//! are checked one level deep: a part's or a link's own fields, not the members of their values.
+//! `subject` is the part, the link written `from->to:carries`, the name on the border, or the
+//! contract. Fields are checked one level deep: a part's or a link's own fields, not the members
+//! of their values. A `cloudspec-contract/1` document given to `cloudspec check` is checked for
+//! its form alone (`contract_form`).
 
+mod contracts;
 pub mod format;
 mod rules;
 
@@ -34,7 +38,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 18] = [
+pub const RULES: [&str; 24] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -53,6 +57,12 @@ pub const RULES: [&str; 18] = [
     "deployer_path_without_deployer",
     "activation_form",
     "instance_without_per",
+    "contract_form",
+    "contract_remote_unsupported",
+    "unknown_contract",
+    "contract_version",
+    "guarantee_unknown",
+    "guarantee_value",
 ];
 
 const DOCUMENT: &str = "cloudspec-architecture/1";
@@ -73,6 +83,9 @@ pub struct FileReport {
     pub file: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub architecture: Option<String>,
+    /// The contract of a `cloudspec-contract/1` document.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contract: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parts: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -91,6 +104,7 @@ impl FileReport {
         FileReport {
             file: file.into(),
             architecture: None,
+            contract: None,
             parts: None,
             links: None,
             valid: false,
@@ -151,9 +165,10 @@ fn link_subject(l: &Value) -> String {
     format!("{}->{}:{}", get("from"), get("to"), get("carries"))
 }
 
-/// The violations of one architecture document, in document order: the top level, the parts,
-/// the links, the border.
-pub fn check(doc: &Value) -> Vec<Violation> {
+/// The violations of one architecture document, in document order: the top level and the
+/// contracts it names (each `from` relative to `base`, the architecture file's directory), the
+/// parts, the links, the border.
+pub fn check(doc: &Value, base: &Path) -> Vec<Violation> {
     let mut c = Checker {
         format: format::get(),
         out: Vec::new(),
@@ -170,6 +185,7 @@ pub fn check(doc: &Value) -> Vec<Violation> {
             );
         }
     }
+    let named = contracts::named(&mut c, name, doc, base);
     let parts = entries(doc.get("parts"));
     let names: BTreeSet<&str> = parts.iter().map(|(n, _)| *n).collect();
 
@@ -247,6 +263,7 @@ pub fn check(doc: &Value) -> Vec<Violation> {
             }
         }
         rules::part(&mut c, pn, p, &parts);
+        contracts::part(&mut c, &named, pn, p);
         for k in ["in", "per"] {
             if let Some(v) = p.get(k) {
                 let target = text(v).unwrap_or_default();
@@ -346,26 +363,63 @@ pub fn report(file: &str, doc: &Value) -> FileReport {
     if doc.as_mapping().is_none() {
         return FileReport::error(file, "the document is not a mapping".into());
     }
-    match str_at(doc, &["format"]) {
-        Some(DOCUMENT) => {}
-        other => {
-            return FileReport::error(file, format!("format {other:?} is not {DOCUMENT}"));
+    let violations = match str_at(doc, &["format"]) {
+        Some(DOCUMENT) => {
+            let base = Path::new(file)
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or(Path::new("."));
+            check(doc, base)
         }
-    }
-    let violations = check(doc);
+        Some(crate::contracts::FORMAT) => contract_document(doc),
+        other => {
+            return FileReport::error(
+                file,
+                format!(
+                    "format {other:?} is neither {DOCUMENT} nor {}",
+                    crate::contracts::FORMAT
+                ),
+            );
+        }
+    };
     let mut kpis: BTreeMap<&'static str, usize> = RULES.iter().map(|r| (*r, 0)).collect();
     for v in &violations {
         *kpis.entry(v.rule).or_default() += 1;
     }
+    let architecture = str_at(doc, &["format"]) == Some(DOCUMENT);
     FileReport {
         file: file.into(),
-        architecture: str_at(doc, &["architecture"]).map(Into::into),
-        parts: Some(entries(doc.get("parts")).len()),
-        links: Some(seq(doc.get("links")).len()),
+        architecture: str_at(doc, &["architecture"])
+            .filter(|_| architecture)
+            .map(Into::into),
+        contract: str_at(doc, &["contract"])
+            .filter(|_| !architecture)
+            .map(Into::into),
+        parts: architecture.then(|| entries(doc.get("parts")).len()),
+        links: architecture.then(|| seq(doc.get("links")).len()),
         valid: violations.is_empty(),
         error: None,
         violations: Some(violations),
         kpis: Some(kpis),
+    }
+}
+
+/// The form of a contract document given to `cloudspec check`: one `contract_form` per fault,
+/// at its field.
+fn contract_document(doc: &Value) -> Vec<Violation> {
+    let subject = str_at(doc, &["contract"]).unwrap_or("contract");
+    match crate::contracts::form(doc) {
+        Ok(_) => Vec::new(),
+        Err(faults) => faults
+            .into_iter()
+            .map(|f| Violation {
+                rule: "contract_form",
+                gate: true,
+                message: format!("{}: {}", f.field, f.why),
+                subject: subject.into(),
+                path: f.field,
+            })
+            .collect(),
     }
 }
 

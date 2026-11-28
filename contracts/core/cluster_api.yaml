@@ -1,0 +1,8 @@
+format: cloudspec-contract/1
+contract: cluster_api
+version: 1
+summary: The API of the cluster a workload runs on. Without a need on it a workload gets no cluster API credential.
+operations:
+- {name: call, summary: "call the API of the cluster the workload runs on"}
+kpis:
+- {id: cluster_api.call_failure_rate, event: call, measure: ratio, unit: failures_per_call}

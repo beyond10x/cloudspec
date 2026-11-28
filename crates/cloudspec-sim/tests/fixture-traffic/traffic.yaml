@@ -1,0 +1,39 @@
+format: cloudspec-sim-experiment/1
+name: traffic-fixture
+summary: >-
+  One Custom topology of a cloud with groups g0, g1 and g2 of node pools p0, p1 and p2, links
+  g0-g1 and g1-g2 open and g0-g2 closed. Node n0 sits in p0, n2 in p2. Formation f has the
+  components caller, target and idle, links caller -> target and caller -> idle, and a running
+  instance of caller on n0 and of target on n2; idle runs none. Traffic FanIn at 3 messages a
+  tick on each link for 2 ticks: caller -> target crosses 2 links a message (g0-g1-g2, the closed
+  g0-g2 is not a path), caller -> idle is unrouted.
+vars:
+  cloud: 00000000-0000-4000-8000-0000000000c1
+  formation: 00000000-0000-4000-8000-0000000000f1
+  p0: 00000000-0000-4000-8000-0000000000b0
+  p1: 00000000-0000-4000-8000-0000000000b1
+  p2: 00000000-0000-4000-8000-0000000000b2
+setup:
+  - {label: topology, command: demo.topology.CreateTopology, actor: demo.actors.Operator, input: {cloud_id: "${cloud}", kind: Custom}, expect: created, bind: {topology: topology_id}}
+  - {label: g0, command: demo.topology.AddTopologyGroup, actor: demo.actors.Operator, input: {topology_id: "${topology}", name: g0, node_pools: ["${p0}"], role: Member}, expect: added, bind: {g0: topology_group_id}}
+  - {label: g1, command: demo.topology.AddTopologyGroup, actor: demo.actors.Operator, input: {topology_id: "${topology}", name: g1, node_pools: ["${p1}"], role: Member}, expect: added, bind: {g1: topology_group_id}}
+  - {label: g2, command: demo.topology.AddTopologyGroup, actor: demo.actors.Operator, input: {topology_id: "${topology}", name: g2, node_pools: ["${p2}"], role: Member}, expect: added, bind: {g2: topology_group_id}}
+  - {label: g0-g1-open, command: demo.topology.DeclareTopologyLink, actor: demo.actors.Operator, input: {topology_id: "${topology}", from_group_id: "${g0}", to_group_id: "${g1}", crossable: true}, expect: declared}
+  - {label: g1-g2-open, command: demo.topology.DeclareTopologyLink, actor: demo.actors.Operator, input: {topology_id: "${topology}", from_group_id: "${g1}", to_group_id: "${g2}", crossable: true}, expect: declared}
+  - {label: g0-g2-closed, command: demo.topology.DeclareTopologyLink, actor: demo.actors.Operator, input: {topology_id: "${topology}", from_group_id: "${g0}", to_group_id: "${g2}", crossable: false}, expect: declared}
+  - {label: n0, command: demo.infrastructure.RegisterNode, actor: demo.actors.Operator, input: {node_pool_id: "${p0}"}, expect: registered, bind: {n0: node_id}}
+  - {label: n2, command: demo.infrastructure.RegisterNode, actor: demo.actors.Operator, input: {node_pool_id: "${p2}"}, expect: registered, bind: {n2: node_id}}
+  - {label: caller, command: demo.architecture.AddComponent, actor: demo.actors.Operator, input: {formation_id: "${formation}", name: caller}, expect: added, bind: {caller: component_id}}
+  - {label: target, command: demo.architecture.AddComponent, actor: demo.actors.Operator, input: {formation_id: "${formation}", name: target}, expect: added, bind: {target: component_id}}
+  - {label: idle, command: demo.architecture.AddComponent, actor: demo.actors.Operator, input: {formation_id: "${formation}", name: idle}, expect: added, bind: {idle: component_id}}
+  - {label: caller-target, command: demo.architecture.AddLink, actor: demo.actors.Operator, input: {formation_id: "${formation}", caller_component_id: "${caller}", target_component_id: "${target}"}, expect: added}
+  - {label: caller-idle, command: demo.architecture.AddLink, actor: demo.actors.Operator, input: {formation_id: "${formation}", caller_component_id: "${caller}", target_component_id: "${idle}"}, expect: added}
+  - {label: w-caller, command: demo.workloads.CreateWorkload, actor: demo.actors.Operator, input: {formation_id: "${formation}", component: caller}, expect: created, bind: {w_caller: workload_id}}
+  - {label: w-target, command: demo.workloads.CreateWorkload, actor: demo.actors.Operator, input: {formation_id: "${formation}", component: target}, expect: created, bind: {w_target: workload_id}}
+  - {label: w-idle, command: demo.workloads.CreateWorkload, actor: demo.actors.Operator, input: {formation_id: "${formation}", component: idle}, expect: created}
+  - {label: caller-on-n0, command: demo.workloads.StartInstance, actor: demo.actors.Operator, input: {workload_id: "${w_caller}", node_id: "${n0}", replica_index: 0}, expect: started}
+  - {label: target-on-n2, command: demo.workloads.StartInstance, actor: demo.actors.Operator, input: {workload_id: "${w_target}", node_id: "${n2}", replica_index: 0}, expect: started}
+ticks: 2
+converge_within: 0
+traffic:
+  - {name: calls, formation: "${formation}", scope: {cloud_id: "${cloud}"}, pattern: FanIn, rate: 3}

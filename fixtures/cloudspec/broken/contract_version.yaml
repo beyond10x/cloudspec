@@ -1,0 +1,51 @@
+format: cloudspec-architecture/1
+architecture: minimal
+summary: minimal.yaml with one rule broken, a provides on major 2 of a contract whose need and document are major 1.
+contracts:
+- {name: job_queue, from: ../hosted-contract/job_queue.contract.yaml}
+parts:
+  shop:
+    block: scope
+  api:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+    - {name: jobs, tcp: 7000}
+    provides:
+    - {contract: job_queue/2, port: jobs}
+  worker:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/worker@sha256:5555555555555555555555555555555555555555555555555555555555555555
+    isolation: container
+    needs:
+    - contract: job_queue/1
+  data:
+    block: resources
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  customer:
+    block: actors
+    kind: human
+    external: true
+links:
+- from: customer
+  to: api
+  carries: http
+  protocol: http
+border:
+- api

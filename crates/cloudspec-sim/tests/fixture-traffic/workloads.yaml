@@ -1,0 +1,113 @@
+domain: demo.workloads
+
+summary: >-
+  A formation's workloads, one per component, with the view WorkloadList by formation_id of
+  blocks/, and their instances on nodes with InstanceList by workload_id, which blocks/ leaves to
+  the spec that vendors it.
+
+naming:
+  wire: workloads
+  display: Workloads
+
+entities:
+  - name: demo.workloads.Workload
+    identity:
+      name: workload_id
+      type: demo.shared.WorkloadId
+    fields:
+      - name: formation_id
+        type: demo.shared.FormationId
+      - name: component
+        type: String
+    lifecycle:
+      initial: Active
+      states:
+        - Active
+      terminal: [Active]
+      transitions: []
+
+  - name: demo.workloads.Instance
+    identity:
+      name: instance_id
+      type: demo.shared.InstanceId
+    fields:
+      - name: workload_id
+        type: demo.shared.WorkloadId
+      - name: node_id
+        type: demo.shared.NodeId
+      - name: replica_index
+        type: Integer
+    lifecycle:
+      initial: Running
+      states:
+        - Running
+      terminal: [Running]
+      transitions: []
+
+commands:
+  - name: demo.workloads.CreateWorkload
+    input:
+      - {name: formation_id, type: demo.shared.FormationId}
+      - {name: component, type: String}
+    outcomes:
+      - name: created
+        creates: demo.workloads.Workload
+        instance: workload_id
+        sets:
+          formation_id: input.formation_id
+          component: input.component
+        emits: [demo.workloads.WorkloadCreated]
+        payload:
+          demo.workloads.WorkloadCreated:
+            workload_id: {generated: true}
+
+  - name: demo.workloads.StartInstance
+    input:
+      - {name: workload_id, type: demo.shared.WorkloadId}
+      - {name: node_id, type: demo.shared.NodeId}
+      - {name: replica_index, type: Integer}
+    outcomes:
+      - name: started
+        creates: demo.workloads.Instance
+        instance: instance_id
+        sets:
+          workload_id: input.workload_id
+          node_id: input.node_id
+          replica_index: input.replica_index
+        emits: [demo.workloads.InstanceStarted]
+        payload:
+          demo.workloads.InstanceStarted:
+            instance_id: {generated: true}
+
+events:
+  - name: demo.workloads.WorkloadCreated
+    fields:
+      - {name: workload_id, type: demo.shared.WorkloadId}
+  - name: demo.workloads.InstanceStarted
+    fields:
+      - {name: instance_id, type: demo.shared.InstanceId}
+
+views:
+  - name: demo.workloads.WorkloadList
+    source: demo.workloads.Workload
+    consistency: read_your_writes
+    params:
+      - {name: formation_id, type: demo.shared.FormationId}
+    filter: formation_id == param.formation_id
+    fields:
+      - {name: workload_id, type: demo.shared.WorkloadId}
+      - {name: formation_id, type: demo.shared.FormationId}
+      - {name: component, type: String}
+
+  - name: demo.workloads.InstanceList
+    source: demo.workloads.Instance
+    consistency: read_your_writes
+    params:
+      - {name: workload_id, type: demo.shared.WorkloadId}
+    filter: workload_id == param.workload_id
+    fields:
+      - {name: instance_id, type: demo.shared.InstanceId}
+      - {name: workload_id, type: demo.shared.WorkloadId}
+      - {name: node_id, type: demo.shared.NodeId}
+      - {name: replica_index, type: Integer}
+      - {name: state, type: demo.workloads.Instance.State}

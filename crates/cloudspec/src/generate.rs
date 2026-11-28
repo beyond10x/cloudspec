@@ -6,7 +6,11 @@
 //! `cloudspec/pool`, and a lease has no form (loss). A `workloads` part of kind `service` becomes
 //! a StatefulSet when a `resources` volume is `per` it (one volumeClaimTemplate per volume), else
 //! a Deployment, in the namespace of the scope it is `in`; a Service only for the ports it serves
-//! on every address (a port bound to loopback gets none). An external part is never deployed.
+//! on every address (a port bound to loopback gets none). A StatefulSet is also governed by a
+//! headless Service `<part>-headless` (`serviceName`; `clusterIP: None`, the same selector and
+//! served ports) for its pods' stable names; the ClusterIP Service carries its ingress. Network
+//! rules select pods, not Services: the headless Service needs none of its own. An external part
+//! is never deployed.
 //! Every object carries its source (format, digest, object path) as annotations.
 //!
 //! A `workloads` part of kind `agent` is lowered with loss to a container of its runtime image:
@@ -23,9 +27,10 @@
 //! other than the digest is refused, `agent_digest_mismatch`), else the document re-serialized,
 //! with loss. A check
 //! of kind `role` is the check the bound runtime declares for its step
-//! (`roles.<role>.checks.<step>`), else no probe, with loss. A contract need is listed by name,
-//! bound when the binding names an engine (`needs.<contract>.<name>.engine`), else unbound; it is
-//! never refused and writes no object.
+//! (`roles.<role>.checks.<step>`), else no probe, with loss. A contract need on a contract a part
+//! of the architecture provides (`provides`) is mapped to that part, by name; any other need is
+//! listed by name, bound when the binding names an engine (`needs.<contract>.<name>.engine`),
+//! else unbound. A need is never refused and writes no object; nor does a `provides` entry.
 //!
 //! A `workloads` part of kind `frontend` is lowered with loss to a Deployment of the image the
 //! binding's `image_build` provider built from its web bundle, a Service on its route port and an
@@ -384,7 +389,8 @@ pub fn generate(
                     })
                     .map(|(vn, v)| (*vn, *v))
                     .collect();
-                needs(&mut step, pn, p, binding);
+                needs(&mut step, &parts, seq(arch.get("links")), pn, p, binding);
+                provides(&mut step, pn, p);
                 let placement = parts
                     .iter()
                     .find(|(x, _)| *x == ns)
@@ -774,7 +780,14 @@ fn workload(
     } else {
         "; a port bound to loopback gets no containerPort and no Service"
     };
-    if ports.is_empty() {
+    let headless = format!("{pn}{HEADLESS}");
+    if ports.is_empty() && kind == "StatefulSet" {
+        step.mapped(
+            &format!("{pp}.ports"),
+            &format!("Service {headless}"),
+            &format!("no port served on every address: no containerPort, no ClusterIP Service; the governing Service {headless} of the StatefulSet has no port{lo_note}"),
+        );
+    } else if ports.is_empty() {
         step.mapped(
             &format!("{pp}.ports"),
             "",
@@ -790,7 +803,13 @@ fn workload(
                     .collect(),
             ),
         );
-        if shape == "service" {
+        if kind == "StatefulSet" {
+            step.mapped(
+                &format!("{pp}.ports"),
+                &format!("containerPort, Service {pn} and Service {headless}"),
+                &format!("Service {pn} (ClusterIP) carries the ingress; Service {headless} (clusterIP: None) is the governing Service of the StatefulSet{lo_note}"),
+            );
+        } else if shape == "service" {
             step.mapped(
                 &format!("{pp}.ports"),
                 &format!("containerPort and Service {pn}"),
@@ -1187,8 +1206,8 @@ fn workload(
         }
         _ => {
             spec.insert(s("replicas"), replicas);
-            if !vols.is_empty() {
-                spec.insert(s("serviceName"), s(pn));
+            if kind == "StatefulSet" {
+                spec.insert(s("serviceName"), s(&headless));
             }
             spec.insert(s("selector"), map([("matchLabels", selector.clone())]));
             spec.insert(s("template"), template);
@@ -1220,14 +1239,44 @@ fn workload(
                 (
                     "spec",
                     map([
-                        ("selector", selector),
+                        ("selector", selector.clone()),
                         ("ports", list(service_ports(p, &ports))),
                     ]),
                 ),
             ]),
         });
     }
+    if kind == "StatefulSet" {
+        let mut spec = Mapping::new();
+        spec.insert(s("clusterIP"), s("None"));
+        spec.insert(s("selector"), selector);
+        if !ports.is_empty() {
+            spec.insert(s("ports"), list(service_ports(p, &ports)));
+        }
+        out.push(Manifest {
+            file: format!("service-{ns}-{headless}.yaml"),
+            doc: map([
+                ("apiVersion", s("v1")),
+                ("kind", s("Service")),
+                ("metadata", meta(&headless, Some(ns), pn, prov, None)),
+                ("spec", Value::Mapping(spec)),
+            ]),
+        });
+        let ingress = if ports.is_empty() {
+            "it serves no port on every address, so no ClusterIP Service is written".to_owned()
+        } else {
+            format!("Service {ns}/{pn} (ClusterIP) carries its ingress")
+        };
+        step.mapped(
+            &pp,
+            &format!("Service {ns}/{headless}"),
+            &format!("the governing Service of StatefulSet {ns}/{pn} (serviceName): headless (clusterIP: None), the pods' stable names <pod>.{headless}.{ns}.svc; {ingress}"),
+        );
+    }
 }
+
+/// The suffix of the headless governing Service of a StatefulSet (`serviceName`).
+const HEADLESS: &str = "-headless";
 
 /// Where an agent workload's document is mounted, the name of its pod volume and the annotation
 /// that carries its digest.
@@ -1651,15 +1700,25 @@ fn ingress(
     });
 }
 
-/// The contract needs of a workload: bound when the binding names an engine for the contract and
-/// the need's name (`needs.<contract>.<name>.engine`), else listed as unbound by name. Neither
-/// writes an object in this slice, and neither is refused. A need on `container_registry` is the
-/// workload's image, resolved with it; a need on `cluster_api` is the pod's
+/// The contract needs of a workload. A need on a contract one part of the architecture provides
+/// (the one the workload links to, when several do) is resolved to that part: mapped, the part
+/// named. Any other need is left to the binding: bound when the binding names an engine for the
+/// contract and the need's name (`needs.<contract>.<name>.engine`), else listed as unbound by
+/// name. None writes an object in this slice, and none is refused. A need on `container_registry`
+/// is the workload's image, resolved with it; a need on `cluster_api` is the pod's
 /// `automountServiceAccountToken`, covered with it.
-fn needs(step: &mut Step, pn: &str, p: &Value, binding: Option<&Value>) {
+fn needs(
+    step: &mut Step,
+    parts: &[(&str, &Value)],
+    links: &[Value],
+    pn: &str,
+    p: &Value,
+    binding: Option<&Value>,
+) {
     for (i, x) in seq(p.get("needs")).iter().enumerate() {
         let obj = format!("parts.{pn}.needs[{i}]");
-        let contract = str_at(x, &["contract"]).unwrap_or("");
+        let given = str_at(x, &["contract"]).unwrap_or("");
+        let contract = crate::contracts::reference(given).0;
         if contract == CLUSTER_API {
             continue;
         }
@@ -1676,6 +1735,31 @@ fn needs(step: &mut Step, pn: &str, p: &Value, binding: Option<&Value>) {
             }
             continue;
         }
+        let found = crate::contracts::providers(parts, links, pn, contract);
+        if let [one] = found.as_slice() {
+            let port = one
+                .port
+                .map(|x| format!(" on port {x}"))
+                .unwrap_or_default();
+            step.mapped(
+                &obj,
+                &format!("parts.{}.provides[{}]", one.part, one.index),
+                &format!(
+                    "{given}: resolved to part {}{port}, which provides it; no binding read",
+                    one.part
+                ),
+            );
+            continue;
+        }
+        let several = if found.len() > 1 {
+            let names: Vec<&str> = found.iter().map(|f| f.part).collect();
+            format!(
+                "; provided by {} and no link from {pn} picks one, so left to the binding",
+                names.join(", ")
+            )
+        } else {
+            String::new()
+        };
         let (field, name) = entries(Some(x))
             .into_iter()
             .find(|(k, _)| *k != "contract")
@@ -1683,10 +1767,26 @@ fn needs(step: &mut Step, pn: &str, p: &Value, binding: Option<&Value>) {
             .unwrap_or(("name", ""));
         let engine = binding.and_then(|b| str_at(b, &["needs", contract, name, "engine"]));
         let note = match engine {
-            Some(e) => format!("{contract} {field} {name}: bound to engine {e}; no Kubernetes object for an engine in this slice"),
-            None => format!("{contract} {field} {name}: unbound, no binding names an engine (needs.{contract}.{name}.engine); no object written"),
+            Some(e) => format!("{contract} {field} {name}: bound to engine {e}; no Kubernetes object for an engine in this slice{several}"),
+            None => format!("{contract} {field} {name}: unbound, no binding names an engine (needs.{contract}.{name}.engine); no object written{several}"),
         };
         step.loss(&obj, None, &note);
+    }
+}
+
+/// What a workload provides (`provides`): mapped with no object of its own; the part's objects
+/// serve it, on the named port when one is given.
+fn provides(step: &mut Step, pn: &str, p: &Value) {
+    for (i, x) in seq(p.get("provides")).iter().enumerate() {
+        let contract = str_at(x, &["contract"]).unwrap_or("");
+        let port = str_at(x, &["port"])
+            .map(|q| format!(" on port {q}"))
+            .unwrap_or_default();
+        step.mapped(
+            &format!("parts.{pn}.provides[{i}]"),
+            "",
+            &format!("provides {contract}{port}: served by the objects of part {pn}; no object of its own"),
+        );
     }
 }
 

@@ -1,6 +1,6 @@
 format: cloudspec-format-table/1
 summary: The fields of a cloudspec-architecture/1 document that cloudspec check knows, by block and kind. Each field names where blocks/ declares it (from), or says in note that blocks/ does not declare it yet; an enum field names its type in blocks/, and extra lists values the CLI accepts that the type lacks. task format compiles this table and blocks/ into format.json.
-document: [format, architecture, summary, source, parts, links, border, parity]
+document: [format, architecture, summary, source, contracts, parts, links, border, parity]
 part: [block, in, per, external, reach, source]
 external: [kind]
 link:
@@ -46,6 +46,7 @@ blocks:
           ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
           network: {note: "network isolation of a workload; not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
+          provides: {note: "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"}
           role: {note: "roles of runtimes, layer 10; not in blocks/"}
       agent:
         fields:
@@ -68,6 +69,7 @@ blocks:
           ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
           network: {note: "network isolation of a workload; not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
+          provides: {note: "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"}
           role: {note: "roles of runtimes, layer 10; not in blocks/"}
       process:
         fields:
@@ -97,6 +99,7 @@ blocks:
           egress: {from: cloud.claims.Claim.egress_allow}
           ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); contract ports, docs/layers.md section 5, are not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
+          provides: {note: "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"}
       frontend:
         fields:
           package: {from: cloud.workloads.WebBundle, note: "kind web_bundle, the built bundle by digest"}
