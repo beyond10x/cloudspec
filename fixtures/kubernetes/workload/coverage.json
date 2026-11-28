@@ -196,7 +196,7 @@
         "digest": "sha256:fb7dd93c2a3eff069cfee2dcbd0e01be52b83f5be79ff0808cbef95370c1668c"
       },
       "counts": {
-        "mapped": 17,
+        "mapped": 18,
         "mapped_with_loss": 1,
         "refused": 0
       },
@@ -233,8 +233,8 @@
         {
           "object": "parts.worker.ports",
           "status": "mapped",
-          "to": "containerPort and Service worker",
-          "note": "a port bound to loopback gets no containerPort and no Service"
+          "to": "containerPort, Service worker and Service worker-headless",
+          "note": "Service worker (ClusterIP) carries the ingress; Service worker-headless (clusterIP: None) is the governing Service of the StatefulSet; a port bound to loopback gets no containerPort and no Service"
         },
         {
           "object": "parts.worker.claims",
@@ -280,6 +280,12 @@
           "status": "mapped",
           "to": "automountServiceAccountToken: false",
           "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.worker",
+          "status": "mapped",
+          "to": "Service local/worker-headless",
+          "note": "the governing Service of StatefulSet local/worker (serviceName): headless (clusterIP: None), the pods' stable names <pod>.worker-headless.local.svc; Service local/worker (ClusterIP) carries its ingress"
         },
         {
           "object": "border.worker",

@@ -1,0 +1,42 @@
+domain: demo.shared
+
+summary: The identifiers the domains of the fixture use.
+
+naming:
+  wire: demo
+  display: Shared
+
+types:
+  - name: demo.shared.CloudId
+    kind: newtype
+    of: Uuid
+  - name: demo.shared.NodePoolId
+    kind: newtype
+    of: Uuid
+  - name: demo.shared.NodeId
+    kind: newtype
+    of: Uuid
+  - name: demo.shared.TopologyId
+    kind: newtype
+    of: Uuid
+  - name: demo.shared.TopologyGroupId
+    kind: newtype
+    of: Uuid
+  - name: demo.shared.TopologyLinkId
+    kind: newtype
+    of: Uuid
+  - name: demo.shared.FormationId
+    kind: newtype
+    of: Uuid
+  - name: demo.shared.ComponentId
+    kind: newtype
+    of: Uuid
+  - name: demo.shared.LinkId
+    kind: newtype
+    of: Uuid
+  - name: demo.shared.WorkloadId
+    kind: newtype
+    of: Uuid
+  - name: demo.shared.InstanceId
+    kind: newtype
+    of: Uuid

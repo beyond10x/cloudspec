@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 mod agents;
 mod arch;
 mod bundles;
+mod contracts;
 mod host;
 mod render;
 mod systemd;
@@ -360,11 +361,16 @@ fn coverage_names_each_quirk_of_the_bundle() {
         .unwrap()
         .contains("the target gives container"));
 
-    // No ingress: no Service.
+    // No ingress: no ClusterIP Service, only the headless governing Service of the StatefulSet.
     assert_eq!(entry(&cov, t, "ingress")["status"], "mapped");
-    assert!(!files(&fixtures().join("kubernetes/neutral"))
-        .keys()
-        .any(|f| f.starts_with("service-")));
+    let services: Vec<String> = files(&fixtures().join("kubernetes/neutral"))
+        .into_keys()
+        .filter(|f| f.starts_with("service-"))
+        .collect();
+    assert_eq!(
+        services,
+        ["service-cluster-control-plane-server-headless.yaml"]
+    );
 
     for step in cov["steps"].as_array().unwrap() {
         assert_eq!(step["counts"]["refused"], 0);
@@ -642,6 +648,70 @@ fn a_served_port_from_ingress_gives_probes_and_a_service() {
         String::from_utf8(got["statefulset-cluster-control-plane-server.yaml"].clone()).unwrap();
     assert_eq!(sts.matches("port: 9090").count(), 2, "{sts}");
     assert!(sts.contains("containerPort: 9090") && !sts.contains("8080"));
+}
+
+#[test]
+fn every_statefulset_is_governed_by_a_headless_service_beside_its_clusterip_service() {
+    let mut seen = 0;
+    for case in std::fs::read_dir(fixtures().join("kubernetes")).unwrap() {
+        let dir = case.unwrap().path();
+        if !dir.is_dir() || dir.ends_with("broken") {
+            continue;
+        }
+        for (file, bytes) in files(&dir) {
+            if !file.starts_with("statefulset-") {
+                continue;
+            }
+            seen += 1;
+            let sts: serde_norway::Value = serde_norway::from_slice(&bytes).unwrap();
+            let name = sts["metadata"]["name"].as_str().unwrap();
+            let ns = sts["metadata"]["namespace"].as_str().unwrap();
+            let headless = format!("{name}-headless");
+            assert_eq!(
+                sts["spec"]["serviceName"].as_str(),
+                Some(headless.as_str()),
+                "{file}"
+            );
+            let svc = yaml_file(&dir.join(format!("service-{ns}-{headless}.yaml")));
+            assert_eq!(svc["metadata"]["name"].as_str(), Some(headless.as_str()));
+            assert_eq!(svc["spec"]["clusterIP"].as_str(), Some("None"), "{file}");
+            assert!(svc["spec"].get("publishNotReadyAddresses").is_none());
+            assert_eq!(
+                svc["spec"]["selector"], sts["spec"]["selector"]["matchLabels"],
+                "{file}"
+            );
+            let cov = coverage(&dir.join("coverage.json"));
+            let governing = cov["steps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|s| s["step"] == G)
+                .flat_map(|s| s["entries"].as_array().unwrap())
+                .find(|e| e["to"] == format!("Service {ns}/{headless}"))
+                .unwrap_or_else(|| panic!("{file}: no coverage entry for the headless Service"));
+            assert_eq!(governing["object"], format!("parts.{name}"));
+            let note = governing["note"].as_str().unwrap();
+            assert!(note.contains("governing Service"), "{note}");
+            let ports = entry(&cov, G, &format!("parts.{name}.ports"));
+            let clusterip = dir.join(format!("service-{ns}-{name}.yaml"));
+            if clusterip.exists() {
+                let svc_ip = yaml_file(&clusterip);
+                assert!(svc_ip["spec"].get("clusterIP").is_none());
+                assert_eq!(svc["spec"]["ports"], svc_ip["spec"]["ports"], "{file}");
+                assert_eq!(
+                    ports["to"],
+                    format!("containerPort, Service {name} and Service {headless}")
+                );
+                assert!(note.contains(&format!(
+                    "Service {ns}/{name} (ClusterIP) carries its ingress"
+                )));
+            } else {
+                assert!(svc["spec"].get("ports").is_none(), "{file}");
+                assert_eq!(ports["to"], format!("Service {headless}"));
+            }
+        }
+    }
+    assert!(seen >= 5, "{seen} StatefulSets in the golden sets");
 }
 
 #[test]

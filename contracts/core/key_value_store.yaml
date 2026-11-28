@@ -1,0 +1,19 @@
+format: cloudspec-contract/1
+contract: key_value_store
+version: 1
+summary: A key-value store. Compare-and-set is atomic per key; a key is never returned after its expiry.
+operations:
+- {name: put, summary: "write a value under a key"}
+- {name: get, summary: "read the value of a key"}
+- {name: delete, summary: "remove a key"}
+- {name: compare_and_set, summary: "write a value when the current one is the expected one", refusals: [compare_failed]}
+- {name: scan, summary: "list keys by prefix"}
+- {name: expire, summary: "end a key at its expiry"}
+refusals: [compare_failed]
+guarantees:
+  durability: [none, instance, zone, region]
+  consistency: [eventual, strong]
+kpis:
+- {id: key_value_store.get_latency_p99, event: get, measure: latency_p99, unit: ms}
+- {id: key_value_store.compare_and_set_conflicts, event: compare_and_set, measure: ratio, unit: conflicts_per_call}
+- {id: key_value_store.hit_ratio, event: get, measure: ratio, unit: hits_per_get}

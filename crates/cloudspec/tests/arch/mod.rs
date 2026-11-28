@@ -9,11 +9,16 @@ use serde_json::Value;
 
 use super::{cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T};
 
-const RULES: [&str; 17] = [
+const RULES: [&str; 23] = [
     "activation_form",
     "border_without_part",
+    "contract_form",
+    "contract_remote_unsupported",
+    "contract_version",
     "data_protocol",
     "deployer_path_without_deployer",
+    "guarantee_unknown",
+    "guarantee_value",
     "host_path_relative",
     "link_declared_twice",
     "parity_form",
@@ -22,6 +27,7 @@ const RULES: [&str; 17] = [
     "socket_cross_scope",
     "unknown_block",
     "unknown_container",
+    "unknown_contract",
     "unknown_field",
     "unknown_link_parts",
     "unknown_parity_scope",
@@ -106,6 +112,7 @@ fn the_minimal_example_is_valid_with_a_count_of_0_for_every_rule() {
 fn each_broken_architecture_is_refused_for_its_rule_alone() {
     let mut paths = Vec::new();
     yaml_files(&fixtures().join("cloudspec/broken"), &mut paths);
+    paths.retain(|p| !p.to_string_lossy().ends_with(".contract.yaml"));
     let stems: Vec<String> = paths
         .iter()
         .map(|p| p.file_stem().unwrap().to_string_lossy().into_owned())

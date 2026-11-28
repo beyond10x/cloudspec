@@ -7,7 +7,7 @@ title: A workload that realizes a contract (self-hosted engine)
 relations:
 - decomposes: epic:service-contracts
 - serves: vision:cloudspec
-revision: 1
+revision: 2
 ---
 ## Epic
 
@@ -20,5 +20,5 @@ Decomposes `epic:service-contracts`.
 
 ## Acceptance
 
-- A workload accepts `realizes: {contract, engine, guarantees}`; the check refuses a contract that does not exist and a guarantee the contract does not declare.
+- A workload accepts `provides: [{contract, engine?, port?, guarantees?}]` (one spelling with `story:contract-documents`; it replaces `realizes`); the check refuses a contract that does not exist and a guarantee the contract does not declare.
 - A binding that binds a need to such a workload admits when the declared guarantees meet the need's floor, and refuses `below_floor` otherwise.

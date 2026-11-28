@@ -5,8 +5,8 @@
 //! - `scope` parts are regions, nested by `in`; a scope with `per` is one copy per instance of
 //!   that part. A part whose `in` names a scope sits in that region.
 //! - Every other part is a node of a group: `workload`, `stream`, `need` (a part whose block is a
-//!   contract of layer 1, or that has `engines` or `floor`), `resource`, `actor`, `edge`
-//!   (layer 7 endpoints), `other`. The node's badges are its `kind`, `replicas`, `external` and
+//!   contract of a pack, `contracts/<pack>/`, or that has `engines` or `floor`), `resource`,
+//!   `actor`, `edge` (layer 7 endpoints), `other`. The node's badges are its `kind`, `replicas`, `external` and
 //!   `border` (a part on the `border`); its other properties (block, role, package, scale, served
 //!   ports, contract, engines, floor, ...) are rows of the panel `Parts`.
 //! - A workload's ports (`docs/layers.md` § 5) are the entries of `ports` that are mappings with
@@ -34,22 +34,6 @@ use serde_json::Value as Json;
 use serde_norway::Value;
 
 use crate::yaml::{entries, seq, str_at, text};
-
-/// The contracts of layer 1 (`docs/layers.md` § 1): a part whose block is one of them is a need.
-const CONTRACTS: [&str; 12] = [
-    "artifact_store",
-    "container_registry",
-    "graph_store",
-    "key_value_store",
-    "model_endpoint",
-    "pubsub",
-    "queue",
-    "record_store",
-    "semantic_store",
-    "sip_outbound_proxy",
-    "sip_registrar",
-    "stream",
-];
 
 /// The badges drawn on a node's card; every other property is a row of the panel `Parts`.
 const ON_CARD: [&str; 4] = ["kind", "replicas", "external", "border"];
@@ -93,7 +77,10 @@ fn group(p: &Value) -> &'static str {
         "resources" => "resource",
         "actors" => "actor",
         "endpoints" => "edge",
-        b if CONTRACTS.contains(&b) || p.get("engines").is_some() || p.get("floor").is_some() => {
+        b if crate::contracts::packs().contains_key(b)
+            || p.get("engines").is_some()
+            || p.get("floor").is_some() =>
+        {
             "need"
         }
         _ => "other",
