@@ -5,7 +5,10 @@
 //!   `run_as: {user}` (`story:workload-process-daemon`);
 //! - `placement_form`: a scope `placement` that is not `{host: <name>}` or `{pool: <name>,
 //!   lease: {max_hours: <n >= 1>}}` (lease optional) (`story:scope-placement`);
-//! - `unknown_value` also for an `upgrade` that is neither `restart` nor `{reload: {signal}}`.
+//! - `host_path_relative`: a workload `volumes` entry whose `host_path` is not absolute, or whose
+//!   `mount` is neither `same` nor absolute (`story:host-path-volume`);
+//! - `unknown_value` also for an `upgrade` that is neither `restart` nor `{reload: {signal}}`,
+//!   and for a `volumes` entry that is no `{host_path, mount, mode: ro | rw}`.
 
 use serde_norway::Value;
 
@@ -29,6 +32,11 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value) {
     let pp = format!("parts.{pn}");
     if str_at(p, &["block"]) == Some("workloads") && str_at(p, &["kind"]) == Some("process") {
         process(c, pn, &pp, p);
+    }
+    if str_at(p, &["block"]) == Some("workloads") {
+        if let Some(v) = p.get("volumes") {
+            volumes(c, pn, &pp, v);
+        }
     }
     if str_at(p, &["block"]) == Some("scope") {
         if let Some(v) = p.get("placement") {
@@ -69,6 +77,50 @@ fn process(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
                 pn,
                 &format!("{pp}.upgrade"),
                 format!("{pp}.upgrade: restart, or {{reload: {{signal: <NAME>}}}} with the signal's name without SIG (HUP, USR2)"),
+            );
+        }
+    }
+}
+
+/// An absolute path.
+pub fn absolute(v: Option<&Value>) -> bool {
+    v.and_then(Value::as_str).is_some_and(|x| x.starts_with('/'))
+}
+
+/// Host directories: each `{host_path: <abs>, mount: same | <abs>, mode: ro | rw}`.
+fn volumes(c: &mut Checker, pn: &str, pp: &str, v: &Value) {
+    let Some(list) = v.as_sequence() else {
+        c.add(
+            "unknown_value",
+            pn,
+            &format!("{pp}.volumes"),
+            format!("{pp}.volumes: a list of {{host_path, mount, mode}}"),
+        );
+        return;
+    };
+    for (i, x) in list.iter().enumerate() {
+        let vp = format!("{pp}.volumes[{i}]");
+        let keys: Vec<&str> = entries(Some(x)).iter().map(|(k, _)| *k).collect();
+        let form = x.as_mapping().is_some()
+            && keys.iter().all(|k| matches!(*k, "host_path" | "mount" | "mode"))
+            && matches!(str_at(x, &["mode"]), Some("ro" | "rw"));
+        if !form {
+            c.add(
+                "unknown_value",
+                pn,
+                &vp,
+                format!("{vp}: a host directory is {{host_path, mount, mode: ro | rw}}"),
+            );
+            continue;
+        }
+        let mount = x.get("mount");
+        let mount_ok = mount.and_then(Value::as_str) == Some("same") || absolute(mount);
+        if !absolute(x.get("host_path")) || !mount_ok {
+            c.add(
+                "host_path_relative",
+                pn,
+                &vp,
+                format!("{vp}: host_path is an absolute path, and mount is same or an absolute path"),
             );
         }
     }

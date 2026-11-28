@@ -269,6 +269,10 @@
                 "daemon",
                 "schedule"
               ]
+            },
+            "volumes": {
+              "from": "cloud.workloads.Workload.volumes",
+              "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]"
             }
           }
         },
@@ -390,6 +394,10 @@
             "upgrade": {
               "from": "cloud.workloads.Workload.upgrade",
               "note": "restart, or {reload: {signal}}"
+            },
+            "volumes": {
+              "from": "cloud.workloads.Workload.volumes",
+              "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]"
             }
           }
         },
@@ -449,6 +457,10 @@
             },
             "secrets": {
               "from": "cloud.secrets.Secret.name"
+            },
+            "volumes": {
+              "from": "cloud.workloads.Workload.volumes",
+              "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]"
             }
           }
         }

@@ -9,8 +9,9 @@ use serde_json::Value;
 
 use super::{cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T};
 
-const RULES: [&str; 10] = [
+const RULES: [&str; 11] = [
     "border_without_part",
+    "host_path_relative",
     "link_declared_twice",
     "placement_form",
     "run_as_missing",

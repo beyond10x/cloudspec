@@ -42,6 +42,9 @@
 //!
 //! A `workloads` part of kind `process` (a program on its scope's host, run as a host user) has no
 //! Kubernetes form and is refused by name (`process_no_kubernetes_form`).
+//! A workload's `volumes` (host directories) are `hostPath` volumes of type `Directory`,
+//! mounted at their own path for `mount: same`, read-only for `mode: ro`, mapped with loss
+//! (node-local data).
 //!
 //! The network rules of the units (default deny, one allow rule per link and per addressed egress
 //! destination) are written by [`network`].
@@ -782,9 +785,38 @@ fn workload(
             "a claim per instance, mounted at the volume's mount",
         );
     }
+    let mut pod_volumes = Vec::new();
+    // Host directories (the check refused any other form): a hostPath volume each, with loss.
+    for (i, x) in seq(p.get("volumes")).iter().enumerate() {
+        let host = str_at(x, &["host_path"]).unwrap_or("");
+        let at_path = match str_at(x, &["mount"]) {
+            Some("same") | None => host,
+            Some(m) => m,
+        };
+        let ro = str_at(x, &["mode"]) == Some("ro");
+        let name = format!("host-path-{i}");
+        let mut mount = Mapping::new();
+        mount.insert(s("name"), s(&name));
+        mount.insert(s("mountPath"), s(at_path));
+        if ro {
+            mount.insert(s("readOnly"), Value::Bool(true));
+        }
+        mounts.push(Value::Mapping(mount));
+        pod_volumes.push(map([
+            ("name", s(&name)),
+            (
+                "hostPath",
+                map([("path", s(host)), ("type", s("Directory"))]),
+            ),
+        ]));
+        step.loss(
+            &format!("{pp}.volumes[{i}]"),
+            Some(&format!("volumes.{name} (hostPath)")),
+            &format!("node-local data: the directory {host} of whichever node the pod lands on, mounted at {at_path} {}; another node holds other data or none", if ro { "read-only" } else { "read-write" }),
+        );
+    }
     // The agent document: a ConfigMap of the document by digest, mounted read-only, its path and
     // digest in the environment of the runtime.
-    let mut pod_volumes = Vec::new();
     let mut agent_digest = None;
     if let Some((d, bytes)) = &document {
         let cm = format!("{pn}-agent");

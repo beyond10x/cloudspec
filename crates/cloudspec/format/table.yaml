@@ -29,6 +29,7 @@ blocks:
           image: {from: cloud.workloads.Workload.artifact_digest}
           package: {from: cloud.workloads.Workload.package_kind, note: "an image by digest, or kind build_context (cloud.workloads.BuildContext) built by an image_build provider"}
           claims: {from: cloud.workloads.Workload.claims}
+          volumes: {from: cloud.workloads.Workload.volumes, note: "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]"}
           isolation:
             from: cloud.workloads.Workload.isolation
             enum: cloud.shared.IsolationLevel
@@ -51,6 +52,7 @@ blocks:
           replicas: {from: cloud.workloads.Service.replicas}
           package: {from: cloud.workloads.Workload.package_kind}
           claims: {from: cloud.workloads.Workload.claims}
+          volumes: {from: cloud.workloads.Workload.volumes, note: "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]"}
           isolation:
             from: cloud.workloads.Workload.isolation
             enum: cloud.shared.IsolationLevel
@@ -71,6 +73,7 @@ blocks:
           package: {from: cloud.workloads.Workload.package_kind, note: "kind process: a program run on the host"}
           command: {from: cloud.workloads.Process.command}
           claims: {from: cloud.workloads.Workload.claims}
+          volumes: {from: cloud.workloads.Workload.volumes, note: "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]"}
           isolation:
             from: cloud.workloads.Workload.isolation
             enum: cloud.shared.IsolationLevel

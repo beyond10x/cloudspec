@@ -6,11 +6,11 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/1",
-        "digest": "sha256:4384cc3bd0619dce68642b1b62e645ff079baa3232d2b56b72b9f81ba532d132"
+        "digest": "sha256:8683712f764888be82e7d86bbfe9974b7f14396203ceb84620326361e3dd0fd4"
       },
       "counts": {
         "mapped": 28,
-        "mapped_with_loss": 2,
+        "mapped_with_loss": 4,
         "refused": 0
       },
       "entries": [
@@ -78,6 +78,12 @@
           "note": ""
         },
         {
+          "object": "parts.queue.volumes[0]",
+          "status": "mapped_with_loss",
+          "to": "volumes.host-path-0 (hostPath)",
+          "note": "node-local data: the directory /var/lib/queue of whichever node the pod lands on, mounted at /data read-write; another node holds other data or none"
+        },
+        {
           "object": "parts.queue.secrets",
           "status": "mapped",
           "note": "none declared; no secret reference written"
@@ -121,6 +127,12 @@
           "status": "mapped",
           "to": "resources.requests and resources.limits",
           "note": ""
+        },
+        {
+          "object": "parts.runner.volumes[0]",
+          "status": "mapped_with_loss",
+          "to": "volumes.host-path-0 (hostPath)",
+          "note": "node-local data: the directory /srv/checkouts of whichever node the pod lands on, mounted at /srv/checkouts read-only; another node holds other data or none"
         },
         {
           "object": "parts.runner.secrets",

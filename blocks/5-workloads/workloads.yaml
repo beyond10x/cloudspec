@@ -309,6 +309,22 @@ types:
       - name: signal
         type: Optional<String>
 
+  # New in cloudspec (story:host-path-volume): a host directory mounted into a workload. `host_path`
+  # is absolute; `mount` is `same` (the directory at its own path, as every node holds the
+  # operating user's checkouts at one path) or an absolute path; `mode` read-only or read-write.
+  - name: cloud.workloads.MountMode
+    kind: enum
+    variants: [Ro, Rw]
+  - name: cloud.workloads.HostPathMount
+    kind: struct
+    fields:
+      - name: host_path
+        type: String
+      - name: mount
+        type: String
+      - name: mode
+        type: cloud.workloads.MountMode
+
   # Sketch line 269: "never, on failure, always; with a backoff".
   # weft@6798e7d:ess/4-applications/workloads.yaml:254
   - name: cloud.workloads.RestartMode
@@ -480,6 +496,9 @@ entities:
         type: Optional<cloud.workloads.RunAs>
       - name: upgrade
         type: Optional<cloud.workloads.Upgrade>
+      # story:host-path-volume: host directories mounted into each instance.
+      - name: volumes
+        type: Optional<List<cloud.workloads.HostPathMount>>
       # Axis 2, Shape (sketch lines 241-257).
       - name: shape
         type: cloud.workloads.ShapeKind
@@ -1809,6 +1828,7 @@ commands:
       - {name: isolation, type: cloud.shared.IsolationLevel}
       - {name: run_as, type: Optional<cloud.workloads.RunAs>}
       - {name: upgrade, type: Optional<cloud.workloads.Upgrade>}
+      - {name: volumes, type: Optional<List<cloud.workloads.HostPathMount>>}
       - {name: shape, type: cloud.workloads.ShapeKind}
       - {name: settings, type: cloud.workloads.ShapeSettings}
       - {name: claims, type: List<cloud.workloads.ClaimRequest>}
@@ -2005,6 +2025,7 @@ commands:
           isolation: input.isolation
           run_as: input.run_as
           upgrade: input.upgrade
+          volumes: input.volumes
           shape: input.shape
           settings: input.settings
           claims: input.claims

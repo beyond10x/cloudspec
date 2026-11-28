@@ -8,5 +8,5 @@ metadata:
   annotations:
     cloudspec/part: workstation
     cloudspec/source-format: cloudspec-architecture/1
-    cloudspec/source-digest: sha256:4384cc3bd0619dce68642b1b62e645ff079baa3232d2b56b72b9f81ba532d132
+    cloudspec/source-digest: sha256:8683712f764888be82e7d86bbfe9974b7f14396203ceb84620326361e3dd0fd4
     cloudspec/source-path: parts.workstation

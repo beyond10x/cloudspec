@@ -499,6 +499,16 @@ and a pool or neither, a lease without a pool, and a lease of less than one whol
 never reached, and the namespace shares the cluster), and a required node affinity on the node
 label `cloudspec/pool` for a pool; the lease has no Kubernetes form (loss).
 
+### Host directories
+
+A workload of kind `service`, `agent` or `process` may mount host directories:
+`volumes: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]` (`cloud.workloads.HostPathMount`).
+`mount: same` mounts the directory at its own path, for a daemon that reads the operating user's
+checkouts at the same path on every node. The checker refuses a relative `host_path` or `mount`
+(`host_path_relative`) and an entry of another form (`unknown_value`). The Kubernetes generator
+writes a `hostPath` volume of type `Directory`, mapped with loss: node-local data, whatever the
+node the pod lands on holds.
+
 ## Layout
 
 The layout is the one orgspec and agenticspec share, so metaspec reads cloudspec as a pack with no

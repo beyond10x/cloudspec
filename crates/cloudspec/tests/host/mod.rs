@@ -248,3 +248,73 @@ fn a_host_placement_is_a_node_selector_with_loss_and_a_pool_a_node_affinity() {
     assert_eq!(lease["status"], "mapped_with_loss");
     assert!(lease["note"].as_str().unwrap().contains("8 h"), "{lease}");
 }
+
+/// A process daemon under isolation none with the host directories `v` (a YAML flow list).
+fn with_volumes(name: &str, v: &str) -> String {
+    arch(
+        name,
+        &daemon(&format!(
+            "    isolation: none\n    run_as: {{user: deployer}}\n    volumes: {v}\n"
+        )),
+    )
+}
+
+#[test]
+fn a_host_directory_is_mounted_at_its_own_path_or_an_absolute_one() {
+    for (name, v) in [
+        ("same", "[{host_path: /srv/checkouts, mount: same, mode: rw}]"),
+        ("other", "[{host_path: /srv/checkouts, mount: /work, mode: ro}]"),
+        (
+            "two",
+            "[{host_path: /a, mount: same, mode: ro}, {host_path: /b, mount: /c, mode: rw}]",
+        ),
+    ] {
+        valid(&with_volumes(&format!("host-volume-{name}"), v));
+    }
+}
+
+#[test]
+fn a_relative_host_path_or_mount_is_refused_as_host_path_relative() {
+    for (name, v) in [
+        ("host", "[{host_path: srv/checkouts, mount: same, mode: rw}]"),
+        ("mount", "[{host_path: /srv/checkouts, mount: work, mode: rw}]"),
+        ("missing", "[{mount: same, mode: rw}]"),
+    ] {
+        let f = with_volumes(&format!("host-volume-bad-{name}"), v);
+        refused(&f, "host_path_relative", "poold", "parts.poold.volumes[0]");
+    }
+    for (name, v) in [
+        ("mode", "[{host_path: /srv, mount: same, mode: rwx}]"),
+        ("key", "[{host_path: /srv, mount: same, mode: ro, size: 1Gi}]"),
+        ("scalar", "[/srv]"),
+    ] {
+        let f = with_volumes(&format!("host-volume-form-{name}"), v);
+        refused(&f, "unknown_value", "poold", "parts.poold.volumes[0]");
+    }
+    let f = with_volumes("host-volume-not-list", "/srv");
+    refused(&f, "unknown_value", "poold", "parts.poold.volumes");
+}
+
+#[test]
+fn a_host_directory_is_a_host_path_volume_mapped_with_loss() {
+    let golden = fixtures().join("kubernetes/host-services");
+    let runner: serde_norway::Value = serde_norway::from_slice(
+        &std::fs::read(golden.join("deployment-build-node-runner.yaml")).unwrap(),
+    )
+    .unwrap();
+    let pod = &runner["spec"]["template"]["spec"];
+    let vol = &pod["volumes"][0];
+    assert_eq!(vol["hostPath"]["path"].as_str(), Some("/srv/checkouts"));
+    assert_eq!(vol["hostPath"]["type"].as_str(), Some("Directory"));
+    let mount = &pod["containers"][0]["volumeMounts"][0];
+    assert_eq!(mount["name"], vol["name"]);
+    assert_eq!(mount["mountPath"].as_str(), Some("/srv/checkouts"));
+    assert_eq!(mount["readOnly"].as_bool(), Some(true));
+    let cov = coverage(&golden.join("coverage.json"));
+    for (part, at) in [("runner", "/srv/checkouts"), ("queue", "/data")] {
+        let e = entry(&cov, G, &format!("parts.{part}.volumes[0]"));
+        assert_eq!(e["status"], "mapped_with_loss", "{e}");
+        let note = e["note"].as_str().unwrap();
+        assert!(note.starts_with("node-local data") && note.contains(at), "{e}");
+    }
+}

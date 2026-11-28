@@ -1,6 +1,6 @@
 format: cloudspec-architecture/1
 architecture: host-services
-summary: Two placed scopes, a workstation host and a leased build node of a pool, each with one service; the Kubernetes golden of the host constructs a cluster can hold, under fixtures/kubernetes/host-services.
+summary: Two placed scopes, a workstation host and a leased build node of a pool, each with one service mounting a host directory; the Kubernetes golden of the host constructs a cluster can hold, under fixtures/kubernetes/host-services.
 parts:
   workstation:
     block: scope
@@ -18,6 +18,8 @@ parts:
       cpu_millis: 200
       memory_mib: 128
     isolation: container
+    volumes:
+    - {host_path: /var/lib/queue, mount: /data, mode: rw}
     ports:
     - 8080
   runner:
@@ -30,6 +32,8 @@ parts:
       cpu_millis: 4000
       memory_mib: 8192
     isolation: container
+    volumes:
+    - {host_path: /srv/checkouts, mount: same, mode: ro}
     ports:
     - 2222
 links:

@@ -32,7 +32,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 10] = [
+pub const RULES: [&str; 11] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -43,6 +43,7 @@ pub const RULES: [&str; 10] = [
     "unknown_value",
     "run_as_missing",
     "placement_form",
+    "host_path_relative",
 ];
 
 const DOCUMENT: &str = "cloudspec-architecture/1";
