@@ -1,0 +1,13 @@
+type: ess-scenario/6
+domain: cloud.scope
+scenario: scope-whose-placement-allows-several-pools-is-opened
+summary: A scope whose placement allows several node pools, the first its default, is opened.
+arrange: []
+timeline:
+  - at: 2026-11-28T09:00:00Z
+    command: cloud.scope.OpenScope
+    actor: cloud.actors.ClusterOperator
+    input:
+      name: shop
+      placement: {pools: [general, arm]}
+    outcome: opened

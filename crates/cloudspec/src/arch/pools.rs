@@ -1,22 +1,27 @@
 //! Node pools in an architecture (`story:node-pools-in-architecture`, `docs/layers.md` § Node
 //! pools): a part of block `node_pool` (`cloud.infrastructure.NodePool`), named by a scope's
-//! `placement.pool` and a workload's `node.pool`.
+//! `placement.pool` or `placement.pools` (`story:scope-node-pools`, the first its default) and a
+//! workload's `node.pool`.
 //!
 //! - `node_pool_form`: a pool with no `arch`, with `zones` that are no non-empty list of distinct
 //!   names, an `autoscaled` that is no bool, an autoscaled pool without `instance_families` or
 //!   with `machine_type` or `desired_size`, a fixed pool without `machine_type` or `desired_size`
 //!   or with `instance_families` or `limits`, sizes that are no whole numbers or break
 //!   `min_size <= desired_size <= max_size`, `limits` that is no `{cpu?, memory?}` of whole
-//!   numbers of at least 1, or a taint that is no `{key, value?, effect}`;
-//! - `unknown_node_pool`: in a document that declares a node pool, a `placement.pool` or a
-//!   `node.pool` that names no `node_pool` part;
-//! - `node_arch_unmet`: a workload whose `node.arch` is not the arch of its pool;
+//!   numbers of at least 1, a taint that is no `{key, value?, effect}`, or a `label_value`
+//!   (`story:pool-label-value`) that is no non-empty name or that selects another pool too (its
+//!   `label_value`, else its name);
+//! - `unknown_node_pool`: in a document that declares a node pool, a `placement.pool`, an entry
+//!   of `placement.pools` or a `node.pool` that names no `node_pool` part;
+//! - `node_arch_unmet`: a workload whose `node.arch` is not the arch of its pool: the one it
+//!   names, else no pool its scope allows is of that arch;
 //! - `node_taint_unmet`: a taint of a workload's pool, of effect `no_schedule` or `no_execute`,
 //!   that none of its `tolerations` meets; a toleration meets a taint of its key, of its value
 //!   (any when it names none) and of its effect (any when it names none). Tolerations of another
 //!   form are `unknown_value`.
 //!
-//! A workload's pool is the one its `node.pool` names, else the pool its scope is placed on; with
+//! A workload's pool is the one its `node.pool` names, else, with a `node.arch`, the first pool
+//! its scope allows of that arch, else its scope's default ([`chosen`]); with
 //! the pool's zones it is the failure domain of `single_point_of_failure` ([`zones_of`]). The
 //! rules on the pool of a workload apply to a service, an agent and a frontend.
 
@@ -47,11 +52,68 @@ fn pool<'a>(parts: &[(&'a str, &'a Value)], name: &str) -> Option<&'a Value> {
         .map(|(_, p)| *p)
 }
 
-/// The name of a workload's pool: its `node.pool`, else the pool its scope is placed on.
+/// The value of the node-group label that selects a pool part's nodes
+/// (`story:pool-label-value`): its `label_value`, else its name.
+pub fn label_of<'a>(name: &'a str, p: &'a Value) -> &'a str {
+    str_at(p, &["label_value"])
+        .filter(|x| !x.trim().is_empty())
+        .unwrap_or(name)
+}
+
+/// The label value that selects the nodes of the pool of a name: that of its node pool part, else
+/// the name itself (a document that declares no pool).
+pub fn label_value<'a>(parts: &[(&'a str, &'a Value)], name: &'a str) -> &'a str {
+    pool(parts, name).map_or(name, |p| label_of(name, p))
+}
+
+/// The pools a scope's placement allows, its default first: `[pool]`, the names of `pools`, or
+/// none (a host placement).
+pub fn allowed(pl: &Value) -> Vec<&str> {
+    match str_at(pl, &["pool"]) {
+        Some(x) => vec![x],
+        None => seq(pl.get("pools"))
+            .iter()
+            .filter_map(Value::as_str)
+            .collect(),
+    }
+}
+
+/// How a workload's pool was chosen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Chosen {
+    /// Its own `node.pool`.
+    Named,
+    /// The first pool its scope allows whose `arch` is its `node.arch`.
+    Arch,
+    /// The default of its scope, the first pool it allows.
+    Default,
+}
+
+/// A workload's pool and how it was chosen: its `node.pool`; else, with a `node.arch`, the first
+/// pool its scope allows that is a node pool part of that arch; else its scope's default.
+pub fn chosen<'a>(
+    parts: &[(&'a str, &'a Value)],
+    pn: &'a str,
+    p: &'a Value,
+) -> Option<(&'a str, Chosen)> {
+    let n = node(p);
+    if let Some(x) = n.and_then(|n| n.pool) {
+        return Some((x, Chosen::Named));
+    }
+    let allowed = scope_placement(parts, pn).map(allowed).unwrap_or_default();
+    n.and_then(|n| n.arch)
+        .and_then(|a| {
+            allowed
+                .iter()
+                .find(|x| pool(parts, x).and_then(|np| str_at(np, &["arch"])) == Some(a))
+        })
+        .map(|x| (*x, Chosen::Arch))
+        .or_else(|| allowed.first().map(|x| (*x, Chosen::Default)))
+}
+
+/// The name of a workload's pool ([`chosen`]).
 pub fn pool_of<'a>(parts: &[(&'a str, &'a Value)], pn: &'a str, p: &'a Value) -> Option<&'a str> {
-    node(p)
-        .and_then(|n| n.pool)
-        .or_else(|| scope_placement(parts, pn).and_then(|pl| str_at(pl, &["pool"])))
+    chosen(parts, pn, p).map(|(x, _)| x)
 }
 
 /// The zones of a pool: a non-empty list of distinct non-empty names, else `None`.
@@ -146,20 +208,31 @@ fn whole(v: Option<&Value>) -> Option<Option<u64>> {
 pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)]) {
     let pp = format!("parts.{pn}");
     if is_pool(p) {
-        form(c, pn, &pp, p);
+        form(c, pn, &pp, p, parts);
         return;
     }
     let block = str_at(p, &["block"]);
-    let named = match block {
-        Some("scope") => scope_placement(parts, pn)
-            .and_then(|pl| str_at(pl, &["pool"]))
-            .map(|x| (x, format!("{pp}.placement.pool"))),
+    let named: Vec<(&str, String)> = match block {
+        Some("scope") => match scope_placement(parts, pn) {
+            Some(pl) if pl.get("pools").is_some() => allowed(pl)
+                .into_iter()
+                .enumerate()
+                .map(|(i, x)| (x, format!("{pp}.placement.pools[{i}]")))
+                .collect(),
+            Some(pl) => str_at(pl, &["pool"])
+                .map(|x| (x, format!("{pp}.placement.pool")))
+                .into_iter()
+                .collect(),
+            None => Vec::new(),
+        },
         Some("workloads") => node(p)
             .and_then(|n| n.pool)
-            .map(|x| (x, format!("{pp}.node.pool"))),
-        _ => None,
+            .map(|x| (x, format!("{pp}.node.pool")))
+            .into_iter()
+            .collect(),
+        _ => Vec::new(),
     };
-    if let Some((name, path)) = named {
+    for (name, path) in named {
         if declared(parts) && pool(parts, name).is_none() {
             let known: Vec<&str> = parts
                 .iter()
@@ -199,7 +272,7 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
             );
         }
     }
-    let Some(name) = pool_of(parts, pn, p) else {
+    let Some((name, how)) = chosen(parts, pn, p) else {
         return;
     };
     let Some(np) = pool(parts, name) else {
@@ -207,14 +280,24 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
     };
     let has = str_at(np, &["arch"]).filter(|a| ARCHES.contains(a));
     if let (Some(want), Some(has)) = (node(p).and_then(|n| n.arch), has) {
+        let several = scope_placement(parts, pn)
+            .filter(|pl| pl.get("pools").is_some())
+            .map(allowed)
+            .filter(|_| how == Chosen::Default);
         if want != has {
             c.add(
                 "node_arch_unmet",
                 pn,
                 &format!("{pp}.node.arch"),
-                format!(
-                    "{pp}.node.arch: {pn} requires {want} nodes; its pool {name} makes {has} nodes"
-                ),
+                match several {
+                    Some(list) => format!(
+                        "{pp}.node.arch: {pn} requires {want} nodes; none of the pools its scope allows ({}) makes {want} nodes",
+                        list.join(", ")
+                    ),
+                    None => format!(
+                        "{pp}.node.arch: {pn} requires {want} nodes; its pool {name} makes {has} nodes"
+                    ),
+                },
             );
         }
     }
@@ -236,7 +319,7 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
 }
 
 /// `node_pool_form` for each fault of a node pool's form.
-fn form(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
+fn form(c: &mut Checker, pn: &str, pp: &str, p: &Value, parts: &[(&str, &Value)]) {
     let mut faults: Vec<(String, String)> = Vec::new();
     let mut fault = |field: &str, why: &str| faults.push((field.to_owned(), why.to_owned()));
     match p.get("zones") {
@@ -350,6 +433,25 @@ fn form(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             }
         }
         Some(_) => fault("taints", "a list of {key, value?, effect}"),
+    }
+    if let Some(v) = p.get("label_value") {
+        match v.as_str().filter(|x| !x.trim().is_empty()) {
+            None => fault(
+                "label_value",
+                "the value of the node-group label that selects the pool's nodes, a non-empty name",
+            ),
+            Some(x) => {
+                let other = parts
+                    .iter()
+                    .find(|(n, q)| *n != pn && is_pool(q) && label_of(n, q) == x);
+                if let Some((n, _)) = other {
+                    fault(
+                        "label_value",
+                        &format!("{x} selects the nodes of pool {n} too: one label value selects one pool"),
+                    );
+                }
+            }
+        }
     }
     for (field, why) in faults {
         c.add(

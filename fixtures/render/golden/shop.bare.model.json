@@ -1,7 +1,7 @@
 {
   "format": "agenticspec-render-model/1",
   "title": "shop",
-  "summary": "A hand-written neutral architecture for the page renderer. An operator scope holds a tenant scope, which holds one sandbox per agent; a public endpoint on the border reaches the shop API, which calls the agent, publishes to a stream and needs a key-value store; the agent uses a speech engine over two parallel links; one use port has no link.",
+  "summary": "A hand-written neutral architecture for the page renderer. An operator scope holds a tenant scope, which holds one sandbox per agent; a public endpoint on the border reaches the shop API, which calls the agent, publishes to a stream and needs a key-value store; the agent uses a speech engine over two parallel links; the API faces outside with its public_channel port, and its optional use port orders has no link.",
   "regions": [
     {
       "id": "layer-1",
@@ -149,6 +149,10 @@
           "name": "scale",
           "value": "min 2, max 6, signal cloud.requests_per_second",
           "on": "panel"
+        },
+        {
+          "name": "border",
+          "value": "faces outside"
         }
       ],
       "region": "tenant-a"
@@ -362,8 +366,7 @@
       "name": "orders",
       "kind": "use",
       "direction": "out",
-      "contract": "orders/1",
-      "unresolved": true
+      "contract": "orders/1"
     },
     {
       "node": "api",
@@ -474,17 +477,7 @@
       "count": 2
     }
   ],
-  "marks": [
-    {
-      "target": {
-        "node": "api",
-        "port": "orders"
-      },
-      "name": "use_unresolved",
-      "detail": "api: required use port orders on orders/1 has no link to a provider (drawn by the renderer: no check result given)",
-      "level": "refusal"
-    }
-  ],
+  "marks": [],
   "panels": [
     {
       "title": "Links",
@@ -591,7 +584,7 @@
           "out",
           "use",
           "orders/1",
-          "true",
+          "false",
           ""
         ],
         [
@@ -683,26 +676,6 @@
           "shop.order_placed/1",
           "true",
           ""
-        ]
-      ],
-      "place": "below"
-    },
-    {
-      "title": "Refusals",
-      "columns": [
-        "part",
-        "port",
-        "rule",
-        "message",
-        "from"
-      ],
-      "rows": [
-        [
-          "api",
-          "orders",
-          "use_unresolved",
-          "api: required use port orders on orders/1 has no link to a provider (drawn by the renderer: no check result given)",
-          "renderer"
         ]
       ],
       "place": "below"

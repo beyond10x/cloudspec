@@ -123,6 +123,22 @@ impl Step {
         self.push(object, Status::Refused, None, Some(rule), note);
     }
 
+    /// Turn the mapped entry at `index` into one mapped with loss, its note `note`; any other
+    /// entry is left as it is.
+    pub fn lose(&mut self, index: usize, note: &str) {
+        let Some(e) = self.entries.get_mut(index) else {
+            return;
+        };
+        if e.status != Status::Mapped {
+            return;
+        }
+        e.status = Status::MappedWithLoss;
+        e.note = note.into();
+        self.counts.mapped -= 1;
+        self.counts.mapped_with_loss += 1;
+        self.status = self.status.max(Status::MappedWithLoss);
+    }
+
     pub fn refused(&self) -> impl Iterator<Item = &Entry> {
         self.entries.iter().filter(|e| e.status == Status::Refused)
     }
