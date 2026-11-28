@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: operator-agent
+  namespace: served-names
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: operator
+  annotations:
+    cloudspec/part: operator
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:8c4cbdc5ef39f37ed453c74e15740a7d32b05de8c667404026c518354fccd3cc
+    cloudspec/source-path: units.operator
+    cloudspec/agent-digest: sha256:d8c0e5fc773801390e7d63d84585821ee37748788f2c44c3f77df1517331f04a
+data:
+  agent.yaml: |
+    format: loom.agent/1
+    agent:
+      id: operator
+      name: Operator
+      brief: >-
+        You act for the owner. Take each prompt, order coding agents to do the work, answer their
+        questions, and ask the owner only what you cannot decide.
+    model:
+      roles:
+        - {role: agent, model: frontier}

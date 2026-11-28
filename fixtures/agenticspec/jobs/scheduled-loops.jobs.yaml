@@ -107,7 +107,7 @@ architecture:
   sha256: sha256:2af94059ae00c1db726e3b40ce42186064d1120bda2b4e26694d29dc14ba76f4
 nested: {}
 contract:
-  digest: sha256:e8db8310da92e8bd3bda082c9b689d000f28c2a519109a6189f44b2a8f58c49a
+  digest: sha256:f2f21120b25658c622735635705cfe0e6c7d02f7e127cfa11c15fd79663b1947
   document:
     architecture: scheduled-loops
     border: []
@@ -478,7 +478,7 @@ contract:
       port: resource.claim
       protocol: RequestClaim (GrantClaim (ExpireClaim | KillClaim | ReleaseClaim) | WithdrawClaim)
       settings: {}
-    ports_digest: b257c8de9607627a0d6f6d4b6786198c766bb2811aee55627f8a1c1c1b09e99e
+    ports_digest: b15d64e933666f8197d47725974b75177f483b718749bb8a0d47a781dde929e1
 binding:
   digest: sha256:38277983d86061676435359c2dfd647066b6bf400f9eeba544e4069765b90ba6
   document:
@@ -609,6 +609,36 @@ units:
     port: trigger.schedule
     settings:
       every: 1h
+  - instances: 1
+    part: control
+    port: architecture.actions
+    settings:
+      ingress: operator
+      protocol: http
+  - instances: 1
+    part: control
+    port: architecture.command
+    settings:
+      ingress: operator
+      protocol: http
+  - instances: 1
+    part: control
+    port: architecture.describe
+    settings:
+      ingress: operator
+      protocol: http
+  - instances: 1
+    part: control
+    port: architecture.feed
+    settings:
+      ingress: operator
+      protocol: event_stream
+  - instances: 1
+    part: control
+    port: architecture.read
+    settings:
+      ingress: operator
+      protocol: http
   - instances: 1
     part: gateway
     port: gateway.call
@@ -799,4 +829,4 @@ runtimes:
     image: agenticspec-core
     name: core
     tag: dev
-digest: sha256:e7eb42ed2ba106398292bccf235604168e61985c687144d34a9dd400054d8bfe
+digest: sha256:c2f1523140a736ecb1951b92bd3d9e4c4e1ad0ab8416d210d183870ae095f93a

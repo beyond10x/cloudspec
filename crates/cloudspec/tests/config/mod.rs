@@ -21,7 +21,7 @@ const HOST: &str = "architectures/workload-config-host.yaml";
 const S: &str = "generate systemd";
 const W: &str = "generate weft";
 
-/// The 277e0e5 bundles whose gateway unit has a `config`: the case and the bundle's file stem.
+/// The 033f7f9 bundles whose gateway unit has a `config`: the case and the bundle's file stem.
 const CONFIGURED: [(&str, &str); 2] = [
     ("split", "workstation.split"),
     ("operator-ui", "workstation.operator-ui"),

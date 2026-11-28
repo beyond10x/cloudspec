@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: operator
     cloudspec/source-format: agenticspec-deployment/1
-    cloudspec/source-digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+    cloudspec/source-digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
     cloudspec/source-path: units.operator
 spec:
   replicas: 1
@@ -24,7 +24,7 @@ spec:
       annotations:
         cloudspec/part: operator
         cloudspec/source-format: agenticspec-deployment/1
-        cloudspec/source-digest: sha256:0137fcd9415dc3032327b7efedd669cd298ae95131d6e7b9d6309c2e79c1fdd9
+        cloudspec/source-digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
         cloudspec/source-path: units.operator
         cloudspec/agent-digest: sha256:d8c0e5fc773801390e7d63d84585821ee37748788f2c44c3f77df1517331f04a
         egress.cloudspec/destinations: chat-relay,owner

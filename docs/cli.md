@@ -227,6 +227,18 @@ cargo run -p cloudspec -- translate agenticspec \
 What a bundle's parts become: [Frontends](layers.md#frontends) and
 [Workload ports](layers.md#5-workload-ports).
 
+From agenticspec 033f7f9 a bundle carries three more forms:
+
+- a unit's Interface ports (`ports` entries with `settings: {ingress, protocol}`): each is read as
+  the served port of the export it names; a unit whose Interface ports disagree with its ingress
+  entries is refused (`unit_ports_mismatch`). See
+  [Ports of an agenticspec unit](layers.md#ports-of-an-agenticspec-unit).
+- an environment value `{served_names: host_port}`: the bundle carries the text agenticspec filled
+  in, and the workload's `environment` gets that text. See
+  [Environment, arguments and secret files](layers.md#environment-arguments-and-secret-files).
+- a UI unit's `upstream.secret`: refused (`upstream_secret_unsupported`), because a frontend holds
+  no secret. See [Frontends](layers.md#frontends).
+
 ## translate kubernetes
 
 ```text

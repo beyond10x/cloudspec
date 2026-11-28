@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: core
     cloudspec/source-format: agenticspec-deployment/1
-    cloudspec/source-digest: sha256:e7eb42ed2ba106398292bccf235604168e61985c687144d34a9dd400054d8bfe
+    cloudspec/source-digest: sha256:c2f1523140a736ecb1951b92bd3d9e4c4e1ad0ab8416d210d183870ae095f93a
     cloudspec/source-path: units.core
 spec:
   podSelector:

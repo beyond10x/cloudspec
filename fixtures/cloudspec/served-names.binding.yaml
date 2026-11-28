@@ -1,0 +1,7 @@
+binding: served-names
+architecture: workstation
+roles:
+  agent-runtime:
+    image: registry.example/agent-runtime@sha256:0000000000000000000000000000000000000000000000000000000000000002
+target:
+  registry: registry.example:5000/workstation
