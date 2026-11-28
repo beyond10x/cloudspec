@@ -6,20 +6,23 @@
 //! keys sorted, no white space). The coverage says which parts weft runs today, by the table of
 //! [`runs`]: a workload of kind `snippet` (one bounded command) maps; a host process maps with
 //! its command, `run_as` deployer (the one host user weft takes today), each prestart
-//! step that is not privileged, `stop`, `restart`, `per`, each host directory at its own
-//! path, each TCP port, unix socket and FIFO weft serves, each egress as a claim or as the link it
-//! names, each `${instance}` of its command or environment and each `${home}` or `${runtime_dir}`
-//! of its command, environment, host directories or socket paths, unless weft would run it
-//! otherwise than written ([`process_row`]); a scope's placement maps (its lease with loss), a
-//! placement of several `pools` is refused by name (weft reads one pool of a scope); a link maps
-//! on the served port that carries it ([`carrier`]), a data link with loss (weft records it and
-//! moves no data); a border part maps; the text variables of an environment and the arguments of
-//! a service or an agent map. Every other workload kind (service, agent, ess_system, frontend), a
-//! port weft does not serve, a contract port, an egress weft cannot read, a link no served port
-//! carries, an endpoint, a secret, a volume, a host directory of a service or an agent, a parity,
-//! a socket activation, a path of the deploying user where weft does not write it, a variable
-//! from a secret, a secret file, a scratch directory and the other host settings of a process
-//! (limits, priority, environment files, `new_pid`, a prestart `${instance}`) is refused by name
+//! step that is not privileged, `stop`, `restart`, `per`, `limits` (but `open_files`),
+//! `priority`, each environment file, `upgrade`, a `ready` check of kind `exec`, each host
+//! directory at its own path, each TCP port, unix socket and FIFO weft serves, each egress as a
+//! claim or as the link it names, each `${instance}` of its command or environment and each
+//! `${home}` or `${runtime_dir}` of its command, environment, host directories, socket paths or
+//! environment file paths, unless weft would run it otherwise than written ([`process_row`]); a
+//! scope's placement maps (its lease with loss), a placement of several `pools` is refused by
+//! name (weft reads one pool of a scope); a parity maps (weft places by the named facts); a link
+//! maps on the served port that carries it ([`carrier`]), a data link with loss (weft records it
+//! and moves no data); a border part maps; the text variables of an environment and the
+//! arguments of a service or an agent map. Every other workload kind (service, agent,
+//! ess_system, frontend), a port weft does not serve, a contract port, an egress weft cannot
+//! read, a link no served port carries, an endpoint, a secret, a volume, a host directory of a
+//! service or an agent, a socket activation, a path of the deploying user where weft does not
+//! write it, a variable from a secret, a secret file, a scratch directory and the other host
+//! settings of a process (`limits.open_files`, a stop weft does not keep, `new_pid: true`, a
+//! check the node does not run, a prestart or environment file `${instance}`) is refused by name
 //! with the note "weft does not run this yet". The architecture check runs first and refuses as
 //! in every other command. As the Kubernetes generator does, the file is written and a refusal
 //! makes the exit code 1.
@@ -204,11 +207,13 @@ fn deployer_path(step: &mut Step, object: &str, path: &str, written: bool) {
 
 /// Whether weft writes `${home}` and `${runtime_dir}` of the node's deploying user into the word
 /// at `object`: a word of the command or a value of the environment of a process
-/// (weft@a8157dd:product/cloud/crates/weft-impl/src/placement.rs, `with_deployer`). A prestart
-/// word and an environment file path it leaves as written.
+/// (weft@a8157dd:product/cloud/crates/weft-impl/src/placement.rs, `with_deployer`), and the path
+/// of an environment file (weft@53f0b29, `files_with_deployer`). A prestart word it leaves as
+/// written.
 fn deployer_written(object: &str) -> bool {
     object.contains(".command[") && !object.contains(".prestart[")
         || object.contains(".environment.")
+        || object.contains(".environment_files[")
 }
 
 /// Each word of a `command`, a `prestart` command, an `environment` value and an
@@ -226,23 +231,48 @@ fn deployer_words(step: &mut Step, pp: &str, p: &Value, process: bool) {
     }
 }
 
-/// The host settings of a process (`story:systemd-unit-fidelity`): `stop`, each `prestart`
-/// command and `restart` map (weft takes them); `per` on a placed scope and each word of the
-/// command or environment naming `${instance}` map (the Daemon's node_selector, the scope
-/// node's name); `limits`, `priority`, each `environment_files` entry, `per` on a scope with no
-/// placement, a `${instance}` weft does not resolve and `upgrade.reload.new_pid` are refused by
-/// name.
+/// The host settings of a process (`story:systemd-unit-fidelity`, `story:weft-single-rules`):
+/// `limits` (but `open_files`), `priority`, `stop`, each `prestart` command, `restart`, each
+/// `environment_files` entry, `upgrade` and a `ready` check of kind `exec` map (weft takes them);
+/// `per` on a placed scope and each word of the command or environment naming `${instance}` map
+/// (the Daemon's node_selector, the scope node's name); `limits.open_files`, a stop weft does not
+/// keep, an environment file whose path names `${instance}`, `per` on a scope with no placement,
+/// a `${instance}` weft does not resolve, `upgrade.reload.new_pid: true` and every other check
+/// are refused by name.
 fn host_settings(step: &mut Step, pp: &str, pn: &str, p: &Value, parts: &[(&str, &Value)]) {
-    for (field, row) in [("limits", runs::LIMITS), ("priority", runs::PRIORITY)] {
-        if p.get(field).is_some() {
-            let lost = runs::member(field).lost;
+    if let Some(l) = p.get("limits") {
+        let named: Vec<String> = ["cpu_millis", "memory_mib"]
+            .iter()
+            .filter_map(|k| Some(format!("{k} {}", l.get(*k)?.as_u64()?)))
+            .collect();
+        let named = if named.is_empty() {
+            String::new()
+        } else {
+            format!(", {}", named.join(", "))
+        };
+        cover(
+            step,
+            runs::LIMITS,
+            &format!("{pp}.limits"),
+            &format!("{pn}{named}"),
+        );
+        if let Some(n) = l.get("open_files").and_then(Value::as_u64) {
+            let lost = runs::member("limits.open_files").lost;
             cover(
                 step,
-                row,
-                &format!("{pp}.{field}"),
-                &format!("{pn}; {lost}"),
+                runs::OPEN_FILES,
+                &format!("{pp}.limits.open_files"),
+                &format!("{pn}, open_files {n}; {lost}"),
             );
         }
+    }
+    if let Some(c) = str_at(p, &["priority", "cpu"]) {
+        cover(
+            step,
+            runs::PRIORITY,
+            &format!("{pp}.priority"),
+            &format!("{pn}, cpu {c}"),
+        );
     }
     for (field, row) in [("stop", runs::STOP), ("restart", runs::RESTART)] {
         if p.get(field).is_some() {
@@ -270,13 +300,24 @@ fn host_settings(step: &mut Step, pp: &str, pn: &str, p: &Value, parts: &[(&str,
     }
     for (i, f) in seq(p.get("environment_files")).iter().enumerate() {
         let path = str_at(f, &["path"]).unwrap_or("");
-        let lost = runs::member(environment_file(f)).lost;
-        cover(
-            step,
-            runs::ENVIRONMENT_FILES,
-            &format!("{pp}.environment_files[{i}]"),
-            &format!("{path}; {lost}"),
-        );
+        let o = format!("{pp}.environment_files[{i}]");
+        if path.contains(crate::arch::INSTANCE) {
+            let lost = runs::member(environment_file(f)).lost;
+            cover(
+                step,
+                runs::ENVIRONMENT_FILE_INSTANCE,
+                &o,
+                &format!("{path}; {lost}"),
+            );
+        } else {
+            let need = if optional(f) { "optional" } else { "required" };
+            cover(
+                step,
+                runs::ENVIRONMENT_FILES,
+                &o,
+                &format!("{path}, {need}"),
+            );
+        }
     }
     if let Some(s) = str_at(p, &["per"]) {
         let row = if placed(parts, s) {
@@ -294,14 +335,63 @@ fn host_settings(step: &mut Step, pp: &str, pn: &str, p: &Value, parts: &[(&str,
         };
         cover(step, row, &o, v);
     }
-    if yaml::at(p, &["upgrade", "reload", "new_pid"]).is_some() {
+    if let Some(u) = p.get("upgrade") {
+        let how = str_at(u, &["reload", "signal"])
+            .map_or_else(|| "restart".to_owned(), |s| format!("reload by {s}"));
+        cover(
+            step,
+            runs::UPGRADE,
+            &format!("{pp}.upgrade"),
+            &format!("{pn}, {how}"),
+        );
+    }
+    if new_pid(p) {
         cover(
             step,
             runs::NEW_PID,
             &format!("{pp}.upgrade.reload.new_pid"),
-            &format!("{pn}; {}", runs::member("upgrade.reload.new_pid").lost),
+            &format!(
+                "{pn}; {}",
+                runs::member("upgrade.reload.new_pid (true)").lost
+            ),
         );
     }
+    for (name, c) in entries(p.get("checks")) {
+        let o = format!("{pp}.checks.{name}");
+        let kind = str_at(c, &["kind"]).unwrap_or("http");
+        if name == "ready" && kind == "exec" {
+            let words: Vec<String> = seq(c.get("command")).iter().filter_map(text).collect();
+            cover(
+                step,
+                runs::CHECK_READY,
+                &o,
+                &format!("{pn}: {}", words.join(" ")),
+            );
+        } else {
+            let lost = runs::member(CHECK_MEMBER).lost;
+            cover(
+                step,
+                runs::CHECK_UNRUN,
+                &o,
+                &format!("{pn}, {name}, kind {kind}; {lost}"),
+            );
+        }
+    }
+}
+
+/// The member of a check the node does not run in [`runs::MEMBERS`].
+const CHECK_MEMBER: &str = "checks (not ready, or of a kind other than exec)";
+
+/// Whether a process reloads to a new process ID (`upgrade.reload.new_pid: true`): weft's apply
+/// route answers it `422` `ReloadNewPidUnsupported` (weft@53f0b29:
+/// product/cloud/crates/weft-bin/src/cloudspec_apply.rs, `upgrades`).
+fn new_pid(p: &Value) -> bool {
+    yaml::at(p, &["upgrade", "reload", "new_pid"]).and_then(Value::as_bool) == Some(true)
+}
+
+/// Whether an `environment_files` entry is `optional`.
+fn optional(f: &Value) -> bool {
+    f.get("optional").and_then(Value::as_bool) == Some(true)
 }
 
 /// The text variables of a part's `environment` under `row`, named in document order: what
@@ -342,25 +432,20 @@ fn unresolved_instance(object: &str) -> bool {
 }
 
 /// The fields of a process weft does not apply whose loss changes what the part does, by
-/// [`runs::MEMBERS`]: a required environment file. Each other such field (`limits`, `priority`,
-/// an optional environment file, `upgrade.reload.new_pid`) is refused as a member and the part
-/// maps with loss.
+/// [`runs::MEMBERS`]: a reload to a new process ID, and a required environment file whose path
+/// names `${instance}`. Each other such field (`limits.open_files`, a check the node does not
+/// run, an optional environment file whose path names `${instance}`) is refused as a member and
+/// the part maps with loss.
 fn dropped_fields(p: &Value) -> Vec<&'static str> {
     let mut out = Vec::new();
-    let fields = [
-        ("limits", p.get("limits").is_some()),
-        ("priority", p.get("priority").is_some()),
-        (
-            "upgrade.reload.new_pid",
-            yaml::at(p, &["upgrade", "reload", "new_pid"]).is_some(),
-        ),
-    ];
-    for (field, given) in fields {
-        if given && runs::member(field).part {
-            out.push(field);
-        }
+    let field = "upgrade.reload.new_pid (true)";
+    if new_pid(p) && runs::member(field).part {
+        out.push(field);
     }
     for f in seq(p.get("environment_files")) {
+        if !str_at(f, &["path"]).is_some_and(|x| x.contains(crate::arch::INSTANCE)) {
+            continue;
+        }
         let field = environment_file(f);
         if runs::member(field).part && !out.contains(&field) {
             out.push(field);
@@ -369,13 +454,14 @@ fn dropped_fields(p: &Value) -> Vec<&'static str> {
     out
 }
 
-/// The member of an `environment_files` entry in [`runs::MEMBERS`]: an optional file, whose loss
-/// starts the process as when the file is missing, or a required one.
+/// The member of an `environment_files` entry whose path names `${instance}` in
+/// [`runs::MEMBERS`]: an optional file, whose loss starts the process as when the file is
+/// missing, or a required one.
 fn environment_file(f: &Value) -> &'static str {
-    if f.get("optional").and_then(Value::as_bool) == Some(true) {
-        "environment_files (optional)"
+    if optional(f) {
+        "environment_files (optional, path naming ${instance})"
     } else {
-        "environment_files (required)"
+        "environment_files (required, path naming ${instance})"
     }
 }
 
