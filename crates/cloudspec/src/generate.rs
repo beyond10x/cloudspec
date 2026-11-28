@@ -303,7 +303,7 @@ fn service_ports(p: &Value, ports: &[u64]) -> Vec<Value> {
 
 /// Whether a workload serves a port on every address through a Service: a job or a schedule has
 /// none, and a process workload (refused) has no Service.
-fn serves(p: &Value) -> bool {
+pub(crate) fn serves(p: &Value) -> bool {
     str_at(p, &["kind"]) != Some("process")
         && !matches!(str_at(p, &["shape"]), Some("job" | "schedule"))
         && served(p).is_some_and(|(all, _)| !all.is_empty())

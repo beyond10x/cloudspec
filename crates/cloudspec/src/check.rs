@@ -16,6 +16,20 @@
 //! A refusal names the manifest, the document, the object path and the rule, never the value.
 //! The part of an object is its `cloudspec/part` annotation; an object without one is held to the
 //! union of every part's declarations.
+//!
+//! The directory as a whole is held to the generate that wrote it and to the declared
+//! architecture. It refuses:
+//!
+//! - `coverage_missing`: no `coverage.json` in the directory;
+//! - `generated_with_refusal`: each refused entry of `coverage.json`, its `object` and its rule as
+//!   `refusal` (a refused generate writes no manifest);
+//! - `object_missing`: an object the declared architecture needs, with its `part` and `kind`:
+//!   for each workload part that is not external, its workload object (`Deployment`, or
+//!   `StatefulSet` when a volume is `per` it; `Job` or `CronJob` for an agent of shape `job` or
+//!   `schedule`; `workload`, any of these, for a part the generator has no form for), its
+//!   `Service` when it serves a port on every address, and the `Ingress` of a frontend's route
+//!   that is not bound to loopback. An object is found by kind, name (the part) and namespace (the
+//!   scope the part is `in`).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -24,7 +38,7 @@ use serde::{Deserialize, Serialize};
 use serde_norway::Value;
 
 use crate::generate::network::{self, Allowed};
-use crate::generate::{EGRESS_KEY, EGRESS_PREFIX};
+use crate::generate::{serves, EGRESS_KEY, EGRESS_PREFIX};
 use crate::yaml::{at, dest, entries, seq, str_at, text};
 
 #[derive(Serialize)]
@@ -34,6 +48,40 @@ pub struct Violation {
     pub path: String,
     pub rule: &'static str,
     pub message: &'static str,
+    /// `object_missing`: the part of the architecture that needs the object.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
+    /// `object_missing`: the kind of the object that is missing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// `generated_with_refusal`: the object path of the refused coverage entry.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub object: Option<String>,
+    /// `generated_with_refusal`: the rule the refused coverage entry names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<String>,
+}
+
+impl Violation {
+    fn new(
+        manifest: &str,
+        document: usize,
+        path: String,
+        rule: &'static str,
+        message: &'static str,
+    ) -> Self {
+        Violation {
+            manifest: manifest.into(),
+            document,
+            path,
+            rule,
+            message,
+            part: None,
+            kind: None,
+            object: None,
+            refusal: None,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -52,6 +100,20 @@ const MSG_EGRESS_RULE: &str =
     "a NetworkPolicy egress rule allows a destination the declared architecture does not name for this part";
 const MSG_EGRESS_KEY: &str =
     "a key in the egress annotation namespace that is not known (known: destinations)";
+const MSG_COVERAGE_MISSING: &str =
+    "the directory holds no coverage.json: no generate step is recorded for this manifest set";
+const MSG_REFUSED: &str =
+    "the generate that wrote this directory refused an object of its input; a refused generate writes no manifest";
+const MSG_OBJECT: &str =
+    "an object the declared architecture needs for this part is not in the directory";
+const MSG_WORKLOAD: &str =
+    "the declared architecture needs a workload object (Deployment, StatefulSet, Job or CronJob) for this part; none is in the directory";
+
+/// The report of a generate, written beside its manifests.
+const COVERAGE: &str = "coverage.json";
+
+/// The kinds a `workload` need accepts.
+const WORKLOAD_KINDS: [&str; 4] = ["Deployment", "StatefulSet", "Job", "CronJob"];
 
 struct Declared {
     secrets: BTreeSet<String>,
@@ -80,6 +142,8 @@ pub fn check_dir(dir: &Path, arch: &Value) -> Result<Report, String> {
     collect(dir, &mut files)?;
     files.sort();
     let mut out = Vec::new();
+    coverage(dir, &mut out)?;
+    let mut found = BTreeSet::new();
     for f in files {
         let rel = f
             .strip_prefix(dir)
@@ -96,6 +160,12 @@ pub fn check_dir(dir: &Path, arch: &Value) -> Result<Report, String> {
             if doc.is_null() {
                 continue;
             }
+            if let (Some(kind), Some(name)) =
+                (str_at(&doc, &["kind"]), str_at(&doc, &["metadata", "name"]))
+            {
+                let ns = str_at(&doc, &["metadata", "namespace"]).unwrap_or("");
+                found.insert((kind.to_owned(), ns.to_owned(), name.to_owned()));
+            }
             let part = str_at(&doc, &["metadata", "annotations", "cloudspec/part"]);
             let mut c = Ctx {
                 manifest: &rel,
@@ -105,6 +175,29 @@ pub fn check_dir(dir: &Path, arch: &Value) -> Result<Report, String> {
                 out: &mut out,
             };
             c.document(&doc, kustomization);
+        }
+    }
+    for n in needed(arch) {
+        let kinds: &[&str] = if n.kind == "workload" {
+            &WORKLOAD_KINDS
+        } else {
+            std::slice::from_ref(&n.kind)
+        };
+        let present = found.iter().any(|(k, ns, name)| {
+            kinds.contains(&k.as_str())
+                && *name == n.part
+                && n.ns.as_deref().is_none_or(|x| x == ns)
+        });
+        if !present {
+            let message = if n.kind == "workload" {
+                MSG_WORKLOAD
+            } else {
+                MSG_OBJECT
+            };
+            let mut v = Violation::new(".", 0, n.path, "object_missing", message);
+            v.part = Some(n.part);
+            v.kind = Some(n.kind.into());
+            out.push(v);
         }
     }
     Ok(Report {
@@ -125,6 +218,120 @@ fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The coverage report of the generate that wrote the directory: `coverage_missing` without one,
+/// `generated_with_refusal` for each refused entry (and for a refused step that lists none).
+fn coverage(dir: &Path, out: &mut Vec<Violation>) -> Result<(), String> {
+    let text = match std::fs::read_to_string(dir.join(COVERAGE)) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            out.push(Violation::new(
+                COVERAGE,
+                0,
+                String::new(),
+                "coverage_missing",
+                MSG_COVERAGE_MISSING,
+            ));
+            return Ok(());
+        }
+        Err(e) => return Err(format!("{COVERAGE}: {e}")),
+    };
+    let cov: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("{COVERAGE}: {e}"))?;
+    if cov["format"] != "cloudspec-coverage/1" {
+        return Err(format!("{COVERAGE}: not cloudspec-coverage/1"));
+    }
+    let none = Vec::new();
+    for (i, s) in cov["steps"].as_array().unwrap_or(&none).iter().enumerate() {
+        let mut listed = false;
+        for (j, e) in s["entries"].as_array().unwrap_or(&none).iter().enumerate() {
+            if e["status"] != "refused" {
+                continue;
+            }
+            listed = true;
+            let mut v = Violation::new(
+                COVERAGE,
+                0,
+                format!("steps[{i}].entries[{j}]"),
+                "generated_with_refusal",
+                MSG_REFUSED,
+            );
+            v.object = e["object"].as_str().map(Into::into);
+            v.refusal = e["rule"].as_str().map(Into::into);
+            out.push(v);
+        }
+        if !listed && s["status"] == "refused" {
+            out.push(Violation::new(
+                COVERAGE,
+                0,
+                format!("steps[{i}]"),
+                "generated_with_refusal",
+                MSG_REFUSED,
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// An object the declared architecture needs in the directory.
+struct Need {
+    part: String,
+    /// The namespace: the scope the part is `in`; `None` when it names none.
+    ns: Option<String>,
+    /// The object kind, or `workload` for any of [`WORKLOAD_KINDS`].
+    kind: &'static str,
+    path: String,
+}
+
+/// The objects `generate kubernetes` writes for the declared architecture (`src/generate.rs`):
+/// each workload part's workload object, its Service when it serves a port on every address, and
+/// a frontend's Ingress when its route is not bound to loopback. External parts are never
+/// deployed.
+fn needed(arch: &Value) -> Vec<Need> {
+    let parts = entries(arch.get("parts"));
+    let mut out = Vec::new();
+    for (pn, p) in &parts {
+        if str_at(p, &["block"]) != Some("workloads")
+            || p.get("external").and_then(Value::as_bool) == Some(true)
+        {
+            continue;
+        }
+        let per = parts.iter().any(|(_, v)| {
+            str_at(v, &["block"]) == Some("resources") && str_at(v, &["per"]) == Some(pn)
+        });
+        let set = if per { "StatefulSet" } else { "Deployment" };
+        let wkind = str_at(p, &["kind"]);
+        let kind = match (wkind, str_at(p, &["shape"])) {
+            (Some("service" | "frontend"), _) | (Some("agent"), None | Some("service")) => set,
+            (Some("agent"), Some("job")) => "Job",
+            (Some("agent"), Some("schedule")) => "CronJob",
+            _ => "workload",
+        };
+        let ns = str_at(p, &["in"]).map(str::to_owned);
+        let pp = format!("parts.{pn}");
+        let need = |kind, path: &str| Need {
+            part: (*pn).to_owned(),
+            ns: ns.clone(),
+            kind,
+            path: path.to_owned(),
+        };
+        out.push(need(kind, &pp));
+        if matches!(kind, "Deployment" | "StatefulSet") && serves(p) {
+            out.push(need("Service", &pp));
+        }
+        let route = p.get("route");
+        if wkind == Some("frontend")
+            && route
+                .and_then(|r| at(r, &["port"]))
+                .and_then(Value::as_u64)
+                .is_some()
+            && route.and_then(|r| str_at(r, &["bind"])) != Some("loopback")
+        {
+            out.push(need("Ingress", &format!("{pp}.route")));
+        }
+    }
+    out
 }
 
 /// A path segment: `.key`, or `["key"]` when the key holds a dot or a slash.
@@ -148,13 +355,8 @@ struct Ctx<'a> {
 
 impl Ctx<'_> {
     fn refuse(&mut self, path: String, rule: &'static str, message: &'static str) {
-        self.out.push(Violation {
-            manifest: self.manifest.into(),
-            document: self.doc,
-            path,
-            rule,
-            message,
-        });
+        self.out
+            .push(Violation::new(self.manifest, self.doc, path, rule, message));
     }
 
     fn name_ref(&mut self, v: &Value, key: &str, path: &str) {

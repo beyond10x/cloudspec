@@ -973,6 +973,25 @@ work on either side (`vision.md` § 15).
   counts. The rules are in `crates/cloudspec/src/arch/mod.rs`; one broken architecture per rule
   is under `fixtures/cloudspec/broken/`, and `fixtures/cloudspec/minimal.yaml` is the valid
   example they are made from.
+- The manifest check: `cloudspec check kubernetes --dir <dir> --declared
+  <bundle-or-architecture>` prints a `cloudspec-check/1` report, `valid` and `violations` (each
+  `{manifest, document, path, rule, message}`), exit 0 when valid, 1 otherwise. Beside the rules
+  on the manifests (secrets and egress, `crates/cloudspec/src/check.rs`) it holds the directory
+  to the generate that wrote it and to the declared architecture:
+  - `coverage_missing`: the directory has no `coverage.json`;
+  - `generated_with_refusal`: one violation per refused entry of `coverage.json`, with the
+    entry's `object` and its rule as `refusal`; a refused `generate kubernetes` leaves only
+    `coverage.json`, so its directory never checks valid;
+  - `object_missing`: an object the declared architecture needs is not in the directory, with
+    its `part` and `kind`: each workload part's workload object (`Deployment`, `StatefulSet` when
+    a volume is `per` it, `Job` or `CronJob` for an agent of shape `job` or `schedule`, `workload`
+    for a part with no Kubernetes form), its `Service` when it serves a port on every address,
+    and the `Ingress` of a frontend's route that is not bound to loopback. An object is matched
+    by kind, name and namespace.
+
+  Every complete set under `fixtures/kubernetes/` checks valid against the source it was
+  generated from; `fixtures/kubernetes/broken/<case>/` holds the files that, laid over
+  `fixtures/kubernetes/refs`, make one refusal of a manifest rule.
 - What the checker knows about the format: `crates/cloudspec/format/table.yaml` lists the fields
   of the document, of a link and of a part by block and kind. Each field cites where `blocks/`
   declares it (`from`) or says that `blocks/` does not declare it yet (`note`); an enum field names
