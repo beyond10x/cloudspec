@@ -21,6 +21,21 @@ tasks:
       - task: check:rustfmt
       - task: check:rust
 
+  site:
+    desc: Build the documentation site (website/, pages read in place from docs/ and README.md) into website/build, as the job site of .github/workflows/pages.yml does. A broken link or anchor fails the build.
+    dir: website
+    cmds:
+      - npm ci
+      - npm run build
+
+  site:serve:
+    desc: Serve the site task site built (website/build) on http://127.0.0.1:3000/cloudspec/ until stopped; another port with task site:serve PORT=<n>. No build; run without slot.
+    dir: website
+    vars:
+      PORT: '{{.PORT | default "3000"}}'
+    cmds:
+      - npm run serve -- --host 127.0.0.1 --port {{.PORT}} --no-open
+
   check:format:
     desc: crates/cloudspec/format/format.json, what cloudspec check knows about the architecture format, was compiled from the current blocks/ and format/table.yaml (their digests in format/SHA256SUMS). No build; on a change run task format.
     cmds:
@@ -37,9 +52,9 @@ tasks:
       - sh scripts/format.sh --slow
 
   check:ci-paths:
-    desc: Test scripts/planning-only.sh, the filter that lets a planning-only pull request skip the gate, on both sides.
+    desc: Test scripts/ci-paths.sh, the one path list of the CI, on both sides of each answer, whether a pull request runs the gate (a planning, prose or docs-site change skips it) and whether it builds the documentation site.
     cmds:
-      - scripts/test-planning-only.sh
+      - scripts/test-ci-paths.sh
 
   check:plan:
     desc: Validate the AEP planning store under .engineering/.

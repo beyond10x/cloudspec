@@ -15,10 +15,14 @@ cloudspec specification and every target is generated out of one:
 source --inbound translator--> cloudspec --outbound generator--> target
 ```
 
-Status: planning. The building blocks are in [`blocks/`](blocks), one ESS system `cloud` moved
-from weft. The first code is `crates/cloudspec-sim/` and a first slice of `crates/cloudspec/`.
-The plan is in `.engineering/`, the vision in [`docs/vision.md`](docs/vision.md), and what moves
-here from other repositories in [`docs/boundary.md`](docs/boundary.md).
+Status: planning. The building blocks are in
+[`blocks/`](https://github.com/beyond10x/cloudspec/tree/main/blocks), one ESS system `cloud`
+moved from weft. The first code is `crates/cloudspec-sim/` and a first slice of
+`crates/cloudspec/`. The plan is in `.engineering/`, the vision in
+[`docs/vision.md`](docs/vision.md), and what moves here from other repositories in
+[`docs/boundary.md`](docs/boundary.md). To start, read
+[`docs/getting-started.md`](docs/getting-started.md); every command is in
+[`docs/cli.md`](docs/cli.md).
 
 ## What it is meant to do
 
@@ -200,3 +204,12 @@ task check
 tests the CI path filter, validates the planning store and the specification in `blocks/`, checks
 that no block names a higher layer, checks the vendoring script, and tests the Rust crates.
 `AGENTS.md` holds the rules for changes.
+
+```console
+task site
+task site:serve
+```
+
+builds the documentation site (`website/`, Docusaurus, with Node.js 20 or later) into
+`website/build`, and serves it on http://127.0.0.1:3000/cloudspec/ (`task site:serve PORT=<n>`
+for another port).

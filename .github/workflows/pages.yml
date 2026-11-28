@@ -1,0 +1,60 @@
+# Builds the documentation site (website/, pages read in place from docs/ and README.md), as
+# `task site` does, on a pull request that changes a source of the site (answer site of
+# scripts/ci-paths.sh). A broken link or anchor fails the build. Nothing is deployed: publishing
+# the site is not set up.
+name: Documentation site
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    name: Build documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Change to a source of the site
+        id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          if [ "$EVENT" = "pull_request" ]; then
+            git diff --name-only "$BASE" HEAD > "$RUNNER_TEMP/changed.txt"
+            scripts/ci-paths.sh < "$RUNNER_TEMP/changed.txt" | tee "$RUNNER_TEMP/answer.txt"
+            grep '^site=' "$RUNNER_TEMP/answer.txt" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "site=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        if: steps.paths.outputs.site == 'true'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: Build the Docusaurus site
+        if: steps.paths.outputs.site == 'true'
+        run: npm --prefix website ci && npm --prefix website run build
+
+      - name: Refuse a site that holds a machine path
+        if: steps.paths.outputs.site == 'true'
+        run: |
+          set -eu
+          test -f website/build/index.html
+          if grep -rIl -e '/home/' -e '/Users/' website/build; then echo "website/build holds a machine path"; exit 1; fi

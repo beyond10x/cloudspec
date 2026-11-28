@@ -1,0 +1,92 @@
+{
+  "format": "b10x-product-landing/1",
+  "product": {
+    "name": "cloudspec",
+    "mark": "C",
+    "eyebrow": "Infrastructure and cloud architectures · specification",
+    "promise": [
+      "Describe an architecture once,",
+      "check it before anything is built."
+    ],
+    "lede": "cloudspec declares the building blocks a cloud architecture is made of, in layers, and composes them into architecture documents. It checks each document against the blocks, translates sources such as Kubernetes manifests into one, generates targets such as Kubernetes manifests, systemd units and weft submissions out of one, and simulates it under load.",
+    "description": "Infrastructure and cloud architectures as a checked specification: layered building blocks, a check, translation in and out, and a seeded load simulation.",
+    "actions": [
+      {
+        "label": "Get started",
+        "href": "/docs/getting-started",
+        "kind": "primary"
+      },
+      {
+        "label": "Format",
+        "href": "/docs/layers"
+      },
+      {
+        "label": "Commands",
+        "href": "/docs/cli"
+      },
+      {
+        "label": "Examples",
+        "href": "/docs/examples"
+      }
+    ],
+    "meta": "Status: planning, first slice · Rust · Apache-2.0"
+  },
+  "sections": [
+    {
+      "kind": "flow",
+      "eyebrow": "How it works",
+      "title": "From a source to a target, through one checked document.",
+      "lede": "Every source translates into a cloudspec architecture and every target is generated out of one. Each step is deterministic and reports what it mapped, mapped with loss or refused.",
+      "steps": [
+        {
+          "label": "translate",
+          "title": "Read a source",
+          "description": "Rendered Kubernetes manifests or an agenticspec deployment bundle become a cloudspec-architecture/1 document and a coverage report."
+        },
+        {
+          "label": "check",
+          "title": "Check the architecture",
+          "description": "Every part, link and field is held to the building blocks; each violation is refused by the name of its rule."
+        },
+        {
+          "label": "simulate",
+          "title": "Measure it under load",
+          "description": "A seeded load model gives throughput, latency percentiles, failure rate and saturation, per part and per journey."
+        },
+        {
+          "label": "generate",
+          "title": "Write a target",
+          "description": "Kubernetes manifests, systemd units or a weft submission, each checked against the architecture it came from."
+        }
+      ]
+    },
+    {
+      "kind": "features",
+      "eyebrow": "What you get",
+      "title": "One format, several ways in and out.",
+      "lede": "Each item links to its page.",
+      "items": [
+        {
+          "title": "The architecture format",
+          "description": "Layered building blocks, from protocols and service contracts up to workloads, edges and the composition, and every field of an architecture.",
+          "href": "/docs/layers"
+        },
+        {
+          "title": "The check",
+          "description": "One rule per kind of fault, each with a broken example; warnings for single points of failure on a journey.",
+          "href": "/docs/cli#rules-of-the-check"
+        },
+        {
+          "title": "Generate and translate",
+          "description": "Kubernetes in both directions, systemd units for host processes, and the submission weft runs.",
+          "href": "/docs/cli"
+        },
+        {
+          "title": "Examples",
+          "description": "Hand-written architectures: node pools, media below HTTP, host daemons, contracts and journeys.",
+          "href": "/docs/examples"
+        }
+      ]
+    }
+  ]
+}
