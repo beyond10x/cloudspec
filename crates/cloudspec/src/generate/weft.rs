@@ -104,6 +104,13 @@ fn host_and_network(step: &mut Step, pp: &str, p: &Value) {
                 &xp,
                 &named(&format!("direction {dir}")),
             );
+        } else if let Some(k) = crate::arch::L4_ADDRESS.iter().find(|k| x.get(*k).is_some()) {
+            // A port below HTTP (`story:l4-media-endpoints`), named with its address.
+            let at = match crate::arch::udp_range(x) {
+                Some((a, b)) => format!("{a}-{b}"),
+                None => x.get(*k).and_then(text).unwrap_or_default(),
+            };
+            cover(step, runs::PORT, &xp, &named(&format!("{k} {at}")));
         } else {
             let port = text(x)
                 .or_else(|| x.get("tcp").and_then(text))
@@ -111,6 +118,10 @@ fn host_and_network(step: &mut Step, pp: &str, p: &Value) {
                 .unwrap_or_default();
             cover(step, runs::PORT, &xp, &named(&format!("port {port}")));
         }
+    }
+    if str_at(p, &["network"]) == Some("host") {
+        let name = pp.strip_prefix("parts.").unwrap_or(pp);
+        cover(step, runs::HOST_NETWORK, &format!("{pp}.network"), name);
     }
     for (i, x) in seq(p.get("egress")).iter().enumerate() {
         let to = yaml::dest(x).unwrap_or_default();
@@ -342,7 +353,16 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
                 config(&mut step, &pp, p);
             }
             (Some("resources"), Some("volume")) => cover(&mut step, runs::VOLUME, &pp, pn),
-            (Some("endpoints"), _) => cover(&mut step, runs::ENDPOINT, &pp, pn),
+            (Some("endpoints"), _) => {
+                let mut name = pn.to_string();
+                if let Some(l) = str_at(p, &["layer"]) {
+                    name.push_str(&format!(", layer {l}"));
+                }
+                if crate::arch::dedicated(p) {
+                    name.push_str(", dedicated");
+                }
+                cover(&mut step, runs::ENDPOINT, &pp, &name)
+            }
             (Some(b @ ("workloads" | "resources")), k) => {
                 return Err(format!(
                     "{pp}: {b} kind {} has no row in the weft table (src/generate/weft/runs.rs)",

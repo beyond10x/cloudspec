@@ -1,0 +1,53 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-signalling
+  namespace: calls
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: signalling
+  annotations:
+    cloudspec/part: signalling
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:78ce4cb43ecc3ece39ec9a079e5e982f0097aa5eaa9d0e961c4ec2c72b68c5b4
+    cloudspec/source-path: parts.signalling
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: signalling
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - ports:
+    - protocol: TCP
+      port: 5060
+  - ports:
+    - protocol: TCP
+      port: 8080
+  - ports:
+    - protocol: UDP
+      port: 5060
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: media
+    ports:
+    - protocol: UDP
+      port: 7000
+    - protocol: UDP
+      port: 20000
+      endPort: 20009
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53

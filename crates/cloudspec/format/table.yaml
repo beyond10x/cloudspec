@@ -60,8 +60,8 @@ blocks:
           scratch: {from: cloud.workloads.Workload.scratch, note: "[{path: <abs>, size?: <n>Ki | Mi | Gi | Ti, medium?: disk | memory}], writable, no claim behind it (cloud.workloads.ScratchDirectory, cloud.workloads.ScratchMedium); another form or a path that is not absolute is scratch_path_form, a path given twice scratch_path_twice, a path equal to, inside or holding a secret file or a volume mount scratch_path_overlaps; generate kubernetes writes an emptyDir volume, generate systemd RuntimeDirectory= or StateDirectory= where the path is one"}
           egress: {from: cloud.claims.Claim.egress_allow}
           scale: {from: cloud.workloads.Service.scale_rule}
-          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"}
-          network: {note: "network isolation of a workload; not in blocks/"}
+          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?}, {name, udp: <n>}, {name, tcp_udp: <n>} (one name, TCP and UDP) or {name, udp_range: [<first>, <last>]} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"}
+          network: {from: cloud.workloads.Workload.network, enum: cloud.workloads.NetworkNeed, note: "isolated (only the traffic its links and egress allow) or host (its node's own network, a need the binding grants per workload in grants.host_network, else host_network_ungranted at admission); generate kubernetes writes hostNetwork with dnsPolicy ClusterFirstWithHostNet"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
           provides: {note: "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"}
           role: {note: "roles of runtimes, layer 10; not in blocks/"}
@@ -91,8 +91,8 @@ blocks:
           secret_files: {from: cloud.workloads.Workload.secret_files, note: "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice"}
           scratch: {from: cloud.workloads.Workload.scratch, note: "[{path: <abs>, size?: <n>Ki | Mi | Gi | Ti, medium?: disk | memory}], writable, no claim behind it (cloud.workloads.ScratchDirectory, cloud.workloads.ScratchMedium); another form or a path that is not absolute is scratch_path_form, a path given twice scratch_path_twice, a path equal to, inside or holding a secret file or a volume mount scratch_path_overlaps; generate kubernetes writes an emptyDir volume, generate systemd RuntimeDirectory= or StateDirectory= where the path is one"}
           egress: {from: cloud.claims.Claim.egress_allow}
-          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"}
-          network: {note: "network isolation of a workload; not in blocks/"}
+          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?}, {name, udp: <n>}, {name, tcp_udp: <n>} (one name, TCP and UDP) or {name, udp_range: [<first>, <last>]} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"}
+          network: {from: cloud.workloads.Workload.network, enum: cloud.workloads.NetworkNeed, note: "isolated (only the traffic its links and egress allow) or host (its node's own network, a need the binding grants per workload in grants.host_network, else host_network_ungranted at admission); generate kubernetes writes hostNetwork with dnsPolicy ClusterFirstWithHostNet"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
           provides: {note: "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"}
           role: {note: "roles of runtimes, layer 10; not in blocks/"}
@@ -124,7 +124,7 @@ blocks:
           secret_files: {from: cloud.workloads.Workload.secret_files, note: "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice"}
           scratch: {from: cloud.workloads.Workload.scratch, note: "[{path: <abs>, size?: <n>Ki | Mi | Gi | Ti, medium?: disk | memory}], writable, no claim behind it (cloud.workloads.ScratchDirectory, cloud.workloads.ScratchMedium); another form or a path that is not absolute is scratch_path_form, a path given twice scratch_path_twice, a path equal to, inside or holding a secret file or a volume mount scratch_path_overlaps; generate kubernetes writes an emptyDir volume, generate systemd RuntimeDirectory= or StateDirectory= where the path is one"}
           egress: {from: cloud.claims.Claim.egress_allow}
-          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"}
+          ports: {from: cloud.workloads.Workload.ports, note: "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?}, {name, udp: <n>}, {name, tcp_udp: <n>} (one name, TCP and UDP) or {name, udp_range: [<first>, <last>]} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
           provides: {note: "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"}
       frontend:
@@ -147,7 +147,7 @@ blocks:
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
           ports: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
-          network: {note: "network isolation of a workload; not in blocks/"}
+          network: {from: cloud.workloads.Workload.network, enum: cloud.workloads.NetworkNeed, note: "isolated (only the traffic its links and egress allow) or host (its node's own network, a need the binding grants per workload in grants.host_network, else host_network_ungranted at admission); generate kubernetes writes hostNetwork with dnsPolicy ClusterFirstWithHostNet"}
       snippet:
         fields:
           shape:
@@ -176,6 +176,8 @@ blocks:
     fields:
       kind: {note: "public or internal; not in blocks/"}
       protocol: {note: "the protocol of the listener, layer 0; not in blocks/"}
+      layer: {note: "l4 (a listener of a transport, udp or tcp, that forwards its packets) or l7 (the default, a listener of an application protocol); another value is unknown_value; not in blocks/"}
+      dedicated: {note: "true: a load balancer of its own, which generate kubernetes writes as a Service of type LoadBalancer before the one workload the endpoint's links reach (dedicated_endpoint_unmapped otherwise); false, the default; another value is unknown_value; not in blocks/"}
   group:
     from: cloud.architecture.Group
     note: "a group of parts, layer 9, with no runtime meaning; parts and groups name it with in, and its own in (cloud.architecture.Group.parent) names a scope or another group"

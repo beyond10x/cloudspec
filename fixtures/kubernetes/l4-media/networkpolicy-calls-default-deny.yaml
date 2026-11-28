@@ -1,0 +1,18 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: calls
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: calls
+  annotations:
+    cloudspec/part: calls
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:78ce4cb43ecc3ece39ec9a079e5e982f0097aa5eaa9d0e961c4ec2c72b68c5b4
+    cloudspec/source-path: parts.calls
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress

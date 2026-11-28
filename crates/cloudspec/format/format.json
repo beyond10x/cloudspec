@@ -123,8 +123,14 @@
     "endpoints": {
       "from": "cloud.edge.Endpoint",
       "fields": {
+        "dedicated": {
+          "note": "true: a load balancer of its own, which generate kubernetes writes as a Service of type LoadBalancer before the one workload the endpoint's links reach (dedicated_endpoint_unmapped otherwise); false, the default; another value is unknown_value; not in blocks/"
+        },
         "kind": {
           "note": "public or internal; not in blocks/"
+        },
+        "layer": {
+          "note": "l4 (a listener of a transport, udp or tcp, that forwards its packets) or l7 (the default, a listener of an application protocol); another value is unknown_value; not in blocks/"
         },
         "protocol": {
           "note": "the protocol of the listener, layer 0; not in blocks/"
@@ -359,7 +365,13 @@
               "note": "contract needs, block contract_need of layer 1; not in blocks/"
             },
             "network": {
-              "note": "network isolation of a workload; not in blocks/"
+              "from": "cloud.workloads.Workload.network",
+              "enum": "cloud.workloads.NetworkNeed",
+              "note": "isolated (only the traffic its links and egress allow) or host (its node's own network, a need the binding grants per workload in grants.host_network, else host_network_ungranted at admission); generate kubernetes writes hostNetwork with dnsPolicy ClusterFirstWithHostNet",
+              "values": [
+                "isolated",
+                "host"
+              ]
             },
             "node": {
               "from": "cloud.workloads.Workload.node",
@@ -370,7 +382,7 @@
             },
             "ports": {
               "from": "cloud.workloads.Workload.ports",
-              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?}, {name, udp: <n>}, {name, tcp_udp: <n>} (one name, TCP and UDP) or {name, udp_range: [<first>, <last>]} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"
             },
             "provides": {
               "note": "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"
@@ -453,7 +465,13 @@
               ]
             },
             "network": {
-              "note": "network isolation of a workload; not in blocks/"
+              "from": "cloud.workloads.Workload.network",
+              "enum": "cloud.workloads.NetworkNeed",
+              "note": "isolated (only the traffic its links and egress allow) or host (its node's own network, a need the binding grants per workload in grants.host_network, else host_network_ungranted at admission); generate kubernetes writes hostNetwork with dnsPolicy ClusterFirstWithHostNet",
+              "values": [
+                "isolated",
+                "host"
+              ]
             },
             "node": {
               "from": "cloud.workloads.Workload.node",
@@ -543,7 +561,7 @@
             },
             "ports": {
               "from": "cloud.workloads.Workload.ports",
-              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?}, {name, udp: <n>}, {name, tcp_udp: <n>} (one name, TCP and UDP) or {name, udp_range: [<first>, <last>]} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"
             },
             "prestart": {
               "from": "cloud.workloads.Workload.prestart",
@@ -651,7 +669,13 @@
               "note": "contract needs, block contract_need of layer 1; not in blocks/"
             },
             "network": {
-              "note": "network isolation of a workload; not in blocks/"
+              "from": "cloud.workloads.Workload.network",
+              "enum": "cloud.workloads.NetworkNeed",
+              "note": "isolated (only the traffic its links and egress allow) or host (its node's own network, a need the binding grants per workload in grants.host_network, else host_network_ungranted at admission); generate kubernetes writes hostNetwork with dnsPolicy ClusterFirstWithHostNet",
+              "values": [
+                "isolated",
+                "host"
+              ]
             },
             "node": {
               "from": "cloud.workloads.Workload.node",
@@ -663,7 +687,7 @@
             },
             "ports": {
               "from": "cloud.workloads.Workload.ports",
-              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?}, {name, udp: <n>}, {name, tcp_udp: <n>} (one name, TCP and UDP) or {name, udp_range: [<first>, <last>]} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/"
             },
             "provides": {
               "note": "contracts the workload serves, [{contract, port?, guarantees?}] (docs/layers.md section Contract documents); not in blocks/"
