@@ -414,31 +414,30 @@
         {
           "object": "ConfigMap shop/api-files",
           "status": "mapped_with_loss",
-          "to": "parts.api.environment",
           "note": "read by api (mounted at /etc/api/files); as files it has no construct"
         },
         {
           "object": "ConfigMap shop/web-config",
           "status": "mapped",
-          "to": "parts.web.environment",
+          "to": "parts.web",
           "note": "its values read into the environment of web (key theme as THEME)"
         },
         {
           "object": "Secret shop/api-env",
           "status": "mapped",
-          "to": "parts.api.secrets",
+          "to": "parts.api",
           "note": "by name, never a value: named by api (every key as a variable)"
         },
         {
           "object": "Secret shop/web-session",
           "status": "mapped",
-          "to": "parts.web.secrets",
+          "to": "parts.web",
           "note": "by name, never a value: named by web (key SESSION_KEY as SESSION_KEY)"
         },
         {
           "object": "ServiceAccount shop/api",
           "status": "mapped",
-          "to": "parts.api.needs",
+          "to": "parts.api",
           "note": "the identity api run as; a pod that mounts its token needs cluster_api"
         }
       ]
