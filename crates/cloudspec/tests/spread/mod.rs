@@ -8,7 +8,7 @@
 
 use serde_json::Value;
 
-use super::{cloudspec, coverage, entry, generate_with, variant_many, yaml_file, G};
+use super::{beside, cloudspec, coverage, entry, generate_with, variant_many, yaml_file, G};
 
 const MINIMAL: &str = "architectures/minimal.yaml";
 
@@ -53,7 +53,7 @@ fn pod_of(arch: &str, name: &str) -> (serde_norway::Value, Value) {
         String::from_utf8_lossy(&run.stderr)
     );
     let set = yaml_file(&out.join("statefulset-shop-api.yaml"));
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     (
         set["spec"]["template"]["spec"].clone(),
         entry(&cov, G, "parts.api.spread").clone(),
@@ -174,7 +174,7 @@ fn without_spread_no_affinity_and_no_coverage_entry_is_written() {
     let pod = &set["spec"]["template"]["spec"];
     assert!(pod.get("affinity").is_none(), "{pod:?}");
     assert!(pod.get("topologySpreadConstraints").is_none(), "{pod:?}");
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     let text = cov.to_string();
     assert!(!text.contains("parts.api.spread"), "{text}");
 }
