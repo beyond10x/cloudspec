@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ledger
+  namespace: shop
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: ledger
+  annotations:
+    cloudspec/part: ledger
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:6f233837618e49b9ed44e594445427b75c278b3a03d306f68d152a0040a35a48
+    cloudspec/source-path: parts.ledger
+spec:
+  selector:
+    app.kubernetes.io/name: ledger
+  ports:
+  - port: 8080
+    targetPort: 8080

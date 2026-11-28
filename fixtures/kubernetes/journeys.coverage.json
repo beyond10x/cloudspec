@@ -1,0 +1,554 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:6f233837618e49b9ed44e594445427b75c278b3a03d306f68d152a0040a35a48"
+      },
+      "counts": {
+        "mapped": 92,
+        "mapped_with_loss": 1,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "parts.shop",
+          "status": "mapped",
+          "to": "Namespace shop",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.customer",
+          "status": "mapped_with_loss",
+          "note": "an actor outside the cluster has no Kubernetes form"
+        },
+        {
+          "object": "parts.gateway",
+          "status": "mapped",
+          "to": "Deployment shop/gateway",
+          "note": "a service"
+        },
+        {
+          "object": "parts.gateway.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.gateway.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.gateway.ports",
+          "status": "mapped",
+          "to": "containerPort and Service gateway",
+          "note": ""
+        },
+        {
+          "object": "parts.gateway.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.gateway.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.gateway.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.gateway.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.gateway.spread",
+          "status": "mapped",
+          "to": "affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution",
+          "note": "no two pods of the workload on one node (kubernetes.io/hostname)"
+        },
+        {
+          "object": "parts.search",
+          "status": "mapped",
+          "to": "StatefulSet shop/search",
+          "note": "a service with a volume per instance"
+        },
+        {
+          "object": "parts.search.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.search.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.search.ports",
+          "status": "mapped",
+          "to": "containerPort, Service search and Service search-headless",
+          "note": "Service search (ClusterIP) carries the ingress; Service search-headless (clusterIP: None) is the governing Service of the StatefulSet"
+        },
+        {
+          "object": "parts.search.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.search-index",
+          "status": "mapped",
+          "to": "volumeClaimTemplates.search-index",
+          "note": "a claim per instance, mounted at the volume's mount"
+        },
+        {
+          "object": "parts.search.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.search.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.search.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.search.spread",
+          "status": "mapped",
+          "to": "topologySpreadConstraints whenUnsatisfiable: DoNotSchedule",
+          "note": "the pods of the workload spread evenly over the zones of the nodes (topology.kubernetes.io/zone), at most one more in one zone than in another"
+        },
+        {
+          "object": "parts.search",
+          "status": "mapped",
+          "to": "Service shop/search-headless",
+          "note": "the governing Service of StatefulSet shop/search (serviceName): headless (clusterIP: None), the pods' stable names <pod>.search-headless.shop.svc; Service shop/search (ClusterIP) carries its ingress"
+        },
+        {
+          "object": "parts.reviews",
+          "status": "mapped",
+          "to": "Deployment shop/reviews",
+          "note": "a service"
+        },
+        {
+          "object": "parts.reviews.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.reviews.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.reviews.ports",
+          "status": "mapped",
+          "to": "containerPort and Service reviews",
+          "note": ""
+        },
+        {
+          "object": "parts.reviews.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.reviews.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.reviews.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.reviews.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.cart",
+          "status": "mapped",
+          "to": "Deployment shop/cart",
+          "note": "a service"
+        },
+        {
+          "object": "parts.cart.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.cart.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.cart.ports",
+          "status": "mapped",
+          "to": "containerPort and Service cart",
+          "note": ""
+        },
+        {
+          "object": "parts.cart.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.cart.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.cart.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.cart.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.orders",
+          "status": "mapped",
+          "to": "Deployment shop/orders",
+          "note": "a service"
+        },
+        {
+          "object": "parts.orders.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.orders.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.orders.ports",
+          "status": "mapped",
+          "to": "containerPort and Service orders",
+          "note": ""
+        },
+        {
+          "object": "parts.orders.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.orders.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.orders.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.orders.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.orders.spread",
+          "status": "mapped",
+          "to": "topologySpreadConstraints whenUnsatisfiable: ScheduleAnyway",
+          "note": "the pods of the workload spread evenly over the zones of the nodes (topology.kubernetes.io/zone), at most one more in one zone than in another"
+        },
+        {
+          "object": "parts.payments",
+          "status": "mapped",
+          "to": "Deployment shop/payments",
+          "note": "a service"
+        },
+        {
+          "object": "parts.payments.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.payments.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.payments.ports",
+          "status": "mapped",
+          "to": "containerPort and Service payments",
+          "note": ""
+        },
+        {
+          "object": "parts.payments.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.payments.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.payments.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.payments.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.payments.spread",
+          "status": "mapped",
+          "to": "affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution",
+          "note": "no two pods of the workload on one node (kubernetes.io/hostname), preferred: the scheduler breaks it when it must"
+        },
+        {
+          "object": "parts.ledger",
+          "status": "mapped",
+          "to": "Deployment shop/ledger",
+          "note": "a service"
+        },
+        {
+          "object": "parts.ledger.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.ledger.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.ledger.ports",
+          "status": "mapped",
+          "to": "containerPort and Service ledger",
+          "note": ""
+        },
+        {
+          "object": "parts.ledger.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.ledger.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.ledger.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.ledger.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "to": "Service gateway",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[1]",
+          "status": "mapped",
+          "to": "Service search",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[2]",
+          "status": "mapped",
+          "to": "Service reviews",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[3]",
+          "status": "mapped",
+          "to": "Service cart",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[4]",
+          "status": "mapped",
+          "to": "Service orders",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[5]",
+          "status": "mapped",
+          "to": "Service payments",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[6]",
+          "status": "mapped",
+          "to": "Service ledger",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "border.gateway",
+          "status": "mapped",
+          "to": "Service gateway",
+          "note": ""
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.shop.network",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.cart.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-cart ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "parts.gateway.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-gateway ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "parts.ledger.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-ledger ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "parts.orders.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-orders ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "parts.payments.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-payments ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "parts.reviews.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-reviews ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "parts.search.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-search ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "links[0].network",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-gateway ingress[0]",
+          "note": "from outside the cluster: allowed by the target's declared ingress"
+        },
+        {
+          "object": "links[1].network",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-search ingress[1], NetworkPolicy shop/allow-gateway egress[0]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "links[2].network",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-reviews ingress[1], NetworkPolicy shop/allow-search egress[0]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "links[3].network",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-cart ingress[1], NetworkPolicy shop/allow-gateway egress[1]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "links[4].network",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-orders ingress[1], NetworkPolicy shop/allow-cart egress[0]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "links[5].network",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-payments ingress[1], NetworkPolicy shop/allow-orders egress[0]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "links[6].network",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-ledger ingress[1], NetworkPolicy shop/allow-orders egress[1]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "parts.cart.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-cart egress[1]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
+        },
+        {
+          "object": "parts.gateway.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-gateway egress[2]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
+        },
+        {
+          "object": "parts.orders.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-orders egress[2]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
+        },
+        {
+          "object": "parts.search.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-search egress[1]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
+        }
+      ]
+    }
+  ]
+}

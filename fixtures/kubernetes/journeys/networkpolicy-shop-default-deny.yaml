@@ -1,0 +1,18 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: shop
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: shop
+  annotations:
+    cloudspec/part: shop
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:6f233837618e49b9ed44e594445427b75c278b3a03d306f68d152a0040a35a48
+    cloudspec/source-path: parts.shop
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress

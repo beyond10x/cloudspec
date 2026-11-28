@@ -1,6 +1,6 @@
 format: cloudspec-format-table/1
 summary: The fields of a cloudspec-architecture/1 document that cloudspec check knows, by block and kind. Each field names where blocks/ declares it (from), or says in note that blocks/ does not declare it yet; an enum field names its type in blocks/, and extra lists values the CLI accepts that the type lacks. task format compiles this table and blocks/ into format.json.
-document: [format, architecture, summary, source, contracts, parts, links, border, parity]
+document: [format, architecture, summary, source, contracts, parts, links, border, parity, journeys]
 part: [block, in, per, external, reach, source]
 external: [kind]
 link:
@@ -19,6 +19,15 @@ link:
   from_port: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
   to_port: {note: "workload ports, docs/layers.md section 5: a port by its name, or a TCP port by the number callers name (published, else served); not in blocks/"}
   source: {note: "story:source-field; not in blocks/"}
+  criticality:
+    from: cloud.architecture.Link.criticality
+    enum: cloud.architecture.LinkCriticality
+    note: what the caller loses when the target fails; absent, required. A journey's blast radius follows required links and stops at degraded and optional ones
+  on_failure:
+    from: cloud.architecture.Link.on_failure
+    enum: cloud.architecture.FailureHandling
+    note: what the caller does when the target fails; fallback goes with fallback, the part it calls instead, and stops the blast radius
+  fallback: {from: cloud.architecture.Link.fallback_component_id, note: "the part a link with on_failure fallback calls instead; another use is unknown_value, a name of no part unknown_link_parts"}
 blocks:
   scope:
     from: cloud.scope.Scope
@@ -30,6 +39,7 @@ blocks:
       service:
         fields:
           replicas: {from: cloud.workloads.Service.replicas}
+          spread: {from: cloud.workloads.Workload.spread, note: "{over: node | zone, required?: false} (cloud.workloads.Spread, cloud.workloads.SpreadOver); another form is unknown_value, required on one instance spread_single_instance; generate kubernetes writes pod anti-affinity (node) or a topology spread constraint (zone)"}
           image: {from: cloud.workloads.Workload.artifact_digest}
           package: {from: cloud.workloads.Workload.package_kind, note: "an image by digest, or kind build_context (cloud.workloads.BuildContext) built by an image_build provider"}
           claims: {from: cloud.workloads.Workload.claims}
@@ -59,6 +69,7 @@ blocks:
             enum: cloud.workloads.ShapeKind
           calendar: {from: cloud.workloads.ScheduleSettings.calendar}
           replicas: {from: cloud.workloads.Service.replicas}
+          spread: {from: cloud.workloads.Workload.spread, note: "{over: node | zone, required?: false} (cloud.workloads.Spread, cloud.workloads.SpreadOver); another form is unknown_value, required on one instance spread_single_instance; generate kubernetes writes pod anti-affinity (node) or a topology spread constraint (zone)"}
           package: {from: cloud.workloads.Workload.package_kind}
           claims: {from: cloud.workloads.Workload.claims}
           volumes: {from: cloud.workloads.Workload.volumes, note: "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer"}
@@ -115,6 +126,7 @@ blocks:
           route: {from: cloud.architecture.Route}
           forward: {note: "routes on the frontend's endpoint forwarded to a unit's port, docs/layers.md section 5 Frontends; not in blocks/"}
           replicas: {from: cloud.workloads.Service.replicas}
+          spread: {from: cloud.workloads.Workload.spread, note: "{over: node | zone, required?: false} (cloud.workloads.Spread, cloud.workloads.SpreadOver); another form is unknown_value, required on one instance spread_single_instance; generate kubernetes writes pod anti-affinity (node) or a topology spread constraint (zone)"}
           claims: {from: cloud.workloads.Workload.claims}
           isolation:
             from: cloud.workloads.Workload.isolation

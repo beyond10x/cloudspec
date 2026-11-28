@@ -17,7 +17,9 @@
 //! Every object carries its source (format, digest, object path) as annotations.
 //! A workload's `claims` are `resources.requests`; its `limits` (`cpu_millis`, `memory_mib`) are
 //! `resources.limits`, each ceiling it leaves out the claim, and without `limits` the claims are
-//! both; `limits.open_files` has no form in a pod spec (loss).
+//! both; `limits.open_files` has no form in a pod spec (loss). A `spread` over `node` is pod
+//! anti-affinity on the host name, required or preferred; over `zone` a topology spread constraint
+//! on the zone, `DoNotSchedule` or `ScheduleAnyway` ([`spread`]).
 //!
 //! A `workloads` part of kind `agent` is lowered with loss to a container of its runtime image:
 //! a Deployment or StatefulSet for shape `service`, a Job for `job`, a CronJob for `schedule`.
@@ -1331,6 +1333,7 @@ fn workload(
     }
     pod.insert(s("containers"), list(vec![Value::Mapping(container)]));
     place(&mut pod, placement);
+    spread(step, &mut pod, &pp, p, &selector);
     if !pod_volumes.is_empty() {
         pod.insert(s("volumes"), list(pod_volumes));
     }
@@ -2126,6 +2129,72 @@ fn place(pod: &mut Mapping, placement: Option<&Value>) {
                     map([("nodeSelectorTerms", list(vec![term]))]),
                 )]),
             )]),
+        );
+    }
+}
+
+/// The node label of a zone, the topology key of a spread over zones.
+const ZONE_LABEL: &str = "topology.kubernetes.io/zone";
+
+/// A workload's spread (`story:workload-spread`) in its pod spec: over `node`, pod anti-affinity
+/// on the host name against the workload's own pods (required, or preferred with weight 100);
+/// over `zone`, a topology spread constraint of skew 1 on the zone (`DoNotSchedule` when
+/// required, else `ScheduleAnyway`). The anti-affinity sits beside a pool's node affinity.
+fn spread(step: &mut Step, pod: &mut Mapping, pp: &str, p: &Value, selector: &Value) {
+    let Some(sp) = crate::arch::spread(p) else {
+        return;
+    };
+    let obj = format!("{pp}.spread");
+    if sp.over == "node" {
+        let term = map([
+            ("labelSelector", map([("matchLabels", selector.clone())])),
+            ("topologyKey", s(HOST_LABEL)),
+        ]);
+        let (key, entry) = if sp.required {
+            ("requiredDuringSchedulingIgnoredDuringExecution", term)
+        } else {
+            (
+                "preferredDuringSchedulingIgnoredDuringExecution",
+                map([("weight", n(100)), ("podAffinityTerm", term)]),
+            )
+        };
+        let mut affinity = match pod.remove(s("affinity")) {
+            Some(Value::Mapping(m)) => m,
+            _ => Mapping::new(),
+        };
+        affinity.insert(s("podAntiAffinity"), map([(key, list(vec![entry]))]));
+        pod.insert(s("affinity"), Value::Mapping(affinity));
+        step.mapped(
+            &obj,
+            &format!("affinity.podAntiAffinity.{key}"),
+            &format!(
+                "no two pods of the workload on one node ({HOST_LABEL}){}",
+                if sp.required {
+                    ""
+                } else {
+                    ", preferred: the scheduler breaks it when it must"
+                }
+            ),
+        );
+    } else {
+        let when = if sp.required {
+            "DoNotSchedule"
+        } else {
+            "ScheduleAnyway"
+        };
+        pod.insert(
+            s("topologySpreadConstraints"),
+            list(vec![map([
+                ("maxSkew", n(1)),
+                ("topologyKey", s(ZONE_LABEL)),
+                ("whenUnsatisfiable", s(when)),
+                ("labelSelector", map([("matchLabels", selector.clone())])),
+            ])]),
+        );
+        step.mapped(
+            &obj,
+            &format!("topologySpreadConstraints whenUnsatisfiable: {when}"),
+            &format!("the pods of the workload spread evenly over the zones of the nodes ({ZONE_LABEL}), at most one more in one zone than in another"),
         );
     }
 }

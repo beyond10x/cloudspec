@@ -51,7 +51,7 @@ new code is written before the specification of what it implements.
   `cloudspec-weft-submission/1` document, `docs/layers.md` § 11), `generate systemd` (the units
   of one scope and the coverage report beside them the same way, `docs/layers.md` § systemd units) and `check kubernetes` (R68 of
   `story:generate-out-kubernetes`). The constructs it uses are listed in its `src/main.rs`.
-  `check [--json] <architecture>...` is the architecture check (`src/arch/`, `docs/layers.md`
+  `check [--json] [--strict] <architecture>...` is the architecture check (`src/arch/`, `docs/layers.md`
   § Layout); `translate`, `generate` and `render` run it and refuse on a violation. What it knows
   about the format is `crates/cloudspec/format/table.yaml`, compiled against `blocks/` into
   `format/format.json` by `task format`; `task check:format` fails when `blocks/` or the table
