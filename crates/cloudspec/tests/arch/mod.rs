@@ -330,6 +330,37 @@ fn the_minimal_example_is_valid_with_a_count_of_0_for_every_rule() {
     assert!(kpis.values().all(|n| n == 0), "{kpis:?}");
 }
 
+/// The rule table of the documentation site's command page (`docs/cli.md` § Rules of the
+/// check): one row per rule of the check, in the order of [`RULES`], and no other row, each
+/// linking its broken example.
+#[test]
+fn the_command_page_lists_every_rule_of_the_check() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/cli.md");
+    let page = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("docs/cli.md: {e}"));
+    let section = page
+        .split("\n## Rules of the check\n")
+        .nth(1)
+        .expect("docs/cli.md has a section Rules of the check");
+    let section = section.split("\n## ").next().unwrap();
+    let rows: Vec<&str> = section.lines().filter(|l| l.starts_with("| `")).collect();
+    let named: Vec<&str> = rows
+        .iter()
+        .map(|l| l["| `".len()..].split('`').next().unwrap())
+        .collect();
+    assert_eq!(
+        named, RULES,
+        "docs/cli.md: one row per rule, in the order of RULES"
+    );
+    for (row, rule) in rows.iter().zip(RULES) {
+        let example = if rule.starts_with("load_") {
+            format!("architectures/broken/{rule}.load.yaml)")
+        } else {
+            format!("architectures/broken/{rule}.yaml)")
+        };
+        assert!(row.contains(&example), "{rule}: the row links {example}");
+    }
+}
+
 #[test]
 fn each_broken_architecture_is_refused_for_its_rule_alone() {
     // The rules of the check as the CLI counts them (`RULES` of `src/arch/mod.rs`).

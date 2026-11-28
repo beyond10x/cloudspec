@@ -26,6 +26,8 @@ new code is written before the specification of what it implements.
   and substrate, and the coupling that blocks a clean cut.
 - `docs/layers.md`: the layer stack, bottom up (protocols, contracts of managed services, then
   the blocks from weft), and the formats of the layout below.
+- `docs/getting-started.md`, `docs/cli.md`, `docs/examples.md`: the user pages of the
+  documentation site; `website/`: the site (§ Documents).
 - `blocks/`: one ESS system `cloud`: `blocks/system.yaml`, `blocks/ess-inputs.yaml`,
   `blocks/components.yaml`, one domain per block in `blocks/<N>-<layer>/<block>.yaml`. The layers
   are in `docs/layers.md`.
@@ -177,8 +179,23 @@ path or a field below is a change for metaspec too.
 
 ## Documents
 
-- `docs/` holds design notes until a documentation site exists; then end-user pages go to `docs/`
-  and design notes to `design/`.
+- The documentation site is `website/` (Docusaurus on `@beyond10x/docs-system`, pinned by commit
+  in `website/package.json`). Its pages are `README.md` and `docs/*.md`, read in place;
+  `website/docusaurus.config.ts` gives each its route, title and lede (`pages`),
+  `website/sidebars.ts` its place, `website/product.json` is the landing page. A new page needs an
+  entry in both. A broken link or anchor fails the build: link a file the site does not publish
+  by its GitHub URL. `docs/getting-started.md`, `docs/cli.md` and `docs/examples.md` are for
+  users; a change to a command, a flag or an example updates its page in the same change, and the
+  rule table of `docs/cli.md` lists every rule of the check (a test compares it with the CLI's).
+  `docs/layers.md`, `vision.md`, `boundary.md` and `platform-ports.md` are the format reference
+  and design notes; the CLI and the fixtures cite `docs/layers.md` § sections, so it stays one
+  page.
+- `task site` builds the site into `website/build` (`slot task site`); `task site:serve` serves
+  it on http://127.0.0.1:3000/cloudspec/ (`PORT=<n>` for another port; no build, without
+  `slot`). `website/build`, `website/node_modules` and `website/.docusaurus` are ignored. `.github/workflows/pages.yml`
+  builds it on a pull request that changes a source of the site (answer `site` of
+  `scripts/ci-paths.sh`). Deployment is not set up: no workflow publishes the site and GitHub
+  Pages is not enabled; publishing waits for the owner.
 - A claim about existing code cites `file:line` or a command's output. An unknown is written as
   unknown.
 - Documents state the product in its own words. They quote no person and no session, and carry no
@@ -223,9 +240,12 @@ any other author.
   recorded, sanitized observations.
 - One integration-test binary per crate (`tests/main.rs` with modules).
 - `rust-toolchain.toml` pins one rustc for the local gate and CI, once a crate exists.
-- Planned: the CI workflow's required job passes a pull request whose changed files are all
-  planning or prose (`.engineering/`, `*.md`) without building or testing, with one path list in
-  the workflow and a test case for each side of it. No workflow exists yet.
+- `scripts/ci-paths.sh` is the one path list of the CI: `gate` (`.github/workflows/gate.yml`
+  runs `task check` unless every changed file is planning, prose or a docs-site source:
+  `.engineering/`, `*.md`, `website/`) and `site` (`.github/workflows/pages.yml` builds the site
+  when a changed file is `docs/*.md`, `README.md`, `website/` or `pages.yml`).
+  `scripts/test-ci-paths.sh` (`task check:ci-paths`) holds a case for each side of both; a new
+  source of the site goes into the list with a case.
 
 ## No Python
 
