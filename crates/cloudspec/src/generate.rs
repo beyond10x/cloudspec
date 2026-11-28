@@ -544,8 +544,24 @@ pub fn generate(
                     .iter()
                     .find(|(x, _)| *x == ns)
                     .and_then(|(_, sp)| sp.get("placement"));
+                // The node_address endpoints before the workload have no object: their names
+                // ride on the workload's objects (`story:node-address-endpoint`).
+                let at_node: Vec<&str> = seq(arch.get("links"))
+                    .iter()
+                    .filter(|l| str_at(l, &["to"]) == Some(pn))
+                    .filter_map(|l| str_at(l, &["from"]))
+                    .filter(|f| {
+                        parts
+                            .iter()
+                            .any(|(n, x)| n == f && crate::arch::node_address(x))
+                    })
+                    .collect();
+                let mut wprov = prov.clone();
+                if !at_node.is_empty() {
+                    wprov.push((NODE_ADDRESS_KEY.into(), at_node.join(",")));
+                }
                 workload(
-                    &mut step, &mut out, pn, p, ns, &vols, &prov, pull, &src, placement,
+                    &mut step, &mut out, pn, p, ns, &vols, &wprov, pull, &src, placement,
                 );
                 if str_at(p, &["kind"]) == Some("frontend") {
                     ingress(&mut step, &mut out, &parts, pn, p, ns, &prov);
@@ -571,6 +587,11 @@ pub fn generate(
                 None,
                 &format!("a node pool of the target has no object in plain manifests: the target makes its nodes (arch, zones, machines, limits, taints) and labels each cloudspec/pool: {pn}, which a workload's pool affinity selects"),
             ),
+            Some("endpoints") if crate::arch::node_address(p) => step.mapped(
+                &pp,
+                "",
+                "callers reach the workload at the address of the node that runs it: the pods on the host network bind their ports there, no object of its own",
+            ),
             Some("endpoints") if crate::arch::dedicated(p) => {
                 let links = seq(arch.get("links"));
                 if let Some(to) = load_balancer(&mut step, &mut out, &parts, links, pn, p, &prov)
@@ -594,6 +615,27 @@ pub fn generate(
         let plain = l.get("data").is_none();
         if let (Some(lb), true) = (balancers.get(to), plain) {
             step.mapped(&obj, lb, "reaches the endpoint's own load balancer");
+            continue;
+        }
+        let node_address = |n: &str| {
+            parts
+                .iter()
+                .any(|(pn, p)| *pn == n && crate::arch::node_address(p))
+        };
+        if node_address(to) {
+            step.mapped(
+                &obj,
+                "",
+                "reaches the endpoint: the address of the node that runs its workload, no object",
+            );
+            continue;
+        }
+        if node_address(str_at(l, &["from"]).unwrap_or("")) && plain {
+            step.mapped(
+                &obj,
+                &format!("hostNetwork pods of {to}"),
+                "callers reach the pods at their node's address, on the ports they bind there",
+            );
             continue;
         }
         if plain && target.is_some_and(|t| to_range(t, l)) {
@@ -640,6 +682,15 @@ pub fn generate(
                 &format!("border.{b}"),
                 lb,
                 "faces outside through its own load balancer",
+            );
+        } else if parts
+            .iter()
+            .any(|(pn, p)| *pn == b && crate::arch::node_address(p))
+        {
+            step.mapped(
+                &format!("border.{b}"),
+                "",
+                "faces outside at the address of the node that runs its workload, no object",
             );
         } else if parts.iter().any(|(pn, p)| *pn == b && serves(p)) {
             step.mapped(&format!("border.{b}"), &format!("Service {b}"), "");
@@ -1804,6 +1855,9 @@ const AGENT_DIR: &str = "/etc/cloudspec/agent";
 const AGENT_FILE: &str = "agent.yaml";
 const AGENT_VOLUME: &str = "cloudspec-agent";
 const AGENT_DIGEST_KEY: &str = "cloudspec/agent-digest";
+/// The annotation that names the node_address endpoints before a workload, which have no object
+/// of their own (`story:node-address-endpoint`); `translate kubernetes` reads them back from it.
+pub const NODE_ADDRESS_KEY: &str = "cloudspec/node-address";
 /// The variables that give an agent's runtime its document's path and digest.
 const AGENT_DOCUMENT_VAR: &str = "CLOUDSPEC_AGENT_DOCUMENT";
 const AGENT_DIGEST_VAR: &str = "CLOUDSPEC_AGENT_DIGEST";

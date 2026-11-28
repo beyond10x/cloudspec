@@ -14,12 +14,19 @@ use super::{architectures, cloudspec, coverage, files, fixtures, fx, ok, scratch
 
 mod kinds;
 mod readback;
+mod round3;
 
 /// The rendered-manifest inputs with a golden translation: the input directory under
 /// `fixtures/`, the golden directory under `fixtures/` and the stem of the architecture in it.
-const SETS: [(&str, &str, &str); 2] = [
+const SETS: [(&str, &str, &str); 4] = [
     ("kubernetes-in/shop", "cloudspec/kubernetes-shop", "shop"),
     ("kubernetes-in/media", "cloudspec/kubernetes-media", "media"),
+    ("kubernetes-in/prod", "cloudspec/kubernetes-prod", "prod"),
+    (
+        "kubernetes-in/signal",
+        "cloudspec/kubernetes-signal",
+        "signal",
+    ),
 ];
 
 const SHOP: &str = "kubernetes-in/shop";
@@ -286,7 +293,10 @@ fn a_custom_resource_not_in_the_kinds_table_is_refused_by_name_as_foreign() {
     .unwrap();
     let (run, out) = translate(&dir, "foreign-out", "arch");
     assert_eq!(run.status.code(), Some(1), "a refusal exits 1");
-    assert!(!out.exists(), "no architecture is written");
+    assert!(
+        out.exists(),
+        "the architecture is written without the refused object"
+    );
     let cov = coverage(&out.with_file_name("arch.coverage.json"));
     let refused: Vec<(&str, &str)> = entries(&cov)
         .into_iter()
@@ -441,9 +451,17 @@ const MIXED_LB: &str =
 const FRONTEND_KIND: &str = "Kubernetes has no frontend kind: the web bundle runs as a Deployment of its static image and comes back as a service";
 const FRONTEND_ROUTE: &str = "the route of a frontend is written as the container port of its static server, which reads back as a served port";
 
+/// The parts a translation adds to one hand-written architecture, with the reason, and the links
+/// to or from them: what the manifests say that the architecture said otherwise.
+const GAINED: [(&str, &str, &str); 1] = [(
+    "l4-media",
+    "media-node",
+    "media is on the border with no endpoint before it; its pods on the host network serve a UDP range that no Service fronts, which reads back as an endpoint of kind node_address",
+)];
+
 /// What one hand-written architecture does not give back, by its object path (a part, a link by
 /// index, a field of a part; for a variable the generator adds, its path in the translation).
-const LOST: [(&str, &str, &str); 43] = [
+const LOST: [(&str, &str, &str); 45] = [
     ("minimal", "parts.customer", ACTOR),
     ("minimal", "links[0]", FROM_OUTSIDE),
     ("refs", "parts.customer", ACTOR),
@@ -473,6 +491,8 @@ const LOST: [(&str, &str, &str); 43] = [
     ("l4-media", "links[3]", FROM_OUTSIDE),
     ("l4-media", "parts.signalling-edge.protocol", MIXED_LB),
     ("l4-media", "parts.media.ports[1].name", RANGE_NAME),
+    ("node-address", "parts.caller", ACTOR),
+    ("node-address", "links[0]", FROM_OUTSIDE),
     ("node-pools", "parts.general", NODE_POOL),
     ("node-pools", "parts.arm", NODE_POOL),
     ("node-pools", "parts.fixed", NODE_POOL),
@@ -667,6 +687,7 @@ fn generate_then_translate_gives_back_the_parts_links_spread_limits_and_workload
     }
     names.sort();
     let mut used: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut gained_used: BTreeSet<(String, String)> = BTreeSet::new();
     let mut fields_used: BTreeSet<&str> = BTreeSet::new();
     let mut refused = Vec::new();
     let mut accepted = Vec::new();
@@ -707,7 +728,16 @@ fn generate_then_translate_gives_back_the_parts_links_spread_limits_and_workload
             }
         }
         want.retain(|pn, _| !lost(&format!("parts.{pn}")));
-        let got = parts(&back);
+        let gained = |p: &str| GAINED.iter().any(|(a, g, _)| a == name && *g == p);
+        let mut got = parts(&back);
+        got.retain(|pn, _| {
+            if gained(pn) {
+                gained_used.insert((name.clone(), pn.clone()));
+                false
+            } else {
+                true
+            }
+        });
         assert_eq!(
             want.keys().collect::<Vec<_>>(),
             got.keys().collect::<Vec<_>>(),
@@ -868,6 +898,7 @@ fn generate_then_translate_gives_back_the_parts_links_spread_limits_and_workload
             })
             .collect();
         want_links.sort();
+        got_links.retain(|(f, t)| !gained(f) && !gained(t));
         got_links.sort();
         assert_eq!(want_links, got_links, "{name}: links");
     }
@@ -875,11 +906,19 @@ fn generate_then_translate_gives_back_the_parts_links_spread_limits_and_workload
         refused, REFUSED_BY_GENERATE,
         "the architectures generate refuses"
     );
-    assert_eq!(accepted.len(), 12, "{accepted:?}");
+    assert_eq!(accepted.len(), 13, "{accepted:?}");
     let listed: BTreeSet<(String, String)> = LOST
         .iter()
         .map(|(a, p, _)| ((*a).to_owned(), (*p).to_owned()))
         .collect();
+    let gained_listed: BTreeSet<(String, String)> = GAINED
+        .iter()
+        .map(|(a, p, _)| ((*a).to_owned(), (*p).to_owned()))
+        .collect();
+    assert_eq!(
+        gained_listed, gained_used,
+        "listed gains that no longer happen"
+    );
     let stale: Vec<&(String, String)> = listed.difference(&used).collect();
     assert!(
         stale.is_empty(),
