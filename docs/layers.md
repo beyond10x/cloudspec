@@ -1668,6 +1668,14 @@ the architecture under the profile and prints one answer, one line of JSON on st
   queue. `per_journey` holds every journey the profile names.
 - `--detail` adds `detail.per_part`, `{calls, mean_wait_ms, mean_service_ms}` per part, outside
   the answer of the contract; the known-answer test reads it.
+- `--batch <architecture>...` runs many architectures under the one profile and seed, for
+  metaspec's search, and prints one line `{"results": [...]}`: one entry per path in argument
+  order, each byte for byte the line a single run of that path prints. A refused document is its
+  `{"error": ...}` entry and the others are still answered; an entry depends neither on its
+  position nor on the batch size. Exit 0 when every entry is an answer, 1 otherwise; no path
+  after `--batch` is a usage error (exit 2). The profile and the block-service table are read
+  once for the batch. Like `check --batch`, the CLI sets no limit; metaspec's pack manifest
+  declares one.
 
 The model, a seeded discrete-event run:
 
@@ -1727,6 +1735,20 @@ start, reading, the check and the run), on the shared host without `slot`, load 
 
 `cloudspec check --load` on the same pair takes 3.8 ms (median, release), so the run itself takes
 about 12 ms.
+
+A batch costs about 12 ms per mid-size document (release, `--batch` with the same path n times;
+wall time of the whole command, load average 10 to 15):
+
+| n | runs | min | max |
+|---|---|---|---|
+| 16 | 5 | 181 ms | 210 ms |
+| 64 | 5 | 710 ms | 838 ms |
+| 128 | 5 | 1428 ms | 1592 ms |
+| 144 | 17 | 1576 ms | 1984 ms |
+| 152 | 17 | 1693 ms | 2700 ms |
+| 160 | 17 | 1815 ms | 3547 ms |
+
+144 is the largest batch whose every run finished under 2 s.
 
 ## Rendering by layer
 

@@ -1,5 +1,6 @@
-//! `cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>`: the load
-//! model of `epic:load-model` (`story:simulate-load-model`, `docs/layers.md` § Simulate).
+//! `cloudspec simulate --load <profile> --seed <n> [--json] [--detail] [--batch] <architecture>...`
+//! (one architecture, or many with `--batch`): the load model of `epic:load-model`
+//! (`story:simulate-load-model`, `docs/layers.md` § Simulate).
 //!
 //! The architecture and the profile pass `cloudspec check --load` first; a refusal, or a file that
 //! cannot be read, answers `{"error": <text>}` with exit 1. A usage error prints nothing on stdout
@@ -7,6 +8,12 @@
 //! each with the six KPIs of `kpis/catalogue.yaml`; no timing, no path; the same bytes for the
 //! same architecture, profile and seed. `--detail` adds `detail.per_part` (calls, mean wait,
 //! mean service time), outside the contract, for the known-answer test.
+//!
+//! `--batch <architecture>...` (`story:simulate-batch`) runs each path under the one profile and
+//! seed and prints one line `{"results": [...]}`, one entry per path in argument order, each the
+//! bytes a single run of that path prints (an error entry for a refused one; the others are still
+//! answered); exit 0 when every entry is an answer, 1 otherwise. The profile and the
+//! block-service table are read once for the batch.
 //!
 //! The model, one seeded discrete-event run on one thread:
 //!
@@ -64,8 +71,10 @@ fn usage(why: &str) -> String {
 }
 
 /// `cloudspec simulate`: the answer, or the error object with exit 1; a usage error is `Err`.
+/// With `--batch`: `{"results": [...]}`, one entry per path in argument order, each the line a
+/// single run of that path prints; exit 1 when an entry is an error object.
 pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
-    let (mut load, mut seed, mut detail) = (None, None, false);
+    let (mut load, mut seed, mut detail, mut batch) = (None, None, false, false);
     let mut docs = Vec::new();
     let mut i = 0;
     while i < args.len() {
@@ -87,6 +96,10 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
                 detail = true;
                 i += 1;
             }
+            "--batch" => {
+                batch = true;
+                i += 1;
+            }
             f if f.starts_with("--") => return Err(usage(&format!("unknown flag {f}"))),
             _ => {
                 docs.push(i);
@@ -96,30 +109,61 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
     }
     let load = load.ok_or(usage("missing --load <profile>"))?;
     let seed = seed.ok_or(usage("missing --seed <n>"))?;
-    let arch_path = match docs.as_slice() {
-        [d] if *d + 1 == args.len() => args[*d].as_str(),
-        [] => return Err(usage("missing the architecture, the last argument")),
-        _ => return Err(usage("one architecture, the last argument")),
+    let paths: Vec<&str> = if batch {
+        if docs.is_empty() {
+            return Err(usage("--batch: no path"));
+        }
+        docs.iter().map(|d| args[*d].as_str()).collect()
+    } else {
+        match docs.as_slice() {
+            [d] if *d + 1 == args.len() => vec![args[*d].as_str()],
+            [] => return Err(usage("missing the architecture, the last argument")),
+            _ => return Err(usage("one architecture, the last argument")),
+        }
     };
-    let (answer, code) = match run(arch_path, load, seed, detail) {
-        Ok(a) => (a, ExitCode::SUCCESS),
-        Err(e) => (json!({ "error": e }), ExitCode::from(1)),
-    };
-    println!(
-        "{}",
-        serde_json::to_string(&answer).map_err(|e| e.to_string())?
-    );
-    Ok(code)
+    // Read once for every path: the profile and the block-service table.
+    let profile = crate::yaml::load(Path::new(load)).map(|(p, _)| p);
+    let table: Result<Value, String> =
+        serde_norway::from_str(TABLE).map_err(|e| format!("translation/block-service.yaml: {e}"));
+    let mut all_answered = true;
+    let mut lines = Vec::with_capacity(paths.len());
+    for path in paths {
+        let answer = match run(path, load, &profile, &table, seed, detail) {
+            Ok(a) => a,
+            Err(e) => {
+                all_answered = false;
+                json!({ "error": e })
+            }
+        };
+        lines.push(serde_json::to_string(&answer).map_err(|e| e.to_string())?);
+    }
+    if batch {
+        println!("{{\"results\":[{}]}}", lines.join(","));
+    } else {
+        println!("{}", lines[0]);
+    }
+    Ok(if all_answered {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    })
 }
 
 /// The answer of one architecture under one profile and seed, or the text of its refusal.
-fn run(arch_path: &str, load: &str, seed: u64, detail: bool) -> Result<Json, String> {
-    let (profile, _) = crate::yaml::load(Path::new(load))?;
+fn run(
+    arch_path: &str,
+    load: &str,
+    profile: &Result<Value, String>,
+    table: &Result<Value, String>,
+    seed: u64,
+    detail: bool,
+) -> Result<Json, String> {
+    let profile = profile.as_ref().map_err(Clone::clone)?;
     let (doc, _) = crate::yaml::load(Path::new(arch_path))?;
     if str_at(&doc, &["format"]) != Some("cloudspec-architecture/1") {
         return Err("the document is no cloudspec-architecture/1 architecture".into());
     }
-    let report = arch::report_load(arch_path, &doc, false, Some((load, &profile)));
+    let report = arch::report_load(arch_path, &doc, false, Some((load, profile)));
     if let Some(e) = report.error {
         return Err(e);
     }
@@ -131,7 +175,7 @@ fn run(arch_path: &str, load: &str, seed: u64, detail: bool) -> Result<Json, Str
             .collect();
         return Err(format!("refused by the check: {}", found.join("; ")));
     }
-    let model = Model::build(&doc, &profile)?;
+    let model = Model::build(table.as_ref().map_err(Clone::clone)?, &doc, profile)?;
     Ok(model.run(seed).answer(&model, detail))
 }
 
@@ -244,10 +288,8 @@ fn default_of<'a>(table: &'a Value, part: &Value) -> Option<&'a Value> {
 }
 
 impl Model {
-    /// The model of a checked architecture and profile.
-    fn build(doc: &Value, profile: &Value) -> Result<Model, String> {
-        let table: Value = serde_norway::from_str(TABLE)
-            .map_err(|e| format!("translation/block-service.yaml: {e}"))?;
+    /// The model of a checked architecture and profile, with the parsed block-service table.
+    fn build(table: &Value, doc: &Value, profile: &Value) -> Result<Model, String> {
         let arch_parts = entries(doc.get("parts"));
         let links = seq(doc.get("links"));
         let mut parts: Vec<Part> = Vec::new();
@@ -261,7 +303,7 @@ impl Model {
                 .find(|(n, _)| *n == name)
                 .map(|(_, p)| *p)
                 .ok_or(format!("{name} is no part"))?;
-            let fig = Figure::read(default_of(&table, p))
+            let fig = Figure::read(default_of(table, p))
                 .under(Figure::read(p.get("service")))
                 .under(Figure::read(
                     profile

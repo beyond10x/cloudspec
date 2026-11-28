@@ -15,6 +15,7 @@
 //! cloudspec check [--json] [--strict] [--load <profile>] <architecture-or-contract>...
 //! cloudspec check --json [--strict] --batch <architecture-or-contract>...
 //! cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>
+//! cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
 //! cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>
 //! ```
 //!
@@ -30,7 +31,9 @@
 //! `simulate` runs the load model of an architecture under a load profile and a seed
 //! (`src/simulate.rs`): one line of JSON, the KPIs overall, per part and per journey; a refused
 //! architecture or profile answers `{"error": ...}` with exit 1, a usage error exits 2 with no
-//! answer.
+//! answer. `simulate --batch` runs many architectures under the one profile and seed for
+//! metaspec's search: one line `{"results": [...]}`, each entry byte for byte the line a single
+//! run of that path prints, exit 1 when an entry is an error object.
 //!
 //! `render html` writes one self-contained page, drawn by agenticspec's renderer crate
 //! (`agenticspec-render`; `src/render/` maps the architecture onto its model): one band per
@@ -152,6 +155,7 @@ const USAGE: &str = "usage:
   cloudspec check [--json] [--strict] [--load <profile>] <architecture-or-contract>...
   cloudspec check --json [--strict] --batch <architecture-or-contract>...
   cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>
+  cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
   cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>";
 
 fn main() -> ExitCode {

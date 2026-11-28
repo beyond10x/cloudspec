@@ -165,6 +165,11 @@ cargo run -p cloudspec -- simulate --load architectures/journeys.load.yaml --see
   architectures/journeys.yaml
 ```
 
+`--batch` runs many architectures under the same profile and seed and prints one line,
+`{"results": [...]}`, one entry per path in argument order, each the line a single run of that
+path prints; a refused document is an `{"error": ...}` entry, and the run exits 1 when there is
+one.
+
 `render html` draws an architecture as one self-contained HTML page, with the renderer of
 agenticspec (crate `agenticspec-render`): one band per layer (`docs/layers.md` § Rendering by
 layer), scopes as regions inside the workload band, parts with their ports, links labelled with

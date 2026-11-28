@@ -68,7 +68,11 @@ new code is written before the specification of what it implements.
   when the check refuses the architecture or the profile, exit 2 and no answer on a usage error.
   metaspec accepted these keys and exit codes; do not change them. `--detail` (mean wait and
   service per part) is outside that answer. It reads `translation/block-service.yaml` once per
-  run. What it knows
+  run. `simulate ... --batch <architecture>...` (`story:simulate-batch`) runs many paths under
+  the one profile and seed: one line `{"results": [...]}`, each entry byte for byte the line a
+  single run of that path prints (a test compares them), exit 1 when an entry is an error
+  object, 2 and no answer on a usage error. Like `check --batch`, metaspec's manifest declares
+  its `limit`; the CLI sets none. What it knows
   about the format is `crates/cloudspec/format/table.yaml`, compiled against `blocks/` into
   `format/format.json` by `task format`; `task check:format` fails when `blocks/` or the table
   changed since, so a change of `blocks/` runs `task format` in the same change.
