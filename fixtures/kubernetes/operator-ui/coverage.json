@@ -1016,7 +1016,7 @@
         "digest": "sha256:1562d14b8b8ec73e6514162e61d28f8758fb8ad0fd92fea22f28a57f5b6ea774"
       },
       "counts": {
-        "mapped": 90,
+        "mapped": 91,
         "mapped_with_loss": 36,
         "refused": 0
       },
@@ -1253,7 +1253,8 @@
         {
           "object": "parts.worker.ports",
           "status": "mapped",
-          "note": "no port served on every address: no containerPort, no Service"
+          "to": "Service worker-headless",
+          "note": "no port served on every address: no containerPort, no ClusterIP Service; the governing Service worker-headless of the StatefulSet has no port"
         },
         {
           "object": "parts.worker.claims",
@@ -1294,6 +1295,12 @@
           "status": "mapped",
           "to": "automountServiceAccountToken: false",
           "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.worker",
+          "status": "mapped",
+          "to": "Service workstation-operator-ui/worker-headless",
+          "note": "the governing Service of StatefulSet workstation-operator-ui/worker (serviceName): headless (clusterIP: None), the pods' stable names <pod>.worker-headless.workstation-operator-ui.svc; it serves no port on every address, so no ClusterIP Service is written"
         },
         {
           "object": "parts.core",

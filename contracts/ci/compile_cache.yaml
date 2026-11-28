@@ -1,0 +1,15 @@
+format: cloudspec-contract/1
+contract: compile_cache
+version: 1
+summary: A cache of compiler outputs by key. A hit is byte-identical to what the compiler would write; a fault of the cache never fails a build, it is a miss.
+operations:
+- {name: get, summary: "read the output stored under a key; a miss when absent", refusals: [key_refused]}
+- {name: put, summary: "store an output under a key", refusals: [key_refused]}
+refusals: [key_refused]
+guarantees:
+  hit_identity: [byte_identical]
+  error_policy: [never_fails_build]
+kpis:
+- {id: compile_cache.hit_rate, event: get, measure: ratio, unit: hits_per_get}
+- {id: compile_cache.misses, event: get, measure: count, unit: misses}
+- {id: compile_cache.refusals, event: put, measure: count, unit: refusals}

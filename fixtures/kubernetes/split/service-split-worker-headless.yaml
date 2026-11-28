@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: worker-headless
+  namespace: split
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: worker
+  annotations:
+    cloudspec/part: worker
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:dffe1b0bec4d84c98717b2341a9223ac34dd747b425bf4e329e2f51212b9055f
+    cloudspec/source-path: units.worker
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: worker

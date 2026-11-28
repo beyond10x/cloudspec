@@ -1,0 +1,11 @@
+format: ess-inputs/2
+requires: ess 0.99.2
+specification:
+  - system.yaml
+  - shared.yaml
+  - infrastructure.yaml
+  - topology.yaml
+  - architecture.yaml
+  - workloads.yaml
+  - actors.yaml
+scenarios: []

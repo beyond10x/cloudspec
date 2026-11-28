@@ -1,0 +1,111 @@
+domain: demo.architecture
+
+summary: >-
+  A formation's components and the links between them, with the views of blocks/:
+  FormationComponents and FormationLinks by formation_id.
+
+naming:
+  wire: architecture
+  display: Architecture
+
+entities:
+  - name: demo.architecture.Component
+    identity:
+      name: component_id
+      type: demo.shared.ComponentId
+    fields:
+      - name: formation_id
+        type: demo.shared.FormationId
+      - name: name
+        type: String
+    lifecycle:
+      initial: Declared
+      states:
+        - Declared
+      terminal: [Declared]
+      transitions: []
+
+  - name: demo.architecture.Link
+    identity:
+      name: link_id
+      type: demo.shared.LinkId
+    fields:
+      - name: formation_id
+        type: demo.shared.FormationId
+      - name: caller_component_id
+        type: demo.shared.ComponentId
+      - name: target_component_id
+        type: demo.shared.ComponentId
+    lifecycle:
+      initial: Declared
+      states:
+        - Declared
+      terminal: [Declared]
+      transitions: []
+
+commands:
+  - name: demo.architecture.AddComponent
+    input:
+      - {name: formation_id, type: demo.shared.FormationId}
+      - {name: name, type: String}
+    outcomes:
+      - name: added
+        creates: demo.architecture.Component
+        instance: component_id
+        sets:
+          formation_id: input.formation_id
+          name: input.name
+        emits: [demo.architecture.ComponentAdded]
+        payload:
+          demo.architecture.ComponentAdded:
+            component_id: {generated: true}
+
+  - name: demo.architecture.AddLink
+    input:
+      - {name: formation_id, type: demo.shared.FormationId}
+      - {name: caller_component_id, type: demo.shared.ComponentId}
+      - {name: target_component_id, type: demo.shared.ComponentId}
+    outcomes:
+      - name: added
+        creates: demo.architecture.Link
+        instance: link_id
+        sets:
+          formation_id: input.formation_id
+          caller_component_id: input.caller_component_id
+          target_component_id: input.target_component_id
+        emits: [demo.architecture.LinkAdded]
+        payload:
+          demo.architecture.LinkAdded:
+            link_id: {generated: true}
+
+events:
+  - name: demo.architecture.ComponentAdded
+    fields:
+      - {name: component_id, type: demo.shared.ComponentId}
+  - name: demo.architecture.LinkAdded
+    fields:
+      - {name: link_id, type: demo.shared.LinkId}
+
+views:
+  - name: demo.architecture.FormationComponents
+    source: demo.architecture.Component
+    consistency: read_your_writes
+    params:
+      - {name: formation_id, type: demo.shared.FormationId}
+    filter: formation_id == param.formation_id
+    fields:
+      - {name: component_id, type: demo.shared.ComponentId}
+      - {name: formation_id, type: demo.shared.FormationId}
+      - {name: name, type: String}
+
+  - name: demo.architecture.FormationLinks
+    source: demo.architecture.Link
+    consistency: read_your_writes
+    params:
+      - {name: formation_id, type: demo.shared.FormationId}
+    filter: formation_id == param.formation_id
+    fields:
+      - {name: link_id, type: demo.shared.LinkId}
+      - {name: formation_id, type: demo.shared.FormationId}
+      - {name: caller_component_id, type: demo.shared.ComponentId}
+      - {name: target_component_id, type: demo.shared.ComponentId}

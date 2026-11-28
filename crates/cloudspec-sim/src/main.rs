@@ -267,7 +267,7 @@ fn explore_cmd(args: &Args) -> Result<ExitCode, String> {
     // them is skipped and reported by name.
     let named = args.flags.get("invariants").is_some_and(|v| !v.is_empty());
     let (invariants, skipped) = needs::resolve_invariants(
-        &cat,
+        &cat.ir,
         &config.checks.invariants,
         named.then_some("--invariants"),
     )?;

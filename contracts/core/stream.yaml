@@ -1,0 +1,18 @@
+format: cloudspec-contract/1
+contract: stream
+version: 1
+summary: An ordered, replayable log with consumer offsets. Records of one key are read in the order they were appended; a record stays until retention ends, whether read or not.
+operations:
+- {name: append, summary: "append a record under a partition key", refusals: [stream_unknown]}
+- {name: read, summary: "read from an offset of a partition with a limit", refusals: [offset_expired]}
+- {name: commit, summary: "commit a consumer group's offset", refusals: [offset_beyond_end]}
+- {name: expire, summary: "end records past retention"}
+refusals: [offset_expired, offset_beyond_end, stream_unknown]
+guarantees:
+  order: [per_key]
+  delivery: [at_least_once]
+  durability: [none, instance, zone, region]
+kpis:
+- {id: stream.append_latency_p99, event: append, measure: latency_p99, unit: ms}
+- {id: stream.consumer_lag, event: read, measure: gauge, unit: records}
+- {id: stream.records_lost, event: append, measure: count, unit: records}

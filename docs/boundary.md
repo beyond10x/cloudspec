@@ -539,6 +539,7 @@ alone. The fields of each format are in [`layers.md`](layers.md) § Layout.
 | directory | holds | note |
 |---|---|---|
 | `blocks/` | the ESS system `cloud`: `system.yaml`, `ess-inputs.yaml`, `<N>-<layer>/<block>.yaml` for layers 0-13, `components.yaml`, `scenarios/<block>/` | dependencies downward only |
+| `contracts/<pack>/` | contract documents, one per contract: operations, refusals, guarantees, KPIs | format `cloudspec-contract/1`; packs `core` and `ci` |
 | `kpis/catalogue.yaml` | every KPI: `id`, `block`, `measures`, `over`, `unit`, `summary`, `how`, `direction`, `gate`, `reads`, `status` | format `cloudspec-kpis/1` |
 | `architectures/` | composed documents: `parts`, `links`, `border`, containment by `in` or `per` | format `cloudspec-architecture/1`; weft's architecture is the first one |
 | `architectures/broken/` | one architecture per rule, refused for that rule alone | `<rule_id>.yaml` |

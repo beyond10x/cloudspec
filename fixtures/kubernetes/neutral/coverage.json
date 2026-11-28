@@ -220,7 +220,7 @@
         "digest": "sha256:281bdebd236fd77778a903f4374d088563e37441856add2d04276527a9122b40"
       },
       "counts": {
-        "mapped": 13,
+        "mapped": 14,
         "mapped_with_loss": 6,
         "refused": 0
       },
@@ -256,7 +256,8 @@
         {
           "object": "parts.control-plane-server.ports",
           "status": "mapped",
-          "note": "no port served on every address: no containerPort, no Service"
+          "to": "Service control-plane-server-headless",
+          "note": "no port served on every address: no containerPort, no ClusterIP Service; the governing Service control-plane-server-headless of the StatefulSet has no port"
         },
         {
           "object": "parts.control-plane-server.claims",
@@ -295,6 +296,12 @@
           "status": "mapped",
           "to": "automountServiceAccountToken: false",
           "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.control-plane-server",
+          "status": "mapped",
+          "to": "Service cluster/control-plane-server-headless",
+          "note": "the governing Service of StatefulSet cluster/control-plane-server (serviceName): headless (clusterIP: None), the pods' stable names <pod>.control-plane-server-headless.cluster.svc; it serves no port on every address, so no ClusterIP Service is written"
         },
         {
           "object": "parts.operator",

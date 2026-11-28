@@ -3,9 +3,9 @@
 //! module that knows cloudspec terms; the page is drawn from the model alone.
 //!
 //! - The top-level regions are bands, one per layer present, in layer order (`layers`): each
-//!   node sits in the band of its block's layer, read from one table (`layers::BLOCKS`); a part
-//!   whose block is in no layer sits in a last band, "outside the layers". The badge `layer`
-//!   (`on: panel`) names each node's layer.
+//!   node sits in the band of its block's layer: 1 for a contract of a pack, else from one table
+//!   (`layers::BLOCKS`); a part whose block is in no layer sits in a last band, "outside the
+//!   layers". The badge `layer` (`on: panel`) names each node's layer.
 //! - `scope` parts are regions, nested by `in`, inside the band of the workloads (layer 5), or of
 //!   layer 3 when no workload is drawn; a scope with `per` is one copy per instance of that part.
 //!   A workload whose `in` names a scope sits in that region; a part of another layer sits in
@@ -13,9 +13,9 @@
 //! - With a binding, one node of group `binding` in the band of layer 10: its name, the runtime
 //!   of each role, the image_build provider, the target's registry or images.
 //! - Every other part is a node of a group: `workload`, `stream`, `need` (a part whose block is a
-//!   contract of layer 1, or that has `engines` or `floor`), `resource`, `actor`, `edge`
-//!   (layer 7 endpoints), `other`. Each group has a fixed colour and icon (`GROUPS`, the page's
-//!   `groups`). The node's badges on its card are its `kind`, `replicas`, `external` and `border`
+//!   contract of a pack, `contracts/<pack>/`, or that has `engines` or `floor`), `resource`,
+//!   `actor`, `edge` (layer 7 endpoints), `other`. Each group has a fixed colour and icon
+//!   (`GROUPS`, the page's `groups`). The node's badges on its card are its `kind`, `replicas`, `external` and `border`
 //!   (a part on the `border`); its other properties (block, role, package, scale, served ports,
 //!   contract, engines, floor, ...) are badges `on: panel`, rows of the renderer's table
 //!   "Details".
@@ -48,22 +48,6 @@ use serde_norway::Value;
 
 use super::layers;
 use crate::yaml::{entries, seq, str_at, text};
-
-/// The contracts of layer 1 (`docs/layers.md` § 1): a part whose block is one of them is a need.
-const CONTRACTS: [&str; 12] = [
-    "artifact_store",
-    "container_registry",
-    "graph_store",
-    "key_value_store",
-    "model_endpoint",
-    "pubsub",
-    "queue",
-    "record_store",
-    "semantic_store",
-    "sip_outbound_proxy",
-    "sip_registrar",
-    "stream",
-];
 
 /// The badges drawn on a node's card; every other property is a badge `on: panel`.
 const ON_CARD: [&str; 4] = ["kind", "replicas", "external", "border"];
@@ -132,7 +116,10 @@ fn group(p: &Value) -> &'static str {
         "resources" => "resource",
         "actors" => "actor",
         "endpoints" => "edge",
-        b if CONTRACTS.contains(&b) || p.get("engines").is_some() || p.get("floor").is_some() => {
+        b if crate::contracts::packs().contains_key(b)
+            || p.get("engines").is_some()
+            || p.get("floor").is_some() =>
+        {
             "need"
         }
         _ => "other",

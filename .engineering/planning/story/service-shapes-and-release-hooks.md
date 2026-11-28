@@ -7,7 +7,7 @@ title: Job and scheduled shapes for services; release hooks
 relations:
 - decomposes: epic:building-blocks
 - serves: vision:cloudspec
-revision: 1
+revision: 2
 ---
 ## Epic
 
@@ -21,5 +21,5 @@ Decomposes `epic:building-blocks`.
 ## Acceptance
 
 - A service workload accepts `shape: job` and `shape: scheduled` with `schedule` (cron); the check refuses a scheduled shape without a cron schedule.
-- An architecture accepts `release_hooks: [{part, when: before | after | on_failure, order}]`; the check refuses a hook naming no part or a part that is not a job.
+- An architecture accepts `release_hooks: [{part, when: before | after | on_failure | test, order}]`; the check refuses a hook naming no part or a part that is not a job.
 - `generate kubernetes` writes a Job and a CronJob, and lists hooks with their order in coverage; golden files.

@@ -1,24 +1,13 @@
 //! The layer of each block a part of an architecture names, and the bands of the page: one top-level
 //! region per layer present, in layer order (`docs/layers.md` § The stack).
 //!
-//! The layer is the number of the `blocks/` directory that declares the block: one table,
-//! [`BLOCKS`], read for every node. A test compares each entry with `blocks/` where that directory
-//! exists; `1-contracts` and `10-runtimes` are layers of `docs/layers.md` without a directory yet.
+//! A contract of a pack (`contracts/<pack>/`, embedded at build time, [`crate::contracts::packs`])
+//! is layer 1. Any other block's layer is the number of the `blocks/` directory that declares it:
+//! one table, [`BLOCKS`], read for every node. A test compares each entry with `blocks/` where
+//! that directory exists; `10-runtimes` is a layer of `docs/layers.md` without a directory yet.
 
 /// Each block a part may name, and the file of `blocks/` that declares it (or will).
-pub const BLOCKS: [(&str, &str); 28] = [
-    ("artifact_store", "1-contracts/artifact_store.yaml"),
-    ("container_registry", "1-contracts/container_registry.yaml"),
-    ("graph_store", "1-contracts/graph_store.yaml"),
-    ("key_value_store", "1-contracts/key_value_store.yaml"),
-    ("model_endpoint", "1-contracts/model_endpoint.yaml"),
-    ("pubsub", "1-contracts/pubsub.yaml"),
-    ("queue", "1-contracts/queue.yaml"),
-    ("record_store", "1-contracts/record_store.yaml"),
-    ("semantic_store", "1-contracts/semantic_store.yaml"),
-    ("sip_outbound_proxy", "1-contracts/sip_outbound_proxy.yaml"),
-    ("sip_registrar", "1-contracts/sip_registrar.yaml"),
-    ("stream", "1-contracts/stream.yaml"),
+pub const BLOCKS: [(&str, &str); 16] = [
     ("scope", "3-scope/scope.yaml"),
     ("resources", "4-resources/resources.yaml"),
     ("artifacts", "4-resources/artifacts.yaml"),
@@ -36,6 +25,9 @@ pub const BLOCKS: [(&str, &str); 28] = [
     ("binding", "10-runtimes/binding.yaml"),
     ("actors", "13-actors/actors.yaml"),
 ];
+
+/// The layer of a contract of a pack.
+pub const CONTRACTS: u32 = 1;
 
 /// The layer a binding (`--binding`) is drawn in: `binding` of [`BLOCKS`].
 pub const BINDING: u32 = 10;
@@ -67,6 +59,9 @@ fn number(path: &str) -> Option<u32> {
 /// The layer of a block, from [`BLOCKS`]; `None` for a block of no layer (an external part that
 /// keeps its source's block).
 pub fn of(block: &str) -> Option<u32> {
+    if crate::contracts::packs().contains_key(block) {
+        return Some(CONTRACTS);
+    }
     BLOCKS
         .iter()
         .find(|(b, _)| *b == block)
