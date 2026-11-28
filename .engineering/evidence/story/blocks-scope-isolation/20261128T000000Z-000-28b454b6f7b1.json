@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-28T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:blocks-scope-isolation",
+  "kind": "story",
+  "revision": 4,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "slot task check on integ/11 with unit/layers-clean: 206 tests passed; check:layers, check:spec, check:renames exit 0"
+  }
+}
