@@ -1635,7 +1635,7 @@ format `cloudspec-weft-submission/1`:
   `cpu_millis` and `memory_mib` into the process's cgroup as `cpu.max` and `memory.max` right
   after the start), `priority` (`cpu.weight`: 20, 100 or 200), each `environment_files` entry
   (the node reads the files before each start, in order, a later file winning; a missing
-  required file fails the start; `` and `` of a path are written per node),
+  required file fails the start; `${home}` and `${runtime_dir}` of a path are written per node),
   `upgrade` (`restart`, or a reload: a second release sends the signal and the process keeps its
   process ID) and a `ready` check of kind `exec` (the node runs its command; the instance is
   Ready when it passes). `limits.open_files` is refused as a member
@@ -1696,7 +1696,7 @@ format `cloudspec-weft-submission/1`:
   `run_as`, `NotServed` `prestart.privileged`), with a socket-activated port
   (`weft_socket_activation_unsupported`), reloading to a new process ID (`new_pid: true`; weft
   would answer `422` `ReloadNewPidUnsupported` to the whole apply) or reading a required
-  environment file whose path names `` (`weft_process_field_unsupported`, the note
+  environment file whose path names `${instance}` (`weft_process_field_unsupported`, the note
   names it). The objects themselves are listed
   under their own rules as well.
 - weft applies nothing the coverage refuses, members inside a mapped part included. A member
