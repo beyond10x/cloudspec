@@ -29,11 +29,12 @@
 //! - the rules on node pools (`node_pool_form`, `unknown_node_pool`, `node_arch_unmet`,
 //!   `node_taint_unmet`), in `pools.rs`;
 //! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`;
-//! - the rules on a workload's ports and a frontend (`port_kind_direction`,
-//!   `port_name_duplicate`, `port_transport_named`, `frontend_use_not_public`,
-//!   `use_unresolved`, `public_channel_off_edge`, `contract_not_accepted`, and `unknown_value`
-//!   for a port's direction or kind and a frontend's `package.kind`), in
-//!   `ports.rs`; each names the port in `port`;
+//! - the rules on a workload's ports (`port_kind_direction`, `port_name_duplicate`,
+//!   `port_transport_named`, `frontend_use_not_public`, `use_unresolved`,
+//!   `public_channel_off_edge`, `contract_not_accepted`, each naming the port in `port`) and on a
+//!   frontend's package (`package_digest_missing`: no `sha256:<64 hex>` digest), and
+//!   `unknown_value` for a port's direction or kind and a frontend's `package.kind`, in
+//!   `ports.rs`;
 //! - `journey_broken`, the rules on a link's `on_failure` and `fallback`, and the findings
 //!   `single_point_of_failure` with each part's blast radius, in `journeys.rs`. A finding is a
 //!   warning (`gate: false`, in `warnings`), a violation with `--strict`;
@@ -76,7 +77,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 55] = [
+pub const RULES: [&str; 56] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -92,6 +93,7 @@ pub const RULES: [&str; 55] = [
     "check_form",
     "port_published_twice",
     "image_digest_missing",
+    "package_digest_missing",
     "socket_cross_scope",
     "data_protocol",
     "unknown_parity_scope",

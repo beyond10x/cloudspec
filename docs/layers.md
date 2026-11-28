@@ -538,6 +538,11 @@ caller's browser, not on a node of the architecture.
   service directly. The checker refuses any port of a frontend but an out `use` port
   (`port_kind_direction`), and a `package.kind` other than `web_bundle` (`unknown_value`, with the
   path `parts.<part>.package.kind`).
+- The package names its built bundle by digest, `sha256:<64 hex>` in lower-case hex. The checker
+  refuses a frontend with no package, or a package with no digest or a digest of another form,
+  naming the part and the field (`package_digest_missing`, beside `image_digest_missing` of
+  § Image by digest; the same name the agenticspec translator gives a static unit without its
+  digest). An external part is never deployed and is not checked.
 - Serving it is the edge's job (layer 7). The route serves the bundle's files by digest, and the
   binding (layer 10) picks what serves them: an edge server, an object store behind the edge, or a
   CDN.
@@ -650,7 +655,8 @@ hex>`, lower-case hex. The checker refuses any other reference, naming the part 
   (`image_missing`).
 
 A contract need on `container_registry` names its image and its digest apart (§ Container
-registry) and is not this rule's.
+registry) and is not this rule's. A frontend's package is no image: its digest is
+`package_digest_missing`'s (§ Frontends).
 
 ### Limits
 

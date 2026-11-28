@@ -479,3 +479,51 @@ fn a_need_port_on_a_contract_off_the_accepted_list_is_refused() {
     ));
     assert_eq!(rule, "unknown_contract", "{message}");
 }
+
+#[test]
+fn a_frontend_package_without_its_digest_is_refused_by_name() {
+    let (rule, subject, message, port) = one(&fx(&broken("package_digest_missing")));
+    assert_eq!(rule, "package_digest_missing");
+    assert_eq!(subject, "web");
+    assert!(port.is_null(), "a rule on the package, not on a port");
+    assert!(
+        message.starts_with("parts.web.package.digest: "),
+        "{message}"
+    );
+    assert!(message.contains("sha256:<64 hex>"), "{message}");
+    let digest =
+        "      digest: sha256:2222222222222222222222222222222222222222222222222222222222222222\n";
+    valid(&variant_many(
+        &broken("package_digest_missing"),
+        "package-digested",
+        &[(
+            "      archive: web.tar\n",
+            &format!("{digest}      archive: web.tar\n"),
+        )],
+    ));
+    for (name, pairs) in [
+        (
+            "package-short-digest",
+            vec![("      archive: web.tar\n", "      digest: sha256:2222\n      archive: web.tar\n")],
+        ),
+        (
+            "package-upper-hex",
+            vec![(
+                "      archive: web.tar\n",
+                "      digest: sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n      archive: web.tar\n",
+            )],
+        ),
+        (
+            "package-absent",
+            vec![("    package:\n      kind: web_bundle\n      archive: web.tar\n", "")],
+        ),
+    ] {
+        let (rule, subject, message, _) =
+            one(&variant_many(&broken("package_digest_missing"), name, &pairs));
+        assert_eq!(rule, "package_digest_missing", "{name}: {message}");
+        assert_eq!(subject, "web", "{name}");
+        assert!(message.starts_with("parts.web.package"), "{name}: {message}");
+    }
+    let layers = std::fs::read_to_string(architectures().join("../docs/layers.md")).unwrap();
+    assert!(layers.contains("`package_digest_missing`"));
+}

@@ -20,6 +20,8 @@
 //! - `contract_not_accepted`: an out `need` port whose contract is not on the published list of
 //!   accepted contracts, the contract packs (`contracts/<pack>/`); a contract named nowhere is
 //!   `unknown_contract` alone (`contracts.rs`);
+//! - `package_digest_missing`: a frontend with no `package.digest` of the form `sha256:<64 hex>`
+//!   (or no package), beside `image_digest_missing`;
 //! - `unknown_value`: a port `direction` other than `in` or `out`, a port `kind` of neither
 //!   direction, and a frontend's `package.kind` other than `web_bundle`.
 
@@ -81,9 +83,29 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value) {
     }
 }
 
-/// A frontend's `package.kind`: `web_bundle`, else `unknown_value` with its path.
+/// A frontend's package: `package.kind` is `web_bundle`, else `unknown_value` with its path;
+/// `package.digest` is `sha256:<64 hex>`, else `package_digest_missing` (beside
+/// `image_digest_missing`, `rules.rs`). An external part is never deployed and is left alone.
 fn package(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
-    let Some(pkg) = p.get("package") else { return };
+    if p.get("external").and_then(Value::as_bool) == Some(true) {
+        return;
+    }
+    let pkg = p.get("package");
+    let digest = pkg.and_then(|x| x.get("digest")).and_then(text);
+    if !digest.as_deref().is_some_and(bundle_digest) {
+        let (at, what) = match (pkg, &digest) {
+            (None, _) => (format!("{pp}.package"), "no package".to_owned()),
+            (Some(_), None) => (format!("{pp}.package.digest"), "no digest".to_owned()),
+            (Some(_), Some(d)) => (format!("{pp}.package.digest"), format!("{d} is no digest")),
+        };
+        c.add(
+            "package_digest_missing",
+            pn,
+            &at,
+            format!("{at}: {what}; a frontend's package names its built web bundle by digest, sha256:<64 hex>, the artifact its route serves"),
+        );
+    }
+    let Some(pkg) = pkg else { return };
     let kind = pkg.get("kind").and_then(text);
     if kind
         .as_deref()
@@ -102,6 +124,16 @@ fn package(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             FRONTEND_PACKAGES.join(", ")
         ),
     );
+}
+
+/// A digest of a built bundle: `sha256:` and 64 lower-case hex digits.
+fn bundle_digest(d: &str) -> bool {
+    d.strip_prefix("sha256:").is_some_and(|hex| {
+        hex.len() == 64
+            && hex
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
 }
 
 /// The direction, kind and transport of one contract port.

@@ -67,6 +67,7 @@ parts:
     block: workloads
     kind: frontend
     in: shop
+    package: {kind: web_bundle, digest: "sha256:0000000000000000000000000000000000000000000000000000000000000006"}
   daemon:
     block: workloads
     kind: process
