@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:kubernetes-image-from-registry-need
 kind: story
-status: active
+status: implemented
 title: Kubernetes generator resolves a unit image through its container_registry need
 relations:
 - decomposes: epic:translation
@@ -16,10 +16,11 @@ scope:
   path: crates/cloudspec/src/translate.rs
 - confidence: cited
   path: fixtures/
-revision: 5
+revision: 6
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-28T08:38:29Z", actor: "human:operator", revision: 3}
 - {from: "proposed", to: "active", at: "2026-11-28T08:38:30Z", actor: "human:operator", revision: 4}
+- {from: "active", to: "implemented", at: "2026-11-28T09:19:54Z", actor: "human:operator", revision: 6, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 

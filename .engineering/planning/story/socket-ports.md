@@ -6,7 +6,7 @@ status: draft
 title: Unix socket and FIFO ports
 relations:
 - decomposes: epic:building-blocks
-revision: 1
+revision: 2
 ---
 ## Epic
 
@@ -21,3 +21,7 @@ Decomposes `epic:building-blocks`: a unix socket and a FIFO as served ports (con
 - A port is `{tcp: <n>} | {unix: <path>} | {fifo: <path>}` in the blocks (the bare number stays the TCP form); `ess specify validate` exits 0.
 - The architecture check accepts a link to a `unix` port only from a part in the same scope (`socket_cross_scope` otherwise).
 - `generate kubernetes` refuses unix and fifo ports by name (`socket_no_kubernetes_form`).
+
+## Consumer note (2026-11-28)
+
+- A link to a `{unix}` or `{fifo}` port takes no protocol word: the protocol is the kind of the target port. The architecture check accepts such a link without `protocol`.

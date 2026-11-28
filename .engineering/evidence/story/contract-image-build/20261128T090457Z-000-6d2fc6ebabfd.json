@@ -1,0 +1,13 @@
+{
+  "at": "2026-11-28T09:04:57Z",
+  "actor": "human:operator",
+  "artifact": "story:contract-image-build",
+  "kind": "story",
+  "revision": 5,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "task check (gate.yml, cloudspec#9 head ffdd8dc)",
+    "reference": "https://github.com/beyond10x/cloudspec/actions/runs/46128633752"
+  }
+}

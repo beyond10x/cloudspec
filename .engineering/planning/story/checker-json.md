@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:checker-json
 kind: story
-status: proposed
+status: active
 title: 'cloudspec check --json: parts, links, border, in and per, one broken architecture per rule'
 relations:
 - serves: vision:cloudspec
@@ -24,9 +24,10 @@ scope:
   path: crates/cloudspec
 - confidence: inferred
   path: rust-toolchain.toml
-revision: 4
+revision: 5
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-28T08:52:30Z", actor: "human:operator", revision: 4}
+- {from: "proposed", to: "active", at: "2026-11-28T09:19:54Z", actor: "human:operator", revision: 5}
 ---
 ## Epic
 

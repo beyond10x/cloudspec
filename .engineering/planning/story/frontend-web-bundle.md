@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:frontend-web-bundle
 kind: story
-status: active
+status: implemented
 title: 'A frontend workload: a static web bundle by digest on an edge route, with out use ports'
 summary: kind frontend, package web_bundle (source, build, digest), route, out use ports; frontend_use_not_public
 relations:
@@ -20,10 +20,11 @@ scope:
   path: docs/layers.md
 - confidence: cited
   path: fixtures/
-revision: 6
+revision: 7
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-28T08:38:29Z", actor: "human:operator", revision: 4}
 - {from: "proposed", to: "active", at: "2026-11-28T08:38:29Z", actor: "human:operator", revision: 5}
+- {from: "active", to: "implemented", at: "2026-11-28T09:19:54Z", actor: "human:operator", revision: 7, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 
