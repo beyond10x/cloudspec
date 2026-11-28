@@ -239,15 +239,15 @@
           "note": "a service"
         },
         {
+          "object": "parts.gateway.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
           "object": "parts.gateway.image",
           "status": "mapped",
           "to": "containers[0].image",
           "note": "name@digest"
-        },
-        {
-          "object": "parts.gateway.isolation",
-          "status": "mapped",
-          "note": "needs none; a pod's container gives container"
         },
         {
           "object": "parts.gateway.ports",

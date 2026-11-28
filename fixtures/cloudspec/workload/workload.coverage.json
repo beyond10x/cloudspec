@@ -42,7 +42,7 @@
           "object": "units.worker.code.runtime",
           "status": "mapped",
           "to": "parts.worker.image",
-          "note": "image name from runtimes.<digest>.image, digest from code.runtime"
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime; the tag from the runtime's `tag` field"
         },
         {
           "object": "units.worker.claims",

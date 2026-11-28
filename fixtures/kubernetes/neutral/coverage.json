@@ -243,15 +243,15 @@
           "note": "a service with a volume per instance"
         },
         {
+          "object": "parts.control-plane-server.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
           "object": "parts.control-plane-server.image",
           "status": "mapped",
           "to": "containers[0].image",
           "note": "name@digest"
-        },
-        {
-          "object": "parts.control-plane-server.isolation",
-          "status": "mapped",
-          "note": "needs none; a pod's container gives container"
         },
         {
           "object": "parts.control-plane-server.ports",

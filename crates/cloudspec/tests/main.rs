@@ -859,3 +859,148 @@ fn a_refusal_run_exits_1_and_writes_coverage_with_a_status_on_every_step() {
         assert!(!all.windows(value.len()).any(|w| w == value));
     }
 }
+
+const FIVES: &str = "sha256:5555555555555555555555555555555555555555555555555555555555555555";
+
+/// `generate kubernetes` from `from` with extra arguments: the run and the output directory.
+fn generate_with(from: &str, name: &str, extra: &[&str]) -> (Output, PathBuf) {
+    let out = scratch(name).join("out");
+    let mut args = vec![
+        "generate",
+        "kubernetes",
+        "--from",
+        from,
+        "--out",
+        out.to_str().unwrap(),
+    ];
+    args.extend_from_slice(extra);
+    (cloudspec(&args), out)
+}
+
+/// The one workload file of a generated set and the coverage entry of its image.
+fn image_of(out: &Path, part: &str) -> (String, Value) {
+    let file = files(out)
+        .into_iter()
+        .find(|(f, _)| f.starts_with("deployment-") || f.starts_with("statefulset-"))
+        .unwrap();
+    let cov = coverage(&out.join("coverage.json"));
+    let e = entry(&cov, G, &format!("parts.{part}.image")).clone();
+    (String::from_utf8(file.1).unwrap(), e)
+}
+
+#[test]
+fn a_local_image_with_a_tag_from_the_bundle_is_written_by_name_and_tag() {
+    let sts = read("kubernetes/workload/statefulset-local-worker.yaml");
+    assert!(sts.contains("image: worker:dev\n"));
+    assert!(sts.contains(&format!("cloudspec/image-digest: {FIVES}")));
+    let cov = coverage(&fixtures().join("kubernetes/workload/coverage.json"));
+    assert!(entry(&cov, T, "units.worker.code.runtime")["note"]
+        .as_str()
+        .unwrap()
+        .contains("`tag` field"));
+    assert!(entry(&cov, G, "parts.worker.image")["note"]
+        .as_str()
+        .unwrap()
+        .contains("the tag from the image reference"));
+
+    // name:tag@digest in the runtime's image, and in the unit's code.
+    for (case, from, to) in [
+        (
+            "tag-in-runtime-image",
+            "    image: worker\n    tag: dev\n".to_owned(),
+            format!("    image: worker:1.0@{FIVES}\n"),
+        ),
+        (
+            "tag-in-unit-code",
+            format!("runtime: \"{FIVES}\""),
+            format!("runtime: \"worker:2.0@{FIVES}\""),
+        ),
+    ] {
+        let b = variant_of(WORKLOAD, case, &from, &to);
+        let (run, out) = generate_with(&b, &format!("{case}-out"), &[]);
+        assert_eq!(run.status.code(), Some(0), "{case}");
+        let (sts, _) = image_of(&out, "worker");
+        let want = if case == "tag-in-unit-code" {
+            "image: worker:2.0\n"
+        } else {
+            "image: worker:1.0\n"
+        };
+        assert!(sts.contains(want), "{case}: {sts}");
+    }
+}
+
+#[test]
+fn image_tag_on_the_command_line_wins_over_the_bundle() {
+    let (run, out) = generate_with(
+        &fx(WORKLOAD),
+        "image-tag-cli",
+        &["--image-tag", "worker=ci-7"],
+    );
+    assert_eq!(run.status.code(), Some(0));
+    let (sts, e) = image_of(&out, "worker");
+    assert!(sts.contains("image: worker:ci-7\n") && sts.contains("cloudspec/image-digest"));
+    assert!(e["note"]
+        .as_str()
+        .unwrap()
+        .contains("the tag from --image-tag"));
+
+    // --image-pull never makes the images local too.
+    let (run, out) = generate_with(
+        &fx(EXTERNAL),
+        "image-tag-never",
+        &["--image-pull", "never", "--image-tag", "gateway=dev"],
+    );
+    assert_eq!(run.status.code(), Some(0));
+    let (dep, _) = image_of(&out, "gateway");
+    assert!(dep.contains("image: registry.example/gateway:dev\n"));
+
+    for bad in ["worker", "worker=", "nobody=dev"] {
+        let (run, _) = generate_with(&fx(WORKLOAD), "image-tag-bad", &["--image-tag", bad]);
+        assert_eq!(run.status.code(), Some(2), "{bad}");
+    }
+}
+
+#[test]
+fn a_local_image_without_a_tag_keeps_its_digest_with_a_loss() {
+    let b = variant_of(WORKLOAD, "local-no-tag", "    tag: dev\n", "");
+    let (run, out) = generate_with(&b, "local-no-tag-out", &[]);
+    assert_eq!(run.status.code(), Some(0));
+    let (sts, e) = image_of(&out, "worker");
+    assert!(sts.contains(&format!("image: worker@{FIVES}\n")));
+    assert!(!sts.contains("cloudspec/image-digest"));
+    assert_eq!(e["status"], "mapped_with_loss");
+    assert_eq!(
+        e["note"],
+        "local image without tag: a never-pushed image resolves by name:tag only"
+    );
+}
+
+#[test]
+fn a_registry_image_is_written_by_digest_and_its_tag_ignored() {
+    let b = variant(
+        "registry-tag",
+        "    image: registry.example/control-plane-server\n    name: core",
+        "    image: registry.example/control-plane-server:1.0\n    name: core",
+    );
+    for (name, extra, from) in [
+        ("registry-tag-bundle", vec![], "the image reference"),
+        (
+            "registry-tag-cli",
+            vec!["--image-tag", "control-plane-server=x"],
+            "--image-tag",
+        ),
+    ] {
+        let (run, out) = generate_with(&b, name, &extra);
+        assert_eq!(run.status.code(), Some(0), "{name}");
+        let (sts, e) = image_of(&out, "control-plane-server");
+        assert!(sts.contains(&format!(
+            "image: registry.example/control-plane-server@{ZEROS}\n"
+        )));
+        assert!(!sts.contains("cloudspec/image-digest"));
+        let note = e["note"].as_str().unwrap();
+        assert!(
+            note.contains(&format!("the tag from {from} is ignored")),
+            "{name}: {note}"
+        );
+    }
+}

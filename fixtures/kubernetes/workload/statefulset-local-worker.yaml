@@ -27,10 +27,11 @@ spec:
         cloudspec/source-format: agenticspec-deployment/1
         cloudspec/source-digest: sha256:d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3
         cloudspec/source-path: units.worker
+        cloudspec/image-digest: sha256:5555555555555555555555555555555555555555555555555555555555555555
     spec:
       containers:
       - name: worker
-        image: worker@sha256:5555555555555555555555555555555555555555555555555555555555555555
+        image: worker:dev
         imagePullPolicy: Never
         ports:
         - containerPort: 8080

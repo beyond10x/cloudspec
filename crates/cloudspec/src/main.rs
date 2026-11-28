@@ -3,7 +3,7 @@
 //! ```text
 //! cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
 //! cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
-//!     [--image-pull <always|if-not-present|never>]
+//!     [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]...
 //! cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>
 //! ```
 //!
@@ -38,6 +38,7 @@ mod generate;
 mod translate;
 mod yaml;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -46,7 +47,7 @@ use serde_norway::Value;
 const USAGE: &str = "usage:
   cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
   cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
-      [--image-pull <always|if-not-present|never>]
+      [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]...
   cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>";
 
 fn main() -> ExitCode {
@@ -132,7 +133,11 @@ fn architecture(
 
 /// The image pull policy: `--image-pull` wins over the bundle's `target.images`; with neither,
 /// no field is written.
-fn pull(flag_value: Option<&str>, images: Option<&str>) -> Result<generate::Pull, String> {
+fn pull(
+    flag_value: Option<&str>,
+    images: Option<&str>,
+    tags: BTreeMap<String, String>,
+) -> Result<generate::Pull, String> {
     let (policy, object, note) = match (flag_value, images) {
         (Some(v), _) => {
             let policy = match v {
@@ -158,14 +163,30 @@ fn pull(flag_value: Option<&str>, images: Option<&str>) -> Result<generate::Pull
         policy,
         object: object.into(),
         note,
+        tags,
     })
+}
+
+/// Every `--image-tag <unit>=<tag>`, by unit.
+fn image_tags(args: &[String]) -> Result<BTreeMap<String, String>, String> {
+    let mut tags = BTreeMap::new();
+    for w in args.windows(2).filter(|w| w[0] == "--image-tag") {
+        match w[1].split_once('=') {
+            Some((u, t)) if !u.is_empty() && !t.is_empty() => {
+                tags.insert(u.to_owned(), t.to_owned());
+            }
+            _ => return Err(format!("--image-tag: <unit>=<tag>\n{USAGE}")),
+        }
+    }
+    Ok(tags)
 }
 
 fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
     let from = need(args, "--from")?;
     let out = PathBuf::from(need(args, "--out")?);
     let image_pull = flag(args, "--image-pull");
-    pull(image_pull.as_deref(), None)?;
+    let tags = image_tags(args)?;
+    pull(image_pull.as_deref(), None, BTreeMap::new())?;
     if out.read_dir().is_ok_and(|mut d| d.next().is_some()) {
         return Err(format!(
             "{}: the output directory is not empty",
@@ -180,7 +201,14 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         cover::report_refused(&steps);
         return Ok(ExitCode::from(1));
     }
-    let pull = pull(image_pull.as_deref(), images.as_deref())?;
+    for u in tags.keys() {
+        if yaml::str_at(&arch, &["parts", u, "block"]) != Some("workloads") {
+            return Err(format!(
+                "--image-tag: {u} is no workload of the architecture"
+            ));
+        }
+    }
+    let pull = pull(image_pull.as_deref(), images.as_deref(), tags)?;
     let (manifests, step) = generate::generate(&arch, &yaml::sha256(text.as_bytes()), &pull)?;
     steps.push(step);
     cover::write(&out.join("coverage.json"), &steps)?;

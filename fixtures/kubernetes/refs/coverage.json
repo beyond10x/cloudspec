@@ -32,15 +32,15 @@
           "note": "a service"
         },
         {
+          "object": "parts.api.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
           "object": "parts.api.image",
           "status": "mapped",
           "to": "containers[0].image",
           "note": "name@digest"
-        },
-        {
-          "object": "parts.api.isolation",
-          "status": "mapped",
-          "note": "needs container; a pod's container gives container"
         },
         {
           "object": "parts.api.ports",

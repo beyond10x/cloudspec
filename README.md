@@ -92,6 +92,19 @@ cargo run -p cloudspec -- generate kubernetes \
   --image-pull if-not-present
 ```
 
+A never-pushed image has no repository digest, so a local cluster finds it by `name:tag` only.
+With local images (`target.images: local` or `--image-pull never`), a unit with a known tag is
+written as `name:tag`, and its digest is kept in the pod annotation `cloudspec/image-digest`. The
+tag comes from `--image-tag <unit>=<tag>` (repeatable), else from the bundle (`name:tag@sha256:…`
+or a `tag` field beside the runtime's image). A registry image is always written as
+`name@sha256:<digest>`:
+
+```console
+cargo run -p cloudspec -- generate kubernetes \
+  --from fixtures/agenticspec/workload/workload.bundle.yaml --out manifests-worker-dev \
+  --image-tag worker=dev
+```
+
 The check also runs alone:
 
 ```console

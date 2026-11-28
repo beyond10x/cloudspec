@@ -42,7 +42,7 @@
           "object": "units.worker.code.runtime",
           "status": "mapped",
           "to": "parts.worker.image",
-          "note": "image name from runtimes.<digest>.image, digest from code.runtime"
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime; the tag from the runtime's `tag` field"
         },
         {
           "object": "units.worker.claims",
@@ -193,7 +193,7 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/1",
-        "digest": "sha256:27ecda0d0046c6bda30904bb540f157405d364cfe71f17b2cc8e4d40fa80307e"
+        "digest": "sha256:fb7dd93c2a3eff069cfee2dcbd0e01be52b83f5be79ff0808cbef95370c1668c"
       },
       "counts": {
         "mapped": 13,
@@ -220,15 +220,15 @@
           "note": "a service with a volume per instance"
         },
         {
-          "object": "parts.worker.image",
-          "status": "mapped",
-          "to": "containers[0].image",
-          "note": "name@digest"
-        },
-        {
           "object": "parts.worker.isolation",
           "status": "mapped",
           "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.worker.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "local images: name:tag, the tag from the image reference; the digest kept in cloudspec/image-digest"
         },
         {
           "object": "parts.worker.ports",

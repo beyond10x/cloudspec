@@ -271,15 +271,15 @@
           "note": "a service"
         },
         {
+          "object": "parts.front.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
           "object": "parts.front.image",
           "status": "mapped",
           "to": "containers[0].image",
           "note": "name@digest"
-        },
-        {
-          "object": "parts.front.isolation",
-          "status": "mapped",
-          "note": "needs none; a pod's container gives container"
         },
         {
           "object": "parts.front.ports",
@@ -317,15 +317,15 @@
           "note": "a service"
         },
         {
+          "object": "parts.index.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
           "object": "parts.index.image",
           "status": "mapped",
           "to": "containers[0].image",
           "note": "name@digest"
-        },
-        {
-          "object": "parts.index.isolation",
-          "status": "mapped",
-          "note": "needs none; a pod's container gives container"
         },
         {
           "object": "parts.index.ports",

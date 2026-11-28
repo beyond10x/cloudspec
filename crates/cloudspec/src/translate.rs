@@ -611,11 +611,15 @@ fn workload(
 
     match image(b, u) {
         Ok((r, note)) => {
+            let (r, note) = match tagged(b, &r) {
+                Some(t) => (t, format!("{note}; the tag from the runtime's `tag` field")),
+                None => (r, note.to_owned()),
+            };
             w.insert(s("image"), s(&r));
             step.mapped(
                 &format!("{up}.code.runtime"),
                 &format!("parts.{un}.image"),
-                note,
+                &note,
             );
         }
         Err(note) => step.refuse(
@@ -851,7 +855,25 @@ fn egress(step: &mut Step, un: &str, u: &Value, crossings: &mut Vec<Value>) -> V
     out
 }
 
-/// The image of a unit as `name@sha256:<digest>`: from the unit's code when it names one, or from
+/// The image reference with the tag of a `tag` field beside the runtime's image and digest (in
+/// `runtimes.<digest>`, else in the binding's runtime of that digest), when the reference names
+/// no tag of its own.
+fn tagged(b: &Value, image: &str) -> Option<String> {
+    let (name, tag, digest) = crate::generate::split_image(image);
+    let digest = digest?;
+    if tag.is_some() {
+        return None;
+    }
+    let field = str_at(b, &["runtimes", digest, "tag"]).or_else(|| {
+        entries(at(b, &["binding", "document", "runtimes"]))
+            .into_iter()
+            .find(|(_, r)| str_at(r, &["digest"]) == Some(digest))
+            .and_then(|(_, r)| str_at(r, &["tag"]))
+    })?;
+    Some(format!("{name}:{field}@{digest}"))
+}
+
+/// The image of a unit as `name[:tag]@sha256:<digest>`: from the unit's code when it names one, or from
 /// the bundle's `runtimes` entry keyed by the unit's digest.
 fn image(b: &Value, u: &Value) -> Result<(String, &'static str), String> {
     let code = str_at(u, &["code", "runtime"]).ok_or("the unit names no code.runtime")?;

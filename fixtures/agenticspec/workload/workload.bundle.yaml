@@ -53,5 +53,6 @@ agents: {}
 runtimes:
   sha256:5555555555555555555555555555555555555555555555555555555555555555:
     image: worker
+    tag: dev
     name: worker
 digest: sha256:d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3

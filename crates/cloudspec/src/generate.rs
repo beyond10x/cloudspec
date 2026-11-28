@@ -7,6 +7,8 @@
 //! address (a port bound to loopback gets none). An external part is never deployed. Every object
 //! carries its source (format, digest, object path) as annotations.
 
+use std::collections::BTreeMap;
+
 use serde_norway::{Mapping, Value};
 
 use crate::cover::Step;
@@ -25,11 +27,74 @@ pub struct Manifest {
 }
 
 /// The `imagePullPolicy` of every container (`None`: no field written) and the source that
-/// decided it: the object named in coverage and a note.
+/// decided it: the object named in coverage and a note; `tags` are the `--image-tag` values by
+/// workload.
 pub struct Pull {
     pub policy: Option<&'static str>,
     pub object: String,
     pub note: String,
+    pub tags: BTreeMap<String, String>,
+}
+
+/// An image reference `name[:tag][@digest]` in its three pieces. A colon before the last slash
+/// belongs to a registry host, not a tag.
+pub fn split_image(r: &str) -> (&str, Option<&str>, Option<&str>) {
+    let (rest, digest) = match r.split_once('@') {
+        Some((a, d)) => (a, Some(d)),
+        None => (r, None),
+    };
+    let slash = rest.rfind('/').map_or(0, |i| i + 1);
+    match rest[slash..].rfind(':') {
+        Some(i) => (&rest[..slash + i], Some(&rest[slash + i + 1..]), digest),
+        None => (rest, None, digest),
+    }
+}
+
+/// The image a container is written with, the digest annotation when the tag replaced it, and
+/// the coverage entry: a local pull resolves a never-pushed image by `name:tag` (the tag from
+/// `--image-tag`, else from the image reference); a registry pull always by `name@digest`.
+fn container_image(
+    step: &mut Step,
+    pp: &str,
+    pn: &str,
+    image: &str,
+    pull: &Pull,
+) -> (String, Option<String>) {
+    let (name, ref_tag, digest) = split_image(image);
+    let cli = pull.tags.get(pn).map(String::as_str);
+    let tag = cli
+        .map(|t| (t, "--image-tag"))
+        .or(ref_tag.map(|t| (t, "the image reference")));
+    let obj = format!("{pp}.image");
+    let to = "containers[0].image";
+    if pull.policy == Some("Never") {
+        if let Some((t, from)) = tag {
+            step.mapped(
+                &obj,
+                to,
+                &format!("local images: name:tag, the tag from {from}; the digest kept in cloudspec/image-digest"),
+            );
+            return (format!("{name}:{t}"), digest.map(Into::into));
+        }
+        step.loss(
+            &obj,
+            Some(to),
+            "local image without tag: a never-pushed image resolves by name:tag only",
+        );
+        return (image.into(), None);
+    }
+    let Some(d) = digest else {
+        step.mapped(&obj, to, "as written: the image names no digest");
+        return (image.into(), None);
+    };
+    let note = match tag {
+        Some((_, from)) => format!(
+            "name@digest; the tag from {from} is ignored: a registry image is pulled by digest"
+        ),
+        None => "name@digest".into(),
+    };
+    step.mapped(&obj, to, &note);
+    (format!("{name}@{d}"), None)
 }
 
 /// A workload's served ports: those on every address and those on loopback only; `None` when an
@@ -208,7 +273,6 @@ fn workload(
             "a service with a volume per instance"
         },
     );
-    step.mapped(&format!("{pp}.image"), "containers[0].image", "name@digest");
 
     let need = str_at(p, &["isolation"]).unwrap_or("none");
     match level(need) {
@@ -229,7 +293,8 @@ fn workload(
 
     let mut container = Mapping::new();
     container.insert(s("name"), s(pn));
-    container.insert(s("image"), s(image));
+    let (image, image_digest) = container_image(step, &pp, pn, image, pull);
+    container.insert(s("image"), s(&image));
     if let Some(policy) = pull.policy {
         container.insert(s("imagePullPolicy"), s(policy));
     }
@@ -445,10 +510,17 @@ fn workload(
         );
     }
     let egress = (!egress.is_empty()).then(|| egress.join(","));
+    let mut template_prov = prov.to_vec();
+    if let Some(d) = image_digest {
+        template_prov.push(("cloudspec/image-digest".into(), d));
+    }
 
     let selector = map([("app.kubernetes.io/name", s(pn))]);
     let template = map([
-        ("metadata", meta("", None, pn, prov, egress.as_deref())),
+        (
+            "metadata",
+            meta("", None, pn, &template_prov, egress.as_deref()),
+        ),
         (
             "spec",
             map([("containers", list(vec![Value::Mapping(container)]))]),
