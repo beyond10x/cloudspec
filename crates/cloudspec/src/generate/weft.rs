@@ -669,38 +669,21 @@ fn carrier_name(x: &Value) -> String {
     }
 }
 
-/// The longest stop grace weft keeps, in seconds, and the one kill scope it keeps: a longer
-/// grace or another kill weft refuses at start today (`NotServed` `stop.grace`, `stop.kill`).
-const STOP_GRACE_MAX: u64 = 10;
-const STOP_KILL: &str = "group";
+/// The one kill scope weft does not keep: weft (1c001f7) keeps any grace the architecture check
+/// takes and the kills `group` and `mixed` itself, and refuses `main` at start (`NotServed`
+/// `stop.kill`; weft-platform `local/workloads.rs`, `check_stop`).
+const STOP_KILL_UNKEPT: &str = "main";
 
 /// The members of a process's `stop` weft does not keep: `(object, value, member of
-/// [`runs::MEMBERS`])` for a `grace` over [`STOP_GRACE_MAX`] and a `kill` other than
-/// [`STOP_KILL`].
+/// [`runs::MEMBERS`])` for a `kill` of [`STOP_KILL_UNKEPT`].
 fn unkept_stop(p: &Value) -> Vec<(&'static str, String, &'static str)> {
     let mut out = Vec::new();
-    if let Some(g) = yaml::at(p, &["stop", "grace"]).and_then(text) {
-        if seconds(&g).is_some_and(|s| s > STOP_GRACE_MAX) {
-            out.push(("stop.grace", g, "stop.grace (over 10 s)"));
-        }
-    }
     if let Some(k) = yaml::at(p, &["stop", "kill"]).and_then(text) {
-        if k != STOP_KILL {
-            out.push(("stop.kill", k, "stop.kill (other than group)"));
+        if k == STOP_KILL_UNKEPT {
+            out.push(("stop.kill", k, "stop.kill (main)"));
         }
     }
     out
-}
-
-/// The seconds of a duration `<n>s`, `<n>m` or `<n>h`.
-fn seconds(d: &str) -> Option<u64> {
-    let (n, scale) = match d.chars().last()? {
-        's' => (&d[..d.len() - 1], 1),
-        'm' => (&d[..d.len() - 1], 60),
-        'h' => (&d[..d.len() - 1], 3600),
-        _ => return None,
-    };
-    n.parse::<u64>().ok()?.checked_mul(scale)
 }
 
 /// The `run_as` user of the deploying user of a node, the one host user weft runs a process as
