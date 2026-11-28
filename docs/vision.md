@@ -1,7 +1,7 @@
 # Vision: capabilities, what exists, what is missing
 
 Status: draft, 2026-11-28. Citations as in [`boundary.md`](boundary.md) (`weft:`, `ess:`,
-`substrate:`, `agenticspec:`); `platform-ports.md:<line>` is this repository's
+`agenticspec:`); `platform-ports.md:<line>` is this repository's
 [`platform-ports.md`](platform-ports.md). "Exists" names a file or a command that does it today, in
 any repository; "Missing" is what cloudspec has to add.
 
@@ -139,14 +139,13 @@ Explore architectures, run evaluations and searches, and watch a simulation.
 ## 10. Realization: ports and targets
 
 Given an architecture and a configuration, extract the ports a runtime must serve. weft serves
-them with an adapter per port and placement (local, hosts, aws, kubernetes, memory); substrate
+them with an adapter per port and placement (local, hosts, aws, kubernetes, memory); a runtime
 serves the node layer on a host. Files for other orchestrators come from the generators of § 12.
 
 - Exists: the platform-ports design, moved from weft: 7 node-layer and 9 cloud-layer ports, rules
-  every port follows, adapters per placement (`platform-ports.md:64-85`, `:99-130`, `:466-492`);
-  weft's lowering per placement (`weft:docs/domain-sketch.md:711-718`). substrate's host driver and
-  Kubernetes namespace driver (`substrate:README.md:3-8`). ESS's realization, runtime, Helm
-  projection and binding verification (`boundary.md` § ESS).
+  every port follows, adapters per placement (`platform-ports.md:61-82`, `:91-120`, `:450-477`);
+  weft's lowering per placement (`weft:docs/domain-sketch.md:711-718`). ESS's realization,
+  runtime, Helm projection and binding verification (`boundary.md` § ESS).
 - Missing: ports declared in the specification (E7-E10); a command that reads an architecture and
   a configuration and lists the ports and operations it needs; adapters per target.
 

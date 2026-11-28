@@ -9,9 +9,10 @@ tasks:
     cmds: [{task: check}]
 
   check:
-    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, validate the planning store, then each ESS specification that exists (no warning), the layer rule of blocks/, the rename lists of docs/renames/, the vendoring script and the digest of the architecture check's format table and the formatting of the Rust sources (cargo fmt), then test the Rust crates.
+    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, check that no runtime product is named, validate the planning store, then each ESS specification that exists (no warning), the layer rule of blocks/, the rename lists of docs/renames/, the vendoring script and the digest of the architecture check's format table and the formatting of the Rust sources (cargo fmt), then test the Rust crates.
     cmds:
       - task: check:ci-paths
+      - task: check:names
       - task: check:plan
       - task: check:spec
       - task: check:layers
@@ -56,6 +57,11 @@ tasks:
     desc: Test scripts/ci-paths.sh, the one path list of the CI, on both sides of each answer, whether a pull request runs the gate (a planning, prose or docs-site change skips it) and whether it builds the documentation site.
     cmds:
       - scripts/test-ci-paths.sh
+
+  check:names:
+    desc: No runtime product is named outside .engineering/evidence/ (scripts/check-names.sh, AGENTS.md § Documents), in the content or the path of a tracked or untracked file; then prove the evidence exemption, a named line and a named path on a git tree under target/test-names. No build.
+    cmds:
+      - sh scripts/test-names.sh
 
   check:plan:
     desc: Validate the AEP planning store under .engineering/.
