@@ -456,7 +456,7 @@ const FRONTEND_ROUTE: &str = "the route of a frontend is written as the containe
 const GAINED: [(&str, &str, &str); 1] = [(
     "l4-media",
     "media-node",
-    "media is on the border with no endpoint before it; its pods on the host network serve ports a network rule opens to any peer and no load balancer fronts, which reads back as an endpoint of kind node_address",
+    "media is on the border with no endpoint before it; its pods on the host network serve a UDP range that no Service fronts, which reads back as an endpoint of kind node_address",
 )];
 
 /// What one hand-written architecture does not give back, by its object path (a part, a link by
