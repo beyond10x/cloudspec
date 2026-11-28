@@ -9,10 +9,11 @@ use serde_json::Value;
 
 use super::{cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T};
 
-const RULES: [&str; 27] = [
+const RULES: [&str; 28] = [
     "activation_form",
     "border_without_part",
     "check_form",
+    "container_cycle",
     "contract_form",
     "contract_remote_unsupported",
     "contract_version",
@@ -79,10 +80,16 @@ fn rules_of(r: &Value) -> Vec<&str> {
         .collect()
 }
 
+/// The hand-written architectures, `architectures/` (`docs/layers.md` § Layout).
+fn architectures() -> PathBuf {
+    fixtures().join("../architectures")
+}
+
 #[test]
 fn every_committed_architecture_and_translator_output_is_valid() {
     let mut paths = Vec::new();
     yaml_files(&fixtures().join("cloudspec"), &mut paths);
+    yaml_files(&architectures(), &mut paths);
     let files: Vec<String> = paths
         .iter()
         .filter(|p| !p.components().any(|c| c.as_os_str() == "broken"))
@@ -116,7 +123,9 @@ fn the_minimal_example_is_valid_with_a_count_of_0_for_every_rule() {
 fn each_broken_architecture_is_refused_for_its_rule_alone() {
     let mut paths = Vec::new();
     yaml_files(&fixtures().join("cloudspec/broken"), &mut paths);
+    yaml_files(&architectures().join("broken"), &mut paths);
     paths.retain(|p| !p.to_string_lossy().ends_with(".contract.yaml"));
+    paths.sort_by_key(|p| p.file_stem().unwrap().to_owned());
     let stems: Vec<String> = paths
         .iter()
         .map(|p| p.file_stem().unwrap().to_string_lossy().into_owned())

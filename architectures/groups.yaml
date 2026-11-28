@@ -1,0 +1,266 @@
+format: cloudspec-architecture/1
+architecture: groups
+summary: A hand-written neutral shop of 40 parts in 6 groups. The scope shop holds the groups storefront, checkout and accounts, and the group catalog sits in storefront; the group operations holds the scope back-office, which holds the group reporting. An edge proxy, two actors and two external services are in no group. Every workload is a service of one replica; the checkout keeps its orders on a volume. Groups have no runtime meaning, so generate kubernetes and generate weft give the same output with the groups stripped.
+parts:
+  shop:
+    block: scope
+  storefront:
+    block: group
+    summary: What a customer browses
+    in: shop
+  catalog:
+    block: group
+    summary: The products and what customers say about them
+    in: storefront
+  checkout:
+    block: group
+    summary: Carts, orders and payments
+    in: shop
+  accounts:
+    block: group
+    summary: Users, sign-in and mail
+    in: shop
+  operations:
+    block: group
+    summary: What the operators run
+  back-office:
+    block: scope
+    in: operations
+  reporting:
+    block: group
+    summary: Reports, audit and metrics
+    in: back-office
+  edge-proxy:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/edge-proxy@sha256:0101010101010101010101010101010101010101010101010101010101010101
+    ports:
+    - 8080
+  web:
+    block: workloads
+    kind: service
+    in: storefront
+    replicas: 1
+    image: registry.example/web@sha256:0202020202020202020202020202020202020202020202020202020202020202
+    ports:
+    - 8080
+  api:
+    block: workloads
+    kind: service
+    in: storefront
+    replicas: 1
+    image: registry.example/api@sha256:0303030303030303030303030303030303030303030303030303030303030303
+    ports:
+    - 8081
+  search:
+    block: workloads
+    kind: service
+    in: storefront
+    replicas: 1
+    image: registry.example/search@sha256:0404040404040404040404040404040404040404040404040404040404040404
+  gateway:
+    block: workloads
+    kind: service
+    in: storefront
+    replicas: 1
+    image: registry.example/gateway@sha256:0505050505050505050505050505050505050505050505050505050505050505
+  products:
+    block: workloads
+    kind: service
+    in: catalog
+    replicas: 1
+    image: registry.example/products@sha256:0606060606060606060606060606060606060606060606060606060606060606
+  images:
+    block: workloads
+    kind: service
+    in: catalog
+    replicas: 1
+    image: registry.example/images@sha256:0707070707070707070707070707070707070707070707070707070707070707
+  reviews:
+    block: workloads
+    kind: service
+    in: catalog
+    replicas: 1
+    image: registry.example/reviews@sha256:0808080808080808080808080808080808080808080808080808080808080808
+  ratings:
+    block: workloads
+    kind: service
+    in: catalog
+    replicas: 1
+    image: registry.example/ratings@sha256:0909090909090909090909090909090909090909090909090909090909090909
+  recommendations:
+    block: workloads
+    kind: service
+    in: catalog
+    replicas: 1
+    image: registry.example/recommendations@sha256:1010101010101010101010101010101010101010101010101010101010101010
+  cart:
+    block: workloads
+    kind: service
+    in: checkout
+    replicas: 1
+    image: registry.example/cart@sha256:1111111111111111111111111111111111111111111111111111111111111111
+  orders:
+    block: workloads
+    kind: service
+    in: checkout
+    replicas: 1
+    image: registry.example/orders@sha256:1212121212121212121212121212121212121212121212121212121212121212
+    ports:
+    - 8082
+  payments:
+    block: workloads
+    kind: service
+    in: checkout
+    replicas: 1
+    image: registry.example/payments@sha256:1313131313131313131313131313131313131313131313131313131313131313
+  invoices:
+    block: workloads
+    kind: service
+    in: checkout
+    replicas: 1
+    image: registry.example/invoices@sha256:1414141414141414141414141414141414141414141414141414141414141414
+  fraud-check:
+    block: workloads
+    kind: service
+    in: checkout
+    replicas: 1
+    image: registry.example/fraud-check@sha256:1515151515151515151515151515151515151515151515151515151515151515
+  orders-data:
+    block: resources
+    kind: volume
+    in: checkout
+    per: orders
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  users:
+    block: workloads
+    kind: service
+    in: accounts
+    replicas: 1
+    image: registry.example/users@sha256:1616161616161616161616161616161616161616161616161616161616161616
+    ports:
+    - 8083
+  sessions:
+    block: workloads
+    kind: service
+    in: accounts
+    replicas: 1
+    image: registry.example/sessions@sha256:1717171717171717171717171717171717171717171717171717171717171717
+  auth:
+    block: workloads
+    kind: service
+    in: accounts
+    replicas: 1
+    image: registry.example/auth@sha256:1818181818181818181818181818181818181818181818181818181818181818
+  profile:
+    block: workloads
+    kind: service
+    in: accounts
+    replicas: 1
+    image: registry.example/profile@sha256:1919191919191919191919191919191919191919191919191919191919191919
+  notifier:
+    block: workloads
+    kind: service
+    in: accounts
+    replicas: 1
+    image: registry.example/notifier@sha256:2020202020202020202020202020202020202020202020202020202020202020
+  mailer:
+    block: workloads
+    kind: service
+    in: accounts
+    replicas: 1
+    image: registry.example/mailer@sha256:2121212121212121212121212121212121212121212121212121212121212121
+  admin:
+    block: workloads
+    kind: service
+    in: back-office
+    replicas: 1
+    image: registry.example/admin@sha256:2222222222222222222222222222222222222222222222222222222222222222
+    ports:
+    - 8084
+  backup:
+    block: workloads
+    kind: service
+    in: back-office
+    replicas: 1
+    image: registry.example/backup@sha256:2323232323232323232323232323232323232323232323232323232323232323
+  scheduler:
+    block: workloads
+    kind: service
+    in: back-office
+    replicas: 1
+    image: registry.example/scheduler@sha256:2424242424242424242424242424242424242424242424242424242424242424
+  reports:
+    block: workloads
+    kind: service
+    in: reporting
+    replicas: 1
+    image: registry.example/reports@sha256:2525252525252525252525252525252525252525252525252525252525252525
+  audit:
+    block: workloads
+    kind: service
+    in: reporting
+    replicas: 1
+    image: registry.example/audit@sha256:2626262626262626262626262626262626262626262626262626262626262626
+  metrics:
+    block: workloads
+    kind: service
+    in: reporting
+    replicas: 1
+    image: registry.example/metrics@sha256:2727272727272727272727272727272727272727272727272727272727272727
+  customer:
+    block: actors
+    kind: human
+    external: true
+  operator:
+    block: actors
+    kind: human
+    external: true
+  payment-provider:
+    block: payment_api
+    kind: http_api
+    external: true
+  mail-relay:
+    block: mail_relay
+    kind: smtp
+    external: true
+links:
+- {from: customer, to: edge-proxy, carries: http, protocol: http}
+- {from: edge-proxy, to: web, carries: http, protocol: http}
+- {from: web, to: api, carries: http, protocol: http}
+- {from: api, to: search, carries: http, protocol: http}
+- {from: api, to: products, carries: http, protocol: http}
+- {from: gateway, to: api, carries: http, protocol: http}
+- {from: products, to: images, carries: http, protocol: http}
+- {from: recommendations, to: ratings, carries: http, protocol: http}
+- {from: api, to: cart, carries: http, protocol: http}
+- {from: api, to: users, carries: http, protocol: http}
+- {from: web, to: sessions, carries: http, protocol: http}
+- {from: reviews, to: users, carries: http, protocol: http}
+- {from: cart, to: orders, carries: http, protocol: http}
+- {from: orders, to: payments, carries: http, protocol: http}
+- {from: orders, to: invoices, carries: http, protocol: http}
+- {from: payments, to: fraud-check, carries: http, protocol: http}
+- {from: orders, to: users, carries: http, protocol: http}
+- {from: invoices, to: mailer, carries: http, protocol: http}
+- {from: payments, to: payment-provider, carries: http, protocol: http}
+- {from: sessions, to: auth, carries: http, protocol: http}
+- {from: profile, to: users, carries: http, protocol: http}
+- {from: notifier, to: mail-relay, carries: mail, protocol: tcp}
+- {from: mailer, to: mail-relay, carries: mail, protocol: tcp}
+- {from: reports, to: orders, carries: http, protocol: http}
+- {from: backup, to: orders, carries: orders, protocol: tcp}
+- {from: reports, to: users, carries: http, protocol: http}
+- {from: audit, to: auth, carries: http, protocol: http}
+- {from: metrics, to: api, carries: http, protocol: http}
+- {from: admin, to: reports, carries: http, protocol: http}
+- {from: scheduler, to: backup, carries: http, protocol: http}
+- {from: operator, to: admin, carries: http, protocol: http}
+border:
+- edge-proxy
+- admin

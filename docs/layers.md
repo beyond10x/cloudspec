@@ -37,7 +37,7 @@ plays a contract on a placement. A part that uses a contract holds a **contract 
 | 6 | platform | `scheduling`, `identity`, `secrets`, `observability`, `limits` | 0-6 | `epic:building-blocks` |
 | 7 | edge | `edge` (endpoints, entry-point certificates) | 0-7 | `epic:building-blocks`; certificate port C4: `epic:realization` |
 | 8 | services | `services` (engines, offerings, service instances, service bindings, backups, restores) | 0-8 | `epic:building-blocks`, `epic:service-contracts` |
-| 9 | composition | `architecture` (architecture, revision, environment, component, link, config, scale setting, route, component workload) | 0-9 | `epic:simulation-and-search` (format and check), `epic:translation` (constructs) |
+| 9 | composition | `architecture` (architecture, revision, environment, component, link, config, scale setting, route, component workload, group) | 0-9 | `epic:simulation-and-search` (format and check), `epic:translation` (constructs) |
 | 10 | runtimes | `runtime`, `binding` (role or contract to runtime or service, admission) | 0-10 | `epic:runtimes` |
 | 11 | translation | `deployments` (translator, source, translation, coverage entry, plan, release, drift) | 0-11 | `epic:translation`, `epic:ingestion` |
 | 12 | evaluation | `kpi`, `experiment` | 0-12 | `epic:kpis`, `epic:simulation-and-search` |
@@ -404,7 +404,8 @@ domain; nothing checks today that the named commands, events and views exist the
   records that tie lower blocks to its parts: the routes of its border and the workload that
   realizes a component in a revision and environment. Below it, a block names a formation,
   environment or component by its workload-identity path (`cloud.shared.WorkloadIdentity`),
-  never by a record of the composition.
+  never by a record of the composition. A group (§ Groups) gathers parts of the document with no
+  runtime meaning.
 - **10 runtimes**: the runtimes, the roles and workload ports each serves, and the engines it can
   bind per contract (`epic:runtimes`); per deployment, the binding of each role, workload port and
   contract need to a runtime, service or engine, and of each session port to a transport;
@@ -962,6 +963,56 @@ format `cloudspec-weft-submission/1`:
   refuses, writes nothing. Otherwise, as with the Kubernetes generator, a refusal makes the exit
   code 1; the file is still written and each refusal is listed.
 
+## Groups
+
+A large architecture reads as a few subsystems, each opened on demand. A **group** is a part of
+the document with `block: group`, layer 9 (`cloud.architecture.Group` in
+`blocks/9-composition/architecture.yaml`, created by `CreateGroup` and removed by `RemoveGroup`):
+a name, a `summary` and the part it sits in. It has no runtime meaning.
+
+```yaml
+parts:
+  shop: {block: scope}
+  storefront: {block: group, summary: What a customer browses, in: shop}
+  catalog: {block: group, summary: The products, in: storefront}
+  web: {block: workloads, kind: service, in: storefront, ...}
+```
+
+- A group takes `summary` and `in` only (the format table's `part: [block, in]` for the block):
+  any other field, `per`, `external`, `reach` and `source` included, is `unknown_field`.
+- Parts and groups name a group with `in`. A group sits in a scope, in another group or at the
+  top; a scope may sit in a group. A group whose `in` names any other part is `unknown_value`.
+- `container_cycle`: a part whose chain of `in` comes back to it, one violation on each part of
+  the cycle, at its `in`: `parts.shop.in: shop sits in itself: shop in catalog in storefront in
+  shop`.
+- The generators ignore groups. `generate kubernetes`, `generate systemd`, `generate weft` and
+  `check kubernetes --declared` read the architecture with its groups stripped: each group removed,
+  and a part whose `in` names a group moved to the first container above it that is no group
+  (`crates/cloudspec/src/arch/groups.rs`, `ungrouped`). A part's scope is still its innermost
+  scope, and the output is the same as for the architecture written without groups: the weft
+  submission byte for byte, the manifests, units and coverage of the other two but for the
+  source digest, the sha256 of the file read.
+- `render html` draws each group as a region nested where it sits: in its scope's region, in its
+  group's region, or at the top of the band that holds the scope regions (§ Rendering by layer).
+  A workload whose `in` names a group is drawn in that region; a part of another layer stays in
+  its band and names its scope and its nearest group in the badges `scope` and `group`. A group
+  with no group above it is top-level; the page draws it collapsed once the renderer has
+  collapsed regions (one card per group, the links between groups summed into one edge with
+  their count, a click opens it). The renderer pinned in `crates/cloudspec/Cargo.toml` (277e0e5)
+  has no such field: every region is built by one function, `region` in
+  `crates/cloudspec/src/render/map.rs`, that already receives whether it is collapsed, so the
+  re-pin adds the field there and nothing else.
+- Until then two panels make the summed edges readable. "Groups" (below the graph): each group
+  with the part it sits in, whether it is top-level, the number of the other parts inside it at
+  any depth, and its summary. "Links between groups" (beside the graph): the links counted as the
+  collapsed page draws them, `from`, `to` and `links`; an end is the top-level group its part
+  sits in, or the part when it sits in no group. A link inside one top-level group, between two
+  parts in no group, or with an end that is a scope or no part is not counted.
+- `architectures/groups.yaml` is a neutral example of 40 parts in 6 groups, with a group in a
+  scope, a scope in a group and a group in a group; `architectures/groups-host.yaml` is one of
+  process workloads for `generate systemd`; `architectures/broken/container_cycle.yaml` is the
+  broken architecture of the rule.
+
 ## Rendering by layer
 
 `cloudspec render html` draws the stack: the top-level regions of the page model are bands, one
@@ -973,11 +1024,11 @@ across the page and stacks the bands top to bottom in that order; what a band ho
 inside it, and an edge between two bands runs through the gaps between them. A node sits in the
 band of its block's layer: layer 1 for a contract of a pack (`contracts/<pack>/`), else from one
 table of block and `blocks/` directory (`crates/cloudspec/src/render/layers.rs`); the badge
-`layer` names it in the model. Scope regions nest inside the workload band (inside a scope band
-when no workload is drawn); a part of another layer in a scope names that scope in a badge. Links
-cross bands. The panel "Coverage by layer" totals the coverage entries per layer of the part they
-produced. A link with an end that is no node (a scope, or a name of no part) is no edge: the
-renderer refuses such an end (`edge_end_unknown`), so the link is listed in the panel "Links not
+`layer` names it in the model. Scope and group regions nest inside the workload band (inside a
+scope band when no workload is drawn; § Groups); a part of another layer in a scope names that
+scope in a badge. Links cross bands. The panel "Coverage by layer" totals the coverage entries per
+layer of the part they produced. A link with an end that is no node (a scope, a group, or a name
+of no part) is no edge: the renderer refuses such an end (`edge_end_unknown`), so the link is listed in the panel "Links not
 drawn" and no page is refused. Every edge end the page hands to the renderer is a node or a
 declared port of one (`node.port`); `cloudspec render html` runs the renderer's check
 (`Page::check`) on the page before it writes the model or the page.
@@ -1028,8 +1079,9 @@ work on either side (`vision.md` § 15).
     workload `provides: [{contract, port?, guarantees?}]` (§ Contract documents and packs);
   - `border`: the names of the parts that face outside (the ingresses and the external
     dependencies);
-  - containment: `in: <part>` places a part inside another (a component in a zone, a scope or a
-    node pool); `per: <part>` makes one copy per instance of another part (a store per agent);
+  - containment: `in: <part>` places a part inside another (a component in a zone, a scope, a
+    group or a node pool; no chain of `in` comes back to its part, `container_cycle`); `per:
+    <part>` makes one copy per instance of another part (a store per agent);
   - a value a search may change is written `{value, vary}`.
 - `architectures/broken/<rule_id>.yaml`: one architecture per rule, valid except for that rule and
   refused for it alone.
@@ -1041,8 +1093,8 @@ work on either side (`vision.md` § 15).
   the count per rule. An unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
   when a gate counts a violation. Reference: `orgspec check --json`. `parts` and `links` are
   counts. The rules are in `crates/cloudspec/src/arch/mod.rs`; one broken architecture per rule
-  is under `fixtures/cloudspec/broken/`, and `fixtures/cloudspec/minimal.yaml` is the valid
-  example they are made from.
+  is under `fixtures/cloudspec/broken/` (`container_cycle` under `architectures/broken/`), and
+  `fixtures/cloudspec/minimal.yaml` is the valid example they are made from.
 - The manifest check: `cloudspec check kubernetes --dir <dir> --declared
   <bundle-or-architecture>` prints a `cloudspec-check/1` report, `valid` and `violations` (each
   `{manifest, document, path, rule, message}`), exit 0 when valid, 1 otherwise. Beside the rules
@@ -1065,10 +1117,12 @@ work on either side (`vision.md` § 15).
 - What the checker knows about the format: `crates/cloudspec/format/table.yaml` lists the fields
   of the document, of a link and of a part by block and kind. Each field cites where `blocks/`
   declares it (`from`) or says that `blocks/` does not declare it yet (`note`); an enum field names
-  its type in `blocks/`, and `extra` lists values the CLI accepts that the type lacks. `task format`
-  compiles the table against `ess specify compile --path blocks --format json` into
-  `format/format.json`, compiled into the CLI: it refuses a citation that resolves to nothing, and
-  an `extra` value that the type has gained. `format/SHA256SUMS` holds the digests of the table
+  its type in `blocks/`, and `extra` lists values the CLI accepts that the type lacks. A block's
+  `part` lists the fields every part has that a part of that block takes (a group: `block` and
+  `in`); without it, all of them. `task format` compiles the table against `ess specify compile
+  --path blocks --format json` into `format/format.json`, compiled into the CLI: it refuses a
+  citation that resolves to nothing, a `part` entry that is no field every part has, and an
+  `extra` value that the type has gained. `format/SHA256SUMS` holds the digests of the table
   and of every file under `blocks/`; `task check:format` compares them without a build, so a
   change of `blocks/` fails the gate until `task format` has run and its diff was reviewed.
 - Unknown: whether metaspec's manifest declares two containment fields (`in` and `per`) for one

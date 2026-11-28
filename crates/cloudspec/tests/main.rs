@@ -16,6 +16,7 @@ mod bundles;
 mod check;
 mod contracts;
 mod frontends;
+mod groups;
 mod host;
 mod packing;
 mod render;
