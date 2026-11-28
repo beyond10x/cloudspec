@@ -257,7 +257,7 @@
               "note": "the access mode of a volume; not in blocks/"
             },
             "mount": {
-              "note": "the mount path of a volume; not in blocks/"
+              "note": "the mount path of a volume in each instance of the workload it is per (one volume per instance, cloud.claims.InstanceHolder) or in (one volume every instance mounts, cloud.claims.ComponentHolder); not in blocks/"
             },
             "sharing": {
               "from": "cloud.workloads.ClaimRequest.sharing",

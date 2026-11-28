@@ -82,31 +82,39 @@
           "object": "architecture.document.parts.assistant",
           "status": "mapped",
           "to": "parts.assistant",
-          "note": "the part its unit is named after: a workload"
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
         },
         {
           "object": "architecture.document.parts.loop",
           "status": "mapped_with_loss",
           "to": "parts.assistant",
-          "note": "packed in unit assistant: runs inside its workload; the part's block has no construct of its own"
+          "note": "packed in unit assistant: runs inside its workload; the part's block has no construct of its own",
+          "placement": "packed_in",
+          "unit": "assistant"
         },
         {
           "object": "architecture.document.parts.page",
           "status": "mapped_with_loss",
           "to": "parts.assistant",
-          "note": "packed in unit assistant: runs inside its workload; the part's block has no construct of its own"
+          "note": "packed in unit assistant: runs inside its workload; the part's block has no construct of its own",
+          "placement": "packed_in",
+          "unit": "assistant"
         },
         {
           "object": "architecture.document.parts.chat",
           "status": "mapped_with_loss",
           "to": "parts.assistant",
-          "note": "packed in unit assistant: runs inside its workload; the part's block has no construct of its own"
+          "note": "packed in unit assistant: runs inside its workload; the part's block has no construct of its own",
+          "placement": "packed_in",
+          "unit": "assistant"
         },
         {
           "object": "architecture.document.parts.model",
           "status": "mapped",
           "to": "parts.model",
-          "note": "an external dependency: never deployed, keeps its block"
+          "note": "an external dependency: never deployed, keeps its block",
+          "placement": "kept"
         },
         {
           "object": "packing.document.external[0]",
@@ -118,7 +126,8 @@
           "object": "architecture.document.parts.user",
           "status": "mapped",
           "to": "parts.user",
-          "note": "an external principal: an actor"
+          "note": "an external principal: an actor",
+          "placement": "kept"
         },
         {
           "object": "packing.document.external[1]",

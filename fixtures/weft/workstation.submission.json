@@ -514,8 +514,10 @@
           {
             "note": "packed in unit worker: runs inside its workload; the part's block has no construct of its own",
             "object": "architecture.document.parts.box",
+            "placement": "packed_in",
             "status": "mapped_with_loss",
-            "to": "parts.worker"
+            "to": "parts.worker",
+            "unit": "worker"
           },
           {
             "note": "a part field this translator does not read",
@@ -586,14 +588,17 @@
           {
             "note": "the part its unit is named after: a workload",
             "object": "architecture.document.parts.builds",
+            "placement": "kept",
             "status": "mapped",
             "to": "parts.builds"
           },
           {
             "note": "packed in unit core: runs inside its workload; the part's block has no construct of its own",
             "object": "architecture.document.parts.chat",
+            "placement": "packed_in",
             "status": "mapped_with_loss",
-            "to": "parts.core"
+            "to": "parts.core",
+            "unit": "core"
           },
           {
             "note": "a part field this translator does not read",
@@ -662,6 +667,7 @@
           {
             "note": "the part its unit is named after: a workload",
             "object": "architecture.document.parts.gateway",
+            "placement": "kept",
             "status": "mapped",
             "to": "parts.gateway"
           },
@@ -673,6 +679,7 @@
           {
             "note": "an external dependency: never deployed, keeps its block",
             "object": "architecture.document.parts.model",
+            "placement": "kept",
             "status": "mapped",
             "to": "parts.model"
           },
@@ -786,12 +793,14 @@
           {
             "note": "the part its unit is named after: a workload",
             "object": "architecture.document.parts.operator",
+            "placement": "kept",
             "status": "mapped",
             "to": "parts.operator"
           },
           {
             "note": "an external principal: an actor",
             "object": "architecture.document.parts.owner",
+            "placement": "kept",
             "status": "mapped",
             "to": "parts.owner"
           },
@@ -810,6 +819,7 @@
           {
             "note": "a volume, one per instance of its unit",
             "object": "architecture.document.parts.tree",
+            "placement": "kept",
             "status": "mapped",
             "to": "parts.tree"
           },
@@ -926,6 +936,7 @@
           {
             "note": "the part its unit is named after: a workload",
             "object": "architecture.document.parts.worker",
+            "placement": "kept",
             "status": "mapped",
             "to": "parts.worker"
           },

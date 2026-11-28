@@ -1,0 +1,343 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate agenticspec",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "agenticspec-deployment/1",
+        "digest": "sha256:f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7"
+      },
+      "counts": {
+        "mapped": 28,
+        "mapped_with_loss": 7,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "binding.name",
+          "status": "mapped",
+          "to": "parts.desk",
+          "note": "the bundle declares no scope; its one scope (one namespace) takes the binding's name"
+        },
+        {
+          "object": "ingress[0]",
+          "status": "mapped",
+          "to": "parts.journal.ports",
+          "note": "served on every address: a Service port; protocol http"
+        },
+        {
+          "object": "architecture.document.parts.runtime.durable_state",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.runtime.state_writers",
+          "status": "mapped_with_loss",
+          "note": "a part field this translator does not read"
+        },
+        {
+          "object": "architecture.document.parts.runtime",
+          "status": "mapped_with_loss",
+          "to": "parts.journal",
+          "note": "packed in unit journal: runs inside its workload; the part's block has no construct of its own",
+          "placement": "packed_in",
+          "unit": "journal"
+        },
+        {
+          "object": "architecture.document.parts.indexer",
+          "status": "mapped_with_loss",
+          "to": "parts.journal",
+          "note": "packed in unit journal: runs inside its workload; the part's block has no construct of its own",
+          "placement": "packed_in",
+          "unit": "journal"
+        },
+        {
+          "object": "architecture.document.parts.reader",
+          "status": "mapped",
+          "to": "parts.reader",
+          "note": "an external principal: an actor",
+          "placement": "kept"
+        },
+        {
+          "object": "packing.document.external[0]",
+          "status": "mapped",
+          "to": "parts.reader.reach",
+          "note": "reached by a destination name"
+        },
+        {
+          "object": "units.journal",
+          "status": "mapped",
+          "to": "parts.journal",
+          "note": "a unit of kind core: a workload of kind service"
+        },
+        {
+          "object": "units.journal.code.runtime",
+          "status": "mapped",
+          "to": "parts.journal.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime"
+        },
+        {
+          "object": "units.journal.claims",
+          "status": "mapped",
+          "to": "parts.journal.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.journal.isolation",
+          "status": "mapped",
+          "to": "parts.journal.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.journal.checks.ready",
+          "status": "mapped",
+          "to": "parts.journal.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.journal.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.journal.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.journal.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.journal.claims.volumes.journal-state.mount",
+          "status": "mapped",
+          "to": "parts.journal-state.mount",
+          "note": "the volume's mount path"
+        },
+        {
+          "object": "units.journal.claims.volumes.journal-state.writers",
+          "status": "mapped",
+          "to": "parts.journal",
+          "note": "written by runtime, indexer, parts packed in workload journal, which mounts the volume; the writers have no field of their own"
+        },
+        {
+          "object": "units.journal.claims.volumes.journal-state",
+          "status": "mapped",
+          "to": "parts.journal-state",
+          "note": "a claim named after no part: volume journal-state in the workload journal, one shared by every instance, with its size and access"
+        },
+        {
+          "object": "architecture.document.links[0]",
+          "status": "mapped",
+          "to": "links[0]",
+          "note": "an end packed in a unit not named after it names that unit"
+        },
+        {
+          "object": "architecture.document.links[1]",
+          "status": "mapped_with_loss",
+          "to": "parts.journal",
+          "note": "a link between two parts packed in unit journal: inside its workload, no link"
+        },
+        {
+          "object": "architecture.document.border[0]",
+          "status": "mapped_with_loss",
+          "to": "border[0]",
+          "note": "packed in unit journal: the border names the unit, whose workload serves the part"
+        },
+        {
+          "object": "architecture.document.border",
+          "status": "mapped",
+          "to": "border",
+          "note": ""
+        },
+        {
+          "object": "architecture.name",
+          "status": "mapped",
+          "to": "architecture",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.summary",
+          "status": "mapped",
+          "to": "summary",
+          "note": ""
+        },
+        {
+          "object": "packing",
+          "status": "mapped",
+          "note": "units and external parts, read through units[], external and the parts"
+        },
+        {
+          "object": "binding.document.target.isolation",
+          "status": "mapped",
+          "note": "what the target gives; each unit's isolation (what its parts need) is checked against it"
+        },
+        {
+          "object": "binding.document.claims",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.parts",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.packing",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "runtimes.sha256:7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "contract",
+          "status": "mapped_with_loss",
+          "note": "ports, protocols and invariants of the contract have no construct in this slice"
+        },
+        {
+          "object": "requirements",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "nested",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "agents",
+          "status": "mapped",
+          "note": "none declared"
+        }
+      ]
+    },
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:93b6af342dda259c4ba649e0a111e62bb5ea0db0fded75f51bb890e3e2c3e979"
+      },
+      "counts": {
+        "mapped": 18,
+        "mapped_with_loss": 1,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "parts.desk",
+          "status": "mapped",
+          "to": "Namespace desk",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.reader",
+          "status": "mapped_with_loss",
+          "note": "an actor outside the cluster has no Kubernetes form"
+        },
+        {
+          "object": "parts.journal",
+          "status": "mapped",
+          "to": "Deployment desk/journal",
+          "note": "a service"
+        },
+        {
+          "object": "parts.journal.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.journal.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.journal.ports",
+          "status": "mapped",
+          "to": "containerPort and Service journal",
+          "note": ""
+        },
+        {
+          "object": "parts.journal.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.journal.checks.ready",
+          "status": "mapped",
+          "to": "readinessProbe",
+          "note": ""
+        },
+        {
+          "object": "parts.journal-state",
+          "status": "mapped",
+          "to": "PersistentVolumeClaim desk/journal-state",
+          "note": "one claim of the workload journal, shared by every pod of it, mounted at the volume's mount"
+        },
+        {
+          "object": "parts.journal.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.journal.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.journal.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "to": "Service journal",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "border.journal",
+          "status": "mapped",
+          "to": "Service journal",
+          "note": ""
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.desk.network",
+          "status": "mapped",
+          "to": "NetworkPolicy desk/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.journal.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy desk/allow-journal ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "links[0].network",
+          "status": "mapped",
+          "to": "NetworkPolicy desk/allow-journal ingress[0]",
+          "note": "from outside the cluster: allowed by the target's declared ingress"
+        }
+      ]
+    }
+  ]
+}

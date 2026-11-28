@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: journal-state
+  namespace: desk
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: journal-state
+  annotations:
+    cloudspec/part: journal-state
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7
+    cloudspec/source-path: units.journal.claims.volumes.journal-state
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

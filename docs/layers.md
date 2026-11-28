@@ -832,10 +832,39 @@ A workload of kind `service` takes `shape` (`cloud.workloads.Workload.shape`,
 `cloud.workloads.ShapeKind`): `service`, the default, long-lived replicas; `job`, run to its end,
 one run per replica; `schedule`, a job started on its `calendar` (a cron rule,
 `cloud.workloads.ScheduleSettings.calendar`); `daemon`, one instance on each node, with no
-`replicas`. The Kubernetes generator writes a Deployment (a StatefulSet with a volume `per` it), a
+`replicas`. The Kubernetes generator writes a Deployment (a StatefulSet with a volume `per` it;
+a volume `in` it is a PersistentVolumeClaim beside the object, § Volumes of a workload), a
 Job (`parallelism` and `completions` the replicas), a CronJob or a DaemonSet; it refuses another
 shape (`shape_unknown`) and shape `schedule` without a `calendar` (`shape_form`), as for an
 agent. The manifest check expects that object for the part.
+
+### Volumes of a workload
+
+A `resources` part of kind `volume` (`cloud.resources.Volume`) names the workload that mounts it
+by containment, with `size`, `access` (`read_write_once`, the default, `read_only_many`,
+`read_write_many`) and `mount`, the absolute path it is mounted at in each instance:
+
+| containment | what | holder in `blocks/` | Kubernetes |
+|---|---|---|---|
+| `per: <workload>` | one volume for each instance of the workload | `cloud.claims.InstanceHolder` | a StatefulSet with one `volumeClaimTemplate` per volume |
+| `in: <workload>` | one volume of the workload, mounted by every instance | `cloud.claims.ComponentHolder` | one PersistentVolumeClaim `<volume>` in the workload's namespace, a pod volume of it and a container mount at `mount`; the workload object stays what its shape makes it |
+
+`generate kubernetes` refuses a volume `in` a workload of access `read_write_once` when more than
+one pod of the workload mounts it (`volume_shared_read_write_once`, naming the volume and the
+workload): more than one replica, or shape `daemon`. A `resources` part that is `per` no
+workload and `in` no workload (a PersistentVolumeClaim `translate kubernetes` read, `in` its
+scope) has no Kubernetes form in this slice (`resource_unmapped`). The manifest check expects the
+PersistentVolumeClaim of each volume `in` a workload (`object_missing`, with the volume as
+`part`) and its mount in the workload object (`shared_volume_unmounted`, § Layout).
+
+`translate agenticspec` maps every entry of a unit's `claims.volumes`: `per_instance: true` to a
+volume `per` the unit's workload, `per_instance: false` to a volume `in` it. A claim named after a
+part the unit packs is that part's volume; any other claim (`<unit>-state`) is a volume of the
+claim's name. `writers` are parts the unit packs, all run by the one workload that mounts the
+volume: the coverage notes them, and refuses a writer the unit does not pack
+(`volume_writer_outside`). A claim without `name` or `per_instance` (`volume_form`), with a name
+of a unit or of a part the unit does not pack (`volume_name_taken`), or without an absolute
+`mount` in the newer bundle format (`volume_mount_relative`, `volume_mount_missing`) is refused.
 
 ### Scratch directories
 
@@ -858,7 +887,7 @@ The checker refuses, each with its file under `architectures/broken/`:
 - `scratch_path_twice`: a path an earlier entry of the workload names (a final `/` aside);
 - `scratch_path_overlaps`: a path equal to, inside or holding a `secret_files` path, a host
   directory of `volumes` (its `mount`, or its `host_path` for `mount: same`) or the `mount` of a
-  volume per instance of the workload.
+  volume per instance of the workload or `in` it.
 
 A path relative to the deploying user on a workload that does not run as the deploying user is
 `deployer_path_without_deployer`, as for the other paths of § Paths of the deploying user.
@@ -1563,8 +1592,9 @@ work on either side (`vision.md` § 15).
   - `journeys`: the paths users take, `[{name, from: <actor>, path: [<link>...]}]`, and on a link
     `criticality`, `on_failure` and `fallback` (§ Journeys and single points of failure);
   - containment: `in: <part>` places a part inside another (a component in a zone, a scope, a
-    group or a node pool; no chain of `in` comes back to its part, `container_cycle`); `per:
-    <part>` makes one copy per instance of another part (a store per agent);
+    group or a node pool, a volume in the workload that mounts it; no chain of `in` comes back to
+    its part, `container_cycle`); `per: <part>` makes one copy per instance of another part (a
+    store per agent, a volume per instance of a workload; § Volumes of a workload);
   - a value a search may change is written `{value, vary}`.
 
   Every file `architectures/<name>.yaml` is written by hand and passes the check;
@@ -1612,6 +1642,22 @@ work on either side (`vision.md` § 15).
   candidates with it: metaspec's pack manifest declares `batch: {args: [check, --json, --batch],
   limit, at: /results}`; on a 20-core host under shared load one run took about 0.7 ms per copy
   of `architectures/groups.yaml` (0.18 s for 256, 0.74 s for 1024).
+- The coverage report, format `cloudspec-coverage/1` (`crates/cloudspec/src/cover.rs`):
+  `{format, steps}`, one step per translation or generation, `{step, status, source: {format,
+  digest}, counts: {mapped, mapped_with_loss, refused}, entries}`. Each entry is `{object,
+  status, to?, rule?, note, placement?, unit?}`: `status` is `mapped`, `mapped_with_loss` or
+  `refused` (with its `rule`); `to` names what the object became. An entry whose `object` is a
+  source part of a bundle (`architecture.document.parts.<id>`) and that is not refused carries
+  `placement`:
+  - `packed_in`, with `unit: <target part id>`: the part runs inside the workload of that unit,
+    a part of another id (`to` is `parts.<unit>`);
+  - `kept`: the part is written under its own id (`to` is `parts.<id>`): the part a unit is
+    named after, now its workload, an external part, a volume.
+
+  No other entry carries `placement` or `unit`. The two fields are additive within
+  `cloudspec-coverage/1`: no reader of the format in this repository refuses a field it does not
+  know (`check kubernetes` and `render` read the report as untyped JSON and check `format`
+  alone), so a reader of the earlier entries reads the same report.
 - The output of `cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
   [--coverage <file>]`: one manifest per object in `<dir>`, and the coverage report
   (`cloudspec-coverage/1`) at `--coverage`, else beside the directory as `<dir>.coverage.json`
@@ -1650,8 +1696,9 @@ work on either side (`vision.md` § 15).
     its `part` and `kind`: each workload part's workload object (`Deployment`, `StatefulSet` when
     a volume is `per` it, `Job` or `CronJob` for an agent of shape `job` or `schedule`, `workload`
     for a part with no Kubernetes form), its `Service` when it serves a port on every address,
-    and the `Ingress` of a frontend's route that is not bound to loopback. An object is matched
-    by kind, name and namespace;
+    the `Ingress` of a frontend's route that is not bound to loopback, and the
+    `PersistentVolumeClaim` of each volume `in` a workload part (with the volume as `part`). An
+    object is matched by kind, name and namespace;
   - `claim_template_changed`: a StatefulSet of a workload part whose claim templates differ from
     the volumes `per` that part in the declared architecture: a template with another access
     mode or size than its volume, a template whose volume is no longer declared, a declared
@@ -1660,7 +1707,10 @@ work on either side (`vision.md` § 15).
   - `scratch_mount_differs`: a workload object of a workload part whose `emptyDir` mounts differ
     from the part's `scratch` (§ Scratch directories): a mount at a path no entry declares, of
     another medium or size limit, or read-only, and a declared entry with no mount. With its
-    `part` and `kind`.
+    `part` and `kind`;
+  - `shared_volume_unmounted`: a workload object of a workload part that does not mount a volume
+    `in` that part (§ Volumes of a workload): no pod volume whose `persistentVolumeClaim` names
+    the volume, or no container mount of it at the volume's `mount`. With its `part` and `kind`.
 
   Every complete set under `fixtures/kubernetes/` checks valid against the source it was
   generated from; `fixtures/kubernetes/broken/<case>/` holds the files that, laid over

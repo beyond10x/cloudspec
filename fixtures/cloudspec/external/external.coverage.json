@@ -82,13 +82,15 @@
           "object": "architecture.document.parts.gateway",
           "status": "mapped",
           "to": "parts.gateway",
-          "note": "the part its unit is named after: a workload"
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
         },
         {
           "object": "architecture.document.parts.operator",
           "status": "mapped",
           "to": "parts.operator",
-          "note": "an external principal: an actor"
+          "note": "an external principal: an actor",
+          "placement": "kept"
         },
         {
           "object": "external[0]",
@@ -100,7 +102,8 @@
           "object": "architecture.document.parts.catalog",
           "status": "mapped",
           "to": "parts.catalog",
-          "note": "an external dependency: never deployed, keeps its block"
+          "note": "an external dependency: never deployed, keeps its block",
+          "placement": "kept"
         },
         {
           "object": "external[1]",
@@ -112,7 +115,8 @@
           "object": "architecture.document.parts.ledger",
           "status": "mapped",
           "to": "parts.ledger",
-          "note": "an external dependency: never deployed, keeps its block"
+          "note": "an external dependency: never deployed, keeps its block",
+          "placement": "kept"
         },
         {
           "object": "external[2]",

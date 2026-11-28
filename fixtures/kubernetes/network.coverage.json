@@ -87,7 +87,8 @@
           "object": "architecture.document.parts.web",
           "status": "mapped",
           "to": "parts.web",
-          "note": "the part its unit is named after: a workload"
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
         },
         {
           "object": "units.api",
@@ -145,7 +146,8 @@
           "object": "architecture.document.parts.api",
           "status": "mapped",
           "to": "parts.api",
-          "note": "the part its unit is named after: a workload"
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
         },
         {
           "object": "units.worker",
@@ -196,13 +198,15 @@
           "object": "architecture.document.parts.worker",
           "status": "mapped",
           "to": "parts.worker",
-          "note": "the part its unit is named after: a workload"
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
         },
         {
           "object": "architecture.document.parts.archive",
           "status": "mapped",
           "to": "parts.archive",
-          "note": "an external dependency: never deployed, keeps its block"
+          "note": "an external dependency: never deployed, keeps its block",
+          "placement": "kept"
         },
         {
           "object": "external[0]",

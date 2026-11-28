@@ -9,7 +9,10 @@
 //! `workloads` part of kind `service` becomes
 //! a StatefulSet when a `resources` volume is `per` it (one volumeClaimTemplate per volume), else
 //! a Deployment (of shape `job`, `schedule` or `daemon` a Job, a CronJob or a DaemonSet, which has
-//! no `replicas`), in the namespace of the scope it is `in`; a Service only for the ports it serves
+//! no `replicas`), in the namespace of the scope it is `in`; a volume `in` the workload is one
+//! PersistentVolumeClaim every pod mounts at the volume's `mount`, refused
+//! (`volume_shared_read_write_once`) when it is `read_write_once` and more than one pod mounts
+//! it; a Service only for the ports it serves
 //! on every address (a port bound to loopback gets none); a port's Service port is its
 //! `published` number when it has one, its `targetPort` and containerPort the number it is served
 //! on, and a frontend's `forward` names the published number. A StatefulSet is also governed by a
@@ -538,6 +541,15 @@ pub fn generate(
                     })
                     .map(|(vn, v)| (*vn, *v))
                     .collect();
+                let shared: Vec<Shared> = parts
+                    .iter()
+                    .filter(|(_, v)| shared_in(v) == Some(pn))
+                    .map(|(vn, v)| Shared {
+                        name: vn,
+                        part: v,
+                        prov: provenance(v, digest, &format!("parts.{vn}")),
+                    })
+                    .collect();
                 needs(&mut step, &parts, seq(arch.get("links")), pn, p, binding);
                 provides(&mut step, pn, p);
                 let placement = parts
@@ -545,19 +557,21 @@ pub fn generate(
                     .find(|(x, _)| *x == ns)
                     .and_then(|(_, sp)| sp.get("placement"));
                 workload(
-                    &mut step, &mut out, pn, p, ns, &vols, &prov, pull, &src, placement,
+                    &mut step, &mut out, pn, p, ns, &vols, &shared, &prov, pull, &src, placement,
                 );
                 if str_at(p, &["kind"]) == Some("frontend") {
                     ingress(&mut step, &mut out, &parts, pn, p, ns, &prov);
                 }
             }
             Some("resources") => {
-                let owner = str_at(p, &["per"]).unwrap_or("");
+                // A volume `per` a workload is its claim template, one `in` it its one claim;
+                // both are written with the workload.
+                let owner = str_at(p, &["per"]).or_else(|| shared_in(p)).unwrap_or("");
                 if str_at(p, &["kind"]) != Some("volume") || block(owner) != Some("workloads") {
                     step.refuse(
                         &pp,
                         "resource_unmapped",
-                        "only a volume `per` a workload maps in this slice",
+                        "only a volume `per` a workload or `in` one maps in this slice",
                     );
                 }
             }
@@ -782,6 +796,71 @@ struct Sources<'a> {
     lowering: files::Lowering,
 }
 
+/// The part a `resources` volume is `in` when it is not `per` one. When that part is a
+/// workload, the volume is the workload's one volume, mounted by every instance at its `mount`.
+pub fn shared_in(v: &Value) -> Option<&str> {
+    let volume = str_at(v, &["block"]) == Some("resources")
+        && str_at(v, &["kind"]) == Some("volume")
+        && v.get("per").is_none();
+    volume.then(|| str_at(v, &["in"])).flatten()
+}
+
+/// A volume `in` a workload, with the provenance of its part.
+struct Shared<'a> {
+    name: &'a str,
+    part: &'a Value,
+    prov: Vec<(String, String)>,
+}
+
+/// The access mode, size and mount of a volume part as a claim writes them; `None` when one is
+/// refused.
+fn claim_fields<'a>(
+    step: &mut Step,
+    vp: &str,
+    v: &'a Value,
+) -> Option<(&'static str, String, &'a str)> {
+    let access = match str_at(v, &["access"]) {
+        Some("read_write_once") | None => "ReadWriteOnce",
+        Some("read_only_many") => "ReadOnlyMany",
+        Some("read_write_many") => "ReadWriteMany",
+        Some(_) => {
+            step.refuse(
+                vp,
+                "volume_access",
+                "known access modes: read_write_once, read_only_many, read_write_many",
+            );
+            return None;
+        }
+    };
+    let Some(size) = at(v, &["size"]).and_then(text) else {
+        step.refuse(vp, "volume_size", "a volume needs a size");
+        return None;
+    };
+    let mount = match str_at(v, &["mount"]) {
+        Some(m) if m.starts_with('/') => m,
+        Some(_) => {
+            step.refuse(vp, "volume_mount_relative", "a mount is an absolute path");
+            return None;
+        }
+        None => {
+            step.refuse(vp, "volume_mount_missing", "a volume needs `mount`");
+            return None;
+        }
+    };
+    Some((access, size, mount))
+}
+
+/// The spec of a claim or claim template: one access mode and the size requested.
+fn claim_spec(access: &str, size: &str) -> Value {
+    map([
+        ("accessModes", list(vec![s(access)])),
+        (
+            "resources",
+            map([("requests", map([("storage", s(size))]))]),
+        ),
+    ])
+}
+
 #[allow(clippy::too_many_arguments)]
 fn workload(
     step: &mut Step,
@@ -790,6 +869,7 @@ fn workload(
     p: &Value,
     ns: &str,
     vols: &[(&str, &Value)],
+    shared: &[Shared],
     prov: &[(String, String)],
     pull: &Pull,
     src: &Sources,
@@ -1253,49 +1333,15 @@ fn workload(
     let mut claims = Vec::new();
     for (vn, v) in vols {
         let vp = format!("parts.{vn}");
-        let access = match str_at(v, &["access"]) {
-            Some("read_write_once") | None => "ReadWriteOnce",
-            Some("read_only_many") => "ReadOnlyMany",
-            Some("read_write_many") => "ReadWriteMany",
-            Some(_) => {
-                step.refuse(
-                    &vp,
-                    "volume_access",
-                    "known access modes: read_write_once, read_only_many, read_write_many",
-                );
-                continue;
-            }
-        };
-        let Some(size) = at(v, &["size"]).and_then(text) else {
-            step.refuse(&vp, "volume_size", "a volume needs a size");
+        let Some((access, size, mount)) = claim_fields(step, &vp, v) else {
             continue;
-        };
-        let mount = match str_at(v, &["mount"]) {
-            Some(m) if m.starts_with('/') => m,
-            Some(_) => {
-                step.refuse(&vp, "volume_mount_relative", "a mount is an absolute path");
-                continue;
-            }
-            None => {
-                step.refuse(&vp, "volume_mount_missing", "a volume needs `mount`");
-                continue;
-            }
         };
         mounts.push(map([("name", s(vn)), ("mountPath", s(mount))]));
         // A claim template cannot change in place: it is written from the volume alone, with no
         // provenance, so a change outside the volume leaves it byte-equal.
         claims.push(map([
             ("metadata", meta(vn, None, vn, &[], None)),
-            (
-                "spec",
-                map([
-                    ("accessModes", list(vec![s(access)])),
-                    (
-                        "resources",
-                        map([("requests", map([("storage", s(&size))]))]),
-                    ),
-                ]),
-            ),
+            ("spec", claim_spec(access, &size)),
         ]));
         step.mapped(
             &vp,
@@ -1304,6 +1350,48 @@ fn workload(
         );
     }
     let mut pod_volumes = Vec::new();
+    // A volume `in` the workload: one PersistentVolumeClaim every pod mounts. Read-write once
+    // binds it to one node, so more than one pod of the workload is refused.
+    let replicas_n = at(p, &["replicas"]).and_then(Value::as_u64).unwrap_or(1);
+    for v in shared {
+        let vn = v.name;
+        let vp = format!("parts.{vn}");
+        let Some((access, size, mount)) = claim_fields(step, &vp, v.part) else {
+            continue;
+        };
+        if access == "ReadWriteOnce" && (replicas_n > 1 || kind == "DaemonSet") {
+            let pods = if kind == "DaemonSet" {
+                "a DaemonSet, one pod on each node".to_owned()
+            } else {
+                format!("{replicas_n} replicas")
+            };
+            step.refuse(
+                &vp,
+                "volume_shared_read_write_once",
+                &format!("volume {vn} is read_write_once, one node mounts it, and the workload {pn} that shares it runs {pods}: declare read_write_many, one replica, or a volume per instance"),
+            );
+            continue;
+        }
+        mounts.push(map([("name", s(vn)), ("mountPath", s(mount))]));
+        pod_volumes.push(map([
+            ("name", s(vn)),
+            ("persistentVolumeClaim", map([("claimName", s(vn))])),
+        ]));
+        out.push(Manifest {
+            file: format!("persistentvolumeclaim-{ns}-{vn}.yaml"),
+            doc: map([
+                ("apiVersion", s("v1")),
+                ("kind", s("PersistentVolumeClaim")),
+                ("metadata", meta(vn, Some(ns), vn, &v.prov, None)),
+                ("spec", claim_spec(access, &size)),
+            ]),
+        });
+        step.mapped(
+            &vp,
+            &format!("PersistentVolumeClaim {ns}/{vn}"),
+            &format!("one claim of the workload {pn}, shared by every pod of it, mounted at the volume's mount"),
+        );
+    }
     // Host directories (the check refused any other form): a hostPath volume each, with loss.
     for (i, x) in seq(p.get("volumes")).iter().enumerate() {
         let host = str_at(x, &["host_path"]).unwrap_or("");

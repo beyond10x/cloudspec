@@ -2,10 +2,23 @@
 //! object of the step's input listed as mapped, mapped with loss (the loss named) or refused (the
 //! rule named). A refused object stops the run. Each step has a `status`, the worst of its
 //! entries: `refused`, else `mapped_with_loss`, else `mapped`.
+//!
+//! An entry whose `object` is a source part of a bundle (`architecture.document.parts.<id>`) and
+//! that is not refused carries `placement`: `packed_in` with `unit`, the target part whose
+//! workload runs the part, or `kept`, the part written under its own id. No other entry carries
+//! one. The field is additive within `cloudspec-coverage/1` (`docs/layers.md` § Layout).
 
 use std::path::Path;
 
 use serde::Serialize;
+
+/// Where a source part went: packed in a unit's workload, or kept as a part of its own id.
+#[derive(Serialize, Clone, PartialEq, Eq, Debug)]
+#[serde(tag = "placement", rename_all = "snake_case")]
+pub enum Placement {
+    PackedIn { unit: String },
+    Kept,
+}
 
 /// Ordered from best to worst, so a step's status is the maximum of its entries'.
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -25,6 +38,8 @@ pub struct Entry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rule: Option<String>,
     pub note: String,
+    #[serde(flatten)]
+    pub placement: Option<Placement>,
 }
 
 #[derive(Serialize)]
@@ -83,7 +98,15 @@ impl Step {
             to: to.map(Into::into),
             rule: rule.map(Into::into),
             note: note.into(),
+            placement: None,
         });
+    }
+
+    /// Place the source part of the entry pushed last.
+    pub fn place(&mut self, placement: Placement) {
+        if let Some(e) = self.entries.last_mut() {
+            e.placement = Some(placement);
+        }
     }
 
     /// `to` empty: the object maps to nothing written (an empty list, a value read elsewhere).
