@@ -381,10 +381,12 @@ entities:
     fields:
       - name: scope_id
         type: cloud.shared.ScopeId
-      - name: formation_id
-        type: cloud.shared.FormationId
-      - name: environment_id
-        type: Optional<cloud.shared.EnvironmentId>
+      # cloudspec (layer rule): the formation, or the formation and environment, the policy covers,
+      # named by the workload-identity prefix of its components (the formation segment, or the
+      # formation and environment segments), not by the composition's ids; a layer-6 block names no
+      # layer-9 record. The longer prefix wins over the shorter.
+      - name: path
+        type: cloud.shared.WorkloadIdentity
       # Share of traces kept, 0 to 1.
       - name: trace_sampling_ratio
         type: Binary64
@@ -415,8 +417,6 @@ entities:
       - traces_retention_days <= 365
     relations:
       - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
-      - {name: formation, kind: references, target: cloud.architecture.Formation, cardinality: one, via: formation_id}
-      - {name: environment, kind: references, target: cloud.architecture.Environment, cardinality: one, via: environment_id}
       - {name: logs_sink, kind: references, target: cloud.observability.TelemetrySink, cardinality: one, via: logs_sink_id}
       - {name: metrics_sink, kind: references, target: cloud.observability.TelemetrySink, cardinality: one, via: metrics_sink_id}
       - {name: traces_sink, kind: references, target: cloud.observability.TelemetrySink, cardinality: one, via: traces_sink_id}
@@ -613,7 +613,7 @@ events:
   - name: cloud.observability.TelemetryPolicySet
     fields:
       - {name: telemetry_policy_id, type: cloud.shared.TelemetryPolicyId}
-      - {name: formation_id, type: cloud.shared.FormationId}
+      - {name: path, type: cloud.shared.WorkloadIdentity}
 
   # weft@6798e7d:ess/5-runtime/observability.yaml:649
   - name: cloud.observability.TelemetryPolicyRemoved
@@ -1302,7 +1302,7 @@ commands:
         wrong_state: true
         error: cloud.observability.StateConflict
 
-  # Line 636-637. One active policy per formation (no environment) and one per environment.
+  # Line 636-637. One active policy per path: a formation prefix or a formation/environment prefix.
   # Default deny: the formation, the environment and every sink are the account's own, and each
   # sink lists the signal routed to it.
   # OPEN: which roles may write a policy. Taken: deployers and admins of the account.
@@ -1312,8 +1312,7 @@ commands:
       display: Set a telemetry policy
     input:
       - {name: scope_id, type: cloud.shared.ScopeId}
-      - {name: formation_id, type: cloud.shared.FormationId}
-      - {name: environment_id, type: Optional<cloud.shared.EnvironmentId>}
+      - {name: path, type: cloud.shared.WorkloadIdentity}
       - {name: trace_sampling_ratio, type: Binary64}
       - {name: keep_error_traces, type: Boolean}
       - {name: logs_retention_days, type: Integer}
@@ -1341,16 +1340,6 @@ commands:
             - traces_retention_days < 1
             - traces_retention_days > 365
         error: cloud.observability.RetentionOutOfBounds
-      - name: unknown-formation
-        when_related:
-          via: input.formation_id
-          exists: false
-        error: cloud.observability.UnknownFormation
-      - name: unknown-environment
-        when_related:
-          via: input.environment_id
-          exists: false
-        error: cloud.observability.UnknownEnvironment
       - name: unknown-logs-sink
         when_related:
           via: input.logs_sink_id
@@ -1366,32 +1355,10 @@ commands:
           via: input.traces_sink_id
           exists: false
         error: cloud.observability.UnknownSink
-      # hardening pass 1 disclosure (SetTelemetryPolicy formation_id, environment_id, logs_sink_id,
-      # metrics_sink_id, traces_sink_id): each row of another account answers like a missing one,
-      # right after the existence checks (ESS answers every existence check first) and before any
-      # state of the row is read.
-      - name: foreign-formation
-        when_related:
-          via: input.formation_id
-          predicate: scope_id != input.scope_id
-        error: cloud.observability.UnknownFormation
-      # hardening pass 1 disclosure (SetTelemetryPolicy environment_id): an environment carries no
-      # account, so it is tied through its formation; an environment of another account's
-      # formation answers like a missing one. One of the account's own other formations still
-      # answers EnvironmentNotInFormation below.
-      - name: foreign-environment
-        when_related:
-          entity: cloud.architecture.Environment
-          where:
-            all:
-              - environment_id == input.environment_id
-              - not:
-                  exists:
-                    as: f
-                    in: {entity: cloud.architecture.Formation}
-                    that: {all: [{f.formation_id: {eq: {fact: formation_id}}}, f.scope_id == input.scope_id]}
-          exists: true
-        error: cloud.observability.UnknownEnvironment
+      # hardening pass 1 disclosure (SetTelemetryPolicy logs_sink_id, metrics_sink_id,
+      # traces_sink_id): each row of another account answers like a missing one, right after the
+      # existence checks (ESS answers every existence check first) and before any state of the row
+      # is read.
       - name: foreign-logs-sink
         when_related:
           via: input.logs_sink_id
@@ -1407,16 +1374,6 @@ commands:
           via: input.traces_sink_id
           predicate: scope_id != input.scope_id
         error: cloud.observability.UnknownSink
-      - name: formation-retired
-        when_related:
-          via: input.formation_id
-          predicate: state == Retired
-        error: cloud.observability.FormationRetired
-      - name: environment-not-in-formation
-        when_related:
-          via: input.environment_id
-          predicate: formation_id != input.formation_id
-        error: cloud.observability.EnvironmentNotInFormation
       - name: logs-sink-removed
         when_related:
           via: input.logs_sink_id
@@ -1458,24 +1415,26 @@ commands:
           entity: cloud.observability.TelemetryPolicy
           where:
             all:
-              - formation_id == input.formation_id
-              - environment_id == input.environment_id
+              - path == input.path
               - state == Active
           count: {gte: 1}
         error: cloud.observability.TelemetryPolicyExists
-      # `environment_id == input.environment_id` is unknown when both are absent, so the one
-      # formation-wide policy needs its own selector, or a second one would be written.
-      - name: formation-policy-exists
-        when_related:
-          entity: cloud.observability.TelemetryPolicy
-          where:
-            all:
-              - formation_id == input.formation_id
-              - not defined(environment_id)
-              - not defined(input.environment_id)
-              - state == Active
-          count: {gte: 1}
-        error: cloud.observability.TelemetryPolicyExists
+      # cloudspec (layer rule): weft read the composition's Formation and Environment rows for the
+      # four refusals below. A layer-6 block reads no layer-9 record, so the path is checked against
+      # the scope's formations outside this domain; the refusals keep their names. After the
+      # row-set guard: ESS orders an external guard after the row-set guards.
+      - name: unknown-formation
+        external: the path's formation segment names no formation of the scope (composition domain)
+        error: cloud.observability.UnknownFormation
+      - name: unknown-environment
+        external: the path's environment segment names no environment of the scope (composition domain)
+        error: cloud.observability.UnknownEnvironment
+      - name: environment-not-in-formation
+        external: the path's environment segment names an environment of another formation of the scope (composition domain)
+        error: cloud.observability.EnvironmentNotInFormation
+      - name: formation-retired
+        external: the path's formation is retired (composition domain)
+        error: cloud.observability.FormationRetired
       # Line 622 "bounded by the plan": the plan is above this layer (OPEN on the entity).
       - name: retention-over-plan
         external: a retention exceeds the bound of the scope's plan
@@ -1485,8 +1444,7 @@ commands:
         instance: telemetry_policy_id
         sets:
           scope_id: input.scope_id
-          formation_id: input.formation_id
-          environment_id: input.environment_id
+          path: input.path
           trace_sampling_ratio: input.trace_sampling_ratio
           keep_error_traces: input.keep_error_traces
           logs_retention_days: input.logs_retention_days
@@ -1499,7 +1457,7 @@ commands:
         payload:
           cloud.observability.TelemetryPolicySet:
             telemetry_policy_id: {generated: true}
-            formation_id: input.formation_id
+            path: input.path
 
   # Line 636-637. A policy is changed by removing it and setting a new one; while none is active
   # the formation's policy, or the default, applies.
@@ -1925,8 +1883,7 @@ views:
     fields:
       - {name: telemetry_policy_id, type: cloud.shared.TelemetryPolicyId}
       - {name: scope_id, type: cloud.shared.ScopeId}
-      - {name: formation_id, type: cloud.shared.FormationId}
-      - {name: environment_id, type: Optional<cloud.shared.EnvironmentId>}
+      - {name: path, type: cloud.shared.WorkloadIdentity}
       - {name: trace_sampling_ratio, type: Binary64}
       - {name: keep_error_traces, type: Boolean}
       - {name: logs_retention_days, type: Integer}
@@ -1986,8 +1943,7 @@ views:
     fields:
       - {name: telemetry_policy_id, type: cloud.shared.TelemetryPolicyId}
       - {name: scope_id, type: cloud.shared.ScopeId}
-      - {name: formation_id, type: cloud.shared.FormationId}
-      - {name: environment_id, type: Optional<cloud.shared.EnvironmentId>}
+      - {name: path, type: cloud.shared.WorkloadIdentity}
       - {name: trace_sampling_ratio, type: Binary64}
       - {name: keep_error_traces, type: Boolean}
       - {name: logs_retention_days, type: Integer}

@@ -11,8 +11,3 @@ cloud.limits cloud.architecture cloud.limits.Rates
 cloud.limits cloud.architecture cloud.limits.SetConcurrency
 cloud.limits cloud.architecture cloud.limits.SetDeadline
 cloud.limits cloud.architecture cloud.limits.SetRate
-cloud.observability cloud.architecture cloud.observability.SetTelemetryPolicy
-cloud.observability cloud.architecture cloud.observability.TelemetryPolicies
-cloud.observability cloud.architecture cloud.observability.TelemetryPolicy
-cloud.observability cloud.architecture cloud.observability.TelemetryPolicyIndex
-cloud.observability cloud.architecture cloud.observability.TelemetryPolicySet
