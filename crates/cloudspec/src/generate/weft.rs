@@ -4,10 +4,12 @@
 //! weft runs a cloudspec specification itself: the architecture and the binding go in unchanged,
 //! as JSON, and each digest is the sha256 of the canonical JSON of its member ([`canonical`]:
 //! keys sorted, no white space). The coverage says which parts weft runs today, by the table of
-//! [`runs`]: a workload of kind `snippet` (one bounded command) maps; every other workload kind, a
-//! port, an egress destination, a link, an ingress on the border, a secret and a volume is
-//! refused by name with the note "weft does not run this yet". As the Kubernetes generator does,
-//! the file is written and a refusal makes the exit code 1.
+//! [`runs`]: a workload of kind `snippet` (one bounded command) maps; every other workload kind
+//! (service, agent, frontend, a host process), a port (TCP, contract, unix socket, FIFO), an egress
+//! destination, a link and a data link, an ingress on the border, an endpoint, a secret, a volume,
+//! a host directory, a scope placement and a parity is refused by name with the note "weft does
+//! not run this yet". The architecture check runs first and refuses as in every other command. As
+//! the Kubernetes generator does, the file is written and a refusal makes the exit code 1.
 //!
 //! A snippet part: `{block: workloads, kind: snippet, command: [<argv>...], environment?: {<name>:
 //! <value>}, shape?: job, in?: <scope part>, source?}` (`blocks/5-workloads/workloads.yaml`:
@@ -68,18 +70,33 @@ fn cover(step: &mut Step, row: usize, object: &str, name: &str) {
     }
 }
 
-/// The ports, egress destinations and secrets of a workload, each refused by name.
-fn network_and_secrets(step: &mut Step, pp: &str, p: &Value) {
+/// What a workload asks of its host and network: each port (a TCP endpoint, a contract port, a
+/// unix socket or FIFO), egress destination, secret and host directory, refused by name.
+fn host_and_network(step: &mut Step, pp: &str, p: &Value) {
     for (i, x) in seq(p.get("ports")).iter().enumerate() {
-        let port = text(x)
-            .or_else(|| x.get("port").and_then(text))
-            .unwrap_or_default();
-        cover(
-            step,
-            runs::PORT,
-            &format!("{pp}.ports[{i}]"),
-            &format!("port {port}"),
-        );
+        let xp = format!("{pp}.ports[{i}]");
+        let named = |what: &str| match str_at(x, &["name"]) {
+            Some(n) => format!("{n}, {what}"),
+            None => what.to_owned(),
+        };
+        if let Some(k) = crate::arch::socket(x) {
+            let path = x.get(k).and_then(text).unwrap_or_default();
+            cover(step, runs::SOCKET, &xp, &named(&format!("{k} {path}")));
+        } else if x.get("direction").is_some() {
+            let dir = x.get("direction").and_then(text).unwrap_or_default();
+            cover(
+                step,
+                runs::CONTRACT_PORT,
+                &xp,
+                &named(&format!("direction {dir}")),
+            );
+        } else {
+            let port = text(x)
+                .or_else(|| x.get("tcp").and_then(text))
+                .or_else(|| x.get("port").and_then(text))
+                .unwrap_or_default();
+            cover(step, runs::PORT, &xp, &named(&format!("port {port}")));
+        }
     }
     for (i, x) in seq(p.get("egress")).iter().enumerate() {
         let to = yaml::dest(x).unwrap_or_default();
@@ -89,9 +106,14 @@ fn network_and_secrets(step: &mut Step, pp: &str, p: &Value) {
         let name = text(x).unwrap_or_default();
         cover(step, runs::SECRET, &format!("{pp}.secrets[{i}]"), &name);
     }
+    for (i, x) in seq(p.get("volumes")).iter().enumerate() {
+        let path = x.get("host_path").and_then(text).unwrap_or_default();
+        cover(step, runs::HOST_PATH, &format!("{pp}.volumes[{i}]"), &path);
+    }
 }
 
-/// A snippet part: the part, its command and environment mapped; any other field refused.
+/// A snippet part: the part, its command and environment mapped; a shape other than job
+/// refused. The architecture check admits no other field on a snippet.
 fn snippet(step: &mut Step, pp: &str, pn: &str, p: &Value) {
     cover(step, runs::SNIPPET, pp, pn);
     let command = seq(p.get("command"));
@@ -126,22 +148,23 @@ fn snippet(step: &mut Step, pp: &str, pn: &str, p: &Value) {
             );
         }
     }
-    network_and_secrets(step, pp, p);
-    for (k, v) in entries(Some(p)) {
-        let read = match k {
-            "block" | "kind" | "in" | "source" | "command" | "environment" => true,
-            "ports" | "egress" | "secrets" => true,
-            "shape" => v.as_str() == Some("job"),
-            _ => false,
-        };
-        if !read {
-            cover(step, runs::SNIPPET_FIELD, &format!("{pp}.{k}"), k);
+    if let Some(shape) = p.get("shape") {
+        let s = text(shape).unwrap_or_default();
+        if !s.eq_ignore_ascii_case("job") {
+            cover(
+                step,
+                runs::SHAPE,
+                &format!("{pp}.shape"),
+                &format!("{pn}, shape {s}"),
+            );
         }
     }
 }
 
-/// The coverage of the weft step over an architecture whose digest is `digest`.
-pub fn coverage(arch: &Value, digest: &str) -> Step {
+/// The coverage of the weft step over an architecture whose digest is `digest`. A block or a
+/// kind the architecture check admits and the table has no row for is an error, never a silent
+/// mapping.
+pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
     let mut step = Step::new("generate weft", crate::generate::FORMAT, digest);
     let parts = entries(arch.get("parts"));
     let external = |p: &Value| p.get("external").and_then(Value::as_bool) == Some(true);
@@ -151,27 +174,50 @@ pub fn coverage(arch: &Value, digest: &str) -> Step {
             cover(&mut step, runs::EXTERNAL, &pp, pn);
             continue;
         }
-        match (str_at(p, &["block"]), str_at(p, &["kind"])) {
-            (Some("scope"), _) => cover(&mut step, runs::SCOPE, &pp, pn),
+        let kind = str_at(p, &["kind"]);
+        match (str_at(p, &["block"]), kind) {
+            (Some("scope"), _) => {
+                cover(&mut step, runs::SCOPE, &pp, pn);
+                if let Some(pl) = p.get("placement") {
+                    let on = str_at(pl, &["host"])
+                        .map(|h| format!("host {h}"))
+                        .or_else(|| str_at(pl, &["pool"]).map(|x| format!("pool {x}")))
+                        .unwrap_or_default();
+                    cover(
+                        &mut step,
+                        runs::PLACEMENT,
+                        &format!("{pp}.placement"),
+                        &format!("{pn} on {on}"),
+                    );
+                }
+            }
             (Some("workloads"), Some("snippet")) => snippet(&mut step, &pp, pn, p),
-            (Some("workloads"), kind) => {
-                let row = match kind {
-                    Some("service") => runs::SERVICE,
-                    Some("agent") => runs::AGENT,
-                    Some("frontend") => runs::FRONTEND,
-                    _ => runs::OTHER_KIND,
+            (Some("workloads"), Some(k @ ("service" | "agent" | "frontend" | "process"))) => {
+                let row = match k {
+                    "service" => runs::SERVICE,
+                    "agent" => runs::AGENT,
+                    "frontend" => runs::FRONTEND,
+                    _ => runs::PROCESS,
                 };
-                let kind = kind.unwrap_or("none");
-                cover(&mut step, row, &pp, &format!("{pn}, workload kind {kind}"));
-                network_and_secrets(&mut step, &pp, p);
+                let shape = str_at(p, &["shape"])
+                    .map(|s| format!(", shape {s}"))
+                    .unwrap_or_default();
+                cover(
+                    &mut step,
+                    row,
+                    &pp,
+                    &format!("{pn}, workload kind {k}{shape}"),
+                );
+                host_and_network(&mut step, &pp, p);
             }
             (Some("resources"), Some("volume")) => cover(&mut step, runs::VOLUME, &pp, pn),
-            (Some("resources"), kind) => cover(
-                &mut step,
-                runs::OTHER_RESOURCE,
-                &pp,
-                &format!("{pn}, resource kind {}", kind.unwrap_or("none")),
-            ),
+            (Some("endpoints"), _) => cover(&mut step, runs::ENDPOINT, &pp, pn),
+            (Some(b @ ("workloads" | "resources")), k) => {
+                return Err(format!(
+                    "{pp}: {b} kind {} has no row in the weft table (src/generate/weft/runs.rs)",
+                    k.unwrap_or("none")
+                ))
+            }
             (block, _) => cover(
                 &mut step,
                 runs::OTHER_BLOCK,
@@ -187,7 +233,15 @@ pub fn coverage(arch: &Value, digest: &str) -> Step {
             str_at(l, &["to"]).unwrap_or(""),
             str_at(l, &["carries"]).unwrap_or("")
         );
-        cover(&mut step, runs::LINK, &format!("links[{i}]"), &name);
+        match str_at(l, &["data"]) {
+            Some(d) => cover(
+                &mut step,
+                runs::DATA_LINK,
+                &format!("links[{i}]"),
+                &format!("{name}, data {d}"),
+            ),
+            None => cover(&mut step, runs::LINK, &format!("links[{i}]"), &name),
+        }
     }
     for b in seq(arch.get("border")) {
         let name = text(b).unwrap_or_default();
@@ -199,7 +253,11 @@ pub fn coverage(arch: &Value, digest: &str) -> Step {
         };
         cover(&mut step, row, &format!("border.{name}"), &name);
     }
-    step
+    for (pp, x) in crate::arch::parities(arch) {
+        let scopes: Vec<String> = seq(x.get("scopes")).iter().filter_map(text).collect();
+        cover(&mut step, runs::PARITY, &pp, &scopes.join(", "));
+    }
+    Ok(step)
 }
 
 /// The submission of an architecture and its binding, with the coverage of `steps` before the
@@ -229,7 +287,7 @@ pub fn submission(
         .unwrap_or(serde_json::Value::Null);
     let da = yaml::sha256(canonical(&a).as_bytes());
     let db = yaml::sha256(canonical(&b).as_bytes());
-    steps.push(coverage(arch, &da));
+    steps.push(coverage(arch, &da)?);
     let mut digests = serde_json::Map::new();
     digests.insert("architecture".into(), da.into());
     digests.insert("binding".into(), db.into());
@@ -244,13 +302,15 @@ pub fn submission(
 
 /// `generate weft --from <bundle|architecture> [--binding f] --out <submission.json>`: writes the
 /// submission (pretty JSON, keys sorted, a final newline), prints its sha256 and lists each
-/// refusal; exit 1 on a refusal. A bundle whose translation refuses writes nothing.
+/// refusal; exit 1 on a refusal. An architecture the architecture check refuses, or a bundle
+/// whose translation refuses, writes nothing: the check's report and the refusals are printed.
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     let from = crate::need(args, "--from")?;
     let out = PathBuf::from(crate::need(args, "--out")?);
     let mut steps = Vec::new();
     let (arch, _, _) = crate::architecture(&from, &mut steps)?;
-    if cover::report_refused(&steps) {
+    let valid = crate::checked(&from, &arch, steps.last_mut())?;
+    if cover::report_refused(&steps) || !valid {
         return Ok(ExitCode::from(1));
     }
     let source = yaml::load(Path::new(&from))?.0;

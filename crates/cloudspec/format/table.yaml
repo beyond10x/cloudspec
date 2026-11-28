@@ -107,6 +107,14 @@ blocks:
           egress: {from: cloud.claims.Claim.egress_allow}
           ports: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
           network: {note: "network isolation of a workload; not in blocks/"}
+      snippet:
+        fields:
+          shape:
+            from: cloud.workloads.Workload.shape
+            enum: cloud.workloads.ShapeKind
+            note: one bounded command runs to its end, so job; generate weft refuses another shape (weft_shape_unsupported)
+          command: {from: cloud.workloads.Process.command, note: "the argv of the snippet's one process, a non-empty list of strings"}
+          environment: {from: cloud.workloads.Process.environment}
   resources:
     from: cloud.resources.Volume
     kinds:

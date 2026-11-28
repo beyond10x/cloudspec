@@ -566,18 +566,34 @@ format `cloudspec-weft-submission/1`:
   `cloud.deployments.SubmitDeploymentSource` names `kind: Cloudspec`, `format_version:
   cloudspec-weft-submission/1` and the digest.
 - The coverage maps a workload of kind `snippet` (`{kind: snippet, command: [<argv>...],
-  environment?, shape?: job}`, package kind `Snippet` of layer 5): one bounded command on the
-  local placement. A scope and an external part map with nothing to run. Every other construct is
-  refused by name with the note "weft does not run this yet": a service
-  (`weft_service_unsupported`), an agent, a frontend or another workload or resource kind
-  (`weft_kind_unsupported`), a port, an egress destination, a link or an ingress on the border
-  (`weft_network_unsupported`), a secret (`weft_secret_unsupported`), a volume
-  (`weft_volume_unsupported`), another field of a snippet (`weft_field_unsupported`), a snippet
-  without a command (`weft_snippet_command`) or with an environment that is not a map of scalars
-  (`weft_snippet_environment`), and another block (`weft_block_unsupported`). The table is one
-  constant, `crates/cloudspec/src/generate/weft/runs.rs`; it shrinks as weft grows.
-- As with the Kubernetes generator, a refusal makes the exit code 1; the file is still written
-  and each refusal is listed. A bundle whose translation refuses writes nothing.
+  environment?, shape?}`, package kind `Snippet` of layer 5, in the format table of the
+  architecture check): one bounded command on the local placement. A scope and an external part
+  map with nothing to run. Every other construct is refused by name with the note "weft does not
+  run this yet":
+
+  | refusal | what |
+  |---|---|
+  | `weft_service_unsupported` | a workload of kind `service` |
+  | `weft_kind_unsupported` | a workload of kind `agent` or `frontend` |
+  | `weft_process_unsupported` | a workload of kind `process` (§ Hosts) |
+  | `weft_network_unsupported` | a TCP port, a contract port, an egress destination, a link, an ingress on the border, an `endpoints` part |
+  | `weft_socket_unsupported` | a unix socket or FIFO port |
+  | `weft_data_link_unsupported` | a link with `data` |
+  | `weft_secret_unsupported` | a secret |
+  | `weft_volume_unsupported` | a volume |
+  | `weft_host_path_unsupported` | a host directory in `volumes` |
+  | `weft_placement_unsupported` | a scope's `placement` |
+  | `weft_parity_unsupported` | each `parity` |
+  | `weft_shape_unsupported` | a snippet of a shape other than `job` |
+  | `weft_snippet_command` | a snippet without a command (a non-empty list of strings) |
+  | `weft_snippet_environment` | a snippet environment that is not a map of scalars |
+  | `weft_block_unsupported` | a part of any other block (a contract, a non-external actor) |
+
+  The table is one constant, `crates/cloudspec/src/generate/weft/runs.rs`; it shrinks as weft
+  grows.
+- The architecture check runs first: an architecture it refuses, or a bundle whose translation
+  refuses, writes nothing. Otherwise, as with the Kubernetes generator, a refusal makes the exit
+  code 1; the file is still written and each refusal is listed.
 
 ## Layout
 

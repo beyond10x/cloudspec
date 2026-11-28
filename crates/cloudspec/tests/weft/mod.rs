@@ -283,10 +283,121 @@ fn every_row_of_the_weft_table_is_reached() {
         "weft_kind_unsupported",
         "a frontend is refused by kind"
     );
-    assert!(entry(&doc, "parts.vm")["note"]
-        .as_str()
+}
+
+#[test]
+fn the_host_daemon_refuses_each_process_socket_host_path_placement_data_link_and_parity_by_name() {
+    let from = fx("cloudspec/host-daemon.yaml");
+    let (run, bytes, doc) = weft("weft-host-daemon", &["--from", &from]);
+    assert_eq!(run.status.code(), Some(1));
+    let golden = std::fs::read(fx("weft/host-daemon.submission.json")).unwrap();
+    assert!(
+        bytes == golden,
+        "differs from fixtures/weft/host-daemon.submission.json"
+    );
+    assert_digests(&doc, &bytes, &run);
+    for (object, rule, name) in [
+        (
+            "parts.workstation.placement",
+            "weft_placement_unsupported",
+            "host workstation",
+        ),
+        (
+            "parts.build-node.placement",
+            "weft_placement_unsupported",
+            "pool build",
+        ),
+        (
+            "parts.pool-daemon",
+            "weft_process_unsupported",
+            "shape daemon",
+        ),
+        ("parts.build-job", "weft_process_unsupported", "shape job"),
+        (
+            "parts.node-daemon",
+            "weft_process_unsupported",
+            "node-daemon",
+        ),
+        (
+            "parts.pool-daemon.ports[0]",
+            "weft_socket_unsupported",
+            "unix /run/poold/jobs.sock",
+        ),
+        (
+            "parts.pool-daemon.ports[1]",
+            "weft_socket_unsupported",
+            "fifo /run/poold/jobserver.fifo",
+        ),
+        (
+            "parts.pool-daemon.ports[2]",
+            "weft_network_unsupported",
+            "port 9090",
+        ),
+        (
+            "parts.pool-daemon.volumes[0]",
+            "weft_host_path_unsupported",
+            "/srv/checkouts",
+        ),
+        (
+            "parts.node-daemon.volumes[0]",
+            "weft_host_path_unsupported",
+            "/srv/pool/work",
+        ),
+        (
+            "links[3]",
+            "weft_network_unsupported",
+            "pool-daemon->node-daemon:job",
+        ),
+        ("links[4]", "weft_data_link_unsupported", "data push"),
+        ("links[5]", "weft_data_link_unsupported", "data pull"),
+        (
+            "parity",
+            "weft_parity_unsupported",
+            "workstation, build-node",
+        ),
+    ] {
+        let e = entry(&doc, object);
+        assert_eq!(
+            (e["status"].as_str(), e["rule"].as_str()),
+            (Some("refused"), Some(rule)),
+            "{object}"
+        );
+        let note = e["note"].as_str().unwrap();
+        assert!(
+            note.starts_with(runs::NOT_YET) && note.contains(name),
+            "{object}: {note}"
+        );
+    }
+    for part in ["workstation", "build-node", "session", "operator"] {
+        assert_eq!(entry(&doc, &format!("parts.{part}"))["status"], "mapped");
+    }
+}
+
+#[test]
+fn an_architecture_the_check_refuses_writes_no_submission() {
+    let dir = scratch("weft-check-refuses");
+    let arch = dir.join("claims.yaml");
+    let text = std::fs::read_to_string(fx("weft/snippet.yaml"))
         .unwrap()
-        .contains("workload kind machine"));
+        .replace(
+            "    environment:\n",
+            "    claims: {cpu_millis: 100}\n    environment:\n",
+        );
+    assert!(text.contains("claims"));
+    std::fs::write(&arch, text).unwrap();
+    let out = dir.join("submission.json");
+    let run = cloudspec(&[
+        "generate",
+        "weft",
+        "--from",
+        arch.to_str().unwrap(),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    assert!(!out.exists(), "a refused architecture writes no submission");
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    assert!(stdout.contains("unknown_field"), "{stdout}");
 }
 
 #[test]

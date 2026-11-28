@@ -1213,7 +1213,7 @@
             "status": "mapped"
           },
           {
-            "note": "weft does not run this yet: an agent (operator, workload kind agent)",
+            "note": "weft does not run this yet: an agent (operator, workload kind agent, shape service)",
             "object": "parts.operator",
             "rule": "weft_kind_unsupported",
             "status": "refused"
@@ -1248,7 +1248,7 @@
             "status": "refused"
           },
           {
-            "note": "weft does not run this yet: an agent (worker, workload kind agent)",
+            "note": "weft does not run this yet: an agent (worker, workload kind agent, shape service)",
             "object": "parts.worker",
             "rule": "weft_kind_unsupported",
             "status": "refused"
@@ -1266,13 +1266,13 @@
             "status": "refused"
           },
           {
-            "note": "weft does not run this yet: an inbound endpoint (port 9090)",
+            "note": "weft does not run this yet: an inbound endpoint (metrics_scrape, port 9090)",
             "object": "parts.core.ports[0]",
             "rule": "weft_network_unsupported",
             "status": "refused"
           },
           {
-            "note": "weft does not run this yet: an inbound endpoint (port 8080)",
+            "note": "weft does not run this yet: an inbound endpoint (operator, port 8080)",
             "object": "parts.core.ports[1]",
             "rule": "weft_network_unsupported",
             "status": "refused"

@@ -64,8 +64,8 @@
 //!   `border`: names of parts;
 //! - `source` on the document and on every part and link: `{format, digest, path}`
 //!   (`story:source-field`);
-//! - a `workloads` part of `kind: snippet` (`command`, `environment`), read by `generate weft`
-//!   only (`src/generate/weft.rs`).
+//! - a `workloads` part of `kind: snippet` (`command`, `environment`, `shape`), mapped by
+//!   `generate weft` only (`src/generate/weft.rs`).
 //!
 //! A binding (`generate kubernetes --binding <file>`, layer 10): `{binding, architecture, roles:
 //! {<role>: {image, checks: {<step>: <check>}}}, needs: {<contract>: {<name>: {engine}}},

@@ -1,9 +1,12 @@
 format: cloudspec-architecture/1
 architecture: every
-summary: One part, link or border entry for each row of the weft table, mapped or refused.
+summary: One part, link, border entry or parity for each row of the weft table, mapped or refused; it passes the architecture check.
 parts:
   shop:
     block: scope
+  host:
+    block: scope
+    placement: {host: workstation}
   hello:
     block: workloads
     kind: snippet
@@ -15,18 +18,11 @@ parts:
     - echo hello
     environment:
       GREETING: hello
-    ports:
-    - 8080
-    egress:
-    - name: payments
-    secrets:
-    - api-token
-    claims:
-      cpu_millis: 100
   broken:
     block: workloads
     kind: snippet
     in: shop
+    shape: daemon
     command: []
     environment:
       NESTED:
@@ -36,6 +32,13 @@ parts:
     kind: service
     in: shop
     image: registry.example/api@sha256:0000000000000000000000000000000000000000000000000000000000000003
+    ports:
+    - 8080
+    - {name: store, direction: out, kind: use, contract: store-api/1}
+    egress:
+    - name: payments
+    secrets:
+    - api-token
   helper:
     block: workloads
     kind: agent
@@ -45,18 +48,26 @@ parts:
     block: workloads
     kind: frontend
     in: shop
-  vm:
+  daemon:
     block: workloads
-    kind: machine
-    in: shop
+    kind: process
+    shape: daemon
+    in: host
+    command: [poold, serve]
+    isolation: none
+    run_as: {user: deployer}
+    ports:
+    - {name: jobs, unix: /run/poold/jobs.sock}
+    volumes:
+    - {host_path: /srv/checkouts, mount: same, mode: rw}
   data:
     block: resources
     kind: volume
-    per: hello
+    per: api
     size: 1Gi
-  files:
-    block: resources
-    kind: bucket
+  web-entry:
+    block: endpoints
+    kind: public
   queue:
     block: queue
   payments:
@@ -66,6 +77,14 @@ links:
 - from: hello
   to: api
   carries: http
+- from: daemon
+  to: api
+  carries: tree
+  protocol: ssh
+  data: push
 border:
 - api
 - payments
+parity:
+  scopes: [shop, host]
+  facts: [toolchain]
