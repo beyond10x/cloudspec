@@ -25,6 +25,9 @@ implements.
 - `docs/layers.md`: the layer stack, bottom up (protocols, contracts of managed services, then
   the blocks from weft), and the formats of the layout below.
 - `Taskfile.yml`: `task check` is the gate.
+- `crates/cloudspec-sim/`: the in-memory explorer, simulator and search over an ESS spec (from
+  weft's `tools/sim`, with its history); `task check:sim` tests it. Root `Cargo.toml` is the
+  workspace of `crates/*`.
 
 ### Planned: named here, not in the tree yet
 

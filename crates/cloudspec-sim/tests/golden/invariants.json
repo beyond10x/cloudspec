@@ -1,0 +1,413 @@
+{
+  "abstract_states": 13,
+  "branch_points": 6,
+  "kpis": null,
+  "outcome_hits": [
+    282,
+    112,
+    31,
+    59,
+    1
+  ],
+  "outcomes_reached": 5,
+  "state_hits": [
+    282,
+    59,
+    112
+  ],
+  "states_reached": 3,
+  "transition_hits": [
+    59
+  ],
+  "transitions_reached": 1,
+  "violations": [
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 9629899448227748531,
+      "step": 3,
+      "walk": 0
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 9629899448227748531,
+      "step": 3,
+      "walk": 0
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 3 -> 4 rows",
+      "kind": "idempotency",
+      "seed": 9301570351652288196,
+      "step": 5,
+      "walk": 1
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000003\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 9301570351652288196,
+      "step": 5,
+      "walk": 1
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 6480639219473079707,
+      "step": 3,
+      "walk": 2
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 6480639219473079707,
+      "step": 3,
+      "walk": 2
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 9764031191647777962,
+      "step": 3,
+      "walk": 3
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 9764031191647777962,
+      "step": 3,
+      "walk": 3
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 9173395725034129457,
+      "step": 3,
+      "walk": 4
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 9173395725034129457,
+      "step": 3,
+      "walk": 4
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 9982715798295706567,
+      "step": 3,
+      "walk": 5
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 9982715798295706567,
+      "step": 3,
+      "walk": 5
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 12088070871983865176,
+      "step": 3,
+      "walk": 6
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 12088070871983865176,
+      "step": 3,
+      "walk": 6
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 13315638454014423600,
+      "step": 3,
+      "walk": 7
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 13315638454014423600,
+      "step": 3,
+      "walk": 7
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 8551662880644541347,
+      "step": 4,
+      "walk": 8
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 8551662880644541347,
+      "step": 4,
+      "walk": 8
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 3 -> 4 rows",
+      "kind": "idempotency",
+      "seed": 11048045810549840810,
+      "step": 6,
+      "walk": 9
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 11048045810549840810,
+      "step": 6,
+      "walk": 9
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 6817937713511812935,
+      "step": 3,
+      "walk": 10
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 6817937713511812935,
+      "step": 3,
+      "walk": 10
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 8868340729403698358,
+      "step": 4,
+      "walk": 11
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 8868340729403698358,
+      "step": 4,
+      "walk": 11
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 3492511921078789288,
+      "step": 4,
+      "walk": 12
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 3492511921078789288,
+      "step": 4,
+      "walk": 12
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 3 -> 4 rows",
+      "kind": "idempotency",
+      "seed": 3019606632843178519,
+      "step": 4,
+      "walk": 13
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 3019606632843178519,
+      "step": 4,
+      "walk": 13
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 4887486087987069318,
+      "step": 4,
+      "walk": 14
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 4887486087987069318,
+      "step": 4,
+      "walk": 14
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 5857493831124122970,
+      "step": 3,
+      "walk": 15
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 5857493831124122970,
+      "step": 3,
+      "walk": 15
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 2121866025500925994,
+      "step": 3,
+      "walk": 16
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 2121866025500925994,
+      "step": 3,
+      "walk": 16
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 16515079216643195288,
+      "step": 3,
+      "walk": 17
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 16515079216643195288,
+      "step": 3,
+      "walk": 17
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 17357085840863321638,
+      "step": 4,
+      "walk": 18
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 17357085840863321638,
+      "step": 4,
+      "walk": 18
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 6737121488373581385,
+      "step": 3,
+      "walk": 19
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 6737121488373581385,
+      "step": 3,
+      "walk": 19
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 2540636374330278480,
+      "step": 3,
+      "walk": 20
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 2540636374330278480,
+      "step": 3,
+      "walk": 20
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 3 -> 4 rows",
+      "kind": "idempotency",
+      "seed": 12655113975422160076,
+      "step": 5,
+      "walk": 21
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000003\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 12655113975422160076,
+      "step": 5,
+      "walk": 21
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 2 -> 3 rows",
+      "kind": "idempotency",
+      "seed": 4768603314421999121,
+      "step": 3,
+      "walk": 22
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 4768603314421999121,
+      "step": 3,
+      "walk": 22
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "answered assigned; changed weft.nodes.Assignments: 3 -> 4 rows",
+      "kind": "idempotency",
+      "seed": 3385391654572650840,
+      "step": 7,
+      "walk": 23
+    },
+    {
+      "command": "weft.nodes.Assign",
+      "detail": "instance \"00000000-0000-4000-8000-000000000001\" active on \"00000000-0000-4000-8000-42df5bee8b4b\", \"00000000-0000-4000-8000-42df5bee8b4b\"",
+      "kind": "no-double-placement",
+      "seed": 3385391654572650840,
+      "step": 7,
+      "walk": 23
+    }
+  ],
+  "violations_by_kind": {
+    "idempotency": 24,
+    "no-double-placement": 24
+  }
+}
