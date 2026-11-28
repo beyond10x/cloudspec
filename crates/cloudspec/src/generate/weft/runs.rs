@@ -81,8 +81,9 @@ pub const MOUNT_NOT_SAME: usize = 59;
 pub const DEPLOYER_PATH_MAPPED: usize = 60;
 pub const DEPLOYER_UNRESOLVED: usize = 61;
 pub const DATA_LINK_PORT: usize = 62;
+pub const ESS_SYSTEM: usize = 63;
 
-pub const TABLE: [Row; 63] = [
+pub const TABLE: [Row; 64] = [
     Row {
         what: "one bounded command on the local placement, package kind snippet",
         runs: Runs::Yes("cloud.workloads.Workload package_kind Snippet"),
@@ -342,5 +343,9 @@ pub const TABLE: [Row; 63] = [
     Row {
         what: "a data link whose port weft cannot name (AddLink takes 1 to 65535)",
         runs: Runs::No("weft_data_link_port"),
+    },
+    Row {
+        what: "an ESS system run by the runtime bound to its need on ess_runtime",
+        runs: Runs::No("weft_ess_system_unsupported"),
     },
 ];
