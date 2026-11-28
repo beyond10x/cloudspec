@@ -220,7 +220,7 @@
         "digest": "sha256:281bdebd236fd77778a903f4374d088563e37441856add2d04276527a9122b40"
       },
       "counts": {
-        "mapped": 12,
+        "mapped": 13,
         "mapped_with_loss": 6,
         "refused": 0
       },
@@ -289,6 +289,12 @@
           "object": "parts.control-plane-server.egress",
           "status": "mapped",
           "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.control-plane-server.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
         },
         {
           "object": "parts.operator",

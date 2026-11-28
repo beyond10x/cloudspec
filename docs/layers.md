@@ -29,7 +29,7 @@ plays a contract on a placement. A part that uses a contract holds a **contract 
 | # | layer | blocks | may depend on | epic |
 |---|---|---|---|---|
 | 0 | protocols | `shared`, `tcp`, `udp`, `http`, `grpc`, `websocket`, `sip`, `rtp`, `media_bridge`, `media_session` | layer 0 only | `epic:protocols` |
-| 1 | contracts | `record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `contract_need` | 0-1 | `epic:service-contracts` |
+| 1 | contracts | `record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `cluster_api`, `contract_need` | 0-1 | `epic:service-contracts` |
 | 2 | infrastructure | `infrastructure` (placement, zones, node pools, nodes, priority classes), `inventory`, `topology` | 0-2 | `epic:building-blocks`; placements: `epic:realization` |
 | 3 | scope | `scope` (D1 A) | 0-3 | `epic:building-blocks` |
 | 4 | resources | `resources` (volumes, snapshots, filesystems, buckets), `artifacts` | 0-4 | `epic:building-blocks` |
@@ -229,6 +229,17 @@ server such as vLLM) or to a hosted service; the architecture names the model an
 the server. Its guarantees declare their values weakest first like every other contract (a
 timeout from the longest to the shortest, a limit from the lowest to the highest), so a contract
 need can set a floor on them.
+
+### Cluster API
+
+A workload that calls the API of the cluster it runs on holds a need on `cluster_api`: `{contract:
+cluster_api}` in its `needs`. Without that need a workload gets no cluster API credential. The
+Kubernetes generator writes `automountServiceAccountToken: false` in every pod spec and `true` only
+for a part that declares the need; the coverage report names, per workload, which it wrote. The
+generator writes no service account and no role: the pod runs as the namespace's default account.
+
+The `agenticspec-deployment/1` bundle has no field by which a unit declares that it calls the
+cluster API, so no translated workload holds this need.
 
 ### Decision D6: who owns the store contracts (default A)
 

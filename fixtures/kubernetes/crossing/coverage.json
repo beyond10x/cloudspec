@@ -248,7 +248,7 @@
         "digest": "sha256:32083538b13ac0f69dd8ce510b2da77d2883e7a88bcd39ab8e22ab395b1dd004"
       },
       "counts": {
-        "mapped": 28,
+        "mapped": 30,
         "mapped_with_loss": 2,
         "refused": 0
       },
@@ -311,6 +311,12 @@
           "note": "by destination, on the pod template"
         },
         {
+          "object": "parts.front.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
           "object": "parts.index",
           "status": "mapped",
           "to": "Deployment pair/index",
@@ -354,6 +360,12 @@
           "object": "parts.index.egress",
           "status": "mapped",
           "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.index.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
         },
         {
           "object": "parts.user",

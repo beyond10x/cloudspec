@@ -27,6 +27,7 @@ spec:
         cloudspec/source-digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4
         cloudspec/source-path: units.worker
     spec:
+      automountServiceAccountToken: false
       containers:
       - name: worker
         image: registry.example/worker@sha256:8888888888888888888888888888888888888888888888888888888888888888

@@ -28,6 +28,7 @@ spec:
         cloudspec/source-path: units.api
         egress.cloudspec/destinations: archive,audit
     spec:
+      automountServiceAccountToken: false
       containers:
       - name: api
         image: registry.example/api@sha256:7777777777777777777777777777777777777777777777777777777777777777

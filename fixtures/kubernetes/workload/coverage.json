@@ -196,7 +196,7 @@
         "digest": "sha256:fb7dd93c2a3eff069cfee2dcbd0e01be52b83f5be79ff0808cbef95370c1668c"
       },
       "counts": {
-        "mapped": 16,
+        "mapped": 17,
         "mapped_with_loss": 1,
         "refused": 0
       },
@@ -274,6 +274,12 @@
           "object": "parts.worker.egress",
           "status": "mapped",
           "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.worker.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
         },
         {
           "object": "border.worker",

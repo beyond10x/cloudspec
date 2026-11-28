@@ -9,7 +9,7 @@
         "digest": "sha256:25fcd0d9dc0df0c9f4a93267f6e2c416cc209487b04927f59c40aca4c0b65763"
       },
       "counts": {
-        "mapped": 25,
+        "mapped": 27,
         "mapped_with_loss": 0,
         "refused": 0
       },
@@ -71,6 +71,12 @@
           "note": "none declared; no egress annotation written"
         },
         {
+          "object": "parts.api.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
           "object": "parts.worker.package",
           "status": "mapped",
           "to": "containers[0].image",
@@ -113,6 +119,12 @@
           "object": "parts.worker.egress",
           "status": "mapped",
           "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.worker.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
         },
         {
           "object": "links[0]",

@@ -28,6 +28,7 @@ spec:
         cloudspec/source-path: units.assistant
         cloudspec/agent-digest: sha256:b184e49e5b48b8b7be4fd81f831eb374cfc373795c034d1cb8dc2bc3b0ad258e
     spec:
+      automountServiceAccountToken: false
       containers:
       - name: assistant
         image: registry.example/agent-runtime@sha256:4444444444444444444444444444444444444444444444444444444444444444
