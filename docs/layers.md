@@ -843,7 +843,12 @@ absolute (`secret_file_relative`), and two secret files of one workload on one p
 agenticspec translator maps a unit's `config.env` onto `environment` (`{secret: <name>}` as it
 is) and `config.args` onto `args`, each variable and the arguments listed as mapped; a name or a
 value of another form is refused (`unit_config_form`), a frontend's `config` is a loss (code in
-the caller's browser has neither), and another member of `config` is listed as not read.
+the caller's browser has neither), and another member of `config` is listed as not read. A unit's
+`config.secret_files` (agenticspec d34ea91: `[{path, secret, key?}]`) maps onto `secret_files`
+field by field (`secret`, `key` and `path` keep their names), each entry listed as mapped with the
+Secret and key the cluster must hold; a value that is no list, or an entry with another key or
+without `secret` or `path`, is refused (`unit_config_form`). `fixtures/agenticspec/unit-files/`
+has one unit with both forms.
 
 | target | `environment`: text | `environment`: secret | `args` | `secret_files` |
 |---|---|---|---|---|
@@ -934,6 +939,12 @@ The checker refuses, each with its file under `architectures/broken/`:
 
 A path relative to the deploying user on a workload that does not run as the deploying user is
 `deployer_path_without_deployer`, as for the other paths of § Paths of the deploying user.
+
+The agenticspec translator maps a unit's `scratch` (agenticspec d34ea91: `[{mount, size?}]`, a
+writable directory of each instance) onto the workload's `scratch` field by field: `mount` to
+`path`, `size` to `size`. agenticspec names no medium, so none is written (`disk`). A value that is
+no list, or an entry with another key, without `mount` or with a `size` that is no whole number
+with `Ki`, `Mi`, `Gi` or `Ti`, is refused (`unit_scratch_form`).
 
 | target | `scratch` entry |
 |---|---|
@@ -1871,7 +1882,7 @@ per layer present, in layer order (1 contracts, 2 infrastructure for a node pool
 4 resources, 5 workloads, 6 platform, 7 edge, 8 service instances, 10 binding with `--binding`,
 13 actors), and a last band "outside the layers" for an external part that keeps a block of its
 source. The page model sets `layout: bands`, so agenticspec's renderer (`agenticspec-render` at
-5a7b113) draws each band across the page and stacks the bands top to bottom in that order; what
+d34ea91) draws each band across the page and stacks the bands top to bottom in that order; what
 a band holds is laid out inside it, and an edge between two bands runs through the gaps between
 them, on lanes the edges between bands share. A node sits in the
 band of its block's layer: layer 1 for a contract of a pack (`contracts/<pack>/`), else from one
@@ -1883,7 +1894,29 @@ layer of the part they produced. A link with an end that is no node (a scope, a 
 of no part) is no edge: the renderer refuses such an end (`edge_end_unknown`), so the link is listed in the panel "Links not
 drawn" and no page is refused. Every edge end the page hands to the renderer is a node or a
 declared port of one (`node.port`); `cloudspec render html` runs the renderer's check
-(`Page::check`) on the page before it writes the model or the page.
+(`Page::check`) on the page before it writes the model or the page. That check also refuses a
+port whose node is no node (`port_node_unknown`), a node whose region is no region and no node
+(`node_region_unknown`) and a mark whose target is no node, no port declared on its node and no
+region (`mark_target_unknown`).
+
+A mark of a check result (`--check`, a violation or a warning) goes on what its `subject` names,
+by one rule (`crates/cloudspec/src/render/map.rs`, `mark_target`):
+
+1. The subject names a part, or a link `from->to:carries` names two, `from` first.
+2. A violation that names a `port` goes on that port of the first named node that declares it.
+3. Otherwise it goes on the first named part that the page draws: a node's card, or the region
+   of a scope or a group (its frame label, or its card while collapsed). A port the node does not
+   declare is dropped from the target and stays in the panel "Refusals".
+4. A subject that names nothing the page draws (the architecture, a journey, a contract, a border
+   name or a link end of no part) goes on the page's first node: the first part in document order
+   that is a node, or the binding's node when no part is one. A page with no node puts it on its
+   first band; a page with no node and no region draws no mark, only the row of the panel.
+
+The panels "Refusals" and "Warnings" name the subject as written (a link by its `from`), so the
+row says what the check refused when its mark sits elsewhere. A test renders every architecture
+under `fixtures/render/` and every one under `architectures/` that the check accepts, each without
+and with its check result and coverage, and holds every reference of each page to these rules
+(`render::references`).
 
 A band's frame reads its layer's name and `in layer <n>` (the last band `other blocks`, `in no
 layer`); a top-level scope reads `in` its band's name. Each region names what holds it, because

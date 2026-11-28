@@ -10,6 +10,8 @@ use std::path::PathBuf;
 
 use super::{cloudspec, fixtures, fx, ok, scratch};
 
+mod references;
+
 const ARCH: &str = "render/shop.yaml";
 const MODEL_OPEN: &str = "<script id=\"agenticspec-data\" type=\"application/json\">";
 

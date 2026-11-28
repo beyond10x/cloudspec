@@ -1,0 +1,356 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate agenticspec",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "agenticspec-deployment/1",
+        "digest": "sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6"
+      },
+      "counts": {
+        "mapped": 32,
+        "mapped_with_loss": 1,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "binding.name",
+          "status": "mapped",
+          "to": "parts.desk",
+          "note": "the bundle declares no scope; its one scope (one namespace) takes the binding's name"
+        },
+        {
+          "object": "ingress[0]",
+          "status": "mapped",
+          "to": "parts.relay.ports",
+          "note": "served on every address: a Service port; protocol http"
+        },
+        {
+          "object": "units.relay",
+          "status": "mapped",
+          "to": "parts.relay",
+          "note": "a unit of kind core: a workload of kind service"
+        },
+        {
+          "object": "units.relay.code.runtime",
+          "status": "mapped",
+          "to": "parts.relay.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime"
+        },
+        {
+          "object": "units.relay.claims",
+          "status": "mapped",
+          "to": "parts.relay.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.relay.isolation",
+          "status": "mapped",
+          "to": "parts.relay.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.relay.checks.ready",
+          "status": "mapped",
+          "to": "parts.relay.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.relay.secrets[0]",
+          "status": "mapped",
+          "to": "parts.relay.secrets",
+          "note": "by name, never a value"
+        },
+        {
+          "object": "units.relay.secrets[1]",
+          "status": "mapped",
+          "to": "parts.relay.secrets",
+          "note": "by name, never a value"
+        },
+        {
+          "object": "units.relay.config.args",
+          "status": "mapped",
+          "to": "parts.relay.args",
+          "note": "the program's arguments, in order (4)"
+        },
+        {
+          "object": "units.relay.config.secret_files[0]",
+          "status": "mapped",
+          "to": "parts.relay.secret_files[0]",
+          "note": "Secret relay-ca, every key it holds: by name, never a value; a file read-only at /etc/relay/ca"
+        },
+        {
+          "object": "units.relay.config.secret_files[1]",
+          "status": "mapped",
+          "to": "parts.relay.secret_files[1]",
+          "note": "Secret relay-token, key token: by name, never a value; a file read-only at /etc/relay/token"
+        },
+        {
+          "object": "units.relay.scratch[0]",
+          "status": "mapped",
+          "to": "parts.relay.scratch[0]",
+          "note": "a directory of each instance at /run/relay, at most 64Mi, on disk: agenticspec names no medium"
+        },
+        {
+          "object": "units.relay.scratch[1]",
+          "status": "mapped",
+          "to": "parts.relay.scratch[1]",
+          "note": "a directory of each instance at /tmp, on disk: agenticspec names no medium"
+        },
+        {
+          "object": "units.relay.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.relay.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "architecture.document.parts.relay",
+          "status": "mapped",
+          "to": "parts.relay",
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
+        },
+        {
+          "object": "architecture.document.parts.caller",
+          "status": "mapped",
+          "to": "parts.caller",
+          "note": "an external principal: an actor",
+          "placement": "kept"
+        },
+        {
+          "object": "packing.document.external[0]",
+          "status": "mapped",
+          "to": "parts.caller.reach",
+          "note": "reached by a destination name"
+        },
+        {
+          "object": "architecture.document.links[0]",
+          "status": "mapped",
+          "to": "links[0]",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.border",
+          "status": "mapped",
+          "to": "border",
+          "note": ""
+        },
+        {
+          "object": "architecture.name",
+          "status": "mapped",
+          "to": "architecture",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.summary",
+          "status": "mapped",
+          "to": "summary",
+          "note": ""
+        },
+        {
+          "object": "packing",
+          "status": "mapped",
+          "note": "units and external parts, read through units[], external and the parts"
+        },
+        {
+          "object": "binding.document.target.isolation",
+          "status": "mapped",
+          "note": "what the target gives; each unit's isolation (what its parts need) is checked against it"
+        },
+        {
+          "object": "binding.document.claims",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.parts",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.packing",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "runtimes.sha256:6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "contract",
+          "status": "mapped_with_loss",
+          "note": "ports, protocols and invariants of the contract have no construct in this slice"
+        },
+        {
+          "object": "requirements",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "nested",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "agents",
+          "status": "mapped",
+          "note": "none declared"
+        }
+      ]
+    },
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:c6481fd5482f08744c635579616f839ef183fd0a237d210cc46fe11d648a0bec"
+      },
+      "counts": {
+        "mapped": 22,
+        "mapped_with_loss": 1,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "parts.desk",
+          "status": "mapped",
+          "to": "Namespace desk",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.relay",
+          "status": "mapped",
+          "to": "Deployment desk/relay",
+          "note": "a service"
+        },
+        {
+          "object": "parts.relay.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.relay.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.relay.args",
+          "status": "mapped",
+          "to": "args",
+          "note": "the arguments of the image's entrypoint, in order (4)"
+        },
+        {
+          "object": "parts.relay.ports",
+          "status": "mapped",
+          "to": "containerPort and Service relay",
+          "note": ""
+        },
+        {
+          "object": "parts.relay.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.relay.checks.ready",
+          "status": "mapped",
+          "to": "readinessProbe",
+          "note": ""
+        },
+        {
+          "object": "parts.relay.secret_files[0]",
+          "status": "mapped",
+          "to": "volumes.secret-file-0 (secret)",
+          "note": "mounted read-only, every key as a file of the directory /etc/relay/ca; by name, never a value; the cluster must hold Secret desk/relay-ca (every key it holds) before the roll"
+        },
+        {
+          "object": "parts.relay.secret_files[1]",
+          "status": "mapped",
+          "to": "volumes.secret-file-1 (secret)",
+          "note": "mounted read-only, key token as the file /etc/relay/token; by name, never a value; the cluster must hold Secret desk/relay-token (key token) before the roll"
+        },
+        {
+          "object": "parts.relay.scratch[0]",
+          "status": "mapped",
+          "to": "volumes.scratch-0 (emptyDir)",
+          "note": "mounted read-write at /run/relay, on the node's disk; empty when the pod starts and removed with it, no claim; at most 64Mi, the pod is evicted beyond it"
+        },
+        {
+          "object": "parts.relay.scratch[1]",
+          "status": "mapped",
+          "to": "volumes.scratch-1 (emptyDir)",
+          "note": "mounted read-write at /tmp, on the node's disk; empty when the pod starts and removed with it, no claim"
+        },
+        {
+          "object": "parts.relay.secrets",
+          "status": "mapped",
+          "to": "envFrom[].secretRef",
+          "note": "by name, never a value"
+        },
+        {
+          "object": "parts.relay.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.relay.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.caller",
+          "status": "mapped_with_loss",
+          "note": "an actor outside the cluster has no Kubernetes form"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "to": "Service relay",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "border.relay",
+          "status": "mapped",
+          "to": "Service relay",
+          "note": ""
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.desk.network",
+          "status": "mapped",
+          "to": "NetworkPolicy desk/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.relay.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy desk/allow-relay ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "links[0].network",
+          "status": "mapped",
+          "to": "NetworkPolicy desk/allow-relay ingress[0]",
+          "note": "from outside the cluster: allowed by the target's declared ingress"
+        }
+      ]
+    }
+  ]
+}
