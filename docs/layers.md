@@ -1142,6 +1142,11 @@ or FIFO port from a part outside the target's scope (`socket_cross_scope`), and 
 single address, a relative socket path or a `bind` on a socket (`unknown_value`). The Kubernetes
 generator refuses unix and FIFO ports by name (`socket_no_kubernetes_form`).
 
+In `blocks/`, `cloud.architecture.Link` holds a `to_port` that names a port in `to_port` and a
+numeric one in `port`; both and `protocol` are optional. A link names exactly one of `port` and
+`to_port` (an invariant of the entity; `AddLink` refuses another form as `port-form`,
+`LinkPortForm`), so a link to a unix or FIFO port carries no port number.
+
 A unix or FIFO port may declare `activation` (`cloud.workloads.SocketActivation`): `none`, the
 default, when the process creates the path itself, or `socket`, when the service manager creates
 it and hands the open socket to the process (systemd socket activation, `sd_listen_fds`). The
