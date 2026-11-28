@@ -464,6 +464,29 @@ Service. A forward to a part that serves no such port on every address is refuse
 `image_build_unprovided`. An Ingress needs an ingress controller on the target; which one is the
 target's.
 
+## Hosts
+
+An architecture may run on hosts rather than in a cluster: a workstation, a build host, a leased
+machine. These constructs declare what such an architecture needs at design time; where it runs
+and the check of each constraint at run time are the runtime's (D7 A).
+
+### Process workloads
+
+A workload of kind `process` is a program run on its scope's host, not in a container
+(`PackageKind::Process`, `blocks/5-workloads/workloads.yaml`).
+
+| field | what | example |
+|---|---|---|
+| `shape` | `ShapeKind`; a host daemon is `daemon` | `daemon` |
+| `command` | the program and its arguments | `[poold, serve]` |
+| `isolation` | `IsolationLevel`; `none` is no sandbox, the process runs as a host user | `none` |
+| `run_as` | `{user: <name> \| deployer}`; `deployer` is the user who deploys, resolved by the runtime at placement | `{user: deployer}` |
+| `upgrade` | `restart` (the default), or `{reload: {signal}}`: the runtime sends the signal (its name without `SIG`) and does not restart the process, which may hand open sockets and running work to the new binary | `{reload: {signal: HUP}}` |
+
+The checker refuses isolation `none` on a process without `run_as: {user}` (`run_as_missing`) and
+an `upgrade` of another form (`unknown_value`). The Kubernetes generator refuses a process
+workload by name (`process_no_kubernetes_form`): a pod runs containers, not a host's programs.
+
 ## Layout
 
 The layout is the one orgspec and agenticspec share, so metaspec reads cloudspec as a pack with no

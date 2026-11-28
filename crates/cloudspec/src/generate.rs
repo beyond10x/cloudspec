@@ -38,6 +38,9 @@
 //! credential unless its part declares a need `{contract: cluster_api}`; then the value is `true`.
 //! The coverage report names which was written, per workload.
 //!
+//! A `workloads` part of kind `process` (a program on its scope's host, run as a host user) has no
+//! Kubernetes form and is refused by name (`process_no_kubernetes_form`).
+//!
 //! The network rules of the units (default deny, one allow rule per link and per addressed egress
 //! destination) are written by [`network`].
 
@@ -435,6 +438,14 @@ fn workload(
         Some("service") => (false, false),
         Some("agent") => (true, false),
         Some("frontend") => (false, true),
+        Some("process") => {
+            step.refuse(
+                &pp,
+                "process_no_kubernetes_form",
+                &format!("process workload {pn} runs on its scope's host as a host user (isolation, run_as, upgrade); Kubernetes runs containers in pods and has no form for a host process"),
+            );
+            return;
+        }
         _ => {
             step.refuse(
                 &pp,

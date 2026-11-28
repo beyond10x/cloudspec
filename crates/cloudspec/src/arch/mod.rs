@@ -13,12 +13,14 @@
 //!   (`parts.<part>.<field>`), or an unknown top-level or link field;
 //! - `unknown_protocol`: a link `protocol` outside `LinkProtocol` (`blocks/9-composition/`);
 //! - `unknown_value`: an enum field with a value outside its list, or a `kind` the part's block
-//!   does not have.
+//!   does not have;
+//! - the rules on the constructs of a host and its scopes, in `rules.rs`.
 //!
 //! `subject` is the part, the link written `from->to:carries`, or the name on the border. Fields
 //! are checked one level deep: a part's or a link's own fields, not the members of their values.
 
 pub mod format;
+mod rules;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -30,7 +32,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 8] = [
+pub const RULES: [&str; 9] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -39,6 +41,7 @@ pub const RULES: [&str; 8] = [
     "unknown_field",
     "unknown_protocol",
     "unknown_value",
+    "run_as_missing",
 ];
 
 const DOCUMENT: &str = "cloudspec-architecture/1";
@@ -232,6 +235,7 @@ pub fn check(doc: &Value) -> Vec<Violation> {
                 Some(None) => {}
             }
         }
+        rules::part(&mut c, pn, p);
         for k in ["in", "per"] {
             if let Some(v) = p.get(k) {
                 let target = text(v).unwrap_or_default();

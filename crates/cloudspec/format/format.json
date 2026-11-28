@@ -216,17 +216,16 @@
               "from": "cloud.workloads.Workload.isolation",
               "enum": "cloud.shared.IsolationLevel",
               "extra": [
-                "none",
                 "process",
                 "vm"
               ],
-              "note": "none, process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks",
+              "note": "process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks",
               "values": [
+                "none",
                 "process_sandbox",
                 "container",
                 "user_kernel",
                 "micro_vm",
-                "none",
                 "process",
                 "vm"
               ]
@@ -285,17 +284,16 @@
               "from": "cloud.workloads.Workload.isolation",
               "enum": "cloud.shared.IsolationLevel",
               "extra": [
-                "none",
                 "process",
                 "vm"
               ],
-              "note": "none, process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks",
+              "note": "process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks",
               "values": [
+                "none",
                 "process_sandbox",
                 "container",
                 "user_kernel",
                 "micro_vm",
-                "none",
                 "process",
                 "vm"
               ]
@@ -321,6 +319,74 @@
             }
           }
         },
+        "process": {
+          "fields": {
+            "checks": {
+              "from": "cloud.workloads.Process.checks"
+            },
+            "claims": {
+              "from": "cloud.workloads.Workload.claims"
+            },
+            "command": {
+              "from": "cloud.workloads.Process.command"
+            },
+            "egress": {
+              "from": "cloud.claims.Claim.egress_allow"
+            },
+            "isolation": {
+              "from": "cloud.workloads.Workload.isolation",
+              "enum": "cloud.shared.IsolationLevel",
+              "extra": [
+                "process",
+                "vm"
+              ],
+              "note": "process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks",
+              "values": [
+                "none",
+                "process_sandbox",
+                "container",
+                "user_kernel",
+                "micro_vm",
+                "process",
+                "vm"
+              ]
+            },
+            "needs": {
+              "note": "contract needs, block contract_need of layer 1; not in blocks/"
+            },
+            "package": {
+              "from": "cloud.workloads.Workload.package_kind",
+              "note": "kind process: a program run on the host"
+            },
+            "ports": {
+              "note": "workload ports, docs/layers.md section 5; not in blocks/"
+            },
+            "run_as": {
+              "from": "cloud.workloads.Workload.run_as",
+              "note": "{user: <name> | deployer}; required under isolation none (run_as_missing)"
+            },
+            "secrets": {
+              "from": "cloud.secrets.Secret.name"
+            },
+            "shape": {
+              "from": "cloud.workloads.Workload.shape",
+              "enum": "cloud.workloads.ShapeKind",
+              "values": [
+                "invocation",
+                "job",
+                "service",
+                "box",
+                "session",
+                "daemon",
+                "schedule"
+              ]
+            },
+            "upgrade": {
+              "from": "cloud.workloads.Workload.upgrade",
+              "note": "restart, or {reload: {signal}}"
+            }
+          }
+        },
         "service": {
           "fields": {
             "checks": {
@@ -339,17 +405,16 @@
               "from": "cloud.workloads.Workload.isolation",
               "enum": "cloud.shared.IsolationLevel",
               "extra": [
-                "none",
                 "process",
                 "vm"
               ],
-              "note": "none, process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks",
+              "note": "process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks",
               "values": [
+                "none",
                 "process_sandbox",
                 "container",
                 "user_kernel",
                 "micro_vm",
-                "none",
                 "process",
                 "vm"
               ]

@@ -30,8 +30,8 @@ blocks:
           isolation:
             from: cloud.workloads.Workload.isolation
             enum: cloud.shared.IsolationLevel
-            extra: [none, process, vm]
-            note: none, process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
+            extra: [process, vm]
+            note: process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
           checks: {from: cloud.workloads.Process.checks}
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
@@ -52,8 +52,8 @@ blocks:
           isolation:
             from: cloud.workloads.Workload.isolation
             enum: cloud.shared.IsolationLevel
-            extra: [none, process, vm]
-            note: none, process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
+            extra: [process, vm]
+            note: process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
           checks: {from: cloud.workloads.Process.checks}
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}
@@ -61,6 +61,26 @@ blocks:
           network: {note: "network isolation of a workload; not in blocks/"}
           needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
           role: {note: "roles of runtimes, layer 10; not in blocks/"}
+      process:
+        fields:
+          shape:
+            from: cloud.workloads.Workload.shape
+            enum: cloud.workloads.ShapeKind
+          package: {from: cloud.workloads.Workload.package_kind, note: "kind process: a program run on the host"}
+          command: {from: cloud.workloads.Process.command}
+          claims: {from: cloud.workloads.Workload.claims}
+          isolation:
+            from: cloud.workloads.Workload.isolation
+            enum: cloud.shared.IsolationLevel
+            extra: [process, vm]
+            note: process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
+          run_as: {from: cloud.workloads.Workload.run_as, note: "{user: <name> | deployer}; required under isolation none (run_as_missing)"}
+          upgrade: {from: cloud.workloads.Workload.upgrade, note: "restart, or {reload: {signal}}"}
+          checks: {from: cloud.workloads.Process.checks}
+          secrets: {from: cloud.secrets.Secret.name}
+          egress: {from: cloud.claims.Claim.egress_allow}
+          ports: {note: "workload ports, docs/layers.md section 5; not in blocks/"}
+          needs: {note: "contract needs, block contract_need of layer 1; not in blocks/"}
       frontend:
         fields:
           package: {from: cloud.workloads.WebBundle, note: "kind web_bundle, the built bundle by digest"}
@@ -71,8 +91,8 @@ blocks:
           isolation:
             from: cloud.workloads.Workload.isolation
             enum: cloud.shared.IsolationLevel
-            extra: [none, process, vm]
-            note: none, process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
+            extra: [process, vm]
+            note: process and vm are levels of the CLI (translate.rs LEVELS) that IsolationLevel lacks
           checks: {from: cloud.workloads.Process.checks}
           secrets: {from: cloud.secrets.Secret.name}
           egress: {from: cloud.claims.Claim.egress_allow}

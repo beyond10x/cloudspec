@@ -45,7 +45,10 @@
 //!   port, exposed_by}` in place of `image` and served `ports`; a `service` with `package` `{kind:
 //!   build_context, archive, build}` in place of `image`, or with a need `{contract:
 //!   container_registry, image, digest, tag}` in place of `image` (docs/layers.md § Container
-//!   registry, § Image build, § 5 Frontends); `resources` (layer 4; `kind: volume`, `access`, `size`, `sharing`, `mount`) and `actors`
+//!   registry, § Image build, § 5 Frontends); `workloads` of `kind: process` (a program on its
+//!   scope's host; `shape`, `command`, `isolation`, `run_as` `{user: <name> | deployer}`, required
+//!   under isolation `none`, and `upgrade` `restart | {reload: {signal}}`; docs/layers.md § Hosts);
+//!   `resources` (layer 4; `kind: volume`, `access`, `size`, `sharing`, `mount`) and `actors`
 //!   (layer 13; `kind`, `external`);
 //! - an external part: `external: true`, never deployed, with `reach` `{address}` or `{name}`
 //!   when declared; a principal is an `actors` part, any other keeps its source block;
