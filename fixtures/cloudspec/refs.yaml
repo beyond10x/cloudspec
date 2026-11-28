@@ -1,0 +1,39 @@
+format: cloudspec-architecture/1
+architecture: shop
+summary: A hand-written architecture whose one workload declares one secret and one egress destination by name; the declared input of the R68 check fixtures.
+parts:
+  shop:
+    block: scope
+  api:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    image: registry.example/shop-api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 250
+      memory_mib: 256
+    isolation: container
+    ports:
+    - 8080
+    checks:
+      ready:
+        kind: http
+        path: /ready
+      alive:
+        kind: http
+        path: /alive
+    secrets:
+    - api-token
+    egress:
+    - payments.example:443
+  customer:
+    block: actors
+    kind: human
+    external: true
+links:
+- from: customer
+  to: api
+  carries: http
+border:
+- api

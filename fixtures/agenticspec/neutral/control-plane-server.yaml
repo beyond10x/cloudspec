@@ -1,0 +1,13 @@
+format: agenticspec-architecture/1
+architecture: control-plane-server
+summary: One long-running server that keeps its state on one volume and is reached by one operator on a loopback port.
+
+parts:
+  operator:             { block: principal, kind: human }
+  control-plane-server: { block: runtime, address: "127.0.0.1:8080" }
+  state:                { block: workspace, sharing: exclusive, per: control-plane-server }
+
+links:
+  - { from: operator, to: control-plane-server, carries: order }
+
+border: [control-plane-server]

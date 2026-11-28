@@ -1,0 +1,132 @@
+//! The coverage report (`cloudspec-coverage/1`): one step per translation or generation, every
+//! object of the step's input listed as mapped, mapped with loss (the loss named) or refused (the
+//! rule named). A refused object stops the run.
+
+use std::path::Path;
+
+use serde::Serialize;
+
+#[derive(Serialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Mapped,
+    MappedWithLoss,
+    Refused,
+}
+
+#[derive(Serialize)]
+pub struct Entry {
+    pub object: String,
+    pub status: Status,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rule: Option<String>,
+    pub note: String,
+}
+
+#[derive(Serialize)]
+pub struct Source {
+    pub format: String,
+    pub digest: String,
+}
+
+#[derive(Serialize, Default)]
+pub struct Counts {
+    pub mapped: usize,
+    pub mapped_with_loss: usize,
+    pub refused: usize,
+}
+
+#[derive(Serialize)]
+pub struct Step {
+    pub step: String,
+    pub source: Source,
+    pub counts: Counts,
+    pub entries: Vec<Entry>,
+}
+
+impl Step {
+    pub fn new(step: &str, format: &str, digest: &str) -> Self {
+        Step {
+            step: step.into(),
+            source: Source {
+                format: format.into(),
+                digest: digest.into(),
+            },
+            counts: Counts::default(),
+            entries: Vec::new(),
+        }
+    }
+
+    fn push(
+        &mut self,
+        object: &str,
+        status: Status,
+        to: Option<&str>,
+        rule: Option<&str>,
+        note: &str,
+    ) {
+        match status {
+            Status::Mapped => self.counts.mapped += 1,
+            Status::MappedWithLoss => self.counts.mapped_with_loss += 1,
+            Status::Refused => self.counts.refused += 1,
+        }
+        self.entries.push(Entry {
+            object: object.into(),
+            status,
+            to: to.map(Into::into),
+            rule: rule.map(Into::into),
+            note: note.into(),
+        });
+    }
+
+    /// `to` empty: the object maps to nothing written (an empty list, a value read elsewhere).
+    pub fn mapped(&mut self, object: &str, to: &str, note: &str) {
+        let to = (!to.is_empty()).then_some(to);
+        self.push(object, Status::Mapped, to, None, note);
+    }
+
+    pub fn loss(&mut self, object: &str, to: Option<&str>, note: &str) {
+        self.push(object, Status::MappedWithLoss, to, None, note);
+    }
+
+    pub fn refuse(&mut self, object: &str, rule: &str, note: &str) {
+        self.push(object, Status::Refused, None, Some(rule), note);
+    }
+
+    pub fn refused(&self) -> impl Iterator<Item = &Entry> {
+        self.entries.iter().filter(|e| e.status == Status::Refused)
+    }
+}
+
+#[derive(Serialize)]
+struct Report<'a> {
+    format: &'static str,
+    steps: &'a [Step],
+}
+
+pub fn write(path: &Path, steps: &[Step]) -> Result<(), String> {
+    let report = Report {
+        format: "cloudspec-coverage/1",
+        steps,
+    };
+    let mut text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+    text.push('\n');
+    std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Print each refused entry to stderr; true when there was one.
+pub fn report_refused(steps: &[Step]) -> bool {
+    let mut any = false;
+    for e in steps.iter().flat_map(Step::refused) {
+        any = true;
+        eprintln!(
+            "refused: {} [{}]: {}",
+            e.object,
+            e.rule.as_deref().unwrap_or(""),
+            e.note
+        );
+    }
+    any
+}
