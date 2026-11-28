@@ -1,0 +1,54 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-gateway
+  namespace: shop
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: gateway
+  annotations:
+    cloudspec/part: gateway
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:aa6c50523542c0fbe3bcf1b980873ca532be39567c38f6126630ddd14cfef3fb
+    cloudspec/source-path: parts.gateway
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gateway
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - ports:
+    - protocol: TCP
+      port: 8080
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: search
+    ports:
+    - protocol: TCP
+      port: 8080
+  - to:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: ledger
+      namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: books
+    ports:
+    - protocol: TCP
+      port: 8080
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53

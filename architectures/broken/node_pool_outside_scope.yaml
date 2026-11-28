@@ -1,0 +1,39 @@
+format: cloudspec-architecture/1
+architecture: minimal
+summary: minimal.yaml with one rule broken, a workload that names a node pool its scope, placed on another pool, does not allow.
+parts:
+  shop:
+    block: scope
+    placement: {pool: build}
+  api:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 1
+    node: {arch: arm64, pool: arm-workers}
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+  data:
+    block: resources
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  customer:
+    block: actors
+    kind: human
+    external: true
+links:
+- from: customer
+  to: api
+  carries: http
+  protocol: http
+border:
+- api

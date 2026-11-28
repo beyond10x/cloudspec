@@ -1,0 +1,83 @@
+format: cloudspec-architecture/1
+architecture: node-pools
+summary: A shop on three node pools of the target. general is autoscaled over two instance families in three zones with a CPU and memory limit; arm is autoscaled with arm64 nodes in two zones and tainted, so only a workload that tolerates its taint runs there; fixed holds two machines of one type in one zone. The gateway names general and spreads over its zones; search requires arm64, names arm and tolerates its taint; the ledger runs on fixed through its scope's placement and is spread over nodes, which share the pool's one zone, so the check finds it a single point of failure (one_failure_domain) on checkout. generate kubernetes writes the node selector, the pool affinity and the tolerations (fixtures/kubernetes/node-pools).
+parts:
+  general:
+    block: node_pool
+    autoscaled: true
+    instance_families: [standard, compute]
+    arch: amd64
+    limits: {cpu: 64, memory: 256}
+    zones: [zone-a, zone-b, zone-c]
+  arm:
+    block: node_pool
+    autoscaled: true
+    instance_families: [arm-standard]
+    arch: arm64
+    zones: [zone-a, zone-b]
+    taints:
+    - {key: cloudspec/arch, value: arm64, effect: no_schedule}
+  fixed:
+    block: node_pool
+    machine_type: standard-8
+    min_size: 2
+    max_size: 2
+    desired_size: 2
+    arch: amd64
+    zones: [zone-a]
+  shop:
+    block: scope
+  books:
+    block: scope
+    placement: {pool: fixed}
+  customer:
+    block: actors
+    kind: human
+    external: true
+  gateway:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 3
+    spread: {over: zone, required: true}
+    node: {pool: general}
+    image: registry.example/gateway@sha256:0000000000000000000000000000000000000000000000000000000000000021
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  search:
+    block: workloads
+    kind: service
+    in: shop
+    replicas: 2
+    spread: {over: zone, required: true}
+    node: {arch: arm64, pool: arm}
+    tolerations:
+    - {key: cloudspec/arch, value: arm64, effect: no_schedule}
+    image: registry.example/search@sha256:0000000000000000000000000000000000000000000000000000000000000022
+    claims: {cpu_millis: 200, memory_mib: 256}
+    isolation: container
+    ports: [8080]
+  ledger:
+    block: workloads
+    kind: service
+    in: books
+    replicas: 2
+    spread: {over: node, required: true}
+    image: registry.example/ledger@sha256:0000000000000000000000000000000000000000000000000000000000000023
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+links:
+- {from: customer, to: gateway, carries: http, protocol: http}
+- {from: gateway, to: search, carries: http, protocol: http}
+- {from: gateway, to: ledger, carries: http, protocol: http}
+border:
+- gateway
+journeys:
+- name: browse
+  from: customer
+  path: [customer->gateway, gateway->search]
+- name: checkout
+  from: customer
+  path: [customer->gateway, gateway->ledger]
