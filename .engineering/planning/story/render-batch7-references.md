@@ -7,7 +7,7 @@ title: The render model names only nodes, ports and regions that exist
 relations:
 - decomposes: epic:studio
 - serves: vision:cloudspec
-revision: 1
+revision: 2
 ---
 ## Epic
 
@@ -21,5 +21,5 @@ Decomposes `epic:studio`: the render model passes agenticspec-render batch 7's s
 ## Acceptance
 
 - A test over every render page (each fixture under `fixtures/render/` and each architecture under `architectures/` the check accepts, with and without its check result and coverage) asserts that every mark target is a node or a port declared on that node, and every node's region is a region or a node; it fails on the current pin where it would fail on batch 7.
-- A mark whose subject is a scope or another non-node part goes on the region's panel or on a node chosen by a written rule, never on a missing target.
+- A mark whose subject is a scope targets its region: agenticspec batch 7 accepts a region as a mark target (drawn on its frame label, or on its card when collapsed; agenticspec, 2026-11-28). Any other non-node subject goes on a node chosen by a written rule, never on a missing target.
 - The pin moves to batch 7 when it lands; `Page::check` passes on every page.
