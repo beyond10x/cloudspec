@@ -8,7 +8,7 @@ relations:
 - serves: vision:cloudspec
 - depends_on: epic:protocols
 - informed_by: epic:service-contracts
-revision: 3
+revision: 4
 ---
 ## Outcome
 
@@ -28,6 +28,8 @@ Serves objective 1 of `vision:cloudspec`.
   (tenant clusters under formations and scheduling) and C3 (access mode) resolved.
 - The layers of `docs/layers.md` and a layer check (POSIX sh or Rust) with negative fixtures, in
   `task check`.
+- Workload ports in layer 5 (`docs/layers.md` § 5 Workload ports): a workload declares in and out
+  ports by kind, contract and version, never a transport (`story:workload-ports`).
 - The actor set of cloudspec (`docs/boundary.md` row 23).
 - The binding-by-binding decision on `weft:ess/components.yaml` (57 bindings): which move with a
   block.

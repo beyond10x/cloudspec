@@ -1,0 +1,21 @@
+format: agenticspec-binding/1
+binding: cluster
+architecture: control-plane-server
+summary: >-
+  A container target of the Kubernetes kind: the server and its state volume in one unit, run
+  from one pinned image; the operator outside.
+target:
+  isolation: container
+parts:
+  state: {size: 1Gi}
+runtimes:
+  core: {image: registry.example/control-plane-server, digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"}
+claims:
+  control-plane-server: {cpu_millis: 500, memory_mib: 512}
+packing:
+  units:
+    - name: control-plane-server
+      kind: core
+      parts: [control-plane-server, state]
+      replicas: 1
+  external: [operator]

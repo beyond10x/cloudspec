@@ -7,7 +7,7 @@ title: The architecture format holds the constructs of a deployable architecture
 relations:
 - decomposes: epic:translation
 - serves: vision:cloudspec
-revision: 3
+revision: 4
 ---
 ## Epic
 
@@ -40,3 +40,18 @@ deployment bundle) or whether it was written by hand.
 an example architecture with one component of each package kind, a schedule with overlap `skip`, a
 stateful service with a volume per replica, a link with a protocol, a public route, a named
 secret, an isolation level and three checks.
+
+## Self-architecture of a runtime
+
+The owner, 2026-11-28 about 03:49 CET (relayed): a runtime's own deployment is itself a cloudspec
+architecture. weft's deployment, the multi-tenant compute cloud, is the first: three scopes
+(operator and control plane, user space, shared services such as an image registry and global
+seeding), rendered to a target by cloudspec's generators.
+
+- The format expresses a control plane's own components (an API server, controllers, a console
+  server) as workloads, each with contract needs (a `record_store` for its state, a
+  `container_registry` for images) and its checks (startup, ready, alive).
+- One architecture spans several scopes (layer 3); every part names its scope.
+- Acceptance: the architecture check accepts an example architecture with three scopes, a control
+  plane of three workloads each with a `record_store` need and three checks, and a shared-services
+  scope holding a `container_registry` need.

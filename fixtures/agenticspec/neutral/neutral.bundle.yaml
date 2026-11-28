@@ -1,0 +1,164 @@
+format: agenticspec-deployment/1
+generator: agenticspec 0.4.0
+architecture:
+  document:
+    architecture: control-plane-server
+    border:
+    - control-plane-server
+    format: agenticspec-architecture/1
+    links:
+    - carries: order
+      from: operator
+      to: control-plane-server
+    parts:
+      control-plane-server:
+        address: 127.0.0.1:8080
+        block: runtime
+      operator:
+        block: principal
+        kind: human
+      state:
+        block: workspace
+        per: control-plane-server
+        sharing: exclusive
+    summary: One long-running server that keeps its state on one volume and is reached by one operator on a loopback port.
+  name: control-plane-server
+  revision: sha256:8cc8c260cfb67e47aa998a3b8f0bf7bb84e2c818296352f481644c912ceb5633
+  sha256: sha256:0d99088a1a4eb5ec4e5276d22d561efbb44bc0d628ee207c4bb53e71228d7309
+nested: {}
+contract:
+  digest: sha256:6ea0d0c03aad0d9e707411b98367e10c991d09d2bc7a627a3d2492097dea0110
+  document:
+    architecture: control-plane-server
+    border:
+    - control-plane-server
+    format: agenticspec-contract/1
+    invariants:
+    - link: operator -> control-plane-server carries order
+      port: runtime.instance
+      predicate: every runtime.instance@operator to control-plane-server
+    ports:
+    - instances: 1
+      part: control-plane-server
+      port: runtime.instance
+      protocol: StartInstance (ReportFailed | ReportRunning (ReportExited | ReportFailed | StopInstance) | StopInstance)
+      settings: {}
+    - instances: 1
+      part: operator
+      port: runtime.instance
+      protocol: StartInstance (ReportFailed | ReportRunning (ReportExited | ReportFailed | StopInstance) | StopInstance)
+      settings: {}
+    - instances: 1
+      part: state
+      port: workspace.lease
+      protocol: RequestLease GrantLease RecordWrite* (ExpireLease | ReleaseLease)
+      settings:
+        sharing: exclusive
+    - instances: 1
+      part: state
+      port: workspace.proposal
+      protocol: Propose (MergeProposal | RejectProposal | SupersedeProposal)
+      settings:
+        sharing: exclusive
+    ports_digest: acb9fd5cb10af55ff10912d058cef124a3688f678a07e04a0095b076b55ed30b
+binding:
+  digest: sha256:4591dd682c4699c2e11eb0bc0f263d249ada00f2eab2ced44b88651f58af767c
+  document:
+    architecture: control-plane-server
+    binding: cluster
+    claims:
+      control-plane-server:
+        cpu_millis: 500
+        memory_mib: 512
+    format: agenticspec-binding/1
+    packing:
+      external:
+      - operator
+      units:
+      - kind: core
+        name: control-plane-server
+        parts:
+        - control-plane-server
+        - state
+        replicas: 1
+    parts:
+      state:
+        size: 1Gi
+    runtimes:
+      core:
+        digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+        image: registry.example/control-plane-server
+    summary: 'A container target of the Kubernetes kind: the server and its state volume in one unit, run from one pinned image; the operator outside.'
+    target:
+      isolation: container
+  name: cluster
+packing:
+  digest: sha256:53397402faa183bce7a5dbeb716a98b2216e15d48d33a58c324eab239114157e
+  document:
+    external:
+    - operator
+    units:
+    - kind: core
+      name: control-plane-server
+      parts:
+      - control-plane-server
+      - state
+      replicas: 1
+  strategy: units
+units:
+- checks:
+    alive:
+      kind: http
+      path: /alive
+    ready:
+      kind: http
+      path: /ready
+  claims:
+    accelerators: 0
+    cpu_millis: 500
+    memory_mib: 512
+    volumes:
+    - access: read_write_once
+      name: state
+      per_instance: true
+      size: 1Gi
+  code:
+    runtime: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  egress: []
+  isolation: none
+  kind: core
+  name: control-plane-server
+  parts:
+  - control-plane-server
+  - state
+  ports:
+  - instances: 1
+    part: control-plane-server
+    port: runtime.instance
+    settings: {}
+  - instances: 1
+    part: state
+    port: workspace.lease
+    settings:
+      sharing: exclusive
+  - instances: 1
+    part: state
+    port: workspace.proposal
+    settings:
+      sharing: exclusive
+  replicas: 1
+  roles: []
+  secrets: []
+  source:
+    parts:
+    - control-plane-server
+    - state
+    unit: control-plane-server
+ingress: []
+requirements: []
+agents: {}
+runtimes:
+  sha256:0000000000000000000000000000000000000000000000000000000000000000:
+    image: registry.example/control-plane-server
+    name: core
+digest: sha256:8ab685a67f6f368a8b74e1cdd8ce39b3a43be339798bad325ef9161ca3f7f36d

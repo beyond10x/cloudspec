@@ -1,0 +1,287 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate agenticspec",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "agenticspec-deployment/1",
+        "digest": "sha256:d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3"
+      },
+      "counts": {
+        "mapped": 30,
+        "mapped_with_loss": 1,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "binding.name",
+          "status": "mapped",
+          "to": "parts.local",
+          "note": "the bundle declares no scope; its one scope (one namespace) takes the binding's name"
+        },
+        {
+          "object": "ingress[0]",
+          "status": "mapped",
+          "to": "parts.worker.ports",
+          "note": "served on every address: a Service port"
+        },
+        {
+          "object": "ingress[1]",
+          "status": "mapped",
+          "to": "parts.worker.ports",
+          "note": "bound to loopback: no Service"
+        },
+        {
+          "object": "units.worker",
+          "status": "mapped",
+          "to": "parts.worker",
+          "note": "a unit of kind core: a workload of kind service"
+        },
+        {
+          "object": "units.worker.code.runtime",
+          "status": "mapped",
+          "to": "parts.worker.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime; the tag from the runtime's `tag` field"
+        },
+        {
+          "object": "units.worker.claims",
+          "status": "mapped",
+          "to": "parts.worker.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.worker.isolation",
+          "status": "mapped",
+          "to": "parts.worker.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.worker.checks.startup",
+          "status": "mapped",
+          "to": "parts.worker.checks.startup",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.worker.checks.ready",
+          "status": "mapped",
+          "to": "parts.worker.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.worker.checks.alive",
+          "status": "mapped",
+          "to": "parts.worker.checks.alive",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.worker.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.worker.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.worker.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "architecture.document.parts.worker",
+          "status": "mapped",
+          "to": "parts.worker",
+          "note": "the part its unit is named after: a workload"
+        },
+        {
+          "object": "units.worker.claims.volumes.cache.mount",
+          "status": "mapped",
+          "to": "parts.cache.mount",
+          "note": "the volume's mount path"
+        },
+        {
+          "object": "architecture.document.parts.cache",
+          "status": "mapped",
+          "to": "parts.cache",
+          "note": "a volume, one per instance of its unit"
+        },
+        {
+          "object": "units.worker.claims.volumes.cache",
+          "status": "mapped",
+          "to": "parts.cache",
+          "note": "size and access of the volume"
+        },
+        {
+          "object": "architecture.document.border",
+          "status": "mapped",
+          "to": "border",
+          "note": ""
+        },
+        {
+          "object": "architecture.name",
+          "status": "mapped",
+          "to": "architecture",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.summary",
+          "status": "mapped",
+          "to": "summary",
+          "note": ""
+        },
+        {
+          "object": "packing",
+          "status": "mapped",
+          "note": "units and external parts, read through units[], external and the parts"
+        },
+        {
+          "object": "binding.document.target.isolation",
+          "status": "mapped",
+          "note": "what the target gives; each unit's isolation (what its parts need) is checked against it"
+        },
+        {
+          "object": "binding.document.target.images",
+          "status": "mapped",
+          "note": "where the target pulls images from: a target fact, not in the architecture; read by generate kubernetes"
+        },
+        {
+          "object": "binding.document.claims",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.parts",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.packing",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "runtimes.sha256:5555555555555555555555555555555555555555555555555555555555555555",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "contract",
+          "status": "mapped_with_loss",
+          "note": "ports, protocols and invariants of the contract have no construct in this slice"
+        },
+        {
+          "object": "requirements",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "nested",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "agents",
+          "status": "mapped",
+          "note": "none declared"
+        }
+      ]
+    },
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:fb7dd93c2a3eff069cfee2dcbd0e01be52b83f5be79ff0808cbef95370c1668c"
+      },
+      "counts": {
+        "mapped": 13,
+        "mapped_with_loss": 1,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "binding.document.target.images",
+          "status": "mapped",
+          "to": "containers[].imagePullPolicy",
+          "note": "decided by the binding's target.images (local): local images are never pulled, registry images get no field"
+        },
+        {
+          "object": "parts.local",
+          "status": "mapped",
+          "to": "Namespace local",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.worker",
+          "status": "mapped",
+          "to": "StatefulSet local/worker",
+          "note": "a service with a volume per instance"
+        },
+        {
+          "object": "parts.worker.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.worker.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "local images: name:tag, the tag from the image reference; the digest kept in cloudspec/image-digest"
+        },
+        {
+          "object": "parts.worker.ports",
+          "status": "mapped",
+          "to": "containerPort and Service worker",
+          "note": "a port bound to loopback gets no containerPort and no Service"
+        },
+        {
+          "object": "parts.worker.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.worker.checks.startup",
+          "status": "mapped",
+          "to": "startupProbe",
+          "note": "exec: runs in the container"
+        },
+        {
+          "object": "parts.worker.checks.ready",
+          "status": "mapped",
+          "to": "readinessProbe",
+          "note": ""
+        },
+        {
+          "object": "parts.worker.checks.alive",
+          "status": "mapped_with_loss",
+          "note": "probe not written: its port is bound to loopback and kubelet probes the pod IP"
+        },
+        {
+          "object": "parts.cache",
+          "status": "mapped",
+          "to": "volumeClaimTemplates.cache",
+          "note": "a claim per instance, mounted at the volume's mount"
+        },
+        {
+          "object": "parts.worker.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.worker.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "border.worker",
+          "status": "mapped",
+          "to": "Service worker",
+          "note": ""
+        }
+      ]
+    }
+  ]
+}

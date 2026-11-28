@@ -1,0 +1,311 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate agenticspec",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "agenticspec-deployment/1",
+        "digest": "sha256:8ab685a67f6f368a8b74e1cdd8ce39b3a43be339798bad325ef9161ca3f7f36d"
+      },
+      "counts": {
+        "mapped": 29,
+        "mapped_with_loss": 7,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "binding.name",
+          "status": "mapped",
+          "to": "parts.cluster",
+          "note": "the bundle declares no scope; its one scope (one namespace) takes the binding's name"
+        },
+        {
+          "object": "ingress",
+          "status": "mapped",
+          "note": "none declared: no served port, no Service"
+        },
+        {
+          "object": "architecture.document.parts.control-plane-server.address",
+          "status": "mapped_with_loss",
+          "note": "not mapped: an address is no served port; no port is derived from it"
+        },
+        {
+          "object": "units.control-plane-server",
+          "status": "mapped",
+          "to": "parts.control-plane-server",
+          "note": "a unit of kind core: a workload of kind service"
+        },
+        {
+          "object": "units.control-plane-server.code.runtime",
+          "status": "mapped",
+          "to": "parts.control-plane-server.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime"
+        },
+        {
+          "object": "units.control-plane-server.claims",
+          "status": "mapped",
+          "to": "parts.control-plane-server.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.control-plane-server.isolation",
+          "status": "mapped",
+          "to": "parts.control-plane-server.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.control-plane-server.checks.alive",
+          "status": "mapped",
+          "to": "parts.control-plane-server.checks.alive",
+          "note": "the check names no port"
+        },
+        {
+          "object": "units.control-plane-server.checks.ready",
+          "status": "mapped",
+          "to": "parts.control-plane-server.checks.ready",
+          "note": "the check names no port"
+        },
+        {
+          "object": "units.control-plane-server.ports[0]",
+          "status": "mapped_with_loss",
+          "note": "runtime.instance: a protocol port; the protocol stays in the package, no construct in this slice"
+        },
+        {
+          "object": "units.control-plane-server.ports[1]",
+          "status": "mapped_with_loss",
+          "note": "workspace.lease: a protocol port; the protocol stays in the package, no construct in this slice"
+        },
+        {
+          "object": "units.control-plane-server.ports[2]",
+          "status": "mapped_with_loss",
+          "note": "workspace.proposal: a protocol port; the protocol stays in the package, no construct in this slice"
+        },
+        {
+          "object": "units.control-plane-server.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.control-plane-server.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.control-plane-server.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "architecture.document.parts.control-plane-server",
+          "status": "mapped",
+          "to": "parts.control-plane-server",
+          "note": "the part its unit is named after: a workload"
+        },
+        {
+          "object": "architecture.document.parts.operator",
+          "status": "mapped",
+          "to": "parts.operator",
+          "note": "an external principal: an actor"
+        },
+        {
+          "object": "packing.document.external[0]",
+          "status": "mapped_with_loss",
+          "note": "reached: not declared"
+        },
+        {
+          "object": "units.control-plane-server.claims.volumes.state.mount",
+          "status": "mapped_with_loss",
+          "to": "parts.state.mount",
+          "note": "older bundle format, no mount declared: mounted at /state, the part name"
+        },
+        {
+          "object": "architecture.document.parts.state",
+          "status": "mapped",
+          "to": "parts.state",
+          "note": "a volume, one per instance of its unit"
+        },
+        {
+          "object": "units.control-plane-server.claims.volumes.state",
+          "status": "mapped",
+          "to": "parts.state",
+          "note": "size and access of the volume"
+        },
+        {
+          "object": "architecture.document.links[0]",
+          "status": "mapped",
+          "to": "links[0]",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.border",
+          "status": "mapped",
+          "to": "border",
+          "note": ""
+        },
+        {
+          "object": "architecture.name",
+          "status": "mapped",
+          "to": "architecture",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.summary",
+          "status": "mapped",
+          "to": "summary",
+          "note": ""
+        },
+        {
+          "object": "packing",
+          "status": "mapped",
+          "note": "units and external parts, read through units[], external and the parts"
+        },
+        {
+          "object": "binding.document.target.isolation",
+          "status": "mapped",
+          "note": "what the target gives; each unit's isolation (what its parts need) is checked against it"
+        },
+        {
+          "object": "binding.document.claims",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.parts",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.packing",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.runtimes.core",
+          "status": "mapped",
+          "note": "read through the bundle's runtimes, keyed by digest"
+        },
+        {
+          "object": "runtimes.sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "contract",
+          "status": "mapped_with_loss",
+          "note": "ports, protocols and invariants of the contract have no construct in this slice"
+        },
+        {
+          "object": "requirements",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "nested",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "agents",
+          "status": "mapped",
+          "note": "none declared"
+        }
+      ]
+    },
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:281bdebd236fd77778a903f4374d088563e37441856add2d04276527a9122b40"
+      },
+      "counts": {
+        "mapped": 10,
+        "mapped_with_loss": 5,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "parts.cluster",
+          "status": "mapped",
+          "to": "Namespace cluster",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.control-plane-server",
+          "status": "mapped",
+          "to": "StatefulSet cluster/control-plane-server",
+          "note": "a service with a volume per instance"
+        },
+        {
+          "object": "parts.control-plane-server.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.control-plane-server.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.control-plane-server.ports",
+          "status": "mapped",
+          "note": "no port served on every address: no containerPort, no Service"
+        },
+        {
+          "object": "parts.control-plane-server.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.control-plane-server.checks.alive",
+          "status": "mapped_with_loss",
+          "note": "probe not written: no served port declared"
+        },
+        {
+          "object": "parts.control-plane-server.checks.ready",
+          "status": "mapped_with_loss",
+          "note": "probe not written: no served port declared"
+        },
+        {
+          "object": "parts.state",
+          "status": "mapped",
+          "to": "volumeClaimTemplates.state",
+          "note": "a claim per instance, mounted at the volume's mount"
+        },
+        {
+          "object": "parts.control-plane-server.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.control-plane-server.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.operator",
+          "status": "mapped_with_loss",
+          "note": "an actor outside the cluster has no Kubernetes form"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped_with_loss",
+          "note": "the target serves no port: no Service, the link has no Kubernetes form"
+        },
+        {
+          "object": "border.control-plane-server",
+          "status": "mapped_with_loss",
+          "note": "faces outside, but serves no port: nothing exposed"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pair
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: pair
+  annotations:
+    cloudspec/part: pair
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2
+    cloudspec/source-path: binding.name

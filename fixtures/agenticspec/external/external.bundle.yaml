@@ -1,0 +1,59 @@
+format: agenticspec-deployment/1
+generator: agenticspec 0.5.0
+architecture:
+  name: lookup
+  document:
+    format: agenticspec-architecture/1
+    architecture: lookup
+    summary: One gateway that serves an operator and reads from two parts outside the deployment, a catalog reached at an address and a ledger reached by name.
+    parts:
+      gateway: {block: runtime}
+      operator: {block: principal, kind: human}
+      catalog: {block: tool}
+      ledger: {block: store}
+    links:
+    - {from: operator, to: gateway, carries: order}
+    - {from: gateway, to: catalog, carries: read}
+    - {from: gateway, to: ledger, carries: write}
+    border: [gateway]
+binding:
+  name: edge
+  document:
+    format: agenticspec-binding/1
+    binding: edge
+    architecture: lookup
+    target: {isolation: container}
+packing:
+  strategy: units
+  document:
+    units:
+    - {name: gateway, kind: service, parts: [gateway], replicas: 1}
+external:
+- {part: operator, kind: human, reach: {name: operator}}
+- {part: catalog, kind: tool, reach: {address: "https://catalog.example:443"}}
+- {part: ledger, kind: store, reach: {name: ledger}}
+units:
+- name: gateway
+  kind: service
+  parts: [gateway]
+  replicas: 1
+  code: {runtime: "sha256:2222222222222222222222222222222222222222222222222222222222222222"}
+  claims: {accelerators: 0, cpu_millis: 250, memory_mib: 128, volumes: []}
+  isolation: none
+  checks:
+    ready: {kind: http, path: /ready, port: 8080}
+  egress:
+  - {name: "https://catalog.example:443", link: gateway -> catalog carries read, to: catalog, carries: read, external: true}
+  - {name: ledger, link: gateway -> ledger carries write, to: ledger, carries: write, external: true}
+  secrets: []
+  roles: []
+ingress:
+- {unit: gateway, part: gateway, port: 8080, bind: all}
+requirements: []
+nested: {}
+agents: {}
+runtimes:
+  sha256:2222222222222222222222222222222222222222222222222222222222222222:
+    image: registry.example/gateway
+    name: gateway
+digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1

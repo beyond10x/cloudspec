@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: worker
+  namespace: local
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: worker
+  annotations:
+    cloudspec/part: worker
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3
+    cloudspec/source-path: units.worker
+spec:
+  replicas: 1
+  serviceName: worker
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: worker
+      annotations:
+        cloudspec/part: worker
+        cloudspec/source-format: agenticspec-deployment/1
+        cloudspec/source-digest: sha256:d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3
+        cloudspec/source-path: units.worker
+        cloudspec/image-digest: sha256:5555555555555555555555555555555555555555555555555555555555555555
+    spec:
+      containers:
+      - name: worker
+        image: worker:dev
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 8080
+        resources:
+          requests:
+            cpu: 1000m
+            memory: 512Mi
+          limits:
+            cpu: 1000m
+            memory: 512Mi
+        startupProbe:
+          exec:
+            command:
+            - worker
+            - probe
+            - --startup
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8080
+        volumeMounts:
+        - name: cache
+          mountPath: /var/cache/worker
+  volumeClaimTemplates:
+  - metadata:
+      name: cache
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: cache
+      annotations:
+        cloudspec/part: cache
+        cloudspec/source-format: agenticspec-deployment/1
+        cloudspec/source-digest: sha256:d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3
+        cloudspec/source-path: architecture.document.parts.cache
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 2Gi

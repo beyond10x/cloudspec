@@ -15,7 +15,8 @@ cloudspec specification and every target is generated out of one:
 source --inbound translator--> cloudspec --outbound generator--> target
 ```
 
-Status: the building blocks are in [`blocks/`](blocks), one ESS system `cloud` moved from weft.
+Status: planning. The building blocks are in [`blocks/`](blocks), one ESS system `cloud` moved
+from weft. The first code is `crates/cloudspec-sim/` and a first slice of `crates/cloudspec/`.
 The plan is in `.engineering/`, the vision in [`docs/vision.md`](docs/vision.md), and what moves
 here from other repositories in [`docs/boundary.md`](docs/boundary.md).
 
@@ -60,11 +61,62 @@ here from other repositories in [`docs/boundary.md`](docs/boundary.md).
 | [substrate](https://github.com/beyond10x/substrate) | a runtime on one node (confined processes and workspaces) that weft's node-layer adapters use |
 | [codespec](https://github.com/beyond10x/codespec) | the same intermediate-representation approach for code: source to `cir/1` to source, checked by running both |
 
+## To try
+
+The first slice of the `cloudspec` CLI reads an agenticspec deployment bundle and writes plain
+Kubernetes manifests, for example for a local k3d cluster:
+
+```console
+cargo run -p cloudspec -- translate agenticspec \
+  --from fixtures/agenticspec/neutral/neutral.bundle.yaml --out control-plane-server.yaml
+cargo run -p cloudspec -- generate kubernetes \
+  --from fixtures/agenticspec/neutral/neutral.bundle.yaml --out manifests
+kubectl apply -f manifests/namespace-cluster.yaml \
+  -f manifests/statefulset-cluster-control-plane-server.yaml
+```
+
+`translate` writes a `cloudspec-architecture/1` document and its coverage report
+(`control-plane-server.coverage.json`). `generate` accepts the bundle or that document, writes one
+file per object plus `coverage.json` (not a manifest: apply the `.yaml` files only), and checks
+its own output: no secret or egress reference the input does not declare, no secret value. A
+refused object stops the run with exit 1; `coverage.json` is still written and names the rule.
+
+For an image built on the cluster's nodes and never pushed (a k3d cluster with an imported image),
+the bundle's binding says `target.images: local` and every container gets `imagePullPolicy:
+Never`. `--image-pull <always|if-not-present|never>` overrides it, or sets it for an architecture
+document:
+
+```console
+cargo run -p cloudspec -- generate kubernetes \
+  --from fixtures/agenticspec/workload/workload.bundle.yaml --out manifests-worker \
+  --image-pull if-not-present
+```
+
+A never-pushed image has no repository digest, so a local cluster finds it by `name:tag` only.
+With local images (`target.images: local` or `--image-pull never`), a unit with a known tag is
+written as `name:tag`, and its digest is kept in the pod annotation `cloudspec/image-digest`. The
+tag comes from `--image-tag <unit>=<tag>` (repeatable), else from the bundle (`name:tag@sha256:…`
+or a `tag` field beside the runtime's image). A registry image is always written as
+`name@sha256:<digest>`:
+
+```console
+cargo run -p cloudspec -- generate kubernetes \
+  --from fixtures/agenticspec/workload/workload.bundle.yaml --out manifests-worker-dev \
+  --image-tag worker=dev
+```
+
+The check also runs alone:
+
+```console
+cargo run -p cloudspec -- check kubernetes --dir manifests --declared control-plane-server.yaml
+```
+
 ## Develop
 
 ```console
 task check
 ```
 
-validates the planning store and the specification in `blocks/`, checks that no block names a
-higher layer, and checks the vendoring script. `AGENTS.md` holds the rules for changes.
+tests the CI path filter, validates the planning store and the specification in `blocks/`, checks
+that no block names a higher layer, checks the vendoring script, and tests the Rust crates.
+`AGENTS.md` holds the rules for changes.

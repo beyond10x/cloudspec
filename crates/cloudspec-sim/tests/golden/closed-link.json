@@ -1,0 +1,57 @@
+{
+  "abstract_states": 5,
+  "branch_points": 0,
+  "kpis": {
+    "abstract_states": 5,
+    "chain_reached": 0,
+    "chain_stop": "",
+    "closed_link_pairs": 1,
+    "cross_tenant_reach": 0,
+    "double_placements": 0,
+    "duplicate_effects": 0,
+    "interpreter_gaps": 0,
+    "link_crossings": 0,
+    "messages": 0,
+    "messages_unrouted": 0,
+    "outcomes_reached": 3,
+    "pattern_matches": 0,
+    "quota_breaches": 0,
+    "setup_failures": 0,
+    "setup_refusals": [],
+    "steps": 8,
+    "steps_to_converge": 0,
+    "unconverged": 0,
+    "violations": 1
+  },
+  "outcome_hits": [
+    2,
+    5,
+    0,
+    1,
+    0
+  ],
+  "outcomes_reached": 3,
+  "state_hits": [
+    2,
+    1,
+    5
+  ],
+  "states_reached": 3,
+  "transition_hits": [
+    1
+  ],
+  "transitions_reached": 1,
+  "violations": [
+    {
+      "command": "",
+      "detail": "formation 00000000-0000-4000-8000-0000000000f1: placements 00000000-0000-4000-8000-000000000007 in group 00000000-0000-4000-8000-00000000000a and 00000000-0000-4000-8000-000000000006 in group 00000000-0000-4000-8000-00000000000b across a closed link",
+      "kind": "closed-link",
+      "seed": 1,
+      "step": 8,
+      "walk": 0
+    }
+  ],
+  "violations_by_kind": {
+    "closed-link": 1
+  }
+}

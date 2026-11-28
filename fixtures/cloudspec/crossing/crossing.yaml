@@ -1,0 +1,89 @@
+format: cloudspec-architecture/1
+architecture: search
+summary: A front unit that a user queries and that looks up an index unit over http; the front also sends metrics to one named destination.
+source:
+  format: agenticspec-deployment/1
+  digest: sha256:c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2
+  path: architecture.document
+parts:
+  pair:
+    block: scope
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2
+      path: binding.name
+  front:
+    block: workloads
+    kind: service
+    in: pair
+    replicas: 2
+    image: registry.example/front@sha256:3333333333333333333333333333333333333333333333333333333333333333
+    claims:
+      cpu_millis: 200
+      memory_mib: 128
+    isolation: none
+    ports:
+    - 8080
+    checks:
+      ready:
+        kind: http
+        path: /ready
+        port: 8080
+    secrets: []
+    egress:
+    - metrics.example:443
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2
+      path: units.front
+  index:
+    block: workloads
+    kind: service
+    in: pair
+    replicas: 1
+    image: registry.example/index@sha256:4444444444444444444444444444444444444444444444444444444444444444
+    claims:
+      cpu_millis: 500
+      memory_mib: 256
+    isolation: none
+    ports:
+    - 7000
+    checks:
+      ready:
+        kind: http
+        path: /ready
+        port: 7000
+    secrets: []
+    egress: []
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2
+      path: units.index
+  user:
+    block: actors
+    kind: human
+    external: true
+    reach:
+      name: user
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2
+      path: architecture.document.parts.user
+links:
+- from: user
+  to: front
+  carries: query
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2
+    path: architecture.document.links[0]
+- from: front
+  to: index
+  carries: lookup
+  protocol: http
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2
+    path: architecture.document.links[1]
+border:
+- front
