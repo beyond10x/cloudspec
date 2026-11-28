@@ -362,6 +362,62 @@ fn parts_without_a_systemd_form_are_refused_by_name_and_the_other_units_are_writ
 }
 
 #[test]
+fn a_snippet_is_a_oneshot_user_unit_and_a_snippet_without_a_form_is_refused_by_name() {
+    let (code, err, out) = systemd(&fx("weft/snippet.yaml"), "systemd-snippet", &[]);
+    assert_eq!(code, Some(0), "{err}");
+    let golden = fixtures().join("systemd/snippet");
+    assert_eq!(tree(&out), tree(&golden), "byte for byte");
+    let unit = text(&golden.join("user/hello.service"));
+    for line in [
+        "Type=oneshot",
+        r#"ExecStart=sh -c "echo hello""#,
+        "Environment=GREETING=hello",
+    ] {
+        assert!(unit.lines().any(|l| l == line), "{line} in\n{unit}");
+    }
+    assert!(
+        !unit.contains("[Install]") && !unit.contains("User="),
+        "{unit}"
+    );
+
+    for (name, extra, object, rule) in [
+        (
+            "shape",
+            "    shape: daemon\n    command: [s]\n",
+            "parts.s.shape",
+            "shape_no_systemd_form",
+        ),
+        (
+            "command",
+            "    command: []\n",
+            "parts.s.command",
+            "command_missing",
+        ),
+        (
+            "environment",
+            "    command: [s]\n    environment: {A: {b: c}}\n",
+            "parts.s.environment",
+            "environment_no_systemd_form",
+        ),
+    ] {
+        let from = arch(
+            &format!("systemd-snippet-{name}"),
+            &format!(
+                "format: cloudspec-architecture/1\narchitecture: s\nparts:\n  ws:\n    block: scope\n  s:\n    block: workloads\n    kind: snippet\n    in: ws\n{extra}"
+            ),
+        );
+        let (code, err, out) = systemd(&from, &format!("systemd-snippet-{name}-out"), &[]);
+        assert_eq!(code, Some(1), "{name}: {err}");
+        let cov = coverage(&out.join("coverage.json"));
+        assert_eq!(
+            refused(&cov),
+            [(object.to_owned(), rule.to_owned())],
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn the_architecture_check_runs_first_and_a_violation_writes_no_unit() {
     let (code, _, out) = systemd(
         &fx("cloudspec/broken/deployer_path_without_deployer.yaml"),
@@ -529,6 +585,7 @@ fn systemd_analyze_verify_accepts_the_units_when_it_is_installed() {
     let sources = [
         fixtures().join("systemd/host-daemon/workstation"),
         fixtures().join("systemd/host-daemon/build-node"),
+        fixtures().join("systemd/snippet"),
         activated,
     ];
     for (i, src) in sources.iter().enumerate() {

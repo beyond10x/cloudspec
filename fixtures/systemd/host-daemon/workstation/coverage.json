@@ -56,7 +56,7 @@
           "object": "parts.pool-daemon.environment",
           "status": "mapped",
           "to": "Environment=",
-          "note": "2 variables, one Environment= line each, in document order"
+          "note": "one Environment= line per variable, in document order (2)"
         },
         {
           "object": "parts.pool-daemon.ports[0]",

@@ -584,6 +584,7 @@ for each of its scopes.
 | `environment` | one `Environment=` line per variable, in document order |
 | shape `daemon` or `service` (or none) | `Type=exec`, `WantedBy=default.target` (user) or `multi-user.target` (system) |
 | shape `job` | `Type=oneshot`, no `[Install]`: started on demand |
+| workload of kind `snippet` (shape `job` or none) | `user/<part>.service`, `Type=oneshot`, `ExecStart=` and `Environment=` as for a process, no `[Install]`: run as the deploying user (a snippet names no user) |
 | `upgrade: restart` (the default) | `Restart=on-failure` |
 | `upgrade: {reload: {signal}}` | `ExecReload=/bin/kill -<signal> $MAINPID`, `KillMode=process`, `Restart=on-failure`: a reload restarts nothing, a clean exit of the old process after a hand-over starts no second copy and does not kill its successor (loss: a successor with another process ID is not tracked) |
 | unix or FIFO port, `activation: socket` | `<part>-<port>.socket` with `ListenStream=` or `ListenFIFO=`, `Accept=no`, `FileDescriptorName=<port>`, and the service's `Sockets=` |
@@ -601,6 +602,9 @@ the format gives a service no command), `agent` (`agent_no_systemd_form`) and `f
 isolation other than `none` (`isolation_no_systemd_form`), without `run_as` (`run_as_unset`: a
 system unit without `User=` runs as root), without `command` (`command_missing`), of another shape
 (`shape_no_systemd_form`), or whose part or port name is no unit name (`unit_name_invalid`); a
+snippet of a shape other than `job` (`shape_no_systemd_form`), without a command
+(`command_missing`) or with an environment that is no map of variable names to scalars
+(`environment_no_systemd_form`); a
 workload in no scope (`scope_missing`). Mapped with loss: a data link (the runtime moves the data
 set), a link between scopes and egress (no network rule is written), a contract need, the border,
 and `parity` (checked by the runtime).

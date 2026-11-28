@@ -1,0 +1,8 @@
+[Unit]
+Description=hello (architecture hello, scope jobs)
+X-Cloudspec-Source=cloudspec-architecture/1 sha256:86a03be6f0ccbd903a1df34c37065cbbd9c7c04ece340fb76755e1d66cbebba1 parts.hello
+
+[Service]
+Type=oneshot
+ExecStart=sh -c "echo hello"
+Environment=GREETING=hello

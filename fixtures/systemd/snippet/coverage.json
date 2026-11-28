@@ -1,0 +1,37 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate systemd",
+      "status": "mapped",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:86a03be6f0ccbd903a1df34c37065cbbd9c7c04ece340fb76755e1d66cbebba1"
+      },
+      "counts": {
+        "mapped": 3,
+        "mapped_with_loss": 0,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "parts.jobs",
+          "status": "mapped",
+          "note": "the scope whose units are written"
+        },
+        {
+          "object": "parts.hello",
+          "status": "mapped",
+          "to": "user/hello.service",
+          "note": "a snippet: one bounded command, a oneshot user unit run as the deploying user (a snippet names no user; a system unit would run it as root); started on demand, no [Install]; sh is looked up on systemd's fixed search path, not a user's PATH"
+        },
+        {
+          "object": "parts.hello.environment",
+          "status": "mapped",
+          "to": "Environment=",
+          "note": "one Environment= line per variable, in document order (1)"
+        }
+      ]
+    }
+  ]
+}

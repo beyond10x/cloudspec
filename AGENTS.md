@@ -61,7 +61,7 @@ new code is written before the specification of what it implements.
   `agent-runtime`, an `image_build` provider with its built images, the target's registry),
   `kubernetes/` (golden manifests; `broken/<case>/`, one manifest set per refusal of the check),
   `weft/` (architectures and golden weft submissions; `every.yaml` reaches each row of the table),
-  `systemd/` (golden units, `<architecture>/<scope>/`).
+  `systemd/` (golden units: `host-daemon/<scope>/`, one directory per scope, and `snippet/`).
   `task fixtures` regenerates the golden files.
 
 ### Planned: named here, not in the tree yet

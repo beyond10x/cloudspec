@@ -17,6 +17,11 @@
 //!
 //! `environment` is one `Environment=` line per variable.
 //!
+//! A `workloads` part of kind `snippet` (one bounded command, shape `job` or none) becomes a
+//! oneshot user unit `user/<part>.service` run as the deploying user, with no `[Install]`; a
+//! snippet names no user. An environment that is no map of variable names to scalars is refused
+//! (`environment_no_systemd_form`).
+//!
 //! A unix or FIFO port with `activation: socket` becomes `<part>-<port>.socket` with
 //! `ListenStream=<path>` or `ListenFIFO=<path>`, `Accept=no`, named by `FileDescriptorName=` and
 //! listed in the service's `Sockets=` (socket activation); with `activation: none` (the default)
@@ -277,6 +282,7 @@ pub fn generate(
                 }
                 match str_at(p, &["kind"]) {
                     Some("process") => process(&mut step, &mut out, &ctx, pn, p, binding),
+                    Some("snippet") => snippet(&mut step, &mut out, &ctx, pn, p),
                     Some("service") => step.refuse(
                         &pp,
                         "container_no_systemd_form",
@@ -451,6 +457,115 @@ fn cpu_quota(millis: u64) -> String {
     }
 }
 
+/// `ExecStart=` of a command, each word quoted.
+fn exec_start(argv: &[&str]) -> String {
+    let exec: Vec<String> = argv
+        .iter()
+        .enumerate()
+        .map(|(i, w)| quote(w, i == 0))
+        .collect();
+    format!("ExecStart={}", exec.join(" "))
+}
+
+/// The note on a program named without a path.
+fn lookup(argv: &[&str]) -> String {
+    if argv[0].starts_with('/') {
+        String::new()
+    } else {
+        format!(
+            "; {} is looked up on systemd's fixed search path, not a user's PATH",
+            argv[0]
+        )
+    }
+}
+
+/// A variable name of an environment: a letter or `_`, then letters, digits and `_`.
+fn variable(x: &str) -> bool {
+    x.chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && x.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// A workload of kind `snippet`: one bounded command (shape `job`, or none), a oneshot user unit
+/// run as the deploying user, started on demand; a snippet names no user, and a system unit
+/// without `User=` would run it as root.
+fn snippet(step: &mut Step, out: &mut Vec<Unit>, ctx: &Ctx, pn: &str, p: &Value) {
+    let pp = format!("parts.{pn}");
+    if !unit_name(pn) {
+        step.refuse(
+            &pp,
+            "unit_name_invalid",
+            &format!("{pn} is no systemd unit name: letters, digits and - _ . : only"),
+        );
+        return;
+    }
+    if let Some(s) = str_at(p, &["shape"]).filter(|s| *s != "job") {
+        step.refuse(
+            &format!("{pp}.shape"),
+            "shape_no_systemd_form",
+            &format!("shape {s}: a snippet is one bounded command, a job (Type=oneshot)"),
+        );
+        return;
+    }
+    let argv: Vec<&str> = seq(p.get("command"))
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    if argv.is_empty() || argv.len() != seq(p.get("command")).len() {
+        step.refuse(
+            &format!("{pp}.command"),
+            "command_missing",
+            &format!("snippet {pn}: ExecStart= needs a command, a list of words"),
+        );
+        return;
+    }
+    let env = p.get("environment");
+    let vars = entries(env);
+    let scalars = env.is_none_or(|e| {
+        e.as_mapping().is_some_and(|m| m.len() == vars.len())
+            && vars
+                .iter()
+                .all(|(k, v)| variable(k) && v.as_mapping().is_none() && text(v).is_some())
+    });
+    if !scalars {
+        step.refuse(
+            &format!("{pp}.environment"),
+            "environment_no_systemd_form",
+            "Environment= takes a variable name (a letter or _, then letters, digits and _) and a scalar each",
+        );
+        return;
+    }
+    let unit = format!("user/{pn}.service");
+    let mut service = vec!["Type=oneshot".to_owned(), exec_start(&argv)];
+    step.mapped(
+        &pp,
+        &unit,
+        &format!(
+            "a snippet: one bounded command, a oneshot user unit run as the deploying user (a snippet names no user; a system unit would run it as root); started on demand, no [Install]{}",
+            lookup(&argv)
+        ),
+    );
+    if !vars.is_empty() {
+        step.mapped(
+            &format!("{pp}.environment"),
+            "Environment=",
+            &format!(
+                "one Environment= line per variable, in document order ({})",
+                vars.len()
+            ),
+        );
+        service.extend(
+            vars.iter()
+                .filter_map(|(k, v)| Some(format!("Environment={}", assignment(k, &text(v)?)))),
+        );
+    }
+    out.push(Unit {
+        file: unit,
+        text: file(&[("Unit", ctx.head(pn, &pp)), ("Service", service)]),
+    });
+}
+
 fn process(
     step: &mut Step,
     out: &mut Vec<Unit>,
@@ -524,20 +639,8 @@ fn process(
     };
     let mut service = Vec::new();
     service.push(format!("Type={}", if job { "oneshot" } else { "exec" }));
-    let exec: Vec<String> = argv
-        .iter()
-        .enumerate()
-        .map(|(i, w)| quote(w, i == 0))
-        .collect();
-    service.push(format!("ExecStart={}", exec.join(" ")));
-    let lookup = if argv[0].starts_with('/') {
-        String::new()
-    } else {
-        format!(
-            "; {} is looked up on systemd's fixed search path, not a user's PATH",
-            argv[0]
-        )
-    };
+    service.push(exec_start(&argv));
+    let lookup = lookup(&argv);
     let unit = format!("{dir}/{pn}.service");
     step.mapped(
         &pp,
@@ -607,7 +710,7 @@ fn process(
             &format!("{pp}.environment"),
             "Environment=",
             &format!(
-                "{} variables, one Environment= line each, in document order",
+                "one Environment= line per variable, in document order ({})",
                 env.len()
             ),
         );
