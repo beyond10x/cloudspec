@@ -15,6 +15,7 @@ use crate::coverage::{Check, Coverage, TimelineEntry, Violation};
 use crate::experiment::{Controller, Experiment, Step, Traffic};
 use crate::explore;
 use crate::gen::{Candidates, Input};
+use crate::needs;
 use crate::rng::Rng;
 use crate::walk::{bound_emits, Answer, Request, Session};
 
@@ -123,8 +124,13 @@ pub fn replay(
     sess.step = 0;
     sess.guided = true;
     // The system invariants, checked after every step as explore does: a check that starts to
-    // fail is printed at the step, and once more when it passes again.
-    let invariants: BTreeSet<String> = ALL_INVARIANTS.iter().map(|s| (*s).to_owned()).collect();
+    // fail is printed at the step, and once more when it passes again. One whose views the spec
+    // lacks is printed as skipped.
+    let all: BTreeSet<String> = ALL_INVARIANTS.iter().map(|s| (*s).to_owned()).collect();
+    let (invariants, skipped) = needs::resolve_invariants(cat, &all, None)?;
+    for s in &skipped {
+        println!("{}", s.line());
+    }
     let mut failing: BTreeSet<String> = BTreeSet::new();
     let mut broken = 0;
     for (i, step) in trace["steps"].as_array().into_iter().flatten().enumerate() {
@@ -338,6 +344,9 @@ struct Sim<'a, 'c> {
     light: bool,
     /// The non-`steady` controllers that sent requests in the last tick, with the count.
     last_work: Vec<(String, usize)>,
+    /// The spec declares every view a traffic's routing reads ([`needs::TRAFFIC_VIEWS`]); when
+    /// not, no traffic is routed and `run` reported each traffic as skipped.
+    route: bool,
 }
 
 pub const ALL_INVARIANTS: [&str; 5] = [
@@ -364,9 +373,11 @@ fn terminal(sess: &Session, entity: &str, state: Option<&Node>) -> bool {
 
 /// The system invariants read from the store's views (`closed-link`, `no-double-placement`,
 /// `quota-conservation`, `tenant-isolation`; `idempotency` needs a second send and is
-/// [`idempotency_check`]), each with the number of rows or nodes that break it. A view the model
-/// does not declare passes its check. `simulate` runs them after every step, `explore` after every
-/// N steps of a walk.
+/// [`idempotency_check`]), each with the number of rows or nodes that break it. The views are the
+/// system's own (`<system>.<domain>.<View>`, [`needs::invariant_views`]); the callers run only
+/// the invariants whose views the spec declares ([`needs::resolve_invariants`]), and a view that
+/// still cannot be read passes with a detail that says so. `simulate` runs them after every step,
+/// `explore` after every N steps of a walk.
 pub fn system_checks(sess: &Session, invariants: &BTreeSet<String>) -> Vec<(Check, usize)> {
     let mut out = Vec::new();
     let view = |name: &str| sess.view(name, BTreeMap::new()).ok();
@@ -376,13 +387,14 @@ pub fn system_checks(sess: &Session, invariants: &BTreeSet<String>) -> Vec<(Chec
             .unwrap_or_default()
     };
     let wants = |name: &str| invariants.contains(name);
+    let q = |rel: &str| needs::qualified(sess.cat, rel);
     let assignments = if wants("no-double-placement") || wants("tenant-isolation") {
-        view("weft.nodes.Assignments")
+        view(&q("nodes.Assignments"))
     } else {
         None
     };
     let decisions = if wants("tenant-isolation") || wants("closed-link") {
-        view("weft.scheduling.PlacementDecisions")
+        view(&q("scheduling.PlacementDecisions"))
     } else {
         None
     };
@@ -392,14 +404,14 @@ pub fn system_checks(sess: &Session, invariants: &BTreeSet<String>) -> Vec<(Chec
                 Check {
                     name: "no-double-placement".into(),
                     ok: true,
-                    detail: "view weft.nodes.Assignments not readable".into(),
+                    detail: format!("view {} not readable", q("nodes.Assignments")),
                 },
                 0,
             ),
             Some(rows) => {
                 let mut active: BTreeMap<String, Vec<String>> = BTreeMap::new();
                 for r in rows {
-                    if terminal(sess, "weft.nodes.Assignment", r.get("state")) {
+                    if terminal(sess, &q("nodes.Assignment"), r.get("state")) {
                         continue;
                     }
                     active
@@ -425,12 +437,12 @@ pub fn system_checks(sess: &Session, invariants: &BTreeSet<String>) -> Vec<(Chec
         out.push(check);
     }
     if wants("quota-conservation") {
-        let check = match view("weft.accounts.QuotaIndex") {
+        let check = match view(&q("accounts.QuotaIndex")) {
             None => (
                 Check {
                     name: "quota-conservation".into(),
                     ok: true,
-                    detail: "view weft.accounts.QuotaIndex not readable".into(),
+                    detail: format!("view {} not readable", q("accounts.QuotaIndex")),
                 },
                 0,
             ),
@@ -455,8 +467,7 @@ pub fn system_checks(sess: &Session, invariants: &BTreeSet<String>) -> Vec<(Chec
                         }
                     }
                     if let (Some(p), Some(limit)) = (r.get("parent_quota_id"), num(r, "limit")) {
-                        if *p != Node::Null
-                            && !terminal(sess, "weft.accounts.Quota", r.get("state"))
+                        if *p != Node::Null && !terminal(sess, &q("accounts.Quota"), r.get("state"))
                         {
                             *children.entry(to_value(p).to_string()).or_default() += limit;
                         }
@@ -485,7 +496,7 @@ pub fn system_checks(sess: &Session, invariants: &BTreeSet<String>) -> Vec<(Chec
         out.push(check);
     }
     if wants("tenant-isolation") {
-        // The tenant of an assignment is its placement decision's (weft.scheduling holds it).
+        // The tenant of an assignment is its placement decision's (the `scheduling` domain holds it).
         let check = match (&assignments, &decisions) {
             (Some(assignments), Some(decisions)) => {
                 let decision: BTreeMap<String, (String, String)> = decisions
@@ -502,7 +513,7 @@ pub fn system_checks(sess: &Session, invariants: &BTreeSet<String>) -> Vec<(Chec
                     .collect();
                 let mut per_node: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
                 for r in assignments {
-                    if terminal(sess, "weft.nodes.Assignment", r.get("state")) {
+                    if terminal(sess, &q("nodes.Assignment"), r.get("state")) {
                         continue;
                     }
                     let d = id_of(r, "placement_decision_id");
@@ -560,13 +571,14 @@ pub fn system_checks(sess: &Session, invariants: &BTreeSet<String>) -> Vec<(Chec
 
 /// `closed-link` (design:tenant-clusters, Step 2b scheduling): no two active placements of one
 /// formation sit in topology groups that a Declared link with `crossable == false` joins, either
-/// direction. Reads weft.scheduling.PlacementDecisions (a decision that is not Released, with a
+/// direction. Reads `<system>.scheduling.PlacementDecisions` (a decision that is not Released, with a
 /// group) and, for an account with a formation placed in two groups or more,
-/// weft.cluster.TopologyLinks.
+/// `<system>.cluster.TopologyLinks`.
 fn closed_link_check(
     sess: &Session,
     decisions: Option<&[BTreeMap<String, Node>]>,
 ) -> (Check, usize) {
+    let q = |rel: &str| needs::qualified(sess.cat, rel);
     let text = |r: &BTreeMap<String, Node>, f: &str| match r.get(f) {
         None | Some(Node::Null) => String::new(),
         Some(n) => key_text(&to_value(n)),
@@ -576,7 +588,7 @@ fn closed_link_check(
             Check {
                 name: "closed-link".into(),
                 ok: true,
-                detail: "view weft.scheduling.PlacementDecisions not readable".into(),
+                detail: format!("view {} not readable", q("scheduling.PlacementDecisions")),
             },
             0,
         );
@@ -585,7 +597,7 @@ fn closed_link_check(
     let mut groups_of: BTreeMap<String, BTreeMap<String, Vec<String>>> = BTreeMap::new();
     let mut account_of: BTreeMap<String, Node> = BTreeMap::new();
     for r in decisions {
-        if terminal(sess, "weft.scheduling.PlacementDecision", r.get("state")) {
+        if terminal(sess, &q("scheduling.PlacementDecision"), r.get("state")) {
             continue;
         }
         let (formation, group) = (text(r, "formation_id"), text(r, "topology_group_id"));
@@ -611,7 +623,7 @@ fn closed_link_check(
     let mut closed: BTreeSet<(String, String)> = BTreeSet::new();
     for account in accounts.values() {
         let Ok(links) = sess.view(
-            "weft.cluster.TopologyLinks",
+            &q("cluster.TopologyLinks"),
             [("account_id".to_owned(), account.clone())].into(),
         ) else {
             continue;
@@ -832,6 +844,11 @@ impl<'a, 'c> Sim<'a, 'c> {
                 self.vars.insert(var, v);
             }
         }
+    }
+
+    /// `rel` (`<domain>.<Name>`) under the system of the loaded spec.
+    fn q(&self, rel: &str) -> String {
+        needs::qualified(self.sess.cat, rel)
     }
 
     fn view(
@@ -1199,19 +1216,19 @@ impl<'a, 'c> Sim<'a, 'c> {
             r.get(f).map(|n| key_text(&to_value(n))).unwrap_or_default()
         };
         let mut pool_of_cnp: BTreeMap<String, String> = BTreeMap::new();
-        for r in self.view_with("weft.cluster.ClusterNodePools", "account_id", account) {
+        for r in self.view_with(&self.q("cluster.ClusterNodePools"), "account_id", account) {
             if let Some(p) = r.get("node_pool_id").filter(|n| **n != Node::Null) {
                 pool_of_cnp.insert(text(&r, "cluster_node_pool_id"), key_text(&to_value(p)));
             }
         }
         let topologies: BTreeMap<String, String> = self
-            .view_with("weft.cluster.Topologies", "account_id", account)
+            .view_with(&self.q("cluster.Topologies"), "account_id", account)
             .iter()
             .filter(|r| text(r, "state") != "Removed")
             .map(|r| (text(r, "topology_id"), text(r, "kind")))
             .collect();
         let groups: Vec<BTreeMap<String, Node>> = self
-            .view_with("weft.cluster.TopologyGroups", "account_id", account)
+            .view_with(&self.q("cluster.TopologyGroups"), "account_id", account)
             .into_iter()
             .filter(|r| {
                 text(r, "state") != "Removed" && topologies.contains_key(&text(r, "topology_id"))
@@ -1229,7 +1246,7 @@ impl<'a, 'c> Sim<'a, 'c> {
         }
         let mut group_of_node = BTreeMap::new();
         for n in self
-            .view("weft.infrastructure.Nodes", BTreeMap::new())
+            .view(&self.q("infrastructure.Nodes"), BTreeMap::new())
             .unwrap_or_default()
         {
             if let Some(g) = group_of_pool.get(&text(&n, "node_pool_id")) {
@@ -1275,7 +1292,8 @@ impl<'a, 'c> Sim<'a, 'c> {
                     }
                 }
                 "Custom" => {
-                    for l in self.view_with("weft.cluster.TopologyLinks", "account_id", account) {
+                    for l in self.view_with(&self.q("cluster.TopologyLinks"), "account_id", account)
+                    {
                         if text(&l, "topology_id") == *tid
                             && text(&l, "crossable") == "true"
                             && text(&l, "state") != "Removed"
@@ -1325,6 +1343,9 @@ impl<'a, 'c> Sim<'a, 'c> {
         ) else {
             return;
         };
+        if !self.route {
+            return;
+        }
         let rate = t
             .rate
             .as_ref()
@@ -1340,7 +1361,7 @@ impl<'a, 'c> Sim<'a, 'c> {
         };
         let component: BTreeMap<String, String> = self
             .view_with(
-                "weft.formations.FormationComponents",
+                &self.q("formations.FormationComponents"),
                 "formation_id",
                 &formation,
             )
@@ -1348,7 +1369,11 @@ impl<'a, 'c> Sim<'a, 'c> {
             .map(|r| (text(r, "component_id"), text(r, "name")))
             .collect();
         let links: Vec<(String, String)> = self
-            .view_with("weft.formations.FormationLinks", "formation_id", &formation)
+            .view_with(
+                &self.q("formations.FormationLinks"),
+                "formation_id",
+                &formation,
+            )
             .iter()
             .map(|r| {
                 (
@@ -1365,13 +1390,17 @@ impl<'a, 'c> Sim<'a, 'c> {
             .collect();
         // Running instances per component, in replica order, by node.
         let mut nodes_of: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for w in self.view_with("weft.workloads.WorkloadList", "formation_id", &formation) {
+        for w in self.view_with(
+            &self.q("workloads.WorkloadList"),
+            "formation_id",
+            &formation,
+        ) {
             let name = text(&w, "component");
             let Some(id) = w.get("workload_id").map(to_value) else {
                 continue;
             };
             let mut running: Vec<(i64, String)> = self
-                .view_with("weft.workloads.InstanceList", "workload_id", &id)
+                .view_with(&self.q("workloads.InstanceList"), "workload_id", &id)
                 .iter()
                 .filter(|i| text(i, "state") == "Running")
                 .map(|i| {
@@ -1511,7 +1540,11 @@ impl<'a, 'c> Sim<'a, 'c> {
                         for n in &fault.silence {
                             let v = substitute(n, &self.vars, &[]);
                             if !v.is_null() {
-                                self.lost.insert(key_text(&v), fault.silent_actor.clone());
+                                let actor = fault
+                                    .silent_actor
+                                    .clone()
+                                    .unwrap_or_else(|| self.q("actors.NodeAgent"));
+                                self.lost.insert(key_text(&v), actor);
                             }
                         }
                         for step in &fault.steps {
@@ -1930,11 +1963,9 @@ fn new_sim<'a, 'c>(
     let mut sess = Session::new(cat, cov, bound_emits(cat));
     sess.step_seconds = 0;
     sess.begin(walk, exp.seed)?;
-    let invariants: BTreeSet<String> = if exp.invariants.is_empty() {
-        ALL_INVARIANTS.iter().map(|s| (*s).to_owned()).collect()
-    } else {
-        exp.invariants.iter().cloned().collect()
-    };
+    let Plan {
+        invariants, route, ..
+    } = plan(cat, exp)?;
     Ok(Sim {
         sess,
         cands,
@@ -1957,6 +1988,55 @@ fn new_sim<'a, 'c>(
         logging: false,
         light: false,
         last_work: Vec::new(),
+        route,
+    })
+}
+
+/// What an experiment runs on the loaded spec.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Plan {
+    /// The invariants checked: those of the experiment's `invariants:`, else every one of
+    /// [`ALL_INVARIANTS`] whose views the spec declares.
+    pub invariants: BTreeSet<String>,
+    /// Whether the traffic with a `pattern` and a `formation` is routed.
+    pub route: bool,
+    /// The default invariants and the traffics left out because the spec lacks a view they read.
+    pub skipped: Vec<needs::Skipped>,
+}
+
+/// The invariants and the traffic routing `exp` runs on `cat`'s spec. An invariant the experiment
+/// names in `invariants:` whose views the spec lacks is an error naming the missing view; a default
+/// invariant or a routing that lacks one is skipped and listed in `skipped`.
+pub fn plan(cat: &Catalog, exp: &Experiment) -> Result<Plan, String> {
+    let (wanted, explicit): (BTreeSet<String>, _) = if exp.invariants.is_empty() {
+        (
+            ALL_INVARIANTS.iter().map(|s| (*s).to_owned()).collect(),
+            None,
+        )
+    } else {
+        (
+            exp.invariants.iter().cloned().collect(),
+            Some(format!("experiment {}: invariants", exp.name)),
+        )
+    };
+    let (invariants, mut skipped) = needs::resolve_invariants(cat, &wanted, explicit.as_deref())?;
+    let missing = needs::missing_views(cat, &needs::TRAFFIC_VIEWS);
+    let route = missing.is_empty();
+    if !route {
+        for t in &exp.traffic {
+            if t.formation.is_some() && t.pattern.is_some() {
+                skipped.push(needs::Skipped {
+                    kind: "traffic".into(),
+                    name: t.name.clone(),
+                    missing: missing.clone(),
+                });
+            }
+        }
+    }
+    Ok(Plan {
+        invariants,
+        route,
+        skipped,
     })
 }
 
@@ -2230,6 +2310,7 @@ pub fn run(
     exp: &Experiment,
     threads: usize,
 ) -> Result<Value, String> {
+    needs::report(cov, &plan(cat, exp)?.skipped);
     let cands = Candidates::default();
     let Some(search) = exp.search.clone() else {
         let k = simulate_one(cat, cov, &cands, exp, 0, true)?;

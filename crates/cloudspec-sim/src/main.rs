@@ -12,7 +12,7 @@ use serde_json::json;
 use cloudspec_sim::catalog::Catalog;
 use cloudspec_sim::coverage::Coverage;
 use cloudspec_sim::gen::Candidates;
-use cloudspec_sim::{experiment, explore, inputs, report, serve, simulate, spec};
+use cloudspec_sim::{experiment, explore, inputs, needs, report, serve, simulate, spec};
 
 const USAGE: &str = "usage:
   cloudspec-sim explore  --spec DIR --seed N --walks W --steps S --threads T --out DIR
@@ -188,7 +188,7 @@ fn finish(
 }
 
 fn explore_cmd(args: &Args) -> Result<ExitCode, String> {
-    let spec_dir = PathBuf::from(args.get("spec", "ess"));
+    let spec_dir = PathBuf::from(args.get("spec", "blocks"));
     let out = PathBuf::from(args.get("out", "sim/out/explore"));
     let config = explore::Config {
         seed: args.num("seed", 1)?,
@@ -263,6 +263,16 @@ fn explore_cmd(args: &Args) -> Result<ExitCode, String> {
     let (cat, compile_s) = load_bounded(&spec_dir, &lost, retry_bound)?;
     let cat = Arc::new(cat);
     let cov = Arc::new(Coverage::new(&cat, "explore", config.threads));
+    // Invariants named by --invariants must have their views; of the default set, one that lacks
+    // them is skipped and reported by name.
+    let named = args.flags.get("invariants").is_some_and(|v| !v.is_empty());
+    let (invariants, skipped) = needs::resolve_invariants(
+        &cat,
+        &config.checks.invariants,
+        named.then_some("--invariants"),
+    )?;
+    config.checks.invariants = invariants;
+    needs::report(&cov, &skipped);
     let cands = Candidates::default();
     let mut setup_info = serde_json::Value::Null;
     if let (Some(file), Some(exp)) = (&from, &exp) {
@@ -419,7 +429,7 @@ fn explore_cmd(args: &Args) -> Result<ExitCode, String> {
 }
 
 fn simulate_cmd(args: &Args) -> Result<ExitCode, String> {
-    let spec_dir = PathBuf::from(args.get("spec", "ess"));
+    let spec_dir = PathBuf::from(args.get("spec", "blocks"));
     let file = PathBuf::from(
         args.flags
             .get("experiment")
@@ -506,7 +516,7 @@ fn simulate_cmd(args: &Args) -> Result<ExitCode, String> {
 }
 
 fn replay_cmd(args: &Args) -> Result<ExitCode, String> {
-    let spec_dir = PathBuf::from(args.get("spec", "ess"));
+    let spec_dir = PathBuf::from(args.get("spec", "blocks"));
     let trace = args
         .flags
         .get("trace")
@@ -680,7 +690,7 @@ fn replay_point(
 }
 
 fn relate_cmd(args: &Args) -> Result<ExitCode, String> {
-    let spec_dir = PathBuf::from(args.get("spec", "ess"));
+    let spec_dir = PathBuf::from(args.get("spec", "blocks"));
     let base_file = args
         .flags
         .get("base")
@@ -767,7 +777,7 @@ fn relate_cmd(args: &Args) -> Result<ExitCode, String> {
 }
 
 fn describe_cmd(args: &Args) -> Result<ExitCode, String> {
-    let spec_dir = PathBuf::from(args.get("spec", "ess"));
+    let spec_dir = PathBuf::from(args.get("spec", "blocks"));
     let prefix = args.get("prefix", "");
     let (cat, compile_s) = load(&spec_dir)?;
     println!(

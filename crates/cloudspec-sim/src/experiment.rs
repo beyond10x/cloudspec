@@ -65,8 +65,8 @@ pub struct Step {
     pub command: String,
     #[serde(default)]
     pub actor: Option<String>,
-    /// The actor whose frame this step records (weft-control's channel endpoint, the ControlPlane,
-    /// records a node agent's frame with the time it stamped): a fault's `silence` compares this
+    /// The actor whose frame this step records (a control plane's channel endpoint records a node
+    /// agent's frame with the time it stamped): a fault's `silence` compares this
     /// actor with `silent_actor` instead of `actor`.
     #[serde(default)]
     pub relays: Option<String>,
@@ -100,7 +100,7 @@ pub struct Traffic {
     /// The last tick it runs at.
     #[serde(default)]
     pub until: Option<Value>,
-    /// A `weft.cluster.TrafficPattern` (`FanIn`, `Pipeline`, `AllToAll`, `FanOut`,
+    /// A `<system>.cluster.TrafficPattern` (`FanIn`, `Pipeline`, `AllToAll`, `FanOut`,
     /// `RequestResponse`, `RingAllReduce`) over the links of `formation`.
     #[serde(default)]
     pub pattern: Option<String>,
@@ -151,12 +151,10 @@ pub struct Fault {
     /// any more. The control plane still sends to them: it does not know.
     #[serde(default)]
     pub silence: Vec<Value>,
-    #[serde(default = "node_agent")]
-    pub silent_actor: String,
-}
-
-fn node_agent() -> String {
-    "weft.actors.NodeAgent".to_owned()
+    /// The actor that goes silent with the nodes; `<system>.actors.NodeAgent` of the loaded spec
+    /// when not given.
+    #[serde(default)]
+    pub silent_actor: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

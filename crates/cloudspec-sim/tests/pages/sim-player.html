@@ -438,7 +438,7 @@ function replayLine() {
   box.hidden = !row || typeof row.walk !== 'number';
   if (box.hidden) return;
   box.querySelector('[data-selected-walk]').textContent = String(row.walk);
-  box.querySelector('[data-replay-command]').textContent = `cloudspec-sim replay --spec ${shq(runPath('spec', 'ess'))} --trace ${shq(runPath('out', 'sim/out/simulate') + '/result.json')} --walk ${row.walk}`;
+  box.querySelector('[data-replay-command]').textContent = `cloudspec-sim replay --spec ${shq(runPath('spec', 'blocks'))} --trace ${shq(runPath('out', 'sim/out/simulate') + '/result.json')} --walk ${row.walk}`;
 }
 
 function playerDraw() {

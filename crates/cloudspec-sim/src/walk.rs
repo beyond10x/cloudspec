@@ -252,7 +252,10 @@ impl<'a> Session<'a> {
         self.clock.0.store(CLOCK_START, Ordering::Relaxed);
         self.correlation = CorrelationId::new(format!("walk-{walk}")).map_err(|e| e.to_string())?;
         let scenario = ScenarioId::Authored {
-            domain: DomainRef::new(QualifiedName::new("weft.sim").map_err(|e| e.to_string())?),
+            domain: DomainRef::new(
+                QualifiedName::new(format!("{}.sim", self.cat.ir.system()))
+                    .map_err(|e| e.to_string())?,
+            ),
             name: AuthoredName::new(format!("walk-{walk}")).map_err(|e| e.to_string())?,
         };
         self.target

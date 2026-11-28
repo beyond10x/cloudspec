@@ -511,8 +511,8 @@ fn explore_checked(
     let cands = Candidates::default();
     let (setup, controllers) = match exp {
         Some(exp) => {
-            let s =
-                cloudspec_sim::simulate::record_setup(cat, &cov, &cands, exp, checks.converge).unwrap();
+            let s = cloudspec_sim::simulate::record_setup(cat, &cov, &cands, exp, checks.converge)
+                .unwrap();
             assert!(s.refusals.is_empty(), "{:?}", s.refusals);
             let controllers = explore::WalkControllers {
                 exp: exp.clone(),
@@ -577,13 +577,15 @@ fn no_double_placement_is_checked_inside_explore_walks_and_replays() {
         "quota-conservation",
         "tenant-isolation",
     ];
-    let guarded =
-        Catalog::new(cloudspec_sim::spec::load(&fixture_invariants()).expect("the fixture compiles"));
+    let guarded = Catalog::new(
+        cloudspec_sim::spec::load(&fixture_invariants()).expect("the fixture compiles"),
+    );
     let snap = explore_checked(&guarded, None, checks(&view_checks, 1, 0));
     assert_eq!(snap["violation_count"], 0, "{}", snap["violations"]);
 
-    let cat =
-        Catalog::new(cloudspec_sim::spec::load(&unguarded()).expect("the unguarded fixture compiles"));
+    let cat = Catalog::new(
+        cloudspec_sim::spec::load(&unguarded()).expect("the unguarded fixture compiles"),
+    );
     let snap = explore_checked(&cat, None, checks(&view_checks, 1, 0));
     let found = violations(&snap, "no-double-placement");
     assert!(!found.is_empty(), "{}", snap["violations"]);
@@ -616,8 +618,9 @@ fn no_double_placement_is_checked_inside_explore_walks_and_replays() {
 /// Unguarded: a second assignment; the trace holds the duplicate (`by: duplicate`).
 #[test]
 fn a_redelivered_command_is_sent_again_and_must_change_no_view() {
-    let guarded =
-        Catalog::new(cloudspec_sim::spec::load(&fixture_invariants()).expect("the fixture compiles"));
+    let guarded = Catalog::new(
+        cloudspec_sim::spec::load(&fixture_invariants()).expect("the fixture compiles"),
+    );
     let assign = guarded
         .commands
         .iter()
@@ -635,8 +638,9 @@ fn a_redelivered_command_is_sent_again_and_must_change_no_view() {
         snap["info"]
     );
 
-    let cat =
-        Catalog::new(cloudspec_sim::spec::load(&unguarded()).expect("the unguarded fixture compiles"));
+    let cat = Catalog::new(
+        cloudspec_sim::spec::load(&unguarded()).expect("the unguarded fixture compiles"),
+    );
     let snap = explore_checked(&cat, None, checks(&["idempotency"], 1, 0));
     let found = violations(&snap, "idempotency");
     assert!(!found.is_empty(), "{}", snap["violations"]);
@@ -685,7 +689,8 @@ fn a_walk_whose_controllers_never_settle_is_a_no_convergence_violation() {
     let loops = experiment::load(&dir.join("loops.yaml")).unwrap();
     let cov = Coverage::new(&cat, "explore", 1);
     let setup =
-        cloudspec_sim::simulate::record_setup(&cat, &cov, &Candidates::default(), &loops, 4).unwrap();
+        cloudspec_sim::simulate::record_setup(&cat, &cov, &Candidates::default(), &loops, 4)
+            .unwrap();
     assert_eq!(setup.settled_at, None);
     assert_eq!(
         setup.violations.len(),
@@ -731,11 +736,14 @@ fn fixture_closed_link() -> PathBuf {
 }
 
 /// Runs the closed-link fixture's setup on `dir`: the setup's refusals and its violations.
-fn closed_link_setup(dir: &std::path::Path) -> (Vec<String>, Vec<cloudspec_sim::coverage::Violation>) {
+fn closed_link_setup(
+    dir: &std::path::Path,
+) -> (Vec<String>, Vec<cloudspec_sim::coverage::Violation>) {
     let cat = Catalog::new(cloudspec_sim::spec::load(dir).expect("the fixture compiles"));
     let exp = experiment::load(&fixture_closed_link().join("setup.yaml")).unwrap();
     let cov = Coverage::new(&cat, "simulate", 1);
-    let s = cloudspec_sim::simulate::record_setup(&cat, &cov, &Candidates::default(), &exp, 0).unwrap();
+    let s =
+        cloudspec_sim::simulate::record_setup(&cat, &cov, &Candidates::default(), &exp, 0).unwrap();
     (s.refusals, s.violations)
 }
 
@@ -1636,7 +1644,8 @@ fn player_snapshot(result: &serde_json::Value) -> serde_json::Value {
 
 /// The page of the fixture search's fit run, rendered from `snap`, with the fixture's model.
 fn player_page(snap: &serde_json::Value) -> String {
-    let cat = Catalog::new(cloudspec_sim::spec::load(&fixture_search()).expect("the fixture compiles"));
+    let cat =
+        Catalog::new(cloudspec_sim::spec::load(&fixture_search()).expect("the fixture compiles"));
     cloudspec_sim::report::page(&cat.model_json(), snap, false)
 }
 
@@ -1710,7 +1719,8 @@ fn the_player_page_of_the_fixture_search_is_the_committed_fixture() {
         "no path of this host"
     );
 
-    let cat = Catalog::new(cloudspec_sim::spec::load(&fixture_search()).expect("the fixture compiles"));
+    let cat =
+        Catalog::new(cloudspec_sim::spec::load(&fixture_search()).expect("the fixture compiles"));
     let live = cloudspec_sim::report::page(&cat.model_json(), &serde_json::Value::Null, true);
     assert!(live.contains("const LIVE = true;"));
     assert!(
@@ -2106,4 +2116,336 @@ fn replay_refuses_an_out_that_holds_the_trace() {
             "--out {given}: the trace is unchanged"
         );
     }
+}
+
+// ---- the system's names come from the spec ----------------------------------------------------
+
+/// A copy of the fixture `from` in `CARGO_TARGET_TMPDIR/<name>`, its guard removed from
+/// `unguard` (between the guard comments, as [`without_guard`] does), every `weft.` name under
+/// `system` instead and `system: weft` as `system: <system>`; `edit` changes each file's text
+/// last.
+fn variant(
+    from: &std::path::Path,
+    name: &str,
+    unguard: &str,
+    system: &str,
+    edit: &dyn Fn(&str, String) -> String,
+) -> PathBuf {
+    let to = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&to);
+    std::fs::create_dir_all(&to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let path = entry.unwrap().path();
+        let file = path.file_name().unwrap().to_str().unwrap().to_owned();
+        let mut text = std::fs::read_to_string(&path).unwrap();
+        if file == unguard {
+            let begin = text.find("      # guard begin").unwrap();
+            let end = text.find("      # guard end\n").unwrap() + "      # guard end\n".len();
+            text.replace_range(begin..end, "");
+        }
+        let text = text
+            .replace("weft.", &format!("{system}."))
+            .replace("system: weft\n", &format!("system: {system}\n"));
+        std::fs::write(to.join(&file), edit(&file, text)).unwrap();
+    }
+    to
+}
+
+fn unchanged(_: &str, text: String) -> String {
+    text
+}
+
+/// `cloudspec-sim <args> --out <tmp>/<name>`: the exit code, stderr and `result.json` (Null
+/// when none was written).
+fn sim_run(name: &str, args: &[&str]) -> (Option<i32>, String, serde_json::Value) {
+    let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-out"));
+    let _ = std::fs::remove_dir_all(&out);
+    let run = std::process::Command::new(env!("CARGO_BIN_EXE_cloudspec-sim"))
+        .args(args)
+        .arg("--out")
+        .arg(&out)
+        .output()
+        .unwrap();
+    let result = std::fs::read_to_string(out.join("result.json"))
+        .map(|t| serde_json::from_str(&t).unwrap())
+        .unwrap_or(serde_json::Value::Null);
+    (
+        run.status.code(),
+        String::from_utf8_lossy(&run.stderr).into_owned(),
+        result,
+    )
+}
+
+/// The part of a `result.json` that `tests/golden/*.json` holds: the violations, the coverage
+/// counters and the KPIs of a simulate run. Times and paths are left out.
+fn projection(result: &serde_json::Value) -> serde_json::Value {
+    let violations: Vec<serde_json::Value> = result["violations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| {
+            serde_json::json!({"kind": v["kind"], "command": v["command"], "walk": v["walk"],
+                "seed": v["seed"], "step": v["step"], "detail": v["detail"]})
+        })
+        .collect();
+    let mut p = serde_json::json!({"violations": violations});
+    for key in [
+        "violations_by_kind",
+        "outcomes_reached",
+        "states_reached",
+        "transitions_reached",
+        "abstract_states",
+        "branch_points",
+        "outcome_hits",
+        "state_hits",
+        "transition_hits",
+    ] {
+        p[key] = result[key].clone();
+    }
+    p["kpis"] = result["run"]["result"]["kpis"].clone();
+    p
+}
+
+fn golden(name: &str) -> serde_json::Value {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("tests/golden/{name}.json"));
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// The two runs the golden files were cut from, on the unguarded closed-link and invariants
+/// fixtures under `system`: `simulate` of the closed-link setup (its `invariants: [closed-link]`)
+/// and `explore --seed 5 --walks 24 --steps 12 --threads 1` with the default invariants. Each with
+/// its projection.
+fn golden_runs(system: &str) -> Vec<(&'static str, serde_json::Value)> {
+    let closed = variant(
+        &fixture_closed_link(),
+        &format!("golden-closed-link-{system}"),
+        "scheduling.yaml",
+        system,
+        &unchanged,
+    );
+    let invariants = variant(
+        &fixture_invariants(),
+        &format!("golden-invariants-{system}"),
+        "nodes.yaml",
+        system,
+        &unchanged,
+    );
+    let closed_spec = closed.display().to_string();
+    let setup = closed.join("setup.yaml").display().to_string();
+    let invariants_spec = invariants.display().to_string();
+    let (code, err, a) = sim_run(
+        &format!("golden-closed-link-{system}"),
+        &[
+            "simulate",
+            "--spec",
+            &closed_spec,
+            "--experiment",
+            &setup,
+            "--threads",
+            "1",
+        ],
+    );
+    assert_eq!(code, Some(1), "one violation: {err}");
+    let (code, err, b) = sim_run(
+        &format!("golden-invariants-{system}"),
+        &[
+            "explore",
+            "--spec",
+            &invariants_spec,
+            "--seed",
+            "5",
+            "--walks",
+            "24",
+            "--steps",
+            "12",
+            "--threads",
+            "1",
+        ],
+    );
+    assert_eq!(code, Some(1), "violations: {err}");
+    vec![
+        ("closed-link", projection(&a)),
+        ("invariants", projection(&b)),
+    ]
+}
+
+/// A spec of system `weft` gives what weft-sim gave at weft:tools/sim 6798e7d for the same seed:
+/// `tests/golden/*.json` are the projections of that binary's `result.json` for the runs of
+/// [`golden_runs`].
+#[test]
+fn a_spec_of_system_weft_gives_the_results_weft_sim_gave() {
+    for (name, got) in golden_runs("weft") {
+        assert_eq!(got, golden(name), "{name}");
+    }
+}
+
+/// The same fixtures under system `cloud`: the invariants read `cloud.*` views and give the same
+/// results, under the system's own names.
+#[test]
+fn a_spec_of_system_cloud_gives_the_same_results_under_its_own_names() {
+    for (name, got) in golden_runs("cloud") {
+        let text = serde_json::to_string(&got).unwrap();
+        // The closed-link violation names ids only; the invariants run names commands and views.
+        if name == "invariants" {
+            assert!(
+                text.contains("changed cloud.nodes.Assignments"),
+                "{name}: names under cloud"
+            );
+        }
+        assert!(!text.contains("weft."), "{name}: no weft name");
+        let back: serde_json::Value =
+            serde_json::from_str(&text.replace("cloud.", "weft.")).unwrap();
+        assert_eq!(back, golden(name), "{name}");
+    }
+}
+
+/// A default invariant whose views the spec lacks does not run and does not pass: the run names
+/// it in `info.skipped` and on stderr, with the missing views, and checks only the others.
+#[test]
+fn a_default_invariant_without_its_views_is_skipped_by_name() {
+    let spec = variant(
+        &fixture_invariants(),
+        "skipped-invariants",
+        "",
+        "cloud",
+        &unchanged,
+    );
+    let spec = spec.display().to_string();
+    let (code, err, result) = sim_run(
+        "skipped-invariants",
+        &[
+            "explore", "--spec", &spec, "--seed", "1", "--walks", "4", "--steps", "6",
+        ],
+    );
+    assert_eq!(code, Some(0), "{err}");
+    assert_eq!(
+        result["run"]["invariants"],
+        serde_json::json!(["idempotency", "no-double-placement"])
+    );
+    assert_eq!(
+        result["info"]["skipped"],
+        serde_json::json!([
+            {"kind": "invariant", "name": "closed-link",
+             "missing": ["cloud.scheduling.PlacementDecisions", "cloud.cluster.TopologyLinks"]},
+            {"kind": "invariant", "name": "quota-conservation",
+             "missing": ["cloud.accounts.QuotaIndex"]},
+            {"kind": "invariant", "name": "tenant-isolation",
+             "missing": ["cloud.scheduling.PlacementDecisions"]},
+        ])
+    );
+    assert!(
+        err.contains(
+            "invariant quota-conservation skipped: the spec has no view cloud.accounts.QuotaIndex"
+        ),
+        "{err}"
+    );
+}
+
+/// An invariant asked for by name, on the command line or in an experiment's `invariants:`,
+/// whose views the spec lacks is an error naming the missing view.
+#[test]
+fn an_invariant_named_without_its_views_is_an_error() {
+    let spec = variant(
+        &fixture_invariants(),
+        "named-invariant",
+        "",
+        "cloud",
+        &unchanged,
+    );
+    let spec = spec.display().to_string();
+    let (code, err, result) = sim_run(
+        "named-invariant",
+        &[
+            "explore",
+            "--spec",
+            &spec,
+            "--walks",
+            "2",
+            "--invariants",
+            "no-double-placement,quota-conservation",
+        ],
+    );
+    assert_eq!(code, Some(2), "{err}");
+    assert!(result.is_null(), "no run");
+    assert!(
+        err.contains("--invariants: invariant `quota-conservation` reads view cloud.accounts.QuotaIndex, which the spec of system `cloud` does not declare"),
+        "{err}"
+    );
+
+    let closed = variant(
+        &fixture_closed_link(),
+        "named-invariant-experiment",
+        "",
+        "cloud",
+        &|file, text| {
+            if file == "setup.yaml" {
+                text.replace(
+                    "invariants: [closed-link]",
+                    "invariants: [closed-link, tenant-isolation]",
+                )
+            } else {
+                text
+            }
+        },
+    );
+    let (spec, setup) = (
+        closed.display().to_string(),
+        closed.join("setup.yaml").display().to_string(),
+    );
+    let (code, err, _) = sim_run(
+        "named-invariant-experiment",
+        &["simulate", "--spec", &spec, "--experiment", &setup],
+    );
+    assert_eq!(code, Some(2), "{err}");
+    assert!(
+        err.contains("experiment closed-link-fixture: invariants: invariant `tenant-isolation` reads view cloud.nodes.Assignments"),
+        "{err}"
+    );
+}
+
+/// A traffic with a pattern and a formation on a spec that lacks the views its routing reads is
+/// not routed, and the run names it as skipped with the missing views.
+#[test]
+fn a_traffic_without_its_views_is_skipped_by_name() {
+    let closed = variant(
+        &fixture_closed_link(),
+        "skipped-traffic",
+        "",
+        "cloud",
+        &|file, text| {
+            if file == "setup.yaml" {
+                text + "ticks: 2\ntraffic:\n  - {name: f-fan-in, formation: \"${f}\", account: \"${account}\", pattern: FanIn, rate: 3}\n"
+            } else {
+                text
+            }
+        },
+    );
+    let (spec, setup) = (
+        closed.display().to_string(),
+        closed.join("setup.yaml").display().to_string(),
+    );
+    let (code, err, result) = sim_run(
+        "skipped-traffic",
+        &["simulate", "--spec", &spec, "--experiment", &setup],
+    );
+    assert_eq!(
+        code,
+        Some(3),
+        "the last setup step is refused, as declared: {err}"
+    );
+    let skipped = &result["info"]["skipped"];
+    assert_eq!(skipped[0]["kind"], "traffic", "{skipped}");
+    assert_eq!(skipped[0]["name"], "f-fan-in");
+    assert_eq!(
+        skipped[0]["missing"][0],
+        "cloud.formations.FormationComponents"
+    );
+    assert!(
+        err.contains(
+            "traffic f-fan-in skipped: the spec has no view cloud.formations.FormationComponents"
+        ),
+        "{err}"
+    );
+    assert_eq!(result["run"]["result"]["kpis"]["messages"], 0);
+    assert_eq!(result["run"]["result"]["kpis"]["messages_unrouted"], 0);
 }

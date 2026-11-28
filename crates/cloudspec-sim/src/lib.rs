@@ -7,6 +7,7 @@ pub mod experiment;
 pub mod explore;
 pub mod gen;
 pub mod inputs;
+pub mod needs;
 pub mod relate;
 pub mod report;
 pub mod rng;
