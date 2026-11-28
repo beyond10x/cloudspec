@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: controller
+  namespace: ops
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: controller
+  annotations:
+    cloudspec/part: controller
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:01c24cc3845b301ac3cc517de6300dcc7627208931161ed48c53ec16e4ec419a
+    cloudspec/source-path: parts.controller
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: controller
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: controller
+      annotations:
+        cloudspec/part: controller
+        cloudspec/source-format: cloudspec-architecture/1
+        cloudspec/source-digest: sha256:01c24cc3845b301ac3cc517de6300dcc7627208931161ed48c53ec16e4ec419a
+        cloudspec/source-path: parts.controller
+    spec:
+      automountServiceAccountToken: true
+      containers:
+      - name: controller
+        image: registry.example/ops-controller@sha256:2222222222222222222222222222222222222222222222222222222222222222

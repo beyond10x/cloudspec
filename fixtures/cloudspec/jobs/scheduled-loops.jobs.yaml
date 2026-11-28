@@ -99,13 +99,13 @@ parts:
       path: units.core
 links:
 - from: owner
-  to: triager
+  to: core
   carries: prompt
   source:
     format: agenticspec-deployment/1
     digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
     path: architecture.document.links[0]
-- from: sweep
+- from: core
   to: sweeper
   carries: trigger
   protocol: schedule
@@ -113,14 +113,7 @@ links:
     format: agenticspec-deployment/1
     digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
     path: architecture.document.links[1]
-- from: triage
-  to: triager
-  carries: trigger
-  source:
-    format: agenticspec-deployment/1
-    digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
-    path: architecture.document.links[2]
-- from: triager
+- from: core
   to: owner
   carries: question
   source:
@@ -135,21 +128,14 @@ links:
     digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
     path: architecture.document.links[4]
 - from: sweeper
-  to: gateway
+  to: core
   carries: model_call
   protocol: http
   source:
     format: agenticspec-deployment/1
     digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
     path: architecture.document.links[5]
-- from: triager
-  to: gateway
-  carries: model_call
-  source:
-    format: agenticspec-deployment/1
-    digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
-    path: architecture.document.links[6]
-- from: gateway
+- from: core
   to: model
   carries: model_call
   source:
@@ -157,18 +143,11 @@ links:
     digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
     path: architecture.document.links[7]
 - from: sweeper
-  to: builds
+  to: core
   carries: claim
   protocol: http
   source:
     format: agenticspec-deployment/1
     digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
     path: architecture.document.links[8]
-- from: triager
-  to: builds
-  carries: claim
-  source:
-    format: agenticspec-deployment/1
-    digest: sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb
-    path: architecture.document.links[9]
 border: []

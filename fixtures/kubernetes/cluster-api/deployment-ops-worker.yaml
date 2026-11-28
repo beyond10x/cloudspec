@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: ops
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: worker
+  annotations:
+    cloudspec/part: worker
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:01c24cc3845b301ac3cc517de6300dcc7627208931161ed48c53ec16e4ec419a
+    cloudspec/source-path: parts.worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: worker
+      annotations:
+        cloudspec/part: worker
+        cloudspec/source-format: cloudspec-architecture/1
+        cloudspec/source-digest: sha256:01c24cc3845b301ac3cc517de6300dcc7627208931161ed48c53ec16e4ec419a
+        cloudspec/source-path: parts.worker
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: worker
+        image: registry.example/ops-worker@sha256:3333333333333333333333333333333333333333333333333333333333333333

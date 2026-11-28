@@ -9,8 +9,8 @@
         "digest": "sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb"
       },
       "counts": {
-        "mapped": 50,
-        "mapped_with_loss": 50,
+        "mapped": 47,
+        "mapped_with_loss": 53,
         "refused": 0
       },
       "entries": [
@@ -409,7 +409,7 @@
           "object": "architecture.document.links[0]",
           "status": "mapped",
           "to": "links[0]",
-          "note": ""
+          "note": "an end packed in a unit not named after it names that unit"
         },
         {
           "object": "units.core.egress[1]",
@@ -421,67 +421,67 @@
           "object": "architecture.document.links[1]",
           "status": "mapped",
           "to": "links[1]",
-          "note": ""
+          "note": "an end packed in a unit not named after it names that unit"
         },
         {
           "object": "architecture.document.links[2]",
-          "status": "mapped",
-          "to": "links[2]",
-          "note": ""
+          "status": "mapped_with_loss",
+          "to": "parts.core",
+          "note": "a link between two parts packed in unit core: inside its workload, no link"
         },
         {
           "object": "architecture.document.links[3]",
+          "status": "mapped",
+          "to": "links[2]",
+          "note": "an end packed in a unit not named after it names that unit"
+        },
+        {
+          "object": "architecture.document.links[4]",
           "status": "mapped",
           "to": "links[3]",
           "note": ""
         },
         {
-          "object": "architecture.document.links[4]",
-          "status": "mapped",
-          "to": "links[4]",
-          "note": ""
-        },
-        {
           "object": "units.sweeper.egress[1]",
           "status": "mapped",
-          "to": "links[5].protocol",
+          "to": "links[4].protocol",
           "note": "a link between two units: the transport is the link's protocol; no egress"
         },
         {
           "object": "architecture.document.links[5]",
           "status": "mapped",
-          "to": "links[5]",
-          "note": ""
+          "to": "links[4]",
+          "note": "an end packed in a unit not named after it names that unit"
         },
         {
           "object": "architecture.document.links[6]",
-          "status": "mapped",
-          "to": "links[6]",
-          "note": ""
+          "status": "mapped_with_loss",
+          "to": "parts.core",
+          "note": "a link between two parts packed in unit core: inside its workload, no link"
         },
         {
           "object": "architecture.document.links[7]",
           "status": "mapped",
-          "to": "links[7]",
-          "note": ""
+          "to": "links[5]",
+          "note": "an end packed in a unit not named after it names that unit"
         },
         {
           "object": "units.sweeper.egress[0]",
           "status": "mapped",
-          "to": "links[8].protocol",
+          "to": "links[6].protocol",
           "note": "a link between two units: the transport is the link's protocol; no egress"
         },
         {
           "object": "architecture.document.links[8]",
           "status": "mapped",
-          "to": "links[8]",
-          "note": ""
+          "to": "links[6]",
+          "note": "an end packed in a unit not named after it names that unit"
         },
         {
           "object": "architecture.document.links[9]",
-          "status": "mapped",
-          "to": "links[9]",
-          "note": ""
+          "status": "mapped_with_loss",
+          "to": "parts.core",
+          "note": "a link between two parts packed in unit core: inside its workload, no link"
         },
         {
           "object": "architecture.document.border",

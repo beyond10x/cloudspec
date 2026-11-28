@@ -847,7 +847,7 @@
         "digest": "sha256:b62a40acf0b3e7226858b75a274cae0da3d33bcedac3c194d80d92dca8822697"
       },
       "counts": {
-        "mapped": 68,
+        "mapped": 74,
         "mapped_with_loss": 28,
         "refused": 0
       },
@@ -917,6 +917,12 @@
           "note": "none declared; no egress annotation written"
         },
         {
+          "object": "parts.builds.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
           "object": "parts.gateway.needs[0]",
           "status": "mapped_with_loss",
           "note": "model_endpoint route frontier: unbound, no binding names an engine (needs.model_endpoint.frontier.engine); no object written"
@@ -972,6 +978,12 @@
           "status": "mapped",
           "to": "egress.cloudspec/destinations",
           "note": "by destination, on the pod template"
+        },
+        {
+          "object": "parts.gateway.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
         },
         {
           "object": "parts.model",
@@ -1034,6 +1046,12 @@
           "status": "mapped",
           "to": "egress.cloudspec/destinations",
           "note": "by destination, on the pod template"
+        },
+        {
+          "object": "parts.operator.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
         },
         {
           "object": "parts.owner",
@@ -1103,6 +1121,12 @@
           "note": "by destination, on the pod template"
         },
         {
+          "object": "parts.worker.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
           "object": "parts.core",
           "status": "mapped",
           "to": "Deployment workstation-operator-ui/core",
@@ -1152,6 +1176,12 @@
           "object": "parts.core.egress",
           "status": "mapped",
           "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.core.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
         },
         {
           "object": "parts.operator-ui.package",
@@ -1209,6 +1239,12 @@
           "object": "parts.operator-ui.egress",
           "status": "mapped",
           "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.operator-ui.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
         },
         {
           "object": "parts.operator-ui.forward[0]",

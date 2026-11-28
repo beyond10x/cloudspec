@@ -294,7 +294,7 @@
         "digest": "sha256:70d76845e3b05d5588022eefc171af4c58f28c3dfd08b6692d9c6dd609d72fd7"
       },
       "counts": {
-        "mapped": 29,
+        "mapped": 32,
         "mapped_with_loss": 4,
         "refused": 0
       },
@@ -371,6 +371,12 @@
           "note": "none declared; no egress annotation written"
         },
         {
+          "object": "parts.assistant.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
           "object": "parts.digest.package.runtime",
           "status": "mapped",
           "to": "containers[0].image",
@@ -421,6 +427,12 @@
           "note": "none declared; no egress annotation written"
         },
         {
+          "object": "parts.digest.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
           "object": "parts.nightly.package.runtime",
           "status": "mapped",
           "to": "containers[0].image",
@@ -469,6 +481,12 @@
           "object": "parts.nightly.egress",
           "status": "mapped",
           "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.nightly.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
         },
         {
           "object": "network_policy",

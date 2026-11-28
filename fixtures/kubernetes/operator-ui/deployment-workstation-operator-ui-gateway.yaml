@@ -28,6 +28,7 @@ spec:
         cloudspec/source-path: units.gateway
         egress.cloudspec/destinations: models.example:443
     spec:
+      automountServiceAccountToken: false
       containers:
       - name: gateway
         image: registry.example/agenticspec-core@sha256:0000000000000000000000000000000000000000000000000000000000000001

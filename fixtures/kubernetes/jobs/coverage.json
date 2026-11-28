@@ -9,8 +9,8 @@
         "digest": "sha256:6ac8eee6d66e5269e954d9c4970e62ecc7dba9a1382c3a3c5cea57c694a64ccb"
       },
       "counts": {
-        "mapped": 50,
-        "mapped_with_loss": 50,
+        "mapped": 47,
+        "mapped_with_loss": 53,
         "refused": 0
       },
       "entries": [
@@ -409,7 +409,7 @@
           "object": "architecture.document.links[0]",
           "status": "mapped",
           "to": "links[0]",
-          "note": ""
+          "note": "an end packed in a unit not named after it names that unit"
         },
         {
           "object": "units.core.egress[1]",
@@ -421,67 +421,67 @@
           "object": "architecture.document.links[1]",
           "status": "mapped",
           "to": "links[1]",
-          "note": ""
+          "note": "an end packed in a unit not named after it names that unit"
         },
         {
           "object": "architecture.document.links[2]",
-          "status": "mapped",
-          "to": "links[2]",
-          "note": ""
+          "status": "mapped_with_loss",
+          "to": "parts.core",
+          "note": "a link between two parts packed in unit core: inside its workload, no link"
         },
         {
           "object": "architecture.document.links[3]",
+          "status": "mapped",
+          "to": "links[2]",
+          "note": "an end packed in a unit not named after it names that unit"
+        },
+        {
+          "object": "architecture.document.links[4]",
           "status": "mapped",
           "to": "links[3]",
           "note": ""
         },
         {
-          "object": "architecture.document.links[4]",
-          "status": "mapped",
-          "to": "links[4]",
-          "note": ""
-        },
-        {
           "object": "units.sweeper.egress[1]",
           "status": "mapped",
-          "to": "links[5].protocol",
+          "to": "links[4].protocol",
           "note": "a link between two units: the transport is the link's protocol; no egress"
         },
         {
           "object": "architecture.document.links[5]",
           "status": "mapped",
-          "to": "links[5]",
-          "note": ""
+          "to": "links[4]",
+          "note": "an end packed in a unit not named after it names that unit"
         },
         {
           "object": "architecture.document.links[6]",
-          "status": "mapped",
-          "to": "links[6]",
-          "note": ""
+          "status": "mapped_with_loss",
+          "to": "parts.core",
+          "note": "a link between two parts packed in unit core: inside its workload, no link"
         },
         {
           "object": "architecture.document.links[7]",
           "status": "mapped",
-          "to": "links[7]",
-          "note": ""
+          "to": "links[5]",
+          "note": "an end packed in a unit not named after it names that unit"
         },
         {
           "object": "units.sweeper.egress[0]",
           "status": "mapped",
-          "to": "links[8].protocol",
+          "to": "links[6].protocol",
           "note": "a link between two units: the transport is the link's protocol; no egress"
         },
         {
           "object": "architecture.document.links[8]",
           "status": "mapped",
-          "to": "links[8]",
-          "note": ""
+          "to": "links[6]",
+          "note": "an end packed in a unit not named after it names that unit"
         },
         {
           "object": "architecture.document.links[9]",
-          "status": "mapped",
-          "to": "links[9]",
-          "note": ""
+          "status": "mapped_with_loss",
+          "to": "parts.core",
+          "note": "a link between two parts packed in unit core: inside its workload, no link"
         },
         {
           "object": "architecture.document.border",
@@ -569,10 +569,10 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/1",
-        "digest": "sha256:ef00148d419fa419dd2f8be04199f08cf210c57ba411af326a675c8db3c385ea"
+        "digest": "sha256:db8712cc6be34cf89d812edefdb7703fafa5e172c842247dff749a6e65d25024"
       },
       "counts": {
-        "mapped": 30,
+        "mapped": 28,
         "mapped_with_loss": 20,
         "refused": 0
       },
@@ -661,6 +661,12 @@
           "note": "by destination, on the pod template"
         },
         {
+          "object": "parts.sweeper.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
           "object": "parts.core.needs[0]",
           "status": "mapped_with_loss",
           "note": "model_endpoint route frontier: unbound, no binding names an engine (needs.model_endpoint.frontier.engine); no object written"
@@ -715,6 +721,12 @@
           "note": "by destination, on the pod template"
         },
         {
+          "object": "parts.core.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
           "object": "links[0]",
           "status": "mapped_with_loss",
           "note": "the target serves no port: no Service, the link has no Kubernetes form"
@@ -722,7 +734,7 @@
         {
           "object": "links[1]",
           "status": "mapped_with_loss",
-          "note": "the target serves no port: no Service, the link has no Kubernetes form"
+          "note": "the target serves no port: no Service; its network rule allows the whole unit"
         },
         {
           "object": "links[2]",
@@ -737,7 +749,7 @@
         {
           "object": "links[4]",
           "status": "mapped_with_loss",
-          "note": "the target serves no port: no Service, the link has no Kubernetes form"
+          "note": "the target serves no port: no Service; its network rule allows the whole unit"
         },
         {
           "object": "links[5]",
@@ -747,22 +759,7 @@
         {
           "object": "links[6]",
           "status": "mapped_with_loss",
-          "note": "the target serves no port: no Service, the link has no Kubernetes form"
-        },
-        {
-          "object": "links[7]",
-          "status": "mapped_with_loss",
-          "note": "the target serves no port: no Service, the link has no Kubernetes form"
-        },
-        {
-          "object": "links[8]",
-          "status": "mapped_with_loss",
-          "note": "the target serves no port: no Service, the link has no Kubernetes form"
-        },
-        {
-          "object": "links[9]",
-          "status": "mapped_with_loss",
-          "note": "the target serves no port: no Service, the link has no Kubernetes form"
+          "note": "the target serves no port: no Service; its network rule allows the whole unit"
         },
         {
           "object": "network_policy",
@@ -777,28 +774,30 @@
         },
         {
           "object": "links[0].network",
-          "status": "mapped",
-          "note": "neither end is a unit: no network rule"
-        },
-        {
-          "object": "links[1].network",
           "status": "mapped_with_loss",
           "note": "from outside the cluster: the target declares no ingress; no rule written, the default deny blocks it"
         },
         {
+          "object": "links[1].network",
+          "status": "mapped_with_loss",
+          "to": "NetworkPolicy jobs/allow-sweeper ingress[0], NetworkPolicy jobs/allow-core egress[0]",
+          "note": "no served port: the rule allows the whole unit, every port"
+        },
+        {
           "object": "links[2].network",
           "status": "mapped",
-          "note": "neither end is a unit: no network rule"
+          "note": "to a part that is no unit: no rule from the link; an egress entry of the source decides"
         },
         {
           "object": "links[3].network",
           "status": "mapped",
-          "note": "neither end is a unit: no network rule"
+          "note": "to a part that is no unit: no rule from the link; an egress entry of the source decides"
         },
         {
           "object": "links[4].network",
-          "status": "mapped",
-          "note": "to a part that is no unit: no rule from the link; an egress entry of the source decides"
+          "status": "mapped_with_loss",
+          "to": "NetworkPolicy jobs/allow-core ingress[0], NetworkPolicy jobs/allow-sweeper egress[0]",
+          "note": "no served port: the rule allows the whole unit, every port"
         },
         {
           "object": "links[5].network",
@@ -807,23 +806,9 @@
         },
         {
           "object": "links[6].network",
-          "status": "mapped",
-          "note": "neither end is a unit: no network rule"
-        },
-        {
-          "object": "links[7].network",
-          "status": "mapped",
-          "note": "neither end is a unit: no network rule"
-        },
-        {
-          "object": "links[8].network",
-          "status": "mapped",
-          "note": "to a part that is no unit: no rule from the link; an egress entry of the source decides"
-        },
-        {
-          "object": "links[9].network",
-          "status": "mapped",
-          "note": "neither end is a unit: no network rule"
+          "status": "mapped_with_loss",
+          "to": "NetworkPolicy jobs/allow-core ingress[1], NetworkPolicy jobs/allow-sweeper egress[1]",
+          "note": "no served port: the rule allows the whole unit, every port"
         },
         {
           "object": "parts.core.egress[0]",
@@ -836,9 +821,21 @@
           "note": "destination has no address: no rule written"
         },
         {
+          "object": "parts.core.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy jobs/allow-core egress[1]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
+        },
+        {
           "object": "parts.sweeper.egress[0]",
           "status": "mapped_with_loss",
           "note": "destination has no address: no rule written"
+        },
+        {
+          "object": "parts.sweeper.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy jobs/allow-sweeper egress[2]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
         }
       ]
     }

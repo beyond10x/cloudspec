@@ -28,6 +28,7 @@ spec:
         cloudspec/source-path: units.front
         egress.cloudspec/destinations: metrics.example:443
     spec:
+      automountServiceAccountToken: false
       containers:
       - name: front
         image: registry.example/front@sha256:3333333333333333333333333333333333333333333333333333333333333333

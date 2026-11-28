@@ -1,0 +1,130 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate kubernetes",
+      "status": "mapped",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:01c24cc3845b301ac3cc517de6300dcc7627208931161ed48c53ec16e4ec419a"
+      },
+      "counts": {
+        "mapped": 20,
+        "mapped_with_loss": 0,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "parts.ops",
+          "status": "mapped",
+          "to": "Namespace ops",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.controller",
+          "status": "mapped",
+          "to": "Deployment ops/controller",
+          "note": "a service"
+        },
+        {
+          "object": "parts.controller.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.controller.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.controller.ports",
+          "status": "mapped",
+          "note": "no port served on every address: no containerPort, no Service"
+        },
+        {
+          "object": "parts.controller.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.controller.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.controller.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.controller.needs[0]",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: true",
+          "note": "cluster API token mounted for the declared cluster_api need"
+        },
+        {
+          "object": "parts.worker",
+          "status": "mapped",
+          "to": "Deployment ops/worker",
+          "note": "a service"
+        },
+        {
+          "object": "parts.worker.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.worker.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.worker.ports",
+          "status": "mapped",
+          "note": "no port served on every address: no containerPort, no Service"
+        },
+        {
+          "object": "parts.worker.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.worker.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.worker.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.worker.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.ops.network",
+          "status": "mapped",
+          "to": "NetworkPolicy ops/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        }
+      ]
+    }
+  ]
+}

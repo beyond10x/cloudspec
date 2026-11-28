@@ -29,6 +29,7 @@ spec:
         cloudspec/agent-digest: sha256:d8c0e5fc773801390e7d63d84585821ee37748788f2c44c3f77df1517331f04a
         egress.cloudspec/destinations: chat-relay,owner
     spec:
+      automountServiceAccountToken: false
       containers:
       - name: operator
         image: registry.example:5000/workstation/agent-runtime@sha256:0000000000000000000000000000000000000000000000000000000000000002

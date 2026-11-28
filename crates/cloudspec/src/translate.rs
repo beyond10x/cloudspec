@@ -671,14 +671,41 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
 
     // The architecture's links; a unit's egress entry that crosses to another unit gives its link
     // the transport as `protocol`, or a link of its own when the architecture has none like it.
-    let mut links = Vec::new();
+    // A part packed in a unit not named after it runs inside that unit's workload: a link names
+    // the unit in its place, and a link between two parts of one unit stays inside it.
+    let end = |x: &str| match owner.get(x) {
+        Some(u) if parts.get(x).is_none() => str_at(u, &["name"]).unwrap_or(x).to_owned(),
+        _ => x.to_owned(),
+    };
+    let mut links: Vec<Value> = Vec::new();
     let mut used = vec![false; crossings.len()];
     for (i, l) in seq(doc.get("links")).iter().enumerate() {
         let lp = format!("architecture.document.links[{i}]");
         let field = |k: &str| at(l, &[k]).cloned().unwrap_or(Value::Null);
+        let n = links.len();
+        let ends = ["from", "to"].map(|k| end(str_at(l, &[k]).unwrap_or("")));
+        let moved = ["from", "to"]
+            .iter()
+            .zip(&ends)
+            .any(|(k, e)| str_at(l, &[k]) != Some(e.as_str()));
+        if moved && ends[0] == ends[1] {
+            step.loss(
+                &lp,
+                Some(&format!("parts.{}", ends[0])),
+                &format!(
+                    "a link between two parts packed in unit {}: inside its workload, no link",
+                    ends[0]
+                ),
+            );
+            continue;
+        }
         let mut m = Mapping::new();
         for k in LINK_FIELDS {
             m.insert(s(k), field(k));
+        }
+        if moved {
+            m.insert(s("from"), s(&ends[0]));
+            m.insert(s("to"), s(&ends[1]));
         }
         for (k, _) in entries(Some(l)) {
             if !LINK_FIELDS.contains(&k) {
@@ -701,14 +728,32 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
                 m.insert(s("protocol"), field_of(c, "transport"));
                 step.mapped(
                     str_at(c, &["object"]).unwrap_or(""),
-                    &format!("links[{i}].protocol"),
+                    &format!("links[{n}].protocol"),
                     "a link between two units: the transport is the link's protocol; no egress",
                 );
             }
         }
+        let same = |x: &Value| {
+            ["from", "to", "carries", "protocol"]
+                .iter()
+                .all(|k| x.get(k) == m.get(*k))
+        };
+        if let Some(k) = links.iter().position(same).filter(|_| moved) {
+            step.loss(
+                &lp,
+                Some(&format!("links[{k}]")),
+                "the same link as one before once its ends name the units that pack them",
+            );
+            continue;
+        }
         m.insert(s("source"), source(digest, &lp));
         links.push(Value::Mapping(m));
-        step.mapped(&lp, &format!("links[{i}]"), "");
+        let note = if moved {
+            "an end packed in a unit not named after it names that unit"
+        } else {
+            ""
+        };
+        step.mapped(&lp, &format!("links[{n}]"), note);
     }
     for (j, c) in crossings.iter().enumerate() {
         if used[j] {
@@ -721,7 +766,10 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             "a link between two units, with the transport as protocol; no egress",
         );
         links.push(map([
-            ("from", field_of(c, "from")),
+            (
+                "from",
+                str_at(c, &["from"]).map_or_else(|| field_of(c, "from"), |x| s(&end(x))),
+            ),
             ("to", field_of(c, "unit")),
             ("carries", field_of(c, "carries")),
             ("protocol", field_of(c, "transport")),

@@ -5,14 +5,30 @@ tasks:
     cmds: [{task: check}]
 
   check:
-    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, validate the planning store, then each ESS specification that exists, the layer rule of blocks/ and the vendoring script, then test the Rust crates.
+    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, validate the planning store, then each ESS specification that exists, the layer rule of blocks/, the vendoring script and the digest of the architecture check's format table, then test the Rust crates.
     cmds:
       - task: check:ci-paths
       - task: check:plan
       - task: check:spec
       - task: check:layers
       - task: check:vendor
+      - task: check:format
       - task: check:rust
+
+  check:format:
+    desc: crates/cloudspec/format/format.json, what cloudspec check knows about the architecture format, was compiled from the current blocks/ and format/table.yaml (their digests in format/SHA256SUMS). No build; on a change run task format.
+    cmds:
+      - sh scripts/format.sh --check
+
+  format:
+    desc: Compile crates/cloudspec/format/table.yaml against blocks/ (ess specify compile) into format/format.json and write format/SHA256SUMS; refused when a field of the table cites nothing in blocks/. Review the diff.
+    cmds:
+      - sh scripts/format.sh
+
+  slow:format:
+    desc: The slow lane of format.json; compile the table against blocks/ into target/format/ and compare the bytes with the committed file.
+    cmds:
+      - sh scripts/format.sh --slow
 
   check:ci-paths:
     desc: Test scripts/planning-only.sh, the filter that lets a planning-only pull request skip the gate, on both sides.
@@ -54,7 +70,7 @@ tasks:
         exit "$status"
 
   fixtures:
-    desc: Regenerate the golden outputs under fixtures/ (cloudspec/<case>, kubernetes/<case> for the bundles neutral, external, crossing, workload, network and agent; workstation, its agent units run by the agent-runtime image of fixtures/cloudspec/workstation.binding.yaml; the agenticspec 9bb5998 bundles split, operator-ui and jobs, each generated with its binding under fixtures/cloudspec/ (split.registry, operator-ui, jobs); kubernetes/refs; kubernetes/registry, the hand-written cloudspec/registry.yaml with its binding; render/golden, the page models of render/shop.yaml with and without its coverage, check result and binding, the pages under target/render) with the cloudspec binary; review the diff, the tests compare bytes.
+    desc: Regenerate the golden outputs under fixtures/ (cloudspec/<case>, kubernetes/<case> for the bundles neutral, external, crossing, workload, network and agent; workstation, its agent units run by the agent-runtime image of fixtures/cloudspec/workstation.binding.yaml; the agenticspec 9bb5998 bundles split, operator-ui and jobs, each generated with its binding under fixtures/cloudspec/ (split.registry, operator-ui, jobs); kubernetes/refs; kubernetes/registry, the hand-written cloudspec/registry.yaml with its binding; kubernetes/cluster-api, the hand-written cloudspec/cluster-api.yaml; render/golden, the page models of render/shop.yaml with and without its coverage, check result and binding, the pages under target/render) with the cloudspec binary; review the diff, the tests compare bytes.
     cmds:
       - cargo build -p cloudspec
       - rm -rf fixtures/cloudspec/neutral fixtures/kubernetes/neutral fixtures/kubernetes/refs
@@ -86,6 +102,8 @@ tasks:
         done
       - rm -rf fixtures/kubernetes/registry
       - target/debug/cloudspec generate kubernetes --from fixtures/cloudspec/registry.yaml --binding fixtures/cloudspec/registry.binding.yaml --out fixtures/kubernetes/registry > /dev/null
+      - rm -rf fixtures/kubernetes/cluster-api
+      - target/debug/cloudspec generate kubernetes --from fixtures/cloudspec/cluster-api.yaml --out fixtures/kubernetes/cluster-api > /dev/null
       - mkdir -p fixtures/render/golden target/render
       - target/debug/cloudspec render html --from fixtures/render/shop.yaml --coverage fixtures/render/shop.coverage.json --check fixtures/render/shop.check.json --binding fixtures/render/shop.binding.yaml --out target/render/shop.html --model fixtures/render/golden/shop.model.json
       - target/debug/cloudspec render html --from fixtures/render/shop.yaml --out target/render/shop.bare.html --model fixtures/render/golden/shop.bare.model.json
