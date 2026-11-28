@@ -23,15 +23,16 @@
 //!   (`one_instance`), or several in one failure domain because no spread is required
 //!   (`one_failure_domain`), or because its node pool (`pools.rs`) has one zone, or several and
 //!   only a spread over nodes is required, or that holds an exclusive volume
-//!   (`exclusive_volume`): a volume `per` it of access `read_write_once` (the default) or of
-//!   sharing `exclusive`, or a host directory. One finding per journey, part and reason; a
-//!   warning (`gate: false`), a refusal with `cloudspec check --strict`. A part of another block,
-//!   and an external part, is not judged. A workload on the host network (`network: host`) that
-//!   serves a port counts as spread over nodes, required (`story:l4-media-endpoints`): two of its
-//!   instances would bind one port of one node. A journey enters over any link, an L4 endpoint
-//!   over UDP or a port range as much as an HTTP one, and an endpoint of kind `node_address`
-//!   (`story:node-address-endpoint`): the workload behind it is judged on its nodes, and a finding
-//!   of one instance says that the failure of its node fails it.
+//!   (`exclusive_volume`): a volume `per` it or `in` it (`story:exclusive-volume-in`) of access
+//!   `read_write_once` (the default) or of sharing `exclusive`, or a host directory. One finding
+//!   per journey, part and reason; a warning (`gate: false`), a refusal with `cloudspec check
+//!   --strict`. A part of another block, and an external part, is not judged. A workload on the
+//!   host network (`network: host`) that serves a port counts as spread over nodes, required
+//!   (`story:l4-media-endpoints`): two of its instances would bind one port of one node. A
+//!   journey enters over any link, an L4 endpoint over UDP or a port range as much as an HTTP
+//!   one, and an endpoint of kind `node_address` (`story:node-address-endpoint`): the workload
+//!   behind it is judged on its nodes, and a finding of one instance says that the failure of its
+//!   node fails it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -48,7 +49,7 @@ pub const FINDING: &str = "single_point_of_failure";
 /// that declares no node pool.
 pub const JUDGED: [&str; 3] = ["instances", "spread", "exclusive_volume"];
 pub const NOT_JUDGED: [&str; 2] = ["node_pool", "zone"];
-const NOTE: &str = "instances: the replicas of a workload; spread: instances count as apart only under a required spread over node or zone, or over nodes on the host network when the workload serves a port there; exclusive_volume: a volume per the workload of access read_write_once or sharing exclusive, or a host directory. Not judged: the node pool and the zone of layer 2 each node sits in; a document judges them when it declares node pools (node_pool parts, story node-pools-in-architecture). The blast radius follows links, not containment.";
+const NOTE: &str = "instances: the replicas of a workload; spread: instances count as apart only under a required spread over node or zone, or over nodes on the host network when the workload serves a port there; exclusive_volume: a volume per or in the workload of access read_write_once or sharing exclusive, or a host directory. Not judged: the node pool and the zone of layer 2 each node sits in; a document judges them when it declares node pools (node_pool parts, story node-pools-in-architecture). The blast radius follows links, not containment.";
 /// What the check judges in a document that declares a node pool.
 pub const JUDGED_WITH_POOLS: [&str; 5] = [
     "instances",
@@ -57,7 +58,7 @@ pub const JUDGED_WITH_POOLS: [&str; 5] = [
     "node_pool",
     "zone",
 ];
-const NOTE_WITH_POOLS: &str = "instances: the replicas of a workload; spread: instances count as apart only under a required spread over node or zone, or over nodes on the host network when the workload serves a port there; exclusive_volume: a volume per the workload of access read_write_once or sharing exclusive, or a host directory; node_pool: a workload's pool is the node_pool its node.pool names, else the first its scope allows of the arch its node.arch names, else its scope's default (placement.pool, or the first of placement.pools); zone: the zones of that pool. On a pool of one zone a workload's instances share that zone whatever its spread; on a pool of several, only a required spread over zone keeps them apart in zones. A workload of no declared pool is judged by its spread alone. The blast radius follows links, not containment.";
+const NOTE_WITH_POOLS: &str = "instances: the replicas of a workload; spread: instances count as apart only under a required spread over node or zone, or over nodes on the host network when the workload serves a port there; exclusive_volume: a volume per or in the workload of access read_write_once or sharing exclusive, or a host directory; node_pool: a workload's pool is the node_pool its node.pool names, else the first its scope allows of the arch its node.arch names, else its scope's default (placement.pool, or the first of placement.pools); zone: the zones of that pool. On a pool of one zone a workload's instances share that zone whatever its spread; on a pool of several, only a required spread over zone keeps them apart in zones. A workload of no declared pool is judged by its spread alone. The blast radius follows links, not containment.";
 
 /// The resilience section of a report: the journeys, what was judged, and each part's blast
 /// radius (every part of the document, the journeys that fail when it fails, sorted).
@@ -396,14 +397,21 @@ fn reasons(pn: &str, p: &Value, parts: &[(&str, &Value)]) -> Vec<(&'static str, 
         }
     }
     for (vn, v) in parts {
+        let per = str_at(v, &["per"]) == Some(pn);
+        // story:exclusive-volume-in: a volume `in` the workload is read as one `per` it.
+        let inside = str_at(v, &["in"]) == Some(pn);
         let exclusive = str_at(v, &["block"]) == Some("resources")
-            && str_at(v, &["per"]) == Some(pn)
+            && (per || inside)
             && (matches!(str_at(v, &["access"]), Some("read_write_once") | None)
                 || str_at(v, &["sharing"]) == Some("exclusive"));
         if exclusive {
             out.push((
                 "exclusive_volume",
-                format!("{pn} holds volume {vn}, which one instance alone reaches"),
+                if per {
+                    format!("{pn} holds volume {vn}, which one instance alone reaches")
+                } else {
+                    format!("{pn} holds volume {vn}, in it, which one node alone mounts")
+                },
             ));
         }
     }

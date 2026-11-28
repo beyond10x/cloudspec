@@ -275,6 +275,81 @@ fn a_host_directory_is_an_exclusive_volume() {
     );
 }
 
+/// The search index as a volume `in` search, of the given access and sharing.
+fn index_in(name: &str, access: &str, sharing: &str) -> String {
+    journeys_with(
+        name,
+        &[(
+            "    per: search\n    access: read_write_once\n    size: 1Gi\n    sharing: exclusive\n",
+            &format!(
+                "    in: search\n    access: {access}\n    size: 1Gi\n    sharing: {sharing}\n"
+            ),
+        )],
+    )
+}
+
+#[test]
+fn a_read_write_once_volume_in_a_workload_is_an_exclusive_volume() {
+    // story:exclusive-volume-in: read as a volume per the workload is.
+    let arch = index_in("journeys-index-in", "read_write_once", "shared_read_write");
+    let (code, r) = check_with(&[], &arch);
+    assert_eq!(code, Some(0), "{r:#}");
+    let found = findings(&r["warnings"]);
+    assert!(
+        found.contains(&f("browse", "search", "exclusive_volume")),
+        "{found:?}"
+    );
+    let w = r["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["reason"] == "exclusive_volume")
+        .unwrap();
+    assert_eq!(w["gate"], false, "{w}");
+    let m = w["message"].as_str().unwrap();
+    assert!(m.contains("search-index") && m.contains("search"), "{m}");
+    let note = r["resilience"]["note"].as_str().unwrap();
+    assert!(note.contains("a volume per or in the workload"), "{note}");
+    // --strict: a refusal, as for a volume per it.
+    let (code, r) = check_with(&["--strict"], &arch);
+    assert_eq!(code, Some(1), "{r:#}");
+    assert!(
+        findings(&r["violations"]).contains(&f("browse", "search", "exclusive_volume")),
+        "{r:#}"
+    );
+    // No access named: read_write_once, the default.
+    let arch = journeys_with(
+        "journeys-index-in-default",
+        &[(
+            "    per: search\n    access: read_write_once\n    size: 1Gi\n    sharing: exclusive\n",
+            "    in: search\n    size: 1Gi\n    sharing: shared_read_write\n",
+        )],
+    );
+    let (_, r) = check_with(&[], &arch);
+    assert!(
+        findings(&r["warnings"]).contains(&f("browse", "search", "exclusive_volume")),
+        "{r:#}"
+    );
+}
+
+#[test]
+fn a_read_write_many_volume_in_a_workload_is_no_exclusive_volume() {
+    let arch = index_in(
+        "journeys-index-many",
+        "read_write_many",
+        "shared_read_write",
+    );
+    let (code, r) = check_with(&[], &arch);
+    assert_eq!(code, Some(0), "{r:#}");
+    let found = findings(&r["warnings"]);
+    assert!(
+        !found
+            .iter()
+            .any(|(_, p, x)| p == "search" && x == "exclusive_volume"),
+        "{found:?}"
+    );
+}
+
 #[test]
 fn each_broken_journey_is_refused_as_journey_broken_alone() {
     let cases: [(&str, &str, &str); 10] = [

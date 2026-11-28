@@ -1597,8 +1597,10 @@ journeys:
     zone whatever its spread, and on a pool of several zones unless the spread required is over
     `zone`;
   - holds an exclusive volume (`exclusive_volume`): a `resources` volume `per` it of access
-    `read_write_once` (the default) or sharing `exclusive`, which one instance alone reaches, or
-    a host directory (`volumes`), which ties an instance to its host.
+    `read_write_once` (the default) or sharing `exclusive`, which one instance alone reaches, a
+    volume `in` it of the same access or sharing, which one node alone mounts, or a host
+    directory (`volumes`), which ties an instance to its host. The warning names the workload
+    and the volume; a volume of access `read_write_many` and another sharing is none.
 
   One finding per journey, part and reason. A part of another block is not judged. A finding is
   a warning: the file stays valid and `cloudspec check` exits 0. With `--strict` every warning is
