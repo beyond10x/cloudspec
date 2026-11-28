@@ -1,0 +1,37 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-media
+  namespace: calls
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: media
+  annotations:
+    cloudspec/part: media
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:78ce4cb43ecc3ece39ec9a079e5e982f0097aa5eaa9d0e961c4ec2c72b68c5b4
+    cloudspec/source-path: parts.media
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: media
+  policyTypes:
+  - Ingress
+  ingress:
+  - ports:
+    - protocol: UDP
+      port: 7000
+  - ports:
+    - protocol: UDP
+      port: 20000
+      endPort: 20009
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: signalling
+    ports:
+    - protocol: UDP
+      port: 7000
+    - protocol: UDP
+      port: 20000
+      endPort: 20009

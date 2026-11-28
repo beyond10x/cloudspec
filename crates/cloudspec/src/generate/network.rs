@@ -4,11 +4,13 @@
 //! - Every namespace gets `default-deny`: every pod, no ingress, no egress.
 //! - A served port on every address (an `ingress` entry with `bind: all`, or with no bind) is
 //!   declared ingress, open to callers outside the unit: an ingress allow from any source on that
-//!   port (TCP). A port bound to loopback gets no rule.
+//!   port (TCP). A port bound to loopback gets no rule. A UDP port (`udp`, the UDP half of
+//!   `tcp_udp`) is open the same way on UDP, and a range of UDP ports whole (`port` and
+//!   `endPort`).
 //! - A link between two units (both `workloads` parts, neither external) allows ingress on the
 //!   target from the source's pods and egress on the source to the target's pods, on the target's
-//!   served ports (TCP). A target that serves no port on every address gets a rule for the whole
-//!   unit, mapped with loss.
+//!   served ports (TCP, UDP, a range whole). A target that serves no port on every address gets
+//!   a rule for the whole unit, mapped with loss.
 //! - An egress entry with an address (its own `address`, the `reach.address` of the external part
 //!   its `to` names, or a destination name that is an address) allows egress to that address: an
 //!   IP or a CIDR becomes an `ipBlock`, with its port when one is written; `{namespace, labels}`
@@ -402,6 +404,11 @@ fn ports(proto: &str, ps: &[u64]) -> Value {
     )
 }
 
+/// A NetworkPolicy port of a range of UDP ports: `port` its first, `endPort` its last.
+fn udp_range_port(a: u64, b: u64) -> Value {
+    map([("protocol", s("UDP")), ("port", n(a)), ("endPort", n(b))])
+}
+
 fn rule(side: &str, peers: Value, ps: Option<Value>) -> Value {
     let mut m = Mapping::new();
     m.insert(s(side), peers);
@@ -500,7 +507,7 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
     let mut rules: BTreeMap<&str, Rules> = BTreeMap::new();
     let mut open: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for (un, (ns, p)) in &units {
-        let (all, _) = served(p).unwrap_or_default();
+        let all = served(p).unwrap_or_default().all;
         for (k, port) in all.iter().enumerate() {
             let r = rules.entry(un).or_default();
             r.ingress
@@ -520,6 +527,41 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
             );
             open.entry(un).or_default().push(to);
         }
+        // UDP ports and ranges (`story:l4-media-endpoints`), each open to any source; a range
+        // whole, `port` to `endPort`.
+        for (i, x) in seq(p.get("ports")).iter().enumerate() {
+            let (obj, entry, what) = if let Some((a, b)) = crate::arch::udp_range(x) {
+                (
+                    format!("parts.{un}.ports[{i}].udp_range"),
+                    udp_range_port(a, b),
+                    format!("UDP ports {a}-{b}"),
+                )
+            } else if let Some(u) = crate::arch::udp_port(x) {
+                (
+                    format!("parts.{un}.ports[{i}].udp"),
+                    map([("protocol", s("UDP")), ("port", n(u))]),
+                    format!("UDP port {u}"),
+                )
+            } else {
+                continue;
+            };
+            let r = rules.entry(un).or_default();
+            r.ingress.push(map([("ports", list(vec![entry]))]));
+            let to = format!(
+                "NetworkPolicy {ns}/{} ingress[{}]",
+                policy_name(un),
+                r.ingress.len() - 1
+            );
+            written(
+                step,
+                net,
+                &obj,
+                &to,
+                &format!("declared ingress: served on every address, open to any source on {what}"),
+                None,
+            );
+            open.entry(un).or_default().push(to);
+        }
     }
     for (i, l) in seq(arch.get("links")).iter().enumerate() {
         let obj = format!("links[{i}].network");
@@ -527,8 +569,19 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
         let to = str_at(l, &["to"]).unwrap_or("");
         match (units.get(from), units.get(to)) {
             (Some((fns, _)), Some((tns, tp))) => {
-                let ps: Vec<u64> = served(tp).map(|(all, _)| all).unwrap_or_default();
-                let ps = (!ps.is_empty()).then(|| ports("TCP", &ps));
+                let sv = served(tp).unwrap_or_default();
+                let mut ps: Vec<Value> = sv
+                    .all
+                    .iter()
+                    .map(|p| map([("protocol", s("TCP")), ("port", n(*p))]))
+                    .collect();
+                ps.extend(
+                    sv.udp
+                        .iter()
+                        .map(|p| map([("protocol", s("UDP")), ("port", n(*p))])),
+                );
+                ps.extend(sv.ranges.iter().map(|(a, b)| udp_range_port(*a, *b)));
+                let ps = (!ps.is_empty()).then(|| list(ps));
                 let loss = ps.is_none().then_some(
                     "no served port: the rule allows the whole unit, every port",
                 );
@@ -657,7 +710,8 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
             );
         }
         match (p.get("network").map(|v| v.as_str()), net.enforce) {
-            (None, _) => {}
+            // The host network is a placement need, written with the workload.
+            (None, _) | (Some(Some("host")), _) => {}
             (Some(Some("isolated")), Some(Enforce::Enforced)) => step.mapped(
                 &format!("{pp}.network"),
                 "",

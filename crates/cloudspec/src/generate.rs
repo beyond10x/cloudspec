@@ -8,7 +8,8 @@
 //! `tolerations` are the pod's ([`tolerate`]). A `node_pool` part writes no object (loss). A
 //! `workloads` part of kind `service` becomes
 //! a StatefulSet when a `resources` volume is `per` it (one volumeClaimTemplate per volume), else
-//! a Deployment, in the namespace of the scope it is `in`; a Service only for the ports it serves
+//! a Deployment (of shape `job`, `schedule` or `daemon` a Job, a CronJob or a DaemonSet, which has
+//! no `replicas`), in the namespace of the scope it is `in`; a Service only for the ports it serves
 //! on every address (a port bound to loopback gets none); a port's Service port is its
 //! `published` number when it has one, its `targetPort` and containerPort the number it is served
 //! on, and a frontend's `forward` names the published number. A StatefulSet is also governed by a
@@ -76,6 +77,15 @@
 //!
 //! The network rules of the units (default deny, one allow rule per link and per addressed egress
 //! destination) are written by [`network`].
+//!
+//! Below HTTP (`story:l4-media-endpoints`): a `udp` port is a containerPort and a Service port of
+//! `protocol: UDP`; a `tcp_udp` port both protocols (Service ports `<name>-tcp`, `<name>-udp`); a
+//! `udp_range` one containerPort of protocol UDP per number and no Service port, with loss. A
+//! dedicated endpoint is a Service of type LoadBalancer before the one workload its links reach
+//! ([`load_balancer`], `dedicated_endpoint_unmapped` otherwise); an endpoint that is not dedicated
+//! keeps `block_unmapped`. A workload that needs `network: host` gets `hostNetwork: true` and
+//! `dnsPolicy: ClusterFirstWithHostNet` when the binding grants it (`grants.host_network`), and is
+//! refused at admission otherwise (`host_network_ungranted`).
 
 pub mod files;
 pub mod network;
@@ -234,89 +244,165 @@ fn serving(p: &Value) -> Vec<&Value> {
         .collect()
 }
 
-/// The TCP port of a served entry: `port`, or `tcp` (`story:socket-ports`).
+/// The TCP port of a served entry: `port`, `tcp` (`story:socket-ports`) or `tcp_udp`
+/// (`story:l4-media-endpoints`).
 fn tcp(x: &Value) -> Option<u64> {
-    at(x, &["port"]).or(at(x, &["tcp"])).and_then(Value::as_u64)
+    at(x, &["port"])
+        .or(at(x, &["tcp"]))
+        .or(at(x, &["tcp_udp"]))
+        .and_then(Value::as_u64)
 }
 
-/// A workload's served TCP ports: those on every address and those on loopback only; `None` when
-/// an entry is neither a number, `{port, bind}`, `{tcp, bind?}` (no bind: every address) nor a
-/// unix or fifo port (skipped: it has no TCP address; [`workload`] refuses it).
-fn served(p: &Value) -> Option<(Vec<u64>, Vec<u64>)> {
-    let (mut all, mut lo) = (Vec::new(), Vec::new());
+/// A workload's served ports: TCP on every address (`all`) and on loopback only (`lo`), UDP
+/// (`udp`, from `udp` and `tcp_udp`; a `tcp_udp` port is in `all` too) and UDP ranges
+/// (`ranges`), each in document order.
+#[derive(Default)]
+pub(crate) struct Served {
+    pub all: Vec<u64>,
+    pub lo: Vec<u64>,
+    pub udp: Vec<u64>,
+    pub ranges: Vec<(u64, u64)>,
+}
+
+impl Served {
+    /// Whether a Service carries any of its ports: a TCP port on every address or a UDP port.
+    fn service(&self) -> bool {
+        !self.all.is_empty() || !self.udp.is_empty()
+    }
+}
+
+/// A workload's served ports; `None` when an entry is neither a number, `{port, bind}`, `{tcp,
+/// bind?}` (no bind: every address), `{udp}`, `{tcp_udp}`, `{udp_range}` nor a unix or fifo port
+/// (skipped: it has no network address; [`workload`] refuses it).
+pub(crate) fn served(p: &Value) -> Option<Served> {
+    let mut out = Served::default();
     for x in serving(p) {
         if crate::arch::socket(x).is_some() {
+            continue;
+        }
+        if let Some(r) = crate::arch::udp_range(x) {
+            out.ranges.push(r);
+            continue;
+        }
+        if let Some(u) = crate::arch::udp_port(x) {
+            out.udp.push(u);
+            if x.get("tcp_udp").is_some() {
+                out.all.push(u);
+            }
             continue;
         }
         let port = tcp(x);
         let bind = str_at(x, &["bind"]).or(x.get("tcp").map(|_| "all"));
         match (x.as_u64(), port, bind) {
-            (Some(v), _, _) | (None, Some(v), Some("all")) => all.push(v),
-            (None, Some(v), Some("loopback")) => lo.push(v),
+            (Some(v), _, _) | (None, Some(v), Some("all")) => out.all.push(v),
+            (None, Some(v), Some("loopback")) => out.lo.push(v),
             _ => return None,
         }
     }
-    Some((all, lo))
+    Some(out)
 }
 
-/// The Service ports of a workload: `port` and `targetPort`, a `name` from the port's own name
-/// (lower case, any other character than a letter, a digit or `-` as `-`; unique, else with the
-/// port appended; `port-<n>` when the Service has several ports and the port has no name), and
+/// The Service ports of a workload for its TCP ports `tcps` and UDP ports `udps`: `port` and
+/// `targetPort`, a `name` from the port's own name (lower case, any other character than a
+/// letter, a digit or `-` as `-`; `-tcp` and `-udp` appended for the two halves of a `tcp_udp`
+/// port; unique, else with the port appended; `port-<n>` for TCP and `udp-<n>` for UDP when the
+/// Service has several ports and the port has no name), `protocol: UDP` on a UDP port, and
 /// `appProtocol` when the port's protocol is `http` or `https`. The Service port is the number
 /// callers name, `published` when the port declares it (`story:port-published`), and
 /// `targetPort` the number it is served on.
-fn service_ports(p: &Value, ports: &[u64]) -> Vec<Value> {
-    let own = |port: u64, k: &str| {
-        serving(p)
-            .into_iter()
-            .filter(|x| tcp(x) == Some(port))
-            .find_map(|x| str_at(x, &[k]))
-    };
+fn service_ports(p: &Value, tcps: &[u64], udps: &[u64]) -> Vec<Value> {
+    let total = tcps.len() + udps.len();
     let mut used = std::collections::BTreeSet::new();
-    ports
+    let mut out = Vec::new();
+    for (udp, x) in tcps
         .iter()
-        .map(|&x| {
-            let pubn = serving(p)
+        .map(|x| (false, *x))
+        .chain(udps.iter().map(|x| (true, *x)))
+    {
+        let same = |y: &&Value| {
+            if udp {
+                crate::arch::udp_port(y) == Some(x)
+            } else {
+                tcp(y) == Some(x)
+            }
+        };
+        let pubn = if udp {
+            x
+        } else {
+            serving(p)
                 .into_iter()
                 .filter(|y| tcp(y) == Some(x))
                 .find_map(crate::arch::published_port)
-                .unwrap_or(x);
-            let mut m = Mapping::new();
-            let label: Option<String> = own(x, "name")
-                .map(|v| {
-                    v.to_lowercase()
-                        .chars()
-                        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-                        .collect::<String>()
-                        .trim_matches('-')
-                        .to_owned()
-                })
-                .filter(|v| !v.is_empty() && v.len() <= 50);
-            let name = match label {
-                Some(v) if !used.contains(&v) => Some(v),
-                Some(v) => Some(format!("{v}-{pubn}")),
-                None => (ports.len() > 1).then(|| format!("port-{pubn}")),
-            };
-            if let Some(v) = name {
-                used.insert(v.clone());
-                m.insert(s("name"), s(&v));
-            }
-            m.insert(s("port"), n(pubn));
-            m.insert(s("targetPort"), n(x));
-            if let Some(proto @ ("http" | "https")) = own(x, "protocol") {
-                m.insert(s("appProtocol"), s(proto));
-            }
-            Value::Mapping(m)
-        })
-        .collect()
+                .unwrap_or(x)
+        };
+        let both = serving(p)
+            .into_iter()
+            .filter(same)
+            .any(|y| y.get("tcp_udp").is_some());
+        let mut m = Mapping::new();
+        let label: Option<String> = serving(p)
+            .into_iter()
+            .filter(same)
+            .find_map(|y| str_at(y, &["name"]))
+            .map(|v| {
+                v.to_lowercase()
+                    .chars()
+                    .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+                    .collect::<String>()
+                    .trim_matches('-')
+                    .to_owned()
+            })
+            .filter(|v| !v.is_empty() && v.len() <= 50)
+            .map(|v| match (both, udp) {
+                (true, true) => format!("{v}-udp"),
+                (true, false) => format!("{v}-tcp"),
+                _ => v,
+            });
+        let name = match label {
+            Some(v) if !used.contains(&v) => Some(v),
+            Some(v) => Some(format!("{v}-{pubn}")),
+            None if udp => (total > 1).then(|| format!("udp-{pubn}")),
+            None => (total > 1).then(|| format!("port-{pubn}")),
+        };
+        if let Some(v) = name {
+            used.insert(v.clone());
+            m.insert(s("name"), s(&v));
+        }
+        m.insert(s("port"), n(pubn));
+        m.insert(s("targetPort"), n(x));
+        if udp {
+            m.insert(s("protocol"), s("UDP"));
+        } else if let Some(proto @ ("http" | "https")) = serving(p)
+            .into_iter()
+            .filter(|y| tcp(y) == Some(x))
+            .find_map(|y| str_at(y, &["protocol"]))
+        {
+            m.insert(s("appProtocol"), s(proto));
+        }
+        out.push(Value::Mapping(m));
+    }
+    out
 }
 
 /// Whether a workload serves a port on every address through a Service: a job or a schedule has
-/// none, and a process workload (refused) has no Service.
+/// none, a process workload (refused) has none, and a UDP range alone gets none.
 pub(crate) fn serves(p: &Value) -> bool {
     str_at(p, &["kind"]) != Some("process")
         && !matches!(str_at(p, &["shape"]), Some("job" | "schedule"))
-        && served(p).is_some_and(|(all, _)| !all.is_empty())
+        && served(p).is_some_and(|x| x.service())
+}
+
+/// Whether a link reaches a range of UDP ports of its target (`to_port` the name of a
+/// `udp_range` port, or a number inside one), which no Service carries.
+fn to_range(target: &Value, l: &Value) -> bool {
+    let to_port = l.get("to_port");
+    serving(target).into_iter().any(|x| {
+        crate::arch::udp_range(x).is_some_and(|(a, b)| match to_port {
+            Some(Value::String(name)) => str_at(x, &["name"]) == Some(name.as_str()),
+            Some(v) => v.as_u64().is_some_and(|n| (a..=b).contains(&n)),
+            None => false,
+        })
+    })
 }
 
 pub fn generate(
@@ -380,6 +466,27 @@ pub fn generate(
             );
         }
     }
+    for (i, g) in seq(binding.and_then(|b| at(b, &["grants", "host_network"])))
+        .iter()
+        .enumerate()
+    {
+        let gp = format!("binding.grants.host_network[{i}]");
+        let name = text(g).unwrap_or_default();
+        let needs = parts.iter().any(|(pn, p)| {
+            *pn == name
+                && str_at(p, &["block"]) == Some("workloads")
+                && str_at(p, &["network"]) == Some("host")
+        });
+        if needs {
+            step.mapped(&gp, "", &format!("grants {name} the host network it needs"));
+        } else {
+            step.loss(
+                &gp,
+                None,
+                &format!("grants the host network to {name}, which does not need it (network: host); nothing written"),
+            );
+        }
+    }
     let block = |name: &str| {
         parts
             .iter()
@@ -387,6 +494,8 @@ pub fn generate(
             .and_then(|(_, p)| str_at(p, &["block"]))
     };
     let mut out = Vec::new();
+    // The dedicated endpoints written, each with its Service as coverage names it.
+    let mut balancers: BTreeMap<&str, String> = BTreeMap::new();
 
     for (pn, p) in &parts {
         let pp = format!("parts.{pn}");
@@ -462,6 +571,13 @@ pub fn generate(
                 None,
                 &format!("a node pool of the target has no object in plain manifests: the target makes its nodes (arch, zones, machines, limits, taints) and labels each cloudspec/pool: {pn}, which a workload's pool affinity selects"),
             ),
+            Some("endpoints") if crate::arch::dedicated(p) => {
+                let links = seq(arch.get("links"));
+                if let Some(to) = load_balancer(&mut step, &mut out, &parts, links, pn, p, &prov)
+                {
+                    balancers.insert(pn, to);
+                }
+            }
             _ => step.refuse(
                 &pp,
                 "block_unmapped",
@@ -474,6 +590,20 @@ pub fn generate(
         let to = str_at(l, &["to"]).unwrap_or("");
         let obj = format!("links[{i}]");
         let service = format!("Service {to}");
+        let target = parts.iter().find(|(pn, _)| *pn == to).map(|(_, p)| *p);
+        let plain = l.get("data").is_none();
+        if let (Some(lb), true) = (balancers.get(to), plain) {
+            step.mapped(&obj, lb, "reaches the endpoint's own load balancer");
+            continue;
+        }
+        if plain && target.is_some_and(|t| to_range(t, l)) {
+            step.loss(
+                &obj,
+                None,
+                "to a range of UDP ports: a Service cannot carry a range; the caller reaches the target's pods at their own address (on the host network, the node's)",
+            );
+            continue;
+        }
         let (reach, note) = if parts.iter().any(|(pn, p)| *pn == to && serves(p)) {
             (Some(service.as_str()), "reaches the target's served ports")
         } else if network::between_units(arch, l) {
@@ -505,7 +635,13 @@ pub fn generate(
     }
     for x in seq(arch.get("border")) {
         let b = x.as_str().unwrap_or("");
-        if parts.iter().any(|(pn, p)| *pn == b && serves(p)) {
+        if let Some(lb) = balancers.get(b) {
+            step.mapped(
+                &format!("border.{b}"),
+                lb,
+                "faces outside through its own load balancer",
+            );
+        } else if parts.iter().any(|(pn, p)| *pn == b && serves(p)) {
             step.mapped(&format!("border.{b}"), &format!("Service {b}"), "");
         } else {
             step.loss(
@@ -684,21 +820,22 @@ fn workload(
             return;
         }
     };
-    let shape = if agent {
-        str_at(p, &["shape"]).unwrap_or("service")
-    } else {
+    let shape = if frontend {
         "service"
+    } else {
+        str_at(p, &["shape"]).unwrap_or("service")
     };
     let kind = match shape {
         "service" if vols.is_empty() => "Deployment",
         "service" => "StatefulSet",
         "job" => "Job",
         "schedule" => "CronJob",
+        "daemon" if !agent => "DaemonSet",
         _ => {
             step.refuse(
                 &format!("{pp}.shape"),
                 "shape_unknown",
-                "shapes of an agent workload: service, job, schedule",
+                "shapes of an agent workload: service, job, schedule; of a service also daemon",
             );
             return;
         }
@@ -800,12 +937,21 @@ fn workload(
         step.mapped(
             &pp,
             &format!("{kind} {ns}/{pn}"),
-            if vols.is_empty() {
-                "a service"
-            } else {
-                "a service with a volume per instance"
+            match shape {
+                "job" => "a service of shape job: runs to its end",
+                "schedule" => "a service of shape schedule: a job started on its calendar",
+                "daemon" => "a service of shape daemon: one pod on each node",
+                _ if vols.is_empty() => "a service",
+                _ => "a service with a volume per instance",
             },
         );
+        if kind == "DaemonSet" && p.get("replicas").is_some() {
+            step.loss(
+                &format!("{pp}.replicas"),
+                None,
+                "a DaemonSet runs one pod on each node: replicas is not written",
+            );
+        }
     }
 
     let need = str_at(p, &["isolation"]).unwrap_or("none");
@@ -823,6 +969,27 @@ fn workload(
             );
             return;
         }
+    }
+    // The host network is a placement need the binding grants per workload
+    // (`story:l4-media-endpoints`); admission refuses it ungranted.
+    let host_network = str_at(p, &["network"]) == Some("host");
+    if host_network {
+        let granted = seq(binding.and_then(|b| at(b, &["grants", "host_network"])))
+            .iter()
+            .any(|g| g.as_str() == Some(pn));
+        if !granted {
+            step.refuse(
+                &format!("{pp}.network"),
+                "host_network_ungranted",
+                &format!("{pn} needs its node's network (network: host), a placement need the binding grants per workload, and the binding does not grant it (grants.host_network)"),
+            );
+            return;
+        }
+        step.loss(
+            &format!("{pp}.network"),
+            Some(HOST_NETWORK),
+            "the need network: host, granted by the binding (grants.host_network): the pod runs on its node's network and its ports are the node's, so no two instances that serve a port share a node; dnsPolicy ClusterFirstWithHostNet keeps the cluster's names; the network rules of most network plugins do not select a pod on the host network",
+        );
     }
 
     let mut container = Mapping::new();
@@ -863,14 +1030,15 @@ fn workload(
             );
         }
     }
-    let Some((ports, loopback)) = served(p) else {
+    let Some(sv) = served(p) else {
         step.refuse(
             &format!("{pp}.ports"),
             "port_form",
-            "a port is a number, `{port, bind}` with bind loopback or all, `{tcp, bind?}`, `{unix}` or `{fifo}`",
+            "a port is a number, `{port, bind}` with bind loopback or all, `{tcp, bind?}`, `{udp}`, `{tcp_udp}`, `{udp_range}`, `{unix}` or `{fifo}`",
         );
         return;
     };
+    let (ports, loopback) = (&sv.all, &sv.lo);
     let lo_note = if loopback.is_empty() {
         ""
     } else {
@@ -882,38 +1050,71 @@ fn workload(
         .filter_map(|x| Some((tcp(x)?, crate::arch::published_port(x)?)))
         .map(|(t, q)| format!("; port {t} published on {q}: Service port {q}, targetPort {t}"))
         .collect();
-    let lo_note = format!("{lo_note}{}", published.concat());
+    // Ports below HTTP (`story:l4-media-endpoints`): UDP, and one port on TCP and UDP.
+    let udp_notes: Vec<String> = serving(p)
+        .into_iter()
+        .filter_map(|x| {
+            let u = crate::arch::udp_port(x)?;
+            Some(if x.get("tcp_udp").is_some() {
+                format!("; port {u} on TCP and UDP (tcp_udp): a containerPort and a Service port of each protocol")
+            } else {
+                format!("; UDP port {u}: a containerPort and a Service port of protocol UDP")
+            })
+        })
+        .collect();
+    let lo_note = format!("{lo_note}{}{}", published.concat(), udp_notes.concat());
     let lo_note = lo_note.as_str();
     let headless = format!("{pn}{HEADLESS}");
-    if ports.is_empty() && kind == "StatefulSet" {
+    // Each range of UDP ports: one containerPort per number, and no Service port, with loss.
+    for (i, x) in seq(p.get("ports")).iter().enumerate() {
+        if let Some((a, b)) = crate::arch::udp_range(x) {
+            step.loss(
+                &format!("{pp}.ports[{i}]"),
+                Some(&format!("containerPort {a}-{b} (UDP)")),
+                &format!("UDP ports {a}-{b}: a containerPort of protocol UDP each; a Service cannot carry a range, so no Service port: callers reach the pods at their own address (on the host network, the node's)"),
+            );
+        }
+    }
+    let mut container_ports: Vec<Value> = ports
+        .iter()
+        .map(|x| map([("containerPort", n(*x))]))
+        .collect();
+    let udp_numbers = sv
+        .udp
+        .iter()
+        .copied()
+        .chain(sv.ranges.iter().flat_map(|(a, b)| *a..=*b));
+    container_ports
+        .extend(udp_numbers.map(|x| map([("containerPort", n(x)), ("protocol", s("UDP"))])));
+    if !container_ports.is_empty() {
+        container.insert(s("ports"), list(container_ports));
+    }
+    if !sv.service() && sv.ranges.is_empty() && kind == "StatefulSet" {
         step.mapped(
             &format!("{pp}.ports"),
             &format!("Service {headless}"),
             &format!("no port served on every address: no containerPort, no ClusterIP Service; the governing Service {headless} of the StatefulSet has no port{lo_note}"),
         );
-    } else if ports.is_empty() {
+    } else if !sv.service() && !sv.ranges.is_empty() {
+        step.mapped(
+            &format!("{pp}.ports"),
+            "containerPort",
+            &format!("no port a Service carries: the containerPorts of its UDP ranges, no Service{lo_note}"),
+        );
+    } else if !sv.service() {
         step.mapped(
             &format!("{pp}.ports"),
             "",
             &format!("no port served on every address: no containerPort, no Service{lo_note}"),
         );
     } else {
-        container.insert(
-            s("ports"),
-            list(
-                ports
-                    .iter()
-                    .map(|x| map([("containerPort", n(*x))]))
-                    .collect(),
-            ),
-        );
         if kind == "StatefulSet" {
             step.mapped(
                 &format!("{pp}.ports"),
                 &format!("containerPort, Service {pn} and Service {headless}"),
                 &format!("Service {pn} (ClusterIP) carries the ingress; Service {headless} (clusterIP: None) is the governing Service of the StatefulSet{lo_note}"),
             );
-        } else if shape == "service" {
+        } else if matches!(shape, "service" | "daemon") {
             step.mapped(
                 &format!("{pp}.ports"),
                 &format!("containerPort and Service {pn}"),
@@ -1012,7 +1213,7 @@ fn workload(
             step.mapped(&obj, probe, &format!("{via}exec: runs in the container"));
             continue;
         }
-        let any: Vec<u64> = ports.iter().chain(&loopback).copied().collect();
+        let any: Vec<u64> = ports.iter().chain(loopback.iter()).copied().collect();
         let port = at(c, &["port"])
             .and_then(Value::as_u64)
             .or(match any.as_slice() {
@@ -1240,6 +1441,7 @@ fn workload(
         container.insert(s("env"), list(env));
     }
     secret_files(step, &pp, p, ns, &mut mounts, &mut pod_volumes);
+    scratch(step, &pp, p, &mut mounts, &mut pod_volumes);
     if !mounts.is_empty() {
         container.insert(s("volumeMounts"), list(mounts));
     }
@@ -1340,6 +1542,10 @@ fn workload(
         pod.insert(s("restartPolicy"), s("Never"));
     }
     pod.insert(s("containers"), list(vec![Value::Mapping(container)]));
+    if host_network {
+        pod.insert(s("hostNetwork"), Value::Bool(true));
+        pod.insert(s("dnsPolicy"), s("ClusterFirstWithHostNet"));
+    }
     place(&mut pod, placement);
     node_place(step, &mut pod, &pp, p, placement);
     spread(step, &mut pod, &pp, p, &selector);
@@ -1373,6 +1579,10 @@ fn workload(
                 spec.insert(s("jobTemplate"), map([("spec", job)]));
             }
         }
+        "DaemonSet" => {
+            spec.insert(s("selector"), map([("matchLabels", selector.clone())]));
+            spec.insert(s("template"), template);
+        }
         _ => {
             spec.insert(s("replicas"), replicas);
             if kind == "StatefulSet" {
@@ -1398,7 +1608,7 @@ fn workload(
             ("spec", Value::Mapping(spec)),
         ]),
     });
-    if !ports.is_empty() && !matches!(kind, "Job" | "CronJob") {
+    if sv.service() && !matches!(kind, "Job" | "CronJob") {
         out.push(Manifest {
             file: format!("service-{ns}-{pn}.yaml"),
             doc: map([
@@ -1409,7 +1619,7 @@ fn workload(
                     "spec",
                     map([
                         ("selector", selector.clone()),
-                        ("ports", list(service_ports(p, &ports))),
+                        ("ports", list(service_ports(p, ports, &sv.udp))),
                     ]),
                 ),
             ]),
@@ -1419,8 +1629,8 @@ fn workload(
         let mut spec = Mapping::new();
         spec.insert(s("clusterIP"), s("None"));
         spec.insert(s("selector"), selector);
-        if !ports.is_empty() {
-            spec.insert(s("ports"), list(service_ports(p, &ports)));
+        if sv.service() {
+            spec.insert(s("ports"), list(service_ports(p, ports, &sv.udp)));
         }
         out.push(Manifest {
             file: format!("service-{ns}-{headless}.yaml"),
@@ -1431,7 +1641,7 @@ fn workload(
                 ("spec", Value::Mapping(spec)),
             ]),
         });
-        let ingress = if ports.is_empty() {
+        let ingress = if !sv.service() {
             "it serves no port on every address, so no ClusterIP Service is written".to_owned()
         } else {
             format!("Service {ns}/{pn} (ClusterIP) carries its ingress")
@@ -1446,6 +1656,147 @@ fn workload(
 
 /// The suffix of the headless governing Service of a StatefulSet (`serviceName`).
 const HEADLESS: &str = "-headless";
+
+/// What the pod spec of a workload granted the host network holds.
+const HOST_NETWORK: &str = "hostNetwork: true, dnsPolicy: ClusterFirstWithHostNet";
+
+/// A dedicated endpoint (`story:l4-media-endpoints`): a Service of type LoadBalancer named after
+/// the endpoint, in the namespace of the one workload its links reach, selecting that workload's
+/// pods, on the ports the links name by `to_port` (every served port when a link names none),
+/// each with its protocols; a range has no Service port (loss). The Service as coverage names it,
+/// or `None` when refused (`dedicated_endpoint_unmapped`).
+#[allow(clippy::too_many_arguments)]
+fn load_balancer(
+    step: &mut Step,
+    out: &mut Vec<Manifest>,
+    parts: &[(&str, &Value)],
+    links: &[Value],
+    pn: &str,
+    p: &Value,
+    prov: &[(String, String)],
+) -> Option<String> {
+    let pp = format!("parts.{pn}");
+    let reach: Vec<&Value> = links
+        .iter()
+        .filter(|l| str_at(l, &["from"]) == Some(pn))
+        .collect();
+    let mut targets: Vec<&str> = reach.iter().filter_map(|l| str_at(l, &["to"])).collect();
+    targets.sort_unstable();
+    targets.dedup();
+    let workload = |t: &str| {
+        parts
+            .iter()
+            .find(|(n, _)| *n == t)
+            .map(|(_, x)| *x)
+            .filter(|x| {
+                str_at(x, &["block"]) == Some("workloads")
+                    && str_at(x, &["kind"]) != Some("process")
+                    && x.get("external").and_then(Value::as_bool) != Some(true)
+            })
+    };
+    let (target, tp) = match targets.as_slice() {
+        [t] if workload(t).is_some() => (*t, workload(t)?),
+        _ => {
+            step.refuse(
+                &pp,
+                "dedicated_endpoint_unmapped",
+                &format!("a dedicated endpoint is a LoadBalancer Service before the one workload its links reach; {pn} reaches {}", if targets.is_empty() { "nothing".to_owned() } else { targets.join(", ") }),
+            );
+            return None;
+        }
+    };
+    let ns = str_at(tp, &["in"]).unwrap_or("");
+    let entries = serving(tp);
+    let mut chosen: Vec<&Value> = Vec::new();
+    for l in &reach {
+        let picked: Vec<&Value> = match l.get("to_port") {
+            None => entries.clone(),
+            Some(Value::String(name)) => entries
+                .iter()
+                .copied()
+                .filter(|x| str_at(x, &["name"]) == Some(name.as_str()))
+                .collect(),
+            Some(v) => {
+                let num = v.as_u64();
+                entries
+                    .iter()
+                    .copied()
+                    .filter(|x| {
+                        num.is_some_and(|q| {
+                            crate::arch::published_port(x) == Some(q)
+                                || crate::arch::udp_port(x) == Some(q)
+                                || crate::arch::udp_range(x)
+                                    .is_some_and(|(a, b)| (a..=b).contains(&q))
+                        })
+                    })
+                    .collect()
+            }
+        };
+        for x in picked {
+            if !chosen.iter().any(|c| std::ptr::eq(*c, x)) {
+                chosen.push(x);
+            }
+        }
+    }
+    let tcps: Vec<u64> = chosen
+        .iter()
+        .filter(|x| str_at(x, &["bind"]) != Some("loopback"))
+        .filter_map(|x| tcp(x).or(x.as_u64()))
+        .collect();
+    let udps: Vec<u64> = chosen
+        .iter()
+        .filter_map(|x| crate::arch::udp_port(x))
+        .collect();
+    let ranges: Vec<String> = chosen
+        .iter()
+        .filter_map(|x| crate::arch::udp_range(x))
+        .map(|(a, b)| format!("{a}-{b}"))
+        .collect();
+    if tcps.is_empty() && udps.is_empty() {
+        step.refuse(
+            &pp,
+            "dedicated_endpoint_unmapped",
+            &format!("a dedicated endpoint is a LoadBalancer Service, and the ports of {target} its links reach hold none a Service carries (a range of UDP ports has no Service port)"),
+        );
+        return None;
+    }
+    let to = format!("Service {ns}/{pn} (LoadBalancer)");
+    out.push(Manifest {
+        file: format!("service-{ns}-{pn}.yaml"),
+        doc: map([
+            ("apiVersion", s("v1")),
+            ("kind", s("Service")),
+            ("metadata", meta(pn, Some(ns), pn, prov, None)),
+            (
+                "spec",
+                map([
+                    ("type", s("LoadBalancer")),
+                    ("selector", map([("app.kubernetes.io/name", s(target))])),
+                    ("ports", list(service_ports(tp, &tcps, &udps))),
+                ]),
+            ),
+        ]),
+    });
+    let layer = str_at(p, &["layer"]).unwrap_or("l7");
+    let mixed = if !tcps.is_empty() && !udps.is_empty() {
+        "; TCP and UDP on one load balancer (mixed protocols, Kubernetes 1.26 or later)"
+    } else {
+        ""
+    };
+    let note = format!(
+        "a load balancer of its own (dedicated, layer {layer}) before the pods of {target}{mixed}"
+    );
+    if ranges.is_empty() {
+        step.mapped(&pp, &to, &note);
+    } else {
+        step.loss(
+            &pp,
+            Some(&to),
+            &format!("{note}; a Service cannot carry a range: UDP ports {} have no port of the load balancer", ranges.join(", ")),
+        );
+    }
+    Some(to)
+}
 
 /// Where an agent workload's document is mounted, the name of its pod volume and the annotation
 /// that carries its digest.
@@ -1568,6 +1919,47 @@ fn secret_files(
             &format!(
                 "mounted read-only, {what}; by name, never a value; {}",
                 crate::config::required(ns, f.secret, f.key)
+            ),
+        );
+    }
+}
+
+/// The `scratch` of a service, an agent or a frontend (`story:workload-scratch-directories`): an
+/// `emptyDir` volume each, mounted read-write at its path; `size` as `sizeLimit`, memory as
+/// `medium: Memory`.
+fn scratch(
+    step: &mut Step,
+    pp: &str,
+    p: &Value,
+    mounts: &mut Vec<Value>,
+    volumes: &mut Vec<Value>,
+) {
+    for (i, d) in crate::config::scratch(p) {
+        let name = format!("scratch-{i}");
+        mounts.push(map([("name", s(&name)), ("mountPath", s(d.path))]));
+        let mut dir = Mapping::new();
+        if d.memory {
+            dir.insert(s("medium"), s("Memory"));
+        }
+        if let Some(z) = d.size {
+            dir.insert(s("sizeLimit"), s(z));
+        }
+        volumes.push(map([("name", s(&name)), ("emptyDir", Value::Mapping(dir))]));
+        let medium = if d.memory {
+            "in memory (tmpfs), counted against the container's memory limit"
+        } else {
+            "on the node's disk"
+        };
+        let size = match d.size {
+            Some(z) => format!("; at most {z}, the pod is evicted beyond it"),
+            None => String::new(),
+        };
+        step.mapped(
+            &format!("{pp}.scratch[{i}]"),
+            &format!("volumes.{name} (emptyDir)"),
+            &format!(
+                "mounted read-write at {}, {medium}; empty when the pod starts and removed with it, no claim{size}",
+                d.path
             ),
         );
     }

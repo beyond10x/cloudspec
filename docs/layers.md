@@ -824,6 +824,217 @@ the caller's browser has neither), and another member of `config` is listed as n
 - weft: refused by name with the note "weft does not run this yet", beside the refusal of the
   workload's kind.
 
+### Service shapes
+
+A workload of kind `service` takes `shape` (`cloud.workloads.Workload.shape`,
+`cloud.workloads.ShapeKind`): `service`, the default, long-lived replicas; `job`, run to its end,
+one run per replica; `schedule`, a job started on its `calendar` (a cron rule,
+`cloud.workloads.ScheduleSettings.calendar`); `daemon`, one instance on each node, with no
+`replicas`. The Kubernetes generator writes a Deployment (a StatefulSet with a volume `per` it), a
+Job (`parallelism` and `completions` the replicas), a CronJob or a DaemonSet; it refuses another
+shape (`shape_unknown`) and shape `schedule` without a `calendar` (`shape_form`), as for an
+agent. The manifest check expects that object for the part.
+
+### Scratch directories
+
+A workload of kind `service`, `agent`, `frontend` or `process` declares the writable directories
+of each instance that no claim backs (`cloud.workloads.Workload.scratch`,
+`cloud.workloads.ScratchDirectory`, `cloud.workloads.ScratchMedium`): empty when the instance
+starts, gone with it. A program that writes run files beside secret files mounted read-only
+needs one. `architectures/workload-scratch.yaml` gives one to a service, an agent and a frontend;
+`architectures/workload-scratch-host.yaml` to two processes.
+
+| field | what | example |
+|---|---|---|
+| `scratch` | `[{path: <abs>, size?: <n>Ki \| Mi \| Gi \| Ti, medium?: disk \| memory}]`: `path` is absolute (on a process under `run_as: deployer` it may start with `${runtime_dir}/` or `${home}/`); `size` is the most it may hold; `medium` defaults to `disk` | `[{path: /var/run/api}, {path: /tmp, size: 64Mi, medium: memory}]` |
+
+The checker refuses, each with its file under `architectures/broken/`:
+
+- `scratch_path_form`: a `scratch` that is no list, an entry of another form (another key, a
+  `medium` other than `disk` or `memory`, a `size` that is no whole number with `Ki`, `Mi`, `Gi` or
+  `Ti`), and a path that is not absolute, is the root, or has an empty, `.` or `..` segment;
+- `scratch_path_twice`: a path an earlier entry of the workload names (a final `/` aside);
+- `scratch_path_overlaps`: a path equal to, inside or holding a `secret_files` path, a host
+  directory of `volumes` (its `mount`, or its `host_path` for `mount: same`) or the `mount` of a
+  volume per instance of the workload.
+
+A path relative to the deploying user on a workload that does not run as the deploying user is
+`deployer_path_without_deployer`, as for the other paths of § Paths of the deploying user.
+
+| target | `scratch` entry |
+|---|---|
+| Kubernetes | an `emptyDir` volume `scratch-<i>` mounted read-write at `path`; `size` as `sizeLimit`, `medium: memory` as `medium: Memory` (a tmpfs counted against the container's memory limit) |
+| systemd (process) | in memory `RuntimeDirectory=<rel>`, for a path `/run/<rel>` in a system unit or `${runtime_dir}/<rel>` in a user unit: created when the unit starts, removed when it stops; on disk `StateDirectory=<rel>`, for a path `/var/lib/<rel>` in a system unit, with loss: systemd keeps it across restarts and never empties it. A `size` is a loss: systemd limits no single directory. Refused (`scratch_no_systemd_form`): any other path, a directory on disk in a user unit (its state directory lies under `$XDG_STATE_HOME`, which the architecture cannot name) and a scratch directory of a process with `per` (one directory would serve every instance of the template unit) |
+| weft | refused, `weft_scratch_unsupported` |
+
+`<rel>` is one or more segments of letters, digits, `.`, `_` and `-`. A service, an agent and a
+frontend are refused by systemd as a whole, their scratch directories with them.
+
+The manifest check (`cloudspec check kubernetes --declared`) refuses a workload object whose
+`emptyDir` mounts differ from the part's `scratch` (`scratch_mount_differs`, with the part and the
+object's kind): a mount at a path no entry declares, of another medium or size limit, or
+read-only, and a declared entry with no mount.
+
+## Media below HTTP
+
+Signalling and media of a call run below HTTP: UDP ports, one port on TCP and UDP, ranges of UDP
+ports, an entry point with a load balancer of its own, and workloads that bind many ports on
+their node's network. `architectures/l4-media.yaml` uses each form, with its binding
+`architectures/l4-media.binding.yaml` (`fixtures/kubernetes/l4-media`).
+
+### Ports below HTTP
+
+A served port (`cloud.workloads.ServedPort`) may have one of three more addresses:
+
+| address | what | example |
+|---|---|---|
+| `udp: <n>` | a UDP port | `{name: control, udp: 7000}` |
+| `tcp_udp: <n>` | one port served on TCP and on UDP, under one name | `{name: sip, tcp_udp: 5060}` |
+| `udp_range: [<first>, <last>]` | the UDP ports from `first` to `last`, both included | `{name: rtp, udp_range: [20000, 20009]}` |
+
+Each is served on every address and reached on its own number. The checker refuses a number
+outside 1-65535, a range that is no two such numbers with `first <= last`, a second address on
+the port, and `bind` or `published` on one of them (`unknown_value`, at `parts.<part>.ports[<i>]`).
+A `tcp_udp` port is a TCP port too: a link's numeric `to_port`, a frontend's `forward` and a `tcp`
+check reach it.
+
+The Kubernetes generator writes:
+
+| port | container | Service |
+|---|---|---|
+| `udp` | `containerPort`, `protocol: UDP` | a port of `protocol: UDP` |
+| `tcp_udp` | two `containerPort`s, TCP and UDP | two ports, `<name>-tcp` and `<name>-udp` |
+| `udp_range` | one `containerPort` of `protocol: UDP` per number | none, with loss: a Service cannot carry a range; callers reach the pods' addresses (on the host network, the node's) |
+
+The container ports list the TCP ports first, then the UDP ports, then each range. A UDP Service
+port without a name is `udp-<n>` when the Service has several ports. A workload with a range alone
+gets no Service. The network rules open each UDP port, and a range whole (`port` and `endPort`).
+The coverage entry `parts.<part>.ports` names the protocols written and `parts.<part>.ports[<i>]`
+each range, mapped with loss. The systemd generator maps each on a process: the process binds
+it, no unit is written. The weft submission refuses each as a port (`weft_network_unsupported`),
+named with its address.
+
+### Endpoints below HTTP
+
+An endpoint (block `endpoints`, layer 7) takes:
+
+| field | what | example |
+|---|---|---|
+| `layer` | `l4`: a transport listener (`udp`, `tcp`) that forwards packets; `l7` (the default): an application protocol | `l4` |
+| `dedicated` | `true`: a load balancer of its own; `false` (the default): the target's shared entry | `true` |
+
+The checker refuses another value of either (`unknown_value`). The Kubernetes generator writes a
+dedicated endpoint as a Service of type `LoadBalancer` named after the endpoint, in the namespace
+of the one workload its links reach (`from: <endpoint>`), selecting that workload's pods. Its ports
+are those the links name by `to_port` (by name or number; every served port when a link names
+none), each with its protocols: a `tcp_udp` port is a TCP and a UDP port of the load balancer
+(mixed protocols, Kubernetes 1.26 or later); a range has no Service port (loss). The coverage of
+the endpoint, of its border entry and of a link to it names `Service <namespace>/<endpoint>
+(LoadBalancer)`. A dedicated endpoint whose links reach no workload or more than one, or no port a
+Service carries, is refused (`dedicated_endpoint_unmapped`). An endpoint that is not dedicated
+has no Kubernetes form, as before (`block_unmapped`). The systemd generator refuses every endpoint
+(`block_no_systemd_form`); the weft submission refuses it (`weft_network_unsupported`), named
+with its layer and whether it is dedicated.
+
+### Host network
+
+A workload of kind `service`, `agent` or `frontend` may need `network: host`
+(`cloud.workloads.Workload.network`, `cloud.workloads.NetworkNeed`, beside `isolated`): it runs
+on its node's own network and its ports are the node's. It is a placement need, granted by the
+binding per workload:
+
+```yaml
+grants:
+  host_network: [signalling, media]
+```
+
+Admission refuses a workload that needs the host network and that the binding does not grant it
+(`host_network_ungranted`, at `parts.<part>.network`): `generate kubernetes` without a binding, or
+with a binding that does not name the part, writes nothing. Granted, the pod spec gets
+`hostNetwork: true` and `dnsPolicy: ClusterFirstWithHostNet` (it keeps the cluster's names), with
+loss: the network rules of most network plugins do not select a pod on the host network. A grant
+of a part that does not need it is listed with loss and writes nothing. The checker refuses
+another value of `network` (`unknown_value`). The systemd generator refuses a service, an agent
+and a frontend as a whole, its need with it; a process takes no `network` (`unknown_field`). The
+weft submission refuses it by name (`weft_host_network_unsupported`).
+
+A workload on the host network that serves a port has its instances on distinct nodes: two of
+them would bind the same port of one node, and the scheduler places no such pair together. The
+architecture check reads that as a required spread over nodes (§ Journeys and single points of
+failure).
+
+## Rendered Kubernetes manifests
+
+`cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]`
+reads a directory of rendered manifests, a Helm chart rendered with its values before (`helm
+template`, never by cloudspec or a test), and writes a `cloudspec-architecture/1` document named
+after the directory and its coverage report (`cloudspec-coverage/1`, step `translate kubernetes`,
+source format `kubernetes-manifests`), beside the architecture as `<stem>.coverage.json` unless
+`--coverage` names another path. Every `.yaml` and `.yml` file under the directory is read, each
+document and each item of a `List`; the source digest is the sha256 of the lines `<sha256 of the
+file>  <path>` of the files, as `sha256sum` prints them. An object with no namespace is in
+namespace `default`. A refused object stops the run with exit 1 and no architecture; the same
+input gives the same bytes. Source and code: `crates/cloudspec/src/translate/kubernetes.rs`.
+
+| Kubernetes | architecture |
+|---|---|
+| Namespace, or a namespace objects name | a `scope` part |
+| Deployment, StatefulSet | a `workloads` part of kind `service`, named after the object, with `replicas` |
+| DaemonSet | the same of shape `daemon`, no `replicas` |
+| Job | the same of shape `job`, `replicas` its `parallelism` |
+| CronJob | the same of shape `schedule`, its `schedule` as `calendar` |
+| the first container | `image` by digest, else a need `{contract: container_registry, image, tag}`, with loss; a second container is a loss |
+| container ports, and a Service selecting the pods | `ports`: the number served (the Service's `targetPort`, a name resolved), `published` when the Service port differs, the Service port's `name` and `appProtocol` as `protocol`; the headless Service that governs a StatefulSet adds nothing |
+| a UDP container or Service port | `{name, udp: <n>}`; one number on TCP and on UDP is `{name, tcp_udp: <n>}`, named `<n>` from the Service pair `<n>-tcp`, `<n>-udp` |
+| a run of UDP container ports that an ingress rule opens whole (`port` to `endPort`) | `{udp_range: [<first>, <last>]}`; a range has no Service port, so no name |
+| `readinessProbe`, `livenessProbe`, `startupProbe` | `checks.ready`, `.alive`, `.startup`: `httpGet` kind `http` with `path` and `port`, `tcpSocket` `tcp`, `exec` `exec`; timings are a loss |
+| `resources` | the requests as `claims` (cpu in millicores, memory in MiB, rounded up with loss), each limit above its request as `limits`; a request left out is the limit |
+| `env`, `envFrom` | `environment`: a text; a Secret key `{secret, key?}` by name (no `key` when it is the variable's name); a ConfigMap key as the text the ConfigMap holds; an `envFrom` Secret in `secrets`, an `envFrom` ConfigMap as one variable per key |
+| `args` | `args` |
+| a Secret volume | `secret_files`: the whole Secret at the mount, or one key (`items` and `subPath`) as the file |
+| a `hostPath` volume | `volumes` (host directories) |
+| an `emptyDir` volume | `scratch`: `{path, size?, medium?}`, `sizeLimit` as `size`, `medium: Memory` as `memory`; read-only or a `subPath` is a loss |
+| `nodeSelector`, the one term of a required node affinity | `node.arch` from `kubernetes.io/arch`, `node.pool` from `cloudspec/pool` (the label `generate kubernetes` writes); another node label (a provider's node group), a preferred affinity or a term of several choices is a loss |
+| `tolerations` | `tolerations`: `{key, value?, effect?}`, `Exists` without a value; no key, or `tolerationSeconds`, is a loss |
+| `hostNetwork: true` | `network: host`; the grant the binding needs (`grants.host_network`) is listed once in the coverage as `binding: grants.host_network`, with loss: no binding is written |
+| a StatefulSet's claim templates | `resources` volumes `per` the workload, with `access`, `size`, `sharing` and `mount` |
+| PersistentVolumeClaim | a `resources` volume in its scope, its `mount` where workloads mount it (which workload mounts it is a loss) |
+| `automountServiceAccountToken: true` (the pod's, else its ServiceAccount's) | a need `{contract: cluster_api}`; not declared, a loss |
+| pod anti-affinity on `kubernetes.io/hostname` against the workload's own pods | `spread: {over: node}`, `required: true` for the required form |
+| a topology spread constraint on `topology.kubernetes.io/zone` against its own pods | `spread: {over: zone}`, `required: true` for `DoNotSchedule` |
+| Ingress, a `NodePort` Service | the workloads behind it on the `border`; the hosts and paths are a loss |
+| a `LoadBalancer` Service | an endpoint `{block: endpoints, kind: public, protocol, layer: l4, dedicated: true}` named after the Service (`<name>-endpoint` when a workload has the name) on the `border`, linked to each workload it selects; `protocol` `tcp` or `udp` when every port has it, none for both |
+| NetworkPolicy | one link `{from, to}` per pair of workloads its rules allow, whatever the number of rules; an `ipBlock` egress as an `egress` entry `<cidr>[:<port>]`; the cluster's resolver is no link |
+| ConfigMap, Secret, ServiceAccount | listed with the workloads that read them; a Secret's values are never read, a ConfigMap mounted as files is a loss |
+
+Every field of a workload object, a pod and its container the translator does not read is listed
+as a loss by its path. A kind it does not map is `foreign` and refused by name, a custom resource
+above all. `generate kubernetes` then `translate kubernetes` gives back the parts, links, `spread`,
+`limits`, `environment`, `args`, `secret_files`, `node`, `tolerations`, `scratch`, the port
+addresses, `network` and an endpoint's `protocol`, `layer` and `dedicated` of each hand-written
+architecture the generator accepts, but what the manifests do not carry; the test that holds it
+(`crates/cloudspec/tests/kubernetes_in/`) names each such loss with its reason: an actor or an
+external part, a group, a node pool, a link from an actor or to an external part, a second link
+between the same two workloads, every field of a link but its ends, the pool of a scope's
+placement (it comes back as each workload's `node.pool`), the name of a UDP range, the protocol
+of a load balancer of TCP and UDP ports, a frontend (a service of its static image, its route a
+served port), and an agent, which comes back as a service of its runtime image with the
+variables the generator wrote for it.
+
+### The kinds table
+
+Which `apiVersion` and `kind` becomes which construct is not in the code:
+`translation/kubernetes-kinds.yaml` (`cloudspec-kubernetes-kinds/1`,
+`story:kubernetes-kinds-table`) lists each row with one of
+`construct` (a path of `crates/cloudspec/format/table.yaml`, and the `shape` of a workload),
+`binding` (a field of the binding; the object is a loss, as `translate kubernetes` writes no
+binding) or `ignored` with its reason, and `cluster: true` for a kind with no namespace. A kind not
+listed is foreign. The table is compiled into the CLI and read once per run; a row whose construct
+the format table does not know, or which the translator has no reading for, stops the run with
+exit 2. The coverage report lists the table with its sha256 and every ignored row with its reason
+and the number of its objects in the input; a test fails when a construct of the table is unknown
+to the format table (`crates/cloudspec/tests/kubernetes_in/kinds.rs`).
+
 ## Hosts
 
 An architecture may run on hosts rather than in a cluster: a workstation, a build host, a leased
@@ -910,8 +1121,8 @@ quote it.
 
 A served port (`cloud.workloads.ServedPort`) has one address: `{tcp: <n>}` (or `{port: <n>}`, the
 form the translators write; a bare number is the same on every address), `{unix: <path>}` or
-`{fifo: <path>}`, with an optional `name`; `bind` and `protocol` apply to TCP only. A unix socket
-or a FIFO is reached on its host's file system: a link to one names it in `to_port` and takes no
+`{fifo: <path>}` (or one of § Ports below HTTP), with an optional `name`; `bind` and `protocol`
+apply to TCP only. A unix socket or a FIFO is reached on its host's file system: a link to one names it in `to_port` and takes no
 `protocol` word, since the protocol is the kind of the port. The checker refuses a link to a unix
 or FIFO port from a part outside the target's scope (`socket_cross_scope`), and a port with no
 single address, a relative socket path or a `bind` on a socket (`unknown_value`). The Kubernetes
@@ -984,7 +1195,9 @@ workloads, a template unit and settings passed through).
 | unix or FIFO port, `activation: socket` | `<part>-<port>.socket` with `ListenStream=` or `ListenFIFO=`, `Accept=no`, `FileDescriptorName=<port>`, and the service's `Sockets=` |
 | unix or FIFO port, `activation: none` | no unit: bound by the process |
 | TCP port | no unit: the process binds it; below 1024 for a user other than root, loss (no `CAP_NET_BIND_SERVICE` is granted) |
+| UDP port, `tcp_udp` port, range of UDP ports (§ Ports below HTTP) | no unit: the process binds it, mapped and named with its protocol; below 1024 for a user other than root, loss |
 | host directory | `ReadOnlyPaths=` at its own path for `mode: ro`, `BindPaths=` or `BindReadOnlyPaths=` at another; read-write at its own path, `ReadWritePaths=` only when a protection setting (`ProtectSystem=`, `ProtectHome=`) is on, else no line |
+| `scratch` | `RuntimeDirectory=<rel>` in memory at `/run/<rel>` (system unit) or `${runtime_dir}/<rel>` (user unit); `StateDirectory=<rel>` on disk at `/var/lib/<rel>` (system unit), with loss: kept, never emptied; a `size` is a loss; another path is refused (`scratch_no_systemd_form`), § Scratch directories |
 | `${runtime_dir}`, `${home}`, `${instance}` in a path, a word of `command` or `prestart`, an `environment` value or an `environment_files` path | `%t`, `%h`, `%i`, wherever they stand |
 | `claims` | no line, with loss: claims are a reservation, and a ceiling would cap all the work a daemon runs as its children (a ceiling is `limits`) |
 | a check | no form (loss): systemd has no readiness probe |
@@ -993,7 +1206,8 @@ Refused by name: a workload of kind `service` (`container_no_systemd_form`: a co
 the format gives a service no command), `agent` (`agent_no_systemd_form`) and `frontend`
 (`frontend_no_systemd_form`); a secret (`secret_no_systemd_form`), a variable from a secret
 (`environment_secret_no_systemd_form`) and a secret file (`secret_file_no_systemd_form`), § Environment,
-arguments and secret files; a `resources` part (`resource_no_systemd_form`) and any other block (`block_no_systemd_form`); a process with an
+arguments and secret files; a scratch directory with no such path (`scratch_no_systemd_form`), §
+Scratch directories; a `resources` part (`resource_no_systemd_form`) and any other block (`block_no_systemd_form`); a process with an
 isolation other than `none` (`isolation_no_systemd_form`), without `run_as` (`run_as_unset`: a
 system unit without `User=` runs as root), without `command` (`command_missing`), of another shape
 (`shape_no_systemd_form`), or whose part or port name is no unit name (`unit_name_invalid`); a
@@ -1082,12 +1296,13 @@ format `cloudspec-weft-submission/1`:
   | `weft_service_unsupported` | a workload of kind `service` |
   | `weft_kind_unsupported` | a workload of kind `agent` or `frontend` |
   | `weft_process_unsupported` | a workload of kind `process` (§ Hosts) |
-  | `weft_network_unsupported` | a TCP port, a contract port, an egress destination, a link, an ingress on the border, an `endpoints` part |
+  | `weft_network_unsupported` | a TCP port, a UDP port, a `tcp_udp` port or a range of UDP ports (named with its address), a contract port, an egress destination, a link, an ingress on the border, an `endpoints` part (named with its `layer` and whether it is `dedicated`) |
   | `weft_socket_unsupported` | a unix socket or FIFO port |
   | `weft_data_link_unsupported` | a link with `data` |
   | `weft_secret_unsupported` | a secret, a variable of an `environment` from a secret, a secret file |
   | `weft_volume_unsupported` | a volume |
   | `weft_host_path_unsupported` | a host directory in `volumes` |
+  | `weft_scratch_unsupported` | a scratch directory (§ Scratch directories) |
   | `weft_placement_unsupported` | a scope's `placement` |
   | `weft_parity_unsupported` | each `parity` |
   | `weft_shape_unsupported` | a snippet of a shape other than `job` |
@@ -1108,6 +1323,7 @@ format `cloudspec-weft-submission/1`:
   | `weft_new_pid_unsupported` | `upgrade.reload.new_pid` |
   | `weft_environment_unsupported` | the `environment` of a service or an agent |
   | `weft_args_unsupported` | the `args` of a service or an agent |
+  | `weft_host_network_unsupported` | the need `network: host` of a workload (§ Host network) |
 
   The table is one constant, `crates/cloudspec/src/generate/weft/runs.rs`; it shrinks as weft
   grows.
@@ -1148,18 +1364,25 @@ parts:
   group's region, or at the top of the band that holds the scope regions (§ Rendering by layer).
   A workload whose `in` names a group is drawn in that region; a part of another layer stays in
   its band and names its scope and its nearest group in the badges `scope` and `group`. A group
-  with no group above it is top-level; the page draws it collapsed once the renderer has
-  collapsed regions (one card per group, the links between groups summed into one edge with
-  their count, a click opens it). The renderer pinned in `crates/cloudspec/Cargo.toml` (277e0e5)
-  has no such field: every region is built by one function, `region` in
-  `crates/cloudspec/src/render/map.rs`, that already receives whether it is collapsed, so the
-  re-pin adds the field there and nothing else.
-- Until then two panels make the summed edges readable. "Groups" (below the graph): each group
-  with the part it sits in, whether it is top-level, the number of the other parts inside it at
-  any depth, and its summary. "Links between groups" (beside the graph): the links counted as the
-  collapsed page draws them, `from`, `to` and `links`; an end is the top-level group its part
-  sits in, or the part when it sits in no group. A link inside one top-level group, between two
-  parts in no group, or with an end that is a scope or no part is not counted.
+  with no group above it is top-level, and its region is `collapsed: true` in the page model
+  (`region` and `open_empty` in `crates/cloudspec/src/render/map.rs`): the page as served draws
+  it as one card with its label and the number of nodes inside it, nested regions included;
+  edges between two collapsed groups, or between one and a node outside it, are merged into one
+  edge per pair of visible ends, which reads `×<n>` when it stands for more than one. Selecting
+  the card (click, Enter or Space) opens the group in place: its nodes and its inner groups, each
+  edge on its own; a `close` control on its frame closes it. Every collapsed region of the page
+  is a top-level group, so one group is open at a time, and opening another closes it. An inner
+  group is not collapsed: it is drawn open inside its top-level group.
+- A top-level group that holds no node is not collapsed: it holds no workload at any depth, and
+  a part of another layer sits in the band of its layer, not in the group's region. The renderer
+  refuses a collapsed region with no node (`region_collapsed_empty`, `Page::check`, which
+  `render html` runs before it writes).
+- Two panels name what the collapsed cards sum. "Groups" (below the graph): each group with the
+  part it sits in, whether it is top-level, the number of the other parts inside it at any depth,
+  and its summary. "Links between groups" (beside the graph): the links counted as the collapsed
+  page draws them, `from`, `to` and `links`; an end is the top-level group its part sits in, or
+  the part when it sits in no group. A link inside one top-level group, between two parts in no
+  group, or with an end that is a scope or no part is not counted.
 - `architectures/groups.yaml` is a neutral example of 40 parts in 6 groups, with a group in a
   scope, a scope in a group and a group in a group; `architectures/groups-host.yaml` is one of
   process workloads for `generate systemd`; `architectures/broken/container_cycle.yaml` is the
@@ -1198,9 +1421,11 @@ journeys:
   such a link survives the failure of its target, and so of every part past it.
 - `single_point_of_failure`: a workload in the blast radius of a journey (not external) that
   - has one instance (`one_instance`; no `replicas` is one, `{value, vary}` judged by its value);
-  - has more, but no required `spread` (§ Spread) keeps them apart (`one_failure_domain`); in a
-    document that declares node pools (§ Node pools), on a pool of one zone whatever its spread,
-    and on a pool of several zones unless the spread required is over `zone`;
+  - has more, but no required `spread` (§ Spread) keeps them apart (`one_failure_domain`; a
+    workload on the host network that serves a port counts as spread over nodes, required,
+    § Host network); in a document that declares node pools (§ Node pools), on a pool of one
+    zone whatever its spread, and on a pool of several zones unless the spread required is over
+    `zone`;
   - holds an exclusive volume (`exclusive_volume`): a `resources` volume `per` it of access
     `read_write_once` (the default) or sharing `exclusive`, which one instance alone reaches, or
     a host directory (`volumes`), which ties an instance to its host.
@@ -1244,6 +1469,10 @@ result (`--check`) marks each finding's part at level `info` and lists the findi
 each reason once on two journeys, none on a part of two instances spread over nodes, and each
 spread in its manifests (`fixtures/kubernetes/journeys`). `architectures/node-pools.yaml` shows
 a workload of two instances spread over nodes on a pool of one zone, found `one_failure_domain`.
+A journey enters over any link: `architectures/l4-media.yaml` holds a call journey from a caller
+across an L4 endpoint over UDP to a signalling workload and on to a media workload, both on the
+host network, and a media journey straight to the media workload over its range of UDP ports;
+the check finds the signalling workload of one instance and nothing on the two media instances.
 
 ## Rendering by layer
 
@@ -1252,9 +1481,9 @@ per layer present, in layer order (1 contracts, 2 infrastructure for a node pool
 4 resources, 5 workloads, 6 platform, 7 edge, 8 service instances, 10 binding with `--binding`,
 13 actors), and a last band "outside the layers" for an external part that keeps a block of its
 source. The page model sets `layout: bands`, so agenticspec's renderer (`agenticspec-render` at
-277e0e5) draws each band across the page and stacks the bands top to bottom in that order; what
+5a7b113) draws each band across the page and stacks the bands top to bottom in that order; what
 a band holds is laid out inside it, and an edge between two bands runs through the gaps between
-them. A node sits in the
+them, on lanes the edges between bands share. A node sits in the
 band of its block's layer: layer 1 for a contract of a pack (`contracts/<pack>/`), else from one
 table of block and `blocks/` directory (`crates/cloudspec/src/render/layers.rs`); the badge
 `layer` names it in the model. Scope and group regions nest inside the workload band (inside a
@@ -1271,6 +1500,16 @@ layer`); a top-level scope reads `in` its band's name. Each region names what ho
 the renderer heads a region that names neither `in` nor `per` with its own label a second time.
 A region's `in` is the text of that heading only: the renderer finds the band of a node by the
 region tree (the node's `region` and the regions nested in each band), not by `in`.
+
+A row of cards is at most 2400 px wide (the renderer's `page::WRAP_WIDTH`). The cards of a band's
+row, and the cards a region's frame holds (a scope, an open group), that side by side would be
+wider go into as many rows as keep each within it, shared out evenly, in the order the one row
+had them; a row that fits is drawn in one. So a band of many nodes opens at a readable zoom: a
+band of 24 workloads is three rows of eight, the page 1696 × 482 px, which opens at 0.71 in the
+renderer's reference view of 1200 × 638 px; at 277e0e5 the 24 cards were one row (test
+`render::a_band_of_many_workloads_wraps_into_rows_and_opens_readable`, which asserts at least
+two rows, each within the wrap width, and a zoom of at least 0.45). The model carries no row:
+wrapping is the renderer's layout of the page.
 
 A card shows what tells the parts of a group apart: `kind`, `replicas`, served ports, `provides`,
 the contracts of a workload's `needs`, the contract of a need, `external`, `border`. A card badge
@@ -1329,7 +1568,9 @@ work on either side (`vision.md` § 15).
     architecture there names by a relative `from`.
 
   An architecture `translate` writes is no hand-written one: it stays under `fixtures/cloudspec/`
-  with its coverage, and the bindings of the bundles stay beside them. The architectures under
+  with its coverage, and the bindings of the bundles stay beside them; the rendered manifests
+  `translate kubernetes` reads lie under `fixtures/kubernetes-in/<case>/`, written by hand,
+  synthetic, and its architecture under `fixtures/cloudspec/kubernetes-<case>/`. The architectures under
   `fixtures/weft/` and `fixtures/render/` are inputs of the tests and golden files of that one
   generator and stay there.
 - `architectures/broken/<rule_id>.yaml`: one architecture per rule, valid except for that rule and
@@ -1394,7 +1635,11 @@ work on either side (`vision.md` § 15).
     the volumes `per` that part in the declared architecture: a template with another access
     mode or size than its volume, a template whose volume is no longer declared, a declared
     volume with no template. With its `part`; the StatefulSet must be replaced, as `kubectl
-    apply` cannot change its claim templates.
+    apply` cannot change its claim templates;
+  - `scratch_mount_differs`: a workload object of a workload part whose `emptyDir` mounts differ
+    from the part's `scratch` (§ Scratch directories): a mount at a path no entry declares, of
+    another medium or size limit, or read-only, and a declared entry with no mount. With its
+    `part` and `kind`.
 
   Every complete set under `fixtures/kubernetes/` checks valid against the source it was
   generated from; `fixtures/kubernetes/broken/<case>/` holds the files that, laid over

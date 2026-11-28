@@ -1,0 +1,107 @@
+---
+# Source: shop/templates/batch.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: migrate
+    app.kubernetes.io/instance: shop
+spec:
+  parallelism: 1
+  completions: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: migrate
+        app.kubernetes.io/instance: shop
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      containers:
+      - name: migrate
+        image: registry.example/shop-api@sha256:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2
+        args: [migrate, --to, latest]
+        env:
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: database
+              key: url
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+---
+# Source: shop/templates/batch.yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: report
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: report
+    app.kubernetes.io/instance: shop
+spec:
+  schedule: "0 3 * * *"
+  jobTemplate:
+    spec:
+      parallelism: 1
+      completions: 1
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: report
+            app.kubernetes.io/instance: shop
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          containers:
+          - name: report
+            image: registry.example/shop-report@sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+            args: [--since, 24h]
+            resources:
+              requests:
+                cpu: 100m
+                memory: 64Mi
+---
+# Source: shop/templates/batch.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: migrate
+  namespace: shop
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: migrate
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: db
+    ports:
+    - protocol: TCP
+      port: 5432
+---
+# Source: shop/templates/batch.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: report
+  namespace: shop
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: report
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: api
+    ports:
+    - protocol: TCP
+      port: 9000

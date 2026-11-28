@@ -2,12 +2,16 @@
 format: aep.planning-md/3
 id: story:workload-scratch-directories
 kind: story
-status: draft
+status: implemented
 title: A workload's writable directory without a claim
 relations:
 - decomposes: epic:realization
 - serves: vision:cloudspec
-revision: 1
+revision: 4
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-28T15:31:37Z", actor: "human:operator", revision: 2}
+- {from: "proposed", to: "active", at: "2026-11-28T15:31:37Z", actor: "human:operator", revision: 3}
+- {from: "active", to: "implemented", at: "2026-11-28T15:31:38Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 

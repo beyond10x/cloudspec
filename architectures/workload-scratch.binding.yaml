@@ -1,0 +1,6 @@
+binding: registry
+architecture: workload-scratch
+image_build:
+  provider: builds
+  images:
+    web: registry.example/web-static@sha256:0000000000000000000000000000000000000000000000000000000000000006

@@ -50,6 +50,9 @@
 //! a part, and a volume claim needs `mount`. In the older format a missing bind is every address and
 //! a volume is mounted at its part name.
 
+pub mod kinds;
+pub mod kubernetes;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_norway::{Mapping, Value};

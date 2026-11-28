@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: shop
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: web
+  annotations:
+    cloudspec/part: web
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:b108dfe3bede58e2c4f090f2fa9f3b5df86da5d7c8a0b3f8a191ab2703238d33
+    cloudspec/source-path: parts.web
+spec:
+  selector:
+    app.kubernetes.io/name: web
+  ports:
+  - name: ui
+    port: 8080
+    targetPort: 8080

@@ -1,0 +1,187 @@
+---
+# Source: shop/templates/api.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: api
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/instance: shop
+---
+# Source: shop/templates/api.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: api-env
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/instance: shop
+type: Opaque
+stringData:
+  FEATURE_TOKEN: synthetic-feature-token-91c2
+---
+# Source: shop/templates/api.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-files
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/instance: shop
+data:
+  limits.toml: |
+    requests_per_second = 50
+---
+# Source: shop/templates/api.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: uploads
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/instance: shop
+spec:
+  accessModes: [ReadWriteMany]
+  resources:
+    requests:
+      storage: 5Gi
+---
+# Source: shop/templates/api.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/instance: shop
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: api
+      app.kubernetes.io/instance: shop
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: api
+        app.kubernetes.io/instance: shop
+    spec:
+      serviceAccountName: api
+      automountServiceAccountToken: true
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: api
+              topologyKey: kubernetes.io/hostname
+      containers:
+      - name: api
+        image: registry.example/shop-api@sha256:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2
+        ports:
+        - containerPort: 9000
+        env:
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: database
+              key: url
+        envFrom:
+        - secretRef:
+            name: api-env
+        readinessProbe:
+          exec:
+            command: [cat, /tmp/ready]
+        resources:
+          requests:
+            cpu: 250m
+            memory: 256Mi
+        volumeMounts:
+        - name: tls
+          mountPath: /etc/api/tls
+          readOnly: true
+        - name: signing
+          mountPath: /etc/api/signing/private.pem
+          subPath: private.pem
+          readOnly: true
+        - name: files
+          mountPath: /etc/api/files
+        - name: uploads
+          mountPath: /var/uploads
+      volumes:
+      - name: tls
+        secret:
+          secretName: api-tls
+      - name: signing
+        secret:
+          secretName: api-signing
+          items:
+          - key: private.pem
+            path: private.pem
+      - name: files
+        configMap:
+          name: api-files
+      - name: uploads
+        persistentVolumeClaim:
+          claimName: uploads
+---
+# Source: shop/templates/api.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/instance: shop
+spec:
+  selector:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/instance: shop
+  ports:
+  - port: 9000
+    targetPort: 9000
+---
+# Source: shop/templates/api.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api
+  namespace: shop
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: api
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: web
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: report
+    ports:
+    - protocol: TCP
+      port: 9000
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: db
+    ports:
+    - protocol: TCP
+      port: 5432
+  - to:
+    - ipBlock:
+        cidr: 203.0.113.0/24
+    ports:
+    - protocol: TCP
+      port: 443

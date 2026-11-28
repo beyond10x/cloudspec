@@ -2,8 +2,8 @@ format: cloudspec-accepts/1
 architecture: cloudspec-architecture/1
 workload_kinds:
   service:
-    shapes: [service]
-    summary: a container image by digest, run as long-lived replicas
+    shapes: [service, job, schedule, daemon]
+    summary: a container image by digest, run as long-lived replicas (shape service, the default), run to its end (job), on a calendar rule (schedule) or as one instance on each node (daemon)
   agent:
     shapes: [service, job, schedule]
     summary: an agent document by digest, run by the runtime bound to role agent-runtime; it stays an agent and never becomes a generic process
@@ -20,7 +20,7 @@ shapes:
   service: persistent replicas, restarted when they end
   job: runs its task to the end, one run per replica
   schedule: a job started on a calendar rule (cron)
-  daemon: one long-running process on the host its scope is placed on
+  daemon: one long-running process on the host its scope is placed on; of a service, one instance on each node
 roles:
   agent-runtime:
     kinds: [agent]

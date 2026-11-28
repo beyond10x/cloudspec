@@ -13,7 +13,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 38] = [
+const RULES: [&str; 41] = [
     "activation_form",
     "border_without_part",
     "check_form",
@@ -38,6 +38,9 @@ const RULES: [&str; 38] = [
     "placement_form",
     "port_published_twice",
     "run_as_missing",
+    "scratch_path_form",
+    "scratch_path_overlaps",
+    "scratch_path_twice",
     "secret_file_path_twice",
     "secret_file_relative",
     "single_point_of_failure",
@@ -392,7 +395,7 @@ fn an_unknown_field_is_named_with_its_path() {
         [
             ("shop", "parts.shop.region"),
             ("api", "parts.api.run_as"),
-            ("api", "parts.api.shape"),
+            ("api", "parts.api.upgrade"),
         ]
     );
 }

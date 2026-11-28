@@ -2,16 +2,17 @@
 format: aep.planning-md/3
 id: story:translate-in-helm
 kind: story
-status: active
+status: implemented
 title: Inbound translator of a rendered Helm chart into a cloudspec architecture
 relations:
 - decomposes: epic:translation
 - serves: vision:cloudspec
 - depends_on: story:architecture-format-constructs
-revision: 8
+revision: 9
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-28T15:14:23Z", actor: "human:operator", revision: 5}
 - {from: "proposed", to: "active", at: "2026-11-28T15:14:23Z", actor: "human:operator", revision: 6}
+- {from: "active", to: "implemented", at: "2026-11-28T16:06:04Z", actor: "human:operator", revision: 9, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 
