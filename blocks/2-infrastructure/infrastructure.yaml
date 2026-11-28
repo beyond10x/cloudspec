@@ -224,15 +224,21 @@ entities:
   # Ready. Only a digest-free record is kept here: the token's expiry and whether it was used.
   # The token itself is checked by the implementation (`external:` on JoinNode).
   # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:202
+  # story:node-name-and-placement-refusals: a node has a name, unique among the nodes of its cloud
+  # that are not gone; ProvisionNode and ProvisionPoolNode refuse a second (name-taken), the only
+  # form of a uniqueness across rows ESS 0.99.2 has. A scope's placement `host:` and `${instance}`
+  # of a `per` part resolve to it (docs/layers.md § Scope placement).
   - name: cloud.infrastructure.Node
     naming:
-      summary: One machine of a cluster, its role, its join, and what its node agent observed.
+      summary: One machine of a cluster by name, its role, its join, and what its node agent observed.
     identity:
       name: node_id
       type: cloud.shared.NodeId
     fields:
       - name: cloud_id
         type: cloud.shared.CloudId
+      - name: name
+        type: String
       - name: zone
         type: cloud.shared.ZoneName
       # Absent for a node not made by a pool (a host registered by hand on `hosts`).
@@ -369,6 +375,9 @@ errors:
   # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:349
   - name: cloud.infrastructure.UnknownNodePool
     summary: The named node pool does not exist or is deleted, and nothing changed.
+  # story:node-name-and-placement-refusals: a node name is unique within its cloud.
+  - name: cloud.infrastructure.NodeNameTaken
+    summary: A node of the cloud that is not gone already has this name, and nothing was created.
   # story:node-pools-in-architecture: a node of a pool sits in one of the pool's zones.
   - name: cloud.infrastructure.ZoneOutsidePool
     summary: The named zone is none of the node pool's zones, and nothing changed.
@@ -481,6 +490,7 @@ events:
     fields:
       - {name: node_id, type: cloud.shared.NodeId}
       - {name: cloud_id, type: cloud.shared.CloudId}
+      - {name: name, type: String}
       - {name: zone, type: cloud.shared.ZoneName}
       - {name: role, type: cloud.infrastructure.NodeRole}
       - {name: join_token_expires_at, type: Timestamp}
@@ -491,6 +501,7 @@ events:
     fields:
       - {name: node_id, type: cloud.shared.NodeId}
       - {name: cloud_id, type: cloud.shared.CloudId}
+      - {name: name, type: String}
       - {name: zone, type: cloud.shared.ZoneName}
       - {name: node_pool_id, type: cloud.shared.NodePoolId}
       - {name: join_token_expires_at, type: Timestamp}
@@ -955,6 +966,8 @@ commands:
     naming:
       display: Provision a node
     input:
+      # story:node-name-and-placement-refusals: the host's name, unique within the zone's cloud.
+      - {name: name, type: String}
       - {name: zone, type: cloud.shared.ZoneName}
       - {name: role, type: cloud.infrastructure.NodeRole}
       - {name: join_token_expires_at, type: Timestamp}
@@ -974,6 +987,21 @@ commands:
       - name: zone-retired
         when_related: {via: input.zone, predicate: state == Retired}
         error: cloud.infrastructure.UnknownZone
+      # story:node-name-and-placement-refusals: a node of the zone's cloud that is not gone holds
+      # the name.
+      - name: name-taken
+        when_related:
+          entity: cloud.infrastructure.Node
+          where:
+            all:
+              - name == input.name
+              - state != Gone
+              - exists:
+                  in: {entity: cloud.infrastructure.Zone}
+                  as: z
+                  that: {all: [z.zone == input.zone, z.cloud_id == cloud_id]}
+          exists: true
+        error: cloud.infrastructure.NodeNameTaken
       - name: provisioned
         creates: cloud.infrastructure.Node
         instance: node_id
@@ -981,6 +1009,7 @@ commands:
         one_time_response: [join_token]
         sets:
           cloud_id: {related: {via: input.zone, field: cloud_id}}
+          name: input.name
           zone: input.zone
           node_pool_id: {cleared: true}
           role: input.role
@@ -993,6 +1022,7 @@ commands:
           cloud.infrastructure.NodeProvisioned:
             node_id: {response: node_id}
             cloud_id: {related: {via: input.zone, field: cloud_id}}
+            name: input.name
             zone: input.zone
             role: input.role
             join_token_expires_at: input.join_token_expires_at
@@ -1009,6 +1039,8 @@ commands:
       display: Provision a node of a node pool
     input:
       - {name: node_pool_id, type: cloud.shared.NodePoolId}
+      # story:node-name-and-placement-refusals: the machine's name, unique within the pool's cloud.
+      - {name: name, type: String}
       - {name: zone, type: cloud.shared.ZoneName}
       - {name: join_token_expires_at, type: Timestamp}
     response:
@@ -1037,6 +1069,21 @@ commands:
           predicate:
             not: {exists: {in: zones, as: z, that: z == input.zone}}
         error: cloud.infrastructure.ZoneOutsidePool
+      # story:node-name-and-placement-refusals: a node of the pool's cloud that is not gone holds
+      # the name.
+      - name: name-taken
+        when_related:
+          entity: cloud.infrastructure.Node
+          where:
+            all:
+              - name == input.name
+              - state != Gone
+              - exists:
+                  in: {entity: cloud.infrastructure.NodePool}
+                  as: p
+                  that: {all: [p.node_pool_id == input.node_pool_id, p.cloud_id == cloud_id]}
+          exists: true
+        error: cloud.infrastructure.NodeNameTaken
       - name: provisioned
         creates: cloud.infrastructure.Node
         instance: node_id
@@ -1044,6 +1091,7 @@ commands:
         one_time_response: [join_token]
         sets:
           cloud_id: {related: {via: input.node_pool_id, field: cloud_id}}
+          name: input.name
           zone: input.zone
           node_pool_id: input.node_pool_id
           role: Worker
@@ -1056,6 +1104,7 @@ commands:
           cloud.infrastructure.PoolNodeProvisioned:
             node_id: {response: node_id}
             cloud_id: {related: {via: input.node_pool_id, field: cloud_id}}
+            name: input.name
             zone: input.zone
             node_pool_id: input.node_pool_id
             join_token_expires_at: input.join_token_expires_at
@@ -1427,6 +1476,7 @@ views:
     fields:
       - {name: node_id, type: cloud.shared.NodeId}
       - {name: cloud_id, type: cloud.shared.CloudId}
+      - {name: name, type: String}
       - {name: zone, type: cloud.shared.ZoneName}
       - {name: node_pool_id, type: Optional<cloud.shared.NodePoolId>}
       - {name: role, type: cloud.infrastructure.NodeRole}
@@ -1446,6 +1496,7 @@ views:
     filter: cloud_id == param.cloud_id
     fields:
       - {name: node_id, type: cloud.shared.NodeId}
+      - {name: name, type: String}
       - {name: zone, type: cloud.shared.ZoneName}
       - {name: node_pool_id, type: Optional<cloud.shared.NodePoolId>}
       - {name: role, type: cloud.infrastructure.NodeRole}
