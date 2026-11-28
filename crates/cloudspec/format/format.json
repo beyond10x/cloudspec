@@ -1,6 +1,6 @@
 {
   "format": "cloudspec-format/1",
-  "summary": "The fields of a cloudspec-architecture/1 document that cloudspec check knows, by block and kind. Each field names where blocks/ declares it (from), or says in note that blocks/ does not declare it yet; an enum field names its type in blocks/, and extra lists values the CLI accepts that the type lacks. task format compiles this table and blocks/ into format.json.",
+  "summary": "The fields of a cloudspec-architecture/1 document that cloudspec check knows, by block and kind, and the fields of a part's service figures. Each field names where blocks/ declares it (from), or says in note that blocks/ does not declare it yet; an enum field names its type in blocks/, and extra lists values the CLI accepts that the type lacks. task format compiles this table and blocks/ into format.json.",
   "document": [
     "format",
     "architecture",
@@ -19,7 +19,8 @@
     "per",
     "external",
     "reach",
-    "source"
+    "source",
+    "service"
   ],
   "external": [
     "kind"
@@ -95,6 +96,17 @@
     },
     "to_port": {
       "note": "workload ports, docs/layers.md section 5: a port by its name, or a TCP port by the number callers name (published, else served); not in blocks/"
+    }
+  },
+  "service": {
+    "concurrency": {
+      "note": "the requests one instance serves at once, a whole number of at least 1; with replicas the servers of the part's queue in the load model; another value is service_form; not in blocks/"
+    },
+    "error_rate": {
+      "note": "the share of requests that fail, a number from 0 up to, not including, 1; another value is service_form; not in blocks/"
+    },
+    "time_ms": {
+      "note": "the service time of one request in milliseconds, one distribution: {fixed: <ms>}, {exponential: <mean ms>} or {lognormal: {median: <ms>, p99: <ms>}}, each above 0 and p99 above median; another form is service_form. A figure of the load model under service of a part, in a load profile and in translation/block-service.yaml; not in blocks/"
     }
   },
   "blocks": {

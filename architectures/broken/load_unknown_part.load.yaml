@@ -1,0 +1,9 @@
+format: cloudspec-load/1
+load: load_unknown_part
+summary: Checked with architectures/journeys.yaml. Valid but for an override of a part the architecture does not declare (load_unknown_part).
+run: {length_s: 300, warm_up_s: 30}
+journeys:
+  browse: {rate: 10, shape: poisson}
+parts:
+  inventory:
+    service: {concurrency: 2}

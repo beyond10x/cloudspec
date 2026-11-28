@@ -1,7 +1,7 @@
 format: cloudspec-format-table/1
-summary: The fields of a cloudspec-architecture/1 document that cloudspec check knows, by block and kind. Each field names where blocks/ declares it (from), or says in note that blocks/ does not declare it yet; an enum field names its type in blocks/, and extra lists values the CLI accepts that the type lacks. task format compiles this table and blocks/ into format.json.
+summary: The fields of a cloudspec-architecture/1 document that cloudspec check knows, by block and kind, and the fields of a part's service figures. Each field names where blocks/ declares it (from), or says in note that blocks/ does not declare it yet; an enum field names its type in blocks/, and extra lists values the CLI accepts that the type lacks. task format compiles this table and blocks/ into format.json.
 document: [format, architecture, summary, source, contracts, parts, links, border, parity, journeys]
-part: [block, in, per, external, reach, source]
+part: [block, in, per, external, reach, source, service]
 external: [kind]
 link:
   from: {from: cloud.architecture.Link.caller_component_id}
@@ -28,6 +28,10 @@ link:
     enum: cloud.architecture.FailureHandling
     note: what the caller does when the target fails; fallback goes with fallback, the part it calls instead, and stops the blast radius
   fallback: {from: cloud.architecture.Link.fallback_component_id, note: "the part a link with on_failure fallback calls instead; another use is unknown_value, a name of no part unknown_link_parts"}
+service:
+  time_ms: {note: "the service time of one request in milliseconds, one distribution: {fixed: <ms>}, {exponential: <mean ms>} or {lognormal: {median: <ms>, p99: <ms>}}, each above 0 and p99 above median; another form is service_form. A figure of the load model under service of a part, in a load profile and in translation/block-service.yaml; not in blocks/"}
+  concurrency: {note: "the requests one instance serves at once, a whole number of at least 1; with replicas the servers of the part's queue in the load model; another value is service_form; not in blocks/"}
+  error_rate: {note: "the share of requests that fail, a number from 0 up to, not including, 1; another value is service_form; not in blocks/"}
 blocks:
   scope:
     from: cloud.scope.Scope

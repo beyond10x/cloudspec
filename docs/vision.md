@@ -43,8 +43,10 @@ release takes. The same definition scores a simulated run and an observed one.
   unrouted messages. weft's `ratchet/1` plan holds simulator, repository and docs KPIs
   (`weft:quality/ratchet.yaml`, 331 lines). agenticspec's per-block catalogue, format
   `agenticspec-kpis/1` (`agenticspec:kpis/README.md`).
-- Missing: `kpis/catalogue.yaml` per block; KPIs of rate, latency, failure and cost (weft-sim
-  counts messages, `simulate.rs:1395-1444`, and has no time per request); the same KPI computed
+- Exists in cloudspec: `kpis/catalogue.yaml` with KPIs of rate, latency, failure and saturation,
+  planned for the load model (§ 7).
+- Missing: those KPIs computed, and KPIs of cost (weft-sim counts messages,
+  `simulate.rs:1395-1444`, and has no time per request); the same KPI computed
   from observed telemetry (`observability` block) and from a simulation.
 
 ## 3. Actors
@@ -105,8 +107,12 @@ Drive an architecture with a load profile (requests per second over a day, burst
   (`weft:sim/experiments/*.yaml`, 6 experiments; `weft:tools/sim/src/simulate.rs:1395-1444`).
   agenticspec's behaviour profiles with distributions (`agenticspec:profiles/coding.yaml`). ESS's
   infrastructure simulation evaluates expectations against a snapshot and is not a load model (E6).
-- Missing: a request-level model per block (service time, queueing, saturation, error rates,
-  retries) and profiles that carry it; the link from a simulated KPI to the same KPI observed.
+  The inputs of a request-level model, checked by `cloudspec check --load`: the load profile
+  `cloudspec-load/1` (arrivals per journey, run length, payloads), service figures per part and
+  their defaults per block kind in `translation/block-service.yaml` (`layers.md` § Load profiles
+  and service figures).
+- Missing: the request-level model per block (queueing, saturation, retries) that runs a profile,
+  `cloudspec simulate` (`epic:load-model`); the link from a simulated KPI to the same KPI observed.
 
 ## 8. Remodel an existing environment
 
@@ -211,4 +217,6 @@ with no work on either side.
   `architectures/`).
 - Exists in cloudspec: `blocks/`, `architectures/<name>.yaml` and
   `architectures/broken/<rule_id>.yaml` (one per rule of the check), `cloudspec check --json`.
-- Missing: `kpis/catalogue.yaml` in cloudspec (`story:kpis-catalogue`).
+- Exists in cloudspec: `kpis/catalogue.yaml` with the six KPIs of the load model, `status:
+  planned` (`story:load-profile-format`).
+- Missing: the contract KPIs in `kpis/catalogue.yaml` (`story:kpis-catalogue`).

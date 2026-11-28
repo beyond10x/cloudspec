@@ -1474,6 +1474,118 @@ across an L4 endpoint over UDP to a signalling workload and on to a media worklo
 host network, and a media journey straight to the media workload over its range of UDP ports;
 the check finds the signalling workload of one instance and nothing on the two media instances.
 
+## Load profiles and service figures
+
+The load model of `cloudspec simulate` (planned, `epic:load-model`) reads two inputs beside the
+architecture: what each part takes to answer one request, its **service figures**, and what
+arrives, a **load profile**. `cloudspec check` checks both forms; nothing here runs a model.
+
+### Service figures
+
+A figure has three fields, each cited in the `service` section of the format table
+(`crates/cloudspec/format/table.yaml`, not in `blocks/`):
+
+- `time_ms`: the service time of one request in milliseconds, one distribution:
+  `{fixed: <ms>}`, `{exponential: <mean ms>}` or `{lognormal: {median: <ms>, p99: <ms>}}`, each
+  number above 0 and `p99` above `median`;
+- `concurrency`: the requests one instance serves at once, a whole number of at least 1; with the
+  part's instances the servers of its queue;
+- `error_rate`: the share of requests that fail, a number from 0 up to, not including, 1.
+
+The figures of a part come from three places, the later one winning field by field:
+
+1. `translation/block-service.yaml` (`cloudspec-block-service/1`): the defaults per block kind,
+   `blocks: {<block>: <figure>}`, or `{<block>: {kinds: {<kind>: <figure>}}}` for a block with
+   kinds; every default gives all three fields. A test fails when the table names a block or a
+   kind the format table does not know. The numbers are orders of magnitude, no measurement of a
+   product.
+2. `service:` on a part of the architecture, any of the three fields. A group and a node pool take
+   none (`unknown_field`): they have no runtime.
+3. `parts: {<part>: {service: <figure>}}` in the load profile.
+
+`service_form`, at `parts.<part>.service.<field>`, subject the part: a figure that is no mapping,
+a field it does not declare, a distribution of another form, a concurrency below 1, an error rate
+outside `[0, 1)`. In a load profile the same rule refuses an override of that form.
+
+```yaml
+payments:
+  block: workloads
+  kind: service
+  replicas: 2
+  service: {time_ms: {lognormal: {median: 40, p99: 400}}, error_rate: 0.01}
+```
+
+### Load profiles
+
+A load profile, format `cloudspec-load/1`, lies beside the architecture it was written for as
+`architectures/<name>.load.yaml`, and is checked with it:
+`cloudspec check --load <profile> <architecture>...`.
+
+```yaml
+format: cloudspec-load/1
+load: evening
+summary: ...
+run: {length_s: 600, warm_up_s: 60}
+journeys:
+  browse:
+    rate: 40
+    shape: poisson
+    payload: {request_bytes: 512, response_bytes: 16384}
+  checkout:
+    rate: 2
+    shape:
+      steps:
+      - {at_s: 200, rate: 5}
+      - {at_s: 400, rate: 8}
+parts:
+  ledger:
+    service: {time_ms: {lognormal: {median: 30, p99: 250}}, concurrency: 4}
+```
+
+- `run`: the run length `length_s`, a number of seconds above 0, and the warm-up `warm_up_s`,
+  from 0 up to the run length; the KPIs count only what arrives after the warm-up.
+- `journeys`: per journey of the architecture (§ Journeys and single points of failure), at least
+  one, its arrivals:
+  - `rate`: requests per second, above 0;
+  - `shape`: `constant` (one request every `1/rate` seconds), `poisson` (a Poisson stream of that
+    mean rate) or `{steps: [{at_s, rate}...]}`: the journey's rate until the first step, then
+    from each step's `at_s` on its own rate, a Poisson stream within each step; the steps start
+    above 0, in order, before the end of the run;
+  - `payload` (optional): `request_bytes` and `response_bytes`, whole numbers of at least 1.
+  A journey of the architecture the profile does not name gets no requests.
+- `parts` (optional): the service figures of a part, overriding the part's own and its block's.
+- `load` names the profile, `summary` says what it is.
+
+The rules, each with its broken profile `architectures/broken/<rule>.load.yaml`, checked with
+`architectures/journeys.yaml`. The subject is the journey or the part, else the profile's
+`load`; the message starts with the path in the profile behind `load.`, so it is never read as a
+path of the architecture:
+
+- `load_unknown_field`: a field the profile, `run`, a journey, a step, a payload or a part's
+  override does not declare, named with its path (`load.journeys.browse.burst`);
+- `load_unknown_journey`: a journey the architecture does not declare;
+- `load_unknown_part`: an override of a part the architecture does not declare;
+- `load_rate_not_positive`: the rate of a journey or of a step is 0 or below;
+- `load_form`: every other fault of form: a `format` other than `cloudspec-load/1`, a missing or
+  malformed `run`, `journeys`, rate, shape, step or payload, a warm-up not shorter than the run,
+  steps out of order or past the run, an override on a part of a block that takes no service
+  figures;
+- `service_form`: an override of another form (§ Service figures).
+
+`cloudspec check --json --load` adds the profile's violations to the object of each
+architecture, after the architecture's own, and names the profile in `load`. A profile that
+cannot be read or is not YAML gives each architecture the error object, `{file, load, valid:
+false, error}`; `--load` without a value is a usage error (exit 2).
+
+### KPIs
+
+`kpis/catalogue.yaml` (`cloudspec-kpis/1`, § Layout) holds the KPIs the load model computes, each
+`gate: false` and `status: planned` until `cloudspec simulate` computes them:
+`cloud.throughput_rps` (direction `higher`), `cloud.latency_p50_ms`, `cloud.latency_p95_ms`,
+`cloud.latency_p99_ms`, `cloud.failure_rate` and `cloud.saturation` (the busiest part's
+utilisation), each `lower`. They are measured over the architecture, per journey and per part
+(`cloud.saturation` over the architecture and per part).
+
 ## Rendering by layer
 
 `cloudspec render html` draws the stack: the top-level regions of the page model are bands, one
@@ -1538,7 +1650,9 @@ work on either side (`vision.md` § 15).
 - `kpis/catalogue.yaml`, format `cloudspec-kpis/1`: one row per KPI with `id` (qualified,
   `cloud.<name>`), `block`, `measures` (the measure kind), `over`, `unit`, `summary`, `how`,
   `direction`, `gate` (bool), `reads` (events of the blocks), `status` (`planned`, `simulated`,
-  `observed`, `both`).
+  `observed`, `both`). Rows in a list `kpis`, as metaspec reads them through its manifest's
+  `kpis.path`; `direction` is `higher` or `lower`. It holds the KPIs of the load model
+  (§ Load profiles and service figures), and a test checks the form of each row.
 - `architectures/<name>.yaml`, format `cloudspec-architecture/1`: composed documents.
   - `parts`: a map from a name to `{block, ...fields}`;
   - `links`: a list of `{from, to, carries, ...fields}`; `carries` names a protocol (a link a
@@ -1553,6 +1667,8 @@ work on either side (`vision.md` § 15).
     dependencies);
   - `journeys`: the paths users take, `[{name, from: <actor>, path: [<link>...]}]`, and on a link
     `criticality`, `on_failure` and `fallback` (§ Journeys and single points of failure);
+  - `service` on a part: its service figures for the load model (§ Load profiles and service
+    figures);
   - containment: `in: <part>` places a part inside another (a component in a zone, a scope, a
     group or a node pool; no chain of `in` comes back to its part, `container_cycle`); `per:
     <part>` makes one copy per instance of another part (a store per agent);
@@ -1565,7 +1681,9 @@ work on either side (`vision.md` § 15).
   - `<name>.binding.yaml`: the `--binding` file `generate` and `render` read with
     `<name>.yaml` (a runtime, a registry, an `image_build` provider, systemd settings);
   - `<contract>.contract.yaml`, format `cloudspec-contract/1`: a contract document an
-    architecture there names by a relative `from`.
+    architecture there names by a relative `from`;
+  - `<name>.load.yaml`, format `cloudspec-load/1`: a load profile `cloudspec check --load` reads
+    with `<name>.yaml` (§ Load profiles and service figures).
 
   An architecture `translate` writes is no hand-written one: it stays under `fixtures/cloudspec/`
   with its coverage, and the bindings of the bundles stay beside them; the rendered manifests
@@ -1577,16 +1695,21 @@ work on either side (`vision.md` § 15).
   refused for it alone; a contract document it names lies beside it as
   `<rule_id>.contract.yaml`. The file of a rule whose findings are warnings
   (`single_point_of_failure`) is valid with warnings of that rule alone and refused for it alone
-  with `--strict`. A test fails when a rule of the check has no file here, unless the
-  test lists the rule as covered elsewhere with the reason.
+  with `--strict`. A rule of the load profile has a broken profile here instead,
+  `<rule_id>.load.yaml`, checked with `architectures/journeys.yaml` and refused for that rule
+  alone beside what that architecture counts by itself. A test fails when a rule of the check has
+  no file here, unless the test lists the rule as covered elsewhere with the reason.
+- `translation/block-service.yaml`, format `cloudspec-block-service/1`: the default service
+  figures per block kind (§ Service figures).
 - `contracts/<pack>/<contract>.yaml`, format `cloudspec-contract/1`: the contract packs
   (§ Contract documents and packs), compiled into the CLI.
-- The checker: `cloudspec check --json [--strict] <architecture>...` prints a JSON array, one
-  object per file: `file`, `architecture`, `parts`, `links`, `valid`, `violations` (each `{rule,
+- The checker: `cloudspec check --json [--strict] [--load <profile>] <architecture>...` prints a
+  JSON array, one object per file: `file`, `architecture`, `parts`, `links`, `valid`, `violations` (each `{rule,
   gate, message, subject}`; `subject` is a part name, or a link written `from->to:carries`),
   `warnings` (the findings that do not gate, `gate: false`; violations with `--strict`),
   `resilience` (on a document with journeys: the blast radius of each part, § Journeys and single
-  points of failure), and `kpis`, the count per rule. An unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
+  points of failure), `load` (with `--load`: the profile it was checked against, § Load profiles
+  and service figures), and `kpis`, the count per rule. An unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
   when a gate counts a violation. Reference: `orgspec check --json`. `parts` and `links` are
   counts. The rules are in `crates/cloudspec/src/arch/mod.rs`; one broken architecture per rule
   is under `architectures/broken/`, and `architectures/minimal.yaml` is the valid example they
@@ -1645,7 +1768,8 @@ work on either side (`vision.md` § 15).
   generated from; `fixtures/kubernetes/broken/<case>/` holds the files that, laid over
   `fixtures/kubernetes/refs`, make one refusal of a manifest rule.
 - What the checker knows about the format: `crates/cloudspec/format/table.yaml` lists the fields
-  of the document, of a link and of a part by block and kind. Each field cites where `blocks/`
+  of the document, of a link, of a part by block and kind, and of a part's service figures
+  (`service`). Each field cites where `blocks/`
   declares it (`from`) or says that `blocks/` does not declare it yet (`note`); an enum field names
   its type in `blocks/`, and `extra` lists values the CLI accepts that the type lacks. A block's
   `part` lists the fields every part has that a part of that block takes (a group: `block` and

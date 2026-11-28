@@ -30,7 +30,12 @@
 //! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`;
 //! - `journey_broken`, the rules on a link's `on_failure` and `fallback`, and the findings
 //!   `single_point_of_failure` with each part's blast radius, in `journeys.rs`. A finding is a
-//!   warning (`gate: false`, in `warnings`), a violation with `--strict`.
+//!   warning (`gate: false`, in `warnings`), a violation with `--strict`;
+//! - `service_form`: a part's `service` figures of another form, in `service.rs`;
+//! - with `--load <profile>`, the rules of the load profile against each architecture
+//!   (`load_form`, `load_unknown_field`, `load_unknown_journey`, `load_unknown_part`,
+//!   `load_rate_not_positive`, and `service_form` for an override), in `load.rs`; the report
+//!   names the profile in `load`.
 //!
 //! `subject` is the part, the link written `from->to:carries`, the name on the border, or the
 //! contract. Fields are checked one level deep: a part's or a link's own fields, not the members
@@ -41,8 +46,10 @@ mod contracts;
 pub mod format;
 pub mod groups;
 pub mod journeys;
+mod load;
 pub mod pools;
 mod rules;
+mod service;
 
 pub use rules::{
     dedicated, deployer_prefix, deployer_words, instance_words, node, parities, published_port,
@@ -59,7 +66,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 41] = [
+pub const RULES: [&str; 47] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -101,6 +108,12 @@ pub const RULES: [&str; 41] = [
     "guarantee_value",
     "journey_broken",
     "single_point_of_failure",
+    "service_form",
+    "load_form",
+    "load_unknown_field",
+    "load_unknown_journey",
+    "load_unknown_part",
+    "load_rate_not_positive",
 ];
 
 const DOCUMENT: &str = "cloudspec-architecture/1";
@@ -151,6 +164,9 @@ pub struct FileReport {
     /// declares `journeys`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resilience: Option<journeys::Resilience>,
+    /// The load profile the document was checked against (`--load`), as given.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub load: Option<String>,
 }
 
 impl FileReport {
@@ -167,6 +183,7 @@ impl FileReport {
             warnings: None,
             kpis: None,
             resilience: None,
+            load: None,
         }
     }
 
@@ -252,8 +269,36 @@ fn link_subject(l: &Value) -> String {
 
 /// The violations of one architecture document, in document order: the top level and the
 /// contracts it names (each `from` relative to `base`, the architecture file's directory), the
-/// parts, the links, the border.
-pub fn check(doc: &Value, base: &Path) -> (Vec<Violation>, Option<journeys::Resilience>) {
+/// parts, the links, the border; then those of the load profile `load` against the document, when
+/// one is given.
+pub fn check(
+    doc: &Value,
+    base: &Path,
+    load: Option<&Value>,
+) -> (Vec<Violation>, Option<journeys::Resilience>) {
+    let (mut found, resilience) = check_document(doc, base);
+    if let Some(profile) = load {
+        let mut c = Checker {
+            format: format::get(),
+            out: Vec::new(),
+        };
+        load::check(&mut c, profile, doc);
+        // A path of the profile starts with `load`, so it is never read as one of the document.
+        for v in &mut c.out {
+            if v.path.is_empty() {
+                v.path = "load".into();
+                v.message = format!("load: {}", v.message);
+            } else {
+                v.path = format!("load.{}", v.path);
+                v.message = format!("load.{}", v.message);
+            }
+        }
+        found.append(&mut c.out);
+    }
+    (found, resilience)
+}
+
+fn check_document(doc: &Value, base: &Path) -> (Vec<Violation>, Option<journeys::Resilience>) {
     let mut c = Checker {
         format: format::get(),
         out: Vec::new(),
@@ -350,6 +395,9 @@ pub fn check(doc: &Value, base: &Path) -> (Vec<Violation>, Option<journeys::Resi
                 Some(Some(f)) => c.value(f, pn, &fp, v),
                 Some(None) => {}
             }
+        }
+        if let (Some(v), true) = (p.get("service"), known.contains_key("service")) {
+            service::figure(&mut c, pn, &format!("{pp}.service"), v);
         }
         rules::part(&mut c, pn, p, &parts);
         pools::part(&mut c, pn, p, &parts);
@@ -468,6 +516,18 @@ pub fn report(file: &str, doc: &Value) -> FileReport {
 
 /// The report of one document already read. `strict`: every warning is a violation that gates.
 pub fn report_with(file: &str, doc: &Value, strict: bool) -> FileReport {
+    report_load(file, doc, strict, None)
+}
+
+/// [`report_with`], and an architecture checked against the load profile `load` (its file and
+/// document) when one is given; the report names the profile.
+fn report_load(file: &str, doc: &Value, strict: bool, load: Option<(&str, &Value)>) -> FileReport {
+    let mut r = report_of(file, doc, strict, load.map(|(_, p)| p));
+    r.load = load.map(|(f, _)| f.into());
+    r
+}
+
+fn report_of(file: &str, doc: &Value, strict: bool, load: Option<&Value>) -> FileReport {
     if doc.as_mapping().is_none() {
         return FileReport::error(file, "the document is not a mapping".into());
     }
@@ -477,7 +537,7 @@ pub fn report_with(file: &str, doc: &Value, strict: bool) -> FileReport {
                 .parent()
                 .filter(|p| !p.as_os_str().is_empty())
                 .unwrap_or(Path::new("."));
-            check(doc, base)
+            check(doc, base, load)
         }
         Some(crate::contracts::FORMAT) => (contract_document(doc), None),
         other => {
@@ -519,6 +579,7 @@ pub fn report_with(file: &str, doc: &Value, strict: bool) -> FileReport {
         warnings: Some(warnings),
         kpis: Some(kpis),
         resilience,
+        load: None,
     }
 }
 
@@ -544,10 +605,25 @@ fn contract_document(doc: &Value) -> Vec<Violation> {
     }
 }
 
-/// The report of one file: unreadable or not YAML gives `{file, valid: false, error}`.
-pub fn report_file(file: &str, strict: bool) -> FileReport {
+/// The report of one file: unreadable or not YAML gives `{file, valid: false, error}`. Against
+/// the load profile `load` (its file and what reading it gave), when one is given: a profile that
+/// cannot be read or is not YAML gives the error object too, its error naming the profile.
+fn report_file(
+    file: &str,
+    strict: bool,
+    load: Option<(&str, &Result<Value, String>)>,
+) -> FileReport {
+    let profile = match load {
+        Some((f, Ok(p))) => Some((f, p)),
+        Some((f, Err(e))) => {
+            let mut r = FileReport::error(file, e.clone());
+            r.load = Some(f.into());
+            return r;
+        }
+        None => None,
+    };
     match crate::yaml::load(Path::new(file)) {
-        Ok((doc, _)) => report_with(file, &doc, strict),
+        Ok((doc, _)) => report_load(file, &doc, strict, profile),
         Err(e) => FileReport::error(file, e),
     }
 }
@@ -567,19 +643,34 @@ pub fn print_json(reports: &[FileReport]) -> Result<(), String> {
     Ok(())
 }
 
-/// `cloudspec check [--json] [--strict] <architecture>...`: exit 0 when every file is valid, 1
-/// otherwise. A warning leaves a file valid; with `--strict` it is a violation.
+/// `cloudspec check [--json] [--strict] [--load <profile>] <architecture>...`: exit 0 when every
+/// file is valid, 1 otherwise. A warning leaves a file valid; with `--strict` it is a violation.
+/// With `--load`, each architecture is checked against the load profile too.
 pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
     let json = args.iter().any(|a| a == "--json");
     let strict = args.iter().any(|a| a == "--strict");
+    let at = args.iter().position(|a| a == "--load");
+    let load = match at {
+        Some(i) => Some(args.get(i + 1).ok_or(crate::USAGE)?.as_str()),
+        None => None,
+    };
     let files: Vec<&String> = args
         .iter()
-        .filter(|a| *a != "--json" && *a != "--strict")
+        .enumerate()
+        .filter(|(i, a)| {
+            *a != "--json" && *a != "--strict" && at.is_none_or(|l| *i != l && *i != l + 1)
+        })
+        .map(|(_, a)| a)
         .collect();
     if files.is_empty() {
         return Err(crate::USAGE.into());
     }
-    let reports: Vec<FileReport> = files.iter().map(|f| report_file(f, strict)).collect();
+    let profile = load.map(|f| (f, crate::yaml::load(Path::new(f)).map(|(doc, _)| doc)));
+    let profile = profile.as_ref().map(|(f, r)| (*f, r));
+    let reports: Vec<FileReport> = files
+        .iter()
+        .map(|f| report_file(f, strict, profile))
+        .collect();
     if json {
         print_json(&reports)?;
     } else {

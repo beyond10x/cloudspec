@@ -1,0 +1,448 @@
+//! The inputs of the load model (`story:load-profile-format`): a `cloudspec-load/1` profile
+//! checked against an architecture with `cloudspec check --load <profile>`, the service figures a
+//! part carries under `service:`, the defaults per block kind in `translation/block-service.yaml`,
+//! and the first `kpis/catalogue.yaml`. Each rule of the profile has its broken file under
+//! `architectures/broken/` (`arch::each_broken_architecture_is_refused_for_its_rule_alone`).
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
+use serde_json::Value;
+
+use super::{cloudspec, fx, scratch, yaml_file};
+
+const JOURNEYS: &str = "architectures/journeys.yaml";
+const PROFILE: &str = "architectures/journeys.load.yaml";
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// `cloudspec check --json --load <profile> <architecture>`: the exit code and the report.
+fn check_load(profile: &str, arch: &str) -> (Option<i32>, Value) {
+    let run = cloudspec(&["check", "--json", "--load", profile, arch]);
+    let out: Value = serde_json::from_slice(&run.stdout).unwrap_or_else(|e| {
+        panic!(
+            "{e}: {}{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        )
+    });
+    (run.status.code(), out[0].clone())
+}
+
+/// A committed file with text replacements made in order, written under the test's scratch
+/// directory with the given file name.
+fn edited(src: &str, case: &str, file: &str, pairs: &[(&str, &str)]) -> String {
+    let mut text = std::fs::read_to_string(fx(src)).unwrap();
+    for (from, to) in pairs {
+        assert!(text.contains(from), "{src}: {from}");
+        text = text.replacen(from, to, 1);
+    }
+    let path = scratch(case).join(file);
+    std::fs::write(&path, text).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+/// The rules of a report's violations, with the message of each.
+fn refused(r: &Value) -> Vec<(String, String)> {
+    r["violations"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{r:#}"))
+        .iter()
+        .map(|v| {
+            (
+                v["rule"].as_str().unwrap().to_owned(),
+                v["message"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn the_hand_written_profile_names_rate_shape_run_payload_and_an_override() {
+    let doc = yaml_file(&root().join(PROFILE));
+    assert_eq!(doc["format"].as_str(), Some("cloudspec-load/1"));
+    assert!(doc["run"]["length_s"].as_f64().unwrap() > 0.0);
+    assert!(doc["run"]["warm_up_s"].as_f64().is_some());
+    let journeys = doc["journeys"].as_mapping().unwrap();
+    let shapes: BTreeSet<String> = journeys
+        .values()
+        .map(|j| match j["shape"].as_str() {
+            Some(s) => s.to_owned(),
+            None => j["shape"]
+                .as_mapping()
+                .unwrap()
+                .keys()
+                .next()
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        })
+        .collect();
+    assert_eq!(
+        shapes.into_iter().collect::<Vec<_>>(),
+        ["poisson", "steps"],
+        "the profile shows a stream and steps"
+    );
+    assert!(journeys.values().all(|j| j["payload"].is_mapping()));
+    assert!(doc["parts"]
+        .as_mapping()
+        .unwrap()
+        .values()
+        .all(|p| p["service"].is_mapping()));
+    let (code, r) = check_load(&fx(PROFILE), &fx(JOURNEYS));
+    assert_eq!(code, Some(0), "{r:#}");
+    assert_eq!(r["load"], fx(PROFILE).as_str());
+}
+
+/// A variant of the hand-written profile: its name, the replacements, and the one rule it is
+/// refused for (none: valid).
+type Case = (
+    &'static str,
+    &'static [(&'static str, &'static str)],
+    Option<&'static str>,
+);
+
+#[test]
+fn a_profile_refuses_each_fault_of_its_form_by_rule() {
+    let cases: [Case; 9] = [
+        ("constant", &[("shape: poisson", "shape: constant")], None),
+        (
+            "steps-unordered",
+            &[("{at_s: 400, rate: 8}", "{at_s: 100, rate: 8}")],
+            Some("load_form"),
+        ),
+        (
+            "step-past-run",
+            &[("{at_s: 400, rate: 8}", "{at_s: 600, rate: 8}")],
+            Some("load_form"),
+        ),
+        (
+            "warm-up-not-shorter",
+            &[("warm_up_s: 60", "warm_up_s: 600")],
+            Some("load_form"),
+        ),
+        (
+            "step-rate-zero",
+            &[("{at_s: 400, rate: 8}", "{at_s: 400, rate: 0}")],
+            Some("load_rate_not_positive"),
+        ),
+        (
+            "shape-unknown",
+            &[("shape: poisson", "shape: burst")],
+            Some("load_form"),
+        ),
+        (
+            "payload-negative",
+            &[("request_bytes: 512", "request_bytes: -1")],
+            Some("load_form"),
+        ),
+        (
+            "override-form",
+            &[("p99: 250", "p99: 10")],
+            Some("service_form"),
+        ),
+        (
+            "format",
+            &[("cloudspec-load/1", "cloudspec-load/2")],
+            Some("load_form"),
+        ),
+    ];
+    for (case, pairs, want) in cases {
+        let profile = edited(PROFILE, case, "profile.load.yaml", pairs);
+        let (code, r) = check_load(&profile, &fx(JOURNEYS));
+        let got = refused(&r);
+        match want {
+            None => {
+                assert_eq!(code, Some(0), "{case}: {r:#}");
+                assert!(got.is_empty(), "{case}: {got:?}");
+            }
+            Some(rule) => {
+                assert_eq!(code, Some(1), "{case}: {r:#}");
+                assert!(
+                    !got.is_empty() && got.iter().all(|(r, _)| r == rule),
+                    "{case}: want {rule} alone, got {got:?}"
+                );
+                assert!(
+                    got.iter().all(|(_, m)| m.starts_with("load.")),
+                    "{case}: a path of the profile starts with load: {got:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn an_unreadable_profile_gives_an_error_object_for_each_architecture() {
+    let dir = scratch("load-unreadable");
+    let bad = dir.join("bad.load.yaml");
+    std::fs::write(&bad, "journeys: [unclosed\n").unwrap();
+    let run = cloudspec(&[
+        "check",
+        "--json",
+        "--load",
+        bad.to_str().unwrap(),
+        &fx(JOURNEYS),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    let out: Value = serde_json::from_slice(&run.stdout).unwrap();
+    let r = &out[0];
+    assert_eq!(r["valid"], false);
+    assert!(
+        r["error"].as_str().unwrap().contains("bad.load.yaml"),
+        "{r:#}"
+    );
+    let run = cloudspec(&["check", "--json", "--load"]);
+    assert_eq!(
+        run.status.code(),
+        Some(2),
+        "--load without a value is usage"
+    );
+}
+
+#[test]
+fn a_part_carries_service_figures_and_a_figure_of_another_form_is_refused() {
+    let arch = yaml_file(&root().join(JOURNEYS));
+    let with: Vec<&str> = arch["parts"]
+        .as_mapping()
+        .unwrap()
+        .iter()
+        .filter(|(_, p)| p.get("service").is_some())
+        .map(|(k, _)| k.as_str().unwrap())
+        .collect();
+    assert!(
+        !with.is_empty(),
+        "journeys.yaml shows a part's service figures"
+    );
+    let cases: [(&str, &str, &str, &str); 5] = [
+        ("p99-below-median", "p99: 400", "p99: 4", "service_form"),
+        (
+            "concurrency-zero",
+            "error_rate: 0.01",
+            "error_rate: 0.01, concurrency: 0",
+            "service_form",
+        ),
+        (
+            "error-rate-one",
+            "error_rate: 0.01",
+            "error_rate: 1",
+            "service_form",
+        ),
+        (
+            "figure-field",
+            "error_rate: 0.01",
+            "error_rate: 0.01, retries: 2",
+            "service_form",
+        ),
+        (
+            "two-distributions",
+            "{lognormal: {median: 40, p99: 400}}",
+            "{lognormal: {median: 40, p99: 400}, fixed: 3}",
+            "service_form",
+        ),
+    ];
+    for (case, from, to, rule) in cases {
+        let file = edited(JOURNEYS, case, "journeys.yaml", &[(from, to)]);
+        let run = cloudspec(&["check", "--json", &file]);
+        let out: Value = serde_json::from_slice(&run.stdout).unwrap();
+        let got = refused(&out[0]);
+        assert_eq!(run.status.code(), Some(1), "{case}: {got:?}");
+        assert!(
+            !got.is_empty() && got.iter().all(|(r, _)| r == rule),
+            "{case}: want {rule} alone, got {got:?}"
+        );
+    }
+    // A group has no runtime: it takes no service figures.
+    let file = edited(
+        "architectures/groups.yaml",
+        "group-service",
+        "groups.yaml",
+        &[(
+            "block: group\n",
+            "block: group\n    service: {concurrency: 1}\n",
+        )],
+    );
+    let run = cloudspec(&["check", "--json", &file]);
+    let out: Value = serde_json::from_slice(&run.stdout).unwrap();
+    let got = refused(&out[0]);
+    assert!(
+        got.len() == 1
+            && got[0].0 == "unknown_field"
+            && got[0]
+                .1
+                .ends_with("service: a field block group does not declare"),
+        "{got:?}"
+    );
+}
+
+/// The compiled format table: its blocks with their kinds, and the fields of a service figure.
+fn format_table() -> Value {
+    serde_json::from_slice(
+        &std::fs::read(root().join("crates/cloudspec/format/format.json")).unwrap(),
+    )
+    .unwrap()
+}
+
+/// Each figure of the block-service table as (`block` or `block.kind`, figure).
+fn block_figures() -> Vec<(String, serde_norway::Value)> {
+    let doc = yaml_file(&root().join("translation/block-service.yaml"));
+    assert_eq!(
+        doc["format"].as_str(),
+        Some("cloudspec-block-service/1"),
+        "translation/block-service.yaml"
+    );
+    let mut out = Vec::new();
+    for (b, entry) in doc["blocks"].as_mapping().unwrap() {
+        let b = b.as_str().unwrap();
+        match entry.get("kinds") {
+            Some(kinds) => {
+                for (k, f) in kinds.as_mapping().unwrap() {
+                    out.push((format!("{b}.{}", k.as_str().unwrap()), f.clone()));
+                }
+            }
+            None => out.push((b.to_owned(), entry.clone())),
+        }
+    }
+    out
+}
+
+#[test]
+fn the_block_service_table_names_only_blocks_and_kinds_the_format_table_knows() {
+    let format = format_table();
+    let blocks = format["blocks"].as_object().unwrap();
+    let figures = block_figures();
+    assert!(figures.len() >= 5, "{figures:?}");
+    for (name, _) in &figures {
+        let (b, kind) = match name.split_once('.') {
+            Some((b, k)) => (b, Some(k)),
+            None => (name.as_str(), None),
+        };
+        let def = blocks
+            .get(b)
+            .unwrap_or_else(|| panic!("block-service.yaml: {b} is no block of the format table"));
+        let kinds = def.get("kinds").and_then(Value::as_object);
+        match (kind, kinds) {
+            (Some(k), Some(ks)) => assert!(
+                ks.contains_key(k),
+                "block-service.yaml: {k} is no kind of block {b} in the format table"
+            ),
+            (Some(k), None) => panic!("block-service.yaml: block {b} has no kinds, {k} given"),
+            (None, Some(_)) => {
+                panic!("block-service.yaml: block {b} has kinds; give its figures per kind")
+            }
+            (None, None) => {}
+        }
+    }
+}
+
+#[test]
+fn every_figure_of_the_block_service_table_is_complete_and_of_its_form() {
+    let format = format_table();
+    let fields: Vec<&str> = format["service"]
+        .as_object()
+        .expect("the format table cites the fields of a service figure")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(fields, ["concurrency", "error_rate", "time_ms"]);
+    for (name, f) in block_figures() {
+        let keys: Vec<&str> = f
+            .as_mapping()
+            .unwrap()
+            .keys()
+            .map(|k| k.as_str().unwrap())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        assert_eq!(keys, fields, "{name}: every field of a figure, no other");
+        let c = f["concurrency"].as_u64();
+        assert!(c.is_some_and(|c| c >= 1), "{name}.concurrency");
+        let e = f["error_rate"].as_f64().unwrap();
+        assert!((0.0..1.0).contains(&e), "{name}.error_rate");
+        let t = f["time_ms"].as_mapping().unwrap();
+        assert_eq!(t.len(), 1, "{name}.time_ms: one distribution");
+        let (dist, v) = t.iter().next().unwrap();
+        match dist.as_str().unwrap() {
+            "fixed" | "exponential" => assert!(v.as_f64().unwrap() > 0.0, "{name}"),
+            "lognormal" => {
+                let median = v["median"].as_f64().unwrap();
+                let p99 = v["p99"].as_f64().unwrap();
+                assert!(median > 0.0 && p99 > median, "{name}");
+                assert_eq!(v.as_mapping().unwrap().len(), 2, "{name}");
+            }
+            other => panic!("{name}.time_ms: {other} is no distribution"),
+        }
+    }
+}
+
+/// The six KPIs `cloudspec simulate` computes, with their direction.
+const SIMULATE_KPIS: [(&str, &str); 6] = [
+    ("cloud.throughput_rps", "higher"),
+    ("cloud.latency_p50_ms", "lower"),
+    ("cloud.latency_p95_ms", "lower"),
+    ("cloud.latency_p99_ms", "lower"),
+    ("cloud.failure_rate", "lower"),
+    ("cloud.saturation", "lower"),
+];
+
+#[test]
+fn the_kpi_catalogue_holds_the_six_simulate_kpis_in_metaspec_rows() {
+    let doc = yaml_file(&root().join("kpis/catalogue.yaml"));
+    assert_eq!(doc["format"].as_str(), Some("cloudspec-kpis/1"));
+    let rows = doc["kpis"].as_sequence().unwrap();
+    let columns: BTreeSet<&str> = [
+        "id",
+        "block",
+        "measures",
+        "over",
+        "unit",
+        "summary",
+        "how",
+        "direction",
+        "gate",
+        "reads",
+        "status",
+    ]
+    .into_iter()
+    .collect();
+    let ids: Vec<(&str, &str)> = rows
+        .iter()
+        .map(|r| (r["id"].as_str().unwrap(), r["direction"].as_str().unwrap()))
+        .collect();
+    assert_eq!(ids, SIMULATE_KPIS);
+    for r in rows {
+        let id = r["id"].as_str().unwrap();
+        let keys: BTreeSet<&str> = r
+            .as_mapping()
+            .unwrap()
+            .keys()
+            .map(|k| k.as_str().unwrap())
+            .collect();
+        assert_eq!(keys, columns, "{id}: the columns of a metaspec-kpis-1 row");
+        for k in ["block", "measures", "unit", "summary", "how"] {
+            assert!(
+                r[k].as_str().is_some_and(|s| !s.trim().is_empty()),
+                "{id}.{k}"
+            );
+        }
+        let block = r["block"].as_str().unwrap();
+        let declared = std::fs::read_dir(root().join("blocks"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .any(|d| d.join(format!("{block}.yaml")).is_file());
+        assert!(declared, "{id}.block: {block} is no block of blocks/");
+        assert!(
+            r["over"].as_sequence().is_some_and(|o| !o.is_empty()),
+            "{id}.over"
+        );
+        assert!(r["reads"].is_sequence(), "{id}.reads");
+        assert_eq!(r["gate"].as_bool(), Some(false), "{id}.gate");
+        assert_eq!(
+            r["status"].as_str(),
+            Some("planned"),
+            "{id}: computed by the planned load model"
+        );
+    }
+}

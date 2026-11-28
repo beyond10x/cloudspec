@@ -12,13 +12,14 @@
 //! cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--coverage <file>]
 //! cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
 //!     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
-//! cloudspec check [--json] [--strict] <architecture-or-contract>...
+//! cloudspec check [--json] [--strict] [--load <profile>] <architecture-or-contract>...
 //! cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>
 //! ```
 //!
 //! `check` (without `kubernetes`) is the architecture check (`src/arch/`). `translate`, `generate`
 //! and `render` run it on the architecture they write or read and exit 1 on a violation, with the
-//! check's report printed; a translation lists each violation as refused, by rule name. `format`
+//! check's report printed; a translation lists each violation as refused, by rule name. With
+//! `--load` it checks a `cloudspec-load/1` load profile against each architecture too. `format`
 //! compiles `format/table.yaml` against `blocks/` (`task format`).
 //!
 //! `render html` writes one self-contained page, drawn by agenticspec's renderer crate
@@ -137,7 +138,7 @@ const USAGE: &str = "usage:
   cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--coverage <file>]
   cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
       [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
-  cloudspec check [--json] [--strict] <architecture-or-contract>...
+  cloudspec check [--json] [--strict] [--load <profile>] <architecture-or-contract>...
   cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>";
 
 fn main() -> ExitCode {

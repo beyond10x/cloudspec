@@ -1,0 +1,6 @@
+format: cloudspec-load/1
+load: load_form
+summary: Checked with architectures/journeys.yaml. Valid but for a warm-up as long as the run (load_form).
+run: {length_s: 300, warm_up_s: 300}
+journeys:
+  browse: {rate: 10, shape: constant}

@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: search
     cloudspec/source-format: cloudspec-architecture/1
-    cloudspec/source-digest: sha256:6f233837618e49b9ed44e594445427b75c278b3a03d306f68d152a0040a35a48
+    cloudspec/source-digest: sha256:bd4609b56a9a3dbc4d9d4378d31c240fae51fb03a38d3888c4370d2f0ac3b893
     cloudspec/source-path: parts.search
 spec:
   clusterIP: None

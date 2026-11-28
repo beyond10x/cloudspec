@@ -1,0 +1,19 @@
+format: cloudspec-load/1
+load: evening
+summary: An evening on the shop of journeys.yaml. Browsing arrives as a Poisson stream of 40 requests per second; checkout starts at 2 per second and rises in two steps to 8. The ledger answers slower here than its block's default and the figures payments carries in the architecture.
+run: {length_s: 600, warm_up_s: 60}
+journeys:
+  browse:
+    rate: 40
+    shape: poisson
+    payload: {request_bytes: 512, response_bytes: 16384}
+  checkout:
+    rate: 2
+    shape:
+      steps:
+      - {at_s: 200, rate: 5}
+      - {at_s: 400, rate: 8}
+    payload: {request_bytes: 2048, response_bytes: 1024}
+parts:
+  ledger:
+    service: {time_ms: {lognormal: {median: 30, p99: 250}}, concurrency: 4}

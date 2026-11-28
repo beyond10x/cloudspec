@@ -1,0 +1,376 @@
+//! The load profile, `cloudspec-load/1` (`story:load-profile-format`, `docs/layers.md` § Load
+//! profiles and service figures), checked against the architecture it is given with:
+//! `cloudspec check --load <profile> <architecture>...`. The rules:
+//!
+//! - `load_unknown_field`: a field the profile, its `run`, a journey, a step, a payload or a part
+//!   does not declare, named with its path;
+//! - `load_unknown_journey`: a journey the architecture does not declare;
+//! - `load_unknown_part`: a part the architecture does not declare;
+//! - `load_rate_not_positive`: a rate of a journey or of a step that is 0 or below;
+//! - `load_form`: every other fault of form: a `format` other than `cloudspec-load/1`, a missing
+//!   or malformed `run`, `journeys`, rate, shape or payload, steps out of order or past the run,
+//!   a warm-up not shorter than the run, an override on a part whose block takes no service
+//!   figures;
+//! - `service_form`: an override of a part's service figures of another form (`service.rs`).
+//!
+//! The subject is the journey or the part, else the profile's name (`load`); the path and the
+//! message start with `load.` and the path in the profile (`mod.rs`, `check`). The model that runs
+//! the profile comes with `cloudspec simulate` (`story:simulate-load-model`).
+
+use std::collections::BTreeSet;
+
+use serde_norway::Value;
+
+use super::{service, Checker};
+use crate::yaml::{entries, seq, str_at};
+
+pub const FORMAT: &str = "cloudspec-load/1";
+pub const FORM: &str = "load_form";
+pub const UNKNOWN_FIELD: &str = "load_unknown_field";
+pub const UNKNOWN_JOURNEY: &str = "load_unknown_journey";
+pub const UNKNOWN_PART: &str = "load_unknown_part";
+pub const RATE: &str = "load_rate_not_positive";
+
+const SHAPE: &str = "constant, poisson or {steps: [{at_s, rate}...]}";
+
+/// A finite number.
+fn number(v: &Value) -> Option<f64> {
+    v.as_f64().filter(|x| x.is_finite())
+}
+
+/// `load_unknown_field` for each key of `v` outside `known`, at `<path>.<key>`.
+fn fields(c: &mut Checker, subject: &str, path: &str, v: &Value, known: &[&str], what: &str) {
+    for (k, _) in entries(Some(v)) {
+        if !known.contains(&k) {
+            let fp = if path.is_empty() {
+                k.to_owned()
+            } else {
+                format!("{path}.{k}")
+            };
+            c.add(
+                UNKNOWN_FIELD,
+                subject,
+                &fp,
+                format!(
+                    "{fp}: a field {what} does not declare ({})",
+                    known.join(", ")
+                ),
+            );
+        }
+    }
+}
+
+/// The violations of the profile `p` against the architecture `arch`.
+pub(super) fn check(c: &mut Checker, p: &Value, arch: &Value) {
+    let name = str_at(p, &["load"])
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or("load");
+    if p.as_mapping().is_none() {
+        c.add(FORM, name, "", "the load profile is not a mapping".into());
+        return;
+    }
+    let top = ["format", "load", "summary", "run", "journeys", "parts"];
+    fields(c, name, "", p, &top, "a load profile");
+    match p.get("format").and_then(Value::as_str) {
+        Some(FORMAT) => {}
+        other => c.add(
+            FORM,
+            name,
+            "format",
+            format!("format: {} is not {FORMAT}", other.unwrap_or("(none)")),
+        ),
+    }
+    for k in ["load", "summary"] {
+        if p.get(k).is_some_and(|v| !v.is_string()) {
+            c.add(FORM, name, k, format!("{k}: a text"));
+        }
+    }
+    let length = run(c, name, p.get("run"));
+    journeys(c, name, p.get("journeys"), arch, length);
+    parts(c, name, p.get("parts"), arch);
+}
+
+/// `run: {length_s, warm_up_s}`: the run length, a number of seconds above 0, and the warm-up,
+/// from 0 up to the run length. The run length when it is valid.
+fn run(c: &mut Checker, name: &str, v: Option<&Value>) -> Option<f64> {
+    let Some(v) = v.filter(|v| v.is_mapping()) else {
+        c.add(
+            FORM,
+            name,
+            "run",
+            "run: {length_s, warm_up_s}, the run length and the warm-up in seconds".into(),
+        );
+        return None;
+    };
+    fields(c, name, "run", v, &["length_s", "warm_up_s"], "run");
+    let length = v.get("length_s").and_then(number).filter(|l| *l > 0.0);
+    if length.is_none() {
+        c.add(
+            FORM,
+            name,
+            "run.length_s",
+            "run.length_s: the run length, a number of seconds above 0".into(),
+        );
+    }
+    let warm = v.get("warm_up_s").and_then(number).filter(|w| *w >= 0.0);
+    match (warm, length) {
+        (None, _) => c.add(
+            FORM,
+            name,
+            "run.warm_up_s",
+            "run.warm_up_s: the warm-up, a number of seconds of at least 0".into(),
+        ),
+        (Some(w), Some(l)) if w >= l => c.add(
+            FORM,
+            name,
+            "run.warm_up_s",
+            format!("run.warm_up_s: {w} s is not shorter than the run of {l} s"),
+        ),
+        _ => {}
+    }
+    length
+}
+
+/// A rate in requests per second: `load_form` when it is no number, `load_rate_not_positive`
+/// when it is 0 or below.
+fn rate(c: &mut Checker, subject: &str, path: &str, v: Option<&Value>) {
+    match v.map(|v| (v, number(v))) {
+        None => c.add(
+            FORM,
+            subject,
+            path,
+            format!("{path}: the arrival rate in requests per second is missing"),
+        ),
+        Some((v, None)) => c.add(
+            FORM,
+            subject,
+            path,
+            format!("{path}: {v:?} is no number of requests per second"),
+        ),
+        Some((_, Some(r))) if r <= 0.0 => c.add(
+            RATE,
+            subject,
+            path,
+            format!("{path}: {r} requests per second; a rate lies above 0"),
+        ),
+        Some(_) => {}
+    }
+}
+
+/// `journeys: {<journey>: {rate, shape, payload?}}`, at least one, each a journey of the
+/// architecture.
+fn journeys(c: &mut Checker, name: &str, v: Option<&Value>, arch: &Value, length: Option<f64>) {
+    let list = entries(v);
+    if v.is_none_or(|v| !v.is_mapping()) || list.is_empty() {
+        c.add(
+            FORM,
+            name,
+            "journeys",
+            "journeys: a map from a journey of the architecture to {rate, shape, payload?}, at least one".into(),
+        );
+        return;
+    }
+    let declared: Vec<&str> = seq(arch.get("journeys"))
+        .iter()
+        .filter_map(|j| str_at(j, &["name"]))
+        .collect();
+    let arch_name = str_at(arch, &["architecture"]).unwrap_or("(unnamed)");
+    for (jn, j) in list {
+        let jp = format!("journeys.{jn}");
+        if !declared.contains(&jn) {
+            let known = if declared.is_empty() {
+                "it declares none".to_owned()
+            } else {
+                format!("journeys: {}", declared.join(", "))
+            };
+            c.add(
+                UNKNOWN_JOURNEY,
+                jn,
+                &jp,
+                format!("{jp}: {jn} is no journey of architecture {arch_name} ({known})"),
+            );
+        }
+        if !j.is_mapping() {
+            c.add(FORM, jn, &jp, format!("{jp}: {{rate, shape, payload?}}"));
+            continue;
+        }
+        fields(
+            c,
+            jn,
+            &jp,
+            j,
+            &["rate", "shape", "payload"],
+            "a journey's load",
+        );
+        rate(c, jn, &format!("{jp}.rate"), j.get("rate"));
+        shape(c, jn, &format!("{jp}.shape"), j.get("shape"), length);
+        if let Some(pl) = j.get("payload") {
+            payload(c, jn, &format!("{jp}.payload"), pl);
+        }
+    }
+}
+
+/// `constant`, `poisson`, or `{steps: [{at_s, rate}...]}`: from each step's `at_s` on the rate is
+/// the step's; before the first, the journey's. Steps start above 0, in order, before the end of
+/// the run.
+fn shape(c: &mut Checker, subject: &str, path: &str, v: Option<&Value>, length: Option<f64>) {
+    let Some(v) = v else {
+        c.add(
+            FORM,
+            subject,
+            path,
+            format!("{path}: the arrival shape is missing ({SHAPE})"),
+        );
+        return;
+    };
+    match v.as_str() {
+        Some("constant" | "poisson") => return,
+        Some(other) => {
+            c.add(
+                FORM,
+                subject,
+                path,
+                format!("{path}: {other} is no arrival shape ({SHAPE})"),
+            );
+            return;
+        }
+        None => {}
+    }
+    let steps = v.get("steps").and_then(Value::as_sequence);
+    if entries(Some(v)).len() != 1 || steps.is_none_or(Vec::is_empty) {
+        c.add(
+            FORM,
+            subject,
+            path,
+            format!("{path}: no arrival shape ({SHAPE}, at least one step)"),
+        );
+        return;
+    }
+    let mut before = 0.0;
+    for (i, s) in steps.into_iter().flatten().enumerate() {
+        let sp = format!("{path}.steps[{i}]");
+        if !s.is_mapping() {
+            c.add(FORM, subject, &sp, format!("{sp}: {{at_s, rate}}"));
+            continue;
+        }
+        fields(c, subject, &sp, s, &["at_s", "rate"], "a step");
+        rate(c, subject, &format!("{sp}.rate"), s.get("rate"));
+        let ap = format!("{sp}.at_s");
+        match s.get("at_s").and_then(number) {
+            None => c.add(
+                FORM,
+                subject,
+                &ap,
+                format!("{ap}: the second the step starts at, a number"),
+            ),
+            Some(at) if at <= before => {
+                c.add(
+                    FORM,
+                    subject,
+                    &ap,
+                    format!(
+                        "{ap}: {at} s does not lie after {before} s; steps start above 0, in order"
+                    ),
+                );
+            }
+            Some(at) if length.is_some_and(|l| at >= l) => {
+                c.add(
+                    FORM,
+                    subject,
+                    &ap,
+                    format!("{ap}: {at} s is not before the end of the run"),
+                );
+                before = at;
+            }
+            Some(at) => before = at,
+        }
+    }
+}
+
+/// `payload: {request_bytes?, response_bytes?}`, at least one, each a whole number of at least 1.
+fn payload(c: &mut Checker, subject: &str, path: &str, v: &Value) {
+    let known = ["request_bytes", "response_bytes"];
+    if !v.is_mapping() || entries(Some(v)).is_empty() {
+        c.add(
+            FORM,
+            subject,
+            path,
+            format!("{path}: {{request_bytes?, response_bytes?}}, at least one"),
+        );
+        return;
+    }
+    fields(c, subject, path, v, &known, "a payload");
+    for k in known {
+        if v.get(k)
+            .is_some_and(|x| !x.as_u64().is_some_and(|n| n >= 1))
+        {
+            c.add(
+                FORM,
+                subject,
+                &format!("{path}.{k}"),
+                format!("{path}.{k}: a whole number of bytes of at least 1"),
+            );
+        }
+    }
+}
+
+/// `parts: {<part>: {service: <figure>}}`: each a part of the architecture whose block takes
+/// service figures.
+fn parts(c: &mut Checker, name: &str, v: Option<&Value>, arch: &Value) {
+    let Some(v) = v else { return };
+    if !v.is_mapping() {
+        c.add(
+            FORM,
+            name,
+            "parts",
+            "parts: a map from a part of the architecture to {service}".into(),
+        );
+        return;
+    }
+    let fmt = c.format;
+    let arch_parts = entries(arch.get("parts"));
+    let names: BTreeSet<&str> = arch_parts.iter().map(|(n, _)| *n).collect();
+    for (pn, x) in entries(Some(v)) {
+        let pp = format!("parts.{pn}");
+        let Some((_, part)) = arch_parts.iter().find(|(n, _)| *n == pn) else {
+            let arch_name = str_at(arch, &["architecture"]).unwrap_or("(unnamed)");
+            c.add(
+                UNKNOWN_PART,
+                pn,
+                &pp,
+                format!(
+                    "{pp}: {pn} is no part of architecture {arch_name} ({} parts)",
+                    names.len()
+                ),
+            );
+            continue;
+        };
+        let block = str_at(part, &["block"]);
+        let takes = block
+            .and_then(|b| fmt.blocks.get(b))
+            .and_then(|d| d.part.as_ref())
+            .unwrap_or(&fmt.part)
+            .iter()
+            .any(|f| f == "service");
+        if !takes {
+            c.add(
+                FORM,
+                pn,
+                &pp,
+                format!(
+                    "{pp}: a part of block {} takes no service figures",
+                    block.unwrap_or("(none)")
+                ),
+            );
+            continue;
+        }
+        if !x.is_mapping() || x.get("service").is_none() {
+            c.add(FORM, pn, &pp, format!("{pp}: {{service: <figure>}}"));
+            continue;
+        }
+        fields(c, pn, &pp, x, &["service"], "a part's override");
+        if let Some(s) = x.get("service") {
+            service::figure(c, pn, &format!("{pp}.service"), s);
+        }
+    }
+}

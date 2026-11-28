@@ -661,6 +661,7 @@ fn generate_then_translate_gives_back_the_parts_links_spread_limits_and_workload
             && n.ends_with(".yaml")
             && !n.ends_with(".binding.yaml")
             && !n.ends_with(".contract.yaml")
+            && !n.ends_with(".load.yaml")
         {
             names.push(n.trim_end_matches(".yaml").to_owned());
         }
