@@ -2,15 +2,16 @@
 format: aep.planning-md/3
 id: story:contract-documents
 kind: story
-status: active
+status: implemented
 title: Contract documents a repository hosts, named by an architecture, provided by a part
 relations:
 - decomposes: epic:service-contracts
 - serves: vision:cloudspec
-revision: 3
+revision: 4
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-28T10:39:48Z", actor: "human:operator", revision: 2}
 - {from: "proposed", to: "active", at: "2026-11-28T10:39:48Z", actor: "human:operator", revision: 3}
+- {from: "active", to: "implemented", at: "2026-11-28T11:02:03Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 
