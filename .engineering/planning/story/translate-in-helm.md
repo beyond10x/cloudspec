@@ -8,7 +8,7 @@ relations:
 - decomposes: epic:translation
 - serves: vision:cloudspec
 - depends_on: story:architecture-format-constructs
-revision: 2
+revision: 3
 ---
 ## Epic
 
@@ -38,3 +38,13 @@ shaped the same way.
 
 The fixture chart translates into an architecture with full coverage; a custom resource in it is a
 `foreign` element and a refusal; the same input gives the same bytes twice; no test runs `helm`.
+
+## Rendered Kubernetes input (2026-11-28)
+
+Design D1, agreed with a production-stack consumer: the command is `cloudspec translate kubernetes
+--from <directory of rendered manifests>`; a Helm chart is rendered before, outside the test.
+Known custom-resource kinds map through `story:kubernetes-kinds-table`; only unknown kinds stay
+`foreign`. Host network moves from a refusal here to the need `network: host`
+(`story:l4-media-endpoints`); the ordered release steps above are `release_hooks`
+(`story:service-shapes-and-release-hooks`). Every kind the stack uses gets a primitive or a story
+(owner, 2026-11-28).
