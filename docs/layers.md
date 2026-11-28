@@ -846,8 +846,9 @@ it with loss: checked by the runtime.
 ### systemd units
 
 `cloudspec generate systemd --from <bundle | architecture> --out <dir> [--scope <scope>]
-[--binding <file>]` writes the units of one scope, one file per unit, and `coverage.json`
-(`cloudspec-coverage/1`, step `generate systemd`). The architecture check runs first: on a
+[--binding <file>] [--coverage <file>]` writes the units of one scope, one file per unit, and the
+coverage report (`cloudspec-coverage/1`, step `generate systemd`) at `--coverage`, else beside
+the directory as `<dir>.coverage.json`, as `generate kubernetes` does (§ Layout). The architecture check runs first: on a
 violation no unit is written. The scope is the one `--scope` names, else the one scope that holds
 a workload; with several such scopes and no `--scope` the run stops (exit 2), as their units go to
 different hosts. A part of another scope is listed as not selected. The scope's `placement` is
@@ -915,8 +916,8 @@ protection setting that brings `ReadWritePaths=` for its read-write host directo
 
 Unlike `generate kubernetes`, which writes nothing when a part is refused, `generate systemd`
 writes every unit it can and exits 1 when anything was refused: a host target typically refuses
-the constructs of a cluster beside the processes it does run, and each refusal is named in
-`coverage.json` and on stderr.
+the constructs of a cluster beside the processes it does run, and each refusal is named in the
+coverage report and on stderr.
 
 ## 11. Weft submission
 
@@ -1159,21 +1160,51 @@ work on either side (`vision.md` § 15).
   counts. The rules are in `crates/cloudspec/src/arch/mod.rs`; one broken architecture per rule
   is under `architectures/broken/`, and `architectures/minimal.yaml` is the valid example they
   are made from.
+- The output of `cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
+  [--coverage <file>]`: one manifest per object in `<dir>`, and the coverage report
+  (`cloudspec-coverage/1`) at `--coverage`, else beside the directory as `<dir>.coverage.json`
+  (`--out manifests` gives `manifests.coverage.json`), never inside it: `kubectl apply -f <dir>`
+  reads every `.yaml`, `.yml` and `.json` file of the directory, and every file there is a
+  Kubernetes object with `apiVersion` and `kind`. Each run writes the report over an older one at
+  that path; a run refused before any step (an architecture file the architecture check refuses)
+  removes it, so no report of an earlier run lies beside a new directory. `generate systemd` takes the same `--coverage` with the same default
+  (§ systemd units). The golden sets follow it: `fixtures/kubernetes/<case>/` and
+  `fixtures/kubernetes/<case>.coverage.json`, `fixtures/systemd/<set>/<scope>/` and
+  `fixtures/systemd/<set>/<scope>.coverage.json`.
+
+  A StatefulSet's `volumeClaimTemplates` cannot be changed in place: `kubectl apply` refuses a
+  StatefulSet whose claim templates changed. A claim template is written from the volume alone
+  (its name, the labels, `cloudspec/part`, the access mode and the size), with no source digest
+  or path, so a change of the architecture outside the volume (an egress destination, any other
+  part) leaves it byte-equal and the StatefulSet applies in place: only its metadata and its pod
+  template change. A change of the volume itself (its `size` or `access`, a volume added to or
+  removed from the workload; the architecture names no storage class) needs the StatefulSet
+  deleted and applied again, and its claims replaced when their size or access mode changed. The
+  generator writes from the architecture alone and does not see the previous output; `check
+  kubernetes --dir <previous output> --declared <new architecture>` names each such StatefulSet
+  with `claim_template_changed` before it is applied.
 - The manifest check: `cloudspec check kubernetes --dir <dir> --declared
-  <bundle-or-architecture>` prints a `cloudspec-check/1` report, `valid` and `violations` (each
-  `{manifest, document, path, rule, message}`), exit 0 when valid, 1 otherwise. Beside the rules
-  on the manifests (secrets and egress, `crates/cloudspec/src/check.rs`) it holds the directory
-  to the generate that wrote it and to the declared architecture:
-  - `coverage_missing`: the directory has no `coverage.json`;
-  - `generated_with_refusal`: one violation per refused entry of `coverage.json`, with the
-    entry's `object` and its rule as `refusal`; a refused `generate kubernetes` leaves only
-    `coverage.json`, so its directory never checks valid;
+  <bundle-or-architecture> [--coverage <file>]` prints a `cloudspec-check/1` report, `valid` and
+  `violations` (each `{manifest, document, path, rule, message}`), exit 0 when valid, 1
+  otherwise. Beside the rules on the manifests (secrets and egress,
+  `crates/cloudspec/src/check.rs`) it holds the directory to the generate that wrote it and to the
+  declared architecture; the coverage report is read from `--coverage`, else from
+  `<dir>.coverage.json`, the default of `generate kubernetes`:
+  - `coverage_missing`: there is no coverage report at that path; `manifest` names the path;
+  - `generated_with_refusal`: one violation per refused entry of the coverage report, with the
+    entry's `object` and its rule as `refusal` and the report's path as `manifest`; a refused
+    `generate kubernetes` writes the report and no manifest, so its directory never checks valid;
   - `object_missing`: an object the declared architecture needs is not in the directory, with
     its `part` and `kind`: each workload part's workload object (`Deployment`, `StatefulSet` when
     a volume is `per` it, `Job` or `CronJob` for an agent of shape `job` or `schedule`, `workload`
     for a part with no Kubernetes form), its `Service` when it serves a port on every address,
     and the `Ingress` of a frontend's route that is not bound to loopback. An object is matched
-    by kind, name and namespace.
+    by kind, name and namespace;
+  - `claim_template_changed`: a StatefulSet of a workload part whose claim templates differ from
+    the volumes `per` that part in the declared architecture: a template with another access
+    mode or size than its volume, a template whose volume is no longer declared, a declared
+    volume with no template. With its `part`; the StatefulSet must be replaced, as `kubectl
+    apply` cannot change its claim templates.
 
   Every complete set under `fixtures/kubernetes/` checks valid against the source it was
   generated from; `fixtures/kubernetes/broken/<case>/` holds the files that, laid over

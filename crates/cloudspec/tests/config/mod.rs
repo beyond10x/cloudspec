@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::{
-    cloudspec, coverage, entry, files, fixtures, fx, ok, scratch, status_rule, yaml_file, G, T,
+    beside, cloudspec, coverage, entry, files, fixtures, fx, ok, output, scratch, status_rule,
+    with_coverage, yaml_file, G, T,
 };
 
 const CONFIG: &str = "architectures/workload-config.yaml";
@@ -406,7 +407,7 @@ fn generate_kubernetes_writes_env_args_and_secret_files_by_reference_only() {
         );
     }
 
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     for (object, to, words) in [
         (
             "parts.api.environment.API_TOKEN",
@@ -472,12 +473,12 @@ fn the_workload_config_architectures_give_their_golden_files_twice_alike() {
             "--out",
             out.to_str().unwrap(),
         ]);
-        runs.push(files(&out));
+        runs.push(output(&out));
     }
     assert_eq!(runs[0], runs[1], "two runs give the same bytes");
     assert_eq!(
         runs[0],
-        files(&fixtures().join("kubernetes/workload-config")),
+        output(&fixtures().join("kubernetes/workload-config")),
         "the golden manifests"
     );
 
@@ -489,12 +490,15 @@ fn the_workload_config_architectures_give_their_golden_files_twice_alike() {
             Some(1),
             "the secret forms and the service are refused"
         );
-        units.push(tree(&out));
+        units.push(with_coverage(&out, tree(&out)));
     }
     assert_eq!(units[0], units[1], "two runs give the same bytes");
     assert_eq!(
         units[0],
-        tree(&fixtures().join("systemd/workload-config/build-node")),
+        {
+            let golden = fixtures().join("systemd/workload-config/build-node");
+            with_coverage(&golden, tree(&golden))
+        },
         "the golden units"
     );
 }
@@ -513,7 +517,7 @@ fn systemd_writes_text_environment_and_refuses_each_secret_form_and_the_service_
     ] {
         assert!(!unit.contains(word), "{word} in {unit}");
     }
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     assert_eq!(
         entry(&cov, S, "parts.poold.environment")["to"],
         "Environment="

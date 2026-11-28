@@ -86,23 +86,23 @@ tasks:
         exit "$status"
 
   fixtures:
-    desc: Regenerate the golden outputs under fixtures/ (cloudspec/<case>, kubernetes/<case> for the bundles neutral, external, crossing, workload, network, agent and packing; workstation, its agent units run by the agent-runtime image of fixtures/cloudspec/workstation.binding.yaml; the agenticspec 277e0e5 bundles split, operator-ui and jobs, each generated with its binding under fixtures/cloudspec/ (split.registry, operator-ui, jobs); agenticspec/web-bundle, the bundle the test frontends::the_web_bundle_fixture_is_the_generated_archive generates (CLOUDSPEC_WRITE_FIXTURE=1), and cloudspec/web-bundle and kubernetes/web-bundle, its files lowering with cloudspec/web-bundle.binding.yaml; kubernetes/refs; kubernetes/registry, the hand-written architectures/registry.yaml with its binding; kubernetes/cluster-api, the hand-written architectures/cluster-api.yaml; kubernetes/host-services, the hand-written architectures/host-services.yaml (placed scopes, host directories, data links, parity); kubernetes/host-daemon, the coverage of architectures/host-daemon.yaml, refused (exit 1) for its process workloads, no manifest; systemd/host-daemon/<scope>, the units of architectures/host-daemon.yaml for each of its scopes (--scope workstation, --scope build-node); systemd/host-pool/<scope>, the units of architectures/host-pool.yaml with its binding architectures/host-pool.binding.yaml for each of its scopes; systemd/snippet, the oneshot user unit of weft/snippet.yaml; kubernetes/workload-config, the manifests of the hand-written architectures/workload-config.yaml (environment, arguments and secret files); systemd/workload-config/build-node, the units of architectures/workload-config-host.yaml, refused (exit 1) for each secret form and its service; weft/snippet.submission.json, weft/workstation.submission.json and weft/host-daemon.submission.json, the weft submissions of weft/snippet.yaml, of the workstation bundle with its binding and of architectures/host-daemon.yaml (the last two refuse, exit 1); render/golden, the page models of render/shop.yaml with and without its coverage, check result and binding, the pages under target/render) with the cloudspec binary; review the diff, the tests compare bytes.
+    desc: Regenerate the golden outputs under fixtures/ (cloudspec/<case>, kubernetes/<case> for the bundles neutral, external, crossing, workload, network, agent and packing; workstation, its agent units run by the agent-runtime image of fixtures/cloudspec/workstation.binding.yaml; the agenticspec 277e0e5 bundles split, operator-ui and jobs, each generated with its binding under fixtures/cloudspec/ (split.registry, operator-ui, jobs); agenticspec/web-bundle, the bundle the test frontends::the_web_bundle_fixture_is_the_generated_archive generates (CLOUDSPEC_WRITE_FIXTURE=1), and cloudspec/web-bundle and kubernetes/web-bundle, its files lowering with cloudspec/web-bundle.binding.yaml; kubernetes/refs; kubernetes/registry, the hand-written architectures/registry.yaml with its binding; kubernetes/cluster-api, the hand-written architectures/cluster-api.yaml; kubernetes/host-services, the hand-written architectures/host-services.yaml (placed scopes, host directories, data links, parity); kubernetes/host-daemon.coverage.json, the coverage of architectures/host-daemon.yaml, refused (exit 1) for its process workloads, no manifest (the empty directory is removed); systemd/host-daemon/<scope>, the units of architectures/host-daemon.yaml for each of its scopes (--scope workstation, --scope build-node); systemd/host-pool/<scope>, the units of architectures/host-pool.yaml with its binding architectures/host-pool.binding.yaml for each of its scopes; systemd/snippet, the oneshot user unit of weft/snippet.yaml; kubernetes/workload-config, the manifests of the hand-written architectures/workload-config.yaml (environment, arguments and secret files); systemd/workload-config/build-node, the units of architectures/workload-config-host.yaml, refused (exit 1) for each secret form and its service; weft/snippet.submission.json, weft/workstation.submission.json and weft/host-daemon.submission.json, the weft submissions of weft/snippet.yaml, of the workstation bundle with its binding and of architectures/host-daemon.yaml (the last two refuse, exit 1); render/golden, the page models of render/shop.yaml with and without its coverage, check result and binding, the pages under target/render) with the cloudspec binary; each coverage report of generate kubernetes and generate systemd lies beside its directory as <dir>.coverage.json; review the diff, the tests compare bytes.
     cmds:
       - cargo build -p cloudspec
-      - rm -rf fixtures/cloudspec/neutral fixtures/kubernetes/neutral fixtures/kubernetes/refs
+      - rm -rf fixtures/cloudspec/neutral fixtures/kubernetes/neutral fixtures/kubernetes/neutral.coverage.json fixtures/kubernetes/refs fixtures/kubernetes/refs.coverage.json
       - mkdir -p fixtures/cloudspec/neutral
       - target/debug/cloudspec translate agenticspec --from fixtures/agenticspec/neutral/neutral.bundle.yaml --out fixtures/cloudspec/neutral/control-plane-server.yaml
       - target/debug/cloudspec generate kubernetes --from fixtures/agenticspec/neutral/neutral.bundle.yaml --out fixtures/kubernetes/neutral
       - target/debug/cloudspec generate kubernetes --from architectures/refs.yaml --out fixtures/kubernetes/refs
       - |
         for c in external crossing workload network agent packing; do
-          rm -rf "fixtures/cloudspec/$c" "fixtures/kubernetes/$c"
+          rm -rf "fixtures/cloudspec/$c" "fixtures/kubernetes/$c" "fixtures/kubernetes/$c.coverage.json"
           mkdir -p "fixtures/cloudspec/$c"
           target/debug/cloudspec translate agenticspec --from "fixtures/agenticspec/$c/$c.bundle.yaml" --out "fixtures/cloudspec/$c/$c.yaml" || exit 1
           target/debug/cloudspec generate kubernetes --from "fixtures/agenticspec/$c/$c.bundle.yaml" --out "fixtures/kubernetes/$c" > /dev/null || exit 1
         done
       - |
-        rm -rf fixtures/cloudspec/workstation fixtures/kubernetes/workstation
+        rm -rf fixtures/cloudspec/workstation fixtures/kubernetes/workstation fixtures/kubernetes/workstation.coverage.json
         mkdir -p fixtures/cloudspec/workstation
         b=fixtures/agenticspec/workstation/workstation.split.yaml
         target/debug/cloudspec translate agenticspec --from "$b" --out fixtures/cloudspec/workstation/workstation.yaml || exit 1
@@ -111,28 +111,29 @@ tasks:
         set -- split workstation.split split.registry operator-ui workstation.operator-ui operator-ui jobs scheduled-loops.jobs jobs
         while [ $# -gt 0 ]; do
           c=$1; f=$2; bd=$3; shift 3
-          rm -rf "fixtures/cloudspec/$c" "fixtures/kubernetes/$c"
+          rm -rf "fixtures/cloudspec/$c" "fixtures/kubernetes/$c" "fixtures/kubernetes/$c.coverage.json"
           mkdir -p "fixtures/cloudspec/$c"
           target/debug/cloudspec translate agenticspec --from "fixtures/agenticspec/$c/$f.yaml" --out "fixtures/cloudspec/$c/$f.yaml" || exit 1
           target/debug/cloudspec generate kubernetes --from "fixtures/agenticspec/$c/$f.yaml" --binding "fixtures/cloudspec/$bd.binding.yaml" --out "fixtures/kubernetes/$c" > /dev/null || exit 1
         done
       - CLOUDSPEC_WRITE_FIXTURE=1 cargo nextest run -p cloudspec -E 'test(=frontends::the_web_bundle_fixture_is_the_generated_archive)'
       - |
-        rm -rf fixtures/cloudspec/web-bundle fixtures/kubernetes/web-bundle
+        rm -rf fixtures/cloudspec/web-bundle fixtures/kubernetes/web-bundle fixtures/kubernetes/web-bundle.coverage.json
         mkdir -p fixtures/cloudspec/web-bundle
         b=fixtures/agenticspec/web-bundle/web-bundle.bundle.yaml
         target/debug/cloudspec translate agenticspec --from "$b" --out fixtures/cloudspec/web-bundle/web-bundle.yaml || exit 1
         target/debug/cloudspec generate kubernetes --from "$b" --binding fixtures/cloudspec/web-bundle.binding.yaml --out fixtures/kubernetes/web-bundle > /dev/null || exit 1
-      - rm -rf fixtures/kubernetes/registry
+      - rm -rf fixtures/kubernetes/registry fixtures/kubernetes/registry.coverage.json
       - target/debug/cloudspec generate kubernetes --from architectures/registry.yaml --binding architectures/registry.binding.yaml --out fixtures/kubernetes/registry > /dev/null
-      - rm -rf fixtures/kubernetes/cluster-api
+      - rm -rf fixtures/kubernetes/cluster-api fixtures/kubernetes/cluster-api.coverage.json
       - target/debug/cloudspec generate kubernetes --from architectures/cluster-api.yaml --out fixtures/kubernetes/cluster-api > /dev/null
-      - rm -rf fixtures/kubernetes/host-services
+      - rm -rf fixtures/kubernetes/host-services fixtures/kubernetes/host-services.coverage.json
       - target/debug/cloudspec generate kubernetes --from architectures/host-services.yaml --out fixtures/kubernetes/host-services > /dev/null
       - |
-        rm -rf fixtures/kubernetes/host-daemon
+        rm -rf fixtures/kubernetes/host-daemon fixtures/kubernetes/host-daemon.coverage.json
         status=0
         target/debug/cloudspec generate kubernetes --from architectures/host-daemon.yaml --out fixtures/kubernetes/host-daemon > /dev/null 2>&1 || status=$?
+        rmdir fixtures/kubernetes/host-daemon
         test "$status" = 1
       - |
         target/debug/cloudspec generate weft --from fixtures/weft/snippet.yaml --out fixtures/weft/snippet.submission.json > /dev/null || exit 1
@@ -151,10 +152,10 @@ tasks:
         for s in workstation build-node; do
           target/debug/cloudspec generate systemd --from architectures/host-pool.yaml --binding architectures/host-pool.binding.yaml --scope "$s" --out "fixtures/systemd/host-pool/$s" || exit 1
         done
-        rm -rf fixtures/systemd/snippet
+        rm -rf fixtures/systemd/snippet fixtures/systemd/snippet.coverage.json
         target/debug/cloudspec generate systemd --from fixtures/weft/snippet.yaml --out fixtures/systemd/snippet || exit 1
       - |
-        rm -rf fixtures/kubernetes/workload-config fixtures/systemd/workload-config
+        rm -rf fixtures/kubernetes/workload-config fixtures/kubernetes/workload-config.coverage.json fixtures/systemd/workload-config
         target/debug/cloudspec generate kubernetes --from architectures/workload-config.yaml --out fixtures/kubernetes/workload-config > /dev/null || exit 1
         status=0
         target/debug/cloudspec generate systemd --from architectures/workload-config-host.yaml --scope build-node --out fixtures/systemd/workload-config/build-node > /dev/null 2>&1 || status=$?

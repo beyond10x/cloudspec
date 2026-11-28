@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::{
-    cloudspec, coverage, entry, files, fixtures, fx, generate_with, ok, scratch, status_rule,
-    translate_variant, translate_yaml, variant_many, variant_of, yaml_file, G, T,
+    beside, cloudspec, coverage, entry, files, fixtures, fx, generate_with, ok, output, scratch,
+    status_rule, translate_variant, translate_yaml, variant_many, variant_of, yaml_file, G, T,
 };
 
 /// A bundle of the newer format written by agenticspec's own tool (batch 2).
@@ -72,11 +72,11 @@ fn the_workstation_bundle_translates_and_generates_and_matches_its_golden_files(
         String::from_utf8_lossy(&run.stderr)
     );
     assert_eq!(
-        files(&out),
-        files(&fixtures().join("kubernetes/workstation"))
+        output(&out),
+        output(&fixtures().join("kubernetes/workstation"))
     );
 
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     assert_eq!(refusals(&cov), Vec::<(String, String)>::new());
     // The core unit, named after no part, is a workload; the control part's ingress is its.
     assert_eq!(entry(&cov, T, "units.core")["to"], "parts.core");
@@ -160,7 +160,7 @@ fn an_agent_unit_becomes_an_agent_workload_run_by_the_bound_runtime() {
         Some(RUNTIME)
     );
 
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     let e = entry(&cov, G, "parts.operator");
     assert_eq!(e["status"], "mapped_with_loss");
     assert_eq!(e["to"], "Deployment split/operator");
@@ -187,7 +187,7 @@ fn a_role_check_is_the_probe_the_bound_runtime_declares() {
     let d = yaml_file(&out.join("deployment-split-operator.yaml"));
     let probe = &d["spec"]["template"]["spec"]["containers"][0]["startupProbe"];
     assert_eq!(probe["exec"]["command"][1].as_str(), Some("check"));
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     assert_eq!(
         status_rule(entry(&cov, G, "parts.operator.checks.startup")),
         (Some("mapped"), None)
@@ -231,7 +231,7 @@ fn role_unknown_still_refuses_a_role_not_on_the_accepted_list() {
 fn an_agent_workload_without_an_agent_runtime_binding_is_refused_naming_the_unit() {
     let (run, out) = generate_with(&fx(WORKSTATION), "runtime-unbound", &[]);
     assert_eq!(run.status.code(), Some(1));
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     assert_eq!(
         refusals(&cov),
         vec![
@@ -251,7 +251,7 @@ fn an_agent_workload_without_an_agent_runtime_binding_is_refused_naming_the_unit
             .unwrap();
         assert!(note.contains(&format!("agent workload {unit}")), "{note}");
     }
-    assert_eq!(files(&out).len(), 1, "only coverage.json is written");
+    assert!(files(&out).is_empty(), "no manifest is written");
     let stderr = String::from_utf8_lossy(&run.stderr);
     assert!(stderr.contains("agent_runtime_unbound"), "{stderr}");
 }
@@ -262,7 +262,7 @@ fn a_model_route_is_a_model_endpoint_need_unbound_unless_the_binding_names_an_en
     let need = &arch["parts"]["gateway"]["needs"][0];
     assert_eq!(need["contract"].as_str(), Some("model_endpoint"));
     assert_eq!(need["route"].as_str(), Some("frontier"));
-    let cov = coverage(&fixtures().join("kubernetes/workstation/coverage.json"));
+    let cov = coverage(&fixtures().join("kubernetes/workstation.coverage.json"));
     let e = entry(&cov, T, "units.gateway.roles[0]");
     assert_eq!(status_rule(e), (Some("mapped"), None));
     assert_eq!(e["to"], "parts.gateway.needs[0]");
@@ -279,7 +279,7 @@ fn a_model_route_is_a_model_endpoint_need_unbound_unless_the_binding_names_an_en
     );
     let (run, out) = generate_with(&fx(WORKSTATION), "need-bound", &["--binding", &b]);
     assert_eq!(run.status.code(), Some(0));
-    let cov = coverage(&out.join("coverage.json"));
+    let cov = coverage(&beside(&out));
     let note = entry(&cov, G, "parts.gateway.needs[0]")["note"]
         .as_str()
         .unwrap()
@@ -291,7 +291,7 @@ fn a_model_route_is_a_model_endpoint_need_unbound_unless_the_binding_names_an_en
 fn the_workstation_gives_the_same_bytes_twice() {
     let (_, a) = bound(&fx(WORKSTATION), "ws-determinism-a");
     let (_, b) = bound(&fx(WORKSTATION), "ws-determinism-b");
-    assert_eq!(files(&a), files(&b));
+    assert_eq!(output(&a), output(&b));
     let dir = scratch("ws-determinism-translate");
     let (x, y) = (dir.join("x.yaml"), dir.join("y.yaml"));
     for p in [&x, &y] {
