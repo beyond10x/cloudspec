@@ -1,8 +1,9 @@
 # Vision: capabilities, what exists, what is missing
 
 Status: draft, 2026-11-28. Citations as in [`boundary.md`](boundary.md) (`weft:`, `ess:`,
-`substrate:`, `agenticspec:`, `platform-ports:`). "Exists" names a file or a command that does it
-today, in any repository; "Missing" is what cloudspec has to add.
+`substrate:`, `agenticspec:`); `platform-ports.md:<line>` is this repository's
+[`platform-ports.md`](platform-ports.md). "Exists" names a file or a command that does it today, in
+any repository; "Missing" is what cloudspec has to add.
 
 cloudspec is the specification level for infrastructure and cloud architectures, and their
 intermediate representation: cloudspec is to infrastructure what codespec is to code. Every
@@ -133,11 +134,11 @@ Given an architecture and a configuration, extract the ports a runtime must serv
 them with an adapter per port and placement (local, hosts, aws, kubernetes, memory); substrate
 serves the node layer on a host. Files for other orchestrators come from the generators of § 12.
 
-- Exists: weft's platform-ports design: 7 node-layer and 9 cloud-layer ports, rules every port
-  follows, adapters per placement (`platform-ports:51-73`, `:86-116`, `:448-472`); weft's lowering
-  per placement (`weft:docs/domain-sketch.md:711-718`). substrate's host driver and Kubernetes
-  namespace driver (`substrate:README.md:3-8`). ESS's realization, runtime, Helm projection and
-  binding verification (`boundary.md` § ESS).
+- Exists: the platform-ports design, moved from weft: 7 node-layer and 9 cloud-layer ports, rules
+  every port follows, adapters per placement (`platform-ports.md:64-85`, `:99-130`, `:466-492`);
+  weft's lowering per placement (`weft:docs/domain-sketch.md:711-718`). substrate's host driver and
+  Kubernetes namespace driver (`substrate:README.md:3-8`). ESS's realization, runtime, Helm
+  projection and binding verification (`boundary.md` § ESS).
 - Missing: ports declared in the specification (E7-E10); a command that reads an architecture and
   a configuration and lists the ports and operations it needs; adapters per target.
 

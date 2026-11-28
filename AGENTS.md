@@ -12,9 +12,10 @@ serve to realize one. Its directories are listed in `docs/boundary.md` § Layout
 bundle) is a deployment artifact read by an inbound translator; no source tool gets a role beyond
 that.
 
-Status: planning. The plan is `.engineering/planning/` (`vision:cloudspec` and its epics). No
-specification and no code exist yet; none is written before the specification of what it
-implements.
+Status: planning, first code moved in. The plan is `.engineering/planning/` (`vision:cloudspec`
+and its epics). Code: `crates/cloudspec-sim/` (moved from weft). Specification: `blocks/` is
+pending, no ESS system is in the tree yet. No new code is written before the specification of what
+it implements.
 
 ## Layout
 

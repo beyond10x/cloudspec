@@ -7,7 +7,7 @@ title: 'Runtimes and bindings: which runtime serves which workload port'
 relations:
 - serves: vision:cloudspec
 - informed_by: epic:translation
-revision: 3
+revision: 4
 ---
 # Runtimes and bindings: which runtime serves which workload port
 
@@ -28,8 +28,8 @@ same way as a Docker Compose is a deployment artifact."
   system its commands and views, a model its inference port, a container its exposed ports. A
   runtime serves them.
 - **Platform ports** (downward): what a runtime needs from the place it runs on: node layer N1-N7
-  and cloud layer C1-C9 (weft `docs/platform-ports.md`), served by adapters per placement
-  (`epic:realization`).
+  and cloud layer C1-C9 (`docs/platform-ports.md` in this repository, moved from weft), served by
+  adapters per placement (`epic:realization`).
 
 ## Outcome
 
