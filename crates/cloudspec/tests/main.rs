@@ -25,15 +25,28 @@ mod weft;
 mod workloads;
 
 const BUNDLE: &str = "agenticspec/neutral/neutral.bundle.yaml";
-const REFS: &str = "cloudspec/refs.yaml";
-const CLUSTER_API: &str = "cloudspec/cluster-api.yaml";
+const REFS: &str = "architectures/refs.yaml";
+const CLUSTER_API: &str = "architectures/cluster-api.yaml";
 
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
 }
 
+/// The hand-written architectures (`docs/layers.md` § Layout): `architectures/<name>.yaml`, a
+/// binding beside as `<name>.binding.yaml`, and `broken/<rule>.yaml`.
+fn architectures() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../architectures")
+}
+
+/// A committed input: a path under `architectures/` from the repository root, any other path
+/// under `fixtures/`.
 fn fx(rel: &str) -> String {
-    fixtures().join(rel).to_string_lossy().into_owned()
+    match rel.strip_prefix("architectures/") {
+        Some(rest) => architectures().join(rest),
+        None => fixtures().join(rel),
+    }
+    .to_string_lossy()
+    .into_owned()
 }
 
 /// The name of the running test: `NEXTEST_TEST_NAME` under cargo-nextest (one process per

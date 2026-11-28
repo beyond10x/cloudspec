@@ -84,7 +84,7 @@ fn refused(cov: &Value) -> Vec<(String, String)> {
 
 #[test]
 fn each_scope_of_the_build_pool_daemon_gives_its_golden_units() {
-    let from = fx("cloudspec/host-daemon.yaml");
+    let from = fx("architectures/host-daemon.yaml");
     for scope in ["workstation", "build-node"] {
         let (code, err, out) = systemd(
             &from,
@@ -180,7 +180,7 @@ fn each_scope_of_the_build_pool_daemon_gives_its_golden_units() {
 
 #[test]
 fn several_scopes_with_workloads_need_a_scope_and_an_unknown_scope_is_an_error() {
-    let from = fx("cloudspec/host-daemon.yaml");
+    let from = fx("architectures/host-daemon.yaml");
     let (code, err, out) = systemd(&from, "systemd-no-scope", &[]);
     assert_eq!(code, Some(2), "{err}");
     assert!(err.contains("name one with --scope"), "{err}");
@@ -426,7 +426,7 @@ fn a_snippet_is_a_oneshot_user_unit_and_a_snippet_without_a_form_is_refused_by_n
 #[test]
 fn the_architecture_check_runs_first_and_a_violation_writes_no_unit() {
     let (code, _, out) = systemd(
-        &fx("cloudspec/broken/deployer_path_without_deployer.yaml"),
+        &fx("architectures/broken/deployer_path_without_deployer.yaml"),
         "systemd-broken",
         &[],
     );

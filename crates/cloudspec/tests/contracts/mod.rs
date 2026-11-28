@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{cloudspec, coverage, entry, fixtures, fx, generate, scratch, G};
+use super::{architectures, cloudspec, coverage, entry, fx, generate, scratch, G};
 
-const HOSTED: &str = "cloudspec/hosted-contract/architecture.yaml";
+const HOSTED: &str = "architectures/hosted-contract.yaml";
 
 /// `cloudspec check --json` on the files: the exit code and the array it prints.
 fn check(files: &[&str]) -> (Option<i32>, Vec<Value>) {
@@ -41,17 +41,17 @@ fn violations(r: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The hosted-contract fixture with its contract document, one text replacement made in the
-/// architecture, in a scratch directory.
+/// The architecture hosted-contract with its contract document, one text replacement made in
+/// the architecture, in a scratch directory.
 fn hosted_variant(name: &str, from: &str, to: &str) -> String {
-    let src = fixtures().join("cloudspec/hosted-contract");
+    let src = architectures();
     let dir = scratch(name);
     std::fs::copy(
         src.join("job_queue.contract.yaml"),
         dir.join("job_queue.contract.yaml"),
     )
     .unwrap();
-    let text = std::fs::read_to_string(src.join("architecture.yaml")).unwrap();
+    let text = std::fs::read_to_string(src.join("hosted-contract.yaml")).unwrap();
     assert!(text.contains(from), "{from}");
     let path = dir.join("architecture.yaml");
     std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
@@ -124,7 +124,7 @@ fn a_need_on_each_pack_contract_is_built_in() {
         let name = p.file_stem().unwrap().to_string_lossy().into_owned();
         needs.push_str(&format!("    - contract: {name}/1\n"));
     }
-    let text = std::fs::read_to_string(fx("cloudspec/minimal.yaml"))
+    let text = std::fs::read_to_string(fx("architectures/minimal.yaml"))
         .unwrap()
         .replacen(
             "    ports:\n",
@@ -143,7 +143,7 @@ fn the_hosted_contract_is_named_from_a_sibling_file_provided_and_needed() {
     let (code, reports) = check(&[&fx(HOSTED)]);
     assert_eq!(violations(&reports[0]), []);
     assert_eq!(code, Some(0));
-    let (code, reports) = check(&[&fx("cloudspec/hosted-contract/job_queue.contract.yaml")]);
+    let (code, reports) = check(&[&fx("architectures/job_queue.contract.yaml")]);
     assert_eq!(code, Some(0));
     assert_eq!(reports[0]["contract"], "job_queue");
 }
@@ -283,7 +283,7 @@ fn a_named_contract_is_read_relative_to_the_architecture_file() {
 
 #[test]
 fn a_contract_document_fault_is_named_with_its_field() {
-    let (_, reports) = check(&[&fx("cloudspec/broken/contract_form.yaml")]);
+    let (_, reports) = check(&[&fx("architectures/broken/contract_form.yaml")]);
     let fields: Vec<String> = violations(&reports[0])
         .into_iter()
         .map(|(_, m)| {
@@ -298,7 +298,7 @@ fn a_contract_document_fault_is_named_with_its_field() {
 
 #[test]
 fn the_reserved_remote_form_is_refused_by_name_and_counts_as_named() {
-    let (_, reports) = check(&[&fx("cloudspec/broken/contract_remote_unsupported.yaml")]);
+    let (_, reports) = check(&[&fx("architectures/broken/contract_remote_unsupported.yaml")]);
     let got = violations(&reports[0]);
     assert_eq!(got.len(), 1, "{got:?}");
     assert_eq!(got[0].0, "contract_remote_unsupported");
