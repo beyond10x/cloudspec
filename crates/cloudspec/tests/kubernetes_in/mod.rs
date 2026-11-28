@@ -14,12 +14,14 @@ use super::{architectures, cloudspec, coverage, files, fixtures, fx, ok, scratch
 
 mod kinds;
 mod readback;
+mod round3;
 
 /// The rendered-manifest inputs with a golden translation: the input directory under
 /// `fixtures/`, the golden directory under `fixtures/` and the stem of the architecture in it.
-const SETS: [(&str, &str, &str); 2] = [
+const SETS: [(&str, &str, &str); 3] = [
     ("kubernetes-in/shop", "cloudspec/kubernetes-shop", "shop"),
     ("kubernetes-in/media", "cloudspec/kubernetes-media", "media"),
+    ("kubernetes-in/prod", "cloudspec/kubernetes-prod", "prod"),
 ];
 
 const SHOP: &str = "kubernetes-in/shop";
@@ -286,7 +288,10 @@ fn a_custom_resource_not_in_the_kinds_table_is_refused_by_name_as_foreign() {
     .unwrap();
     let (run, out) = translate(&dir, "foreign-out", "arch");
     assert_eq!(run.status.code(), Some(1), "a refusal exits 1");
-    assert!(!out.exists(), "no architecture is written");
+    assert!(
+        out.exists(),
+        "the architecture is written without the refused object"
+    );
     let cov = coverage(&out.with_file_name("arch.coverage.json"));
     let refused: Vec<(&str, &str)> = entries(&cov)
         .into_iter()

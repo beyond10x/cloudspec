@@ -66,10 +66,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
-use serde::Deserialize;
 use serde_norway::{Mapping, Value};
 
-use super::kinds;
+use super::{kinds, lenient};
 use crate::cover::Step;
 use crate::yaml::{at, entries, list, map, n, s, seq, str_at, text};
 
@@ -91,6 +90,22 @@ const NS_LABEL: &str = "kubernetes.io/metadata.name";
 const ARCH_LABEL: &str = "kubernetes.io/arch";
 const POOL_LABEL: &str = "cloudspec/pool";
 
+/// What the command line adds to a run: the namespace of an object that names none (`default`
+/// when not given) and the node labels whose value is a pool (`--node-group-label`).
+pub struct Options {
+    pub namespace: String,
+    pub node_group_labels: Vec<String>,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options {
+            namespace: "default".into(),
+            node_group_labels: Vec::new(),
+        }
+    }
+}
+
 /// One object of the input.
 pub struct Obj {
     pub api: String,
@@ -98,6 +113,8 @@ pub struct Obj {
     pub name: String,
     pub ns: Option<String>,
     pub doc: Value,
+    /// The keys given twice in the object, by their path; the last value is kept.
+    pub dups: Vec<String>,
 }
 
 impl Obj {
@@ -125,7 +142,7 @@ pub enum Row {
 }
 
 /// Every object under `dir` and the digest of the files read.
-pub fn read(dir: &Path) -> Result<(Vec<Obj>, String), String> {
+pub fn read(dir: &Path, opts: &Options) -> Result<(Vec<Obj>, String), String> {
     let table = kinds::get()?;
     if !dir.is_dir() {
         return Err(format!("{}: not a directory", dir.display()));
@@ -141,17 +158,27 @@ pub fn read(dir: &Path) -> Result<(Vec<Obj>, String), String> {
         let digest = crate::yaml::sha256(&bytes);
         let _ = writeln!(sums, "{}  {rel}", digest.trim_start_matches("sha256:"));
         let body = String::from_utf8(bytes).map_err(|e| format!("{rel}: {e}"))?;
-        for de in serde_norway::Deserializer::from_str(&body) {
-            let doc = Value::deserialize(de).map_err(|e| format!("{rel}: {e}"))?;
+        for (doc, dups) in lenient::documents(&body).map_err(|e| format!("{rel}: {e}"))? {
             if doc.is_null() {
                 continue;
             }
-            let items = if str_at(&doc, &["kind"]) == Some("List") {
-                seq(doc.get("items")).to_vec()
+            let items: Vec<(Value, Vec<String>)> = if str_at(&doc, &["kind"]) == Some("List") {
+                seq(doc.get("items"))
+                    .iter()
+                    .enumerate()
+                    .map(|(i, x)| {
+                        let pre = format!("items[{i}].");
+                        let own = dups
+                            .iter()
+                            .filter_map(|p| p.strip_prefix(&pre).map(String::from))
+                            .collect();
+                        (x.clone(), own)
+                    })
+                    .collect()
             } else {
-                vec![doc]
+                vec![(doc, dups)]
             };
-            for d in items {
+            for (d, dups) in items {
                 let (Some(api), Some(kind), Some(name)) = (
                     str_at(&d, &["apiVersion"]),
                     str_at(&d, &["kind"]),
@@ -164,7 +191,7 @@ pub fn read(dir: &Path) -> Result<(Vec<Obj>, String), String> {
                 let ns = match str_at(&d, &["metadata", "namespace"]) {
                     Some(x) => Some(x.to_owned()),
                     None => match table.row(api, kind) {
-                        Some(e) if !e.cluster => Some("default".to_owned()),
+                        Some(e) if !e.cluster => Some(opts.namespace.clone()),
                         _ => None,
                     },
                 };
@@ -174,6 +201,7 @@ pub fn read(dir: &Path) -> Result<(Vec<Obj>, String), String> {
                     name: name.into(),
                     ns,
                     doc: d.clone(),
+                    dups,
                 });
             }
         }
@@ -350,12 +378,23 @@ struct Tr<'a> {
     host_network: Vec<String>,
     /// The endpoint parts of LoadBalancer Services.
     endpoints: Vec<(String, Mapping)>,
+    /// The node labels whose value is a pool (`--node-group-label`).
+    groups: Vec<String>,
+    /// The namespace of the objects that name none.
+    namespace: String,
 }
 
 /// The architecture of the objects and the coverage step. `name` is the architecture's name.
-pub fn translate(name: &str, objs: &[Obj], digest: &str) -> Result<(Value, Step), String> {
+pub fn translate(
+    name: &str,
+    objs: &[Obj],
+    digest: &str,
+    opts: &Options,
+) -> Result<(Value, Step), String> {
     let mut t = Tr {
         digest,
+        groups: opts.node_group_labels.clone(),
+        namespace: opts.namespace.clone(),
         step: Step::new(STEP, FORMAT, digest),
         taken: BTreeMap::new(),
         scopes: Vec::new(),
@@ -393,11 +432,38 @@ pub fn translate(name: &str, objs: &[Obj], digest: &str) -> Result<(Value, Step)
             );
         }
     }
-    let mut seen = BTreeSet::new();
+    let mut seen: BTreeMap<String, &Value> = BTreeMap::new();
     let mut by: BTreeMap<String, Vec<(&Obj, Option<&str>)>> = BTreeMap::new();
     for o in objs {
-        if !seen.insert(o.id()) {
-            return Err(format!("{}: declared twice in the input", o.id()));
+        // An object given again: the same text is read once; another text is refused, the first
+        // is kept.
+        match seen.get(&o.id()) {
+            Some(first) if **first == o.doc => {
+                t.step.mapped(
+                    &format!("{}: again", o.id()),
+                    "",
+                    "the same object given again in the input: read once",
+                );
+                continue;
+            }
+            Some(_) => {
+                t.step.refuse(
+                    &format!("{}: again", o.id()),
+                    "declared_twice",
+                    "the object is given again with another content: the first is kept",
+                );
+                continue;
+            }
+            None => {
+                seen.insert(o.id(), &o.doc);
+            }
+        }
+        for k in &o.dups {
+            t.step.loss(
+                &format!("{}: {k}", o.id()),
+                None,
+                "the key is given twice in the manifest: the last value is kept, as the cluster's API server keeps it",
+            );
         }
         let Some(entry) = table.row(&o.api, &o.kind) else {
             t.step.refuse(
@@ -528,7 +594,12 @@ impl<'a> Tr<'a> {
         let id = o.id();
         let ns = o.ns.clone().unwrap_or_else(|| "default".into());
         let spec = o.doc.get("spec");
-        let (tpath, template) = if shape == "schedule" {
+        // A bare Pod: the object is its own template.
+        let bare = shape == "service"
+            && spec.is_some_and(|x| x.get("containers").is_some() && x.get("template").is_none());
+        let (tpath, template) = if bare {
+            ("", Some(&o.doc))
+        } else if shape == "schedule" {
             (
                 "spec.jobTemplate.spec.template",
                 spec.and_then(|x| at(x, &["jobTemplate", "spec", "template"])),
@@ -600,7 +671,15 @@ impl<'a> Tr<'a> {
                 m.get("replicas").and_then(Value::as_u64).unwrap_or(1)
             ),
         };
-        self.step.mapped(&id, &pp, &format!("{}: {what}", o.kind));
+        if bare {
+            self.step.loss(
+                &id,
+                Some(&pp),
+                &format!("{}: a service of one instance; a bare pod has no controller (Deployment, StatefulSet, DaemonSet, Job) that replaces it when it fails or its node goes", o.kind),
+            );
+        } else {
+            self.step.mapped(&id, &pp, &format!("{}: {what}", o.kind));
+        }
         let read_spec: &[&str] = &[
             "replicas",
             "selector",
@@ -612,8 +691,8 @@ impl<'a> Tr<'a> {
             "schedule",
             "jobTemplate",
         ];
-        for (k, _) in entries(spec) {
-            if !read_spec.contains(&k) {
+        for (k, v) in entries(spec) {
+            if !v.is_null() && !bare && !read_spec.contains(&k) {
                 self.step.loss(
                     &format!("{id}: spec.{k}"),
                     None,
@@ -665,8 +744,8 @@ impl<'a> Tr<'a> {
             "hostNetwork",
             "dnsPolicy",
         ];
-        for (k, _) in entries(Some(pod)) {
-            if !read_pod.contains(&k) {
+        for (k, v) in entries(Some(pod)) {
+            if !v.is_null() && !read_pod.contains(&k) {
                 self.step.loss(
                     &format!("{id}: {k}"),
                     None,
@@ -700,8 +779,8 @@ impl<'a> Tr<'a> {
             "envFrom",
             "volumeMounts",
         ];
-        for (k, _) in entries(Some(c)) {
-            if !read_container.contains(&k) {
+        for (k, v) in entries(Some(c)) {
+            if !v.is_null() && !read_container.contains(&k) {
                 self.step.loss(
                     &format!("{id}: containers[0].{k}"),
                     None,
@@ -776,12 +855,14 @@ impl<'a> Tr<'a> {
     /// a loss: a provider's node-group label is not read yet.
     fn node(&mut self, w: &mut Workload, pod: &Value, id: &str, pp: &str) {
         let mut got: Vec<(&str, String, String)> = Vec::new();
-        let other_label = "a node label that is neither the processor (kubernetes.io/arch) nor the pool label cloudspec/pool generate kubernetes writes: a provider's node-group label is not read yet";
+        let groups = self.groups.clone();
+        let pool_key = |k: &str| k == POOL_LABEL || groups.iter().any(|g| g == k);
+        let other_label = "a node label that is neither the processor (kubernetes.io/arch), the pool label cloudspec/pool generate kubernetes writes, nor a node-group label named with --node-group-label <key>: not read";
         for (k, v) in entries(pod.get("nodeSelector")) {
             let obj = format!("{id}: nodeSelector.{k}");
             match (k, text(v)) {
                 (ARCH_LABEL, Some(a)) => got.push(("arch", a, obj)),
-                (POOL_LABEL, Some(p)) => got.push(("pool", p, obj)),
+                (k, Some(p)) if pool_key(k) => got.push(("pool", p, obj)),
                 _ => self.step.loss(&obj, None, other_label),
             }
         }
@@ -822,8 +903,8 @@ impl<'a> Tr<'a> {
                     };
                     match (str_at(e, &["key"]), one) {
                         (Some(ARCH_LABEL), Some(a)) => got.push(("arch", a, obj)),
-                        (Some(POOL_LABEL), Some(p)) => got.push(("pool", p, obj)),
-                        (Some(ARCH_LABEL | POOL_LABEL), None) => self.step.loss(
+                        (Some(k), Some(p)) if pool_key(k) => got.push(("pool", p, obj)),
+                        (Some(k), None) if k == ARCH_LABEL || pool_key(k) => self.step.loss(
                             &obj,
                             None,
                             "not one value by In: the architecture names one processor and one pool",
@@ -864,7 +945,7 @@ impl<'a> Tr<'a> {
                         &if field == "arch" {
                             format!("the pods run only on nodes whose processor is {value}")
                         } else {
-                            format!("the pods run only on the nodes of pool {value} ({POOL_LABEL}: {value})")
+                            format!("the pods run only on the nodes of pool {value}: the node label names the pool ({POOL_LABEL}, or a label named with --node-group-label)")
                         },
                     );
                 }
@@ -1081,7 +1162,10 @@ impl<'a> Tr<'a> {
             ("livenessProbe", "alive"),
             ("startupProbe", "startup"),
         ] {
-            let Some(p) = c.get(probe) else { continue };
+            // A probe set to null is absent.
+            let Some(p) = c.get(probe).filter(|p| !p.is_null()) else {
+                continue;
+            };
             let obj = format!("{id}: containers[0].{probe}");
             let to = format!("{pp}.checks.{name}");
             let mut lost: Vec<String> = entries(Some(p))
@@ -1404,9 +1488,15 @@ impl<'a> Tr<'a> {
             } else if let Some(claim) = v.get("persistentVolumeClaim") {
                 let name = str_at(claim, &["claimName"]).unwrap_or("");
                 self.use_of("PersistentVolumeClaim", &w.ns, name, &w.part, path);
+                // A claim named like its workload is the part `<workload>-<claim>`.
+                let part = if name == w.part {
+                    format!("{name}-{name}")
+                } else {
+                    name.to_owned()
+                };
                 self.step.mapped(
                     &obj,
-                    &format!("parts.{name}.mount"),
+                    &format!("parts.{part}.mount"),
                     &format!("claim {name} mounted at {path}"),
                 );
             } else if let Some(h) = v.get("hostPath") {
@@ -1572,9 +1662,14 @@ impl<'a> Tr<'a> {
         }
         for (i, c) in seq(pod.get("topologySpreadConstraints")).iter().enumerate() {
             let path = format!("topologySpreadConstraints[{i}]");
-            if str_at(c, &["topologyKey"]) == Some(ZONE_LABEL) && own(c.get("labelSelector")) {
+            let over = match str_at(c, &["topologyKey"]) {
+                Some(ZONE_LABEL) => Some("zone"),
+                Some(HOST_LABEL) => Some("node"),
+                _ => None,
+            };
+            if let (Some(over), true) = (over, own(c.get("labelSelector"))) {
                 let required = str_at(c, &["whenUnsatisfiable"]) == Some("DoNotSchedule");
-                found.push((path, "zone", required));
+                found.push((path, over, required));
             } else {
                 other.push(path);
             }
@@ -2126,7 +2221,16 @@ impl<'a> Tr<'a> {
     fn claim(&mut self, o: &Obj) {
         let id = o.id();
         let ns = o.ns.clone().unwrap_or_default();
-        if !self.take(&o.name, &id) {
+        // A claim named like the workload that mounts it: `<workload>-<claim>`.
+        let mut name = o.name.clone();
+        let mounter = self
+            .uses
+            .get(&("PersistentVolumeClaim".into(), ns.clone(), o.name.clone()))
+            .is_some_and(|us| us.iter().any(|(w, _)| *w == o.name));
+        if self.taken.get(&name).is_some_and(|other| *other != id) && mounter {
+            name = format!("{}-{}", o.name, o.name);
+        }
+        if !self.take(&name, &id) {
             return;
         }
         let mut v = Mapping::new();
@@ -2159,10 +2263,10 @@ impl<'a> Tr<'a> {
         v.insert(s("source"), source(self.digest, &id));
         self.step.loss(
             &id,
-            Some(&format!("parts.{}", o.name)),
+            Some(&format!("parts.{name}")),
             &format!("a volume in scope {ns}; {}", notes.join("; ")),
         );
-        self.volumes.push((o.name.clone(), v));
+        self.volumes.push((name, v));
     }
 
     /// A ConfigMap, a Secret or a ServiceAccount: listed with the workloads that read it.
@@ -2242,7 +2346,7 @@ impl<'a> Tr<'a> {
                 self.step.mapped(
                     &format!("namespace {sn}"),
                     &format!("parts.{sn}"),
-                    if sn == "default" {
+                    if *sn == self.namespace {
                         "the namespace of the objects that name none: one scope"
                     } else {
                         "a namespace the objects name and no Namespace object declares: one scope"
