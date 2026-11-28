@@ -36,6 +36,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6e4de3bc4ea267985becf712dc6d9eed8b04c953b3fcfb339ebc87acd9804901"
 
 [[package]]
+name = "cloudspec-sim"
+version = "0.1.0"
+dependencies = [
+ "ess-compiler",
+ "ess-conformance",
+ "ess-domain",
+ "ess-primitives",
+ "ess-yaml",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tiny_http",
+]
+
+[[package]]
 name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -462,21 +477,6 @@ name = "unsafe-libyaml-norway"
 version = "0.2.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b39abd59bf32521c7f2301b52d05a6a2c975b6003521cbd0c6dc1582f0a22104"
-
-[[package]]
-name = "weft-sim"
-version = "0.1.0"
-dependencies = [
- "ess-compiler",
- "ess-conformance",
- "ess-domain",
- "ess-primitives",
- "ess-yaml",
- "serde",
- "serde_json",
- "sha2",
- "tiny_http",
-]
 
 [[package]]
 name = "zmij"

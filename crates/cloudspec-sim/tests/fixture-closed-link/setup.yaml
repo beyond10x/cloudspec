@@ -1,4 +1,4 @@
-format: weft-sim-experiment/1
+format: cloudspec-sim-experiment/1
 name: closed-link-fixture
 summary: >-
   Groups a, b and c of one account; a-b is closed, a-c open. Formation f is placed in a, then in

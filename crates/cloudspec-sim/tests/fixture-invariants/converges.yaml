@@ -1,4 +1,4 @@
-format: weft-sim-experiment/1
+format: cloudspec-sim-experiment/1
 name: converges
 summary: One instance, assigned by the binding; the releaser controller releases every active assignment, then has no work.
 setup:

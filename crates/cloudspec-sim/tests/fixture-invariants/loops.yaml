@@ -1,4 +1,4 @@
-format: weft-sim-experiment/1
+format: cloudspec-sim-experiment/1
 name: loops
 summary: One instance, assigned by the binding; the reassigner controller assigns every active assignment's instance again, which Assign refuses, on every tick.
 setup:

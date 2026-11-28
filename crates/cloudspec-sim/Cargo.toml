@@ -1,11 +1,11 @@
 [package]
-name = "weft-sim"
+name = "cloudspec-sim"
 version = "0.1.0"
 edition = "2021"
 publish = false
 
 [[bin]]
-name = "weft-sim"
+name = "cloudspec-sim"
 path = "src/main.rs"
 test = false
 

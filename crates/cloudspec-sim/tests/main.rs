@@ -1,15 +1,15 @@
-//! The one integration-test binary of weft-sim. No test reads the weft spec (it changes under
+//! The one integration-test binary of cloudspec-sim. No test reads the weft spec (it changes under
 //! other sessions); the fixture under `tests/fixture` is a two-command model.
 
 use std::path::PathBuf;
 
-use weft_sim::catalog::Catalog;
-use weft_sim::coverage::Coverage;
-use weft_sim::experiment;
-use weft_sim::explore::{self, Config};
-use weft_sim::gen::Candidates;
-use weft_sim::rng::Rng;
-use weft_sim::walk::{bound_emits, Session};
+use cloudspec_sim::catalog::Catalog;
+use cloudspec_sim::coverage::Coverage;
+use cloudspec_sim::experiment;
+use cloudspec_sim::explore::{self, Config};
+use cloudspec_sim::gen::Candidates;
+use cloudspec_sim::rng::Rng;
+use cloudspec_sim::walk::{bound_emits, Session};
 
 mod ratchet;
 
@@ -18,7 +18,7 @@ fn fixture() -> PathBuf {
 }
 
 fn catalog() -> Catalog {
-    Catalog::new(weft_sim::spec::load(&fixture()).expect("the fixture compiles"))
+    Catalog::new(cloudspec_sim::spec::load(&fixture()).expect("the fixture compiles"))
 }
 
 fn explore(cat: &Catalog, threads: usize) -> serde_json::Value {
@@ -55,18 +55,18 @@ fn the_generator_is_deterministic() {
 
 #[test]
 fn messages_count_one_cause_whatever_the_identifier() {
-    let a = weft_sim::walk::normalize("row 00000000-0000-4000-8000-000000000003 is gone");
-    let b = weft_sim::walk::normalize("row 00000000-0000-4000-8000-000000000017 is gone");
+    let a = cloudspec_sim::walk::normalize("row 00000000-0000-4000-8000-000000000003 is gone");
+    let b = cloudspec_sim::walk::normalize("row 00000000-0000-4000-8000-000000000017 is gone");
     assert_eq!(a, "row <id> is gone");
     assert_eq!(a, b);
 }
 
 #[test]
 fn the_live_page_refuses_an_address_off_this_host() {
-    assert!(weft_sim::serve::check_addr("127.0.0.1:7480").is_ok());
-    assert!(weft_sim::serve::check_addr("[::1]:7480").is_ok());
-    assert!(weft_sim::serve::check_addr("0.0.0.0:7480").is_err());
-    assert!(weft_sim::serve::check_addr("192.168.1.4:7480").is_err());
+    assert!(cloudspec_sim::serve::check_addr("127.0.0.1:7480").is_ok());
+    assert!(cloudspec_sim::serve::check_addr("[::1]:7480").is_ok());
+    assert!(cloudspec_sim::serve::check_addr("0.0.0.0:7480").is_err());
+    assert!(cloudspec_sim::serve::check_addr("192.168.1.4:7480").is_err());
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn a_session_keeps_a_shadow_row_per_answer_and_reads_views() {
     let cov = Coverage::new(&cat, "test", 1);
     let mut sess = Session::new(&cat, &cov, bound_emits(&cat));
     sess.begin(0, 1).unwrap();
-    let open = weft_sim::walk::Request {
+    let open = cloudspec_sim::walk::Request {
         cmd: cat
             .commands
             .iter()
@@ -156,7 +156,7 @@ fn a_variable_name_may_be_built_from_another() {
         ("n".to_owned(), json!(3)),
     ]
     .into();
-    let sub = |s: &str| weft_sim::simulate::substitute_vars(&json!(s), &vars);
+    let sub = |s: &str| cloudspec_sim::simulate::substitute_vars(&json!(s), &vars);
     assert_eq!(sub("${node_${i}}"), json!("n1"));
     assert_eq!(sub("${n}"), json!(3));
     assert_eq!(sub("g${i}-${n}"), json!("g1-3"));
@@ -169,7 +169,7 @@ fn a_view_pattern_joins_rows_and_an_absent_row_must_have_no_match() {
     let cov = Coverage::new(&cat, "test", 1);
     let mut sess = Session::new(&cat, &cov, bound_emits(&cat));
     sess.begin(0, 1).unwrap();
-    let open = |label: &str| weft_sim::walk::Request {
+    let open = |label: &str| cloudspec_sim::walk::Request {
         cmd: cat
             .commands
             .iter()
@@ -213,7 +213,7 @@ fn fixture_from() -> PathBuf {
 #[test]
 fn explore_from_a_setup_reaches_what_an_empty_store_cannot_and_names_the_guard_that_blocks() {
     let dir = fixture_from();
-    let cat = Catalog::new(weft_sim::spec::load(&dir).expect("the fixture compiles"));
+    let cat = Catalog::new(cloudspec_sim::spec::load(&dir).expect("the fixture compiles"));
     let gid = |cmd: &str, outcome: &str| {
         let c = cat
             .commands
@@ -227,7 +227,7 @@ fn explore_from_a_setup_reaches_what_an_empty_store_cannot_and_names_the_guard_t
         let cands = Candidates::default();
         let setup = from.then(|| {
             let exp = experiment::load(&dir.join("setup.yaml")).unwrap();
-            let s = weft_sim::simulate::record_setup(&cat, &cov, &cands, &exp, 0).unwrap();
+            let s = cloudspec_sim::simulate::record_setup(&cat, &cov, &cands, &exp, 0).unwrap();
             assert!(s.refusals.is_empty(), "{:?}", s.refusals);
             s.steps
         });
@@ -244,10 +244,10 @@ fn explore_from_a_setup_reaches_what_an_empty_store_cannot_and_names_the_guard_t
         explore::run(&cat, &cov, &cands, &config, None);
         let snap = cov.snapshot(&cat, true);
         let attempts = cov.inner.lock().unwrap().attempts.clone();
-        let gaps = weft_sim::report::gaps(
+        let gaps = cloudspec_sim::report::gaps(
             &cat,
             &snap,
-            &weft_sim::report::Locator::new(&dir),
+            &cloudspec_sim::report::Locator::new(&dir),
             &attempts,
         );
         (snap, gaps)
@@ -305,7 +305,7 @@ fn a_setup_step_not_accepted_as_declared_fails_the_run() {
     let dir = fixture_from();
     let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("setup-refused");
     let sim = |args: &[&str]| {
-        std::process::Command::new(env!("CARGO_BIN_EXE_weft-sim"))
+        std::process::Command::new(env!("CARGO_BIN_EXE_cloudspec-sim"))
             .args(args)
             .arg("--spec")
             .arg(&dir)
@@ -351,7 +351,7 @@ fn an_explore_run_cut_by_max_seconds_fails_and_still_writes_its_result() {
     let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("explore-cut");
     let _ = std::fs::remove_dir_all(&out);
     let run = |extra: &[&str]| {
-        std::process::Command::new(env!("CARGO_BIN_EXE_weft-sim"))
+        std::process::Command::new(env!("CARGO_BIN_EXE_cloudspec-sim"))
             .args(["explore", "--steps", "4", "--threads", "1"])
             .args(extra)
             .arg("--spec")
@@ -379,10 +379,10 @@ fn an_explore_run_cut_by_max_seconds_fails_and_still_writes_its_result() {
 
 #[test]
 fn a_lost_binding_the_model_does_not_declare_is_refused() {
-    let err = weft_sim::spec::load_without(&fixture(), &["no-such-binding".to_owned()])
+    let err = cloudspec_sim::spec::load_without(&fixture(), &["no-such-binding".to_owned()])
         .expect_err("unknown binding");
     assert!(err.contains("0 of them are declared"), "{err}");
-    assert!(weft_sim::spec::load_without(&fixture(), &[]).is_ok());
+    assert!(cloudspec_sim::spec::load_without(&fixture(), &[]).is_ok());
 }
 
 /// `explore --from --settle --controller-share`: PlaceJob needs the job's ticket, which only the
@@ -392,7 +392,7 @@ fn a_lost_binding_the_model_does_not_declare_is_refused() {
 #[test]
 fn settle_and_controller_ticks_start_walks_from_what_the_controllers_did() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixture-settle");
-    let cat = Catalog::new(weft_sim::spec::load(&dir).expect("the fixture compiles"));
+    let cat = Catalog::new(cloudspec_sim::spec::load(&dir).expect("the fixture compiles"));
     let exp = experiment::load(&dir.join("setup.yaml")).unwrap();
     let gid = |cmd: &str, outcome: &str| {
         let c = cat
@@ -405,7 +405,7 @@ fn settle_and_controller_ticks_start_walks_from_what_the_controllers_did() {
     let run = |settle: usize, share: f64| {
         let cov = Coverage::new(&cat, "explore", 2);
         let cands = Candidates::default();
-        let s = weft_sim::simulate::record_setup(&cat, &cov, &cands, &exp, settle).unwrap();
+        let s = cloudspec_sim::simulate::record_setup(&cat, &cov, &cands, &exp, settle).unwrap();
         assert!(s.refusals.is_empty(), "{:?}", s.refusals);
         let info = (s.setup_steps, s.steps.len(), s.settle_ticks, s.settled_at);
         let controllers = (share > 0.0).then(|| explore::WalkControllers {
@@ -512,7 +512,7 @@ fn explore_checked(
     let (setup, controllers) = match exp {
         Some(exp) => {
             let s =
-                weft_sim::simulate::record_setup(cat, &cov, &cands, exp, checks.converge).unwrap();
+                cloudspec_sim::simulate::record_setup(cat, &cov, &cands, exp, checks.converge).unwrap();
             assert!(s.refusals.is_empty(), "{:?}", s.refusals);
             let controllers = explore::WalkControllers {
                 exp: exp.clone(),
@@ -562,7 +562,7 @@ fn replay_finds_it(cat: &Catalog, snap: &serde_json::Value, v: &serde_json::Valu
         "the trace reaches step {step}"
     );
     let cov = Coverage::new(cat, "replay", 1);
-    let (differ, broken) = weft_sim::simulate::replay(cat, &cov, walk, trace, &[]).unwrap();
+    let (differ, broken) = cloudspec_sim::simulate::replay(cat, &cov, walk, trace, &[]).unwrap();
     assert_eq!(differ, 0, "the replay answers as the walk did");
     assert!(broken > 0, "the replay finds the violation");
 }
@@ -578,12 +578,12 @@ fn no_double_placement_is_checked_inside_explore_walks_and_replays() {
         "tenant-isolation",
     ];
     let guarded =
-        Catalog::new(weft_sim::spec::load(&fixture_invariants()).expect("the fixture compiles"));
+        Catalog::new(cloudspec_sim::spec::load(&fixture_invariants()).expect("the fixture compiles"));
     let snap = explore_checked(&guarded, None, checks(&view_checks, 1, 0));
     assert_eq!(snap["violation_count"], 0, "{}", snap["violations"]);
 
     let cat =
-        Catalog::new(weft_sim::spec::load(&unguarded()).expect("the unguarded fixture compiles"));
+        Catalog::new(cloudspec_sim::spec::load(&unguarded()).expect("the unguarded fixture compiles"));
     let snap = explore_checked(&cat, None, checks(&view_checks, 1, 0));
     let found = violations(&snap, "no-double-placement");
     assert!(!found.is_empty(), "{}", snap["violations"]);
@@ -617,7 +617,7 @@ fn no_double_placement_is_checked_inside_explore_walks_and_replays() {
 #[test]
 fn a_redelivered_command_is_sent_again_and_must_change_no_view() {
     let guarded =
-        Catalog::new(weft_sim::spec::load(&fixture_invariants()).expect("the fixture compiles"));
+        Catalog::new(cloudspec_sim::spec::load(&fixture_invariants()).expect("the fixture compiles"));
     let assign = guarded
         .commands
         .iter()
@@ -636,7 +636,7 @@ fn a_redelivered_command_is_sent_again_and_must_change_no_view() {
     );
 
     let cat =
-        Catalog::new(weft_sim::spec::load(&unguarded()).expect("the unguarded fixture compiles"));
+        Catalog::new(cloudspec_sim::spec::load(&unguarded()).expect("the unguarded fixture compiles"));
     let snap = explore_checked(&cat, None, checks(&["idempotency"], 1, 0));
     let found = violations(&snap, "idempotency");
     assert!(!found.is_empty(), "{}", snap["violations"]);
@@ -672,7 +672,7 @@ fn a_redelivered_command_is_sent_again_and_must_change_no_view() {
 #[test]
 fn a_walk_whose_controllers_never_settle_is_a_no_convergence_violation() {
     let dir = fixture_invariants();
-    let cat = Catalog::new(weft_sim::spec::load(&dir).expect("the fixture compiles"));
+    let cat = Catalog::new(cloudspec_sim::spec::load(&dir).expect("the fixture compiles"));
     let none: [&str; 0] = [];
 
     let converges = experiment::load(&dir.join("converges.yaml")).unwrap();
@@ -685,7 +685,7 @@ fn a_walk_whose_controllers_never_settle_is_a_no_convergence_violation() {
     let loops = experiment::load(&dir.join("loops.yaml")).unwrap();
     let cov = Coverage::new(&cat, "explore", 1);
     let setup =
-        weft_sim::simulate::record_setup(&cat, &cov, &Candidates::default(), &loops, 4).unwrap();
+        cloudspec_sim::simulate::record_setup(&cat, &cov, &Candidates::default(), &loops, 4).unwrap();
     assert_eq!(setup.settled_at, None);
     assert_eq!(
         setup.violations.len(),
@@ -731,11 +731,11 @@ fn fixture_closed_link() -> PathBuf {
 }
 
 /// Runs the closed-link fixture's setup on `dir`: the setup's refusals and its violations.
-fn closed_link_setup(dir: &std::path::Path) -> (Vec<String>, Vec<weft_sim::coverage::Violation>) {
-    let cat = Catalog::new(weft_sim::spec::load(dir).expect("the fixture compiles"));
+fn closed_link_setup(dir: &std::path::Path) -> (Vec<String>, Vec<cloudspec_sim::coverage::Violation>) {
+    let cat = Catalog::new(cloudspec_sim::spec::load(dir).expect("the fixture compiles"));
     let exp = experiment::load(&fixture_closed_link().join("setup.yaml")).unwrap();
     let cov = Coverage::new(&cat, "simulate", 1);
-    let s = weft_sim::simulate::record_setup(&cat, &cov, &Candidates::default(), &exp, 0).unwrap();
+    let s = cloudspec_sim::simulate::record_setup(&cat, &cov, &Candidates::default(), &exp, 0).unwrap();
     (s.refusals, s.violations)
 }
 
@@ -813,7 +813,7 @@ fn search_command(name: &str, edits: &[(&str, &str)]) -> (std::process::Command,
         .join("search")
         .join(name);
     let _ = std::fs::remove_dir_all(&out);
-    let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_weft-sim"));
+    let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_cloudspec-sim"));
     cmd.arg("simulate")
         .arg("--spec")
         .arg(fixture_search())
@@ -825,7 +825,7 @@ fn search_command(name: &str, edits: &[(&str, &str)]) -> (std::process::Command,
     (cmd, out)
 }
 
-/// `weft-sim simulate` on the search fixture: the rows of `search` in its `result.json`, and
+/// `cloudspec-sim simulate` on the search fixture: the rows of `search` in its `result.json`, and
 /// the whole file.
 fn search_rows(name: &str, edits: &[(&str, &str)]) -> (Vec<serde_json::Value>, serde_json::Value) {
     let (mut cmd, out) = search_command(name, edits);
@@ -1092,7 +1092,7 @@ fn the_search_header_is_live_before_the_first_row_and_written_with_the_result() 
     let (mut cmd, out) = search_command("serve", &[]);
     let log = dir.join("serve.stderr");
     cmd.args(["--serve", &format!("127.0.0.1:{port}"), "--exit-when-done"])
-        .env("WEFT_SIM_SEARCH_HOLD", &hold)
+        .env("CLOUDSPEC_SIM_SEARCH_HOLD", &hold)
         .stdout(std::process::Stdio::null())
         .stderr(std::fs::File::create(&log).unwrap());
     let mut child = cmd.spawn().unwrap();
@@ -1166,12 +1166,12 @@ fn a_fit_budget_of_zero_records_no_row() {
     assert_eq!(rows.len(), 0, "budget 0 recorded rows: {rows:?}");
 }
 
-/// The test hook holds only while it names a file: an empty `WEFT_SIM_SEARCH_HOLD` names none and
+/// The test hook holds only while it names a file: an empty `CLOUDSPEC_SIM_SEARCH_HOLD` names none and
 /// must not stall the search for 30 s.
 #[test]
 fn an_empty_search_hold_variable_does_not_hold_the_search() {
     let (mut cmd, _out) = search_command("adv-hold-empty", &[]);
-    cmd.env("WEFT_SIM_SEARCH_HOLD", "")
+    cmd.env("CLOUDSPEC_SIM_SEARCH_HOLD", "")
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     let mut child = cmd.spawn().unwrap();
@@ -1185,7 +1185,7 @@ fn an_empty_search_hold_variable_does_not_hold_the_search() {
             let _ = child.kill();
             let _ = child.wait();
             panic!(
-                "the search still runs after {:?} with an empty WEFT_SIM_SEARCH_HOLD",
+                "the search still runs after {:?} with an empty CLOUDSPEC_SIM_SEARCH_HOLD",
                 started.elapsed()
             );
         }
@@ -1319,7 +1319,7 @@ fn search_rows_do_not_depend_on_threads() {
             .join("search")
             .join(format!("adv-threads-{threads}"));
         let _ = std::fs::remove_dir_all(&out);
-        let run = std::process::Command::new(env!("CARGO_BIN_EXE_weft-sim"))
+        let run = std::process::Command::new(env!("CARGO_BIN_EXE_cloudspec-sim"))
             .arg("simulate")
             .arg("--spec")
             .arg(fixture_search())
@@ -1349,10 +1349,10 @@ fn search_rows_do_not_depend_on_threads() {
 
 // ---- replay of a search point ---------------------------------------------------------------
 
-/// `weft-sim` run in this crate's directory with relative paths, as the page's replay command
+/// `cloudspec-sim` run in this crate's directory with relative paths, as the page's replay command
 /// names them.
 fn sim_here(args: &[&str]) -> std::process::Output {
-    std::process::Command::new(env!("CARGO_BIN_EXE_weft-sim"))
+    std::process::Command::new(env!("CARGO_BIN_EXE_cloudspec-sim"))
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .args(args)
         .output()
@@ -1595,7 +1595,7 @@ fn replay_refuses_an_unknown_walk_and_fails_on_a_kpi_that_differs() {
 /// The command that writes the fixture pages again (`website/ux/fixtures/sim-player*.html`), named by
 /// the tests that compare them; the browser checks of the player read them.
 const WRITE_PLAYER_FIXTURE: &str =
-    "cd tools/sim && WEFT_SIM_WRITE_PLAYER_FIXTURE=1 cargo nextest run the_player_page";
+    "cd tools/sim && CLOUDSPEC_SIM_WRITE_PLAYER_FIXTURE=1 cargo nextest run the_player_page";
 
 /// The snapshot the fixture page inlines: the counters, hits and search of a fit run of the search
 /// fixture, and the spec and output paths it was given (relative). Times, the command line and the
@@ -1636,8 +1636,8 @@ fn player_snapshot(result: &serde_json::Value) -> serde_json::Value {
 
 /// The page of the fixture search's fit run, rendered from `snap`, with the fixture's model.
 fn player_page(snap: &serde_json::Value) -> String {
-    let cat = Catalog::new(weft_sim::spec::load(&fixture_search()).expect("the fixture compiles"));
-    weft_sim::report::page(&cat.model_json(), snap, false)
+    let cat = Catalog::new(cloudspec_sim::spec::load(&fixture_search()).expect("the fixture compiles"));
+    cloudspec_sim::report::page(&cat.model_json(), snap, false)
 }
 
 /// The value a page inlines on its line `let <name> = …;`, read back as JSON.
@@ -1660,7 +1660,7 @@ fn hold_fixture(name: &str, page: &str) {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../website/ux/fixtures")
         .join(name);
-    if std::env::var_os("WEFT_SIM_WRITE_PLAYER_FIXTURE").is_some() {
+    if std::env::var_os("CLOUDSPEC_SIM_WRITE_PLAYER_FIXTURE").is_some() {
         std::fs::write(&path, page).unwrap();
     }
     let committed = std::fs::read_to_string(&path).unwrap_or_default();
@@ -1680,7 +1680,7 @@ fn hold_fixture(name: &str, page: &str) {
 
 /// Acceptance 11 and 14 of the player: the page rendered from the fixture search holds the player
 /// and the inlined rows, equals the committed fixture page byte for byte, and its live mode passes
-/// each snapshot of `/events` to `window.weftPlayer.receive`.
+/// each snapshot of `/events` to `window.cloudspecPlayer.receive`.
 #[test]
 fn the_player_page_of_the_fixture_search_is_the_committed_fixture() {
     let (_, result) = relative_fit_run("player-page");
@@ -1710,11 +1710,11 @@ fn the_player_page_of_the_fixture_search_is_the_committed_fixture() {
         "no path of this host"
     );
 
-    let cat = Catalog::new(weft_sim::spec::load(&fixture_search()).expect("the fixture compiles"));
-    let live = weft_sim::report::page(&cat.model_json(), &serde_json::Value::Null, true);
+    let cat = Catalog::new(cloudspec_sim::spec::load(&fixture_search()).expect("the fixture compiles"));
+    let live = cloudspec_sim::report::page(&cat.model_json(), &serde_json::Value::Null, true);
     assert!(live.contains("const LIVE = true;"));
     assert!(
-        live.contains("source.onmessage = (ev) => { const s = JSON.parse(ev.data); window.weftPlayer.receive(s);"),
+        live.contains("source.onmessage = (ev) => { const s = JSON.parse(ev.data); window.cloudspecPlayer.receive(s);"),
         "the live page passes each snapshot of /events to the player"
     );
     hold_fixture("sim-player.html", &page);

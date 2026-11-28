@@ -2,7 +2,7 @@ format: ess/37
 system: demo
 version: v1
 
-summary: A two-entity model for the weft-sim tests.
+summary: A two-entity model for the cloudspec-sim tests.
 
 domains:
   - demo.box

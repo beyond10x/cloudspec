@@ -251,7 +251,7 @@ pub struct Catalog {
     pub domains: Vec<String>,
     /// How many commands need a row of each identity type.
     pub demand: HashMap<String, usize>,
-    /// Bindings the spec retries without bound that weft-sim bounded (`explore --retry-bound`), and
+    /// Bindings the spec retries without bound that cloudspec-sim bounded (`explore --retry-bound`), and
     /// the bound; 0 when none was set.
     pub retry_bounded: BTreeSet<String>,
     pub retry_bound: u32,

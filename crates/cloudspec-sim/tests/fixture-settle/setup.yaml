@@ -1,4 +1,4 @@
-format: weft-sim-experiment/1
+format: cloudspec-sim-experiment/1
 name: one-job
 summary: One queued job; the placer controller places queued jobs with the ticket its view shows.
 setup:

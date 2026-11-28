@@ -1,4 +1,4 @@
-//! weft-sim: state-space exploration and simulation of the weft ESS model, in memory, on the
+//! cloudspec-sim: state-space exploration and simulation of an ESS model, in memory, on the
 //! interpreted target of `ess-conformance`.
 
 pub mod catalog;

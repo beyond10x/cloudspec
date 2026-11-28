@@ -756,7 +756,7 @@ impl<'a> Session<'a> {
                                 && cat.retry_bounded.contains(&name)
                             {
                                 let why = format!(
-                                    "binding {name} retried {} {fresh} times after one event: the spec retries without bound (weft-sim bounds it at {})",
+                                    "binding {name} retried {} {fresh} times after one event: the spec retries without bound (cloudspec-sim bounds it at {})",
                                     cat.commands[b.command].name, cat.retry_bound
                                 );
                                 let entry = self

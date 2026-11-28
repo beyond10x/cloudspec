@@ -1,4 +1,4 @@
-//! `weft-sim explore`: random walks over the whole model, weighted toward outcomes not reached
+//! `cloudspec-sim explore`: random walks over the whole model, weighted toward outcomes not reached
 //! yet, on T threads.
 //!
 //! Walks run in epochs of [`EPOCH`] walks. A walk reads the run's coverage as it stood when its
@@ -928,7 +928,7 @@ pub fn run(
         // Hardening pass 3, finding D1: how many walks fit the cap depends on the host's load, so a
         // capped result is not the result of its seed.
         eprintln!(
-            "weft-sim: {note} of {}: the result depends on the host's load, not only on --seed",
+            "cloudspec-sim: {note} of {}: the result depends on the host's load, not only on --seed",
             config.walks
         );
         inner.notes.push(note);

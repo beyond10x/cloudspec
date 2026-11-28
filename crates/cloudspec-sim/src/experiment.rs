@@ -1,4 +1,4 @@
-//! The experiment file (`weft-sim-experiment/1`, YAML): a setup sequence, traffic, a fault
+//! The experiment file (`cloudspec-sim-experiment/1`, YAML): a setup sequence, traffic, a fault
 //! schedule, controllers driven as the reconciliation loops would, invariants, mutation points,
 //! a search and patterns over rows.
 
@@ -644,14 +644,21 @@ fn rows_of(
     )
 }
 
+/// The format of an experiment file.
+pub const FORMAT: &str = "cloudspec-sim-experiment/1";
+
+/// The formats `load` reads: [`FORMAT`], and `weft-sim-experiment/1`, the same format under the
+/// name it had before the simulator moved to cloudspec (the experiments weft keeps carry it).
+pub const FORMATS: [&str; 2] = [FORMAT, "weft-sim-experiment/1"];
+
 pub fn load(path: &Path) -> Result<Experiment, String> {
     let text =
         std::fs::read_to_string(path).map_err(|e| format!("reading {}: {e}", path.display()))?;
     let experiment: Experiment =
         ess_yaml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-    if experiment.format != "weft-sim-experiment/1" {
+    if !FORMATS.contains(&experiment.format.as_str()) {
         return Err(format!(
-            "{}: format `{}`, expected `weft-sim-experiment/1`",
+            "{}: format `{}`, expected `{FORMAT}`",
             path.display(),
             experiment.format
         ));

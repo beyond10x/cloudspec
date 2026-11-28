@@ -1,4 +1,4 @@
-format: weft-sim-experiment/1
+format: cloudspec-sim-experiment/1
 name: search-climb
 summary: >-
   Opens a box `opens` times and closes the last one `closes` times. Fitness is the step count;

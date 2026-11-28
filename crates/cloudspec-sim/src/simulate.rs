@@ -1,4 +1,4 @@
-//! `weft-sim simulate`: an experiment's setup, traffic, faults and controllers on the interpreted
+//! `cloudspec-sim simulate`: an experiment's setup, traffic, faults and controllers on the interpreted
 //! model, with the system invariants checked after every step; and the search over its mutation
 //! points (`exhaustive` or `fit`).
 
@@ -997,7 +997,7 @@ impl<'a, 'c> Sim<'a, 'c> {
                 "slow step: {} answered {} in {took:.1} s (walk {}, step {})",
                 self.sess.cat.commands[req.cmd].name, answer.label, self.sess.walk, self.sess.step
             );
-            eprintln!("weft-sim: {line}");
+            eprintln!("cloudspec-sim: {line}");
             self.sess
                 .cov
                 .inner
@@ -1722,7 +1722,7 @@ pub fn record_setup(
     })
 }
 
-/// What `weft-sim relate` compares: the rows of every parameterless read-your-writes view after
+/// What `cloudspec-sim relate` compares: the rows of every parameterless read-your-writes view after
 /// `exp`'s setup and up to `settle` controller ticks (as `record_setup` runs them), the variables
 /// the setup bound, and the setup steps not accepted as declared.
 pub struct SetupRows {
@@ -2131,11 +2131,11 @@ fn search_info(exp: &Experiment, search: &crate::experiment::Search) -> Value {
     })
 }
 
-/// A test hook: with `WEFT_SIM_SEARCH_HOLD` naming a file, the search waits after writing
+/// A test hook: with `CLOUDSPEC_SIM_SEARCH_HOLD` naming a file, the search waits after writing
 /// `info.search` until that file exists (at most 30 s), so a test reads the live snapshot before
 /// the first row.
 fn hold_search() {
-    let Some(path) = std::env::var_os("WEFT_SIM_SEARCH_HOLD").filter(|p| !p.is_empty()) else {
+    let Some(path) = std::env::var_os("CLOUDSPEC_SIM_SEARCH_HOLD").filter(|p| !p.is_empty()) else {
         return;
     };
     let path = std::path::PathBuf::from(path);
@@ -2259,7 +2259,7 @@ pub fn run(
         .fold(1usize, |n, m| n.saturating_mul(m.values.len().max(1)));
     match search.mode.as_str() {
         "exhaustive" => {
-            eprintln!("weft-sim: exhaustive search over {} mutation points: {size} combinations (limit {})", exp.mutations.len(), search.limit);
+            eprintln!("cloudspec-sim: exhaustive search over {} mutation points: {size} combinations (limit {})", exp.mutations.len(), search.limit);
             if size > search.limit {
                 return Err(format!(
                     "exhaustive search refused: {size} combinations exceed the limit {}",

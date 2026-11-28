@@ -1,4 +1,4 @@
-format: weft-sim-experiment/1
+format: cloudspec-sim-experiment/1
 name: gold-shelf
 summary: One shelf labelled gold, which no random label reaches.
 setup:

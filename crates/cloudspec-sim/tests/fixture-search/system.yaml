@@ -2,7 +2,7 @@ format: ess/37
 system: demo
 version: v1
 
-summary: The box model of the weft-sim search tests.
+summary: The box model of the cloudspec-sim search tests.
 
 domains:
   - demo.box

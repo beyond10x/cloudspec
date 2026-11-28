@@ -1,4 +1,4 @@
-format: weft-sim-experiment/1
+format: cloudspec-sim-experiment/1
 name: setup-refused
 summary: A setup step with no expect that the model refuses (no such shelf).
 setup:

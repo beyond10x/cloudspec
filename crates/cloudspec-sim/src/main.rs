@@ -1,4 +1,4 @@
-//! weft-sim: explore and simulate the weft ESS model in memory.
+//! cloudspec-sim: explore and simulate an ESS model in memory.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -9,41 +9,41 @@ use std::time::Instant;
 
 use serde_json::json;
 
-use weft_sim::catalog::Catalog;
-use weft_sim::coverage::Coverage;
-use weft_sim::gen::Candidates;
-use weft_sim::{experiment, explore, inputs, report, serve, simulate, spec};
+use cloudspec_sim::catalog::Catalog;
+use cloudspec_sim::coverage::Coverage;
+use cloudspec_sim::gen::Candidates;
+use cloudspec_sim::{experiment, explore, inputs, report, serve, simulate, spec};
 
 const USAGE: &str = "usage:
-  weft-sim explore  --spec DIR --seed N --walks W --steps S --threads T --out DIR
-                    [--serve [ADDR]] [--exit-when-done] [--max-seconds N] [--patterns FILE]
-                    [--from EXPERIMENT]   every walk starts from the experiment's setup
-                    [--settle N]          after the setup, up to N ticks of its controllers (until no work);
-                                          after each walk the same: still working is `no-convergence`
-                    [--controller-share P] a share P (0-1) of walk steps is a tick of its controllers
-                    [--retry-bound N]     unbounded binding retries stop after N attempts (default 16; 0: as the spec)
-                    [--invariants LIST]   system invariants checked in walks, comma-separated, or none
-                                          (default: closed-link,idempotency,no-double-placement,quota-conservation,tenant-isolation)
-                    [--check-every N]     check them after every N-th step of a walk (default 1; 0: never)
-  weft-sim simulate --spec DIR --experiment FILE --out DIR
-                    [--threads T] [--serve [ADDR]] [--exit-when-done] [--no-search]
-  weft-sim replay   --spec DIR --trace DIR/result.json --walk K [--out DIR]
-                                          the trace of walk K again; or, for a search row of a
-                                          simulate result, its point rerun at walk K: each KPI beside
-                                          the recorded one (exit 2 when one differs), the result and
-                                          page with its timeline in --out (default sim/out/replay-K);
-                                          refused (exit 2) when the experiment or spec changed since
-                                          the run (run.digests) or --out holds the trace
-  weft-sim relate   --spec DIR --base EXPERIMENT [--settle N] [--base-append STEPS]
-                    [--drop LABELS] [--derived-append STEPS] [--hide VARS] [--observe VARS] [--ignore FIELDS]
-                                          a metamorphic relation: after the setup of the base and of
-                                          the derived run (the base without the setup steps whose
-                                          label contains a --drop word, then STEPS appended), every
-                                          parameterless view (and each one-parameter view read with
-                                          each variable) holds the same rows; exit 1 when not.
-                                          With --observe only rows naming an observed variable are
-                                          compared; else rows naming a --hide variable are left out
-  weft-sim describe --spec DIR [--prefix weft.nodes.]   commands, inputs, outcomes, bindings
+  cloudspec-sim explore  --spec DIR --seed N --walks W --steps S --threads T --out DIR
+                         [--serve [ADDR]] [--exit-when-done] [--max-seconds N] [--patterns FILE]
+                         [--from EXPERIMENT]   every walk starts from the experiment's setup
+                         [--settle N]          after the setup, up to N ticks of its controllers (until no work);
+                                               after each walk the same: still working is `no-convergence`
+                         [--controller-share P] a share P (0-1) of walk steps is a tick of its controllers
+                         [--retry-bound N]     unbounded binding retries stop after N attempts (default 16; 0: as the spec)
+                         [--invariants LIST]   system invariants checked in walks, comma-separated, or none
+                                               (default: closed-link,idempotency,no-double-placement,quota-conservation,tenant-isolation)
+                         [--check-every N]     check them after every N-th step of a walk (default 1; 0: never)
+  cloudspec-sim simulate --spec DIR --experiment FILE --out DIR
+                         [--threads T] [--serve [ADDR]] [--exit-when-done] [--no-search]
+  cloudspec-sim replay   --spec DIR --trace DIR/result.json --walk K [--out DIR]
+                                               the trace of walk K again; or, for a search row of a
+                                               simulate result, its point rerun at walk K: each KPI beside
+                                               the recorded one (exit 2 when one differs), the result and
+                                               page with its timeline in --out (default sim/out/replay-K);
+                                               refused (exit 2) when the experiment or spec changed since
+                                               the run (run.digests) or --out holds the trace
+  cloudspec-sim relate   --spec DIR --base EXPERIMENT [--settle N] [--base-append STEPS]
+                         [--drop LABELS] [--derived-append STEPS] [--hide VARS] [--observe VARS] [--ignore FIELDS]
+                                               a metamorphic relation: after the setup of the base and of
+                                               the derived run (the base without the setup steps whose
+                                               label contains a --drop word, then STEPS appended), every
+                                               parameterless view (and each one-parameter view read with
+                                               each variable) holds the same rows; exit 1 when not.
+                                               With --observe only rows naming an observed variable are
+                                               compared; else rows naming a --hide variable are left out
+  cloudspec-sim describe --spec DIR [--prefix SYSTEM.nodes.] commands, inputs, outcomes, bindings
 
 --serve serves the live page (default 127.0.0.1:7480, loopback only) and keeps it served after the
 run until Ctrl-C, or exits with --exit-when-done. Exit status 1 on an invariant violation; 3 when a
@@ -159,7 +159,7 @@ fn start_live(
         }
     }
     let addr = bound.ok_or(last_error)?;
-    eprintln!("weft-sim: live page at http://{addr}/");
+    eprintln!("cloudspec-sim: live page at http://{addr}/");
     Ok(Some(live))
 }
 
@@ -172,7 +172,7 @@ fn finish(
     if let Some(live) = live {
         *live.last.lock().expect("live") = Some(snap);
         if !args.has("exit-when-done") {
-            eprintln!("weft-sim: run done; the page stays served until Ctrl-C");
+            eprintln!("cloudspec-sim: run done; the page stays served until Ctrl-C");
             loop {
                 std::thread::park();
             }
@@ -280,7 +280,7 @@ fn explore_cmd(args: &Args) -> Result<ExitCode, String> {
             None => "no settle".into(),
         };
         eprintln!(
-            "weft-sim: setup of {} ({} requests, {} more in {} settle ticks, {settled}) in {:.2} s; every walk replays it",
+            "cloudspec-sim: setup of {} ({} requests, {} more in {} settle ticks, {settled}) in {:.2} s; every walk replays it",
             exp.name,
             setup.setup_steps,
             setup.steps.len() - setup.setup_steps,
@@ -358,7 +358,7 @@ fn explore_cmd(args: &Args) -> Result<ExitCode, String> {
     let snap = report::write(&out, &cat, &cov, &loc, run)?;
     let violations = cov.violations();
     eprintln!(
-        "weft-sim explore: {} walks, {} steps in {:.1} s ({:.0} steps/s, {:.1} walks/s, {} threads); outcomes {}/{}, states {}/{}, transitions {}/{}, abstract states {}, branch points {}, violations {}; commands never accepted {} (blocked-by {})",
+        "cloudspec-sim explore: {} walks, {} steps in {:.1} s ({:.0} steps/s, {:.1} walks/s, {} threads); outcomes {}/{}, states {}/{}, transitions {}/{}, abstract states {}, branch points {}, violations {}; commands never accepted {} (blocked-by {})",
         snap["walks"], snap["steps"], run_s, snap["steps_per_s"].as_f64().unwrap_or(0.0), snap["walks_per_s"].as_f64().unwrap_or(0.0), config.threads,
         snap["outcomes_reached"], snap["outcomes_declared"], snap["states_reached"], snap["states_declared"],
         snap["transitions_reached"], snap["transitions_declared"], snap["abstract_states"], snap["branch_points"], violations,
@@ -368,7 +368,7 @@ fn explore_cmd(args: &Args) -> Result<ExitCode, String> {
         let f = |k: &str| r[k].as_f64().unwrap_or(0.0);
         let walks = f("walks").max(1.0);
         eprintln!(
-            "weft-sim: setup replayed by {} walks in {:.1} s summed ({:.1} ms a walk); {} walks answered a step differently; walks' own steps {:.1} s summed ({:.1} ms a walk); {} controller ticks sent {} requests in {:.1} s summed ({:.1} ms a walk)",
+            "cloudspec-sim: setup replayed by {} walks in {:.1} s summed ({:.1} ms a walk); {} walks answered a step differently; walks' own steps {:.1} s summed ({:.1} ms a walk); {} controller ticks sent {} requests in {:.1} s summed ({:.1} ms a walk)",
             r["walks"], f("seconds"), 1000.0 * f("seconds") / walks, r["walks_differ"],
             f("walk_seconds"), 1000.0 * f("walk_seconds") / walks,
             r["controller_ticks"], r["controller_sends"], f("controller_seconds"), 1000.0 * f("controller_seconds") / walks
@@ -377,14 +377,14 @@ fn explore_cmd(args: &Args) -> Result<ExitCode, String> {
     if let Some(c) = snap["info"].get("checks") {
         let f = |k: &str| c[k].as_f64().unwrap_or(0.0);
         eprintln!(
-            "weft-sim: system checks ({}, every {} steps) {:.1} s summed, {} duplicates sent; convergence: {} walks, {} ticks, {} requests, {:.1} s summed",
+            "cloudspec-sim: system checks ({}, every {} steps) {:.1} s summed, {} duplicates sent; convergence: {} walks, {} ticks, {} requests, {:.1} s summed",
             config.checks.invariants.iter().cloned().collect::<Vec<_>>().join(","), config.checks.every, f("seconds"), f("duplicates"),
             f("converge_walks"), f("converge_ticks"), f("converge_sends"), f("converge_seconds")
         );
     }
     if violations > 0 {
         eprintln!(
-            "weft-sim: violations by kind: {}",
+            "cloudspec-sim: violations by kind: {}",
             snap["violations_by_kind"]
         );
         // The first violation of each kind, with the command that replays its walk.
@@ -393,7 +393,7 @@ fn explore_cmd(args: &Args) -> Result<ExitCode, String> {
             let kind = v["kind"].as_str().unwrap_or("");
             if shown.insert(kind.to_owned()) {
                 eprintln!(
-                    "  {kind}: walk {} seed {} step {} after {}: {}\n    replay: weft-sim replay --spec {} --trace {}/result.json --walk {}",
+                    "  {kind}: walk {} seed {} step {} after {}: {}\n    replay: cloudspec-sim replay --spec {} --trace {}/result.json --walk {}",
                     v["walk"], v["seed"], v["step"], v["command"], v["detail"].as_str().unwrap_or("").chars().take(200).collect::<String>(),
                     spec_dir.display(), out.display(), v["walk"]
                 );
@@ -401,7 +401,7 @@ fn explore_cmd(args: &Args) -> Result<ExitCode, String> {
         }
     }
     eprintln!(
-        "weft-sim: wrote {}/result.json and {}/index.html",
+        "cloudspec-sim: wrote {}/result.json and {}/index.html",
         out.display(),
         out.display()
     );
@@ -410,7 +410,7 @@ fn explore_cmd(args: &Args) -> Result<ExitCode, String> {
         // Hardening pass 3, finding D1, decided A: a run that did not finish its walks must not
         // read as passed; its counts depend on the host's load.
         eprintln!(
-            "weft-sim: explore failed: cut by --max-seconds before all {} walks ran",
+            "cloudspec-sim: explore failed: cut by --max-seconds before all {} walks ran",
             config.walks
         );
         return Ok(ExitCode::from(4));
@@ -469,11 +469,11 @@ fn simulate_cmd(args: &Args) -> Result<ExitCode, String> {
     let snap = report::write(&out, &cat, &cov, &loc, run)?;
     let violations = cov.violations();
     eprintln!(
-        "weft-sim simulate {}: {} steps in {:.1} s; checks {}; violations {}",
+        "cloudspec-sim simulate {}: {} steps in {:.1} s; checks {}; violations {}",
         exp.name, snap["steps"], run_s, snap["run"]["result"]["checks"], violations
     );
     eprintln!(
-        "weft-sim: wrote {}/result.json and {}/index.html",
+        "cloudspec-sim: wrote {}/result.json and {}/index.html",
         out.display(),
         out.display()
     );
@@ -495,7 +495,7 @@ fn simulate_cmd(args: &Args) -> Result<ExitCode, String> {
         .unwrap_or_default();
     if !refused.is_empty() {
         eprintln!(
-            "weft-sim: {} setup steps not accepted as declared:\n  {}",
+            "cloudspec-sim: {} setup steps not accepted as declared:\n  {}",
             refused.len(),
             refused.join("\n  ")
         );
@@ -605,7 +605,7 @@ fn replay_point(
             std::path::Path::new(file),
         )?),
         None => refused.push(format!(
-            "{trace} records no digests of its inputs (run.digests, written by weft-sim simulate since the replay of search points): whether the experiment and the spec are still those of the run cannot be checked; run simulate again"
+            "{trace} records no digests of its inputs (run.digests, written by cloudspec-sim simulate since the replay of search points): whether the experiment and the spec are still those of the run cannot be checked; run simulate again"
         )),
     }
     if !refused.is_empty() {
@@ -668,7 +668,7 @@ fn replay_point(
     });
     report::write(&out, &cat, &cov, &loc, run)?;
     eprintln!(
-        "weft-sim: wrote {}/result.json and {}/index.html",
+        "cloudspec-sim: wrote {}/result.json and {}/index.html",
         out.display(),
         out.display()
     );
@@ -719,10 +719,10 @@ fn relate_cmd(args: &Args) -> Result<ExitCode, String> {
     let dropped = before - derived.setup.len();
     derived.setup.extend(steps("derived-append")?);
     if !drop.is_empty() {
-        eprintln!("weft-sim relate: --drop left out {dropped} setup steps of {before}");
+        eprintln!("cloudspec-sim relate: --drop left out {dropped} setup steps of {before}");
     }
     let settle = args.num("settle", 0)? as usize;
-    let scope = weft_sim::relate::Scope {
+    let scope = cloudspec_sim::relate::Scope {
         hide: list("hide"),
         observe: list("observe"),
         ignore: list("ignore"),
@@ -733,9 +733,9 @@ fn relate_cmd(args: &Args) -> Result<ExitCode, String> {
     for (label, exp) in [("base", &base), ("derived", &derived)] {
         let cov = Coverage::new(&cat, "relate", 1);
         let run = simulate::setup_rows(&cat, &cov, exp, settle, &scope.observe)?;
-        let n = weft_sim::relate::name_rows(&run.rows, &run.vars, &scope);
+        let n = cloudspec_sim::relate::name_rows(&run.rows, &run.vars, &scope);
         eprintln!(
-            "weft-sim relate: {label} {}: {} requests, {} views, {} rows, {} out of scope",
+            "cloudspec-sim relate: {label} {}: {} requests, {} views, {} rows, {} out of scope",
             exp.name,
             run.requests,
             n.views.len(),
@@ -747,9 +747,9 @@ fn relate_cmd(args: &Args) -> Result<ExitCode, String> {
         }
         named.push(n);
     }
-    let diff = weft_sim::relate::differences(&named[0], &named[1], ("base", "derived"));
+    let diff = cloudspec_sim::relate::differences(&named[0], &named[1], ("base", "derived"));
     eprintln!(
-        "weft-sim relate: {} row difference(s) in {:.2} s (compile {compile_s:.2} s)",
+        "cloudspec-sim relate: {} row difference(s) in {:.2} s (compile {compile_s:.2} s)",
         diff.len(),
         started.elapsed().as_secs_f64()
     );
@@ -888,7 +888,7 @@ fn main() -> ExitCode {
     match result {
         Ok(code) => code,
         Err(e) => {
-            eprintln!("weft-sim: {e}");
+            eprintln!("cloudspec-sim: {e}");
             ExitCode::from(2)
         }
     }

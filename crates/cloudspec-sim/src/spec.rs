@@ -25,7 +25,7 @@ pub fn load_without(dir: &Path, lost: &[String]) -> Result<EssIr, String> {
 /// most that many times (the first attempt included). Returns the names of the bindings bounded.
 ///
 /// The interpreter retries an unbounded binding up to 65,536 times in one step; on a store a setup
-/// built, each attempt is a full command decision, and one such step took a minute (weft-sim
+/// built, each attempt is a full command decision, and one such step took a minute (cloudspec-sim
 /// explore --from, 2026-11-26). The bound keeps a walk going; a binding that reaches it is a
 /// finding of the run, not a silent drop.
 pub fn load_with(
