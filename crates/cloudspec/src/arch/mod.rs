@@ -42,6 +42,9 @@
 //!   `single_point_of_failure` with each part's blast radius, in `journeys.rs`. A finding is a
 //!   warning (`gate: false`, in `warnings`), a violation with `--strict`;
 //! - `service_form`: a part's `service` figures of another form, in `service.rs`;
+//! - with `--binding <file>`, the rules that read a binding (`binding_unknown_part`,
+//!   `certificate_missing`, `session_without_channel`), in `binding.rs`; without it they do not
+//!   run and the report lists them in `not_run`;
 //! - with `--load <profile>`, the rules of the load profile against each architecture
 //!   (`load_form`, `load_unknown_field`, `load_unknown_journey`, `load_unknown_part`,
 //!   `load_rate_not_positive`, and `service_form` for an override), in `load.rs`; the report
@@ -52,6 +55,7 @@
 //! of their values. A `cloudspec-contract/1` document given to `cloudspec check` is checked for
 //! its form alone (`contract_form`).
 
+mod binding;
 mod contracts;
 pub mod ess;
 pub mod format;
@@ -81,7 +85,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 60] = [
+pub const RULES: [&str; 63] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -142,6 +146,9 @@ pub const RULES: [&str; 60] = [
     "load_unknown_journey",
     "load_unknown_part",
     "load_rate_not_positive",
+    "binding_unknown_part",
+    "session_without_channel",
+    "certificate_missing",
 ];
 
 const DOCUMENT: &str = "cloudspec-architecture/1";
@@ -199,6 +206,13 @@ pub struct FileReport {
     /// The load profile the document was checked against (`--load`), as given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub load: Option<String>,
+    /// The binding the document was checked against (`--binding`), as given.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub binding: Option<String>,
+    /// On an architecture checked without a binding: the rules that read one, which did not run
+    /// ([`binding::RULES`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub not_run: Option<Vec<&'static str>>,
 }
 
 impl FileReport {
@@ -216,6 +230,8 @@ impl FileReport {
             kpis: None,
             resilience: None,
             load: None,
+            binding: None,
+            not_run: None,
         }
     }
 
@@ -316,17 +332,33 @@ fn link_subject(l: &Value) -> String {
     format!("{}->{}:{}", get("from"), get("to"), get("carries"))
 }
 
+/// What a document is checked against besides itself: a load profile (`--load`) and a binding
+/// (`--binding`), each as read.
+#[derive(Clone, Copy, Default)]
+pub struct With<'a> {
+    pub load: Option<&'a Value>,
+    pub binding: Option<&'a Value>,
+}
+
 /// The violations of one architecture document, in document order: the top level and the
 /// contracts it names (each `from` relative to `base`, the architecture file's directory), the
-/// parts, the links, the border; then those of the load profile `load` against the document, when
-/// one is given.
+/// parts, the links, the border; then those of the binding against the document and of the load
+/// profile against it, when one is given.
 pub fn check(
     doc: &Value,
     base: &Path,
-    load: Option<&Value>,
+    with: With,
 ) -> (Vec<Violation>, Option<journeys::Resilience>) {
     let (mut found, resilience) = check_document(doc, base);
-    if let Some(profile) = load {
+    if let Some(b) = with.binding {
+        let mut c = Checker {
+            format: format::get(),
+            out: Vec::new(),
+        };
+        binding::check(&mut c, doc, &entries(doc.get("parts")), b);
+        found.append(&mut c.out);
+    }
+    if let Some(profile) = with.load {
         let mut c = Checker {
             format: format::get(),
             out: Vec::new(),
@@ -580,12 +612,33 @@ pub fn report_load(
     strict: bool,
     load: Option<(&str, &Value)>,
 ) -> FileReport {
-    let mut r = report_of(file, doc, strict, load.map(|(_, p)| p));
+    report_against(file, doc, strict, load, None)
+}
+
+/// [`report_load`], and an architecture checked against the binding `binding` (its file and
+/// document) when one is given; the report names the binding, or lists the rules of a binding
+/// as `not_run`.
+pub fn report_against(
+    file: &str,
+    doc: &Value,
+    strict: bool,
+    load: Option<(&str, &Value)>,
+    binding: Option<(&str, &Value)>,
+) -> FileReport {
+    let with = With {
+        load: load.map(|(_, p)| p),
+        binding: binding.map(|(_, b)| b),
+    };
+    let mut r = report_of(file, doc, strict, with);
     r.load = load.map(|(f, _)| f.into());
+    r.binding = binding.map(|(f, _)| f.into());
+    if binding.is_none() && r.error.is_none() && str_at(doc, &["format"]) == Some(DOCUMENT) {
+        r.not_run = Some(binding::RULES.to_vec());
+    }
     r
 }
 
-fn report_of(file: &str, doc: &Value, strict: bool, load: Option<&Value>) -> FileReport {
+fn report_of(file: &str, doc: &Value, strict: bool, with: With) -> FileReport {
     if doc.as_mapping().is_none() {
         return FileReport::error(file, "the document is not a mapping".into());
     }
@@ -595,7 +648,7 @@ fn report_of(file: &str, doc: &Value, strict: bool, load: Option<&Value>) -> Fil
                 .parent()
                 .filter(|p| !p.as_os_str().is_empty())
                 .unwrap_or(Path::new("."));
-            check(doc, base, load)
+            check(doc, base, with)
         }
         Some(crate::contracts::FORMAT) => (contract_document(doc), None),
         other => {
@@ -638,6 +691,8 @@ fn report_of(file: &str, doc: &Value, strict: bool, load: Option<&Value>) -> Fil
         kpis: Some(kpis),
         resilience,
         load: None,
+        binding: None,
+        not_run: None,
     }
 }
 
@@ -664,25 +719,42 @@ fn contract_document(doc: &Value) -> Vec<Violation> {
     }
 }
 
+/// A file given beside the documents (`--load`, `--binding`): its path as given and what
+/// reading it gave.
+type Read<'a> = (&'a str, &'a Result<Value, String>);
+
+/// Read a YAML file given by a flag; a binding must be a mapping.
+fn read_input(path: &str, mapping: bool) -> Result<Value, String> {
+    let (doc, _) = crate::yaml::load(Path::new(path))?;
+    if mapping && doc.as_mapping().is_none() {
+        return Err(format!("{path}: the binding is not a mapping"));
+    }
+    Ok(doc)
+}
+
 /// The report of one file: unreadable or not YAML gives `{file, valid: false, error}`. Against
-/// the load profile `load` (its file and what reading it gave), when one is given: a profile that
-/// cannot be read or is not YAML gives the error object too, its error naming the profile.
-fn report_file(
-    file: &str,
-    strict: bool,
-    load: Option<(&str, &Result<Value, String>)>,
-) -> FileReport {
+/// the load profile `load` and the binding `binding` (each its file and what reading it gave),
+/// when given: one that cannot be read or is not YAML gives the error object too, its error
+/// naming that file.
+fn report_file(file: &str, strict: bool, load: Option<Read>, binding: Option<Read>) -> FileReport {
+    let fail = |e: &String| {
+        let mut r = FileReport::error(file, e.clone());
+        r.load = load.map(|(f, _)| f.into());
+        r.binding = binding.map(|(f, _)| f.into());
+        r
+    };
     let profile = match load {
         Some((f, Ok(p))) => Some((f, p)),
-        Some((f, Err(e))) => {
-            let mut r = FileReport::error(file, e.clone());
-            r.load = Some(f.into());
-            return r;
-        }
+        Some((_, Err(e))) => return fail(e),
+        None => None,
+    };
+    let bound = match binding {
+        Some((f, Ok(b))) => Some((f, b)),
+        Some((_, Err(e))) => return fail(e),
         None => None,
     };
     match crate::yaml::load(Path::new(file)) {
-        Ok((doc, _)) => report_load(file, &doc, strict, profile),
+        Ok((doc, _)) => report_against(file, &doc, strict, profile, bound),
         Err(e) => FileReport::error(file, e),
     }
 }
@@ -702,28 +774,117 @@ pub fn print_json(reports: &[FileReport]) -> Result<(), String> {
     Ok(())
 }
 
-/// `cloudspec check --json [--strict] --batch <path>...`: one answer `{"results": [...]}`, one
-/// entry per path in argument order, each entry the object `check --json <path>` prints for that
-/// path alone (an unreadable or unparsable file is its `{file, valid: false, error}`). Exit 0
-/// when every entry is valid, 1 otherwise; no path, no `--json` or any other flag is an error
-/// (exit 2) with nothing on stdout.
-fn batch(args: &[String]) -> Result<ExitCode, String> {
-    let (flags, files): (Vec<&String>, Vec<&String>) =
-        args.iter().partition(|a| a.starts_with("--"));
-    if let Some(f) = flags
+/// The flags of `cloudspec check` and its documents. In a single run a word that is no flag is
+/// a document; in a batch any other flag is an error.
+struct Flags<'a> {
+    json: bool,
+    strict: bool,
+    batch: bool,
+    /// `--binding-beside`: in a batch, each document with the binding beside it.
+    beside: bool,
+    load: Option<&'a str>,
+    binding: Option<&'a str>,
+    files: Vec<&'a str>,
+}
+
+/// The flags that take a value.
+const VALUED: [&str; 2] = ["--load", "--binding"];
+
+fn flags(args: &[String]) -> Result<Flags<'_>, String> {
+    let mut f = Flags {
+        json: false,
+        strict: false,
+        batch: false,
+        beside: false,
+        load: None,
+        binding: None,
+        files: Vec::new(),
+    };
+    let batch = args.iter().any(|a| a == "--batch");
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        match a {
+            "--json" => f.json = true,
+            "--strict" => f.strict = true,
+            "--batch" => f.batch = true,
+            "--binding-beside" => f.beside = true,
+            _ if VALUED.contains(&a) => {
+                let v = args
+                    .get(i + 1)
+                    .ok_or(format!("check: {a} <file>\n{}", crate::USAGE))?;
+                match a {
+                    "--load" => f.load = Some(v),
+                    _ => f.binding = Some(v),
+                }
+                i += 1;
+            }
+            _ if batch && a.starts_with("--") => {
+                return Err(format!("check --batch: unknown flag {a}\n{}", crate::USAGE));
+            }
+            _ => f.files.push(a),
+        }
+        i += 1;
+    }
+    if f.batch {
+        if f.load.is_some() {
+            return Err(format!(
+                "check --batch: unknown flag --load\n{}",
+                crate::USAGE
+            ));
+        }
+        if f.binding.is_some() {
+            return Err(format!(
+                "check --batch takes the binding beside each path (--binding-beside, <name>.binding.yaml), not one --binding\n{}",
+                crate::USAGE
+            ));
+        }
+        if !f.json {
+            return Err(format!("check --batch needs --json\n{}", crate::USAGE));
+        }
+        if f.files.is_empty() {
+            return Err(format!("check --batch: no path\n{}", crate::USAGE));
+        }
+    } else {
+        if f.beside {
+            return Err(format!(
+                "check: --binding-beside is a flag of --batch; a single run names its --binding\n{}",
+                crate::USAGE
+            ));
+        }
+        if f.files.is_empty() {
+            return Err(crate::USAGE.into());
+        }
+    }
+    Ok(f)
+}
+
+/// The binding beside an architecture `<dir>/<name>.yaml`: `<dir>/<name>.binding.yaml`, when
+/// that file exists.
+fn beside(file: &str) -> Option<String> {
+    let p = Path::new(file);
+    let stem = p.file_name()?.to_str()?.strip_suffix(".yaml")?;
+    let b = p.with_file_name(format!("{stem}.binding.yaml"));
+    b.is_file().then(|| b.to_string_lossy().into_owned())
+}
+
+/// `cloudspec check --json [--strict] --batch [--binding-beside] <path>...`: one answer
+/// `{"results": [...]}`, one entry per path in argument order, each entry the object `check
+/// --json <path>` prints for that path alone (an unreadable or unparsable file is its `{file,
+/// valid: false, error}`); with `--binding-beside`, the object `check --json --binding
+/// <name>.binding.yaml <path>` prints when that file lies beside the path, else the one without
+/// a binding. Exit 0 when every entry is valid, 1 otherwise; no path, no `--json`, one
+/// `--binding` or any other flag is an error (exit 2) with nothing on stdout.
+fn batch(f: &Flags) -> Result<ExitCode, String> {
+    let results: Vec<FileReport> = f
+        .files
         .iter()
-        .find(|f| !matches!(f.as_str(), "--json" | "--strict" | "--batch"))
-    {
-        return Err(format!("check --batch: unknown flag {f}\n{}", crate::USAGE));
-    }
-    if !flags.iter().any(|f| *f == "--json") {
-        return Err(format!("check --batch needs --json\n{}", crate::USAGE));
-    }
-    if files.is_empty() {
-        return Err(format!("check --batch: no path\n{}", crate::USAGE));
-    }
-    let strict = flags.iter().any(|f| *f == "--strict");
-    let results: Vec<FileReport> = files.iter().map(|f| report_file(f, strict, None)).collect();
+        .map(|file| {
+            let path = if f.beside { beside(file) } else { None };
+            let read = path.as_deref().map(|p| (p, read_input(p, true)));
+            report_file(file, f.strict, None, read.as_ref().map(|(p, r)| (*p, r)))
+        })
+        .collect();
     // A struct, not a `Value`: each entry keeps the field order of the single answer.
     #[derive(Serialize)]
     struct Answer<'a> {
@@ -740,39 +901,33 @@ fn batch(args: &[String]) -> Result<ExitCode, String> {
     })
 }
 
-/// `cloudspec check [--json] [--strict] [--load <profile>] <architecture>...`: exit 0 when every
-/// file is valid, 1 otherwise. A warning leaves a file valid; with `--strict` it is a violation.
-/// With `--load`, each architecture is checked against the load profile too. With `--batch`:
-/// `batch`.
+/// `cloudspec check [--json] [--strict] [--load <profile>] [--binding <file>]
+/// <architecture>...`: exit 0 when every file is valid, 1 otherwise. A warning leaves a file
+/// valid; with `--strict` it is a violation. With `--load`, each architecture is checked against
+/// the load profile too; with `--binding`, against the binding (the rules of `binding.rs`),
+/// which otherwise do not run. With `--batch`: `batch`.
 pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
-    if args.iter().any(|a| a == "--batch") {
-        return batch(args);
+    let f = flags(args)?;
+    if f.batch {
+        return batch(&f);
     }
-    let json = args.iter().any(|a| a == "--json");
-    let strict = args.iter().any(|a| a == "--strict");
-    let at = args.iter().position(|a| a == "--load");
-    let load = match at {
-        Some(i) => Some(args.get(i + 1).ok_or(crate::USAGE)?.as_str()),
-        None => None,
-    };
-    let files: Vec<&String> = args
+    let profile = f
+        .load
+        .map(|p| (p, crate::yaml::load(Path::new(p)).map(|(doc, _)| doc)));
+    let binding = f.binding.map(|p| (p, read_input(p, true)));
+    let reports: Vec<FileReport> = f
+        .files
         .iter()
-        .enumerate()
-        .filter(|(i, a)| {
-            *a != "--json" && *a != "--strict" && at.is_none_or(|l| *i != l && *i != l + 1)
+        .map(|file| {
+            report_file(
+                file,
+                f.strict,
+                profile.as_ref().map(|(p, r)| (*p, r)),
+                binding.as_ref().map(|(p, r)| (*p, r)),
+            )
         })
-        .map(|(_, a)| a)
         .collect();
-    if files.is_empty() {
-        return Err(crate::USAGE.into());
-    }
-    let profile = load.map(|f| (f, crate::yaml::load(Path::new(f)).map(|(doc, _)| doc)));
-    let profile = profile.as_ref().map(|(f, r)| (*f, r));
-    let reports: Vec<FileReport> = files
-        .iter()
-        .map(|f| report_file(f, strict, profile))
-        .collect();
-    if json {
+    if f.json {
         print_json(&reports)?;
     } else {
         for r in &reports {
@@ -794,6 +949,13 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
                 println!(
                     "{}: {} [{}] warning: {}",
                     r.file, w.subject, w.rule, w.message
+                );
+            }
+            if let Some(rules) = &r.not_run {
+                println!(
+                    "{}: not run without --binding: {}",
+                    r.file,
+                    rules.join(", ")
                 );
             }
         }

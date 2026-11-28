@@ -494,10 +494,10 @@ supports; `epic:protocols` adds them.
 | refusal | where | what it refuses | it names |
 |---|---|---|---|
 | `use_unresolved` | the checker (`cloudspec check`) and admission | a required `use` or `usage` port with no link to an in port of a provider in the same architecture, or with a link whose ports differ in contract or major version | the part, the port, the contract and version |
-| `session_without_channel` | admission | a required `session` port for which the binding picks no transport, or picks one that does not offer the port's contract or lacks a control command or codec the port needs (§ 0 Media sessions) | the part, the port, the contract, and the transport with what it lacks |
+| `session_without_channel` | the checker with `--binding` (§ Bindings in the check) and admission | a required `session` port for which the binding picks no transport, or picks one that does not offer the port's contract or lacks a control command or codec the port needs (§ 0 Media sessions) | the part, the port, the contract, and the transport with what it lacks |
 | `contract_not_accepted` | the checker and admission | a `need` port whose contract is not on the published list of accepted contracts (`story:accepted-kinds-and-roles`) | the part, the port and the contract |
 | `public_channel_off_edge` | the checker | a `public_channel` port on a part that is not on the border | the part and the port |
-| `certificate_missing` | admission | a `public_channel` port whose endpoint is public and has no entry-point certificate | the part, the port and the endpoint |
+| `certificate_missing` | the checker with `--binding` (§ Bindings in the check) and admission | a `public_channel` port whose endpoint is public and has no entry-point certificate | the part, the port and the endpoint |
 
 The checker reports each as a violation with `rule` set to the refusal name, `subject` the part
 and `port` the port's name (§ Layout). Admission lists each in `Refused(missing[])`, beside the
@@ -517,6 +517,50 @@ What the checker reads for its three rules (`crates/cloudspec/src/arch/ports.rs`
   names in `contracts` is refused; one on a contract named nowhere is `unknown_contract` alone.
   A `needs` entry is not a port and is not refused by this rule.
 - `public_channel_off_edge`: the part's name is not in `border`.
+
+### Bindings in the check
+
+`cloudspec check [--json] [--strict] [--load <profile>] --binding <file> <architecture>...`
+checks each architecture against one binding (layer 10) as well, and runs three rules that read
+it (`crates/cloudspec/src/arch/binding.rs`). Without `--binding` they do not run: the report of an
+architecture lists them in `not_run` (`["binding_unknown_part", "certificate_missing",
+"session_without_channel"]`) and their counts in `kpis` stay 0; with it the report names the
+binding in `binding` and has no `not_run`. A binding that cannot be read, is not YAML or is not a
+mapping gives each file the error object, with `binding`. Admission has no code of its own for
+these rules in this repository; the checker's are the one implementation.
+
+The binding fields these rules read:
+
+| field | what | example |
+|---|---|---|
+| `sessions` | the transport of each session port: `[{part, port, transport, codecs?}]`; `transport` a name or a list joined by `+`; `codecs` the codecs the bound runtime or edge serves on it | `{part: agent, port: call, transport: [sip, rtp], codecs: [pcmu]}` |
+| `certificates` | the entry-point certificate of each public endpoint: `{<endpoint part>: <certificate>}`, `entry-point` or a certificate name; `entry-point`: the edge issues one for the endpoint | `{edge: entry-point}` |
+| `grants.host_network`, `image_build.images`, `local_images` | the parts they name (§ Hosts, § Image build, § 5 Frontends) | |
+
+A session port of the architecture may name `controls` (the control commands it handles) and
+`codecs` (the codecs it accepts). The transports a binding may pick, with the session blocks of
+layer 0 each carries and its control commands (§ 0 Media sessions):
+
+| transport | carries | control commands |
+|---|---|---|
+| `sip+rtp` (`[sip, rtp]`) | `media_session` | `digits`, `hang_up`, `hold`, `transfer` |
+| `media_bridge` | `media_session` | `digits`, `hang_up`, `hold`, `transfer` |
+| `websocket` | `text_session` | `leave` |
+| `http`, `grpc` | `request_session` | none |
+
+| rule | what it refuses | it names |
+|---|---|---|
+| `session_without_channel` | a required in `session` port of a deployed workload with no `sessions` entry, an entry with no transport or with one not in the table, a transport that does not carry the port's session block (a contract of the table's `carries` column), lacks a control command of `controls`, or serves none of the port's `codecs` (no common entry with the entry's `codecs`). A session port on a service contract (not a session block) names no session block yet, so every transport carries it | the part, the port, the contract, the transport and each thing it lacks |
+| `certificate_missing` | a required in `public_channel` port of a deployed workload reached by a public endpoint (a link to the part from a part of block `endpoints` with `kind: public`, with no `to_port` or the port's name) whose `certificates` entry is missing or empty. An endpoint of `layer: l4` forwards packets and terminates no TLS, so it needs none | the part, the port and the endpoint |
+| `binding_unknown_part` | a part the binding names that the architecture lacks (`sessions[].part`, a key of `certificates`, `image_build.images` or `local_images`, an entry of `grants.host_network`), and a `sessions[].port` the part declares no contract port of | the part as the binding names it; the port on a session entry |
+
+With `--batch` a binding is read beside each architecture, never one for every entry: generated
+architectures differ in their parts, so one binding would name parts most of them lack. `cloudspec
+check --json [--strict] --batch --binding-beside <path>...` checks `<dir>/<name>.yaml` with
+`<dir>/<name>.binding.yaml` when that file exists, the naming rule of § Layout, and without a
+binding (and with `not_run`) when it does not. Each entry is the object the single run prints for
+that path with that binding or without one. `--binding` with `--batch`, and `--binding-beside`
+without it, are usage errors (exit 2).
 
 ### Frontends
 
@@ -2119,8 +2163,10 @@ work on either side (`vision.md` § 15).
   `architectures/minimal.yaml` is the valid example the broken ones are made from. Beside an
   architecture lie the files it is used with, each with its own suffix, so a reader of the
   architectures takes `architectures/*.yaml` without them:
-  - `<name>.binding.yaml`: the `--binding` file `generate` and `render` read with
-    `<name>.yaml` (a runtime, a registry, an `image_build` provider, systemd settings);
+  - `<name>.binding.yaml`: the `--binding` file `generate`, `render` and `check` read with
+    `<name>.yaml` (a runtime, a registry, an `image_build` provider, systemd settings, session
+    transports, certificates); `check --batch --binding-beside` finds it by this name
+    (§ 5 Bindings in the check);
   - `<contract>.contract.yaml`, format `cloudspec-contract/1`: a contract document an
     architecture there names by a relative `from`;
   - `<name>.load.yaml`, format `cloudspec-load/1`: a load profile `cloudspec check --load` and
@@ -2140,29 +2186,36 @@ work on either side (`vision.md` § 15).
   (`single_point_of_failure`) is valid with warnings of that rule alone and refused for it alone
   with `--strict`. A rule of the load profile has a broken profile here instead,
   `<rule_id>.load.yaml`, checked with `architectures/journeys.yaml` and refused for that rule
-  alone beside what that architecture counts by itself. A test fails when a rule of the check has
+  alone beside what that architecture counts by itself. A rule that reads a binding has its
+  binding beside its file, `<rule_id>.binding.yaml`: the architecture is valid without
+  `--binding` and refused for that rule alone with it (§ 5 Bindings in the check). A test fails
+  when a rule of the check has
   no file here, unless the test lists the rule as covered elsewhere with the reason.
 - `translation/block-service.yaml`, format `cloudspec-block-service/1`: the default service
   figures per block kind (§ Service figures).
 - `contracts/<pack>/<contract>.yaml`, format `cloudspec-contract/1`: the contract packs
   (§ Contract documents and packs), compiled into the CLI.
-- The checker: `cloudspec check --json [--strict] [--load <profile>] <architecture>...` prints a
+- The checker: `cloudspec check --json [--strict] [--load <profile>] [--binding <file>]
+  <architecture>...` prints a
   JSON array, one object per file: `file`, `architecture`, `parts`, `links`, `valid`, `violations` (each `{rule,
   gate, message, subject}`; `subject` is a part name, or a link written `from->to:carries`; a
   rule on a workload port adds `port`, the port's name, § 5 Workload ports),
   `warnings` (the findings that do not gate, `gate: false`; violations with `--strict`),
   `resilience` (on a document with journeys: the blast radius of each part, § Journeys and single
   points of failure), `load` (with `--load`: the profile it was checked against, § Load profiles
-  and service figures), and `kpis`, the count per rule. An unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
+  and service figures), `binding` (with `--binding`: the binding it was checked against) or
+  `not_run` (without it, on an architecture: the rules that read a binding, § 5 Bindings in the
+  check), and `kpis`, the count per rule. An unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
   when a gate counts a violation. Reference: `orgspec check --json`. `parts` and `links` are
   counts. The rules are in `crates/cloudspec/src/arch/mod.rs`; one broken architecture per rule
   is under `architectures/broken/`, and `architectures/minimal.yaml` is the valid example they
   are made from.
-- The batch form of the checker: `cloudspec check --json [--strict] --batch <path-1> ...
-  <path-n>` checks n documents in one run (stdin unread, no network). It prints one JSON object,
+- The batch form of the checker: `cloudspec check --json [--strict] --batch [--binding-beside]
+  <path-1> ... <path-n>` checks n documents in one run (stdin unread, no network). It prints one JSON object,
   `{"results": [...]}`, with exactly one entry per path, in argument order; each entry is, byte
   for byte, the object `cloudspec check --json [--strict] <path>` prints for that path alone (the
-  single answer's element `/0`), whatever the entry's position or the batch size. A file that
+  single answer's element `/0`; with `--binding-beside`, the run with `--binding
+  <name>.binding.yaml` when that file lies beside the path), whatever the entry's position or the batch size. A file that
   cannot be read or parsed is its entry `{file, valid: false, error}` with the error text of the
   single run, and the other entries are still answered. Exit 0 when every entry is valid, 1 when
   one is not (a violation or an error entry), both with the answer. No path, no `--json` or an
