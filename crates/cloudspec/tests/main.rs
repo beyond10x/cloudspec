@@ -23,6 +23,7 @@ mod frontends;
 mod groups;
 mod host;
 mod journeys;
+mod known;
 mod kubernetes_in;
 mod l4;
 mod load;

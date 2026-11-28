@@ -54,11 +54,11 @@ new code is written before the specification of what it implements.
   `cloudspec-weft-submission/1` document, `docs/layers.md` § 11), `generate systemd` (the units
   of one scope and the coverage report beside them the same way, `docs/layers.md` § systemd units) and `check kubernetes` (R68 of
   `story:generate-out-kubernetes`). The constructs it uses are listed in its `src/main.rs`.
-  `check [--json] [--strict] [--load <profile>] [--binding <file>] <architecture>...` is the
-  architecture check
+  `check [--json] [--strict] [--load <profile>] [--binding <file>] [--known <file>]
+  <architecture>...` is the architecture check
   (`src/arch/`, `docs/layers.md` § Layout); `translate`, `generate` and `render` run it and refuse
   on a violation. `check --json
-  [--strict] --batch [--binding-beside] <path>...` checks many documents in one run for metaspec's search: one
+  [--strict] [--known <file>] --batch [--binding-beside] <path>...` checks many documents in one run for metaspec's search: one
   answer `{"results": [...]}`, each entry byte for byte the object `check --json <path>` prints
   for that path alone (a test compares them), exit 1 when an entry is not valid, exit 2 and no
   answer on a usage error. metaspec's pack manifest, not this repository, declares the batch and

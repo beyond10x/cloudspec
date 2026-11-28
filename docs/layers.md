@@ -2196,7 +2196,7 @@ work on either side (`vision.md` § 15).
 - `contracts/<pack>/<contract>.yaml`, format `cloudspec-contract/1`: the contract packs
   (§ Contract documents and packs), compiled into the CLI.
 - The checker: `cloudspec check --json [--strict] [--load <profile>] [--binding <file>]
-  <architecture>...` prints a
+  [--known <file>] <architecture>...` prints a
   JSON array, one object per file: `file`, `architecture`, `parts`, `links`, `valid`, `violations` (each `{rule,
   gate, message, subject}`; `subject` is a part name, or a link written `from->to:carries`; a
   rule on a workload port adds `port`, the port's name, § 5 Workload ports),
@@ -2205,13 +2205,14 @@ work on either side (`vision.md` § 15).
   points of failure), `load` (with `--load`: the profile it was checked against, § Load profiles
   and service figures), `binding` (with `--binding`: the binding it was checked against) or
   `not_run` (without it, on an architecture: the rules that read a binding, § 5 Bindings in the
-  check), and `kpis`, the count per rule. An unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
+  check), `known` and `stale` (with `--known`, below), and `kpis`, the count per rule. An
+  unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
   when a gate counts a violation. Reference: `orgspec check --json`. `parts` and `links` are
   counts. The rules are in `crates/cloudspec/src/arch/mod.rs`; one broken architecture per rule
   is under `architectures/broken/`, and `architectures/minimal.yaml` is the valid example they
   are made from.
-- The batch form of the checker: `cloudspec check --json [--strict] --batch [--binding-beside]
-  <path-1> ... <path-n>` checks n documents in one run (stdin unread, no network). It prints one JSON object,
+- The batch form of the checker: `cloudspec check --json [--strict] [--known <file>] --batch
+  [--binding-beside] <path-1> ... <path-n>` checks n documents in one run (stdin unread, no network). It prints one JSON object,
   `{"results": [...]}`, with exactly one entry per path, in argument order; each entry is, byte
   for byte, the object `cloudspec check --json [--strict] <path>` prints for that path alone (the
   single answer's element `/0`; with `--binding-beside`, the run with `--binding
@@ -2223,6 +2224,22 @@ work on either side (`vision.md` § 15).
   candidates with it: metaspec's pack manifest declares `batch: {args: [check, --json, --batch],
   limit, at: /results}`; on a 20-core host under shared load one run took about 0.7 ms per copy
   of `architectures/groups.yaml` (0.18 s for 256, 0.74 s for 1024).
+- Known violations: `cloudspec check [--json] [--strict] --known <file> ...`, also with
+  `--batch`, holds each report to a list of the violations a consumer accepts for now
+  (`crates/cloudspec/src/arch/known.rs`). The file is a YAML or JSON list of `{rule, subject,
+  reason, file?}`: `rule` a rule of the check, `subject` the violation's subject, `reason` a
+  non-empty text saying why it is accepted, `file` the path of the document as the run is given
+  it. With `--batch` every entry names its `file`; without it an entry with no `file` holds for
+  every document of the run. An entry whose `file` is no document of the run is not read, so each
+  batch entry stays the single run of its path with the same list. A finding an entry names
+  (same rule and subject; with `--strict` a warning is a violation first) moves from
+  `violations` or `warnings` to `known`, each with the entry's `reason`, and does not fail the
+  run. A violation no entry names stays in `violations`; an entry for the document with no such
+  finding is listed in `stale` (`{rule, subject, reason}`). Both fail the run: `valid` is false
+  and the exit is 1. `kpis` still counts every finding. A list that cannot be read, is not a
+  list, has an entry without `rule`, `subject` or a non-empty `reason`, a rule that is not one
+  of the check, a field outside these four, the same entry twice, or (with `--batch`) an entry
+  without `file`, exits 2 with nothing on stdout and the entry named on stderr.
 - The coverage report, format `cloudspec-coverage/1` (`crates/cloudspec/src/cover.rs`):
   `{format, steps}`, one step per translation or generation, `{step, status, source: {format,
   digest}, counts: {mapped, mapped_with_loss, refused}, entries}`. Each entry is `{object,

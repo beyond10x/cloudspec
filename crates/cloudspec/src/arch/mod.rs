@@ -45,6 +45,8 @@
 //! - with `--binding <file>`, the rules that read a binding (`binding_unknown_part`,
 //!   `certificate_missing`, `session_without_channel`), in `binding.rs`; without it they do not
 //!   run and the report lists them in `not_run`;
+//! - with `--known <file>`, a list of accepted violations each report is held to: a listed
+//!   finding is `known`, a listed entry no longer found `stale` (`known.rs`);
 //! - with `--load <profile>`, the rules of the load profile against each architecture
 //!   (`load_form`, `load_unknown_field`, `load_unknown_journey`, `load_unknown_part`,
 //!   `load_rate_not_positive`, and `service_form` for an override), in `load.rs`; the report
@@ -61,6 +63,7 @@ pub mod ess;
 pub mod format;
 pub mod groups;
 pub mod journeys;
+mod known;
 mod load;
 pub mod pools;
 mod ports;
@@ -197,6 +200,12 @@ pub struct FileReport {
     /// this list is empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub warnings: Option<Vec<Violation>>,
+    /// With `--known`: the findings the list names, each with its reason (`known.rs`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub known: Option<Vec<known::Known>>,
+    /// With `--known`: the entries of the list for this document the check no longer reports.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stale: Option<Vec<known::Stale>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kpis: Option<BTreeMap<&'static str, usize>>,
     /// The journeys, what the check judged and each part's blast radius; only on a document that
@@ -227,6 +236,8 @@ impl FileReport {
             error: Some(error),
             violations: None,
             warnings: None,
+            known: None,
+            stale: None,
             kpis: None,
             resilience: None,
             load: None,
@@ -688,6 +699,8 @@ fn report_of(file: &str, doc: &Value, strict: bool, with: With) -> FileReport {
         error: None,
         violations: Some(violations),
         warnings: Some(warnings),
+        known: None,
+        stale: None,
         kpis: Some(kpis),
         resilience,
         load: None,
@@ -784,11 +797,13 @@ struct Flags<'a> {
     beside: bool,
     load: Option<&'a str>,
     binding: Option<&'a str>,
+    /// `--known`: the list of accepted violations (`known.rs`).
+    known: Option<&'a str>,
     files: Vec<&'a str>,
 }
 
 /// The flags that take a value.
-const VALUED: [&str; 2] = ["--load", "--binding"];
+const VALUED: [&str; 3] = ["--load", "--binding", "--known"];
 
 fn flags(args: &[String]) -> Result<Flags<'_>, String> {
     let mut f = Flags {
@@ -798,6 +813,7 @@ fn flags(args: &[String]) -> Result<Flags<'_>, String> {
         beside: false,
         load: None,
         binding: None,
+        known: None,
         files: Vec::new(),
     };
     let batch = args.iter().any(|a| a == "--batch");
@@ -815,7 +831,8 @@ fn flags(args: &[String]) -> Result<Flags<'_>, String> {
                     .ok_or(format!("check: {a} <file>\n{}", crate::USAGE))?;
                 match a {
                     "--load" => f.load = Some(v),
-                    _ => f.binding = Some(v),
+                    "--binding" => f.binding = Some(v),
+                    _ => f.known = Some(v),
                 }
                 i += 1;
             }
@@ -873,10 +890,12 @@ fn beside(file: &str) -> Option<String> {
 /// --json <path>` prints for that path alone (an unreadable or unparsable file is its `{file,
 /// valid: false, error}`); with `--binding-beside`, the object `check --json --binding
 /// <name>.binding.yaml <path>` prints when that file lies beside the path, else the one without
-/// a binding. Exit 0 when every entry is valid, 1 otherwise; no path, no `--json`, one
-/// `--binding` or any other flag is an error (exit 2) with nothing on stdout.
+/// a binding. With `--known`, each entry is held to the list (every entry naming its `file`).
+/// Exit 0 when every entry is valid, 1 otherwise; no path, no `--json`, one `--binding`, a
+/// fault of the list or any other flag is an error (exit 2) with nothing on stdout.
 fn batch(f: &Flags) -> Result<ExitCode, String> {
-    let results: Vec<FileReport> = f
+    let list = f.known.map(|k| known::read(k, true)).transpose()?;
+    let mut results: Vec<FileReport> = f
         .files
         .iter()
         .map(|file| {
@@ -885,6 +904,11 @@ fn batch(f: &Flags) -> Result<ExitCode, String> {
             report_file(file, f.strict, None, read.as_ref().map(|(p, r)| (*p, r)))
         })
         .collect();
+    if let Some(list) = &list {
+        for r in &mut results {
+            known::apply(r, list);
+        }
+    }
     // A struct, not a `Value`: each entry keeps the field order of the single answer.
     #[derive(Serialize)]
     struct Answer<'a> {
@@ -905,7 +929,8 @@ fn batch(f: &Flags) -> Result<ExitCode, String> {
 /// <architecture>...`: exit 0 when every file is valid, 1 otherwise. A warning leaves a file
 /// valid; with `--strict` it is a violation. With `--load`, each architecture is checked against
 /// the load profile too; with `--binding`, against the binding (the rules of `binding.rs`),
-/// which otherwise do not run. With `--batch`: `batch`.
+/// which otherwise do not run; with `--known`, each report is held to the list of accepted
+/// violations (`known.rs`). With `--batch`: `batch`.
 pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
     let f = flags(args)?;
     if f.batch {
@@ -915,7 +940,8 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
         .load
         .map(|p| (p, crate::yaml::load(Path::new(p)).map(|(doc, _)| doc)));
     let binding = f.binding.map(|p| (p, read_input(p, true)));
-    let reports: Vec<FileReport> = f
+    let list = f.known.map(|k| known::read(k, false)).transpose()?;
+    let mut reports: Vec<FileReport> = f
         .files
         .iter()
         .map(|file| {
@@ -927,6 +953,11 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
             )
         })
         .collect();
+    if let Some(list) = &list {
+        for r in &mut reports {
+            known::apply(r, list);
+        }
+    }
     if f.json {
         print_json(&reports)?;
     } else {
@@ -949,6 +980,16 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
                 println!(
                     "{}: {} [{}] warning: {}",
                     r.file, w.subject, w.rule, w.message
+                );
+            }
+            for k in r.known.iter().flatten() {
+                let v = &k.violation;
+                println!("{}: {} [{}] known: {}", r.file, v.subject, v.rule, k.reason);
+            }
+            for s in r.stale.iter().flatten() {
+                println!(
+                    "{}: {} [{}] stale: {}; the check no longer reports it",
+                    r.file, s.subject, s.rule, s.reason
                 );
             }
             if let Some(rules) = &r.not_run {
