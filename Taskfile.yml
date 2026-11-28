@@ -5,9 +5,10 @@ tasks:
     cmds: [{task: check}]
 
   check:
-    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, validate the planning store, then each ESS specification that exists, then test the Rust crates.
+    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, check the vendored page assets against their lock, validate the planning store, then each ESS specification that exists, then test the Rust crates.
     cmds:
       - task: check:ci-paths
+      - task: check:render-assets
       - task: check:plan
       - task: check:spec
       - task: check:rust
@@ -16,6 +17,11 @@ tasks:
     desc: Test scripts/planning-only.sh, the filter that lets a planning-only pull request skip the gate, on both sides.
     cmds:
       - scripts/test-planning-only.sh
+
+  check:render-assets:
+    desc: The page assets vendored from agenticspec (crates/cloudspec/assets/agenticspec-render) are byte for byte what their LOCK names.
+    cmds:
+      - scripts/check-render-assets.sh
 
   check:plan:
     desc: Validate the AEP planning store under .engineering/.

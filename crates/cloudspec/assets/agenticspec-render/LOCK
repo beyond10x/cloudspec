@@ -1,0 +1,5 @@
+source: agenticspec crates/agenticspec-render/assets
+commit: 1696df9bfc9839b82f6d315acc745cb117e76e7e
+license: Apache-2.0, the same license text as this repository's LICENSE; the files are unchanged
+304348e4eb5a6fc845d992fd7c70bf1fb224601080b69c5949dc1871af63ba8e  page.css
+f401fcf2679288226da3d8d0f4efc2a43fefb1ac3ae3ee9c4916b4533e771a76  page.js
