@@ -80,9 +80,21 @@ pub const HOST_PATH_MAPPED: usize = 58;
 pub const MOUNT_NOT_SAME: usize = 59;
 pub const DEPLOYER_PATH_MAPPED: usize = 60;
 pub const DEPLOYER_UNRESOLVED: usize = 61;
-pub const DATA_LINK_PORT: usize = 62;
+pub const RUN_AS_NOT_DEPLOYER: usize = 62;
+pub const PRIVILEGED_PRESTART: usize = 63;
+pub const SERVED_PORT: usize = 64;
+pub const SOCKET_SERVED: usize = 65;
+pub const ACTIVATION_NONE: usize = 66;
+pub const SOCKET_ACTIVATED: usize = 67;
+pub const LINK_CARRIED: usize = 68;
+pub const EGRESS_CLAIM: usize = 69;
+pub const EGRESS_LINK: usize = 70;
+pub const EGRESS_LINK_MISSING: usize = 71;
+pub const EGRESS_UNREADABLE: usize = 72;
+pub const DATA_LINK_PORT: usize = 73;
+pub const STOP_UNKEPT: usize = 74;
 
-pub const TABLE: [Row; 63] = [
+pub const TABLE: [Row; 75] = [
     Row {
         what: "one bounded command on the local placement, package kind snippet",
         runs: Runs::Yes("cloud.workloads.Workload package_kind Snippet"),
@@ -126,7 +138,7 @@ pub const TABLE: [Row; 63] = [
         ),
     },
     Row {
-        what: "an inbound endpoint",
+        what: "an inbound endpoint weft does not serve (a bare port number, a UDP port or range, a published number, a port of a container workload)",
         runs: Runs::No("weft_network_unsupported"),
     },
     Row {
@@ -134,24 +146,24 @@ pub const TABLE: [Row; 63] = [
         runs: Runs::No("weft_network_unsupported"),
     },
     Row {
-        what: "a unix socket or FIFO port on the host",
+        what: "a unix socket or FIFO port on the host, of a container workload (service, agent)",
         runs: Runs::No("weft_socket_unsupported"),
     },
     Row {
-        what: "an egress destination",
+        what: "an egress destination of a container workload (service, agent)",
         runs: Runs::No("weft_network_unsupported"),
     },
     Row {
-        what: "a network path between parts",
-        runs: Runs::No("weft_network_unsupported"),
+        what: "a network path between parts that no served port carries: no port its to_port names on the target, no TCP port of its protocol and no only TCP port on its serving end (weft answers 422 LinkPortNotServed)",
+        runs: Runs::No("weft_link_port_not_served"),
     },
     Row {
-        what: "a data set moved over a link: weft records the link and moves no data",
+        what: "a data set moved over a link: weft records the link on the port that carries it and moves no data",
         runs: Runs::Loss,
     },
     Row {
-        what: "an ingress on the border",
-        runs: Runs::No("weft_network_unsupported"),
+        what: "an ingress on the border: weft puts the part on the formation's border (AddToBorder) and adds no route",
+        runs: Runs::Yes("cloud.architecture.Formation border (AddToBorder)"),
     },
     Row {
         what: "an endpoint of the edge",
@@ -196,11 +208,11 @@ pub const TABLE: [Row; 63] = [
         runs: Runs::No("weft_block_unsupported"),
     },
     Row {
-        what: "the activation of a unix socket or FIFO port",
+        what: "the activation of a unix socket or FIFO port that weft does not take: socket (weft makes no socket for a process), or any activation on a container workload",
         runs: Runs::No("weft_socket_activation_unsupported"),
     },
     Row {
-        what: "a path in the deploying user's runtime directory or home where weft does not write it (a socket path, a prestart word, an environment file path)",
+        what: "a path in the deploying user's runtime directory or home where weft does not write it (a prestart word, an environment file path, a path of a container workload)",
         runs: Runs::No("weft_deployer_path_unsupported"),
     },
     Row {
@@ -294,7 +306,7 @@ pub const TABLE: [Row; 63] = [
         runs: Runs::No("weft_process_placeholder_unsupported"),
     },
     Row {
-        what: "the host user a host process runs as (run_as)",
+        what: "the host user a host process runs as: the deployer",
         runs: Runs::Yes("cloud.workloads.Workload.run_as"),
     },
     Row {
@@ -310,7 +322,7 @@ pub const TABLE: [Row; 63] = [
         runs: Runs::No("weft_per_unplaced"),
     },
     Row {
-        what: "a host process carrying a field weft does not apply and would drop",
+        what: "a host process carrying a field weft does not apply whose loss changes what it does (a required environment file)",
         runs: Runs::No("weft_process_field_unsupported"),
     },
     Row {
@@ -340,7 +352,158 @@ pub const TABLE: [Row; 63] = [
         runs: Runs::No("weft_deployer_unresolved"),
     },
     Row {
-        what: "a data link whose port weft cannot name (AddLink takes 1 to 65535)",
+        what: "a host process run as a named host user other than the deployer (weft refuses it at start today: NotServed run_as)",
+        runs: Runs::No("weft_run_as_not_deployer"),
+    },
+    Row {
+        what: "a host process with a privileged prestart step (weft refuses it at start today: NotServed prestart.privileged)",
+        runs: Runs::No("weft_privileged_prestart"),
+    },
+    Row {
+        what: "a TCP port a host process serves, with its bind (loopback or all) and protocol",
+        runs: Runs::Yes("cloud.workloads.Workload.ports: a ServedPort weft observes on the node"),
+    },
+    Row {
+        what: "a unix socket or FIFO a host process serves at its path",
+        runs: Runs::Yes("cloud.workloads.Workload.ports: a ServedPort weft observes on the node"),
+    },
+    Row {
+        what: "a unix socket or FIFO the process creates itself (activation none)",
+        runs: Runs::Yes("cloud.workloads.ServedPort.activation None"),
+    },
+    Row {
+        what: "a host process with a socket-activated port: it expects the socket handed over (weft answers 422 SocketActivationUnsupported)",
+        runs: Runs::No("weft_socket_activation_unsupported"),
+    },
+    Row {
+        what: "a link carried by a port its serving end serves (to_port, else the TCP port of its protocol, else the only TCP port)",
+        runs: Runs::Yes("cloud.architecture.Link on the port that carries it"),
+    },
+    Row {
+        what: "an egress destination <host>:<port> of a host process, declared as an egress claim (nothing enforces it under isolation none)",
+        runs: Runs::Yes("cloud.claims.Claim class egress"),
+    },
+    Row {
+        what: "an egress of a host process through a link of the architecture",
+        runs: Runs::Yes("cloud.architecture.Link the egress names"),
+    },
+    Row {
+        what: "an egress naming a part without a link, or a link the architecture does not have (weft answers 422 EgressLinkMissing)",
+        runs: Runs::No("weft_egress_link_missing"),
+    },
+    Row {
+        what: "an egress whose name is no <host>:<port> and that names no link (weft answers 422 EgressUnreadable)",
+        runs: Runs::No("weft_egress_unreadable"),
+    },
+    Row {
+        what: "a data link no served port carries: weft moves a data link over a port its serving end serves and has no port per protocol (weft answers 422 LinkPortNotServed)",
         runs: Runs::No("weft_data_link_port"),
     },
+    Row {
+        what: "a stop of a host process weft does not keep: a grace over 10 s, or a kill other than group (weft refuses it at start today: NotServed stop.grace, stop.kill)",
+        runs: Runs::No("weft_stop_unsupported"),
+    },
 ];
+
+/// What weft does without one member of a host process the coverage refuses: weft (a280b18)
+/// applies nothing the coverage refuses, members inside a mapped part included.
+pub struct Member {
+    /// The member, as `docs/layers.md` § 11 names it.
+    pub field: &'static str,
+    /// `true`: losing the member changes what the part does, so the part is refused as a whole;
+    /// `false`: the member is refused and the part maps with loss.
+    pub part: bool,
+    /// What is lost, in the member's note.
+    pub lost: &'static str,
+}
+
+/// The decision for each member weft does not apply, held to the table of `docs/layers.md` § 11.
+pub const MEMBERS: [Member; 15] = [
+    Member {
+        field: "limits",
+        part: false,
+        lost: "weft starts it without the ceilings",
+    },
+    Member {
+        field: "priority",
+        part: false,
+        lost: "it runs at the node's default CPU share",
+    },
+    Member {
+        field: "upgrade.reload.new_pid",
+        part: false,
+        lost: "no reload in place: weft restarts the process to change it",
+    },
+    Member {
+        field: "stop.grace (over 10 s)",
+        part: false,
+        lost: "weft stops it after its own 10 s",
+    },
+    Member {
+        field: "stop.kill (other than group)",
+        part: false,
+        lost: "weft kills the whole group",
+    },
+    Member {
+        field: "environment_files (optional)",
+        part: false,
+        lost: "the variables of the file: it starts as when the file is missing",
+    },
+    Member {
+        field: "environment_files (required)",
+        part: true,
+        lost: "variables the command reads from the file",
+    },
+    Member {
+        field: "ports (not served)",
+        part: false,
+        lost: "weft does not observe the port; the process still binds it",
+    },
+    Member {
+        field: "egress (unreadable, or naming no link)",
+        part: false,
+        lost: "the egress claim; nothing enforces egress under isolation none",
+    },
+    Member {
+        field: "ports (activation: socket)",
+        part: true,
+        lost: "the socket handed over at start",
+    },
+    Member {
+        field: "volumes (mount not same)",
+        part: true,
+        lost: "the directory at the path the process reads",
+    },
+    Member {
+        field: "environment (from a secret)",
+        part: true,
+        lost: "a variable the command reads",
+    },
+    Member {
+        field: "prestart (privileged)",
+        part: true,
+        lost: "the privileged setup before the start",
+    },
+    Member {
+        field: "prestart (a placeholder weft does not resolve)",
+        part: true,
+        lost: "a setup step on the path it names",
+    },
+    Member {
+        field: "run_as (a named user)",
+        part: true,
+        lost: "the host user the process runs as",
+    },
+];
+
+/// The decision for the member `field` of [`MEMBERS`].
+///
+/// # Panics
+///
+/// When [`MEMBERS`] has no such member: a generator bug, caught by the tests.
+pub fn member(field: &str) -> &'static Member {
+    MEMBERS
+        .iter()
+        .find(|m| m.field == field)
+        .unwrap_or_else(|| panic!("no member {field} in MEMBERS"))
+}

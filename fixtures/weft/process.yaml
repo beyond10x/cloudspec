@@ -1,6 +1,6 @@
 format: cloudspec-architecture/1
 architecture: process
-summary: Host processes with every field weft takes of one. poold, on the nodes of a leased pool, has its command, the host user it runs as, an environment of a text, a number and a Boolean, two prestart steps, its stop, its restart and a host directory at its own path. sweeper runs on a named host once per node of that pool and names the node by ${instance}. agentd runs on that host as its deploying user, with ${home} and ${runtime_dir} in its command, environment and host directory, and pushes a tree to poold over ssh. generate weft maps each, the lease and the data link with loss (fixtures/weft/process.submission.json).
+summary: Host processes with every field weft takes of one, each run as the deploying user with no privileged prestart step, as weft takes a host process today. poold, on the nodes of a leased pool, has its command, the host user it runs as, an environment of a text, a number and a Boolean, a prestart step, its stop within what weft keeps (a grace of 10 s, the whole group killed), its restart and a host directory at its own path. sweeper runs on a named host once per node of that pool and names the node by ${instance}. agentd runs on that host as its deploying user, with ${home} and ${runtime_dir} in its command, environment and host directory, and pushes a tree to poold over ssh. poold serves ssh on TCP 2222, declares an egress to crates.io:443 and is on the border; agentd serves a unix socket and a FIFO under the deploying user's directories, names the tree link as its egress and is reached by sweeper on its socket. generate weft maps each, the lease and the data link with loss (fixtures/weft/process.submission.json).
 parts:
   node:
     block: scope
@@ -16,18 +16,21 @@ parts:
     package: {kind: process}
     command: [poold, serve, --slots, '8']
     isolation: none
-    run_as: {user: builder}
+    run_as: {user: deployer}
     environment:
       POOLD_LOG: info
       POOLD_SLOTS: 8
       POOLD_VERBOSE: true
     prestart:
     - {command: [mkdir, -p, /srv/pool/work]}
-    - {command: [chown, builder, /srv/pool/work], privileged: true}
-    stop: {grace: 30s, kill: mixed}
+    stop: {grace: 10s, kill: group}
     restart: {policy: on_failure, delay: 5s, keep_down_on_exit: [2, 78]}
     volumes:
     - {host_path: /srv/pool/work, mount: same, mode: rw}
+    ports:
+    - {name: ssh, tcp: 2222, bind: all, protocol: ssh}
+    egress:
+    - {name: 'crates.io:443'}
   sweeper:
     block: workloads
     kind: process
@@ -36,7 +39,7 @@ parts:
     per: node
     command: [poold, sweep, --node, '${instance}']
     isolation: none
-    run_as: {user: builder}
+    run_as: {user: deployer}
     environment:
       POOLD_NODE: node-${instance}
   agentd:
@@ -51,5 +54,12 @@ parts:
       AGENTD_SOCKET: '${runtime_dir}/agentd.sock'
     volumes:
     - {host_path: '${home}/work', mount: same, mode: rw}
+    ports:
+    - {name: control, unix: '${runtime_dir}/agentd/control.sock', activation: none}
+    - {name: jobs, fifo: '${home}/.local/state/agentd/jobs.fifo'}
+    egress:
+    - {name: pool, to: poold, carries: tree, link: 'agentd -> poold carries tree'}
 links:
 - {from: agentd, to: poold, carries: tree, protocol: ssh, data: push}
+- {from: sweeper, to: agentd, carries: status, to_port: control}
+border: [poold]

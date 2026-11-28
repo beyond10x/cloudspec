@@ -43,6 +43,7 @@ parts:
     ports:
     - 8080
     - {name: store, direction: out, kind: use, contract: store-api/1}
+    - {name: sock, unix: /run/api/api.sock, activation: none}
     volumes:
     - {host_path: /srv/api, mount: same, mode: ro}
     egress:
@@ -105,19 +106,26 @@ parts:
     block: workloads
     kind: process
     shape: daemon
-    in: shop
-    per: host
+    in: host
+    per: leased
     command: [poold, nightly, '${instance}']
     isolation: none
-    run_as: {user: builder}
+    run_as: {user: deployer}
+    egress:
+    - {name: 'crates.io:443'}
+    - {name: status, to: plain, link: 'daemon -> plain carries status'}
+    - {name: gone, to: plain, link: 'daemon -> plain carries nothing'}
+    - {name: payments}
   tuned:
     block: workloads
     kind: process
-    in: shop
+    in: host
     command: [poold, check]
     isolation: none
-    run_as: {user: builder}
+    run_as: {user: deployer}
     limits: {open_files: 4096}
+    environment_files:
+    - {path: /etc/tuned/env}
   moved:
     block: workloads
     kind: process
@@ -137,10 +145,29 @@ parts:
   plain:
     block: workloads
     kind: process
-    in: shop
+    in: host
+    command: [poold, check]
+    isolation: none
+    run_as: {user: deployer}
+    ports:
+    - {name: web, tcp: 8081, bind: loopback, protocol: http}
+    - {name: ctl, unix: '${runtime_dir}/plain.sock', activation: none}
+  named:
+    block: workloads
+    kind: process
+    in: host
     command: [poold, check]
     isolation: none
     run_as: {user: builder}
+  raised:
+    block: workloads
+    kind: process
+    in: host
+    command: [poold, check]
+    isolation: none
+    run_as: {user: deployer}
+    prestart:
+    - {command: [chown, builder, /srv/pool], privileged: true}
   unowned:
     block: workloads
     kind: process
@@ -168,6 +195,15 @@ parts:
     run_as: {user: builder}
     environment:
       POOLD_TOKEN: {secret: pool-token}
+  activated:
+    block: workloads
+    kind: process
+    in: host
+    command: [poold, serve]
+    isolation: none
+    run_as: {user: deployer}
+    ports:
+    - {name: jobs, unix: /run/activated.sock, activation: socket}
   data:
     block: resources
     kind: volume
@@ -195,6 +231,15 @@ links:
   carries: rows
   protocol: tcp
   data: pull
+- from: daemon
+  to: plain
+  carries: status
+  protocol: http
+- from: tuned
+  to: plain
+  carries: logs
+  protocol: http
+  data: push
 border:
 - api
 - payments

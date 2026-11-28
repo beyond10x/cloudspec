@@ -1383,11 +1383,12 @@ format `cloudspec-weft-submission/1`:
   architecture check): one bounded command on the local placement, in a scope with no
   placement. A scope and an external part map with nothing to run.
 - The coverage maps a workload of kind `process` (§ Hosts): weft's apply route defines it as
-  package kind `Process`, shape `Daemon`, isolation `None`. Its `command`, `run_as`, each
-  `prestart` step (with `privileged`), `stop` and `restart` map; so does the `environment` of a
-  process, a service or an agent, named by its text variables (a number or a Boolean is taken as
-  its text), and the `args` of a service or an agent (weft's `Process.command` after the
-  program).
+  package kind `Process`, shape `Daemon`, isolation `None`. Its `command`, `run_as: deployer`, each
+  `prestart` step that is not privileged, `stop` (a `grace` of at most 10 s, `kill: group`; a
+  longer grace or another kill is refused as a member, `weft_stop_unsupported`) and `restart`
+  map; so does the `environment` of a process, a service or an agent, named by its text
+  variables (a number or a Boolean is taken as its text), and the `args` of a service or an agent
+  (weft's `Process.command` after the program).
 - A scope's `placement` maps: weft writes the placement of a process's scope into the
   `node_selector` of its Daemon (`weft.placement/host` with the node of that name, or
   `weft.placement/pool` with the pool of that name; one instance per node), a `lease` with loss
@@ -1400,10 +1401,27 @@ format `cloudspec-weft-submission/1`:
   `None` sees the host without a mount), and so does each `${home}` or `${runtime_dir}` of its
   `command`, its `environment` values, a `host_path` or a `mount`: weft writes the home and the
   runtime directory of the deploying user its node reports when it creates the instance, and the
-  user itself for `run_as: deployer`. A link with `data` maps with loss: weft records it
-  (`AddLink`, with the port its `to_port` names, else the port named after its protocol, else 22
-  for `ssh` and 80 for `http`) and moves no data; one with no such port is refused
-  (`weft_data_link_port`). weft records every link with `data`, refused or not.
+  user itself for `run_as: deployer`.
+- A process's network maps as weft serves it: each TCP port named by `port` or `tcp`, bound to
+  `loopback` or `all`, with its `protocol`, and each unix socket or FIFO the process creates
+  itself (`activation: none`, its `${home}` or `${runtime_dir}` written per node), as a
+  `ServedPort` weft observes on the node. A bare port number, a UDP port or range, `tcp_udp`, a
+  `published` number and every port of a service or an agent stay refused
+  (`weft_network_unsupported`, `weft_socket_unsupported`); `activation: socket` is refused, and
+  so is the process (`weft_socket_activation_unsupported`; weft answers `422`
+  `SocketActivationUnsupported`). A link maps when a served port carries it: the port its
+  `to_port` names on the target, else the serving end's (the target, or the caller of a `data:
+  pull` link) TCP port of the link's `protocol`, else its only TCP port when that one names no
+  protocol; a port of a refused part serves nothing. weft records it on that port (`AddLink`); a
+  link with `data` maps with loss, since weft moves no data. A link no served port carries is
+  refused (`weft_link_port_not_served`, `weft_data_link_port` for a link with `data`; weft
+  answers `422` `LinkPortNotServed` and has no port per protocol), the note saying why. An egress of a
+  process maps: `<host>:<port>` as an `egress` claim of its part (nothing enforces it under
+  isolation `None`), one whose `link` names a link of the architecture as that link; one naming
+  another link, or a part (`to`) without a link, is refused (`weft_egress_link_missing`;
+  `EgressLinkMissing`), and so is any other name (`weft_egress_unreadable`;
+  `EgressUnreadable`). Each part of the `border` maps: weft puts it on the formation's border
+  (`AddToBorder`) and adds no route.
 - weft's apply route skips a part whose own entry `parts.<name>` is refused and no object inside
   it, so a process weft would run otherwise than written is refused as a part: without `run_as`
   (`weft_run_as_missing`; weft's `DefineWorkload` would answer `422` `run-as-missing`), under an
@@ -1415,10 +1433,36 @@ format `cloudspec-weft-submission/1`:
   `prestart` word naming `${home}`, `${runtime_dir}` or `${instance}`, or a host directory
   naming `${instance}`: `weft_process_placeholder_unsupported`), needing the deploying user on
   no one known node (in a scope with no placement, or `per` a scope while its own scope is on no
-  host: `weft_deployer_unresolved`; weft's `CreateInstance` would answer `no-deployer`), or
-  carrying `limits`, `priority`, `environment_files`, `upgrade.reload.new_pid` or a socket port,
-  which weft would drop (`weft_process_field_unsupported`, the note names each). The objects
-  themselves are listed under their own rules as well.
+  host: `weft_deployer_unresolved`; weft's `CreateInstance` would answer `no-deployer`), run as
+  a named host user other than `deployer` (`weft_run_as_not_deployer`) or with a privileged
+  `prestart` step (`weft_privileged_prestart`): weft refuses either at start today (`NotServed`
+  `run_as`, `NotServed` `prestart.privileged`), with a socket-activated port
+  (`weft_socket_activation_unsupported`), or reading a required environment file
+  (`weft_process_field_unsupported`, the note names it). The objects themselves are listed
+  under their own rules as well.
+- weft applies nothing the coverage refuses, members inside a mapped part included. A member
+  whose loss leaves the part running as written but for that member is refused by name, its
+  note saying what is lost, and the part maps with loss, its note naming each member weft runs
+  it without. A member whose loss changes what the part does refuses the part. The decision per
+  member, one constant with the table of refusals (`MEMBERS`):
+
+  | member | refused as | what is lost |
+  |---|---|---|
+  | `limits` | member | weft starts it without the ceilings |
+  | `priority` | member | it runs at the node's default CPU share |
+  | `upgrade.reload.new_pid` | member | no reload in place: weft restarts the process to change it |
+  | `stop.grace (over 10 s)` | member | weft stops it after its own 10 s |
+  | `stop.kill (other than group)` | member | weft kills the whole group |
+  | `environment_files (optional)` | member | the variables of the file: it starts as when the file is missing |
+  | `environment_files (required)` | part | variables the command reads from the file |
+  | `ports (not served)` | member | weft does not observe the port; the process still binds it |
+  | `egress (unreadable, or naming no link)` | member | the egress claim; nothing enforces egress under isolation none |
+  | `ports (activation: socket)` | part | the socket handed over at start |
+  | `volumes (mount not same)` | part | the directory at the path the process reads |
+  | `environment (from a secret)` | part | a variable the command reads |
+  | `prestart (privileged)` | part | the privileged setup before the start |
+  | `prestart (a placeholder weft does not resolve)` | part | a setup step on the path it names |
+  | `run_as (a named user)` | part | the host user the process runs as |
 - Every other construct is refused by name with the note "weft does not run this yet":
 
   | refusal | what |
@@ -1426,6 +1470,8 @@ format `cloudspec-weft-submission/1`:
   | `weft_service_unsupported` | a workload of kind `service` |
   | `weft_kind_unsupported` | a workload of kind `agent` or `frontend` |
   | `weft_run_as_missing` | a process without `run_as` |
+  | `weft_run_as_not_deployer` | a process run as a named host user other than `deployer`, and its `run_as` (weft: `NotServed` `run_as`) |
+  | `weft_privileged_prestart` | a process with a `prestart` step `privileged: true`, and that step (weft: `NotServed` `prestart.privileged`) |
   | `weft_process_isolation_unsupported` | a process under an `isolation` other than `none` |
   | `weft_process_shape_unsupported` | a process of a `shape` other than `daemon` |
   | `weft_process_command` | a process without a command (a non-empty list of strings) |
@@ -1433,10 +1479,13 @@ format `cloudspec-weft-submission/1`:
   | `weft_process_placeholder_unsupported` | a process with a `prestart` word naming `${home}`, `${runtime_dir}` or `${instance}`, or a host directory naming `${instance}` |
   | `weft_mount_not_same` | a process with a host directory whose `mount` is not `same` |
   | `weft_deployer_unresolved` | a process that needs the deploying user (`run_as: deployer`, `${home}`, `${runtime_dir}`) in a scope with no placement, or `per` a scope while its own scope is on no host |
-  | `weft_data_link_port` | a link with `data` whose port weft cannot name |
-  | `weft_process_field_unsupported` | a process carrying `limits`, `priority`, `environment_files`, `upgrade.reload.new_pid` or a socket port |
-  | `weft_network_unsupported` | a TCP port, a UDP port, a `tcp_udp` port or a range of UDP ports (named with its address), a contract port, an egress destination, a link, an ingress on the border, an `endpoints` part (named with its `layer` and whether it is `dedicated`) |
-  | `weft_socket_unsupported` | a unix socket or FIFO port |
+  | `weft_link_port_not_served` | a link without `data` no served port carries: no port its `to_port` names on the target, no TCP port of its `protocol` and no only TCP port on its serving end; the note says why |
+  | `weft_data_link_port` | a link with `data` no served port carries, as above: weft has no port per protocol; the note says why (the part or the port that would carry it is refused, or none is written) |
+  | `weft_egress_link_missing` | an egress of a process naming a part without a link, or a link the architecture does not have |
+  | `weft_egress_unreadable` | an egress of a process whose name is no `<host>:<port>` and that names no link |
+  | `weft_process_field_unsupported` | a process carrying `limits`, `priority`, `environment_files` or `upgrade.reload.new_pid` |
+  | `weft_network_unsupported` | a port weft does not serve (a bare number, a UDP port, a `tcp_udp` port or a range of UDP ports, named with its address; a `published` TCP port; a port of a service or an agent), a contract port, an egress of a service or an agent, an `endpoints` part (named with its `layer` and whether it is `dedicated`) |
+  | `weft_socket_unsupported` | a unix socket or FIFO port of a service or an agent |
   | `weft_secret_unsupported` | a secret, a variable of an `environment` from a secret (and the process that names one, as a part), a secret file |
   | `weft_volume_unsupported` | a volume |
   | `weft_host_path_unsupported` | a host directory in the `volumes` of a service or an agent |
@@ -1447,13 +1496,14 @@ format `cloudspec-weft-submission/1`:
   | `weft_snippet_environment` | a snippet environment that is not a map of scalars |
   | `weft_snippet_placement_unsupported` | a snippet in a placed scope: weft runs a snippet's Job on any node |
   | `weft_block_unsupported` | a part of any other block (a contract, a non-external actor) |
-  | `weft_socket_activation_unsupported` | the `activation` of a unix socket or FIFO port |
-  | `weft_deployer_path_unsupported` | a path starting with `${runtime_dir}/` or `${home}/` where weft does not write the deploying user: a socket path, a word of a `prestart` command, an `environment_files` path, a path of a service or an agent |
+  | `weft_socket_activation_unsupported` | `activation: socket` of a unix socket or FIFO port, and the process that has one; any `activation` of a service or an agent |
+  | `weft_deployer_path_unsupported` | a path starting with `${runtime_dir}/` or `${home}/` where weft does not write the deploying user: a word of a `prestart` command, an `environment_files` path, a path of a service or an agent |
   | `weft_limits_unsupported` | the `limits` of a process |
   | `weft_priority_unsupported` | the `priority` of a process |
   | `weft_environment_files_unsupported` | each `environment_files` entry of a process |
   | `weft_instance_unsupported` | each `prestart` word or `environment_files` path naming `${instance}` |
   | `weft_new_pid_unsupported` | `upgrade.reload.new_pid` |
+  | `weft_stop_unsupported` | a `stop` `grace` over 10 s or a `kill` other than `group` of a process, as the member `stop.grace` or `stop.kill` (weft: `NotServed` `stop.grace`, `stop.kill`) |
   | `weft_host_network_unsupported` | the need `network: host` of a workload (§ Host network) |
 
   The table is one constant, `crates/cloudspec/src/generate/weft/runs.rs`; it shrinks as weft
