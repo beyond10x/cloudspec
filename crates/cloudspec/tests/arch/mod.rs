@@ -15,7 +15,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 48] = [
+const RULES: [&str; 52] = [
     "activation_form",
     "border_without_part",
     "check_form",
@@ -25,6 +25,7 @@ const RULES: [&str; 48] = [
     "contract_version",
     "data_protocol",
     "deployer_path_without_deployer",
+    "frontend_use_not_public",
     "guarantee_unknown",
     "guarantee_value",
     "host_path_relative",
@@ -44,7 +45,10 @@ const RULES: [&str; 48] = [
     "node_taint_unmet",
     "parity_form",
     "placement_form",
+    "port_kind_direction",
+    "port_name_duplicate",
     "port_published_twice",
+    "port_transport_named",
     "run_as_missing",
     "scratch_path_form",
     "scratch_path_overlaps",

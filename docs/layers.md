@@ -436,6 +436,17 @@ The format refuses an in port of an out-kind or the reverse (`port_kind_directio
 one workload with one name (`port_name_duplicate`) and a port that names a transport
 (`port_transport_named`).
 
+`cloudspec check` runs these rules (`crates/cloudspec/src/arch/ports.rs`). A port of the table
+above is an entry of a workload's `ports` with `direction`; the other entries are served ports
+(§ Published ports). Each violation has `subject` the part and `port` the port's name:
+
+| rule | what it refuses | it names |
+|---|---|---|
+| `port_kind_direction` | an in port of an out-kind or an out port of an in-kind; on a frontend, any port but an out `use` port (§ Frontends) | the part, the port, its direction and kind |
+| `port_name_duplicate` | a port with the name of an earlier port of the same workload, served or not | the part, the port and the earlier one's path |
+| `port_transport_named` | a port with a `transport` field | the part, the port and the transport |
+| `unknown_value` | a `direction` other than `in` or `out`, a `kind` of neither direction | the field's path and the value |
+
 ### In-kinds
 
 | kind | contract | what it accepts | layers |
@@ -508,14 +519,19 @@ caller's browser, not on a node of the architecture.
 
 - A frontend has no in port: the `route` is the only way in. It has no `need`, `secret`, `usage`
   or `metric` port either, because code in a browser holds no secret and reaches no managed
-  service directly.
+  service directly. The checker refuses any port of a frontend but an out `use` port
+  (`port_kind_direction`), and a `package.kind` other than `web_bundle` (`unknown_value`, with the
+  path `parts.<part>.package.kind`).
 - Serving it is the edge's job (layer 7). The route serves the bundle's files by digest, and the
   binding (layer 10) picks what serves them: an edge server, an object store behind the edge, or a
   CDN.
 - A `use` port of a frontend is reached from the browser. Its provider's in port must therefore be
   exposed through a `public_channel` on the border. The checker refuses a frontend `use` whose
   provider port is reached by no public endpoint (`frontend_use_not_public`), beside
-  `use_unresolved`.
+  `use_unresolved`: a link from the port (`from_port`) to a part that is not on the border or
+  declares no in port of kind `public_channel`. It names the frontend, the port, the provider and
+  what the provider lacks, one violation per such link. A `use` port with `exposed_by: forward`
+  (below) is exempt.
 - The Kubernetes generator lowers a frontend to the edge serving its files (a route to a static
   server holding the bundle by digest). The build step is not run by cloudspec: the bundle is an
   input by digest, and `source` and `build` are provenance.
@@ -1949,7 +1965,8 @@ work on either side (`vision.md` § 15).
   (§ Contract documents and packs), compiled into the CLI.
 - The checker: `cloudspec check --json [--strict] [--load <profile>] <architecture>...` prints a
   JSON array, one object per file: `file`, `architecture`, `parts`, `links`, `valid`, `violations` (each `{rule,
-  gate, message, subject}`; `subject` is a part name, or a link written `from->to:carries`),
+  gate, message, subject}`; `subject` is a part name, or a link written `from->to:carries`; a
+  rule on a workload port adds `port`, the port's name, § 5 Workload ports),
   `warnings` (the findings that do not gate, `gate: false`; violations with `--strict`),
   `resilience` (on a document with journeys: the blast radius of each part, § Journeys and single
   points of failure), `load` (with `--load`: the profile it was checked against, § Load profiles

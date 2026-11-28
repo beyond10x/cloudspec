@@ -1,0 +1,211 @@
+//! The rules on a workload's ports (`docs/layers.md` § 5 Workload ports) and on a frontend
+//! (§ Frontends). A **contract port** is an entry of a workload's `ports` that is a mapping with
+//! `direction`; a number or a mapping without `direction` is a served port (`rules.rs`). Each
+//! violation names the port in `port`, beside `subject`, the part.
+//!
+//! - `port_kind_direction`: an in port of an out-kind or the reverse; on a frontend, any port but
+//!   an out `use` port;
+//! - `port_name_duplicate`: a port of a workload with the name of an earlier one, served or
+//!   contract port;
+//! - `port_transport_named`: a contract port with a `transport` field: the binding picks the
+//!   transport, never the workload;
+//! - `frontend_use_not_public`: a frontend's out `use` port linked to a provider that is not on
+//!   the border or declares no in port of kind `public_channel`. The frontend's own upstream
+//!   route (`exposed_by: forward`) exposes its provider through the frontend's endpoint and is
+//!   exempt;
+//! - `unknown_value`: a port `direction` other than `in` or `out`, a port `kind` of neither
+//!   direction, and a frontend's `package.kind` other than `web_bundle`.
+
+use std::collections::BTreeSet;
+
+use serde_norway::Value;
+
+use super::Checker;
+use crate::yaml::{seq, str_at, text};
+
+/// The kinds of an in port.
+pub const IN_KINDS: [&str; 4] = ["session", "public_channel", "command", "event"];
+/// The kinds of an out port.
+pub const OUT_KINDS: [&str; 6] = ["use", "publish", "need", "secret", "usage", "metric"];
+
+/// The package kinds of a frontend: a static web bundle.
+const FRONTEND_PACKAGES: [&str; 1] = ["web_bundle"];
+
+/// A contract port: a mapping with `direction`.
+pub fn contract_port(x: &Value) -> bool {
+    x.as_mapping().is_some() && x.get("direction").is_some()
+}
+
+fn workload(p: &Value) -> bool {
+    str_at(p, &["block"]) == Some("workloads")
+}
+
+fn frontend(p: &Value) -> bool {
+    workload(p) && str_at(p, &["kind"]) == Some("frontend")
+}
+
+/// The form of a workload part's ports and of a frontend's package.
+pub(super) fn part(c: &mut Checker, pn: &str, p: &Value) {
+    if !workload(p) {
+        return;
+    }
+    let pp = format!("parts.{pn}");
+    if frontend(p) {
+        package(c, pn, &pp, p);
+    }
+    let mut names: Vec<(&str, usize)> = Vec::new();
+    for (i, x) in seq(p.get("ports")).iter().enumerate() {
+        let xp = format!("{pp}.ports[{i}]");
+        if let Some(name) = str_at(x, &["name"]) {
+            match names.iter().find(|(n, _)| *n == name) {
+                Some((_, j)) => c.add_port(
+                    "port_name_duplicate",
+                    pn,
+                    name,
+                    &xp,
+                    format!("{xp}: port {name} of {pn} has the name of {pp}.ports[{j}]; a port's name is unique within its workload"),
+                ),
+                None => names.push((name, i)),
+            }
+        }
+        if contract_port(x) {
+            form(c, pn, &xp, x, frontend(p));
+        }
+    }
+}
+
+/// A frontend's `package.kind`: `web_bundle`, else `unknown_value` with its path.
+fn package(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
+    let Some(pkg) = p.get("package") else { return };
+    let kind = pkg.get("kind").and_then(text);
+    if kind
+        .as_deref()
+        .is_some_and(|k| FRONTEND_PACKAGES.contains(&k))
+    {
+        return;
+    }
+    let at = format!("{pp}.package.kind");
+    c.add(
+        "unknown_value",
+        pn,
+        &at,
+        format!(
+            "{at}: {} is not one of {}; a frontend's package is a static web bundle (docs/layers.md § Frontends)",
+            kind.as_deref().unwrap_or("(none)"),
+            FRONTEND_PACKAGES.join(", ")
+        ),
+    );
+}
+
+/// The direction, kind and transport of one contract port.
+fn form(c: &mut Checker, pn: &str, xp: &str, x: &Value, frontend: bool) {
+    let name = str_at(x, &["name"]).unwrap_or("(no name)");
+    let dir = x.get("direction").and_then(text).unwrap_or_default();
+    let kind = x.get("kind").and_then(text).unwrap_or_default();
+    let kinds = format!("in: {}; out: {}", IN_KINDS.join(", "), OUT_KINDS.join(", "));
+    if !matches!(dir.as_str(), "in" | "out") {
+        c.add_port(
+            "unknown_value",
+            pn,
+            name,
+            &format!("{xp}.direction"),
+            format!("{xp}.direction: {dir} is not one of in, out"),
+        );
+    } else if !IN_KINDS.contains(&kind.as_str()) && !OUT_KINDS.contains(&kind.as_str()) {
+        c.add_port(
+            "unknown_value",
+            pn,
+            name,
+            &format!("{xp}.kind"),
+            format!("{xp}.kind: {kind} is no port kind ({kinds})"),
+        );
+    } else if dir == "in" && OUT_KINDS.contains(&kind.as_str()) {
+        c.add_port(
+            "port_kind_direction",
+            pn,
+            name,
+            xp,
+            format!("{xp}: port {name} of {pn} is an in port, and {kind} is an out-kind ({kinds})"),
+        );
+    } else if dir == "out" && IN_KINDS.contains(&kind.as_str()) {
+        c.add_port(
+            "port_kind_direction",
+            pn,
+            name,
+            xp,
+            format!("{xp}: port {name} of {pn} is an out port, and {kind} is an in-kind ({kinds})"),
+        );
+    } else if frontend && (dir != "out" || kind != "use") {
+        c.add_port(
+            "port_kind_direction",
+            pn,
+            name,
+            xp,
+            format!("{xp}: port {name} of {pn} is an {dir} port of kind {kind}, and a frontend takes out use ports only: its route is its only way in, and code in a browser holds no secret and reaches no managed service"),
+        );
+    }
+    if let Some(t) = x.get("transport") {
+        let t = text(t).unwrap_or_default();
+        c.add_port(
+            "port_transport_named",
+            pn,
+            name,
+            &format!("{xp}.transport"),
+            format!("{xp}.transport: port {name} of {pn} names the transport {t}; the binding picks a port's transport per deployment, never the workload"),
+        );
+    }
+}
+
+/// The rules that read the links and the border: `frontend_use_not_public`.
+pub(super) fn resolve(c: &mut Checker, doc: &Value, parts: &[(&str, &Value)]) {
+    let border: BTreeSet<String> = seq(doc.get("border")).iter().filter_map(text).collect();
+    let links = seq(doc.get("links"));
+    for (pn, p) in parts {
+        if !frontend(p) {
+            continue;
+        }
+        for (i, x) in seq(p.get("ports")).iter().enumerate() {
+            if !contract_port(x)
+                || str_at(x, &["direction"]) != Some("out")
+                || str_at(x, &["kind"]) != Some("use")
+                || x.get("exposed_by").is_some()
+            {
+                continue;
+            }
+            let xp = format!("parts.{pn}.ports[{i}]");
+            let name = str_at(x, &["name"]).unwrap_or("(no name)");
+            for (j, l) in links.iter().enumerate() {
+                if str_at(l, &["from"]) != Some(pn) || str_at(l, &["from_port"]) != Some(name) {
+                    continue;
+                }
+                let Some(to) = str_at(l, &["to"]) else {
+                    continue;
+                };
+                let Some((_, t)) = parts.iter().find(|(n, _)| *n == to) else {
+                    continue;
+                };
+                let channel = seq(t.get("ports")).iter().any(|q| {
+                    contract_port(q)
+                        && str_at(q, &["direction"]) == Some("in")
+                        && str_at(q, &["kind"]) == Some("public_channel")
+                });
+                let edge = border.contains(to);
+                let why = match (edge, channel) {
+                    (true, true) => continue,
+                    (false, true) => format!("{to} is not on the border"),
+                    (true, false) => format!("{to} declares no public_channel port"),
+                    (false, false) => {
+                        format!("{to} is not on the border and declares no public_channel port")
+                    }
+                };
+                c.add_port(
+                    "frontend_use_not_public",
+                    pn,
+                    name,
+                    &xp,
+                    format!("{xp}: use port {name} of {pn} reaches {to} (links[{j}]), and no public endpoint does: {why}; code in a browser reaches a provider only through a public_channel port on the border"),
+                );
+            }
+        }
+    }
+}

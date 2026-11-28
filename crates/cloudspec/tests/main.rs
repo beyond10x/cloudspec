@@ -29,6 +29,7 @@ mod nodes;
 mod packing;
 mod placement;
 mod pools;
+mod ports;
 mod render;
 mod scratchdirs;
 mod simulate;
