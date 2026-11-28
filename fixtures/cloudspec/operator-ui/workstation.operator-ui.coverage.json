@@ -992,19 +992,19 @@
           "object": "files.console.tar",
           "status": "mapped",
           "to": "parts.console.package.digest",
-          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them"
+          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them, or generate kubernetes with the files lowering writes them into ConfigMaps"
         },
         {
           "object": "files.control-plane-ui.tar",
           "status": "mapped",
           "to": "parts.control-plane-ui.package.digest",
-          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them"
+          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them, or generate kubernetes with the files lowering writes them into ConfigMaps"
         },
         {
           "object": "files.operator-ui.tar",
           "status": "mapped",
           "to": "parts.operator-ui.package.digest",
-          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them"
+          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them, or generate kubernetes with the files lowering writes them into ConfigMaps"
         }
       ]
     }

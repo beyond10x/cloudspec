@@ -1072,7 +1072,7 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
         step.mapped(
             &fp,
             &format!("parts.{un}.package.digest"),
-            "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them",
+            "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them, or generate kubernetes with the files lowering writes them into ConfigMaps",
         );
     }
 

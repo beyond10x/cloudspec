@@ -1,0 +1,11 @@
+binding: local
+architecture: shop
+frontend:
+  lowering: files
+  args:
+  - --port
+  - "${port}"
+  - --root
+  - "${root}"
+images:
+  static_server: static-server:1.0@sha256:00000000000000000000000000000000000000000000000000000000000000f0

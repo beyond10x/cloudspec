@@ -12,7 +12,7 @@ workload_kinds:
     summary: a program run on its scope's host as a host user (run_as), not in a container; under isolation none it names the user, and upgrade restart or reload on a signal says how a new version takes over. No inbound translator writes it yet; generate kubernetes refuses it (process_no_kubernetes_form)
   frontend:
     shapes: [service]
-    summary: a static web bundle by digest (package web_bundle) served on one route, with out use ports reached from the browser; served by an image the binding's image_build provider built from the bundle
+    summary: a static web bundle by digest (package web_bundle) served on one route, with out use ports reached from the browser; served by an image the binding's image_build provider built from the bundle, or as files in ConfigMaps by the binding's static-file server (frontend lowering files)
   snippet:
     shapes: [job]
     summary: one bounded command (command, environment) run to its end, package kind snippet; generated for weft only, no inbound translator maps to it

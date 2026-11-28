@@ -15,6 +15,7 @@ mod arch;
 mod bundles;
 mod check;
 mod contracts;
+mod frontends;
 mod host;
 mod packing;
 mod render;
@@ -155,7 +156,7 @@ fn input_fixtures_match_their_sha256sums() {
             n += 1;
         }
     }
-    assert_eq!(n, 14);
+    assert_eq!(n, 15);
 }
 
 #[test]
@@ -401,6 +402,7 @@ fn every_generated_object_carries_its_source() {
         "kubernetes/registry",
         "kubernetes/cluster-api",
         "kubernetes/host-services",
+        "kubernetes/web-bundle",
     ] {
         for (name, bytes) in files(&fixtures().join(set)) {
             if !name.ends_with(".yaml") {

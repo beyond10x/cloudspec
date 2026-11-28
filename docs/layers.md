@@ -182,7 +182,8 @@ A runtime provides it, for example an operation of its API that takes an uploade
 registers an image. The binding names the provider and the image digest each build returned
 (`image_build: {provider, images: {<part>: <name>@sha256:<digest>}}`); cloudspec runs no build. A
 `build_context` workload, or a frontend, with no provider or no built image in the binding is
-refused by the Kubernetes generator, `image_build_unprovided`, naming the workload.
+refused by the Kubernetes generator, `image_build_unprovided`, naming the workload. A frontend
+needs no build when the binding lowers it as files (§ 5 Frontends, The files lowering).
 
 ### Queue and pub/sub
 
@@ -545,6 +546,54 @@ Service. A forward to a part that serves no such port on every address is refuse
 (`forward_unserved`). Without the provider and the digest the frontend is refused,
 `image_build_unprovided`. An Ingress needs an ingress controller on the target; which one is the
 target's.
+
+#### The files lowering
+
+A target with no image build provider and no registry (a local cluster that imports images)
+serves the bundle as files instead. The binding selects it and names a static-file server image
+pinned by digest; cloudspec names no image of its own:
+
+```yaml
+frontend:
+  lowering: files            # or image, the lowering above (the default)
+  root: /srv/www             # optional: where the files are mounted, default /srv/www
+  args: [--port, "${port}", --root, "${root}"]   # optional: the server's arguments
+images:
+  static_server: <ref>@sha256:<64 hex>
+```
+
+`generate kubernetes` then reads the bundle's archive (`files.<archive>` of the agenticspec
+bundle, by the package's digest) as a tar archive and writes:
+
+- its files into ConfigMaps (`binaryData`, one key per file, `immutable: true`), split in path
+  order over as many ConfigMaps as needed, each holding at most 1,000,000 encoded bytes (keys
+  and base64 values; a Kubernetes object holds at most 1 MiB, the rest is room for metadata).
+  A ConfigMap is named `<part>-files-<the first 12 hex digits of the digest>-<n>` and carries
+  the digest in `cloudspec/package-digest`, so a new bundle gives new names and rolls the
+  Deployment;
+- a Deployment of `images.static_server` (resolved like any image, § Image by digest), the
+  ConfigMaps mounted read-only as one projected volume at `root`, each file at its path in the
+  archive; `args` with `${port}` (the route port) and `${root}` filled in, and the package's
+  kind, digest and archive in annotations of its pod template. The server must serve `root` on
+  the route port; which server does is the binding's choice.
+
+The Service, the Ingress and the network rules are the same as for the image lowering. The
+coverage entry of the part starts with `lowering files` or `lowering image`; the entry of the
+package lists the ConfigMaps. The archive is read as ustar, with a GNU long name or a pax `path`
+record for a long path; directories are skipped. Refused by name, naming the workload:
+
+| rule | when |
+|---|---|
+| `static_server_unprovided` | the binding names no `images.static_server`, or one with no sha256 digest |
+| `frontend_files_missing` | no bytes for the archive: the input is an architecture (the bytes are in the bundle; generate from the bundle), or the bundle holds no `files.<archive>` |
+| `frontend_archive_digest_mismatch` | the archive's bytes do not hash to the package's digest |
+| `frontend_archive_form` | no standard base64, no tar archive as above, an entry other than a regular file or a directory (a link), a path that is absolute or holds `.` or `..`, or a path that comes twice |
+| `frontend_files_too_large` | the files total more than 4 MiB (4,194,304 bytes), or one file does not fit one ConfigMap; the size and the bound are named |
+| `frontend_lowering_unknown` | `frontend.lowering` is neither `files` nor `image` (refused once, no frontend lowered) |
+
+Without `frontend.lowering: files` a frontend with no built image stays refused,
+`image_build_unprovided`. `check kubernetes --declared` needs the same objects of a frontend
+(Deployment, Service, Ingress) for both lowerings.
 
 ## Container workloads
 
