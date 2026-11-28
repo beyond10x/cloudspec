@@ -4,6 +4,7 @@
 # A pull request that changes only planning, prose or docs-site files (answer gate of
 # scripts/ci-paths.sh) passes without building (rule "Planning-only pull requests skip the
 # tests"); .github/workflows/pages.yml builds the documentation site.
+# scripts/check-names.sh runs on every event, before the path decision.
 name: Gate
 
 on:
@@ -29,6 +30,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: No runtime product named (scripts/check-names.sh; runs on planning and prose changes too)
+        run: sh scripts/check-names.sh
 
       - name: Planning, prose or docs-site change
         id: paths

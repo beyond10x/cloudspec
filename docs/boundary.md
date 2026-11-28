@@ -1,4 +1,4 @@
-# Boundary: cloudspec, weft, ESS and substrate
+# Boundary: cloudspec, weft and ESS
 
 Status: the spec-level domains of weft at `6798e7d` (`weft@6798e7d:ess/`) moved to `blocks/` as
 the ESS system `cloud` on 2026-11-28 (§ Moved), without the run-time records (D7 A). What stays
@@ -16,6 +16,10 @@ in weft and the runtime code have not moved. The analysis below cites weft at `8
 - **weft** is the runtime that realizes a cloudspec specification on a placement (local, hosts,
   aws, kubernetes, later memory) through ports and adapters. It runs only cloudspec
   specifications; it has no translator of its own.
+- **A runtime** is whatever serves the ports the compiled cloudspec specification yields: the
+  node-layer ports (N1 to N7, `platform-ports.md:65-71`) on a node, and the cloud-layer ports (C1
+  to C9) through adapters of the product or the vendor (`platform-ports.md:450-477`). cloudspec
+  specifies the ports; it depends on no runtime.
 - **The enterprise multi-tenant cloud** is one example specification weft runs, kept in weft's
   repository: a cloud where operators run the cloud and tenants deploy their workloads. Its product
   layers (tenancy, access, catalog of products, metering and prices, CI/CD pipelines, consoles) are
@@ -33,7 +37,6 @@ Sources, and how they are cited:
   `platform-ports.md:<line>`.
 - ESS: the `ess 0.99.2` binary (command outputs), and the ESS repository at `6b5808195`
   (`0.97.1-9`), written `ess:<path>:<line>`.
-- substrate: the repository at `224e1e5ffd`, written `substrate:<path>:<line>`.
 - agenticspec: `main` on 2026-11-28, written `agenticspec:<path>` (prior art only).
 - codespec: `README.md` on `main` on 2026-11-28, written `codespec:<path>`.
 
@@ -247,7 +250,7 @@ the line of their `- name:`.
 | 15 | 5 | `secrets` | split | `SecretBackend` (:74), `Secret` (:97), `SecretVersion` (:159), `SecretGrant` (:186) | runtime (D7 A): `SecretDelivery` (:226); the account relation (§ Coupling) | "Secret custody ... versions ... grants ... backends ... delivery" (`weft:ess/5-runtime/secrets.yaml:12-14`) |
 | 16 | 5 | `observability` | split | `LogStream` (:92), `TelemetrySink` (:152), `NotificationTarget` (:204), `MetricSeries` (:252), `AlertRule` (:313), `TelemetryPolicy` (:408) | runtime (D7 A): `Alert` (:355); the account relations and the per-account read rule (§ Coupling) | "Logs, metrics, alerts and traces of instances, nodes and weft itself" (`weft:ess/5-runtime/observability.yaml:25-27`); KPIs read these |
 | 17 | 5 | `node` | stays | none | `LocalProcess` (:43), `LocalEndpointSession` (:124) | "the records weft-node keeps on its own node" (`weft:ess/5-runtime/node.yaml:1`): weft's node agent |
-| 18 | 5 | `edge` | split | `EdgeCertificate` (:155): the certificate of a public entry point | `RouteBackend` (:34), `HeldRequest` (:97): weft-edge's state, including requests held while a service wakes | "the records weft-edge keeps in front of the public endpoints" (`weft:ess/5-runtime/edge.yaml:1-3`); certificates are a cloud-layer port, C4 (`platform-ports.md:370-380`) |
+| 18 | 5 | `edge` | split | `EdgeCertificate` (:155): the certificate of a public entry point | `RouteBackend` (:34), `HeldRequest` (:97): weft-edge's state, including requests held while a service wakes | "the records weft-edge keeps in front of the public endpoints" (`weft:ess/5-runtime/edge.yaml:1-3`); certificates are a cloud-layer port, C4 (`platform-ports.md:354-364`) |
 | 19 | 6 | `deployments` | split | `Translator` (:297), `DeploymentSource` (:331), `Translation` (:388), `CoverageEntry` (:467), `Plan` (:502) | runtime (D7 A): `Release` (:580), `ReleaseStep` (:656), `Drift` (:730); example: the account and principal relations (§ Coupling). No translator stays in weft: weft runs only cloudspec specifications, and its ESS-system and agent sources become inbound translators of cloudspec (§ Translation) | sources (Compose, Helm, Kubernetes) translated with a coverage report, plans with simulation, rollouts, drift (`weft:ess/6-delivery/deployments.yaml:12-15`): the translation path of § Translation |
 | 20 | 6 | `pipelines` | example | none | example: `ForgeConnection` (:46), `RunnerPool` (:101), `RunnerJob` (:175), `BuildCache` (:267), `DeployGate` (:338), `GateCheck` (:398) | "CI/CD on weft" (`weft:ess/6-delivery/pipelines.yaml:4-5`): a product feature of the example |
 | 21 | 7 | `catalog` | split | `Offering` (:122), `ServiceInstance` (:198), `ServiceBinding` (:300), `Backup` (:341), `Restore` (:380): managed services as blocks (queue, stream, cache, kv, sql, object store, search, vector, scheduler, model endpoint; `weft:docs/domain-sketch.md:54-56`) | example: `Publisher` (:420), `Product` (:445), `ProductVersion` (:480), `Installation` (:537): ready-made applications offered to tenants (`weft:docs/domain-sketch.md:554`); runtime (D7 A): `Engine` (:95), `OfferingPlan` (:158) | "Managed services weft provides by name" (`weft:ess/7-services/catalog.yaml:16-18`); price is already outside the catalog (`:11-12`) |
@@ -420,7 +423,7 @@ and agenticspec's evaluation layer (`agenticspec:blocks/ess-inputs.yaml`, `10-ev
   (`ess:crates/infra/infra-spec/src/simulate.rs:355-360`); it runs inside the projection
   (`ess:crates/infra/infra-project/src/project.rs:565`); no `ess` subcommand runs it alone
   (`ess --help` tree read for `infra`, `generate project`, `verify`).
-- **E7-E10. Ports.** From the platform-ports design (`platform-ports.md:582-606`): a component
+- **E7-E10. Ports.** From the platform-ports design (`platform-ports.md:567-591`): a component
   cannot declare a port (gap 26), an `external:` branch cannot name what answers it (27), a
   requested effect is not linked to its observation (28), and a realization cannot pick an adapter
   per placement (29). cloudspec's realization needs the same four.
@@ -441,21 +444,6 @@ allowed); E5; E4; E7 to E10.
 - C. Two systems, weft holding cloudspec identifiers by value (agenticspec's studio form). No
   relation and no guard of weft can reach a block row, which removes C1's guards from the model.
 
-## substrate
-
-- A node-level runtime: "one Linux host into a governed service for confined workspaces, bounded
-  processes and sessions" (`substrate:README.md:3-4`); "Workloads, images, volumes and endpoints
-  remain future resource families" (`:5`); a Kubernetes namespace driver as a development profile
-  (`:5-8`).
-- It leaves the cloud layer to its consumers: "Fleets, placement, and federation belong to
-  consumers. substrate is not a scheduler" (`substrate:docs/VISION.md:65-66`).
-- Drivers: host (shipped), Kubernetes deployment and namespace driver (active), Docker and
-  Firecracker (proposed) (`substrate:ROADMAP.md:29-31`).
-- For cloudspec it is one realization target for the node-layer ports (N1 to N7,
-  `platform-ports.md:68-74`); the cloud-layer ports (C1 to C9) are served by adapters of the
-  product or the vendor (`platform-ports.md:466-492`). cloudspec specifies the ports; it does not
-  depend on substrate.
-
 ## weft after the cut: a runtime and an example
 
 - weft is the runtime of cloudspec specifications: its control-plane and node-agent records
@@ -464,8 +452,8 @@ allowed); E5; E4; E7 to E10.
 - The multi-tenant cloud becomes an example specification weft runs, kept in weft's repository:
   one cloudspec architecture document plus the example's product domains (`accounts`, `access`,
   `pipelines`, tenant clusters, products, prices, statements, the tenant actors) and its consoles.
-- weft's platform-ports design (`platform-ports.md:64-85`, 16 ports in two layers; adapters per
-  placement `:466-492`) is cloudspec's port model; weft serves its adapters.
+- weft's platform-ports design (`platform-ports.md:61-82`, 16 ports in two layers; adapters per
+  placement `:450-477`) is cloudspec's port model; weft serves its adapters.
 - weft's lowering per placement (`weft:docs/domain-sketch.md:711-718`: local, hosts, aws,
   kubernetes) is the first set of placements weft realizes a specification on; a `memory`
   placement serves every port in one process.
