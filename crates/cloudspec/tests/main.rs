@@ -10,6 +10,8 @@ use std::process::Output;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+mod render;
+
 const BUNDLE: &str = "agenticspec/neutral/neutral.bundle.yaml";
 const REFS: &str = "cloudspec/refs.yaml";
 
@@ -95,7 +97,7 @@ fn entry<'a>(cov: &'a Value, step: &str, object: &str) -> &'a Value {
 /// The bundles with golden outputs: the case directory, the bundle file and the stem of the
 /// translated architecture under `fixtures/cloudspec/<case>/`. `neutral` is the older bundle
 /// format (no `external`, no `mount`, no `bind`).
-const CASES: [(&str, &str, &str); 4] = [
+const CASES: [(&str, &str, &str); 5] = [
     ("neutral", BUNDLE, "control-plane-server"),
     (
         "external",
@@ -112,11 +114,13 @@ const CASES: [(&str, &str, &str); 4] = [
         "agenticspec/workload/workload.bundle.yaml",
         "workload",
     ),
+    ("network", NETWORK, "network"),
 ];
 const EXTERNAL: &str = "agenticspec/external/external.bundle.yaml";
 const CROSSING: &str = "agenticspec/crossing/crossing.bundle.yaml";
 const WORKLOAD: &str = "agenticspec/workload/workload.bundle.yaml";
 const REFUSED: &str = "agenticspec/refused/refused.bundle.yaml";
+const NETWORK: &str = "agenticspec/network/network.bundle.yaml";
 
 #[test]
 fn input_fixtures_match_their_sha256sums() {
@@ -134,7 +138,7 @@ fn input_fixtures_match_their_sha256sums() {
             n += 1;
         }
     }
-    assert_eq!(n, 7);
+    assert_eq!(n, 9);
 }
 
 #[test]
@@ -287,6 +291,7 @@ fn every_generated_object_carries_its_source() {
         "kubernetes/external",
         "kubernetes/crossing",
         "kubernetes/workload",
+        "kubernetes/network",
     ] {
         for (name, bytes) in files(&fixtures().join(set)) {
             if !name.ends_with(".yaml") {
@@ -409,6 +414,11 @@ fn the_check_refuses_each_broken_set_for_its_case_alone_and_never_prints_the_val
             "egress-unknown-key",
             "egress_unknown_key",
             vec!["payments.example"],
+        ),
+        (
+            "egress-rule-undeclared",
+            "egress_undeclared",
+            vec!["192.0.2"],
         ),
     ];
     let dirs: Vec<String> = std::fs::read_dir(fixtures().join("kubernetes/broken"))
@@ -1002,5 +1012,602 @@ fn a_registry_image_is_written_by_digest_and_its_tag_ignored() {
             note.contains(&format!("the tag from {from} is ignored")),
             "{name}: {note}"
         );
+    }
+}
+
+/// A fixture file with several text replacements, written to the scratch directory.
+fn variant_many(src: &str, name: &str, pairs: &[(&str, &str)]) -> String {
+    let mut text = std::fs::read_to_string(fx(src)).unwrap();
+    for (from, to) in pairs {
+        assert!(text.contains(from), "{from}");
+        text = text.replacen(from, to, 1);
+    }
+    let path = scratch(name).join("bundle.yaml");
+    std::fs::write(&path, text).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+fn yaml_file(path: &Path) -> serde_norway::Value {
+    serde_norway::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+/// Every entry of the generator step whose `to` names a NetworkPolicy.
+fn rule_entries(cov: &Value) -> Vec<&Value> {
+    cov["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["step"] == G)
+        .flat_map(|s| s["entries"].as_array().unwrap())
+        .filter(|e| {
+            e["to"]
+                .as_str()
+                .is_some_and(|t| t.starts_with("NetworkPolicy "))
+        })
+        .collect()
+}
+
+const ENFORCED: &str = "network_policy: enforced";
+
+#[test]
+fn network_rules_deny_by_default_and_allow_each_link_and_addressed_destination() {
+    let dir = fixtures().join("kubernetes/network");
+    let names: Vec<String> = files(&dir)
+        .into_keys()
+        .filter(|f| f.starts_with("networkpolicy-"))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "networkpolicy-relay-allow-api.yaml",
+            "networkpolicy-relay-allow-web.yaml",
+            "networkpolicy-relay-allow-worker.yaml",
+            "networkpolicy-relay-default-deny.yaml",
+        ]
+    );
+    let deny = yaml_file(&dir.join("networkpolicy-relay-default-deny.yaml"));
+    assert_eq!(
+        deny["spec"]["podSelector"],
+        serde_norway::Value::Mapping(Default::default())
+    );
+    assert_eq!(deny["spec"]["policyTypes"].as_sequence().unwrap().len(), 2);
+    assert!(deny["spec"].get("ingress").is_none() && deny["spec"].get("egress").is_none());
+
+    let api = yaml_file(&dir.join("networkpolicy-relay-allow-api.yaml"));
+    let web = yaml_file(&dir.join("networkpolicy-relay-allow-web.yaml"));
+    let worker = yaml_file(&dir.join("networkpolicy-relay-allow-worker.yaml"));
+
+    // api's declared ingress first: from any source on its served port.
+    let open = &api["spec"]["ingress"][0];
+    assert!(open.get("from").is_none());
+    assert_eq!(open["ports"][0]["port"].as_u64(), Some(9000));
+
+    // web -> api on api's served port: ingress on api, egress on web.
+    let ing = &api["spec"]["ingress"][1];
+    assert_eq!(
+        ing["from"][0]["podSelector"]["matchLabels"]["app.kubernetes.io/name"].as_str(),
+        Some("web")
+    );
+    assert_eq!(ing["ports"][0]["port"].as_u64(), Some(9000));
+    let out = &web["spec"]["egress"][0];
+    assert_eq!(
+        out["to"][0]["podSelector"]["matchLabels"]["app.kubernetes.io/name"].as_str(),
+        Some("api")
+    );
+    assert_eq!(out["ports"][0]["port"].as_u64(), Some(9000));
+
+    // api -> worker: worker serves no port, the rule allows the whole unit.
+    let ing = &worker["spec"]["ingress"][0];
+    assert_eq!(
+        ing["from"][0]["podSelector"]["matchLabels"]["app.kubernetes.io/name"].as_str(),
+        Some("api")
+    );
+    assert!(ing.get("ports").is_none());
+    assert!(worker["spec"].get("egress").is_none());
+
+    // api's egress: worker, the addressed archive, then DNS; nothing for the name-only audit.
+    let egress = api["spec"]["egress"].as_sequence().unwrap();
+    assert_eq!(egress.len(), 3);
+    assert_eq!(
+        egress[1]["to"][0]["ipBlock"]["cidr"].as_str(),
+        Some("198.51.100.7/32")
+    );
+    assert_eq!(egress[1]["ports"][0]["port"].as_u64(), Some(5432));
+    let dns = &egress[2];
+    assert_eq!(
+        dns["to"][0]["namespaceSelector"]["matchLabels"]["kubernetes.io/metadata.name"].as_str(),
+        Some("kube-system")
+    );
+    assert_eq!(
+        dns["to"][0]["podSelector"]["matchLabels"]["k8s-app"].as_str(),
+        Some("kube-dns")
+    );
+    let ports: Vec<(&str, u64)> = dns["ports"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .map(|p| (p["protocol"].as_str().unwrap(), p["port"].as_u64().unwrap()))
+        .collect();
+    assert_eq!(ports, [("UDP", 53), ("TCP", 53)]);
+    assert_eq!(web["spec"]["egress"].as_sequence().unwrap().len(), 2);
+
+    // Every rule is mapped: the target enforces network rules.
+    let cov = coverage(&dir.join("coverage.json"));
+    let rules = rule_entries(&cov);
+    assert_eq!(rules.len(), 8, "{rules:?}");
+    let open = entry(&cov, G, "parts.api.ports[0]");
+    assert_eq!(open["status"], "mapped");
+    assert!(open["note"]
+        .as_str()
+        .unwrap()
+        .starts_with("declared ingress"));
+    assert_eq!(
+        status_rule(entry(&cov, G, "parts.api.network")),
+        (Some("mapped"), None)
+    );
+}
+
+#[test]
+fn network_rules_give_the_same_bytes_twice() {
+    let a = generate(&fx(NETWORK), "network-determinism-a");
+    let b = generate(&fx(NETWORK), "network-determinism-b");
+    assert_eq!(files(&a), files(&b));
+}
+
+#[test]
+fn coverage_names_the_link_with_no_served_port_and_the_destination_with_no_address() {
+    let cov = coverage(&fixtures().join("kubernetes/network/coverage.json"));
+    let link = entry(&cov, G, "links[1].network");
+    assert_eq!(link["status"], "mapped_with_loss");
+    assert!(link["note"].as_str().unwrap().starts_with("no served port"));
+    let audit = entry(&cov, G, "parts.api.egress[1]");
+    assert_eq!(audit["status"], "mapped_with_loss");
+    assert!(audit.get("to").is_none());
+    assert!(audit["note"]
+        .as_str()
+        .unwrap()
+        .starts_with("destination has no address"));
+    assert_eq!(entry(&cov, G, "parts.api.egress[0]")["status"], "mapped");
+    // A host name has no NetworkPolicy form.
+    let cov = coverage(&fixtures().join("kubernetes/crossing/coverage.json"));
+    assert!(entry(&cov, G, "parts.front.egress[0]")["note"]
+        .as_str()
+        .unwrap()
+        .starts_with("address is a host name"));
+}
+
+#[test]
+fn a_target_that_does_not_enforce_network_rules_gets_every_rule_with_loss() {
+    let b = variant_many(
+        NETWORK,
+        "network-not-enforced",
+        &[
+            (ENFORCED, "network_policy: not_enforced"),
+            ("  network: isolated\n", ""),
+        ],
+    );
+    let (run, out) = generate_with(&b, "network-not-enforced-out", &[]);
+    assert_eq!(run.status.code(), Some(0));
+    let mut want = files(&fixtures().join("kubernetes/network"));
+    let mut got = files(&out);
+    want.remove("coverage.json");
+    got.remove("coverage.json");
+    assert_eq!(got, want, "every rule is still written");
+    let cov = coverage(&out.join("coverage.json"));
+    let rules = rule_entries(&cov);
+    assert_eq!(rules.len(), 8);
+    for e in rules {
+        assert_eq!(e["status"], "mapped_with_loss", "{e}");
+        assert!(e["note"]
+            .as_str()
+            .unwrap()
+            .contains("the target does not enforce network rules"));
+    }
+}
+
+#[test]
+fn required_network_isolation_on_a_target_that_does_not_enforce_it_is_refused() {
+    let b = variant_of(
+        NETWORK,
+        "network-isolation-unmet",
+        ENFORCED,
+        "network_policy: not_enforced",
+    );
+    let (run, out) = generate_with(&b, "network-isolation-unmet-out", &[]);
+    assert_eq!(run.status.code(), Some(1));
+    assert_eq!(files(&out).len(), 1, "no manifest on a refusal");
+    let cov = coverage(&out.join("coverage.json"));
+    assert_eq!(
+        status_rule(entry(&cov, G, "parts.api.network")),
+        (Some("refused"), Some("network_isolation_unmet"))
+    );
+}
+
+#[test]
+fn an_egress_address_becomes_an_ip_block_or_a_pod_selector_and_a_host_name_none() {
+    let from = "named: true, address: \"198.51.100.7:5432\"";
+    for (case, to, cidr) in [
+        (
+            "cidr",
+            "named: true, address: \"192.0.2.9/24\"",
+            Some("192.0.2.0/24"),
+        ),
+        (
+            "pods",
+            "named: true, address: {namespace: data, labels: {app: store}}",
+            None,
+        ),
+        (
+            "host",
+            "named: true, address: \"archive.example:5432\"",
+            None,
+        ),
+    ] {
+        let b = variant_of(NETWORK, &format!("address-{case}"), from, to);
+        let (run, out) = generate_with(&b, &format!("address-{case}-out"), &[]);
+        assert_eq!(run.status.code(), Some(0), "{case}");
+        let api = yaml_file(&out.join("networkpolicy-relay-allow-api.yaml"));
+        let egress = api["spec"]["egress"].as_sequence().unwrap();
+        let cov = coverage(&out.join("coverage.json"));
+        let e = entry(&cov, G, "parts.api.egress[0]");
+        match case {
+            "cidr" => {
+                assert_eq!(egress[1]["to"][0]["ipBlock"]["cidr"].as_str(), cidr);
+                assert!(egress[1].get("ports").is_none());
+            }
+            "pods" => {
+                let peer = &egress[1]["to"][0];
+                assert_eq!(
+                    peer["namespaceSelector"]["matchLabels"]["kubernetes.io/metadata.name"]
+                        .as_str(),
+                    Some("data")
+                );
+                assert_eq!(
+                    peer["podSelector"]["matchLabels"]["app"].as_str(),
+                    Some("store")
+                );
+            }
+            _ => {
+                assert_eq!(egress.len(), 2, "worker and DNS only");
+                assert_eq!(e["status"], "mapped_with_loss");
+                assert!(e["note"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("address is a host name"));
+            }
+        }
+    }
+}
+
+#[test]
+fn declared_ingress_opens_its_port_to_any_source_and_maps_a_link_from_outside() {
+    // crossing: user -> front (border), front serves 8080 on every address.
+    let front =
+        yaml_file(&fixtures().join("kubernetes/crossing/networkpolicy-pair-allow-front.yaml"));
+    let open = &front["spec"]["ingress"][0];
+    assert!(open.get("from").is_none());
+    assert_eq!(open["ports"][0]["port"].as_u64(), Some(8080));
+    let cov = coverage(&fixtures().join("kubernetes/crossing/coverage.json"));
+    let link = entry(&cov, G, "links[0].network");
+    assert_eq!(link["status"], "mapped");
+    assert_eq!(link["to"], "NetworkPolicy pair/allow-front ingress[0]");
+    assert!(entry(&cov, G, "parts.front.ports[0]")["note"]
+        .as_str()
+        .unwrap()
+        .starts_with("declared ingress"));
+
+    // workload: 8080 on every address gets a rule, 9090 on loopback none.
+    let worker =
+        yaml_file(&fixtures().join("kubernetes/workload/networkpolicy-local-allow-worker.yaml"));
+    let ingress = worker["spec"]["ingress"].as_sequence().unwrap();
+    assert_eq!(ingress.len(), 1);
+    assert!(ingress[0].get("from").is_none());
+    assert_eq!(ingress[0]["ports"][0]["port"].as_u64(), Some(8080));
+
+    // neutral: the operator's link to a server that declares no ingress stays blocked.
+    let cov = coverage(&fixtures().join("kubernetes/neutral/coverage.json"));
+    let link = entry(&cov, G, "links[0].network");
+    assert_eq!(link["status"], "mapped_with_loss");
+    assert!(link["note"]
+        .as_str()
+        .unwrap()
+        .contains("declares no ingress"));
+    assert!(!files(&fixtures().join("kubernetes/neutral"))
+        .keys()
+        .any(|f| f.contains("allow-")));
+}
+
+/// A bundle of the newer format written by agenticspec's own tool (batch 2).
+const WORKSTATION: &str = "agenticspec/workstation/workstation.split.yaml";
+
+/// The refusals the workstation bundle earns, in order: the roles its units ask for, its two
+/// agent units (no agent workload kind in this slice, `story:agent-workload-kind`) and their agent
+/// documents.
+const WORKSTATION_REFUSALS: [(&str, &str); 11] = [
+    ("units.gateway.roles[0]", "role_unknown"),
+    ("units.operator", "unit_kind"),
+    ("units.operator.code.runtime", "runtime_digest_missing"),
+    ("units.operator.checks.startup", "check_kind"),
+    ("units.operator.roles[0]", "role_unknown"),
+    ("units.worker", "unit_kind"),
+    ("units.worker.code.runtime", "runtime_digest_missing"),
+    ("units.worker.checks.startup", "check_kind"),
+    ("units.worker.roles[0]", "role_unknown"),
+    (
+        "agents.sha256:d8c0e5fc773801390e7d63d84585821ee37748788f2c44c3f77df1517331f04a",
+        "agents_unsupported",
+    ),
+    (
+        "agents.sha256:f07e1a0c10934468d5ba578a33346e221576eea5adba211e0d0da8cd5d0704fd",
+        "agents_unsupported",
+    ),
+];
+
+fn translate_yaml(arch: Option<String>) -> serde_norway::Value {
+    serde_norway::from_str(&arch.expect("an architecture is written")).unwrap()
+}
+
+#[test]
+fn the_workstation_bundle_is_refused_for_its_agents_and_roles_alone_and_matches_its_golden_coverage(
+) {
+    let dir = scratch("translate-workstation");
+    let out = dir.join("workstation.yaml");
+    let run = cloudspec(&[
+        "translate",
+        "agenticspec",
+        "--from",
+        &fx(WORKSTATION),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    assert_eq!(
+        files(&dir),
+        files(&fixtures().join("cloudspec/workstation"))
+    );
+    let (run, out) = generate_with(&fx(WORKSTATION), "generate-workstation", &[]);
+    assert_eq!(run.status.code(), Some(1));
+    assert_eq!(
+        files(&out),
+        files(&fixtures().join("kubernetes/workstation"))
+    );
+
+    let cov = coverage(&fixtures().join("cloudspec/workstation/workstation.coverage.json"));
+    let refused: Vec<(&str, &str)> = cov["steps"][0]["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["status"] == "refused")
+        .map(|e| (e["object"].as_str().unwrap(), e["rule"].as_str().unwrap()))
+        .collect();
+    assert_eq!(refused, WORKSTATION_REFUSALS);
+
+    // The core unit, named after no part, is a workload; the control part's ingress is its.
+    assert_eq!(entry(&cov, T, "units.core")["to"], "parts.core");
+    for i in 0..4 {
+        assert_eq!(
+            entry(&cov, T, &format!("ingress[{i}]"))["to"],
+            "parts.core.ports"
+        );
+    }
+    let tool = entry(&cov, T, "ingress[4]");
+    assert_eq!(tool["status"], "mapped_with_loss");
+    assert!(tool["note"]
+        .as_str()
+        .unwrap()
+        .starts_with("bound to loopback with no port"));
+    assert_eq!(
+        status_rule(entry(&cov, T, "architecture.document.parts.chat")),
+        (Some("mapped_with_loss"), None)
+    );
+    for (i, part) in [(0, "model"), (1, "owner")] {
+        let e = entry(&cov, T, &format!("packing.document.external[{i}]"));
+        assert_eq!(e["status"], "mapped");
+        assert_eq!(e["to"], format!("parts.{part}.reach"));
+    }
+}
+
+#[test]
+fn a_missing_bind_is_loopback_in_the_newer_format_and_every_address_in_the_older() {
+    // The workload bundle is of the newer format: its volume claim has `mount`.
+    let b = variant_of(
+        WORKLOAD,
+        "bind-newer",
+        "port: 9090, bind: loopback}",
+        "port: 9090}",
+    );
+    let (code, cov, arch) = translate_variant(&b);
+    assert_eq!(code, Some(0));
+    let e = entry(&cov, T, "ingress[1]");
+    assert_eq!(e["status"], "mapped");
+    assert!(e["note"].as_str().unwrap().contains(
+        "no bind declared: loopback, the default of the newer bundle format (a volume claim with `mount`)"
+    ));
+    let arch = translate_yaml(arch);
+    let port = &arch["parts"]["worker"]["ports"][1];
+    assert_eq!(
+        (port["port"].as_u64(), port["bind"].as_str()),
+        (Some(9090), Some("loopback"))
+    );
+
+    // The neutral bundle is of the older format.
+    let b = variant(
+        "bind-older",
+        "\ningress: []\n",
+        "\ningress:\n- unit: control-plane-server\n  port: 9090\n",
+    );
+    let (code, cov, arch) = translate_variant(&b);
+    assert_eq!(code, Some(0));
+    let e = entry(&cov, T, "ingress[0]");
+    assert_eq!(e["status"], "mapped_with_loss");
+    assert!(e["note"]
+        .as_str()
+        .unwrap()
+        .contains("every address, the default of the older bundle format"));
+    let arch = translate_yaml(arch);
+    assert_eq!(
+        arch["parts"]["control-plane-server"]["ports"][0].as_u64(),
+        Some(9090)
+    );
+}
+
+const WORKLOAD_INGRESS: &str = "- {unit: worker, part: worker, port: 8080, bind: all}\n- {unit: worker, part: worker, port: 9090, bind: loopback}\n";
+
+#[test]
+fn an_ingress_entry_without_unit_or_part_is_the_core_units_control_part() {
+    let b = variant_of(
+        WORKLOAD,
+        "ingress-defaults",
+        WORKLOAD_INGRESS,
+        "- {ingress: api, protocol: http, port: 8080, bind: all}\n- {ingress: api, protocol: ui, port: 8080, bind: all}\n- {ingress: metrics, protocol: metrics_scrape, part: worker, port: 9100, bind: all}\n",
+    );
+    let (run, out) = generate_with(&b, "ingress-defaults-out", &[]);
+    assert_eq!(run.status.code(), Some(0));
+    let cov = coverage(&out.join("coverage.json"));
+    for i in 0..2 {
+        let e = entry(&cov, T, &format!("ingress[{i}]"));
+        assert_eq!(e["to"], "parts.worker.ports");
+        let note = e["note"].as_str().unwrap();
+        assert!(
+            note.contains("no unit declared: the core unit")
+                && note.contains("no part declared: the control part"),
+            "{note}"
+        );
+    }
+    // A part names its unit: the unit that packs it.
+    let note = entry(&cov, T, "ingress[2]")["note"].as_str().unwrap();
+    assert!(!note.contains("no unit declared") && !note.contains("no part declared"));
+
+    // One port per number: 8080 carries two protocols of one ingress and takes its name.
+    let svc = yaml_file(&out.join("service-local-worker.yaml"));
+    let ports: Vec<(Option<&str>, Option<u64>, Option<&str>)> = svc["spec"]["ports"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            (
+                p["name"].as_str(),
+                p["port"].as_u64(),
+                p.get("appProtocol").and_then(|x| x.as_str()),
+            )
+        })
+        .collect();
+    assert_eq!(
+        ports,
+        [
+            (Some("api"), Some(8080), None),
+            (Some("metrics-scrape"), Some(9100), None)
+        ]
+    );
+    let sts = read_file(&out.join("statefulset-local-worker.yaml"));
+    assert_eq!(sts.matches("containerPort: 8080").count(), 1);
+
+    // One protocol, http: the port's name and its appProtocol.
+    let b = variant_of(
+        WORKLOAD,
+        "ingress-http",
+        "{unit: worker, part: worker, port: 8080, bind: all}",
+        "{ingress: api, protocol: http, port: 8080, bind: all}",
+    );
+    let (run, out) = generate_with(&b, "ingress-http-out", &[]);
+    assert_eq!(run.status.code(), Some(0));
+    let svc = yaml_file(&out.join("service-local-worker.yaml"));
+    let p = &svc["spec"]["ports"][0];
+    assert_eq!(
+        (p["name"].as_str(), p["appProtocol"].as_str()),
+        (Some("http"), Some("http"))
+    );
+
+    // A part its unit does not pack is refused.
+    let b = variant_of(
+        WORKLOAD,
+        "ingress-wrong-part",
+        "{unit: worker, part: worker, port: 8080, bind: all}",
+        "{unit: worker, part: nowhere, port: 8080, bind: all}",
+    );
+    let (code, cov, _) = translate_variant(&b);
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        status_rule(entry(&cov, T, "ingress[0]")),
+        (Some("refused"), Some("ingress_target"))
+    );
+}
+
+fn read_file(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap()
+}
+
+#[test]
+fn external_parts_are_read_from_packing_document_first_where_kind_is_the_block() {
+    let b = variant_many(
+        WORKLOAD,
+        "external-packing",
+        &[
+            (
+                "      cache: {block: workspace, per: worker, sharing: exclusive}\n",
+                "      cache: {block: workspace, per: worker, sharing: exclusive}\n      model: {block: model, kind: hosted}\n",
+            ),
+            (
+                "    - {name: worker, kind: core, parts: [worker, cache], replicas: 1}\n",
+                "    - {name: worker, kind: core, parts: [worker, cache], replicas: 1}\n    external:\n    - {part: model, kind: model, reach: {address: \"models.example:443\"}}\n",
+            ),
+        ],
+    );
+    // The bundle's top-level `external: []` stays: packing.document.external is read first.
+    let (code, cov, arch) = translate_variant(&b);
+    assert_eq!(code, Some(0));
+    let e = entry(&cov, T, "packing.document.external[0]");
+    assert_eq!(
+        (e["status"].as_str(), e["to"].as_str()),
+        (Some("mapped"), Some("parts.model.reach"))
+    );
+    let arch = translate_yaml(arch);
+    let model = &arch["parts"]["model"];
+    assert_eq!(model["block"].as_str(), Some("model"));
+    assert_eq!(model["kind"].as_str(), Some("hosted"));
+    assert_eq!(model["external"].as_bool(), Some(true));
+    assert_eq!(
+        model["reach"]["address"].as_str(),
+        Some("models.example:443")
+    );
+}
+
+#[test]
+fn a_local_runtime_with_image_tag_and_digest_gives_the_local_image_its_tag() {
+    let keyed = format!("  {FIVES}:\n    image: worker\n    tag: dev\n    name: worker\n");
+    for (case, pairs, want) in [
+        (
+            "runtime-by-name",
+            vec![(
+                keyed.clone(),
+                format!("  worker:\n    image: worker\n    tag: dev\n    digest: \"{FIVES}\"\n"),
+            )],
+            "image: worker:dev\n",
+        ),
+        (
+            "runtime-in-binding",
+            vec![
+                (keyed.clone(), format!("  {FIVES}:\n    image: worker\n    name: worker\n")),
+                (
+                    "    target: {isolation: container, images: local}\n".to_owned(),
+                    format!("    target: {{isolation: container, images: local}}\n    runtimes:\n      worker: {{image: worker, tag: rc1, digest: \"{FIVES}\"}}\n"),
+                ),
+            ],
+            "image: worker:rc1\n",
+        ),
+    ] {
+        let pairs: Vec<(&str, &str)> = pairs.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        let b = variant_many(WORKLOAD, case, &pairs);
+        let (run, out) = generate_with(&b, &format!("{case}-out"), &[]);
+        assert_eq!(
+            run.status.code(),
+            Some(0),
+            "{case}: {}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        let (sts, e) = image_of(&out, "worker");
+        assert!(sts.contains(want), "{case}: {sts}");
+        assert!(sts.contains(&format!("cloudspec/image-digest: {FIVES}")), "{case}");
+        assert_eq!(e["status"], "mapped", "{case}");
     }
 }

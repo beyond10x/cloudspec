@@ -5,9 +5,10 @@ tasks:
     cmds: [{task: check}]
 
   check:
-    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, validate the planning store, then each ESS specification that exists, the layer rule of blocks/ and the vendoring script, then test the Rust crates.
+    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, check the vendored page assets against their lock, validate the planning store, then each ESS specification that exists, the layer rule of blocks/ and the vendoring script, then test the Rust crates.
     cmds:
       - task: check:ci-paths
+      - task: check:render-assets
       - task: check:plan
       - task: check:spec
       - task: check:layers
@@ -18,6 +19,11 @@ tasks:
     desc: Test scripts/planning-only.sh, the filter that lets a planning-only pull request skip the gate, on both sides.
     cmds:
       - scripts/test-planning-only.sh
+
+  check:render-assets:
+    desc: The page assets vendored from agenticspec (crates/cloudspec/assets/agenticspec-render) are byte for byte what their LOCK names.
+    cmds:
+      - scripts/check-render-assets.sh
 
   check:plan:
     desc: Validate the AEP planning store under .engineering/.
@@ -54,7 +60,7 @@ tasks:
         exit "$status"
 
   fixtures:
-    desc: Regenerate the golden outputs under fixtures/ (cloudspec/<case>, kubernetes/<case> for the bundles neutral, external, crossing and workload; kubernetes/refs) with the cloudspec binary; review the diff, the tests compare bytes.
+    desc: Regenerate the golden outputs under fixtures/ (cloudspec/<case>, kubernetes/<case> for the bundles neutral, external, crossing, workload and network; the coverage reports alone for workstation, whose agent units are refused; kubernetes/refs; render/golden, the page models of render/shop.yaml with and without its coverage, check result and binding, the pages under target/render) with the cloudspec binary; review the diff, the tests compare bytes.
     cmds:
       - cargo build -p cloudspec
       - rm -rf fixtures/cloudspec/neutral fixtures/kubernetes/neutral fixtures/kubernetes/refs
@@ -63,9 +69,20 @@ tasks:
       - target/debug/cloudspec generate kubernetes --from fixtures/agenticspec/neutral/neutral.bundle.yaml --out fixtures/kubernetes/neutral
       - target/debug/cloudspec generate kubernetes --from fixtures/cloudspec/refs.yaml --out fixtures/kubernetes/refs
       - |
-        for c in external crossing workload; do
+        for c in external crossing workload network; do
           rm -rf "fixtures/cloudspec/$c" "fixtures/kubernetes/$c"
           mkdir -p "fixtures/cloudspec/$c"
           target/debug/cloudspec translate agenticspec --from "fixtures/agenticspec/$c/$c.bundle.yaml" --out "fixtures/cloudspec/$c/$c.yaml" || exit 1
           target/debug/cloudspec generate kubernetes --from "fixtures/agenticspec/$c/$c.bundle.yaml" --out "fixtures/kubernetes/$c" > /dev/null || exit 1
         done
+      - |
+        rm -rf fixtures/cloudspec/workstation fixtures/kubernetes/workstation
+        mkdir -p fixtures/cloudspec/workstation
+        b=fixtures/agenticspec/workstation/workstation.split.yaml
+        s=0; target/debug/cloudspec translate agenticspec --from "$b" --out fixtures/cloudspec/workstation/workstation.yaml 2> /dev/null || s=$?
+        [ "$s" = 1 ] || { echo "workstation: translate exit $s, want 1 (its refusals)"; exit 1; }
+        s=0; target/debug/cloudspec generate kubernetes --from "$b" --out fixtures/kubernetes/workstation > /dev/null 2>&1 || s=$?
+        [ "$s" = 1 ] || { echo "workstation: generate exit $s, want 1 (its refusals)"; exit 1; }
+      - mkdir -p fixtures/render/golden target/render
+      - target/debug/cloudspec render html --from fixtures/render/shop.yaml --coverage fixtures/render/shop.coverage.json --check fixtures/render/shop.check.json --binding fixtures/render/shop.binding.yaml --out target/render/shop.html --model fixtures/render/golden/shop.model.json
+      - target/debug/cloudspec render html --from fixtures/render/shop.yaml --out target/render/shop.bare.html --model fixtures/render/golden/shop.bare.model.json

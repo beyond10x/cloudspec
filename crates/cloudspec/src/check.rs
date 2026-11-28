@@ -6,7 +6,11 @@
 //!   object, a kustomize `secretGenerator` entry);
 //! - `secret_value`: a `Secret` with `data` or `stringData`, a `secretGenerator` with `literals`,
 //!   `files` or `envs`;
-//! - `egress_undeclared`: a destination in the egress annotation the part does not declare;
+//! - `egress_undeclared`: a destination in the egress annotation the part does not declare, or an
+//!   egress rule of a NetworkPolicy that allows a destination the part does not declare: a rule
+//!   with no `to` (every destination), an `ipBlock` that is no addressed destination of the part,
+//!   pods of a unit it has no link to or of a namespace and labels it does not declare, or the
+//!   cluster resolver for a part with no egress;
 //! - `egress_unknown_key`: a key in the egress annotation namespace other than `destinations`.
 //!
 //! A refusal names the manifest, the document, the object path and the rule, never the value.
@@ -19,6 +23,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_norway::Value;
 
+use crate::generate::network::{self, Allowed};
 use crate::generate::{EGRESS_KEY, EGRESS_PREFIX};
 use crate::yaml::{at, dest, entries, seq, str_at, text};
 
@@ -43,6 +48,8 @@ const MSG_SECRET_REF: &str =
 const MSG_SECRET_VALUE: &str = "carries a secret value; a manifest set holds secret names only";
 const MSG_EGRESS: &str =
     "names an egress destination the declared architecture does not name for this part";
+const MSG_EGRESS_RULE: &str =
+    "a NetworkPolicy egress rule allows a destination the declared architecture does not name for this part";
 const MSG_EGRESS_KEY: &str =
     "a key in the egress annotation namespace that is not known (known: destinations)";
 
@@ -94,6 +101,7 @@ pub fn check_dir(dir: &Path, arch: &Value) -> Result<Report, String> {
                 manifest: &rel,
                 doc: i,
                 d: declared(arch, part),
+                net: network::allowed(arch, part),
                 out: &mut out,
             };
             c.document(&doc, kustomization);
@@ -134,6 +142,7 @@ struct Ctx<'a> {
     manifest: &'a str,
     doc: usize,
     d: Declared,
+    net: Allowed,
     out: &'a mut Vec<Violation>,
 }
 
@@ -183,6 +192,9 @@ impl Ctx<'_> {
                 }
             }
         }
+        if kind == Some("NetworkPolicy") {
+            self.network_policy(doc);
+        }
         self.walk(doc, "", None);
     }
 
@@ -219,6 +231,27 @@ impl Ctx<'_> {
                 }
             }
             _ => {}
+        }
+    }
+
+    fn network_policy(&mut self, doc: &Value) {
+        let ns = str_at(doc, &["metadata", "namespace"]).unwrap_or("");
+        for (i, r) in seq(at(doc, &["spec", "egress"])).iter().enumerate() {
+            let rp = format!("spec.egress[{i}]");
+            let to = seq(r.get("to"));
+            if to.is_empty() {
+                self.refuse(rp, "egress_undeclared", MSG_EGRESS_RULE);
+                continue;
+            }
+            for (j, peer) in to.iter().enumerate() {
+                if !network::peer_declared(&self.net, peer, ns) {
+                    self.refuse(
+                        format!("{rp}.to[{j}]"),
+                        "egress_undeclared",
+                        MSG_EGRESS_RULE,
+                    );
+                }
+            }
         }
     }
 

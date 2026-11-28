@@ -1,0 +1,63 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate compose",
+      "status": "refused",
+      "source": {
+        "format": "compose/1",
+        "digest": "sha256:e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4"
+      },
+      "counts": {
+        "mapped": 4,
+        "mapped_with_loss": 2,
+        "refused": 1
+      },
+      "entries": [
+        {
+          "object": "services.api",
+          "status": "mapped",
+          "to": "parts.api",
+          "note": "a service: a workload of kind service"
+        },
+        {
+          "object": "services.api.deploy.replicas",
+          "status": "mapped",
+          "to": "parts.api.replicas",
+          "note": "replicas as declared"
+        },
+        {
+          "object": "services.api.healthcheck",
+          "status": "mapped_with_loss",
+          "to": "parts.api",
+          "note": "the interval is not kept; the architecture has no probe interval"
+        },
+        {
+          "object": "services.agent",
+          "status": "mapped",
+          "to": "parts.agent",
+          "note": "a service labelled as an agent: a workload of kind agent"
+        },
+        {
+          "object": "services.agent.privileged",
+          "status": "refused",
+          "to": "parts.agent",
+          "rule": "privileged_container",
+          "note": "a privileged container is refused; isolation defaults to deny"
+        },
+        {
+          "object": "services.cache",
+          "status": "mapped_with_loss",
+          "to": "parts.cache",
+          "note": "a cache engine deployed by the source becomes a need on key_value_store; the engine is kept as a required engine"
+        },
+        {
+          "object": "services.api.depends_on[0]",
+          "status": "mapped",
+          "to": "links[5]",
+          "note": "a dependency on the cache: a link carrying key_value_store.put"
+        }
+      ]
+    }
+  ]
+}

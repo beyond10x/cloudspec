@@ -81,6 +81,19 @@ file per object plus `coverage.json` (not a manifest: apply the `.yaml` files on
 its own output: no secret or egress reference the input does not declare, no secret value. A
 refused object stops the run with exit 1; `coverage.json` is still written and names the rule.
 
+`translate` reads two bundle formats of agenticspec. In the newer one (a volume claim with `mount`,
+an object in `packing.document.external` or an ingress entry per export) an ingress entry with no
+`bind` is bound to loopback, with no `unit` it belongs to the core unit and with no `part` to the
+control part, and its `protocol` names the Service port; in the older one a missing bind means
+every address. `fixtures/agenticspec/workstation/` is a bundle of the newer format written by
+agenticspec: it is refused for its agent units, their agent documents and the roles its units ask
+for, which this slice does not map yet, and its coverage report names each.
+
+Network rules are NetworkPolicies, default deny: one per namespace, plus one allow per served port
+on every address (from any source), per link between two units and per egress destination with an
+IP or CIDR address (`fixtures/agenticspec/network/`);
+`coverage.json` names each link and destination that got no rule, and why.
+
 For an image built on the cluster's nodes and never pushed (a k3d cluster with an imported image),
 the bundle's binding says `target.images: local` and every container gets `imagePullPolicy:
 Never`. `--image-pull <always|if-not-present|never>` overrides it, or sets it for an architecture
@@ -110,6 +123,21 @@ The check also runs alone:
 ```console
 cargo run -p cloudspec -- check kubernetes --dir manifests --declared control-plane-server.yaml
 ```
+
+`render html` draws an architecture as one self-contained HTML page: scopes as regions, parts
+with their ports, links labelled with what they carry, and, when given, the refusals of a check
+result, the transports a binding picks for session ports and the coverage report. The page holds
+its stylesheet, script and SVG inline and loads nothing from the network:
+
+```console
+cargo run -p cloudspec -- render html --from fixtures/render/shop.yaml \
+  --coverage fixtures/render/shop.coverage.json --check fixtures/render/shop.check.json \
+  --binding fixtures/render/shop.binding.yaml --out shop.html
+```
+
+`--from` also takes a bundle, translated in memory; its coverage is then listed unless
+`--coverage` names a file. Without `--check`, the page marks each required `use` port that no
+link leaves from as `use_unresolved` itself.
 
 ## Develop
 

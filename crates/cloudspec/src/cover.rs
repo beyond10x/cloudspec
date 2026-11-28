@@ -111,6 +111,15 @@ struct Report<'a> {
     steps: &'a [Step],
 }
 
+/// The report as a JSON value, as `write` writes it.
+pub fn to_json(steps: &[Step]) -> Result<serde_json::Value, String> {
+    serde_json::to_value(Report {
+        format: "cloudspec-coverage/1",
+        steps,
+    })
+    .map_err(|e| e.to_string())
+}
+
 pub fn write(path: &Path, steps: &[Step]) -> Result<(), String> {
     let report = Report {
         format: "cloudspec-coverage/1",

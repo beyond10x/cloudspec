@@ -5,7 +5,15 @@
 //! cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
 //!     [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]...
 //! cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>
+//! cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
+//!     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
 //! ```
+//!
+//! `render html` writes one self-contained page (`src/render/`): the architecture's scopes as
+//! regions, its parts, ports and links, the refusals of a check result, a binding's session
+//! transports and the coverage report. Given a bundle, it translates it in memory and lists that
+//! translation's coverage unless `--coverage` names a file. `--model` also writes the page model
+//! (`agenticspec-render-model/1`) as JSON.
 //!
 //! The architecture is written in the `cloudspec-architecture/1` document form of
 //! `docs/layers.md` § Layout, since `blocks/` does not exist yet. Constructs used:
@@ -15,10 +23,13 @@
 //! - `parts`: a map from a name to `{block, ...fields}` with the blocks `scope` (layer 3),
 //!   `workloads` (layer 5; `kind: service`, `replicas`, `image` as `name@sha256:<digest>`,
 //!   `claims` `{cpu_millis, memory_mib}`, `isolation`, `ports` (a number: served on every
-//!   address; `{port, bind: loopback}`: loopback only), `checks` `{<name>: {kind: http, path,
+//!   address; `{port, bind: loopback | all, name, protocol}`: loopback only or every address, with
+//!   the Service port's name and protocol when the source names them), `checks` `{<name>: {kind: http, path,
 //!   port} | {kind: exec, command, port}}`, `secrets` by name, `egress` as a name or `{name, to,
-//!   carries, link}`), `resources` (layer 4; `kind: volume`, `access`, `size`, `sharing`,
-//!   `mount`) and `actors` (layer 13; `kind`, `external`);
+//!   carries, link, named, unresolved, address}` (`address`: a CIDR, an IP, host:port or
+//!   `{namespace, labels}`), `network: isolated` when the workload requires network isolation),
+//!   `resources` (layer 4; `kind: volume`, `access`, `size`, `sharing`, `mount`) and `actors`
+//!   (layer 13; `kind`, `external`);
 //! - an external part: `external: true`, never deployed, with `reach` `{address}` or `{name}`
 //!   when declared; a principal is an `actors` part, any other keeps its source block;
 //! - containment: `in: <scope part>` on a workload, `per: <workload part>` on a volume (one copy
@@ -35,6 +46,7 @@
 mod check;
 mod cover;
 mod generate;
+mod render;
 mod translate;
 mod yaml;
 
@@ -48,7 +60,9 @@ const USAGE: &str = "usage:
   cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
   cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
       [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]...
-  cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>";
+  cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture>
+  cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
+      [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -79,8 +93,48 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         ["translate", "agenticspec"] => translate_cmd(rest),
         ["generate", "kubernetes"] => generate_cmd(rest),
         ["check", "kubernetes"] => check_cmd(rest),
+        ["render", "html"] => render_cmd(rest),
         _ => Err(USAGE.into()),
     }
+}
+
+fn read_json(path: &str) -> Result<serde_json::Value, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))
+}
+
+fn render_cmd(args: &[String]) -> Result<ExitCode, String> {
+    let from = need(args, "--from")?;
+    let out = PathBuf::from(need(args, "--out")?);
+    let mut steps = Vec::new();
+    let (arch, _, _) = architecture(&from, &mut steps)?;
+    if cover::report_refused(&steps) {
+        return Ok(ExitCode::from(1));
+    }
+    let coverage = match flag(args, "--coverage") {
+        Some(p) => Some(read_json(&p)?),
+        None if !steps.is_empty() => Some(cover::to_json(&steps)?),
+        None => None,
+    };
+    let check = flag(args, "--check").map(|p| read_json(&p)).transpose()?;
+    let binding = flag(args, "--binding")
+        .map(|p| yaml::load(Path::new(&p)).map(|(v, _)| v))
+        .transpose()?;
+    let page = render::map::page(
+        &arch,
+        &render::map::Inputs {
+            coverage: coverage.as_ref(),
+            check: check.as_ref(),
+            binding: binding.as_ref(),
+        },
+    );
+    if let Some(m) = flag(args, "--model") {
+        let mut text = serde_json::to_string_pretty(&page).map_err(|e| e.to_string())?;
+        text.push('\n');
+        std::fs::write(&m, text).map_err(|e| format!("{m}: {e}"))?;
+    }
+    std::fs::write(&out, render::render(&page)).map_err(|e| format!("{}: {e}", out.display()))?;
+    Ok(ExitCode::SUCCESS)
 }
 
 fn translate_cmd(args: &[String]) -> Result<ExitCode, String> {
@@ -209,7 +263,8 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         }
     }
     let pull = pull(image_pull.as_deref(), images.as_deref(), tags)?;
-    let (manifests, step) = generate::generate(&arch, &yaml::sha256(text.as_bytes()), &pull)?;
+    let net = generate::network::target(&yaml::load(Path::new(&from))?.0)?;
+    let (manifests, step) = generate::generate(&arch, &yaml::sha256(text.as_bytes()), &pull, &net)?;
     steps.push(step);
     cover::write(&out.join("coverage.json"), &steps)?;
     if cover::report_refused(&steps) {

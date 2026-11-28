@@ -1,0 +1,100 @@
+format: cloudspec-architecture/1
+architecture: shop
+summary: A hand-written neutral architecture for the page renderer. An operator scope holds a tenant scope, which holds one sandbox per agent; a public endpoint on the border reaches the shop API, which calls the agent, publishes to a stream and needs a key-value store; the agent uses a speech engine over two parallel links; one use port has no link.
+parts:
+  operator:
+    block: scope
+  tenant-a:
+    block: scope
+    in: operator
+  sandbox:
+    block: scope
+    in: tenant-a
+    per: agent
+  customer:
+    block: actors
+    kind: human
+    external: true
+  public:
+    block: endpoints
+    kind: public
+    protocol: https
+  api:
+    block: workloads
+    kind: service
+    role: gateway
+    in: tenant-a
+    package: shop-api
+    replicas: 2
+    scale:
+      min: 2
+      max: 6
+      signal: cloud.requests_per_second
+    ports:
+    - {name: web, direction: in, kind: public_channel, contract: http/1, required: true}
+    - {name: assist, direction: out, kind: use, contract: shop.assist/1, required: true}
+    - {name: orders, direction: out, kind: use, contract: orders/1, required: true}
+    - {name: placed, direction: out, kind: publish, contract: shop.order_placed/1, required: true}
+    - {name: cache, direction: out, kind: need, contract: key_value_store/1, required: true}
+    - {name: api_key, direction: out, kind: secret, contract: payment_key, required: true}
+    - {name: latency, direction: out, kind: metric, contract: cloud.request_latency, required: false}
+  agent:
+    block: workloads
+    kind: agent
+    role: assistant
+    in: sandbox
+    package: shop-agent
+    replicas:
+      value: 1
+      vary: [1, 4]
+    ports:
+    - {name: assist, direction: in, kind: command, contract: shop.assist/1, required: true}
+    - {name: call, direction: in, kind: session, contract: media_session/1, required: true}
+    - {name: stt, direction: out, kind: use, contract: speech_to_text/1, required: true}
+    - {name: stt_backup, direction: out, kind: use, contract: speech_to_text/1, required: false}
+  stt-engine:
+    block: workloads
+    kind: service
+    role: speech_to_text
+    in: tenant-a
+    package: stt
+    replicas: 1
+    ports:
+    - {name: audio, direction: in, kind: session, contract: speech_to_text/1, required: true}
+  worker:
+    block: workloads
+    kind: service
+    role: fulfilment
+    in: tenant-a
+    package: shop-worker
+    replicas: 1
+    ports:
+    - {name: placed, direction: in, kind: event, contract: shop.order_placed/1, required: true}
+  events:
+    block: stream
+    in: tenant-a
+    retention: 7d
+    floor:
+      order: per_key
+      delivery: at_least_once
+  cache:
+    block: key_value_store
+    in: tenant-a
+    engines:
+      required: [valkey]
+      refused: [memcached]
+    floor:
+      durability: zone
+      consistency: strong
+links:
+- {from: customer, to: public, carries: https}
+- {from: public, to: api, carries: http/1, to_port: web}
+- {from: api, to: agent, carries: shop.assist/1, from_port: assist, to_port: assist}
+- {from: api, to: events, carries: stream.append, from_port: placed}
+- {from: worker, to: events, carries: stream.read}
+- {from: api, to: cache, carries: key_value_store.put, from_port: cache}
+- {from: agent, to: stt-engine, carries: speech_to_text/1, from_port: stt, to_port: audio}
+- {from: agent, to: stt-engine, carries: speech_to_text/1, from_port: stt_backup, to_port: audio}
+border:
+- customer
+- public

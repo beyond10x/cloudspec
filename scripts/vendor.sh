@@ -1,15 +1,18 @@
 #!/bin/sh
 # Vendor the cloud blocks into another ESS system (docs/boundary.md, decision D2 A).
 #
-#   scripts/vendor.sh [--ref COMMIT | --worktree] <system> <out-dir>
+#   scripts/vendor.sh [--ref COMMIT | --worktree] [--exclude PATH]... <system> <out-dir>
 #       Write a copy of the domain files and components.yaml of blocks/, renamed `cloud.` to
-#       `<system>.` (domain identifiers only: `cloud.<domain>` for a domain of blocks/system.yaml),
-#       to <out-dir>/<N>-<layer>/<block>.yaml, and <out-dir>/cloud.lock with the source and the
-#       SHA-256 of every source and output file. The source is blocks/ at COMMIT (default HEAD),
-#       or the working tree with --worktree.
+#       `<system>.` (domain identifiers only: `cloud.<domain>` for a domain of blocks/system.yaml)
+#       and `wire: cloud` to `wire: <system>`, to <out-dir>/<N>-<layer>/<block>.yaml, and
+#       <out-dir>/cloud.lock with the source, the excluded paths and the SHA-256 of every source
+#       and output file. The source is blocks/ at COMMIT (default HEAD), or the working tree with
+#       --worktree. --exclude names a file relative to blocks/ (`13-actors/actors.yaml`,
+#       `components.yaml`) that is neither written nor listed; it may be given more than once.
 #   scripts/vendor.sh --check <out-dir>
 #       Exit non-zero when a file of <out-dir> differs from the lock, a listed file is missing or
-#       an unlisted one is there, or a fresh run from the source the lock names differs.
+#       an unlisted one is there, or a fresh run from the source and with the excludes the lock
+#       names differs.
 #
 # The consumer writes its own system.yaml and ess-inputs.yaml, in <out-dir> or above it, and lists
 # the output files there; --check leaves those two files of <out-dir> alone.
@@ -43,10 +46,17 @@ generate() {
   domains="$(sed -n 's/^  - cloud\.\([a-z_][a-z0-9_]*\)$/\1/p' "$tmp/system.yaml" | paste -sd'|' -)"
   [ -n "$domains" ] || die "blocks/system.yaml lists no domain"
   files="$(sed -n 's/^  - //p' "$tmp/ess-inputs.yaml" | grep -E '^[0-9]+-[a-z0-9-]+/[a-z0-9_-]+\.yaml$|^components\.yaml$')"
+  for x in $excludes; do
+    printf '%s\n' "$files" | grep -qxF "$x" || die "--exclude $x names no file of blocks/ess-inputs.yaml"
+  done
+  if [ -n "$excludes" ]; then
+    files="$(printf '%s\n' "$files" | grep -vxF "$excludes" || true)"
+  fi
   {
-    echo "format cloudspec-vendor/1"
+    echo "format cloudspec-vendor/2"
     echo "$4"
     echo "system $g_sys"
+    for x in $excludes; do echo "exclude $x"; done
   } > "$tmp/lock"
   for f in $files; do
     mkdir -p "$tmp/src/$(dirname "$f")" "$tmp/out/$(dirname "$f")"
@@ -56,7 +66,9 @@ generate() {
     else
       sed -E -e ':a' \
         -e "s/(^|[^A-Za-z0-9_.])cloud\\.($domains)([^A-Za-z0-9_]|\$)/\\1$g_sys.\\2\\3/g" \
-        -e 'ta' "$tmp/src/$f" > "$tmp/out/$f"
+        -e 'ta' \
+        -e "s/^([[:space:]]*wire:[[:space:]]*)cloud([[:space:]]*(#.*)?)\$/\\1$g_sys\\2/" \
+        "$tmp/src/$f" > "$tmp/out/$f"
     fi
     echo "source $(sha256 "$tmp/src/$f") blocks/$f" >> "$tmp/lock"
     echo "output $(sha256 "$tmp/out/$f") $f" >> "$tmp/lock"
@@ -75,6 +87,9 @@ if [ "${1:-}" = --check ]; then
   lock="$out/cloud.lock"
   [ -f "$lock" ] || die "no $lock"
   bad=0
+  format="$(sed -n 's/^format //p' "$lock")"
+  [ "$format" = cloudspec-vendor/2 ] || die "$lock is $format, not cloudspec-vendor/2: vendor again"
+  excludes="$(sed -n 's/^exclude //p' "$lock")"
   sys="$(sed -n 's/^system //p' "$lock")"
   srcline="$(sed -n -e '/^commit /p' -e '/^worktree /p' "$lock")"
   [ -n "$sys" ] && [ -n "$srcline" ] || die "$lock names no system or source"
@@ -121,11 +136,21 @@ if [ "${1:-}" = --check ]; then
 fi
 
 src=""
-case "${1:-}" in
-  --ref) [ $# -ge 2 ] || die "--ref needs a commit"; src="$(git -C "$root" rev-parse --verify "$2^{commit}")" || die "no commit $2"; shift 2 ;;
-  --worktree) src=worktree; shift ;;
-esac
-[ $# -eq 2 ] || die "usage: scripts/vendor.sh [--ref COMMIT | --worktree] <system> <out-dir>"
+excludes=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --ref) [ $# -ge 2 ] || die "--ref needs a commit"; src="$(git -C "$root" rev-parse --verify "$2^{commit}")" || die "no commit $2"; shift 2 ;;
+    --worktree) src=worktree; shift ;;
+    --exclude)
+      [ $# -ge 2 ] || die "--exclude needs a path relative to blocks/"
+      printf '%s\n' "$2" | grep -Eq '^([0-9]+-[a-z0-9-]+/[a-z0-9_-]+|components)\.yaml$' || die "--exclude $2 is not <N>-<layer>/<block>.yaml or components.yaml"
+      excludes="$(printf '%s\n%s\n' "$excludes" "$2" | sed '/^$/d' | sort -u)"
+      shift 2 ;;
+    -*) die "unknown option $1" ;;
+    *) break ;;
+  esac
+done
+[ $# -eq 2 ] || die "usage: scripts/vendor.sh [--ref COMMIT | --worktree] [--exclude PATH]... <system> <out-dir>"
 sys="$1"
 out="$2"
 printf '%s\n' "$sys" | grep -Eq '^[a-z][a-z0-9_]*$' || die "system name $sys is not [a-z][a-z0-9_]*"

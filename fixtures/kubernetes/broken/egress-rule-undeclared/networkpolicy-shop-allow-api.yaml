@@ -1,0 +1,26 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api
+  namespace: shop
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: api
+  annotations:
+    cloudspec/part: api
+    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    cloudspec/source-path: parts.api
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: api
+  policyTypes:
+  - Egress
+  egress:
+  - to:
+    - ipBlock:
+        cidr: 192.0.2.0/24
+    ports:
+    - protocol: TCP
+      port: 443

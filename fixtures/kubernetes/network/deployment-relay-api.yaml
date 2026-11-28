@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: relay
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: api
+  annotations:
+    cloudspec/part: api
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4
+    cloudspec/source-path: units.api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: api
+      annotations:
+        cloudspec/part: api
+        cloudspec/source-format: agenticspec-deployment/1
+        cloudspec/source-digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4
+        cloudspec/source-path: units.api
+        egress.cloudspec/destinations: archive,audit
+    spec:
+      containers:
+      - name: api
+        image: registry.example/api@sha256:7777777777777777777777777777777777777777777777777777777777777777
+        ports:
+        - containerPort: 9000
+        resources:
+          requests:
+            cpu: 200m
+            memory: 128Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 9000

@@ -216,8 +216,8 @@
         "digest": "sha256:f6761d6aec56119f870911f3771a337aa1b2ee6d7acd4b54f92a08a98c5f1e60"
       },
       "counts": {
-        "mapped": 14,
-        "mapped_with_loss": 3,
+        "mapped": 20,
+        "mapped_with_loss": 5,
         "refused": 0
       },
       "entries": [
@@ -314,6 +314,49 @@
           "status": "mapped",
           "to": "Service gateway",
           "note": ""
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.edge.network",
+          "status": "mapped",
+          "to": "NetworkPolicy edge/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.gateway.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy edge/allow-gateway ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "links[0].network",
+          "status": "mapped",
+          "to": "NetworkPolicy edge/allow-gateway ingress[0]",
+          "note": "from outside the cluster: allowed by the target's declared ingress"
+        },
+        {
+          "object": "links[1].network",
+          "status": "mapped",
+          "note": "to a part that is no unit: no rule from the link; an egress entry of the source decides"
+        },
+        {
+          "object": "links[2].network",
+          "status": "mapped",
+          "note": "to a part that is no unit: no rule from the link; an egress entry of the source decides"
+        },
+        {
+          "object": "parts.gateway.egress[0]",
+          "status": "mapped_with_loss",
+          "note": "address is a host name: a NetworkPolicy holds no host name; no rule written"
+        },
+        {
+          "object": "parts.gateway.egress[1]",
+          "status": "mapped_with_loss",
+          "note": "destination has no address: no rule written"
         }
       ]
     }

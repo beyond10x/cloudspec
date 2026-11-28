@@ -6,6 +6,11 @@
 //! in the namespace of the scope it is `in`; a Service only for the ports it serves on every
 //! address (a port bound to loopback gets none). An external part is never deployed. Every object
 //! carries its source (format, digest, object path) as annotations.
+//!
+//! The network rules of the units (default deny, one allow rule per link and per addressed egress
+//! destination) are written by [`network`].
+
+pub mod network;
 
 use std::collections::BTreeMap;
 
@@ -112,11 +117,61 @@ fn served(p: &Value) -> Option<(Vec<u64>, Vec<u64>)> {
     Some((all, lo))
 }
 
+/// The Service ports of a workload: `port` and `targetPort`, a `name` from the port's own name
+/// (lower case, any other character than a letter, a digit or `-` as `-`; unique, else with the
+/// port appended; `port-<n>` when the Service has several ports and the port has no name), and
+/// `appProtocol` when the port's protocol is `http` or `https`.
+fn service_ports(p: &Value, ports: &[u64]) -> Vec<Value> {
+    let own = |port: u64, k: &str| {
+        seq(p.get("ports"))
+            .iter()
+            .filter(|x| at(x, &["port"]).and_then(Value::as_u64) == Some(port))
+            .find_map(|x| str_at(x, &[k]))
+    };
+    let mut used = std::collections::BTreeSet::new();
+    ports
+        .iter()
+        .map(|&x| {
+            let mut m = Mapping::new();
+            let label: Option<String> = own(x, "name")
+                .map(|v| {
+                    v.to_lowercase()
+                        .chars()
+                        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+                        .collect::<String>()
+                        .trim_matches('-')
+                        .to_owned()
+                })
+                .filter(|v| !v.is_empty() && v.len() <= 50);
+            let name = match label {
+                Some(v) if !used.contains(&v) => Some(v),
+                Some(v) => Some(format!("{v}-{x}")),
+                None => (ports.len() > 1).then(|| format!("port-{x}")),
+            };
+            if let Some(v) = name {
+                used.insert(v.clone());
+                m.insert(s("name"), s(&v));
+            }
+            m.insert(s("port"), n(x));
+            m.insert(s("targetPort"), n(x));
+            if let Some(proto @ ("http" | "https")) = own(x, "protocol") {
+                m.insert(s("appProtocol"), s(proto));
+            }
+            Value::Mapping(m)
+        })
+        .collect()
+}
+
 fn serves(p: &Value) -> bool {
     served(p).is_some_and(|(all, _)| !all.is_empty())
 }
 
-pub fn generate(arch: &Value, digest: &str, pull: &Pull) -> Result<(Vec<Manifest>, Step), String> {
+pub fn generate(
+    arch: &Value,
+    digest: &str,
+    pull: &Pull,
+    net: &network::Target,
+) -> Result<(Vec<Manifest>, Step), String> {
     if str_at(arch, &["format"]) != Some(FORMAT) {
         return Err(format!("the input is not {FORMAT}"));
     }
@@ -206,6 +261,12 @@ pub fn generate(arch: &Value, digest: &str, pull: &Pull) -> Result<(Vec<Manifest
                 &format!("Service {to}"),
                 "reaches the target's served ports",
             );
+        } else if network::between_units(arch, l) {
+            step.loss(
+                &format!("links[{i}]"),
+                None,
+                "the target serves no port: no Service; its network rule allows the whole unit",
+            );
         } else {
             step.loss(
                 &format!("links[{i}]"),
@@ -226,6 +287,7 @@ pub fn generate(arch: &Value, digest: &str, pull: &Pull) -> Result<(Vec<Manifest
             );
         }
     }
+    network::rules(arch, digest, net, &mut step, &mut out);
     out.sort_by(|a, b| a.file.cmp(&b.file));
     Ok((out, step))
 }
@@ -556,15 +618,7 @@ fn workload(
                     "spec",
                     map([
                         ("selector", selector),
-                        (
-                            "ports",
-                            list(
-                                ports
-                                    .iter()
-                                    .map(|x| map([("port", n(*x)), ("targetPort", n(*x))]))
-                                    .collect(),
-                            ),
-                        ),
+                        ("ports", list(service_ports(p, &ports))),
                     ]),
                 ),
             ]),
