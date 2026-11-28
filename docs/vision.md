@@ -25,8 +25,11 @@ Blocks sit in layers and name only lower layers.
   `weft:docs/layers.md:51-60`), held by `weft:tools/check-layers.sh` (`task layers`). agenticspec's
   blocks in 11 layers with the same check (`agenticspec:blocks/ess-inputs.yaml`,
   `agenticspec:AGENTS.md` § Building blocks).
-- Missing: the ESS system `cloud` in `blocks/`; the tenancy cut (`boundary.md` § Coupling, D1);
-  a way for weft to load the blocks (`boundary.md` § ESS, E1-E3, D2).
+- Missing: the ESS system `cloud` in `blocks/`, in the layers of [`layers.md`](layers.md): at the
+  bottom the protocols (http, grpc, tcp, udp, websocket, sip) and the contracts of managed
+  services (record, key-value, artifact, semantic and graph stores, a queue, a SIP registrar, a SIP
+  outbound proxy), each with operations, guarantees and KPIs; the tenancy cut (`boundary.md`
+  § Coupling, D1); a way for weft to load the blocks (`boundary.md` § ESS, E1-E3, D2).
 
 ## 2. KPIs everywhere
 
@@ -193,3 +196,17 @@ Any source that declares agents is translated into it; which runtime serves it i
   `agent` source kind (`weft:ess/6-delivery/deployments.yaml:26-35`).
 - Missing: the agent workload kind in the blocks; inbound translators that map a source's agents
   to it.
+
+## 15. Read by metaspec
+
+metaspec, the app over orgspec, agenticspec and cloudspec, draws and measures a pack by its
+layout: the ESS system in `blocks/`, `kpis/catalogue.yaml`, the composed documents with `parts`,
+`links` and `border`, the broken documents (one per rule), and the checker's JSON. cloudspec keeps
+the layout orgspec and agenticspec share ([`layers.md`](layers.md) § Layout), so metaspec reads it
+with no work on either side.
+
+- Exists: the layout in orgspec (`blocks/`, `kpis/catalogue.yaml`, `organizations/`,
+  `organizations/broken/`, `orgspec check --json`) and in agenticspec (`blocks/`, `kpis/`,
+  `architectures/`).
+- Missing: every one of these paths in cloudspec (`story:blocks-skeleton`, `story:kpis-catalogue`,
+  `story:checker-json`).

@@ -9,6 +9,7 @@ relations:
 - serves: vision:cloudspec
 - depends_on: story:architecture-format-constructs
 - depends_on: story:agent-workload-kind
+- informed_by: epic:service-contracts
 revision: 4
 ---
 ## Epic
