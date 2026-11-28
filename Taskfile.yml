@@ -29,11 +29,12 @@ tasks:
       - npm run build
 
   site:serve:
-    desc: Serve the site task site built (website/build) on http://127.0.0.1:3000/cloudspec/ until stopped; another port with task site:serve PORT=<n>. No build; run without slot.
+    desc: Serve the site task site built (website/build) on http://127.0.0.1:3000/cloudspec/ until stopped; another port with task site:serve PORT=<n>. Runs npm ci first when website/node_modules lacks docusaurus (a build on another machine brings back website/build only). No build; run without slot.
     dir: website
     vars:
       PORT: '{{.PORT | default "3000"}}'
     cmds:
+      - test -x node_modules/.bin/docusaurus || npm ci
       - npm run serve -- --host 127.0.0.1 --port {{.PORT}} --no-open
 
   check:format:
