@@ -37,7 +37,7 @@ plays a contract on a placement. A part that uses a contract holds a **contract 
 | 5 | workloads | `workloads` (with the kinds `agent` and `ess_system` and the workload ports), `claims` | 0-5 | `epic:building-blocks`, `story:agent-workload-kind`, `story:workload-ports`, `story:ess-system-workload` |
 | 6 | platform | `scheduling`, `identity`, `secrets`, `observability`, `limits` | 0-6 | `epic:building-blocks` |
 | 7 | edge | `edge` (endpoints, entry-point certificates) | 0-7 | `epic:building-blocks`; certificate port C4: `epic:realization` |
-| 8 | services | `services` (engines, offerings, service instances, service bindings, backups, restores) | 0-8 | `epic:building-blocks`, `epic:service-contracts` |
+| 8 | services | `services` (engines, offerings, service instances, service bindings, backups, restores), `credentials` (the credential pool: members by secret name, sessions bound by an ordered pick) | 0-8 | `epic:building-blocks`, `epic:service-contracts` |
 | 9 | composition | `architecture` (architecture, revision, environment, component, link, config, scale setting, route, component workload, group) | 0-9 | `epic:simulation-and-search` (format and check), `epic:translation` (constructs) |
 | 10 | runtimes | `runtime`, `binding` (role or contract to runtime or service, admission) | 0-10 | `epic:runtimes` |
 | 11 | translation | `deployments` (translator, source, translation, coverage entry, plan, release, drift) | 0-11 | `epic:translation`, `epic:ingestion` |
@@ -103,7 +103,8 @@ Workloads:
   [Rules, each refused by name](layers/workload-ports.md#rules-each-refused-by-name),
   [Frontends](layers/workload-ports.md#frontends) with
   [The files lowering](layers/workload-ports.md#the-files-lowering),
-  [ESS systems](layers/workload-ports.md#ess-systems).
+  [ESS systems](layers/workload-ports.md#ess-systems),
+  [Model routes](layers/workload-ports.md#model-routes).
 - [6. Platform](layers/platform.md): [Limits](layers/platform.md#limits),
   [Spread](layers/platform.md#spread).
 
@@ -114,11 +115,13 @@ Reaching the parts:
   [Endpoints below HTTP](layers/edge.md#endpoints-below-http),
   [Endpoints at a node's address](layers/edge.md#endpoints-at-a-nodes-address),
   [Host network](layers/edge.md#host-network).
-- [8. Services](layers/services.md): managed services by name.
+- [8. Services](layers/services.md): managed services by name;
+  [Credential pool](layers/services.md#credential-pool).
 
 The composition and above:
 
 - [9. Composition, groups and journeys](layers/composition.md): [Groups](layers/composition.md#groups),
+  [Groups that provide a contract](layers/composition.md#groups-that-provide-a-contract),
   [Journeys and single points of failure](layers/composition.md#journeys-and-single-points-of-failure).
 - [Layout](layers/layout.md): the files of a pack, the fields of an architecture, the check's
   answer, the coverage report, the manifest check.

@@ -20,6 +20,7 @@ mod config;
 mod contracts;
 mod esssystem;
 mod frontends;
+mod gateway;
 mod groups;
 mod host;
 mod journeys;

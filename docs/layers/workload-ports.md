@@ -300,3 +300,41 @@ revision; the runtime loads it from there.
 `architectures/ess-system.yaml` has two: one runs a domain and provides a hosted contract on its
 command port, which a service uses; one runs a whole system and names its runtime need in
 `needs`.
+
+`architectures/model-gateway.yaml` runs the credential pool of `blocks/` (§ Credential pool) as a
+domain: `{path: blocks, domain: credentials}`, its repository and revision placeholders a
+deployment replaces.
+
+## Model routes
+
+A model gateway is a workload that provides `model_endpoint` and has one out port of kind
+`need` on `model_endpoint` per upstream. Which model goes where is typed configuration of the
+format table, the field `routes` of the kinds `service` and `process`:
+
+| field | what | example |
+|---|---|---|
+| `model` | the model name a caller asks for | `chat` |
+| `upstream` | the upstream it goes to: the name of an out port of kind `need` on `model_endpoint` of the part | `hosted` |
+| `upstream_model` | the model name that upstream expects; the same as `model` when absent | `chat-large-2` |
+
+```yaml
+gateway:
+  kind: service
+  ports:
+  - {name: models, direction: in, kind: session, contract: model_endpoint/1}
+  - {name: hosted, direction: out, kind: need, contract: model_endpoint/1}
+  provides:
+  - {contract: model_endpoint/1, port: models}
+  routes:
+  - {model: chat, upstream: hosted, upstream_model: chat-large-2}
+```
+
+- `cloudspec check` refuses a route whose `upstream` names no such port
+  (`route_upstream_unknown`, naming the part and the route's `upstream`), and `routes` that is
+  no list or an entry that is not `{model, upstream, upstream_model?}` with each a non-empty text
+  (`unknown_value`).
+- A route needs no runtime port of its own: it is configuration the gateway reads, and each
+  upstream is a need that names its own (§ Derived runtime ports).
+- The program that serves the routes is not part of the architecture; a deployment binding gives
+  it. `architectures/model-gateway.yaml` routes two models to one hosted upstream;
+  `architectures/broken/route_upstream_unknown.yaml` is the broken architecture of the rule.

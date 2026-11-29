@@ -233,7 +233,7 @@ pub(super) fn named(
 
 /// A contract named at `at` (`<name>` or `<name>/<major>`): `unknown_contract` or
 /// `contract_version`; the contract when it is known and loaded.
-fn known<'a>(
+pub(super) fn known<'a>(
     c: &mut Checker,
     named: &'a Named,
     pn: &str,
@@ -353,6 +353,10 @@ pub(super) fn part(c: &mut Checker, named: &Named, pn: &str, p: &Value) {
         if let Some(f) = p.get("floor") {
             guarantees(c, k, pn, &format!("{pp}.floor"), f);
         }
+    }
+    // A group's provides has a form of its own, `{contract, via}` (`groups.rs`).
+    if super::groups::is_group(p) {
+        return;
     }
     let Some(v) = p.get("provides") else { return };
     let Some(list) = v.as_sequence() else {
