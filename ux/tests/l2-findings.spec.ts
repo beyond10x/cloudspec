@@ -57,8 +57,11 @@ for (const vp of gating) {
         const src = f.getAttribute('src');
         if (Math.abs(r.width - inner) > 1) out.push(`${src}: ${Math.round(r.width)} wide in a column of ${Math.round(inner)}`);
         const d = f.contentDocument!;
-        const h = d.documentElement.scrollHeight;
-        if (Math.abs(r.height - h) > 2) out.push(`${src}: ${Math.round(r.height)} high for a document of ${h}`);
+        // The height of what the document holds: its body with its margins (scrollHeight is never
+        // less than the frame, so a frame taller than its drawing would pass).
+        const bs = getComputedStyle(d.body);
+        const h = Math.ceil(d.body.getBoundingClientRect().height + parseFloat(bs.marginTop) + parseFloat(bs.marginBottom));
+        if (Math.abs(r.height - h) > 2) out.push(`${src}: ${Math.round(r.height)} high for a drawing of ${h}`);
         const svg = d.querySelector('svg.graph');
         if (svg && svg.getBoundingClientRect().right > d.documentElement.clientWidth + 1)
           out.push(`${src}: graph ends at ${Math.round(svg.getBoundingClientRect().right)} in ${d.documentElement.clientWidth}`);
@@ -341,37 +344,148 @@ for (const path of WRAP_PAGES) {
 
 // UXF-014: a framed drawing paints the canvas of the page that holds it and takes its surface, text
 // and font, in both themes: no box of another colour inside the page.
-for (const theme of ['light', 'dark'] as const) {
-  test(`UXF-014 a drawing takes the page's colours and font in the ${theme} theme`, async ({ browser }) => {
-    const page = await open(browser, GALLERY, 1440, 900, theme, theme);
+for (const path of EMBEDDING) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`UXF-014 a drawing takes the page's colours and font on ${path} in the ${theme} theme`, async ({ browser }) => {
+      const page = await open(browser, path, 1440, 900, theme, theme);
+      const bad = await page.evaluate(() => {
+        const out: string[] = [];
+        const paint = (d: Document) => {
+          for (const el of [d.body, d.documentElement]) {
+            const c = getComputedStyle(el).backgroundColor;
+            if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c;
+          }
+          return 'none';
+        };
+        const token = (name: string) => {
+          const probe = document.createElement('div');
+          probe.style.backgroundColor = `var(${name})`;
+          document.body.append(probe);
+          const c = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          return c;
+        };
+        const canvas = paint(document);
+        const surface = token('--b10x-color-surface');
+        const font = getComputedStyle(document.body).fontFamily;
+        const frames = [...document.querySelectorAll('iframe')];
+        if (frames.length === 0) out.push('no frame');
+        for (const f of frames) {
+          const d = f.contentDocument!;
+          const src = f.getAttribute('src');
+          if (paint(d) !== canvas) out.push(`${src}: canvas ${paint(d)} on a page of ${canvas}`);
+          for (const card of d.querySelectorAll('.card'))
+            if (getComputedStyle(card).backgroundColor !== surface) out.push(`${src}: card ${getComputedStyle(card).backgroundColor}, the page's surface ${surface}`);
+          if (getComputedStyle(d.body).fontFamily !== font) out.push(`${src}: font ${getComputedStyle(d.body).fontFamily}`);
+        }
+        return out;
+      });
+      expect([...new Set(bad)]).toEqual([]);
+      await page.context().close();
+    });
+  }
+}
+
+// UXF-015: a flag in code (`-p`, `--coverage`) stays whole on one line, in inline code and in code
+// blocks: a command never wraps right after a dash.
+const FLAG_PAGES = ['/cloudspec/docs/getting-started', '/cloudspec/docs/cli', '/cloudspec/docs/layers/kubernetes-manifests', '/cloudspec/docs/layers/hosts'];
+for (const path of FLAG_PAGES) {
+  for (const vp of gating) {
+    test(`UXF-015 no flag in code wraps after its dash on ${path} at ${vp.name}`, async ({ browser }) => {
+      const page = await open(browser, path, vp.width, vp.height);
+      const split = await page.evaluate(() => {
+        const out: string[] = [];
+        const lines = (range: Range) => {
+          const mids = [...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.top + r.height / 2).sort((x, y) => x - y);
+          return mids.filter((m, i) => i === 0 || m - mids[i - 1] > 6).length;
+        };
+        for (const code of document.querySelectorAll('.markdown code')) {
+          // The text of the code across its nodes, and where each character lies.
+          const nodes: { node: Text; from: number }[] = [];
+          let text = '';
+          const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            nodes.push({ node: n as Text, from: text.length });
+            text += n.textContent ?? '';
+          }
+          const at = (i: number, end: boolean): [Text, number] => {
+            for (let k = nodes.length - 1; k >= 0; k--) {
+              const { node, from } = nodes[k];
+              if (end ? from < i : from <= i) return [node, i - from];
+            }
+            return [nodes[0].node, 0];
+          };
+          for (const m of text.matchAll(/(?<=^|[\s[(])--?[A-Za-z][\w-]*/g)) {
+            const range = document.createRange();
+            range.setStart(...at(m.index!, false));
+            range.setEnd(...at(m.index! + m[0].length, true));
+            if (lines(range) > 1) out.push(`"${m[0]}" in "${text.trim().slice(0, 50)}"`);
+          }
+        }
+        return [...new Set(out)];
+      });
+      expect(split).toEqual([]);
+      await page.context().close();
+    });
+  }
+}
+
+// UXF-017: a name in the first column of a table stays on one line when the table has room for it;
+// only a table marked as too narrow for whole names (table-fit.ts) breaks them at their parts.
+const NAME_PAGES = ['/cloudspec/docs/blocks/0-protocols', '/cloudspec/docs/blocks/2-infrastructure', '/cloudspec/docs/layers/resources'];
+for (const path of NAME_PAGES) {
+  for (const vp of gating) {
+    test(`UXF-017 the names of a table's first column are whole on ${path} at ${vp.name}`, async ({ browser }) => {
+      const page = await open(browser, path, vp.width, vp.height);
+      const split = await page.evaluate(() => {
+        const out: string[] = [];
+        for (const wrap of document.querySelectorAll('.markdown .b10x-table-wrap')) {
+          if (wrap.classList.contains('cloudspec-table-names') || wrap.classList.contains('cloudspec-table-tight')) continue;
+          for (const cell of wrap.querySelectorAll('tbody tr > td:first-child')) {
+            for (const code of cell.querySelectorAll('code')) {
+              const r = [...code.getClientRects()].filter((x) => x.width > 0);
+              if (r.length > 1) out.push((code.textContent ?? '').slice(0, 40));
+            }
+          }
+        }
+        return out;
+      });
+      expect(split).toEqual([]);
+      await page.context().close();
+    });
+  }
+}
+
+// UXF-016: a page says its summary once, in the lede: the first paragraph or list item of its body
+// shares less than half of the lede's words, and the body holds more than that one block.
+const ONCE_PAGES = [
+  '/cloudspec/docs/layers/actors',
+  '/cloudspec/docs/layers/evaluation',
+  '/cloudspec/docs/layers/resources',
+  '/cloudspec/docs/layers/platform',
+  '/cloudspec/docs/layers/services',
+  '/cloudspec/docs/layers/composition',
+  '/cloudspec/docs/architectures',
+  '/cloudspec/docs/blocks',
+];
+for (const path of ONCE_PAGES) {
+  test(`UXF-016 the lede is said once on ${path}`, async ({ browser }) => {
+    const page = await open(browser, path, 1440, 900);
     const bad = await page.evaluate(() => {
       const out: string[] = [];
-      const paint = (d: Document) => {
-        for (const el of [d.body, d.documentElement]) {
-          const c = getComputedStyle(el).backgroundColor;
-          if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c;
-        }
-        return 'none';
-      };
-      const token = (name: string) => {
-        const probe = document.createElement('div');
-        probe.style.backgroundColor = `var(${name})`;
-        document.body.append(probe);
-        const c = getComputedStyle(probe).backgroundColor;
-        probe.remove();
-        return c;
-      };
-      const canvas = paint(document);
-      const surface = token('--b10x-color-surface');
-      const font = getComputedStyle(document.body).fontFamily;
-      for (const f of [...document.querySelectorAll('iframe')].slice(0, 3)) {
-        const d = f.contentDocument!;
-        const src = f.getAttribute('src');
-        if (paint(d) !== canvas) out.push(`${src}: canvas ${paint(d)} on a page of ${canvas}`);
-        const card = d.querySelector('.card');
-        if (card && getComputedStyle(card).backgroundColor !== surface) out.push(`${src}: card ${getComputedStyle(card).backgroundColor}, the page's surface ${surface}`);
-        if (getComputedStyle(d.body).fontFamily !== font) out.push(`${src}: font ${getComputedStyle(d.body).fontFamily}`);
+      const words = (t: string) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2));
+      const lede = words(document.querySelector('.b10x-doc-header__lede')?.textContent ?? '');
+      const body = [...document.querySelectorAll('.theme-doc-markdown > :is(p, ul, ol, table, h2, div, iframe)')];
+      const first = body.find((e) => e.matches('p, ul, ol'));
+      if (!lede.size) out.push('no lede');
+      if (first && lede.size) {
+        const block = first.matches('p') ? first : (first.querySelector('li') ?? first);
+        const p = words(block.textContent ?? '');
+        const shared = [...lede].filter((w) => p.has(w)).length / lede.size;
+        if (shared >= 0.5) out.push(`the first ${block.tagName.toLowerCase()} repeats ${Math.round(shared * 100)} % of the lede's words`);
       }
+      const text = body.map((e) => e.textContent ?? '').join(' ').trim();
+      if (text.split(/\s+/).length < 30) out.push(`the body holds ${text.split(/\s+/).length} words`);
       return out;
     });
     expect(bad).toEqual([]);
