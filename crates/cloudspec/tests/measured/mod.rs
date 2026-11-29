@@ -710,3 +710,297 @@ fn the_formats_and_the_command_are_documented() {
         "the usage names compare: {err}"
     );
 }
+
+/// `cloudspec compare` of the example snapshot, text and `--json`, as the binary printed them
+/// before held-session figures and figures without a KPI were compared:
+/// `fixtures/measured/journeys.compare.txt` and `journeys.compare.json`, copies not regenerated;
+/// the JSON names the paths and the version as `<snapshot>`, `<simulated>`, `<tolerance>` and
+/// `<version>`.
+#[test]
+fn a_snapshot_without_session_figures_or_values_without_a_kpi_compares_to_the_same_bytes() {
+    let (m, s, t) = (fx(SNAPSHOT), fx(SIMULATED), fx(TOLERANCE));
+    let (code, out, err) = run(&["compare", "--measured", &m, "--simulated", &s]);
+    assert_eq!(code, Some(1), "{err}");
+    let want = std::fs::read_to_string(fx("measured/journeys.compare.txt")).unwrap();
+    assert_eq!(out, want, "the text answer changed");
+    let (code, out, err) = run(&[
+        "compare",
+        "--json",
+        "--measured",
+        &m,
+        "--simulated",
+        &s,
+        "--tolerance",
+        &t,
+        "--seed",
+        "1",
+    ]);
+    assert_eq!(code, Some(0), "{err}");
+    let q = |v: &str| serde_json::to_string(v).unwrap();
+    let mut out = out;
+    for (k, v, mark) in [
+        ("measured", m.as_str(), "<snapshot>"),
+        ("simulated", s.as_str(), "<simulated>"),
+        ("tolerance", t.as_str(), "<tolerance>"),
+        ("cloudspec", env!("CARGO_PKG_VERSION"), "<version>"),
+    ] {
+        let from = format!("\"{k}\": {}", q(v));
+        assert!(out.contains(&from), "{from} in {out}");
+        out = out.replacen(&from, &format!("\"{k}\": \"{mark}\""), 1);
+    }
+    let want = std::fs::read_to_string(fx("measured/journeys.compare.json")).unwrap();
+    assert_eq!(out, want, "the JSON answer changed");
+}
+
+const MEDIA: &str = "media";
+
+/// A snapshot of `fixtures/simulate/sessions.yaml` whose part media holds `figures` (lines of
+/// YAML at the indent of a figure).
+fn session_snapshot(name: &str, figures: &str) -> String {
+    written(
+        name,
+        "snapshot.yaml",
+        &format!(
+            "format: cloudspec-measured/1\n\
+             architecture: sessions\n\
+             environment: staging\n\
+             binding: binding.yaml\n\
+             load: ../../../simulate/sessions.load.yaml\n\
+             read_at: '2026-11-21T08:15:00Z'\n\
+             window: {{start: '2026-11-20T17:00:00Z', end: '2026-11-20T18:00:00Z', length_s: 3600}}\n\
+             parts:\n\
+             \x20 {MEDIA}:\n\
+             \x20   figures:\n\
+             {figures}"
+        ),
+    )
+}
+
+/// A handwritten simulate answer of the sessions architecture: media's own figures in
+/// `per_part`, its held-session figures in `per_session` when given.
+fn session_answer(name: &str, per_session: Option<Value>) -> String {
+    let mut a = serde_json::json!({
+        "kpis": {"cloud.throughput_rps": 20.0},
+        "per_part": {MEDIA: {"cloud.saturation": 0.000313}},
+        "per_journey": {"call": {"cloud.throughput_rps": 20.0}},
+    });
+    if let Some(p) = per_session {
+        a["per_session"] = p;
+    }
+    written(name, "answer.json", &a.to_string())
+}
+
+#[test]
+fn a_part_session_figure_is_compared_with_per_session_of_the_answer() {
+    let binding = written(
+        "session-binding",
+        "binding.yaml",
+        "format: cloudspec-kpi-binding/1\n\
+         architecture: sessions\n\
+         parts:\n\
+         \x20 media:\n\
+         \x20   cloud.sessions_held_mean: {query: 'avg_over_time(sum(channels_open{part=\"media\"})[1h])', language: example-ql}\n\
+         \x20   cloud.sessions_refused_share: {query: 'sum(rate(channels_refused[1h])) / sum(rate(channels_offered[1h]))', language: example-ql}\n",
+    );
+    let snapshot = session_snapshot(
+        "session-snapshot",
+        "      cloud.sessions_held_mean: {measured: true, value: 17, unit: sessions}\n\
+         \x20     cloud.sessions_refused_share: {measured: true, value: 0.02, unit: ratio}\n\
+         \x20     cloud.saturation: {measured: true, value: 0.0003, unit: ratio}\n",
+    );
+    let (code, reports) = check(&[binding, snapshot.clone()]);
+    assert_eq!(code, Some(0), "{reports:#?}");
+
+    let held = serde_json::json!({MEDIA: {
+        "cloud.sessions_held_max": 20.0,
+        "cloud.sessions_held_mean": 16.8,
+        "cloud.sessions_held_p95": 20.0,
+        "cloud.sessions_refused_share": 0.16,
+    }});
+    let answer = session_answer("session-answer", Some(held));
+    let (code, doc) = compare_json(&["--measured", &snapshot, "--simulated", &answer]);
+    assert_eq!(code, Some(1), "the refused share is outside: {doc:#}");
+    let e = entry(&doc, "parts", Some(MEDIA), "cloud.sessions_held_mean");
+    assert_eq!(e["verdict"], "within", "{e:#}");
+    assert_eq!(num(e, "simulated"), 16.8);
+    assert_eq!(num(e, "difference"), -0.2);
+    assert_eq!(e["unit"], "sessions");
+    let e = entry(&doc, "parts", Some(MEDIA), "cloud.sessions_refused_share");
+    assert_eq!(e["verdict"], "outside", "{e:#}");
+    assert_eq!(num(e, "simulated"), 0.16);
+    let e = entry(&doc, "parts", Some(MEDIA), "cloud.saturation");
+    assert_eq!(
+        e["verdict"], "within",
+        "the part's own figure, from per_part: {e:#}"
+    );
+    assert_eq!(num(e, "simulated"), 0.000313);
+    assert_eq!(
+        doc["counts"],
+        serde_json::json!({"within": 2, "outside": 1, "not_comparable": 0}),
+        "{doc:#}"
+    );
+    let (_, out, _) = run(&["compare", "--measured", &snapshot, "--simulated", &answer]);
+    assert!(
+        out.lines().any(|l| l
+            == "parts.media cloud.sessions_held_mean: measured 17, simulated 16.8, difference -0.2, within (relative 0.25)"),
+        "{out}"
+    );
+
+    // An answer without per_session, and one whose per_session holds no media: not comparable.
+    for (case, per_session, reason) in [
+        ("no-per-session", None, "simulate reports no per_session"),
+        (
+            "other-part",
+            Some(serde_json::json!({"signalling": {"cloud.sessions_held_mean": 16.8}})),
+            "simulate reports no held part media",
+        ),
+    ] {
+        let answer = session_answer(case, per_session);
+        let (code, doc) = compare_json(&["--measured", &snapshot, "--simulated", &answer]);
+        assert_eq!(
+            code,
+            Some(0),
+            "{case}: nothing comparable is outside: {doc:#}"
+        );
+        for kpi in ["cloud.sessions_held_mean", "cloud.sessions_refused_share"] {
+            let e = entry(&doc, "parts", Some(MEDIA), kpi);
+            assert_eq!(e["verdict"], "not_comparable", "{case}: {e:#}");
+            assert_eq!(e["reason"], reason, "{case}: {e:#}");
+        }
+        let e = entry(&doc, "parts", Some(MEDIA), "cloud.saturation");
+        assert_eq!(e["verdict"], "within", "{case}: {e:#}");
+    }
+}
+
+/// `fixtures/simulate/golden/sessions.json`: the answer of `simulate --seed 1` of
+/// `fixtures/simulate/sessions.yaml` with its profile, media holding at most 20.
+#[test]
+fn a_session_figure_is_compared_with_the_per_session_simulate_prints() {
+    let snapshot = session_snapshot(
+        "golden-snapshot",
+        "      cloud.sessions_held_mean: {measured: true, value: 16.9, unit: sessions}\n\
+         \x20     cloud.sessions_held_max: {measured: true, value: 20, unit: sessions}\n",
+    );
+    let s = fx("simulate/golden/sessions.json");
+    let (code, doc) = compare_json(&["--measured", &snapshot, "--simulated", &s]);
+    assert_eq!(code, Some(0), "{doc:#}");
+    let e = entry(&doc, "parts", Some(MEDIA), "cloud.sessions_held_mean");
+    assert_eq!(e["verdict"], "within", "{e:#}");
+    assert_eq!(num(e, "simulated"), 16.751878);
+    let e = entry(&doc, "parts", Some(MEDIA), "cloud.sessions_held_max");
+    assert_eq!(e["verdict"], "within", "{e:#}");
+    assert_eq!(num(e, "difference"), 0.0);
+}
+
+/// The example snapshot with a figure the catalogue has no KPI for, kept with its value and unit
+/// beside the gap of held sessions.
+const BUSY: (&str, &str) = (
+    "      held sessions: gap-held-sessions\n",
+    "      held sessions: gap-held-sessions\n      busy channels: {reason: no KPI counts the busy channels yet, value: 12, unit: channels}\n",
+);
+
+#[test]
+fn a_no_field_figure_keeps_its_value_and_unit_and_compare_lists_it_apart_never_as_a_pass() {
+    let snapshot = variant(SNAPSHOT, "busy", &[BUSY]);
+    let (code, reports) = check(std::slice::from_ref(&snapshot));
+    assert_eq!(code, Some(0), "{reports:#?}");
+    let s = fx(SIMULATED);
+    let (code, out, err) = run(&["compare", "--measured", &snapshot, "--simulated", &s]);
+    assert_eq!(code, Some(1), "{out}{err}");
+    let lines: Vec<&str> = out.lines().collect();
+    assert!(
+        lines.contains(
+            &"journeys.browse busy channels: no KPI yet, 12 channels (no KPI counts the busy channels yet)"
+        ),
+        "{out}"
+    );
+    assert!(
+        !out.contains("held sessions"),
+        "a gap without a value is not listed: {out}"
+    );
+    assert_eq!(
+        lines.last(),
+        Some(&"compare: 6 within, 1 outside, 3 not comparable, 1 no KPI yet"),
+        "{out}"
+    );
+
+    // Wide enough that every comparable figure is within: the figure without a KPI is still no
+    // pass, neither within nor counted among the compared figures.
+    let wide = written(
+        "wide",
+        "wide.tolerance.yaml",
+        "format: cloudspec-tolerance/1\ndefault: {relative: 1000}\n",
+    );
+    let (code, doc) = compare_json(&[
+        "--measured",
+        &snapshot,
+        "--simulated",
+        &s,
+        "--tolerance",
+        &wide,
+    ]);
+    assert_eq!(code, Some(0), "{doc:#}");
+    assert_eq!(
+        doc["counts"],
+        serde_json::json!({"within": 7, "outside": 0, "not_comparable": 3, "no_kpi": 1}),
+        "{doc:#}"
+    );
+    assert_eq!(
+        doc["no_kpi"],
+        serde_json::json!({"journeys": {"browse": {"busy channels": {
+            "value": 12.0,
+            "unit": "channels",
+            "reason": "no KPI counts the busy channels yet",
+        }}}}),
+        "{doc:#}"
+    );
+    assert!(
+        verdicts(&doc).iter().all(|(_, k, _)| k != "busy channels"),
+        "listed apart from the compared figures: {doc:#}"
+    );
+}
+
+#[test]
+fn check_refuses_a_no_field_value_without_a_unit() {
+    let at = "journeys.browse.no_field.busy channels";
+    let cases = [
+        (
+            "no-unit",
+            "{reason: no KPI yet, value: 12}",
+            format!("{at}.unit"),
+        ),
+        (
+            "no-value",
+            "{reason: no KPI yet, unit: channels}",
+            format!("{at}.value"),
+        ),
+        (
+            "no-reason",
+            "{value: 12, unit: channels}",
+            format!("{at}.reason"),
+        ),
+        (
+            "text-value",
+            "{reason: no KPI yet, value: twelve, unit: channels}",
+            format!("{at}.value"),
+        ),
+        (
+            "field",
+            "{reason: no KPI yet, value: 12, unit: channels, query: q}",
+            format!("{at}.query"),
+        ),
+    ];
+    for (name, form, path) in cases {
+        let line = format!("      held sessions: gap-held-sessions\n      busy channels: {form}\n");
+        let file = variant(SNAPSHOT, name, &[(BUSY.0, line.as_str())]);
+        let (code, reports) = check(&[file]);
+        let r = &reports[0];
+        assert_eq!(code, Some(1), "{name}: {r:#}");
+        assert_eq!(rules(r), ["measured_form"], "{name}: {r:#}");
+        let message = r["violations"][0]["message"].as_str().unwrap();
+        assert!(
+            message.starts_with(&format!("{path}:")),
+            "{name}: a message at {path}: {message}"
+        );
+    }
+}

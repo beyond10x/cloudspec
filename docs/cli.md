@@ -374,9 +374,9 @@ lists the separate `requests` its actor sends (a page load and its API calls), t
 `per_route`: per part, the latency of the part and everything behind it, as an edge in front of
 it measures, and the requests per second through it. When a journey declares a `session` (a call
 that holds a media part for its length), each of its answered requests holds one session on each
-part it names for its hold time, up to the part's capacity in sessions held at once; the answer
-adds `per_session`: per held part, the sessions held at once (mean, 95th percentile and most) and
-the share of sessions refused at capacity.
+part it names for its hold time, up to the part's capacity in sessions held at once (none with
+`sessions: unlimited`); the answer adds `per_session`: per held part, the sessions held at once
+(mean, 95th percentile and most) and the share of sessions refused at capacity.
 
 - `--json` is the only form and may be left out.
 - `--detail` adds the mean wait and service time per part.
@@ -403,10 +403,12 @@ cloudspec compare --measured <snapshot> --simulated <simulate.json> [--tolerance
 Compares a measured snapshot (`cloudspec-measured/1`) with the answer of `simulate`, KPI by KPI.
 It runs no query. The snapshot is checked first. Each figure is compared with what the answer
 reports for the same KPI: `overall` with `kpis`, a journey with `per_journey`, a part with
-`per_part`, a route with `per_route`. One line per figure gives the measured and simulated value,
-their difference (simulated less measured) and `within` or `outside` its tolerance. A figure not
-measured, or one the answer does not report, is listed as `not comparable`, with its reason. It
-never counts as within. The last line counts each verdict:
+`per_part` (its held-session figures with `per_session`), a route with `per_route`. One line per
+figure gives the measured and simulated value, their difference (simulated less measured) and
+`within` or `outside` its tolerance. A figure not measured, or one the answer does not report, is
+listed as `not comparable`, with its reason. It never counts as within. A figure measured without
+a KPI of the catalogue (`no_field` with a value) is listed after them as `no KPI yet`, with its
+value and unit, and is never compared. The last line counts each verdict:
 
 ```console
 cargo run -p cloudspec -- compare \

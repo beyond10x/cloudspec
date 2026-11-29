@@ -118,7 +118,16 @@ parts:
 - `parts` (optional): per part, `service`, the service figures of the part, overriding the
   part's own and its block's, and `sessions`, the sessions one instance holds at once, a whole
   number of at least 1; times the part's replicas, its capacity in sessions held at once. At
-  least one of the two.
+  least one of the two. `sessions: unlimited` states no capacity: the part holds every session
+  offered to it and refuses none, for a part whose limit is not known or not reached, and still
+  reports the sessions it holds.
+
+| `parts.<part>.sessions` | the part's capacity in sessions held at once | its refused share |
+|---|---|---|
+| a whole number n of at least 1 | n times its replicas | the share of sessions offered while it holds that many |
+| `unlimited` | no limit | 0 |
+| absent, on a part a session holds | refused by the check, `load_form` | no run |
+
 - `load` names the profile, `summary` says what it is.
 
 The rules, each with its broken profile `architectures/broken/<rule>.load.yaml`, checked with
@@ -141,7 +150,7 @@ path of the architecture:
   not summing to 1, a path link that names no one link or does not start where the path is; of a
   `session`: no mapping, a missing hold time or one of another form or not above 0, an empty
   `holds`, a part held twice, a held part with no `parts.<part>.sessions`; a `sessions` that is
-  no whole number of at least 1;
+  neither a whole number of at least 1 nor `unlimited`;
 - `service_form`: an override of another form (§ Service figures).
 
 `cloudspec check --json --load` adds the profile's violations to the object of each
@@ -255,7 +264,8 @@ The model, a seeded discrete-event run:
     `degraded` or `optional` one ends it as answered, and no part past it is called.
 - A request of a journey with a `session`, once answered, takes one session on each part of
   `holds` and gives them back after its hold time, drawn on a stream of its own. A part holds at
-  most its capacity, `parts.<part>.sessions` times its replicas; when any held part is at its
+  most its capacity, `parts.<part>.sessions` times its replicas, and any number with `sessions:
+  unlimited`; when any held part is at its
   capacity the session is refused there and holds no part. A refused session leaves the request
   answered and every other figure as it was: a refusal is no queue and no failure.
 - Failure domains are not simulated; the check judges them (§ Journeys and single points of
@@ -298,10 +308,12 @@ Known answers and figures, each a test (`crates/cloudspec/tests/simulate/`):
   28; with a capacity of 20 the refused share is within 0.015 of Erlang B(20, 20), 0.1589, the
   most held is 20 and the mean held within 3 % of λ·h·(1 - B), 16.82. Over seeds 1 to 20 the mean
   held at 100000 stayed within -1.9 % and +1.1 %, the refused share within -0.011 and +0.008 and
-  the mean held at 20 within -0.8 % and +0.5 %. Two instances of 10 sessions hold 20.
+  the mean held at 20 within -0.8 % and +0.5 %. Two instances of 10 sessions hold 20. With
+  `sessions: unlimited` the mean held is within 3 % of λ·h, the refused share is exactly 0, and
+  the answer is byte for byte the one at a capacity of 100000.
 - The answers of `journeys`, `mmc` (with `--detail`), `failures` and `mid-size`, seed 1, are byte
   for byte `fixtures/simulate/golden/<name>.json`, written by `task fixtures`; so is `routes`, a
-  profile with `requests` and no `session`.
+  profile with `requests` and no `session`, and `sessions`, a profile with a session capacity.
 
 Speed, `fixtures/simulate/mid-size.yaml` (30 parts, 3 journeys of 10 links, about 32 requests per
 second) with `mid-size.load.yaml` at the default run, 30 runs of the whole command each (process

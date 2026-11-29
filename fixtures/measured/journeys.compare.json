@@ -1,0 +1,146 @@
+{
+  "architecture": "journeys",
+  "binding": "binding.yaml",
+  "cloudspec": "<version>",
+  "counts": {
+    "not_comparable": 3,
+    "outside": 0,
+    "within": 7
+  },
+  "environment": "staging",
+  "format": "cloudspec-compare/1",
+  "journeys": {
+    "browse": {
+      "cloud.latency_p50_ms": {
+        "difference": 3.68928,
+        "measured": 68.0,
+        "ratio": 1.054254,
+        "simulated": 71.68928,
+        "tolerance": {
+          "relative": 0.25
+        },
+        "unit": "milliseconds",
+        "verdict": "within"
+      },
+      "cloud.saturation": {
+        "reason": "not measured: no series counts the busy servers of one journey",
+        "verdict": "not_comparable"
+      },
+      "cloud.throughput_rps": {
+        "difference": -1.622222,
+        "measured": 41.5,
+        "ratio": 0.96091,
+        "simulated": 39.877778,
+        "tolerance": {
+          "relative": 0.25
+        },
+        "unit": "requests_per_second",
+        "verdict": "within"
+      }
+    },
+    "checkout": {
+      "cloud.failure_rate": {
+        "difference": -0.000172,
+        "measured": 0.0009,
+        "ratio": 0.808889,
+        "simulated": 0.000728,
+        "tolerance": {
+          "absolute": 0.001
+        },
+        "unit": "ratio",
+        "verdict": "within"
+      },
+      "cloud.latency_p99_ms": {
+        "difference": -445.979813,
+        "measured": 900.0,
+        "ratio": 0.504467,
+        "simulated": 454.020187,
+        "tolerance": {
+          "relative": 0.6
+        },
+        "unit": "milliseconds",
+        "verdict": "within"
+      }
+    }
+  },
+  "load": "../../../architectures/journeys.load.yaml",
+  "measured": "<snapshot>",
+  "overall": {
+    "cloud.latency_p99_ms": {
+      "difference": 25.542251,
+      "measured": 290.0,
+      "ratio": 1.088077,
+      "simulated": 315.542251,
+      "tolerance": {
+        "relative": 0.6
+      },
+      "unit": "milliseconds",
+      "verdict": "within"
+    },
+    "cloud.throughput_rps": {
+      "difference": -2.935185,
+      "measured": 47.9,
+      "ratio": 0.938723,
+      "simulated": 44.964815,
+      "tolerance": {
+        "relative": 0.25
+      },
+      "unit": "requests_per_second",
+      "verdict": "within"
+    }
+  },
+  "parts": {
+    "search": {
+      "cloud.saturation": {
+        "difference": 0.022681,
+        "measured": 0.65,
+        "ratio": 1.034894,
+        "simulated": 0.672681,
+        "tolerance": {
+          "relative": 0.25
+        },
+        "unit": "ratio",
+        "verdict": "within"
+      },
+      "requested_cpu": {
+        "measured": 600.0,
+        "reason": "simulate reports no requested_cpu for parts.search",
+        "unit": "millicores",
+        "verdict": "not_comparable"
+      }
+    }
+  },
+  "read_at": "2026-11-21T08:15:00Z",
+  "routes": {
+    "search": {
+      "cloud.latency_p99_ms": {
+        "measured": 270.0,
+        "reason": "simulate reports no per_route",
+        "unit": "milliseconds",
+        "verdict": "not_comparable"
+      }
+    }
+  },
+  "seed": 1,
+  "simulated": "<simulated>",
+  "tolerance": "<tolerance>",
+  "window": {
+    "data_from": "2026-11-13T00:00:00Z",
+    "end": "2026-11-20T18:00:00Z",
+    "length_s": 3600,
+    "local": {
+      "end": "2026-11-20T19:00:00+01:00",
+      "start": "2026-11-20T18:00:00+01:00"
+    },
+    "picked": {
+      "how": "peak",
+      "language": "example-ql",
+      "query": "max_over_time(sum(rate(requests{edge=\"gateway\"}[5m]))[7d:5m])",
+      "reason": "The hour around the highest request rate of the seven days before the read.",
+      "value": "47.91"
+    },
+    "reason": "The load profile models an evening; the busiest measured hour is its nearest counterpart.",
+    "start": "2026-11-20T17:00:00Z",
+    "timezone": "+01:00"
+  }
+}

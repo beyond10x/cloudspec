@@ -109,7 +109,7 @@ pub mod tiers;
 
 pub use binding::apply_programs;
 pub use journeys::link_named;
-pub use load::{DEFAULT_LENGTH_S, DEFAULT_WARM_UP_S};
+pub use load::{DEFAULT_LENGTH_S, DEFAULT_WARM_UP_S, UNLIMITED};
 pub use rules::{
     dedicated, deployer_prefix, deployer_word, deployer_words, endpoint_host, instance_words,
     instances, node, node_address, parities, published_port, routed, scope_of, socket, spread,

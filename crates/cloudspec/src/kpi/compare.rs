@@ -3,12 +3,14 @@
 //!
 //! The snapshot is checked first; one the check refuses is a usage error. Each figure of the
 //! snapshot is compared with the figure the simulate answer reports for the same KPI and subject:
-//! `overall` with `kpis`, a journey with `per_journey`, a part with `per_part`, a route with
-//! `per_route` (absent from the answer until simulate reports routes). A figure not measured, and
-//! one simulate does not report, is not comparable: listed with its reason, never within. A
-//! comparable figure is within when |simulated - measured| is at most its tolerance's `absolute`
-//! or its `relative` share of |measured|. Exit 0 when no comparable figure is outside, 1 when one
-//! is, 2 on a usage error with nothing on stdout.
+//! `overall` with `kpis`, a journey with `per_journey`, a part with `per_part` (its held-session
+//! figures, `cloud.sessions_*`, with `per_session`), a route with `per_route` (each absent from
+//! the answer until simulate reports routes or sessions). A figure not measured, and one simulate
+//! does not report, is not comparable: listed with its reason, never within. A comparable figure
+//! is within when |simulated - measured| is at most its tolerance's `absolute` or its `relative`
+//! share of |measured|. A `no_field` figure with a value has no KPI yet: listed apart with its
+//! value and unit, never compared, never within. Exit 0 when no comparable figure is outside, 1
+//! when one is, 2 on a usage error with nothing on stdout.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -19,7 +21,11 @@ use serde_json::{json, Map, Value as Json};
 use serde_norway::Value;
 
 use super::{COMPARE, MEASURED, SUBJECTS, TOLERANCE};
+use crate::simulate::SESSION_KPIS;
 use crate::yaml::{entries, str_at};
+
+/// The key of the simulate answer that holds the figures of each part a session holds.
+const PER_SESSION: &str = "per_session";
 
 /// The tolerance of a KPI no tolerance file names (`docs/layers/measured.md`).
 pub const DEFAULT: Tolerance = Tolerance {
@@ -196,8 +202,8 @@ fn tolerances(path: &str) -> Result<(Tolerance, BTreeMap<String, Tolerance>), St
     Ok((default, per))
 }
 
-/// The simulate answer: `{"kpis", "per_part", "per_journey"}` and `per_route` when simulate
-/// reports routes; an `{"error"}` answer is refused.
+/// The simulate answer: `{"kpis", "per_part", "per_journey"}`, with `per_route` and
+/// `per_session` when simulate reports routes and held sessions; an `{"error"}` answer is refused.
 fn simulated(path: &str) -> Result<Json, String> {
     let answer = crate::read_json(path).map_err(|e| format!("--simulated {e}"))?;
     if let Some(e) = answer.get("error") {
@@ -215,8 +221,10 @@ fn simulated(path: &str) -> Result<Json, String> {
             ));
         }
     }
-    if answer.get("per_route").is_some_and(|r| !r.is_object()) {
-        return Err(format!("--simulated {path}: per_route is no object"));
+    for k in ["per_route", "per_session"] {
+        if answer.get(k).is_some_and(|r| !r.is_object()) {
+            return Err(format!("--simulated {path}: {k} is no object"));
+        }
     }
     Ok(answer)
 }
@@ -362,9 +370,18 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
     let tol = |kpi: &str| per.get(kpi).copied().unwrap_or(default);
 
     let mut rows: Vec<Row> = Vec::new();
-    let mut add = |kind: Option<&'static str>, id: &str, subject: &str, s: &Value, side: Side| {
+    let mut add = |kind: Option<&'static str>,
+                   id: &str,
+                   subject: &str,
+                   s: &Value,
+                   side: Side,
+                   held: Option<Side>| {
         for (kpi, figure) in entries(s.get("figures")) {
-            let (verdict, entry, line) = row(subject, kpi, figure, &side, tol(kpi));
+            let side = match &held {
+                Some(h) if SESSION_KPIS.contains(&kpi) => h,
+                _ => &side,
+            };
+            let (verdict, entry, line) = row(subject, kpi, figure, side, tol(kpi));
             rows.push(Row {
                 kind,
                 id: id.to_owned(),
@@ -379,7 +396,7 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
         let side = answer["kpis"]
             .as_object()
             .ok_or_else(|| "simulate reports no kpis".to_owned());
-        add(None, "", "overall", o, side);
+        add(None, "", "overall", o, side, None);
     }
     for (kind, key) in SUBJECTS {
         for (id, s) in entries(doc.get(kind)) {
@@ -390,9 +407,20 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
                     .and_then(Json::as_object)
                     .ok_or_else(|| format!("simulate reports no {} {id}", singular(kind))),
             };
-            add(Some(kind), id, &format!("{kind}.{id}"), s, side);
+            // A part's held-session figures are `per_session.<part>`, each read by its id.
+            let held = (kind == "parts").then(|| {
+                match answer.get(PER_SESSION).and_then(Json::as_object) {
+                    None => Err(format!("simulate reports no {PER_SESSION}")),
+                    Some(all) => all
+                        .get(id)
+                        .and_then(Json::as_object)
+                        .ok_or_else(|| format!("simulate reports no held part {id}")),
+                }
+            });
+            add(Some(kind), id, &format!("{kind}.{id}"), s, side, held);
         }
     }
+    let unkeyed = super::no_kpi(&doc);
 
     let count = |v: Verdict| rows.iter().filter(|r| r.verdict == v).count();
     let (within, outside, not) = (
@@ -414,10 +442,36 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
         out.insert("window".into(), window);
         out.insert("cloudspec".into(), json!(env!("CARGO_PKG_VERSION")));
         out.insert("seed".into(), json!(f.seed));
-        out.insert(
-            "counts".into(),
-            json!({"within": within, "outside": outside, "not_comparable": not}),
-        );
+        let mut counts = json!({"within": within, "outside": outside, "not_comparable": not});
+        if !unkeyed.is_empty() {
+            counts["no_kpi"] = json!(unkeyed.len());
+            let mut listed = Map::new();
+            for f in &unkeyed {
+                let at = match f.kind {
+                    None => listed
+                        .entry("overall")
+                        .or_insert_with(|| json!({}))
+                        .as_object_mut(),
+                    Some(kind) => listed
+                        .entry(kind)
+                        .or_insert_with(|| json!({}))
+                        .as_object_mut()
+                        .and_then(|m| {
+                            m.entry(f.id.as_str())
+                                .or_insert_with(|| json!({}))
+                                .as_object_mut()
+                        }),
+                };
+                if let Some(m) = at {
+                    m.insert(
+                        f.name.clone(),
+                        json!({"value": f.value, "unit": f.unit, "reason": f.reason}),
+                    );
+                }
+            }
+            out.insert("no_kpi".into(), Json::Object(listed));
+        }
+        out.insert("counts".into(), counts);
         for r in &rows {
             let at = match r.kind {
                 None => out
@@ -447,9 +501,25 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
         for r in &rows {
             let _ = writeln!(text, "{}", r.line);
         }
+        for f in &unkeyed {
+            let subject = match f.kind {
+                None => "overall".to_owned(),
+                Some(kind) => format!("{kind}.{}", f.id),
+            };
+            let _ = writeln!(
+                text,
+                "{subject} {}: no KPI yet, {} {} ({})",
+                f.name, f.value, f.unit, f.reason
+            );
+        }
+        let apart = if unkeyed.is_empty() {
+            String::new()
+        } else {
+            format!(", {} no KPI yet", unkeyed.len())
+        };
         let _ = writeln!(
             text,
-            "compare: {within} within, {outside} outside, {not} not comparable"
+            "compare: {within} within, {outside} outside, {not} not comparable{apart}"
         );
         print!("{text}");
     }

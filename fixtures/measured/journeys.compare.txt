@@ -1,0 +1,11 @@
+overall cloud.throughput_rps: measured 47.9, simulated 44.964815, difference -2.935185, within (relative 0.25)
+overall cloud.latency_p99_ms: measured 290, simulated 315.542251, difference 25.542251, within (relative 0.25)
+journeys.browse cloud.throughput_rps: measured 41.5, simulated 39.877778, difference -1.622222, within (relative 0.25)
+journeys.browse cloud.latency_p50_ms: measured 68, simulated 71.68928, difference 3.68928, within (relative 0.25)
+journeys.browse cloud.saturation: not comparable, not measured: no series counts the busy servers of one journey
+journeys.checkout cloud.latency_p99_ms: measured 900, simulated 454.020187, difference -445.979813, outside (relative 0.25)
+journeys.checkout cloud.failure_rate: measured 0.0009, simulated 0.000728, difference -0.000172, within (relative 0.25)
+parts.search cloud.saturation: measured 0.65, simulated 0.672681, difference 0.022681, within (relative 0.25)
+parts.search requested_cpu: not comparable, simulate reports no requested_cpu for parts.search
+routes.search cloud.latency_p99_ms: not comparable, simulate reports no per_route
+compare: 6 within, 1 outside, 3 not comparable
