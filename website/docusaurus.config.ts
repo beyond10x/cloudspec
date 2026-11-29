@@ -254,7 +254,7 @@ const config: Config = {
           // breaks only between its parts (src/rehype-table-breaks.ts).
           rehypePlugins: [rehypeCodeFlags, rehypeTableBreaks],
           // A format page of a layer opens with a link to its building-block page.
-          remarkPlugins: [[remarkBlockLinks, {root: repositoryRoot, pages: blockPages}]],
+          remarkPlugins: [[remarkBlockLinks, {pages: blockPages}]],
           // A generated page has no file of its own to edit; its sources are named on it.
           editUrl: ({docPath}) =>
             docPath.startsWith(`${generated}/`) ? undefined : `${repository}/tree/main/${docPath}`,

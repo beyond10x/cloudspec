@@ -89,18 +89,9 @@ jobs:
             website/package-lock.json
             ux/package-lock.json
 
-      - name: Build the site (scripts/site.sh, as task site)
+      - name: Build the site and refuse one that holds a machine path (scripts/site.sh, as task site)
         if: steps.paths.outputs.site == 'true'
         run: sh scripts/site.sh
-
-      - name: Refuse a site that holds a machine path
-        if: steps.paths.outputs.site == 'true'
-        run: |
-          set -eu
-          test -f website/build/index.html
-          test -f website/build/docs/blocks.html
-          test -f website/build/docs/architectures.html
-          if grep -rIl -e '/home/' -e '/Users/' website/build; then echo "website/build holds a machine path"; exit 1; fi
 
       - name: The UI check of the site (as task check:ui, ux/)
         if: steps.paths.outputs.site == 'true'

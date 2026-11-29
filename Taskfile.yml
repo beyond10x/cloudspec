@@ -59,7 +59,7 @@ tasks:
       - sh scripts/test-gate-tools.sh
 
   site:
-    desc: Build the documentation site (website/, pages read in place from docs/ and README.md) into website/build with scripts/site.sh, as the job site of .github/workflows/pages.yml does. It first generates website/generated/ (ignored) - the building-block reference (cloudspec reference over the compiled blocks/, contracts/ and format.json) and every architectures/<name>.yaml that passes the check drawn by cloudspec render html, with the gallery page Architectures - then runs npm ci and the Docusaurus build. A broken link or anchor fails the build.
+    desc: Build the documentation site (website/, pages read in place from docs/ and README.md) into website/build with scripts/site.sh, as the job site of .github/workflows/pages.yml does. It first generates website/generated/ (ignored) - the building-block reference (cloudspec reference over the compiled blocks/, contracts/ and format.json) and every architectures/<name>.yaml that passes the check drawn by cloudspec render html, with the gallery page Architectures - then runs npm ci and the Docusaurus build. A broken link or anchor fails the build, and so does a file of website/build that holds a machine path (/home/ or /Users/).
     cmds:
       - sh scripts/site.sh
 

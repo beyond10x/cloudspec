@@ -5,6 +5,12 @@
 // link only to files of the repository (scripts/check-links.sh).
 
 import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+// The repository root, found from this file (website/src/) and not passed as an option: the options
+// of a docs plugin are serialized into the client bundle, and an absolute path there is a path of
+// the machine that built the site.
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 interface Node {
   type: string;
@@ -15,16 +21,17 @@ interface Node {
 }
 
 export interface Options {
-  /** The repository root that the keys of `pages` are relative to. */
-  root: string;
-  /** Per format page, its block pages: [title, path of the page on the site without the base URL]. */
+  /**
+   * Per format page, a path relative to the repository root, its block pages: [title, path of the
+   * page on the site without the base URL].
+   */
   pages: Record<string, [string, string][]>;
 }
 
 export default function remarkBlockLinks(options: Options) {
   return (tree: Node, file: {path?: string}): void => {
     if (!file.path || !tree.children) return;
-    const key = path.relative(options.root, file.path).split(path.sep).join('/');
+    const key = path.relative(root, file.path).split(path.sep).join('/');
     const links = options.pages[key];
     if (!links) return;
     const children: Node[] = [{type: 'text', value: 'Blocks of this layer: '}];

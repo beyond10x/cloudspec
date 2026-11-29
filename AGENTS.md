@@ -233,8 +233,9 @@ path or a field below is a change for metaspec too.
   `docs/getting-started.md` embed one drawing each (`journeys`, `minimal`) by its URL
   `<baseUrl>architectures/<name>`.
 - `task site` (`slot --timeout 20m task site`) runs `scripts/site.sh`: the generated pages, then
-  the Docusaurus build into `website/build`; `scripts/site.sh --no-build` makes the generated
-  pages only. It needs `ess` (the release of `blocks/ess-inputs.yaml`), `jq` and `npm`.
+  the Docusaurus build into `website/build`, which fails when a file of it holds a machine path
+  (`/home/` or `/Users/`; a plugin option of the docs is serialized into the client bundle, so it
+  carries no absolute path); `scripts/site.sh --no-build` makes the generated pages only. It needs `ess` (the release of `blocks/ess-inputs.yaml`), `jq` and `npm`.
   `task site:serve` serves the build on http://127.0.0.1:3000/cloudspec/ (`PORT=<n>` for another
   port; no build, without `slot`). `website/build`, `website/generated`, `website/node_modules`
   and `website/.docusaurus` are ignored. `.github/workflows/pages.yml` runs `scripts/site.sh` on
