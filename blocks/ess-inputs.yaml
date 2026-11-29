@@ -118,3 +118,16 @@ scenarios:
   - scenarios/infrastructure-machine-failed-refuses-scale.yaml
   - scenarios/infrastructure-machine-failed-keeps-scale-down.yaml
   - scenarios/credentials-expire-step-bound-session.yaml
+  - scenarios/secrets-platform-add-version-by-client.yaml
+  - scenarios/secrets-platform-create-by-client.yaml
+  - scenarios/secrets-platform-create-name-taken.yaml
+  - scenarios/secrets-platform-create-with-path.yaml
+  - scenarios/secrets-platform-deadline-by-client.yaml
+  - scenarios/secrets-platform-delete-by-client.yaml
+  - scenarios/secrets-platform-destroy-by-client.yaml
+  - scenarios/secrets-platform-disable-by-client.yaml
+  - scenarios/secrets-platform-grant-by-client.yaml
+  - scenarios/secrets-platform-grant-not-platform-part.yaml
+  - scenarios/secrets-platform-move-by-client.yaml
+  - scenarios/secrets-platform-operator-create-version-grant.yaml
+  - scenarios/secrets-platform-revoke-by-client.yaml
