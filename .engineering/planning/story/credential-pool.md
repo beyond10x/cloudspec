@@ -1,0 +1,50 @@
+---
+format: aep.planning-md/3
+id: story:credential-pool
+kind: story
+status: draft
+title: A service reached with many credentials is one instance with a credential pool
+relations:
+- serves: vision:cloudspec
+revision: 6
+---
+## Outcome
+
+A hosted service reached with many credentials, each with its own quota, is one service instance
+with a credential pool: callers bind to the pool and never see a credential, and a runtime can offer
+the pool as a managed service.
+
+## Acceptance
+
+- Layer 8 (`services`) declares a credential pool on a service instance: its members are secret
+  grants of layer 6 (one secret per credential, by reference, never a value), each with the limits
+  of the contract it fulfils (for `model_endpoint`: invocations and tokens per window, concurrent
+  invocations), and a selection rule: affinity key (a request header or the caller's identity),
+  least live sessions, rank by remaining quota, hold or refuse when every member is at its limit.
+- Commands with scenarios for every outcome: add a member, remove a member, bind a caller,
+  rebind when the member reaches a limit, record a measured limit and its reset, expire an idle
+  binding. A member at its limit takes no new caller; a hold ends at the earliest reset or with
+  `limit_exceeded`.
+- An architecture states the pool on a binding of a `model_endpoint` need (or any contract with
+  declared limits); the check refuses a pool member that names no secret and a pool on a contract
+  without limits, each by a named rule with a broken example.
+- `docs/` describes the pool and the managed service a runtime offers for it; the runtime ports it
+  needs (`managed-services`, `secret-store`) are named in `ports.yaml`.
+- An example architecture, the owner's setup (2026-11-29): a client (a human's agent session)
+  -> a pool service (the session-to-credential selection; fulfils `model_endpoint`) -> the LLM
+  gateway (a `model_endpoint` need; forwards with the credential the pool chose) -> a hosted
+  provider. Three credential members.
+
+## One logic for production and simulation (owner, 2026-11-29)
+
+- The specification names no image, binary, engine or repository: it states what the pool does,
+  never which program does it.
+- The pool's selection is declared once, as I/O-free logic behind three entry points:
+  `request(session, model)` returns a member or hold; `response(member, tokens, limit)`;
+  `tick(now)`. Time and any random seed come from the host; the logic sees member references, never
+  credentials.
+- The pool's ESS scenarios hold that logic. A runtime that offers the pool as a managed service
+  runs it in production; `cloudspec simulate` runs the same logic with simulated sessions, clock and
+  a provider with quota windows (story:simulate-credential-pool), so there is no second
+  implementation to drift.
+- Which engine a runtime uses for the logic is the runtime's choice, outside this repository.
