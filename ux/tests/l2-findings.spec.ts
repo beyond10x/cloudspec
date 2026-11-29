@@ -222,3 +222,159 @@ for (const path of SIDEBAR_PAGES) {
     });
   }
 }
+
+// UXF-009: no two pages carry one label in the docs sidebar or the page: a building-block page and the format page
+// of its layer are told apart by their names.
+for (const path of ['/cloudspec/docs/blocks', '/cloudspec/docs/blocks/6-platform', '/cloudspec/docs/blocks/5-workloads']) {
+  test(`UXF-009 no two pages share a label in the sidebar and the page on ${path}`, async ({ browser }) => {
+    const page = await open(browser, path, 1440, 900);
+    const shared = await page.evaluate(() => {
+      const by = new Map<string, Set<string>>();
+      for (const a of document.querySelectorAll('nav[aria-label="Docs sidebar"] a.menu__link[href], .markdown a[href]')) {
+        // A category without a page of its own links "#"; it names no page.
+        if (a.getAttribute('href') === '#') continue;
+        const label = (a.textContent ?? '').trim();
+        const href = new URL((a as HTMLAnchorElement).href).pathname;
+        if (!by.has(label)) by.set(label, new Set());
+        by.get(label)!.add(href);
+      }
+      return [...by].filter(([, hrefs]) => hrefs.size > 1).map(([label, hrefs]) => `${label}: ${[...hrefs].join(', ')}`);
+    });
+    expect(shared).toEqual([]);
+    await page.context().close();
+  });
+}
+
+// UXF-010: a docs page opens with its title and lede on the page, not in a box of their own, and its
+// first paragraph does not say the lede again.
+const HEADER_PAGES = ['/cloudspec/docs/blocks/6-platform', '/cloudspec/docs/layers/workloads', '/cloudspec/docs/cli'];
+for (const path of HEADER_PAGES) {
+  for (const vp of gating) {
+    test(`UXF-010 the page header draws no box and the lede is said once on ${path} at ${vp.name}`, async ({ browser }) => {
+      const page = await open(browser, path, vp.width, vp.height);
+      const bad = await page.evaluate(() => {
+        const out: string[] = [];
+        const h = document.querySelector('.b10x-doc-header');
+        if (!h) return ['no page header'];
+        const s = getComputedStyle(h);
+        for (const side of ['top', 'right', 'bottom', 'left']) {
+          if (parseFloat(s.getPropertyValue(`border-${side}-width`)) !== 0) out.push(`border ${side}`);
+          if (parseFloat(s.getPropertyValue(`padding-${side}`)) !== 0) out.push(`padding ${side} ${s.getPropertyValue(`padding-${side}`)}`);
+        }
+        if (s.boxShadow !== 'none') out.push(`shadow ${s.boxShadow}`);
+        if (s.backgroundImage !== 'none') out.push('background image');
+        const words = (t: string) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2));
+        const lede = words(h.querySelector('.b10x-doc-header__lede')?.textContent ?? '');
+        const first = document.querySelector('.theme-doc-markdown > p');
+        if (first && lede.size) {
+          const p = words(first.textContent ?? '');
+          const shared = [...lede].filter((w) => p.has(w)).length / lede.size;
+          if (shared >= 0.5) out.push(`the first paragraph repeats ${Math.round(shared * 100)} % of the lede's words`);
+        }
+        return out;
+      });
+      expect(bad).toEqual([]);
+      await page.context().close();
+    });
+  }
+}
+
+// UXF-012: a table cell breaks its text only between words, and a name only between its parts (after
+// `.`, `_`, `/`, `:` or `-`, at a lower-to-upper case change, inside a long hex run): no word and no
+// part of a name is split inside.
+const WRAP_PAGES = ['/cloudspec/docs/blocks', '/cloudspec/docs/blocks/5-workloads', '/cloudspec/docs/layers/resources', '/cloudspec/docs/layers/workload-ports', '/cloudspec/docs/layers/protocols', '/cloudspec/docs/blocks/0-protocols'];
+for (const path of WRAP_PAGES) {
+  for (const vp of gating) {
+    test(`UXF-012 no table cell splits a word on ${path} at ${vp.name}`, async ({ browser }) => {
+      const page = await open(browser, path, vp.width, vp.height);
+      const split = await page.evaluate(() => {
+        const out: string[] = [];
+        // Lines of a range: its rects grouped by their middle (code and text of one line differ by a few px).
+        const lines = (range: Range) => {
+          const mids = [...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.top + r.height / 2).sort((x, y) => x - y);
+          return mids.filter((m, i) => i === 0 || m - mids[i - 1] > 6).length;
+        };
+        // An inline code span stays inline: no code block inside a cell.
+        for (const b of document.querySelectorAll('.markdown table :is(td, th) :is(pre, [class*="codeBlock"])')) out.push(`a code block in a cell: ${(b.textContent ?? '').slice(0, 30)}`);
+        // Where a word may break: after a run of . _ / : -, between a lower-case letter or digit and an
+        // upper-case letter, and every 8 characters of a run of 16 or more hex digits.
+        const breaks = (w: string) => {
+          const at = new Set<number>();
+          for (const m of w.matchAll(/[._/:-]+/g)) at.add(m.index! + m[0].length);
+          for (const m of w.matchAll(/[a-z0-9](?=[A-Z])/g)) at.add(m.index! + 1);
+          for (const m of w.matchAll(/[0-9a-f]{16,}/g)) for (let i = 8; i < m[0].length; i += 8) at.add(m.index! + i);
+          return [...at].filter((i) => i > 0 && i < w.length).sort((a, b) => a - b);
+        };
+        for (const cell of document.querySelectorAll(".markdown table td, .markdown table th")) {
+          // The text of the cell across its nodes, and where each character lies.
+          const nodes: { node: Text; from: number }[] = [];
+          let text = "";
+          const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            nodes.push({ node: n as Text, from: text.length });
+            text += n.textContent ?? "";
+          }
+          const at = (i: number, end: boolean): [Text, number] => {
+            for (let k = nodes.length - 1; k >= 0; k--) {
+              const { node, from } = nodes[k];
+              if (end ? from < i : from <= i) return [node, i - from];
+            }
+            return [nodes[0].node, 0];
+          };
+          for (const m of text.matchAll(/\S+/g)) {
+            const cuts = [0, ...breaks(m[0]), m[0].length];
+            for (let c = 0; c + 1 < cuts.length; c++) {
+              const range = document.createRange();
+              range.setStart(...at(m.index! + cuts[c], false));
+              range.setEnd(...at(m.index! + cuts[c + 1], true));
+              if (lines(range) > 1) out.push(`"${m[0].slice(cuts[c], cuts[c + 1])}" in "${m[0]}"`);
+            }
+          }
+        }
+        return [...new Set(out)];
+      });
+      expect(split).toEqual([]);
+      await page.context().close();
+    });
+  }
+}
+
+// UXF-014: a framed drawing paints the canvas of the page that holds it and takes its surface, text
+// and font, in both themes: no box of another colour inside the page.
+for (const theme of ['light', 'dark'] as const) {
+  test(`UXF-014 a drawing takes the page's colours and font in the ${theme} theme`, async ({ browser }) => {
+    const page = await open(browser, GALLERY, 1440, 900, theme, theme);
+    const bad = await page.evaluate(() => {
+      const out: string[] = [];
+      const paint = (d: Document) => {
+        for (const el of [d.body, d.documentElement]) {
+          const c = getComputedStyle(el).backgroundColor;
+          if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c;
+        }
+        return 'none';
+      };
+      const token = (name: string) => {
+        const probe = document.createElement('div');
+        probe.style.backgroundColor = `var(${name})`;
+        document.body.append(probe);
+        const c = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return c;
+      };
+      const canvas = paint(document);
+      const surface = token('--b10x-color-surface');
+      const font = getComputedStyle(document.body).fontFamily;
+      for (const f of [...document.querySelectorAll('iframe')].slice(0, 3)) {
+        const d = f.contentDocument!;
+        const src = f.getAttribute('src');
+        if (paint(d) !== canvas) out.push(`${src}: canvas ${paint(d)} on a page of ${canvas}`);
+        const card = d.querySelector('.card');
+        if (card && getComputedStyle(card).backgroundColor !== surface) out.push(`${src}: card ${getComputedStyle(card).backgroundColor}, the page's surface ${surface}`);
+        if (getComputedStyle(d.body).fontFamily !== font) out.push(`${src}: font ${getComputedStyle(d.body).fontFamily}`);
+      }
+      return out;
+    });
+    expect(bad).toEqual([]);
+    await page.context().close();
+  });
+}

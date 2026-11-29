@@ -29,6 +29,8 @@ export interface FrameBox {
   height: number;
   docWidth: number;
   docHeight: number;
+  /** The height of what the document holds: its body with its margins (0 when not loaded). */
+  contentHeight: number;
   border: number;
   padding: number;
   loaded: boolean;
@@ -84,7 +86,8 @@ function overflowInPage(allowed: string): OverflowResult {
   const scan = (doc: Document, where: string) => {
     for (const el of doc.body ? doc.body.querySelectorAll('*') : []) {
       const cs = st(el);
-      if (cs.display === 'none' || el.clientWidth === 0 || el.clientHeight === 0) continue;
+      // Not shown: no box the reader can scroll (a closed menu drawer is visibility: hidden).
+      if (cs.display === 'none' || cs.visibility === 'hidden' || el.clientWidth === 0 || el.clientHeight === 0) continue;
       if (scrolls(cs.overflowX) && el.scrollWidth > el.clientWidth + 1)
         scrollContainers.push({ desc: desc(el), axis: 'x', scroll: el.scrollWidth, client: el.clientWidth, in: where, allowed: el.matches(allowed) });
       if (scrolls(cs.overflowY) && el.scrollHeight > el.clientHeight + 1)
@@ -111,6 +114,7 @@ function overflowInPage(allowed: string): OverflowResult {
       height: f.clientHeight - Math.round(parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)),
       docWidth: de ? de.scrollWidth : 0,
       docHeight: de ? de.scrollHeight : 0,
+      contentHeight: de && doc!.body ? Math.ceil(doc!.body.getBoundingClientRect().height + parseFloat(st(doc!.body).marginTop) + parseFloat(st(doc!.body).marginBottom)) : 0,
       border: Math.round(parseFloat(cs.borderTopWidth) + parseFloat(cs.borderLeftWidth)),
       padding: Math.round(parseFloat(cs.paddingTop) + parseFloat(cs.paddingLeft)),
       loaded,
@@ -179,9 +183,9 @@ export async function measureOverflow(page: Page, allowed: string): Promise<Over
   return page.evaluate(overflowInPage, allowed);
 }
 
-/** A frame whose document is larger than its box: it scrolls inside the page, or cuts its content off. */
+/** A frame whose document is larger than its box (it scrolls inside the page, or cuts its content off), or a box taller than what its document holds (empty space under it). */
 export function frameOverflows(f: FrameBox): boolean {
-  return !f.loaded || f.docHeight > f.height || f.docWidth > f.width;
+  return !f.loaded || f.docHeight > f.height || f.docWidth > f.width || f.height > f.contentHeight + 1;
 }
 
 /**

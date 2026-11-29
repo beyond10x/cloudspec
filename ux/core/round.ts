@@ -3,7 +3,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import type { Adapter } from './types.ts';
 import { compare, type Baseline } from './ratchet.ts';
 import { gateCounts, readResults, toMeasured, type PageResult, type TaskResult } from './results.ts';
@@ -35,6 +35,15 @@ type ScrollUnit = Pick<PageResult, 'path' | 'viewport'> & { overflow: Pick<PageR
 /** Scroll containers per page over the given units, the widest of each page, and the last round's
  * count (0 for a page it did not list; null without a last round). Pages of the last round that
  * have none now stay listed with 0, so a fix shows too. */
+/** The files of `git status --porcelain` but those under the rounds dir, which the round itself writes. */
+export function changedFiles(porcelain: string, roundsDir: string): number {
+  return porcelain
+    .split('\n')
+    .filter((l) => l.trim() !== '')
+    // XY PATH, or the first line trimmed to Y PATH: the path follows the status and its space.
+    .filter((l) => !(/^\s*\S{1,2}\s+(.*)$/.exec(l)?.[1] ?? l).startsWith(roundsDir)).length;
+}
+
 export function scrollContainerPages(units: ScrollUnit[], last: { path: string; count: number }[] | null): ScrollPage[] {
   const by = new Map<string, { count: number; widest: string; over: number }>();
   for (const u of units) {
@@ -141,7 +150,7 @@ export function writeRound(i: RoundInput): void {
     .pop();
   const prev = prevId ? JSON.parse(readFileSync(join(roundsDir, prevId, 'round.json'), 'utf8')) : null;
   // The commit, and how many files of the tree differ from it: the round measures the build of that tree.
-  const changed = git(i.repo, 'status', '--porcelain', '--untracked-files=normal').split('\n').filter((l) => l.trim() !== '').length;
+  const changed = changedFiles(git(i.repo, 'status', '--porcelain', '--untracked-files=normal'), relative(i.repo, join(i.ux, adapter.dirs.rounds)) + '/');
   const commit = git(i.repo, 'rev-parse', '--short', 'HEAD') + (changed ? ` + ${changed} changed files` : '');
   const date = git(i.repo, 'log', '-1', '--format=%cs');
   const scenarios = loadScenarios(join(i.ux, adapter.dirs.scenarios));

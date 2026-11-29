@@ -11,7 +11,7 @@ import { atTruth, runScreenOnly, score, wordMatches } from '../core/screen-only.
 import { resolveFile } from '../core/site.ts';
 import { assetResults, specPattern } from '../core/specs.ts';
 import { gateCounts, type Result } from '../core/results.ts';
-import { scrollContainerPages, scrollContainerLines } from '../core/round.ts';
+import { changedFiles, scrollContainerPages, scrollContainerLines } from '../core/round.ts';
 import { FINDINGS, REPO, SITE_ROOT, UX } from './env.ts';
 
 test.describe('core', () => {
@@ -154,8 +154,8 @@ test.describe('break-tests: each layout check can fail', () => {
   test('a frame with its own scroll bar, a frame that cuts its document off, and a pane inside a frame fail; a frame sized to its document passes', async ({ page }) => {
     const tall = '<html><body style="margin:0">' + '<p>row</p>'.repeat(60) + '</body></html>';
     const cut = '<html style="overflow:hidden"><body style="margin:0">' + '<p>row</p>'.repeat(60) + '</body></html>';
-    const pane = '<html><body style="margin:0"><div style="height:50px;overflow-y:auto">' + '<p>row</p>'.repeat(10) + '</div></body></html>';
-    const fits = '<html><body style="margin:0"><p>one row</p></body></html>';
+    const pane = '<!doctype html><html><body style="margin:0"><div style="height:200px;overflow-y:auto">' + '<p>row</p>'.repeat(30) + '</div></body></html>';
+    const fits = '<!doctype html><html><body style="margin:0"><div style="height:200px">one row</div></body></html>';
     const base = await fixture(page, {
       '/': shell(
         '<iframe src="/tall" style="width:300px;height:200px;border:0"></iframe>' +
@@ -197,6 +197,30 @@ test.describe('break-tests: each layout check can fail', () => {
       ['/over', true],
       ['/exact', false],
     ]);
+  });
+
+  test('a frame taller than the content of its document fails: empty space under a drawing', async ({ page }) => {
+    const doc = '<!doctype html><html><body style="margin:0"><div style="height:120px"></div></body></html>';
+    const base = await fixture(page, {
+      '/': shell('<iframe src="/short" style="width:300px;height:200px;border:0"></iframe><iframe src="/fits" style="width:300px;height:120px;border:0"></iframe>'),
+      '/short': doc,
+      '/fits': doc,
+    });
+    await page.goto(base + '/');
+    await loadFrames(page, 50, 3000);
+    const r = await measureOverflow(page, adapter.scrollContainersAllowed);
+    expect(r.frames.map((f) => [f.src, frameOverflows(f)])).toEqual([
+      ['/short', true],
+      ['/fits', false],
+    ]);
+  });
+
+  test('a hidden box that would scroll (a closed menu drawer) is no scroll container', async ({ page }) => {
+    const box = (style: string) => `<div style="height:50px;overflow-y:auto;${style}">` + '<p>row</p>'.repeat(10) + '</div>';
+    const base = await fixture(page, { '/': shell(box('visibility:hidden') + box('')) });
+    await page.goto(base + '/');
+    const r = await measureOverflow(page, adapter.scrollContainersAllowed);
+    expect(r.scrollContainers.length).toBe(1);
   });
 
   test('a clean page passes the overflow check', async ({ page }) => {
@@ -351,5 +375,14 @@ test.describe('gate counts', () => {
     const g = gateCounts([page('1440x900', true), page('1280x800', false)]);
     expect(g.gate1.checked).toBe(2);
     expect(g.gate5.checked).toBe(1);
+  });
+});
+
+test.describe('round names its tree', () => {
+  test('the changed files of the tree leave out the rounds dir the round writes itself', () => {
+    const porcelain = [' M ux/rounds/trend.md', '?? ux/rounds/R-02/', ' M website/src/site.css', '?? ux/tests/new.spec.ts', ''].join('\n');
+    expect(changedFiles(porcelain, 'ux/rounds/')).toBe(2);
+    // git() trims its output, so the first line may have lost its leading space.
+    expect(changedFiles(porcelain.trim(), 'ux/rounds/')).toBe(2);
   });
 });
