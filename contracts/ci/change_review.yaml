@@ -1,0 +1,22 @@
+format: cloudspec-contract/1
+contract: change_review
+version: 1
+summary: A change proposed against a target ref of a source_repository, the checks run on its head, and its merge. A change merges only when every required check passed on its current head, and the merge moves the target ref by compare and set. How many changes integrate at a time is no guarantee; one integration branch at a time (changes merged one after another, each tested on the target as it will be) is a policy a service instance declares, and an architecture states it in the part's configuration, not as a floor.
+operations:
+- {name: open, summary: "open a change from a source ref against a target ref; the target needs a rule that routes its updates through review", refusals: [ref_unknown, target_not_reviewed], events: [opened]}
+- {name: update, summary: "move the change's head to a new commit; every check result of an older head stops counting", events: [head_moved]}
+- {name: record_check, summary: "record a check's name, the head it ran on and its state: pending, passed or failed", refusals: [head_unknown], events: [check_recorded]}
+- {name: require, summary: "set the checks a target ref requires before a merge", events: [rule_changed]}
+- {name: merge, summary: "move the target ref to the change's head through source_repository update_refs with compare and set; a missing or failed required check is named", refusals: [required_check_missing, check_failed, head_moved, target_moved, conflict], events: [merged]}
+- {name: close, summary: "end a change without a merge", events: [closed]}
+refusals: [ref_unknown, target_not_reviewed, head_unknown, required_check_missing, check_failed, head_moved, target_moved, conflict]
+guarantees:
+  merge_gate: [required_checks_passed]
+  check_binding: [head_digest]
+  target_update: [compare_and_set]
+kpis:
+- {id: change_review.time_to_merge, event: merged, measure: duration, unit: s}
+- {id: change_review.check_wait, event: check_recorded, measure: duration, unit: s}
+- {id: change_review.refused_merges, event: merge, measure: count, unit: refusals}
+- {id: change_review.stale_rounds, event: head_moved, measure: count, unit: rounds}
+- {id: change_review.open_changes, event: opened, measure: gauge, unit: changes}

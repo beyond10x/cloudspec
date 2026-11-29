@@ -1,0 +1,25 @@
+format: cloudspec-contract/1
+contract: build_pool
+version: 1
+summary: A shared pool of build slots. A slot is one unit of the pool's capacity, one job's share of the machine; a token is the claim on one slot that a job holds from its admission until its release or its end. A job acquires tokens, waits in a queue until they are free, runs under a time limit it may extend up to a ceiling, and releases them. The default time limit (taken when an acquire names none), the ceiling (the longest limit an extension reaches) and the disk floor (the free disk below which the pool admits no job) are values an instance declares, not guarantees; the wait in the queue does not count against a job's limit.
+operations:
+- {name: acquire, summary: "a job asks for a number of tokens and names a time limit (none: the pool's default); it waits in the queue until the tokens are free and free disk is at or above the floor, then it is admitted with a deadline", refusals: [tokens_over_pool, limit_invalid], events: [queued, admitted]}
+- {name: release, summary: "a queued or admitted job gives its tokens back; the event carries the CPU seconds the job used while it held them", refusals: [job_unknown], events: [released]}
+- {name: extend, summary: "an admitted job raises its time limit; a limit above the ceiling counts as the ceiling", refusals: [job_unknown, ceiling_reached], events: [extended]}
+- {name: status, summary: "the pool's size, its free tokens, its queue in admission order, each admitted job's tokens and deadline, free disk and the floor"}
+- {name: kill, summary: "the pool ends an admitted job at its deadline; its tokens are free again and the job's record says it was killed at the limit", events: [killed]}
+refusals: [tokens_over_pool, limit_invalid, job_unknown, ceiling_reached]
+guarantees:
+  queue_order: [none, fifo]
+  token_accounting: [exact]
+  time_limit: [enforced]
+  release_on_exit: [none, enforced]
+  disk_floor: [none, admission_held]
+  status_view: [snapshot, live]
+kpis:
+- {id: build_pool.queue_wait, event: admitted, measure: duration, unit: s}
+- {id: build_pool.queue_depth, event: queued, measure: gauge, unit: jobs}
+- {id: build_pool.slot_hours, event: released, measure: sum, unit: slot_h}
+- {id: build_pool.killed_at_limit, event: killed, measure: count, unit: jobs}
+- {id: build_pool.held_slot_cpu, event: released, measure: ratio, unit: cpu_s_per_slot_s}
+- {id: build_pool.disk_holds, event: queued, measure: count, unit: holds}

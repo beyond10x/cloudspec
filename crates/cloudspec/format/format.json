@@ -290,6 +290,40 @@
         "managed-services"
       ]
     },
+    "log_store": {
+      "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
+      "fields": {
+        "engines": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "floor": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "retention": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        }
+      },
+      "needs": [
+        "managed-services"
+      ]
+    },
+    "metric_store": {
+      "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
+      "fields": {
+        "engines": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "floor": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "retention": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        }
+      },
+      "needs": [
+        "managed-services"
+      ]
+    },
     "model_endpoint": {
       "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
       "fields": {
@@ -540,6 +574,23 @@
       ]
     },
     "stream": {
+      "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
+      "fields": {
+        "engines": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "floor": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        },
+        "retention": {
+          "ports_note": "none: a constraint the engine of the binding meets"
+        }
+      },
+      "needs": [
+        "managed-services"
+      ]
+    },
+    "trace_store": {
       "note": "contract of layer 1 (docs/layers.md section 1); not in blocks/",
       "fields": {
         "engines": {
@@ -1928,6 +1979,8 @@
     "group": "group",
     "human": "actors",
     "key_value_store": "key_value_store",
+    "log_store": "log_store",
+    "metric_store": "metric_store",
     "model_endpoint": "model_endpoint",
     "node_pool": "node_pool",
     "process": "workloads",
@@ -1942,6 +1995,7 @@
     "sip_registrar": "sip_registrar",
     "snippet": "workloads",
     "stream": "stream",
+    "trace_store": "trace_store",
     "volume": "resources"
   }
 }

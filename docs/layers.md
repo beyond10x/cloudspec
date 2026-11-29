@@ -30,7 +30,7 @@ plays a contract on a placement. A part that uses a contract holds a **contract 
 | # | layer | blocks | may depend on | epic |
 |---|---|---|---|---|
 | 0 | protocols | `shared`, `tcp`, `udp`, `http`, `grpc`, `websocket`, `sip`, `rtp`, `media_bridge`, `media_session` | layer 0 only | `epic:protocols` |
-| 1 | contracts | the packs of `contracts/`: `core` (`record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `cluster_api`, `ess_runtime`); `ci` (`job_runner`, `compile_cache`, `artifact_cache`) | 0-1 | `epic:service-contracts` |
+| 1 | contracts | the packs of `contracts/`: `core` (`record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `cluster_api`, `ess_runtime`, `log_store`, `metric_store`, `trace_store`); `ci` (`job_runner`, `compile_cache`, `artifact_cache`, `build_pool`, `source_repository`, `change_review`, `mirror`) | 0-1 | `epic:service-contracts` |
 | 2 | infrastructure | `infrastructure` (placement, zones, node pools, nodes, priority classes), `inventory`, `topology` | 0-2 | `epic:building-blocks`; placements: `epic:realization` |
 | 3 | scope | `scope` (D1 A) | 0-3 | `epic:building-blocks` |
 | 4 | resources | `resources` (volumes, snapshots, filesystems, buckets), `artifacts` | 0-4 | `epic:building-blocks` |
@@ -73,6 +73,9 @@ The bottom of the stack:
   [Queue and pub/sub](layers/contracts.md#queue-and-pubsub),
   [SIP services](layers/contracts.md#sip-services),
   [Stream and model endpoint](layers/contracts.md#stream-and-model-endpoint),
+  [Log, metric and trace stores](layers/contracts.md#log-metric-and-trace-stores),
+  [Build pool](layers/contracts.md#build-pool),
+  [Source, review and mirror](layers/contracts.md#source-review-and-mirror),
   [Cluster API](layers/contracts.md#cluster-api),
   [Decision D6](layers/contracts.md#decision-d6-who-owns-the-store-contracts-default-a),
   [Contract needs](layers/contracts.md#contract-needs),
