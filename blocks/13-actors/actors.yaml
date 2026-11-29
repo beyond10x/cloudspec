@@ -4,7 +4,8 @@
 # where a comment says account or tenant, the block reads scope (docs/boundary.md, D1 A).
 #
 # cloudspec (D7 A): weft's NodeAgent, Scheduler and ControlPlane act on run-time records and stay
-# in weft with their grants; the commands only they ran have no actor here.
+# in weft with their grants; the commands only they ran have no actor here. The ControlPlane
+# is declared here for the one command a runtime of the blocks sends as it (below).
 #
 # Caller attributes (docs/boundary.md, decision D1 A): `scope_id` is the scope a request acts in;
 # the implementation sets it after it checks that the caller may act in that scope, and a guard
@@ -303,3 +304,14 @@ actors:
       - cloud.workloads.SetWorkloadReplicas
       # deployments
       - cloud.deployments.RecordPlanResult
+
+  # story:infra-machine-failed-placement: the control plane acting on its own, here only to record
+  # what the port machines answered for a node it asked to be made. Its grants of run-time records
+  # stay in weft (D7 A, above). Not `system: true`: a runtime sends the command when the port
+  # answers, so conformance invokes it.
+  - name: cloud.actors.ControlPlane
+    naming:
+      wire: control_plane
+      display: Control plane
+    may:
+      - cloud.infrastructure.RecordNodeMachineFailed

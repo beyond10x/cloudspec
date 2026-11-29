@@ -1,0 +1,16 @@
+type: ess-scenario/6
+domain: cloud.infrastructure
+scenario: infrastructure-cloud-naming-another-placement-is-refused
+summary: A cloud naming a placement the control host does not serve is refused, and no cloud is created.
+arrange: []
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.infrastructure.CreateCloud
+    actor: cloud.actors.ClusterOperator
+    input:
+      name: main
+      placement: Kubernetes
+      policy: {minimum_isolation: None}
+    outcome: placement-not-served
+    error: {name: cloud.infrastructure.PlacementNotServed}
+    no_events: [cloud.infrastructure.CloudCreated]

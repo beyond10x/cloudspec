@@ -12,7 +12,8 @@
 # "Components" (lines 65-73), "Lowering (how weft itself is deployed)" (lines 576-583), the
 # AccessMode of "2. Access" (lines 146-151), and the priority classes of "10. Scheduling" (line 459).
 # Every command here is the ClusterOperator's (Actors, line 102), except the two a node issues
-# itself: JoinNode and RecordNodeObservation (NodeAgent, line 112). Actors are written by the
+# itself: JoinNode and RecordNodeObservation (NodeAgent, line 112), and RecordNodeMachineFailed,
+# the ControlPlane's (story:infra-machine-failed-placement). Actors are written by the
 # integration pass. The ControlPlane runs the drain of a tenant cluster's dedicated pool
 # (DrainNodePool, DrainNode, RemoveNode, DeleteNodePool; ess/components.yaml, hardening pass 4).
 domain: cloud.infrastructure
@@ -302,6 +303,12 @@ entities:
         - name: remove
           from: [Provisioning, Joining, Draining]
           to: Gone
+        # story:infra-machine-failed-placement: the provider could not make the machine of a
+        # provisioning node (port machines, `make` refused), so the node goes without joining.
+        - name: fail_machine
+          from: [Provisioning]
+          to: Gone
+          summary: The provider could not make the node's machine.
 
   # Sketch line 459 (§10 "`Priority` and `Preemption`"). Cluster-wide, set by the
   # ClusterOperator. Moved here from weft.scheduling (integration 2026-11-26) so that
@@ -353,6 +360,10 @@ errors:
   # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:331
   - name: cloud.infrastructure.IsolationWeakened
     summary: The policy would lower the cluster's minimum isolation level, and nothing changed.
+  # story:infra-machine-failed-placement: a control host runs the adapters of one placement, its
+  # component setting `placement` (blocks/components.yaml).
+  - name: cloud.infrastructure.PlacementNotServed
+    summary: The control host serves another placement than the one named, and no cloud was created.
   # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:333
   - name: cloud.infrastructure.UnknownCloud
     summary: The named cluster does not exist, and nothing changed.
@@ -557,6 +568,12 @@ events:
     fields:
       - {name: node_id, type: cloud.shared.NodeId}
 
+  # story:infra-machine-failed-placement: the provider's reason, as the port's refusal reads.
+  - name: cloud.infrastructure.NodeMachineFailed
+    fields:
+      - {name: node_id, type: cloud.shared.NodeId}
+      - {name: reason, type: String}
+
   # weft@6798e7d:ess/1-infrastructure/infrastructure.yaml:495
   - name: cloud.infrastructure.PriorityClassDefined
     fields:
@@ -583,6 +600,13 @@ commands:
       - {name: placement, type: cloud.infrastructure.Placement}
       - {name: policy, type: cloud.infrastructure.CloudPolicy}
     outcomes:
+      # story:infra-machine-failed-placement: the control host serves one placement, the setting
+      # `placement` of component `control` (blocks/components.yaml); a guard reads no component
+      # setting, so the implementation answers it from that setting.
+      - name: placement-not-served
+        external: "port machines: the control host serves another placement than input.placement"
+        before_row: true
+        error: cloud.infrastructure.PlacementNotServed
       - name: created
         creates: cloud.infrastructure.Cloud
         instance: cloud_id
@@ -1340,6 +1364,32 @@ commands:
         payload:
           cloud.infrastructure.NodeGone:
             node_id: input.node_id
+      - name: wrong-state
+        wrong_state: true
+        error: cloud.infrastructure.StateConflict
+
+  # story:infra-machine-failed-placement: the control plane records a machine the provider could
+  # not make (port machines, `make` refused, for example CapacityExhausted), so a pool does not
+  # hold a provisioning node until its join token expires. Only a provisioning node: a node that
+  # joined has its machine.
+  - name: cloud.infrastructure.RecordNodeMachineFailed
+    naming:
+      display: Record that a node's machine could not be made
+    input:
+      - {name: node_id, type: cloud.shared.NodeId}
+      - {name: reason, type: String}
+    outcomes:
+      - name: no-such-node
+        unknown_instance: true
+        error: cloud.infrastructure.NotFound
+      - name: machine-failed
+        moves: cloud.infrastructure.Node.fail_machine
+        instance: node_id
+        emits: [cloud.infrastructure.NodeMachineFailed]
+        payload:
+          cloud.infrastructure.NodeMachineFailed:
+            node_id: input.node_id
+            reason: input.reason
       - name: wrong-state
         wrong_state: true
         error: cloud.infrastructure.StateConflict
