@@ -54,3 +54,17 @@ export function testDurations(report: unknown): { title: string; ms: number }[] 
   for (const top of (report as { suites?: S[] } | null)?.suites ?? []) walk(top, []);
   return out.sort((a, b) => b.ms - a.ms);
 }
+
+/** The tests of each spec file of a Playwright JSON report and their summed duration, slowest file first. */
+export function fileDurations(report: unknown): { file: string; tests: number; ms: number }[] {
+  const by = new Map<string, { file: string; tests: number; ms: number }>();
+  for (const top of (report as { suites?: { file?: string }[] } | null)?.suites ?? []) {
+    const file = (top.file ?? '').split('/').pop() ?? '';
+    const rows = testDurations({ suites: [top] });
+    const f = by.get(file) ?? { file, tests: 0, ms: 0 };
+    f.tests += rows.length;
+    f.ms += rows.reduce((a, r) => a + r.ms, 0);
+    by.set(file, f);
+  }
+  return [...by.values()].sort((a, b) => b.ms - a.ms);
+}

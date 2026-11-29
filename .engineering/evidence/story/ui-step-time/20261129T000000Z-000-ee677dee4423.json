@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-29T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:ui-step-time",
+  "kind": "story",
+  "revision": 3,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "integ/56: check:ui 239 passed, step 82.9 s at load 2.94 (first run 121.3 s, time limit only, 222 passed, rerun once per the operator rule); the unit's runs 122.0, 110.4, 82.3 s; 80 s target not met under shared CPUs"
+  }
+}

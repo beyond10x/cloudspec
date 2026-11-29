@@ -10,7 +10,7 @@ import { readResults, toMeasured } from './core/results.ts';
 import { pageDrift, syncPages } from './core/scenarios.ts';
 import { sitemapPaths } from './core/site.ts';
 import { nextRound, writeRound } from './core/round.ts';
-import { testDurations } from './core/specs.ts';
+import { fileDurations, testDurations } from './core/specs.ts';
 
 const UX = import.meta.dirname;
 const REPO = resolve(UX, '..');
@@ -101,16 +101,18 @@ function round(): number {
   return 0;
 }
 
-/** The ten slowest tests of the last check run, from Playwright's JSON report. */
+/** The ten slowest tests of the last check run and the time per spec file, from Playwright's JSON report. */
 function slowest(): number {
   const file = resolve(UX, opt('--out') ?? '.out/check', 'playwright.json');
   if (!existsSync(file)) {
     console.error(`slowest: no report at ${file}`);
     return 1;
   }
-  const rows = testDurations(JSON.parse(readFileSync(file, 'utf8')));
+  const report = JSON.parse(readFileSync(file, 'utf8'));
   console.log('ten slowest tests:');
-  for (const r of rows.slice(0, 10)) console.log(`  ${(r.ms / 1000).toFixed(1)} s  ${r.title}`);
+  for (const r of testDurations(report).slice(0, 10)) console.log(`  ${(r.ms / 1000).toFixed(1)} s  ${r.title}`);
+  console.log('time per spec file (summed over its tests):');
+  for (const f of fileDurations(report)) console.log(`  ${(f.ms / 1000).toFixed(1)} s  ${f.tests} tests  ${f.file}`);
   return 0;
 }
 
