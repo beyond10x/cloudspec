@@ -6,28 +6,36 @@
 // mode default), on one page per system theme, loaded once at the first size its checks name. Before
 // each check the page is resized to the check's size if it differs (as L2 measures its second size)
 // and scrolled to the top. A check leaves the page as it found it. A failed check ends its worker, and
-// the next check of the page loads it again.
+// the next check of the page loads it again. A page that takes no theme from its address loads in the
+// worker's page of its system theme (`Tabs`, env.ts), as L2's pages do.
 
 import type { Browser, Page } from '@playwright/test';
 import { adapter } from '../adapter.ts';
-import { checkAlwaysVisible, frameOverflows, loadFrames, measureOverflow } from '../core/layout.ts';
-import { base, expect, test } from './env.ts';
+import { afterFrames, checkAlwaysVisible, frameOverflows, loadFrames, measureOverflow, whenReady } from '../core/layout.ts';
+import { base, expect, test, type Tabs } from './env.ts';
 
 const GALLERY = '/cloudspec/docs/architectures';
 const EMBEDDING = [GALLERY, '/cloudspec/', '/cloudspec/docs/getting-started'];
 
-/** The page at its size and theme, loaded and hydrated, its frames loaded; `cpuSlowdown` runs its scripts that many times slower. */
-async function open(browser: Browser, path: string, width: number, height: number, theme = 'light', siteTheme?: string, cpuSlowdown?: number): Promise<Page> {
-  const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme as 'light' | 'dark', reducedMotion: 'reduce' });
-  const page = await context.newPage();
+/**
+ * The page at its size and theme, loaded and hydrated, its fonts in and the frames after hydration
+ * drawn (the site fits its layout in animation frames), its frames loaded; `cpuSlowdown` runs its
+ * scripts that many times slower. In the worker's page of the theme (`tabs`) when given and the
+ * page takes no theme from its address and runs at full speed; else in a context of its own.
+ */
+async function open(browser: Browser, path: string, width: number, height: number, theme = 'light', siteTheme?: string, cpuSlowdown?: number, tabs?: Tabs): Promise<Page> {
+  const shared = tabs && !siteTheme && !cpuSlowdown;
+  const page = shared
+    ? await tabs.at(theme, { width, height })
+    : await (await browser.newContext({ viewport: { width, height }, colorScheme: theme as 'light' | 'dark', reducedMotion: 'reduce' })).newPage();
+  const context = page.context();
   if (cpuSlowdown) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: cpuSlowdown });
   // The site takes a chosen theme from its query, as from its own toggle (Docusaurus docusaurus-theme).
   const query = siteTheme ? `?docusaurus-theme=${siteTheme}` : '';
   const resp = await page.goto(base() + path + query, { waitUntil: 'load' });
   expect(resp?.status(), `${path} is served`).toBe(200);
-  await page.locator(adapter.ready).waitFor({ state: 'attached' });
-  await page.waitForTimeout(adapter.settleMs);
-  await loadFrames(page);
+  const { frames } = await whenReady(page, adapter.ready, undefined, 4);
+  if (frames) await loadFrames(page);
   return page;
 }
 
@@ -74,31 +82,34 @@ function checkThemes(title: string, at: At, body: (pageIn: PageIn) => Promise<vo
 }
 
 /** The pages the checks of one group share in this worker, one per system theme. */
-let held: { key: string; pages: Map<string, Page> } | null = null;
+let held: { key: string; pages: Map<string, Page>; tabs: Tabs } | null = null;
 
+/** Close the group's own contexts; the worker's pages (`tabs`) stay open for the next test. */
 async function release(): Promise<void> {
-  for (const page of held?.pages.values() ?? []) await page.context().close();
+  for (const page of held?.pages.values() ?? []) if (!held!.tabs.has(page)) await page.context().close();
   held = null;
 }
 
-async function sharedPage(browser: Browser, key: string, g: PageGroup, theme: string, width: number, height: number): Promise<Page> {
+async function sharedPage(browser: Browser, tabs: Tabs, key: string, g: PageGroup, theme: string, width: number, height: number): Promise<Page> {
   if (held?.key !== key) {
     await release();
-    held = { key, pages: new Map() };
+    held = { key, pages: new Map(), tabs };
   }
   let page = held.pages.get(theme);
   if (!page) {
-    page = await open(browser, g.path, width, height, theme, g.siteTheme);
+    page = await open(browser, g.path, width, height, theme, g.siteTheme, undefined, tabs);
     held.pages.set(theme, page);
     return page;
   }
   const size = page.viewportSize();
-  if (size?.width !== width || size?.height !== height) {
-    await page.setViewportSize({ width, height });
-    await page.waitForTimeout(150);
-    await loadFrames(page, 100);
+  const resized = size?.width !== width || size?.height !== height;
+  if (resized) await page.setViewportSize({ width, height });
+  // Resized, the page fits its layout in the frames it draws next; then it is scrolled to its top.
+  const frames = await afterFrames(page, resized ? 4 : 0, true);
+  if (frames) {
+    if (resized) await loadFrames(page, 100);
+    await page.evaluate(() => window.scrollTo(0, 0));
   }
-  await page.evaluate(() => window.scrollTo(0, 0));
   return page;
 }
 
@@ -113,7 +124,7 @@ function registerChecks(): void {
       test.describe.configure({ mode: 'default' });
       test.afterAll(release);
       const ordered = g.checks.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c.width, a.c.height) - rank(b.c.width, b.c.height) || a.i - b.i);
-      for (const { c } of ordered) test(c.title, async ({ browser }) => c.run((theme) => sharedPage(browser, key, g, theme, c.width, c.height)));
+      for (const { c } of ordered) test(c.title, async ({ browser, tabs }) => c.run((theme) => sharedPage(browser, tabs, key, g, theme, c.width, c.height)));
     });
   }
 }
@@ -695,9 +706,9 @@ for (const path of COLUMN_PAGES) {
         expect(loaded.seen, `the sidebar is on ${path}`).toContain('sidebar');
         problems.push(...loaded.out.map((p) => `${theme} at its size: ${p}`));
         await page.setViewportSize({ width: vp.width, height: 4000 });
-        await page.waitForTimeout(150);
+        await afterFrames(page);
         await page.setViewportSize({ width: vp.width, height: vp.height });
-        await page.waitForTimeout(150);
+        await afterFrames(page);
         const resized = await page.evaluate(columnProblems, COLUMNS);
         problems.push(...resized.out.map((p) => `${theme} after a resize: ${p}`));
       }

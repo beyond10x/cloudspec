@@ -10,7 +10,7 @@ import { checkAlwaysVisible, frameOverflows, keyboardWalk, loadFrames, measureOv
 import { compare, update, type Baseline } from '../core/ratchet.ts';
 import { atTruth, runScreenOnly, score, wordMatches } from '../core/screen-only.ts';
 import { resolveFile } from '../core/site.ts';
-import { assetResults, specPattern } from '../core/specs.ts';
+import { assetResults, fileDurations, specPattern, testDurations } from '../core/specs.ts';
 import { gateCounts, toMeasured, type Result } from '../core/results.ts';
 import { changedFiles, scrollContainerPages, scrollContainerLines } from '../core/round.ts';
 import { FINDINGS, OUT, REPO, SITE_ROOT, UX, base, expect, test } from './env.ts';
@@ -466,6 +466,27 @@ test.describe('gate counts', () => {
     const m = toMeasured([page('1440x900', [true, true, false]), page('1280x800', [true])]);
     expect(m.s['layout.scroll_containers']).toBe(1);
     expect(m.s['layout.scroll_containers_allowed']).toBe(3);
+  });
+});
+
+test.describe('the test step says where its time goes', () => {
+  test('testDurations lists the slowest tests and fileDurations the time per spec file, from a Playwright report', () => {
+    const t = (title: string, ...durations: number[]) => ({ title, tests: [{ results: durations.map((duration) => ({ duration })) }] });
+    const report = {
+      suites: [
+        { title: 'l2-layout.spec.ts', file: 'l2-layout.spec.ts', specs: [t('L2 a light', 3000), t('L2 a dark', 1000)] },
+        { title: 'l1-core.spec.ts', file: 'l1-core.spec.ts', specs: [], suites: [{ title: 'core', file: 'l1-core.spec.ts', specs: [t('c', 200, 300)] }] },
+      ],
+    };
+    expect(testDurations(report).map((d) => [d.title, d.ms])).toEqual([
+      ['L2 a light', 3000],
+      ['L2 a dark', 1000],
+      ['core › c', 500],
+    ]);
+    expect(fileDurations(report)).toEqual([
+      { file: 'l2-layout.spec.ts', tests: 2, ms: 4000 },
+      { file: 'l1-core.spec.ts', tests: 1, ms: 500 },
+    ]);
   });
 });
 
