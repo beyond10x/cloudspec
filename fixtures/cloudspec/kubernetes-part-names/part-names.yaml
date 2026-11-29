@@ -1,0 +1,55 @@
+format: cloudspec-architecture/2
+architecture: part-names
+source:
+  format: kubernetes-manifests
+  digest: sha256:51cc930f39cca5ddc0acd50de7a171dc5aa1d300bab178bcc550d45fea849faa
+  path: .
+parts:
+  apps:
+    kind: scope
+    source:
+      format: kubernetes-manifests
+      digest: sha256:51cc930f39cca5ddc0acd50de7a171dc5aa1d300bab178bcc550d45fea849faa
+      path: Namespace apps
+  web-v2:
+    kind: service
+    in: apps
+    replicas: 2
+    image: registry.example/web@sha256:b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1
+    ports:
+    - port: 8080
+      bind: all
+      published: 80
+    source:
+      format: kubernetes-manifests
+      digest: sha256:51cc930f39cca5ddc0acd50de7a171dc5aa1d300bab178bcc550d45fea849faa
+      path: Deployment apps/web.v2
+  statement-renderer-for-the-quarterly-reports-of-every--65fbf3a2:
+    kind: service
+    in: apps
+    replicas: 1
+    image: registry.example/statements@sha256:c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1
+    ports:
+    - 9000
+    source:
+      format: kubernetes-manifests
+      digest: sha256:51cc930f39cca5ddc0acd50de7a171dc5aa1d300bab178bcc550d45fea849faa
+      path: Deployment apps/statement-renderer-for-the-quarterly-reports-of-every-region-and-tenant
+  worker:
+    kind: service
+    in: apps
+    replicas: 1
+    image: registry.example/worker@sha256:f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1
+    source:
+      format: kubernetes-manifests
+      digest: sha256:51cc930f39cca5ddc0acd50de7a171dc5aa1d300bab178bcc550d45fea849faa
+      path: Deployment apps/worker
+links:
+- from: web-v2
+  to: statement-renderer-for-the-quarterly-reports-of-every--65fbf3a2
+  source:
+    format: kubernetes-manifests
+    digest: sha256:51cc930f39cca5ddc0acd50de7a171dc5aa1d300bab178bcc550d45fea849faa
+    path: NetworkPolicy apps/web
+border:
+- web-v2

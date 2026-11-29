@@ -14,6 +14,7 @@ use super::{architectures, cloudspec, coverage, files, fixtures, fx, ok, scratch
 
 mod claims;
 mod kinds;
+mod part_names;
 mod readback;
 mod round3;
 mod secret_names;

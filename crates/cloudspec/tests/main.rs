@@ -35,6 +35,7 @@ mod marked;
 mod nodeaddr;
 mod nodes;
 mod packing;
+mod part_names;
 mod placement;
 mod pool_labels;
 mod pools;

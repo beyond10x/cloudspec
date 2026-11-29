@@ -5,6 +5,9 @@
 //!
 //! - `format_retired`: a `cloudspec-architecture/1` document, the one violation it gets;
 //! - `part_block_removed`: a part that writes `block`, the message naming the `kind` to write;
+//! - `part_name_form`: a part whose name is no RFC 1123 label (1 to 63 lower-case letters,
+//!   digits and `-`, a letter or a digit at either end), which no target can give a container or
+//!   a label value (`story:part-name-form`);
 //! - `unknown_block`: a part's kind is no kind of the format, so it has no block; an external part
 //!   may keep a kind of its source (it is never deployed), with only the fields every part has and
 //!   `variant`;
@@ -108,9 +111,10 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 87] = [
+pub const RULES: [&str; 88] = [
     "format_retired",
     "part_block_removed",
+    "part_name_form",
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -197,6 +201,9 @@ pub const RULES: [&str; 87] = [
     "program_file_relative",
     "program_given_twice",
 ];
+
+/// The form of a part name (`part_name_form`, `story:part-name-form`).
+const PART_NAME_RULE: &str = "an RFC 1123 label, 1 to 63 lower-case letters, digits and `-`, beginning and ending with a letter or a digit (cloud.shared.ComponentName): the name a target gives the part's container and its label values";
 
 pub const DOCUMENT: &str = "cloudspec-architecture/2";
 /// The version before parts named their kind alone: refused as `format_retired`.
@@ -518,6 +525,16 @@ fn check_document(
 
     for (pn, p) in &parts {
         let pp = format!("parts.{pn}");
+        if !crate::config::part_name(pn) {
+            c.add(
+                "part_name_form",
+                pn,
+                &pp,
+                format!(
+                    "{pp}: part {pn} is no RFC 1123 label; a part is named by {PART_NAME_RULE}"
+                ),
+            );
+        }
         let kind = str_at(p, &["kind"]);
         let external = p.get("external").and_then(Value::as_bool) == Some(true);
         if let Some(old) = p.get("block") {

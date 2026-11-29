@@ -15,7 +15,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 87] = [
+const RULES: [&str; 88] = [
     "activation_form",
     "binding_unknown_part",
     "border_without_part",
@@ -67,6 +67,7 @@ const RULES: [&str; 87] = [
     "package_digest_missing",
     "parity_form",
     "part_block_removed",
+    "part_name_form",
     "placement_form",
     "port_kind_direction",
     "port_name_duplicate",

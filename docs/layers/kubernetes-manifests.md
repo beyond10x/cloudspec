@@ -117,6 +117,29 @@ Secret maps with loss and names the refusal. A Secret no workload reads is writt
 keeps its name in the coverage. Fixture: `fixtures/kubernetes-in/secrets`, golden
 `fixtures/cloudspec/kubernetes-secrets`.
 
+## Part names
+
+A cluster names a workload object by a DNS subdomain: up to 253 characters, with dots. A part is
+named by an RFC 1123 label (1 to 63 lower-case letters, digits and `-`, the check's
+`part_name_form`), since a target gives its container and its label values that name. Each
+workload object (a Deployment, StatefulSet, DaemonSet, Job, CronJob or bare Pod) is written as a
+part named:
+
+| the name in the manifests | the part's name |
+|---|---|
+| an RFC 1123 label | the name itself |
+| a name with a dot | its label: each `.` becomes `-` |
+| a name still over 63 characters | its label cut to 54 characters, then `-` and the first 8 hex digits of the SHA-256 of the original name |
+| two workloads that give one part name, one of them renamed (`api.v1`, `api-v1`) | refused, each by name (`part_name_collision`), the note listing both; neither part is written |
+| a name whose label is still no RFC 1123 label | refused by name (`part_name_form`); no part is written |
+
+The label is the one a Secret name gets ([Secret names](#secret-names)). Every link, the border,
+each volume `per` the workload and each coverage entry of the workload use the part's name. The
+workload's coverage entry maps with loss and carries `renamed: {kind, original, label}`, the kind
+that of the object. Two workloads of one name that is a label already (in two namespaces) stay
+`part_name_taken`, the second refused. Fixture: `fixtures/kubernetes-in/part-names`, golden
+`fixtures/cloudspec/kubernetes-part-names`.
+
 ## The kinds table
 
 Which `apiVersion` and `kind` becomes which construct is not in the code:

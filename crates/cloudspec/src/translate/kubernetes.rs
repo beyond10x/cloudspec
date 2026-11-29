@@ -18,7 +18,11 @@
 //!   of its workloads names a pool (`node.pool`, below), the scope allows those pools
 //!   (`placement.pools`, in the order the workloads first name them) and each workload keeps its
 //!   own;
-//! - a workload object is a `workloads` part of kind `service`, named after the object: a
+//! - a workload object is a `workloads` part of kind `service`, named after the object, a name
+//!   that is no RFC 1123 label (a dot, over 63 characters) under its label as a Secret name
+//!   ([`label_of`], `story:part-name-form`, `docs/layers/kubernetes-manifests.md` § Part names),
+//!   its entry a loss with `renamed`, and two workloads of one label refused
+//!   (`part_name_collision`): a
 //!   Deployment or a StatefulSet of shape `service` (`replicas`), a DaemonSet of shape `daemon` (no
 //!   `replicas`), a Job of shape `job` (`replicas` its `parallelism`), a CronJob of shape `schedule`
 //!   with its `schedule` as `calendar`. Of the pod: the first container (a second one, a sidecar,
@@ -65,7 +69,7 @@
 //!   makes the container's UDP ports of that run one `udp_range`;
 //! - a ConfigMap, a Secret and a ServiceAccount are listed with the workloads that read them; a
 //!   Secret's values are never read. A Secret name that is no DNS label (a dot, over 63
-//!   characters) is written under its label ([`secret_label`], `story:translate-secret-names`,
+//!   characters) is written under its label ([`label_of`], `story:translate-secret-names`,
 //!   `docs/layers/kubernetes-manifests.md` § Secret names), the Secret's entry a loss with
 //!   `renamed`; two names of one label in a namespace are refused (`secret_name_collision`) and
 //!   no reference to either is written.
@@ -397,8 +401,9 @@ struct SecretRef {
     site: SecretSite,
 }
 
-/// What a Secret name of the source is written as (`story:translate-secret-names`).
-enum SecretLabel {
+/// What a Secret name or a workload name of the source is written as
+/// (`story:translate-secret-names`, `story:part-name-form`).
+enum Label {
     /// A DNS label: written as it is.
     Kept,
     /// Written under the derived label.
@@ -407,10 +412,10 @@ enum SecretLabel {
     Refused { rule: &'static str, note: String },
 }
 
-/// The label of a Secret name: dots become `-`, and a name still over 63 characters is cut to 54
-/// characters, `-` and the first 8 hex digits of the SHA-256 of the original name. A name that is
-/// a DNS label already is its own label.
-fn secret_label(name: &str) -> String {
+/// The label of a Secret name or a workload name: dots become `-`, and a name still over 63
+/// characters is cut to 54 characters, `-` and the first 8 hex digits of the SHA-256 of the
+/// original name. A name that is a DNS label already is its own label.
+fn label_of(name: &str) -> String {
     let dashed = name.replace('.', "-");
     if dashed.chars().count() <= 63 {
         return dashed;
@@ -452,9 +457,11 @@ struct Tr<'a> {
     /// The namespace of the objects that name none.
     namespace: String,
     /// What each Secret a workload names is written as, by namespace and name.
-    secret_labels: BTreeMap<(String, String), SecretLabel>,
+    secret_labels: BTreeMap<(String, String), Label>,
     /// The Secret objects of the input, by namespace and name.
     secret_objects: BTreeSet<(String, String)>,
+    /// What each workload's name is written as, by object (`story:part-name-form`).
+    part_labels: BTreeMap<String, Label>,
 }
 
 /// The architecture of the objects and the coverage step. `name` is the architecture's name.
@@ -485,6 +492,7 @@ pub fn translate(
         endpoints: Vec::new(),
         secret_labels: BTreeMap::new(),
         secret_objects: BTreeSet::new(),
+        part_labels: BTreeMap::new(),
     };
     let table = kinds::get()?;
     t.step.mapped(
@@ -589,7 +597,9 @@ pub fn translate(
     for o in group("scope") {
         t.scope(&o.name, Some(o));
     }
-    for (o, shape) in by.get("workloads.service").cloned().unwrap_or_default() {
+    let workloads = by.get("workloads.service").cloned().unwrap_or_default();
+    t.part_names(workloads.iter().map(|(o, _)| *o));
+    for (o, shape) in workloads {
         t.workload(o, shape.unwrap_or("service"));
     }
     for o in group("workloads.service.ports") {
@@ -637,6 +647,49 @@ impl<'a> Tr<'a> {
         true
     }
 
+    /// The part names of the workload objects (`story:part-name-form`): a DNS label is written
+    /// as it is, any other name under its label ([`label_of`]), as a Secret name is. Two
+    /// workloads of one label, one of them renamed, are refused by name
+    /// (`part_name_collision`), and a name whose label is still no DNS label (`part_name_form`).
+    /// Two workloads of one name that is a label already are [`Tr::take`]'s.
+    fn part_names<'o>(&mut self, objs: impl Iterator<Item = &'o Obj>) {
+        let mut by_label: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+        for o in objs {
+            by_label
+                .entry(label_of(&o.name))
+                .or_default()
+                .push((o.name.clone(), o.id()));
+        }
+        for (label, mut named) in by_label {
+            named.sort();
+            let renamed = named.iter().any(|(n, _)| *n != label);
+            let names: Vec<&str> = named.iter().map(|(n, _)| n.as_str()).collect();
+            let ids: Vec<&str> = named.iter().map(|(_, id)| id.as_str()).collect();
+            for (name, id) in &named {
+                let l = if !crate::config::part_name(&label) {
+                    Label::Refused {
+                        rule: "part_name_form",
+                        note: format!("workload {name}: its part name {label} (dots to `-`, cut to 63 characters) is no RFC 1123 label either; no part is written"),
+                    }
+                } else if named.len() > 1 && renamed {
+                    Label::Refused {
+                        rule: "part_name_collision",
+                        note: format!(
+                            "workloads {} ({}) give one part name {label}: a part name names one workload, so neither is written",
+                            names.join(", "),
+                            ids.join(", ")
+                        ),
+                    }
+                } else if label != *name {
+                    Label::Renamed(label.clone())
+                } else {
+                    Label::Kept
+                };
+                self.part_labels.insert(id.clone(), l);
+            }
+        }
+    }
+
     /// The scope of a namespace: from its Namespace object, else from the objects that name it.
     fn scope(&mut self, ns: &str, o: Option<&Obj>) {
         let id = o.map(Obj::id).unwrap_or_else(|| format!("namespace {ns}"));
@@ -679,7 +732,7 @@ impl<'a> Tr<'a> {
     }
 
     /// The Secret names the workloads name, per namespace (`story:translate-secret-names`): a
-    /// DNS label is written as it is, any other name under its label ([`secret_label`]). Two
+    /// DNS label is written as it is, any other name under its label ([`label_of`]). Two
     /// names of one label are refused by name (`secret_name_collision`), and a name with no
     /// label that is a DNS label (`secret_name_form`); no reference to a refused name is
     /// written, and each such reference maps with loss. Every other reference is written under
@@ -689,7 +742,7 @@ impl<'a> Tr<'a> {
         for (kind, ns, name) in self.uses.keys() {
             if kind == "Secret" {
                 by_label
-                    .entry((ns.clone(), secret_label(name)))
+                    .entry((ns.clone(), label_of(name)))
                     .or_default()
                     .push(name.clone());
             }
@@ -698,19 +751,19 @@ impl<'a> Tr<'a> {
             let all = originals.join(", ");
             for o in &originals {
                 let l = if !crate::config::secret_name(&label) {
-                    SecretLabel::Refused {
+                    Label::Refused {
                         rule: "secret_name_form",
                         note: format!("Secret {o}: its label {label} (dots to `-`, cut to 63 characters) is no DNS label either; no reference to it is written"),
                     }
                 } else if originals.len() > 1 {
-                    SecretLabel::Refused {
+                    Label::Refused {
                         rule: "secret_name_collision",
                         note: format!("Secrets {all} of namespace {ns} give one label {label}: a label names one Secret, so no reference to either is written"),
                     }
                 } else if label != *o {
-                    SecretLabel::Renamed(label.clone())
+                    Label::Renamed(label.clone())
                 } else {
-                    SecretLabel::Kept
+                    Label::Kept
                 };
                 self.secret_labels.insert((ns.clone(), o.clone()), l);
             }
@@ -721,8 +774,8 @@ impl<'a> Tr<'a> {
             let pp = format!("parts.{}", w.part);
             let ns = w.ns.clone();
             let written = |name: &str| match labels.get(&(ns.clone(), name.to_owned())) {
-                Some(SecretLabel::Renamed(l)) => Ok(l.clone()),
-                Some(SecretLabel::Refused { rule, .. }) => Err(*rule),
+                Some(Label::Renamed(l)) => Ok(l.clone()),
+                Some(Label::Refused { rule, .. }) => Err(*rule),
                 _ => Ok(name.to_owned()),
             };
             let mut file = 0;
@@ -804,8 +857,7 @@ impl<'a> Tr<'a> {
     fn secrets_not_given(&mut self) {
         let mut out = Vec::new();
         for ((ns, name), l) in &self.secret_labels {
-            if matches!(l, SecretLabel::Kept)
-                || self.secret_objects.contains(&(ns.clone(), name.clone()))
+            if matches!(l, Label::Kept) || self.secret_objects.contains(&(ns.clone(), name.clone()))
             {
                 continue;
             }
@@ -833,7 +885,7 @@ impl<'a> Tr<'a> {
     /// mapped, mapped with loss under its label, or refused by name.
     fn secret_entry(&mut self, id: &str, ns: &str, name: &str, to: &str, named: &str) {
         match self.secret_labels.get(&(ns.to_owned(), name.to_owned())) {
-            Some(SecretLabel::Renamed(label)) => {
+            Some(Label::Renamed(label)) => {
                 let label = label.clone();
                 self.step.loss(
                     id,
@@ -846,7 +898,7 @@ impl<'a> Tr<'a> {
                     label,
                 });
             }
-            Some(SecretLabel::Refused { rule, note }) => {
+            Some(Label::Refused { rule, note }) => {
                 let (rule, note) = (*rule, note.clone());
                 self.step.refuse(id, rule, &note);
             }
@@ -880,10 +932,19 @@ impl<'a> Tr<'a> {
             );
             return;
         };
-        if !self.take(&o.name, &id) {
+        let renamed = match self.part_labels.get(&id) {
+            Some(Label::Refused { rule, note }) => {
+                let (rule, note) = (*rule, note.clone());
+                self.step.refuse(&id, rule, &note);
+                return;
+            }
+            Some(Label::Renamed(label)) => Some(label.clone()),
+            _ => None,
+        };
+        let part = renamed.clone().unwrap_or_else(|| o.name.clone());
+        if !self.take(&part, &id) {
             return;
         }
-        let part = o.name.clone();
         let pp = format!("parts.{part}");
         let mut m = Mapping::new();
         m.insert(s("kind"), s("service"));
@@ -935,14 +996,29 @@ impl<'a> Tr<'a> {
                 m.get("replicas").and_then(Value::as_u64).unwrap_or(1)
             ),
         };
-        if bare {
-            self.step.loss(
-                &id,
-                Some(&pp),
-                &format!("{}: a service of one instance; a bare pod has no controller (Deployment, StatefulSet, DaemonSet, Job) that replaces it when it fails or its node goes", o.kind),
-            );
+        let note = if bare {
+            format!("{}: a service of one instance; a bare pod has no controller (Deployment, StatefulSet, DaemonSet, Job) that replaces it when it fails or its node goes", o.kind)
         } else {
-            self.step.mapped(&id, &pp, &format!("{}: {what}", o.kind));
+            format!("{}: {what}", o.kind)
+        };
+        match &renamed {
+            Some(label) => {
+                self.step.loss(
+                    &id,
+                    Some(&pp),
+                    &format!(
+                        "{note}; the name {} is no RFC 1123 label (part_name_form): written as {label}",
+                        o.name
+                    ),
+                );
+                self.step.rename(crate::cover::Renamed {
+                    kind: o.kind.clone(),
+                    original: o.name.clone(),
+                    label: label.clone(),
+                });
+            }
+            None if bare => self.step.loss(&id, Some(&pp), &note),
+            None => self.step.mapped(&id, &pp, &note),
         }
         let read_spec: &[&str] = &[
             "replicas",
