@@ -102,3 +102,10 @@ scenarios:
   - scenarios/secrets-revoke-grant-revoked.yaml
   - scenarios/credentials-bind-fewest-live-most-remaining.yaml
   - scenarios/credentials-bind-held-until-earliest-reset.yaml
+  - scenarios/credentials-end-session-lowers-live-and-remaining.yaml
+  - scenarios/credentials-end-session-not-bound.yaml
+  - scenarios/credentials-end-session-of-another-member.yaml
+  - scenarios/credentials-expire-session-idle.yaml
+  - scenarios/credentials-expire-session-not-idle.yaml
+  - scenarios/credentials-expire-session-not-bound.yaml
+  - scenarios/credentials-bind-again-after-end.yaml
