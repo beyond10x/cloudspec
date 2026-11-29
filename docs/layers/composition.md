@@ -23,7 +23,8 @@ parts:
   web: {kind: service, in: storefront, ...}
 ```
 
-- A group takes `summary` and `in` only (the format table's `part: [kind, in]` for the block):
+- A group takes `summary`, `in` and `provides` only (the format table's `part: [kind, in]` for the
+  block, and its fields; `provides`: § Groups that provide a contract):
   any other field, `per`, `external`, `reach` and `source` included, is `unknown_field`.
 - Parts and groups name a group with `in`. A group sits in a scope, in another group or at the
   top; a scope may sit in a group. A group whose `in` names any other part is `unknown_value`.
@@ -64,6 +65,55 @@ parts:
   scope, a scope in a group and a group in a group; `architectures/groups-host.yaml` is one of
   process workloads for `generate systemd`; `architectures/broken/container_cycle.yaml` is the
   broken architecture of the rule.
+
+## Groups that provide a contract
+
+A group may provide a contract on behalf of its parts. Its callers then see one contract and
+nothing of the inside: a link to the group reaches the port that serves the contract.
+
+```yaml
+parts:
+  llm:
+    kind: group
+    summary: One model endpoint
+    provides:
+    - {contract: model_endpoint/1, via: gateway.models}
+  gateway:
+    kind: service
+    in: llm
+    ports:
+    - {name: models, direction: in, kind: session, contract: model_endpoint/1}
+links:
+- {from: client, to: llm, carries: model_endpoint/1}
+```
+
+- `provides` is a list of `{contract, via}`. `contract` is a contract of a pack or one the
+  architecture names, by name and major (`unknown_contract`, `contract_version`, § Contract
+  documents and packs). `via` is `<part>.<port>`: an in port of a part that sits in the group, at
+  any depth. A served port counts as an in port, and its contract is the one its part `provides`
+  on it (§ Hosts: a host process serves a TCP port and provides the contract there).
+- A link to the group reaches the port its `via` names. The entry is the one on the contract of
+  the caller's `from_port`, else on the contract `carries` names (`<contract>/<major>` or
+  `<contract>.<operation>`), else the group's one entry. A `use` port linked to the group resolves
+  when the group provides the port's contract and major through a port that serves it
+  (`use_unresolved` otherwise, naming what the group provides). A group on the border puts the
+  parts its `via`s name on the border.
+- `generate kubernetes`, `generate systemd`, `generate weft`, `cloudspec ports` and the page of
+  `render html` read each such link as a link to that port (`reached` in
+  `crates/cloudspec/src/arch/groups.rs`, before the groups are stripped). The page draws it to
+  the part inside; while the group's card is collapsed the edge ends at the card.
+- `cloudspec check` refuses, each naming the group and the entry's `via`:
+
+  | rule | refused |
+  |---|---|
+  | `group_via_unknown` | a `via` that is not `<part>.<port>`, names no part, a part that does not sit in the group, a port the part does not declare, or an out port |
+  | `group_via_contract` | a `via` whose port serves another contract or major than the entry names, or serves none (no `contract` on the port and no `provides` of its part naming it) |
+  | `unknown_value` | `provides` that is no list, or an entry that is not `{contract, via}` |
+
+`architectures/model-gateway.yaml` is a group `llm` that provides `model_endpoint` through its
+gateway; `architectures/model-gateway-host.yaml` the same with host processes, a served port and
+the gateway's `provides` on it. `architectures/broken/group_via_unknown.yaml` and
+`group_via_contract.yaml` are the broken architectures of the two rules.
 
 ## Journeys and single points of failure
 

@@ -19,6 +19,7 @@ specification:
   - 6-platform/limits.yaml
   - 7-edge/edge.yaml
   - 8-services/services.yaml
+  - 8-services/credentials.yaml
   - 9-composition/architecture.yaml
   - 11-translation/deployments.yaml
   - 13-actors/actors.yaml
@@ -99,3 +100,5 @@ scenarios:
   - scenarios/secrets-retire-backend-version-in-backend.yaml
   - scenarios/secrets-retire-backend-wrong-state.yaml
   - scenarios/secrets-revoke-grant-revoked.yaml
+  - scenarios/credentials-bind-fewest-live-most-remaining.yaml
+  - scenarios/credentials-bind-held-until-earliest-reset.yaml

@@ -37,6 +37,8 @@ actors:
       # scope (D1 A): the operator opens and closes scopes.
       - cloud.scope.OpenScope
       - cloud.scope.CloseScope
+      # credentials (story:model-gateway-slice): the operator adds the members of a pool.
+      - cloud.credentials.AddMember
       - cloud.infrastructure.CreateCloud
       - cloud.infrastructure.SetCloudPolicy
       - cloud.infrastructure.DeclareZone
@@ -267,6 +269,15 @@ actors:
       - cloud.workloads.WakeService # source `link_request` only
       - cloud.identity.ExchangeToken
       - cloud.services.CheckServiceAccess
+      # credentials (story:model-gateway-slice): a model gateway opens and binds the sessions of
+      # its callers, counts a bound session and records the limit its upstream measured.
+      - cloud.credentials.OpenSession
+      - cloud.credentials.BindSession
+      - cloud.credentials.ReleaseSession
+      - cloud.credentials.CountSession
+      - cloud.credentials.RecordLimit
+      - cloud.credentials.Members
+      - cloud.credentials.Sessions
 
   # Sketch line 75 (weft-edge, data plane), design:components 2026-11-26: the gateway in front of
   # public endpoints acting on its own. It holds a request while a sleeping service wakes and ends

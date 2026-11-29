@@ -25,6 +25,7 @@ domains:
   - cloud.limits
   - cloud.edge
   - cloud.services
+  - cloud.credentials
   - cloud.architecture
   - cloud.deployments
   - cloud.actors
