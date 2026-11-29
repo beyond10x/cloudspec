@@ -1,4 +1,4 @@
-//! Inbound translator: `agenticspec-deployment/1` to `cloudspec-architecture/1`.
+//! Inbound translator: `agenticspec-deployment/1` to `cloudspec-architecture/2`.
 //!
 //! Unit kinds, check kinds and roles are decided by the accepted list (`translation/accepts.yaml`,
 //! [`crate::accepts`]). What this slice maps: units of kind `core` and `service` to `workloads`
@@ -417,7 +417,7 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
     parts.insert(
         s(scope),
         map([
-            ("block", s("scope")),
+            ("kind", s("scope")),
             ("source", source(digest, "binding.name")),
         ]),
     );
@@ -1328,7 +1328,6 @@ fn volume(step: &mut Step, digest: &str, old_mounts: bool, c: &Claimed) -> Optio
         return None;
     };
     let mut v = Mapping::new();
-    v.insert(s("block"), s("resources"));
     v.insert(s("kind"), s("volume"));
     v.insert(s(if per { "per" } else { "in" }), s(un));
     for k in ["access", "size"] {
@@ -1480,8 +1479,10 @@ pub fn images(b: &Value) -> Result<Option<&str>, String> {
     }
 }
 
-/// An external part, never deployed: a principal becomes an actor, any other part keeps its
-/// block; both carry `external: true` and the entry's `reach` when it declares one.
+/// An external part, never deployed: a principal becomes an actor, its kind the principal's when
+/// that is a kind of block `actors` (none otherwise, which the check refuses as `unknown_block`);
+/// any other part keeps the block of its source as its kind and the kind of its source as its
+/// `variant`. Both carry `external: true` and the entry's `reach` when it declares one.
 fn external_part(
     step: &mut Step,
     digest: &str,
@@ -1492,18 +1493,26 @@ fn external_part(
 ) -> Value {
     let pp = format!("architecture.document.parts.{pn}");
     let principal = str_at(p, &["block"]) == Some("principal");
-    let mut a = Mapping::new();
-    if principal {
-        a.insert(s("block"), s("actors"));
-    } else if let Some(x) = p.get("block") {
-        a.insert(s("block"), x.clone());
-    }
     // In `packing.document.external` an entry's `kind` is the part's block, not a kind.
     let entry_kind = e
         .and_then(|e| e.get("kind"))
         .filter(|_| !ep.starts_with("packing.document.external"));
-    if let Some(k) = entry_kind.or_else(|| p.get("kind")) {
-        a.insert(s("kind"), k.clone());
+    let kind = entry_kind.or_else(|| p.get("kind"));
+    let mut a = Mapping::new();
+    if principal {
+        let actor = kind.and_then(Value::as_str).filter(|k| {
+            crate::arch::format::get().kinds.get(*k).map(String::as_str) == Some("actors")
+        });
+        if let Some(k) = actor {
+            a.insert(s("kind"), s(k));
+        }
+    } else {
+        if let Some(x) = p.get("block") {
+            a.insert(s("kind"), x.clone());
+        }
+        if let Some(k) = kind {
+            a.insert(s("variant"), k.clone());
+        }
     }
     a.insert(s("external"), Value::Bool(true));
     step.mapped(
@@ -1512,7 +1521,7 @@ fn external_part(
         if principal {
             "an external principal: an actor"
         } else {
-            "an external dependency: never deployed, keeps its block"
+            "an external dependency: never deployed, keeps the block of its source as its kind"
         },
     );
     step.place(Placement::Kept);
@@ -1559,7 +1568,6 @@ fn workload(
     let un = str_at(u, &["name"]).unwrap_or("");
     let up = format!("units.{un}");
     let mut w = Mapping::new();
-    w.insert(s("block"), s("workloads"));
 
     let kind = str_at(u, &["kind"]).unwrap_or("");
     let mut wkind = match accepts::unit_kind(TRANSLATOR, kind) {

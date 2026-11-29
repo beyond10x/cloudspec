@@ -1,0 +1,4 @@
+status 1
+has docs/a.md:5: missing file: img/none.png
+has 2 relative links in 1 files, 1 broken
+lacks img/ok.png

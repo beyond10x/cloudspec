@@ -220,7 +220,7 @@ fn a_public_endpoint_without_a_certificate_is_refused_and_one_with_passes() {
     }
     // An endpoint that is not public, or a transport listener (l4), needs no certificate.
     for (from, to) in [
-        ("    kind: public\n", "    kind: internal\n"),
+        ("    visibility: public\n", "    visibility: internal\n"),
         ("protocol: https", "protocol: tcp\n    layer: l4"),
     ] {
         let arch = arch_variant(&dir, "certificate_missing", from, to);

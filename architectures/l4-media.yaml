@@ -1,21 +1,19 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: l4-media
 summary: A call service a caller reaches below HTTP. Signalling enters over UDP through an L4 endpoint on the border with a load balancer of its own and reaches a signalling workload that serves one port on TCP and UDP; media flows over a range of UDP ports to a media workload the caller also reaches directly. Both workloads run on their node's network, which the binding grants (architectures/l4-media.binding.yaml). The call journey crosses the endpoint, signalling and media; the check finds the signalling workload of one instance, and no fault in the two media instances, which the host network keeps on two nodes. generate kubernetes writes UDP Service ports, both protocols of the signalling port, the media range as container ports with loss, the load balancer and hostNetwork (fixtures/kubernetes/l4-media).
 parts:
   calls:
-    block: scope
+    kind: scope
   caller:
-    block: actors
     kind: human
     external: true
   signalling-edge:
-    block: endpoints
-    kind: public
+    kind: endpoint
+    visibility: public
     protocol: udp
     layer: l4
     dedicated: true
   signalling:
-    block: workloads
     kind: service
     in: calls
     replicas: 1
@@ -29,7 +27,6 @@ parts:
     checks:
       ready: {kind: tcp, port: 5060}
   media:
-    block: workloads
     kind: service
     in: calls
     replicas: 2

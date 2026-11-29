@@ -120,7 +120,7 @@ fn the_033f7f9_bundles_translate_and_generate_and_match_their_golden_files() {
 fn a_static_ui_unit_is_a_frontend_with_a_route_a_forward_and_a_use_port() {
     let arch = yaml_file(&fixtures().join("cloudspec/operator-ui/workstation.operator-ui.yaml"));
     // The binding's name is a unit's name too: the scope is <architecture>-<binding>.
-    assert_eq!(arch["parts"][NS]["block"].as_str(), Some("scope"));
+    assert_eq!(arch["parts"][NS]["kind"].as_str(), Some("scope"));
     let ui = &arch["parts"]["operator-ui"];
     assert_eq!(ui["kind"].as_str(), Some("frontend"));
     assert_eq!(ui["package"]["kind"].as_str(), Some("web_bundle"));

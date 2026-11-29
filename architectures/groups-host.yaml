@@ -1,27 +1,26 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: groups-host
 summary: A hand-written neutral build pool on a workstation and a leased build node, in groups. The group local sits in the scope workstation and holds the daemon, its job and a cleanup snippet; the group clients sits in local and holds the two actors; the group remote holds the scope build-node. Groups have no runtime meaning, so generate systemd and generate weft give the same output with the groups stripped.
 parts:
   workstation:
-    block: scope
+    kind: scope
     placement: {host: workstation}
   local:
-    block: group
+    kind: group
     summary: The daemon and the jobs it hands out
     in: workstation
   clients:
-    block: group
+    kind: group
     summary: Who sends jobs
     in: local
   remote:
-    block: group
+    kind: group
     summary: The leased build node
   build-node:
-    block: scope
+    kind: scope
     in: remote
     placement: {pool: build, lease: {max_hours: 8}}
   pool-daemon:
-    block: workloads
     kind: process
     shape: daemon
     in: local
@@ -35,7 +34,6 @@ parts:
     volumes:
     - {host_path: '${home}/checkouts', mount: same, mode: rw}
   build-job:
-    block: workloads
     kind: process
     shape: job
     in: local
@@ -44,12 +42,10 @@ parts:
     isolation: none
     run_as: {user: deployer}
   cleanup:
-    block: workloads
     kind: snippet
     in: local
     command: [make, clean]
   node-daemon:
-    block: workloads
     kind: process
     shape: daemon
     in: build-node
@@ -60,12 +56,10 @@ parts:
     ports:
     - {name: ssh, tcp: 22, bind: all, protocol: ssh}
   session:
-    block: actors
-    kind: agent
+    kind: remote_agent
     external: true
     in: clients
   operator:
-    block: actors
     kind: human
     external: true
     in: clients

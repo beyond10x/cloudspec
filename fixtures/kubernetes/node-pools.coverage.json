@@ -5,8 +5,8 @@
       "step": "generate kubernetes",
       "status": "mapped_with_loss",
       "source": {
-        "format": "cloudspec-architecture/1",
-        "digest": "sha256:aa6c50523542c0fbe3bcf1b980873ca532be39567c38f6126630ddd14cfef3fb"
+        "format": "cloudspec-architecture/2",
+        "digest": "sha256:0f7ae35f0ed6100807384f5c6eec92c01c746fbdd0de8ffc254bbc7f65361cb0"
       },
       "counts": {
         "mapped": 49,

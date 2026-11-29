@@ -1,11 +1,10 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: workload-scratch-host
 summary: Two host processes with scratch directories; systemd writes a runtime directory for one in memory and a state directory for one on disk where the path is one, and refuses the rest by name.
 parts:
   build-node:
-    block: scope
+    kind: scope
   poold:
-    block: workloads
     kind: process
     shape: daemon
     in: build-node
@@ -17,7 +16,6 @@ parts:
     - {path: /var/lib/poold/cache}
     - {path: /srv/poold/work}
   agentd:
-    block: workloads
     kind: process
     shape: daemon
     in: build-node

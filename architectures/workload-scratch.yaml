@@ -1,11 +1,10 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: workload-scratch
 summary: A service, an agent and a frontend, each with a writable scratch directory and no claim behind it; the service reads its secret files read-only beside them.
 parts:
   shop:
-    block: scope
+    kind: scope
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -23,7 +22,6 @@ parts:
     - {path: /tmp, size: 64Mi, medium: memory}
     - {path: /var/cache/api, size: 1Gi, medium: disk}
   assistant:
-    block: workloads
     kind: agent
     shape: job
     in: shop
@@ -41,7 +39,6 @@ parts:
     scratch:
     - {path: /work, size: 512Mi}
   web:
-    block: workloads
     kind: frontend
     in: shop
     replicas: 1

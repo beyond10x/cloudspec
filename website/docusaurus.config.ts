@@ -39,7 +39,7 @@ const pages: Record<string, Page> = {
     slug: '/layers',
     title: 'The architecture format',
     sidebar_label: 'The architecture format',
-    lede: 'The layers of building blocks, bottom up, and every field of a cloudspec-architecture/1 document.',
+    lede: 'The layers of building blocks, bottom up, and every field of a cloudspec-architecture/2 document.',
     toc_max_heading_level: 3,
   },
   'docs/cli.md': {

@@ -1,11 +1,10 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: workload-config
 summary: A service and an agent with each form of environment, arguments and secret files; a secret is named, never given a value.
 parts:
   shop:
-    block: scope
+    kind: scope
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -27,7 +26,6 @@ parts:
     - {secret: tls, path: /etc/api/tls}
     - {secret: signing, key: private.pem, path: /etc/api/signing/private.pem}
   assistant:
-    block: workloads
     kind: agent
     shape: job
     in: shop

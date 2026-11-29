@@ -1,15 +1,14 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: host-daemon
 summary: A build-pool daemon on a workstation with a leased build node. The daemon is a host process run as the deploying user; it takes jobs from local clients on a unix socket in the deploying user's runtime directory, hands its jobs a jobserver FIFO under that user's home, both created by the daemon itself, serves a status page on loopback, reads the checkouts in that home at their own path, and pushes trees to the build node and pulls their products back over ssh. Work moves between the two scopes only while their toolchains match. Kubernetes holds none of its processes; generate kubernetes refuses each by name (fixtures/kubernetes/host-daemon). generate systemd writes the units of each scope (fixtures/systemd/host-daemon/<scope>).
 parts:
   workstation:
-    block: scope
+    kind: scope
     placement: {host: workstation}
   build-node:
-    block: scope
+    kind: scope
     placement: {pool: build, lease: {max_hours: 8}}
   pool-daemon:
-    block: workloads
     kind: process
     shape: daemon
     in: workstation
@@ -34,7 +33,6 @@ parts:
     checks:
       ready: {kind: http, path: /status, port: 9090}
   build-job:
-    block: workloads
     kind: process
     shape: job
     in: workstation
@@ -45,7 +43,6 @@ parts:
     volumes:
     - {host_path: '${home}/checkouts', mount: same, mode: rw}
   node-daemon:
-    block: workloads
     kind: process
     shape: daemon
     in: build-node
@@ -61,12 +58,10 @@ parts:
     volumes:
     - {host_path: /srv/pool/work, mount: same, mode: rw}
   session:
-    block: actors
-    kind: agent
+    kind: remote_agent
     external: true
     in: workstation
   operator:
-    block: actors
     kind: human
     external: true
     in: workstation

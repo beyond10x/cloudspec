@@ -8,18 +8,17 @@ use serde_json::Value;
 use super::{beside, cloudspec, coverage, entry, files, fixtures, fx, ok, output, scratch, G};
 
 /// The head of every architecture of these tests: one scope `ws`.
-const HEAD: &str = "format: cloudspec-architecture/1
+const HEAD: &str = "format: cloudspec-architecture/2
 architecture: host
 parts:
   ws:
-    block: scope
+    kind: scope
 ";
 
 /// A process daemon in `ws`; `extra` is appended to its fields (four spaces in).
 fn daemon(extra: &str) -> String {
     format!(
         "  poold:
-    block: workloads
     kind: process
     shape: daemon
     in: ws
@@ -359,17 +358,15 @@ fn sockets(name: &str, client_in: &str, links: &str) -> String {
         name,
         &format!(
             "{}  node:
-    block: scope
+    kind: scope
   remote:
-    block: workloads
     kind: process
     shape: daemon
     in: node
     command: [remote]
     isolation: process_sandbox
   cli:
-    block: actors
-    kind: agent
+    kind: remote_agent
     external: true
 {client_in}links:
 {links}",
@@ -450,7 +447,6 @@ fn service(name: &str, ports: &str) -> String {
         name,
         &format!(
             "  api:
-    block: workloads
     kind: service
     in: ws
     replicas: 1
@@ -495,9 +491,8 @@ fn data_links(name: &str, links: &str) -> String {
         name,
         &format!(
             "{}  node:
-    block: scope
+    kind: scope
   sshd:
-    block: workloads
     kind: process
     shape: daemon
     in: node
@@ -598,7 +593,7 @@ fn with_parity(name: &str, parity: &str) -> String {
     arch(
         name,
         &format!(
-            "{}  node:\n    block: scope\nparity: {parity}\n",
+            "{}  node:\n    kind: scope\nparity: {parity}\n",
             daemon("    isolation: none\n    run_as: {user: deployer}\n")
         ),
     )

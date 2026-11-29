@@ -8,8 +8,8 @@ metadata:
     app.kubernetes.io/name: media
   annotations:
     cloudspec/part: media
-    cloudspec/source-format: cloudspec-architecture/1
-    cloudspec/source-digest: sha256:78ce4cb43ecc3ece39ec9a079e5e982f0097aa5eaa9d0e961c4ec2c72b68c5b4
+    cloudspec/source-format: cloudspec-architecture/2
+    cloudspec/source-digest: sha256:65c274539f4bc8669603946540becf5166a5654954b23fa385f949fc2374a7f7
     cloudspec/source-path: parts.media
 spec:
   selector:

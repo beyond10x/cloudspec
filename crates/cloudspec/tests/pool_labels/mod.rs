@@ -69,7 +69,7 @@ fn pools_file(name: &str, pools: &str) -> String {
     let path = scratch(name).join("pools.yaml");
     std::fs::write(
         &path,
-        format!("format: cloudspec-architecture/1\narchitecture: pools\nparts:\n{pools}"),
+        format!("format: cloudspec-architecture/2\narchitecture: pools\nparts:\n{pools}"),
     )
     .unwrap();
     path.to_string_lossy().into_owned()
@@ -80,7 +80,7 @@ fn pool(name: &str, label: Option<&str>) -> String {
         .map(|l| format!("    label_value: {l}\n"))
         .unwrap_or_default();
     format!(
-        "  {name}:\n    block: node_pool\n    machine_type: standard-4\n    desired_size: 2\n    arch: amd64\n    zones: [zone-a]\n{label}"
+        "  {name}:\n    kind: node_pool\n    machine_type: standard-4\n    desired_size: 2\n    arch: amd64\n    zones: [zone-a]\n{label}"
     )
 }
 
@@ -324,7 +324,7 @@ fn generate_then_translate_with_the_pools_gives_back_the_pool_names() {
 fn a_pools_file_that_is_no_valid_architecture_is_a_usage_error() {
     let pools = pools_file(
         "labels-bad-pools",
-        "  blue:\n    block: node_pool\n    zones: []\n",
+        "  blue:\n    kind: node_pool\n    zones: []\n",
     );
     let (run, a, _) = translate(
         &fixtures().join(PROD),

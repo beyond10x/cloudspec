@@ -1,19 +1,18 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: minimal
 summary: minimal.yaml with one rule broken, two groups that sit in each other.
 parts:
   shop:
-    block: scope
+    kind: scope
   front:
-    block: group
+    kind: group
     summary: The front of the shop
     in: back
   back:
-    block: group
+    kind: group
     summary: The back of the shop
     in: front
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -25,7 +24,6 @@ parts:
     ports:
     - 8080
   data:
-    block: resources
     kind: volume
     per: api
     access: read_write_once
@@ -33,7 +31,6 @@ parts:
     sharing: exclusive
     mount: /data
   customer:
-    block: actors
     kind: human
     external: true
 links:

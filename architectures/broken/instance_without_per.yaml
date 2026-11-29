@@ -1,11 +1,10 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: minimal
 summary: minimal.yaml with one rule broken, a process job run once per scope instance whose command names ${instance}, but which declares no per.
 parts:
   shop:
-    block: scope
+    kind: scope
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -17,7 +16,6 @@ parts:
     ports:
     - 8080
   refresh:
-    block: workloads
     kind: process
     shape: job
     in: shop
@@ -25,7 +23,6 @@ parts:
     isolation: none
     run_as: {user: deployer}
   data:
-    block: resources
     kind: volume
     per: api
     access: read_write_once
@@ -33,7 +30,6 @@ parts:
     sharing: exclusive
     mount: /data
   customer:
-    block: actors
     kind: human
     external: true
 links:

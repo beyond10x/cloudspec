@@ -1,4 +1,4 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: journal
 summary: One unit that packs a runtime and an indexer; the runtime keeps durable state that both write, on one volume of the unit shared by its instances.
 source:
@@ -7,13 +7,12 @@ source:
   path: architecture.document
 parts:
   desk:
-    block: scope
+    kind: scope
     source:
       format: agenticspec-deployment/1
       digest: sha256:f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7
       path: binding.name
   reader:
-    block: actors
     kind: human
     external: true
     reach:
@@ -23,7 +22,6 @@ parts:
       digest: sha256:f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7
       path: architecture.document.parts.reader
   journal:
-    block: workloads
     kind: service
     in: desk
     replicas: 1
@@ -49,7 +47,6 @@ parts:
       digest: sha256:f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7
       path: units.journal
   journal-state:
-    block: resources
     kind: volume
     in: journal
     access: read_write_once

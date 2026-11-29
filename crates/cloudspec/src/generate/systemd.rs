@@ -1,4 +1,4 @@
-//! Outbound generator: `cloudspec-architecture/1` to systemd units, one file per unit, never
+//! Outbound generator: `cloudspec-architecture/2` to systemd units, one file per unit, never
 //! installed or started (`cloudspec generate systemd`, `story:generate-out-systemd`).
 //!
 //! The units of one scope are written: the scope `--scope` names, else the one scope that holds a
@@ -85,6 +85,7 @@
 
 use serde_norway::Value;
 
+use crate::arch::format::block_of;
 use crate::cover::Step;
 use crate::yaml::{at, dest, entries, seq, str_at, text};
 
@@ -393,7 +394,7 @@ fn selected<'a>(
 ) -> Result<Option<&'a str>, String> {
     let scopes: Vec<&str> = parts
         .iter()
-        .filter(|(_, p)| str_at(p, &["block"]) == Some("scope"))
+        .filter(|(_, p)| block_of(p) == Some("scope"))
         .map(|(pn, _)| *pn)
         .collect();
     if let Some(s) = scope {
@@ -408,7 +409,7 @@ fn selected<'a>(
     }
     let mut holding: Vec<&str> = parts
         .iter()
-        .filter(|(_, p)| str_at(p, &["block"]) == Some("workloads"))
+        .filter(|(_, p)| block_of(p) == Some("workloads"))
         .filter_map(|(pn, _)| scope_of(parts, pn))
         .collect();
     holding.dedup();
@@ -489,7 +490,7 @@ pub fn generate(
     let mut out = Vec::new();
     for (pn, p) in &parts {
         let pp = format!("parts.{pn}");
-        let block = str_at(p, &["block"]);
+        let block = block_of(p);
         if p.get("external").and_then(Value::as_bool) == Some(true) && block != Some("actors") {
             step.mapped(&pp, "", "an external dependency: never deployed, no unit");
             continue;

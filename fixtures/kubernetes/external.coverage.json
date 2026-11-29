@@ -102,7 +102,7 @@
           "object": "architecture.document.parts.catalog",
           "status": "mapped",
           "to": "parts.catalog",
-          "note": "an external dependency: never deployed, keeps its block",
+          "note": "an external dependency: never deployed, keeps the block of its source as its kind",
           "placement": "kept"
         },
         {
@@ -115,7 +115,7 @@
           "object": "architecture.document.parts.ledger",
           "status": "mapped",
           "to": "parts.ledger",
-          "note": "an external dependency: never deployed, keeps its block",
+          "note": "an external dependency: never deployed, keeps the block of its source as its kind",
           "placement": "kept"
         },
         {
@@ -216,8 +216,8 @@
       "step": "generate kubernetes",
       "status": "mapped_with_loss",
       "source": {
-        "format": "cloudspec-architecture/1",
-        "digest": "sha256:f6761d6aec56119f870911f3771a337aa1b2ee6d7acd4b54f92a08a98c5f1e60"
+        "format": "cloudspec-architecture/2",
+        "digest": "sha256:fe053c68e094198fe635998b6cb4454b5accc4b4cc022f56f293b439ad1ea142"
       },
       "counts": {
         "mapped": 21,

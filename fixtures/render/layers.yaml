@@ -1,16 +1,15 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: layers
 summary: A hand-written neutral architecture with one part per layer the page draws as a band. A scope holds a service workload with a volume per instance and a queue it needs; a public endpoint on the border reaches the workload; an identity provider, a managed database instance and a model outside are external.
 parts:
   shop:
-    block: scope
+    kind: scope
   orders:
-    block: queue
+    kind: queue
     in: shop
     floor:
       delivery: at_least_once
   data:
-    block: resources
     kind: volume
     per: api
     access: read_write_once
@@ -18,7 +17,6 @@ parts:
     sharing: exclusive
     mount: /data
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -30,21 +28,20 @@ parts:
     ports:
     - 8080
   login:
-    block: identity
+    kind: identity
     external: true
   db:
-    block: services
+    kind: services
     external: true
   public:
-    block: endpoints
-    kind: public
+    kind: endpoint
+    visibility: public
     protocol: https
   customer:
-    block: actors
     kind: human
     external: true
   model:
-    block: model
+    kind: model
     external: true
 links:
 - {from: customer, to: public, carries: https}

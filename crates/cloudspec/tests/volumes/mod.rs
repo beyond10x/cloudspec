@@ -96,7 +96,6 @@ fn a_shared_claim_maps_to_a_volume_in_the_units_workload_with_its_writers_noted(
     assert_eq!(code, Some(0), "{cov}");
     let arch = translate_yaml(arch);
     let v = &arch["parts"]["journal-state"];
-    assert_eq!(v["block"].as_str(), Some("resources"));
     assert_eq!(v["kind"].as_str(), Some("volume"));
     assert_eq!(v["in"].as_str(), Some("journal"), "{v:?}");
     assert!(v.get("per").is_none(), "{v:?}");

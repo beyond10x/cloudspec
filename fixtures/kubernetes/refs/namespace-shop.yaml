@@ -7,6 +7,6 @@ metadata:
     app.kubernetes.io/name: shop
   annotations:
     cloudspec/part: shop
-    cloudspec/source-format: cloudspec-architecture/1
-    cloudspec/source-digest: sha256:7bfae8ed85d32469379c3e66afbf8945d112b407dfbd19b12486dd3877fab88e
+    cloudspec/source-format: cloudspec-architecture/2
+    cloudspec/source-digest: sha256:02343929a330249b62e605640b1fb0dfc77a24cda77c7b8708923c45ab153d02
     cloudspec/source-path: parts.shop

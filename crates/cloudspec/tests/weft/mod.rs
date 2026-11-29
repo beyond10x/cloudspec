@@ -295,8 +295,8 @@ fn a_snippet_in_a_placed_scope_is_refused_as_a_part() {
     let arch = super::variant_of(
         "weft/snippet.yaml",
         "weft-snippet-placed",
-        "  jobs:\n    block: scope\n",
-        "  jobs:\n    block: scope\n    placement: {host: workstation}\n",
+        "  jobs:\n    kind: scope\n",
+        "  jobs:\n    kind: scope\n    placement: {host: workstation}\n",
     );
     let (run, _, doc) = weft("weft-snippet-placed-out", &["--from", &arch]);
     assert_eq!(run.status.code(), Some(1));

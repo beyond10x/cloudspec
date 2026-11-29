@@ -1,4 +1,4 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: shop
 summary: A shop API and its web UI, a static bundle served as files on a local cluster that imports images and runs no image build.
 source:
@@ -7,13 +7,12 @@ source:
   path: architecture.document
 parts:
   local:
-    block: scope
+    kind: scope
     source:
       format: agenticspec-deployment/1
       digest: sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7
       path: binding.name
   api:
-    block: workloads
     kind: service
     in: local
     replicas: 1
@@ -39,7 +38,6 @@ parts:
       digest: sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7
       path: units.api
   web:
-    block: workloads
     kind: frontend
     in: local
     replicas: 1

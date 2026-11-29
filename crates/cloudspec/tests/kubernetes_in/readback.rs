@@ -88,8 +88,8 @@ fn a_load_balancer_service_comes_back_as_a_dedicated_l4_endpoint_on_the_border()
     let (a, _) = media("readback-lb");
     let ep = &a["parts"]["edge-lb"];
     for (k, v) in [
-        ("block", "endpoints"),
-        ("kind", "public"),
+        ("kind", "endpoint"),
+        ("visibility", "public"),
         ("protocol", "udp"),
         ("layer", "l4"),
     ] {

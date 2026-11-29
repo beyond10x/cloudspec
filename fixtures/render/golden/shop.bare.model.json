@@ -98,6 +98,10 @@
         },
         {
           "name": "kind",
+          "value": "endpoint"
+        },
+        {
+          "name": "visibility",
           "value": "public"
         },
         {

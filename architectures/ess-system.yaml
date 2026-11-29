@@ -1,13 +1,12 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: ess-system
 summary: A hand-written architecture with two workloads of kind ess_system, each run by the runtime the binding gives to its contract need on ess_runtime. The pool runs the domain pool of an example repository at a full revision, with two replicas, a scale rule, a secret by name and its configuration, and provides the hosted contract job_queue on its in port jobs; the ledger runs a whole system; the worker uses the pool's port.
 contracts:
 - {name: job_queue, version: 1, from: job_queue.contract.yaml}
 parts:
   ci:
-    block: scope
+    kind: scope
   pool:
-    block: workloads
     kind: ess_system
     in: ci
     package:
@@ -31,7 +30,6 @@ parts:
       port: jobs
       guarantees: {order: fifo}
   ledger:
-    block: workloads
     kind: ess_system
     in: ci
     package:
@@ -42,7 +40,6 @@ parts:
     needs:
     - contract: ess_runtime
   worker:
-    block: workloads
     kind: service
     in: ci
     replicas: 1
