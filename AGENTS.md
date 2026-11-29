@@ -217,6 +217,9 @@ path or a field below is a change for metaspec too.
   runtime product the design notes once named appears nowhere in the repository outside
   `.engineering/evidence/`: `scripts/check-names.sh` (`task check:names`, also run by the gate
   workflow on every pull request) fails on it in a file's content or path.
+- No `*.md` file has a broken relative link or anchor: `scripts/check-links.sh` (`task check:links`,
+  also run by the gate workflow on every pull request) fails on one, and reports without failing
+  one under `.engineering/evidence/`.
 
 ## This repository is public
 
@@ -258,8 +261,9 @@ any other author.
 - `rust-toolchain.toml` pins one rustc for the local gate and CI, once a crate exists.
 - `scripts/ci-paths.sh` is the one path list of the CI: `gate` (`.github/workflows/gate.yml`
   runs `task check` unless every changed file is planning, prose or a docs-site source:
-  `.engineering/`, `*.md`, `website/`) and `site` (`.github/workflows/pages.yml` builds the site
-  when a changed file is `docs/*.md`, `README.md`, `website/` or `pages.yml`).
+  `.engineering/`, `*.md` outside `scripts/`, `website/`) and `site`
+  (`.github/workflows/pages.yml` builds the site when a changed file is `docs/*.md`, `README.md`,
+  `website/` or `pages.yml`).
   `scripts/test-ci-paths.sh` (`task check:ci-paths`) holds a case for each side of both; a new
   source of the site goes into the list with a case.
 

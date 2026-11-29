@@ -9,10 +9,11 @@ tasks:
     cmds: [{task: check}]
 
   check:
-    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, check that no runtime product is named, validate the planning store, then each ESS specification that exists (no warning), the layer rule of blocks/, the rename lists of docs/renames/, the vendoring script and the digest of the architecture check's format table and the formatting of the Rust sources (cargo fmt), then test the Rust crates.
+    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, check that no runtime product is named and that no Markdown file has a broken link, validate the planning store, then each ESS specification that exists (no warning), the layer rule of blocks/, the rename lists of docs/renames/, the vendoring script and the digest of the architecture check's format table and the formatting of the Rust sources (cargo fmt), then test the Rust crates.
     cmds:
       - task: check:ci-paths
       - task: check:names
+      - task: check:links
       - task: check:plan
       - task: check:spec
       - task: check:layers
@@ -62,6 +63,11 @@ tasks:
     desc: No runtime product is named outside .engineering/evidence/ (scripts/check-names.sh, AGENTS.md § Documents), in the content or the path of a tracked or untracked file; then prove the evidence exemption, a named line and a named path on a git tree under target/test-names. No build.
     cmds:
       - sh scripts/test-names.sh
+
+  check:links:
+    desc: Prove scripts/check-links.sh on each case under scripts/fixtures/links/ (a missing file, image or anchor, a repeated heading, links in code, external links, the evidence exemption), then run it on every tracked or untracked *.md file of this repository; a relative link to a missing file or heading fails, a broken link under .engineering/evidence/ is reported and does not fail. scripts/check-links.sh --list-external lists the links it does not fetch. No build.
+    cmds:
+      - sh scripts/test-links.sh
 
   check:plan:
     desc: Validate the AEP planning store under .engineering/.

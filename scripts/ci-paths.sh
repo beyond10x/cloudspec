@@ -4,7 +4,7 @@
 #
 #   gate=true|false  .github/workflows/gate.yml runs `task check`. False when every path is a
 #                    planning, prose or docs-site file (rule "Planning-only pull requests skip the
-#                    tests"): .engineering/, *.md, website/.
+#                    tests"): .engineering/, *.md outside scripts/ (a fixture is a test input), website/.
 #   site=true|false  .github/workflows/pages.yml builds the documentation site. True when a path
 #                    is a source of the site: docs/*.md, README.md, website/ and pages.yml itself.
 #
@@ -22,6 +22,7 @@ while IFS= read -r path || [ -n "$path" ]; do
   case "$path" in
     .engineering/* | website/*) ;;
     .github/workflows/pages.yml) gate=true site=true ;;
+    scripts/*) gate=true ;;
     *.md) ;;
     *) gate=true ;;
   esac

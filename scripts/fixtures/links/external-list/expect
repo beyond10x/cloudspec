@@ -1,0 +1,6 @@
+status 0
+args --list-external
+has external: docs/a.md:3: https://example.com/page
+has external: docs/a.md:3: mailto:docs@example.com
+has external: docs/a.md:3: https://example.org/auto
+has 0 broken; 3 external links not fetched

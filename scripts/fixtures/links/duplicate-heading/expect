@@ -1,0 +1,4 @@
+status 1
+has docs/a.md:7: missing anchor: #setup-2
+has 3 relative links in 1 files, 1 broken
+lacks #setup-1
