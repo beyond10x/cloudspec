@@ -126,6 +126,47 @@ pub fn secret_files(p: &Value) -> Vec<(usize, SecretFile<'_>)> {
         .collect()
 }
 
+/// A secret name (`cloud.secrets.SecretName`, `story:secrets-refined`): a DNS label, 1 to 63
+/// lower-case letters, digits and `-`, beginning and ending with a letter or a digit.
+pub fn secret_name(x: &str) -> bool {
+    (1..=63).contains(&x.len())
+        && x.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        && !x.starts_with('-')
+        && !x.ends_with('-')
+}
+
+/// A key of a secret (`cloud.secrets.SecretKey`): 1 to 253 letters, digits, `-`, `_` and `.`,
+/// and neither `.` nor `..`, so it is one file name on every target.
+pub fn secret_key(x: &str) -> bool {
+    (1..=253).contains(&x.len())
+        && x.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        && x != "."
+        && x != ".."
+}
+
+/// The trees the kernel or the service manager fills, where no secret file is admitted.
+pub const RESERVED: [&str; 4] = ["/proc", "/sys", "/dev", "/run/credentials"];
+
+/// Whether an absolute path is an admitted path of a secret file (`cloud.secrets.DeliveryTarget`):
+/// at most 4095 bytes, each segment a POSIX portable file name (letters, digits, `.`, `_`, `-`)
+/// other than `.` and `..`, no empty segment, neither `/` nor in a tree of [`RESERVED`].
+pub fn admitted_path(x: &str) -> bool {
+    x.len() <= 4095
+        && x.len() > 1
+        && x.strip_prefix('/').is_some_and(|rest| {
+            rest.split('/').all(|s| {
+                !s.is_empty()
+                    && s != "."
+                    && s != ".."
+                    && s.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+            })
+        })
+        && !RESERVED.iter().any(|r| within(x, r))
+}
+
 /// Every secret a part names: in `secrets`, in an environment variable and in a secret file.
 pub fn secret_names(p: &Value) -> Vec<String> {
     let mut out: Vec<String> = seq(p.get("secrets")).iter().filter_map(text).collect();

@@ -43,6 +43,7 @@ mod render;
 mod runtime_ports;
 mod scope_pools;
 mod scratchdirs;
+mod secrets;
 mod simulate;
 mod spread;
 mod systemd;

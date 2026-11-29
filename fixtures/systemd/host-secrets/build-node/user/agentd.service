@@ -1,0 +1,13 @@
+[Unit]
+Description=agentd (architecture host-secrets, scope build-node)
+X-Cloudspec-Source=cloudspec-architecture/2 sha256:28257ad5537c1ec75530e58f096eeb6462dd05634c087529582ab2cc53cc08ee parts.agentd
+
+[Service]
+Type=exec
+ExecStart=agentd run
+Restart=on-failure
+LoadCredential=model-api-key_token:%t/credstore/model-api-key/token
+BindReadOnlyPaths=%d/model-api-key_token:/run/secrets/model-token
+
+[Install]
+WantedBy=default.target

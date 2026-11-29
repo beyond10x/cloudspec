@@ -24,7 +24,9 @@
 //!   check with a field its kind does not take, and `port_published_twice`: two ports of one
 //!   workload callers reach on one number, in `rules.rs`;
 //! - the rules on the constructs of a host and its scopes, and on a workload's environment,
-//!   arguments and secret files (`secret_file_relative`, `secret_file_path_twice`), on a
+//!   arguments and secret files (`secret_file_relative`, `secret_file_path_twice`,
+//!   `secret_file_path_not_admitted`), on the names and keys of the secrets a workload names
+//!   (`secret_name_form`, `secret_key_form`), on a
 //!   workload's scratch directories (`scratch_path_form`, `scratch_path_twice`,
 //!   `scratch_path_overlaps`), and on a workload's spread (`spread_single_instance`) and its
 //!   node requirement (`node_pool_outside_scope`), and on a `node_address` endpoint
@@ -97,7 +99,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 74] = [
+pub const RULES: [&str; 77] = [
     "format_retired",
     "part_block_removed",
     "unknown_block",
@@ -125,6 +127,9 @@ pub const RULES: [&str; 74] = [
     "instance_without_per",
     "secret_file_relative",
     "secret_file_path_twice",
+    "secret_file_path_not_admitted",
+    "secret_name_form",
+    "secret_key_form",
     "scratch_path_form",
     "scratch_path_twice",
     "scratch_path_overlaps",
