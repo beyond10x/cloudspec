@@ -109,3 +109,7 @@ scenarios:
   - scenarios/credentials-expire-session-not-idle.yaml
   - scenarios/credentials-expire-session-not-bound.yaml
   - scenarios/credentials-bind-again-after-end.yaml
+  - scenarios/workloads-define-identity-held.yaml
+  - scenarios/workloads-define-identity-held-in-other-scope.yaml
+  - scenarios/workloads-retire-then-define.yaml
+  - scenarios/workloads-define-identity-free-beside-another.yaml

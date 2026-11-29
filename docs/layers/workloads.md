@@ -5,6 +5,24 @@
   (`claims`). A workload's image is a contract need on `container_registry` plus a digest. A
   workload declares its ports (§ 5 Workload ports).
 
+## One workload per identity
+
+A workload identity (`cloud.workloads.Workload.identity`, the component-level path of
+`cloud.shared.WorkloadIdentity`) is held by at most one workload in state `Defined` in a scope.
+`cloud.workloads.DefineWorkload` refuses an identity a `Defined` workload of the same scope holds
+(`IdentityHeld`), and defines nothing. A `Retired` workload holds no identity, and the same
+identity in another scope is free.
+
+A new revision of a component therefore first retires the workload that holds the identity
+(`cloud.workloads.RetireWorkload`), then defines its own. The scenarios
+`blocks/scenarios/workloads-define-identity-*.yaml` run the refusal, and the identity free in
+another scope or beside a workload of another identity; `workloads-retire-then-define.yaml` runs
+that order.
+
+The rule is held by that refusal, not by an invariant of the entity: an ESS entity invariant reads
+its own row only and cannot compare it with the other rows (refused as `ESS-ENTITY-009`). The OPEN
+above `cloud.workloads.Workload` in `blocks/5-workloads/workloads.yaml` names this.
+
 ## Container workloads
 
 The fields below apply to a workload of kind `service` or `agent`, the kinds that run in a
