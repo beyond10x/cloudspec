@@ -73,8 +73,8 @@
         {
           "object": "binding.ess_runtime.pool.trusted_caller",
           "status": "mapped",
-          "to": "env CLOUDSPEC_ESS_TRUSTED_CALLER_HEADER, CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN",
-          "note": "the runtime accepts a call only with the header X-Trusted-Caller carrying the value of Secret ci/pool-trusted-caller (key token), referenced by name, never a value; its probes need no caller"
+          "to": "env CLOUDSPEC_ESS_CALLER_HEADER, CLOUDSPEC_ESS_SECRET_HEADER, CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN",
+          "note": "the runtime accepts a call only with the header X-Example-Caller holding the caller as one JSON object {\"actor\": <qualified actor>, \"caller\"?: {<attribute>: <value>}} and the header X-Example-Secret holding the value of Secret ci/pool-trusted-caller (key token), referenced by name, never a value, in the form the ess_runtime contract states (trusted_caller); any other call is refused (403) and writes nothing; its probes need no caller; these manifests contain no proxy: whatever fronts the runtime must strip client-sent copies of both headers from every request and set them itself"
         },
         {
           "object": "parts.pool.package",
@@ -126,8 +126,8 @@
         {
           "object": "binding.ess_runtime.ledger.trusted_caller",
           "status": "mapped",
-          "to": "env CLOUDSPEC_ESS_TRUSTED_CALLER_HEADER, CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN",
-          "note": "the runtime accepts a call only with the header X-Trusted-Caller carrying the value of Secret ci/ledger-trusted-caller (key caller-token), referenced by name, never a value; its probes need no caller"
+          "to": "env CLOUDSPEC_ESS_CALLER_HEADER, CLOUDSPEC_ESS_SECRET_HEADER, CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN",
+          "note": "the runtime accepts a call only with the header X-Ledger-Caller holding the caller as one JSON object {\"actor\": <qualified actor>, \"caller\"?: {<attribute>: <value>}} and the header X-Ledger-Secret holding the value of Secret ci/ledger-trusted-caller (key caller-token), referenced by name, never a value, in the form the ess_runtime contract states (trusted_caller); any other call is refused (403) and writes nothing; its probes need no caller; these manifests contain no proxy: whatever fronts the runtime must strip client-sent copies of both headers from every request and set them itself"
         },
         {
           "object": "parts.ledger.package",

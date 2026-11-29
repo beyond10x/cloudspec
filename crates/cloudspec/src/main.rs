@@ -126,8 +126,9 @@
 //! image, root?, args?}, images: {static_server: <ref>@sha256:<digest>}, target: {registry,
 //! images}}` (`frontend` and `images`: a frontend's web bundle served as files by a static-file
 //! server, `src/generate/files.rs`); `ess_runtime: {<part>: {image, port, files: {directory} |
-//! {image}, configuration?, trusted_caller: {header, secret, key?}}}`, the runtime of an
-//! `ess_system` part, a directory relative to the binding file (`src/generate/ess.rs`);
+//! {image}, configuration?, trusted_caller: {caller_header, secret_header, secret, key?}}}`,
+//! the runtime of an `ess_system` part, a directory relative to the binding file
+//! (`src/generate/ess.rs`);
 //! it names the runtime of a role, the engine of a need, the image an `image_build` provider built
 //! for a part, and the target's registry (`<host[:port]/prefix>`) and image store (`registry` or
 //! `local`, over a bundle's `target.images`) for one deployment, and changes nothing in the

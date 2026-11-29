@@ -6,9 +6,9 @@ ess_runtime:
     port: 8080
     files: {image: registry.example/pool-system@sha256:00000000000000000000000000000000000000000000000000000000000000f1}
     configuration: {region: eu-west, queue_limit: 250}
-    trusted_caller: {header: X-Trusted-Caller, secret: pool-trusted-caller}
+    trusted_caller: {caller_header: X-Example-Caller, secret_header: X-Example-Secret, secret: pool-trusted-caller}
   ledger:
     image: registry.example/ess-runtime@sha256:00000000000000000000000000000000000000000000000000000000000000e5
     port: 9090
     files: {image: registry.example/ledger-system@sha256:00000000000000000000000000000000000000000000000000000000000000f2}
-    trusted_caller: {header: X-Trusted-Caller, secret: ledger-trusted-caller, key: caller-token}
+    trusted_caller: {caller_header: X-Ledger-Caller, secret_header: X-Ledger-Secret, secret: ledger-trusted-caller, key: caller-token}
