@@ -13,7 +13,7 @@ work on either side (`vision.md` § 15).
   the blocks), `status` (`planned`, `simulated`, `checked`, `observed`, `both`). Rows in a list
   `kpis`, as metaspec reads them through its manifest's `kpis.path`; `direction` is `higher` or
   `lower`. It holds the KPIs of the load model (§ Load profiles and service figures) and the
-  counts of the check (§ KPIs), and a test checks the form of each row and fails when a KPI
+  counts and the measured KPIs of the check (§ KPIs), and a test checks the form of each row and fails when a KPI
   `check --json` or `simulate` reports has no row with a direction.
 - `architectures/<name>.yaml`, format `cloudspec-architecture/2`: composed documents.
   - `parts`: a map from a name to `{kind, ...fields}`. A part names what it is with `kind` alone
@@ -113,8 +113,10 @@ work on either side (`vision.md` § 15).
   points of failure), `load` (with `--load`: the profile it was checked against, § Load profiles
   and service figures), `binding` (with `--binding`: the binding it was checked against) or
   `not_run` (without it, on an architecture: the rules that read a binding, § 5 Bindings in the
-  check), `known` and `stale` (with `--known`, below), and `kpis`, the count per rule. On an
-  architecture, `ports`: the runtime ports it needs, as `cloudspec ports` answers them (§ Derived
+  check), `known` and `stale` (with `--known`, below), and `kpis`, the count per rule; on an
+  architecture `kpis` also holds the measured KPIs `requested_cpu`, `requested_memory` and
+  `spread_headroom` (§ KPIs), with `kpi_notes` naming a workload a KPI counted 0 for want of a
+  claim. On an architecture, `ports`: the runtime ports it needs, as `cloudspec ports` answers them (§ Derived
   runtime ports). An
   unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
   when a gate counts a violation. Reference: `orgspec check --json`. `parts` and `links` are

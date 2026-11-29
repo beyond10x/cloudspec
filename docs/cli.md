@@ -79,7 +79,9 @@ architectures/journeys.yaml: cart [single_point_of_failure] warning: journeys[1]
   `resilience` (on a document with journeys), `load` (with `--load`), `binding` (with
   `--binding`) or `not_run` (without it), `known` and `stale` (with `--known`) and `kpis`, the
   count per rule. Each count is a row of `kpis/catalogue.yaml` with direction `lower`
-  ([KPIs](layers/evaluation.md#kpis)). On an architecture, `ports` lists the runtime ports it needs, as
+  ([KPIs](layers/evaluation.md#kpis)). On an architecture `kpis` also holds the measured KPIs
+  of [KPIs of the check](#kpis-of-the-check), and `kpi_notes` names the workloads a KPI counted 0
+  for want of a claim. On an architecture, `ports` lists the runtime ports it needs, as
   [ports](#ports) answers them. A file that cannot be read gives `{file, valid: false, error}`.
 - A value a search may change, written `{value, vary}` (`vary` a list or `{min, max, step}`), is
   checked as its `value`, and each entry of a list against the values of an enum field;
@@ -124,6 +126,22 @@ Exit 0 when every file is valid, 1 when one is not. The binding rules are in
 [Hosted contracts against their domain](layers/contracts.md#hosted-contracts-against-their-domain). The
 fields of the JSON answer are in [The architecture format](layers/layout.md); the rules are
 listed under [Rules of the check](#rules-of-the-check).
+
+### KPIs of the check
+
+Beside the count per rule, `kpis` of an architecture holds three measured KPIs, each a whole
+number with its row in `kpis/catalogue.yaml`. They move with the replicas of a workload, so a
+search over replica counts ranks its variants by them; each value a search may change counts at
+its `value`. A workload is a part of a workload kind that is not external.
+
+| KPI | what | direction |
+|---|---|---|
+| `requested_cpu` | over every workload, its replicas times its `claims.cpu_millis`, in millicores; a workload without that claim counts 0 and `kpi_notes.requested_cpu` names it | `lower` |
+| `requested_memory` | over every workload, its replicas times its `claims.memory_mib`, in MiB; a workload without that claim counts 0 and `kpi_notes.requested_memory` names it | `lower` |
+| `spread_headroom` | over every workload, summed: its replicas less the most of them one node, zone or pool may hold, by the failure domains `single_point_of_failure` judges; required apart over the zones of a pool, the fullest zone holds the replicas divided by the zones, rounded up | `higher` |
+
+On `architectures/journeys.yaml`, the replicas of search at 3 give `requested_cpu` 1900,
+`requested_memory` 1600 and `spread_headroom` 3; at 6, 2500, 2368 and 6.
 
 ## check kubernetes
 

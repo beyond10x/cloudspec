@@ -78,6 +78,9 @@
 //! contract. Fields are checked one level deep: a part's or a link's own fields, not the members
 //! of their values. A `cloudspec-contract/1` document given to `cloudspec check` is checked for
 //! its form alone (`contract_form`).
+//!
+//! `kpis` counts the findings per rule; on an architecture it also holds the measured KPIs,
+//! `requested_cpu`, `requested_memory` and `spread_headroom` (`measured.rs`).
 
 mod binding;
 mod contracts;
@@ -88,6 +91,7 @@ pub mod groups;
 pub mod journeys;
 mod known;
 mod load;
+pub mod measured;
 pub mod pools;
 mod ports;
 mod remote;
@@ -267,8 +271,12 @@ pub struct FileReport {
     /// With `--known`: the entries of the list for this document the check no longer reports.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stale: Option<Vec<known::Stale>>,
+    /// The count per rule and, on an architecture, the measured KPIs (`measured.rs`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kpis: Option<BTreeMap<&'static str, usize>>,
+    /// Per measured KPI that counted a workload 0 for want of a claim: the workloads, named.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kpi_notes: Option<BTreeMap<&'static str, String>>,
     /// The journeys, what the check judged and each part's blast radius; only on a document that
     /// declares `journeys`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -304,6 +312,7 @@ impl FileReport {
             known: None,
             stale: None,
             kpis: None,
+            kpi_notes: None,
             resilience: None,
             load: None,
             binding: None,
@@ -811,6 +820,12 @@ fn report_of(file: &str, doc: &Value, strict: bool, with: With) -> FileReport {
     for v in &found {
         *kpis.entry(v.rule).or_default() += 1;
     }
+    let mut kpi_notes = None;
+    if str_at(doc, &["format"]) == Some(DOCUMENT) {
+        let (measured, notes) = measured::measure(doc);
+        kpis.extend(measured);
+        kpi_notes = (!notes.is_empty()).then_some(notes);
+    }
     let (mut violations, mut warnings): (Vec<Violation>, Vec<Violation>) =
         found.into_iter().partition(|v| v.gate);
     if strict {
@@ -837,6 +852,7 @@ fn report_of(file: &str, doc: &Value, strict: bool, with: With) -> FileReport {
         known: None,
         stale: None,
         kpis: Some(kpis),
+        kpi_notes,
         resilience,
         load: None,
         binding: None,
