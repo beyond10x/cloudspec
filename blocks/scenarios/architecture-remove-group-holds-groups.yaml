@@ -1,0 +1,60 @@
+type: ess-scenario/6
+domain: cloud.architecture
+scenario: architecture-remove-group-holds-groups
+summary: A group another group names as its parent is not removed, so no group is left naming a removed one.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop, platform: false}
+      state: Open
+  - instance: formation
+    entity: cloud.architecture.Formation
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000f1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        name: shop
+        internal_domain: shop.internal
+        quota_slice: []
+        zones: []
+        parity: []
+        journeys: []
+      state: Active
+  - instance: storefront
+    entity: cloud.architecture.Group
+    setup:
+      identity: 00000000-0000-4000-8000-000000006001
+      fields:
+        formation_id: 00000000-0000-4000-8000-0000000000f1
+        name: storefront
+        summary: What a customer browses
+        parent: shop
+      state: Declared
+  - instance: catalog
+    entity: cloud.architecture.Group
+    setup:
+      identity: 00000000-0000-4000-8000-000000006002
+      fields:
+        formation_id: 00000000-0000-4000-8000-0000000000f1
+        name: catalog
+        summary: The products
+        parent: storefront
+      state: Declared
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.architecture.RemoveGroup
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      formation_id: {$instance: formation}
+      scope_id: {$instance: scope}
+      group_id: {$instance: storefront}
+    outcome: holds-groups
+    error: {name: cloud.architecture.GroupHoldsGroups}
+    no_events: [cloud.architecture.GroupRemoved]
+assert:
+  - view: cloud.architecture.FormationGroups
+    params: {formation_id: {$instance: formation}}
+    contains: {name: storefront}

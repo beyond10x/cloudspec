@@ -1,0 +1,31 @@
+type: ess-scenario/6
+domain: cloud.resources
+scenario: resources-report-bucket-provisioned-no-objects
+summary: A bucket reported provisioned holds no object yet, so its object count is 0.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop, platform: false}
+      state: Open
+  - instance: bucket
+    entity: cloud.resources.Bucket
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000d1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        name: shop-assets
+      state: Provisioning
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.resources.ReportBucketProvisioned
+    actor: cloud.actors.ControlPlane
+    input:
+      bucket_id: {$instance: bucket}
+      result: Ready
+    outcome: provisioned
+assert:
+  - view: cloud.resources.Buckets
+    params: {scope_id: {$instance: scope}}
+    contains: {bucket_id: {$instance: bucket}, state: Available, object_count: 0}

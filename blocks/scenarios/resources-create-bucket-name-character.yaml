@@ -1,0 +1,44 @@
+type: ess-scenario/6
+domain: cloud.resources
+scenario: resources-create-bucket-name-character
+summary: A bucket name with a character other than a lower-case letter, a digit, '-' or '.' is refused (an underscore, a space, a slash, a letter past ASCII), and no bucket is created.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop, platform: false}
+      state: Open
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.resources.CreateBucket
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input: {scope_id: {$instance: scope}, name: shop_assets}
+    outcome: name-not-admitted
+    error: {name: cloud.resources.BucketNameNotAdmitted}
+    no_events: [cloud.resources.BucketCreated]
+  - at: 2026-11-29T09:01:00Z
+    command: cloud.resources.CreateBucket
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input: {scope_id: {$instance: scope}, name: "shop assets"}
+    outcome: name-not-admitted
+    error: {name: cloud.resources.BucketNameNotAdmitted}
+    no_events: [cloud.resources.BucketCreated]
+  - at: 2026-11-29T09:02:00Z
+    command: cloud.resources.CreateBucket
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input: {scope_id: {$instance: scope}, name: shop/assets}
+    outcome: name-not-admitted
+    error: {name: cloud.resources.BucketNameNotAdmitted}
+    no_events: [cloud.resources.BucketCreated]
+  - at: 2026-11-29T09:03:00Z
+    command: cloud.resources.CreateBucket
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input: {scope_id: {$instance: scope}, name: "shöp-assets"}
+    outcome: name-not-admitted
+    error: {name: cloud.resources.BucketNameNotAdmitted}
+    no_events: [cloud.resources.BucketCreated]

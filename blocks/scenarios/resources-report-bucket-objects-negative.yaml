@@ -1,0 +1,34 @@
+type: ess-scenario/6
+domain: cloud.resources
+scenario: resources-report-bucket-objects-negative
+summary: A negative object count is refused, and the bucket keeps the count it had.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop, platform: false}
+      state: Open
+  - instance: bucket
+    entity: cloud.resources.Bucket
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000d1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        name: shop-assets
+        object_count: 2
+      state: Available
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.resources.ReportBucketObjects
+    actor: cloud.actors.ControlPlane
+    input:
+      bucket_id: {$instance: bucket}
+      object_count: -1
+    outcome: invalid-count
+    error: {name: cloud.resources.InvalidAmount}
+    no_events: [cloud.resources.BucketObjectsReported]
+assert:
+  - view: cloud.resources.Buckets
+    params: {scope_id: {$instance: scope}}
+    contains: {bucket_id: {$instance: bucket}, object_count: 2}
