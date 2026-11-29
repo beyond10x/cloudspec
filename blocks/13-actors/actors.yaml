@@ -412,3 +412,7 @@ actors:
       # story:providers-register: the runtime reports whether a provider's credential works.
       - cloud.providers.VerifyProvider
       - cloud.providers.RecordProviderFailing
+      # story:state-compatible-fields: when an instance ends, the runtime closes its log streams
+      # and retires its metric series, old rows among them.
+      - cloud.observability.CloseInstanceLogStreams
+      - cloud.observability.RetireInstanceMetricSeries

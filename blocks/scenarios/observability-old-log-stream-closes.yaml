@@ -1,0 +1,25 @@
+type: ess-scenario/6
+domain: cloud.observability
+scenario: observability-old-log-stream-closes
+summary: A log stream stored before streams carried their part's path has none, and the end of its instance closes it as before.
+arrange:
+  - instance: stream
+    entity: cloud.observability.LogStream
+    setup:
+      identity: 00000000-0000-4000-8000-0000000061a1
+      fields: {scope_id: 00000000-0000-4000-8000-0000000000a1, instance_id: 00000000-0000-4000-8000-0000000061c1, node_id: 00000000-0000-4000-8000-0000000061d1, kind: Events, retention_days: 7, opened_at: 2026-11-01T09:00:00Z}
+      state: Open
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.observability.CloseInstanceLogStreams
+    actor: cloud.actors.ControlPlane
+    input: {instance_id: 00000000-0000-4000-8000-0000000061c1}
+    outcome: closed
+    events:
+      - event: cloud.observability.InstanceLogStreamsClosed
+        payload: {instance_id: 00000000-0000-4000-8000-0000000061c1, closed: 1}
+      - event: cloud.observability.LogStreamClosed
+        payload: {log_stream_id: {$instance: stream}}
+assert:
+  - view: cloud.observability.LogStreamIndex
+    contains: {log_stream_id: {$instance: stream}, state: Closed}

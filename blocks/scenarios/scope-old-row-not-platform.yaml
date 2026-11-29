@@ -1,0 +1,24 @@
+type: ess-scenario/6
+domain: cloud.scope
+scenario: scope-old-row-not-platform
+summary: A scope stored before the platform mark existed has no platform field and reads as not the platform's, so the operator still opens the platform's scope beside it.
+arrange:
+  - instance: old
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop}
+      state: Open
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.scope.OpenScope
+    actor: cloud.actors.ClusterOperator
+    input: {name: ops, platform: true}
+    outcome: opened
+    events:
+      - event: cloud.scope.ScopeOpened
+assert:
+  - view: cloud.scope.Scopes
+    contains: {scope_id: {$instance: old}, name: shop, state: Open}
+  - view: cloud.scope.Scopes
+    contains: {name: ops, platform: true, state: Open}
