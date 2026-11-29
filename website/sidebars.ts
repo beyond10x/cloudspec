@@ -16,6 +16,7 @@ const sidebars: SidebarsConfig = {
     'README',
     'docs/getting-started',
     'docs/layers',
+    'docs/secrets',
     {
       type: 'category',
       label: 'Commands',

@@ -1037,7 +1037,7 @@ A workload of kind `service` or `agent` declares the environment and the argumen
 program, and any workload of kind `service`, `agent` or `process` the secrets it reads as files
 (`cloud.workloads.Workload.environment`, `.args`, `.secret_files`; `cloud.workloads.EnvironmentValue`,
 `cloud.workloads.SecretFile`). A process takes `environment` in the same spelling; its arguments
-are its `command`. A secret is named, never given a value.
+are its `command`. A secret is named, never given a value; its life and its delivery are in [Secrets](secrets.md).
 `architectures/workload-config.yaml` uses each form.
 
 | field | what | example |
@@ -1067,7 +1067,7 @@ the scope's namespace). `fixtures/agenticspec/served-names/` has one.
 | target | `environment`: text | `environment`: secret | `args` | `secret_files` |
 |---|---|---|---|---|
 | Kubernetes | `env[].value`, in document order, after the variables the generator writes itself (an agent's document path and digest) | `env[].valueFrom.secretKeyRef` with the name and the key | `args` of the container | a `secret` volume mounted read-only at `path`; with `key`, `items: [{key, path: <key>}]` and `subPath: <key>`, so that one key is the file `path` |
-| systemd (process) | one `Environment=` line per variable | refused, `environment_secret_no_systemd_form` | (no field: a process's arguments are its `command`) | refused, `secret_file_no_systemd_form` |
+| systemd (process) | one `Environment=` line per variable | refused, `environment_secret_no_systemd_form` | (no field: a process's arguments are its `command`) | with `key`, `LoadCredential=` from the host's credential store and `BindReadOnlyPaths=` at `path`; without `key`, refused, `secret_file_no_systemd_form` ([Secrets](secrets.md#delivery-per-target)) |
 | weft | `Process.environment`, the text variables (a number or a Boolean as its text) | refused, `weft_secret_unsupported` (on a process, the part too) | `Process.command` after the program | refused, `weft_secret_unsupported` |
 
 - Kubernetes: no Secret object and no value is written. The coverage lists each secret reference
@@ -1081,11 +1081,11 @@ the scope's namespace). `fixtures/agenticspec/served-names/` has one.
   `envFrom`, so its keys never reach the process as environment variables. The coverage lists
   such an entry of `secrets` as mapped to its secret volume and says why.
 - systemd: a service or an agent is refused as a whole (`container_no_systemd_form`,
-  `agent_no_systemd_form`), its environment and arguments with it. On a process the secret forms
-  are refused rather than mapped through `LoadCredential=`: systemd hands a credential to a
-  process as a file under `$CREDENTIALS_DIRECTORY`, never as a variable, and never at a path the
-  unit names; an `Environment=` line would hold the value in the unit file; and the architecture
-  names no file on the host a credential would be loaded from.
+  `agent_no_systemd_form`), its environment and arguments with it. On a process a variable from a
+  secret and a secret file without `key` are refused: systemd hands a
+  credential to a process as a file under `$CREDENTIALS_DIRECTORY`, never as a variable, and an
+  `Environment=` line would hold the value in the unit file. A secret file with `key` and a secret
+  of `secrets` are delivered as credentials; [Secrets](secrets.md) has the forms.
 - weft: the text variables and the arguments map (§ 11); a service or an agent is refused by its
   kind as before. A secret form is refused by name with the note "weft does not run this yet":
   weft declares no form for a secret at start. A process with a variable from a secret is refused
@@ -1547,6 +1547,7 @@ workloads, a template unit and settings passed through).
 | process, `run_as: {user: <name>}` | `system/<part>.service` with `User=<name>` |
 | `command` | `ExecStart=`, each word quoted for systemd (a placeholder of the deploying user as its specifier, every other `%` and `$` doubled; a word with a blank, a quote or a backslash in double quotes); a bare program name is looked up on systemd's fixed search path |
 | `environment` | one `Environment=` line per text variable, in document order; a variable from a secret is refused (`environment_secret_no_systemd_form`) |
+| `secrets`, `secret_files` with `key` | `LoadCredential=` from the host's credential store, `%t/credstore/<secret>[/<key>]`; a secret file also `BindReadOnlyPaths=%d/<secret>_<key>:<path>`; no value in the unit ([Secrets](secrets.md#delivery-per-target)) |
 | shape `daemon` or `service` (or none) | `Type=exec`, `WantedBy=default.target` (user) or `multi-user.target` (system) |
 | shape `job` | `Type=oneshot`, no `[Install]`: started on demand |
 | workload of kind `snippet` (shape `job` or none) | `user/<part>.service`, `Type=oneshot`, `ExecStart=` and `Environment=` as for a process, no `[Install]`: run as the deploying user (a snippet names no user) |
@@ -1572,8 +1573,8 @@ workloads, a template unit and settings passed through).
 
 Refused by name: a workload of kind `service` (`container_no_systemd_form`: a container image, and
 the format gives a service no command), `agent` (`agent_no_systemd_form`), `frontend`
-(`frontend_no_systemd_form`) and `ess_system` (`ess_system_no_systemd_form`, § ESS systems); a secret (`secret_no_systemd_form`), a variable from a secret
-(`environment_secret_no_systemd_form`) and a secret file (`secret_file_no_systemd_form`), § Environment,
+(`frontend_no_systemd_form`) and `ess_system` (`ess_system_no_systemd_form`, § ESS systems); a variable from a secret
+(`environment_secret_no_systemd_form`) and a secret file without `key` (`secret_file_no_systemd_form`), § Environment,
 arguments and secret files; a scratch directory with no such path (`scratch_no_systemd_form`), §
 Scratch directories; a `resources` part (`resource_no_systemd_form`) and any other block (`block_no_systemd_form`); a process with an
 isolation other than `none` (`isolation_no_systemd_form`), without `run_as` (`run_as_unset`: a

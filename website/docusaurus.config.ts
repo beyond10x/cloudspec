@@ -42,6 +42,11 @@ const pages: Record<string, Page> = {
     lede: 'The layers of building blocks, bottom up, and every field of a cloudspec-architecture/1 document.',
     toc_max_heading_level: 3,
   },
+  'docs/secrets.md': {
+    slug: '/secrets',
+    title: 'Secrets',
+    lede: 'How an architecture names a secret, how each target delivers it, and the life of a secret from its backend to its deletion.',
+  },
   'docs/cli.md': {
     slug: '/cli',
     title: 'Commands',

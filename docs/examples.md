@@ -45,6 +45,7 @@ cargo run -p cloudspec -- check architectures/node-pools.yaml
 | [`host-services.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/host-services.yaml) | two placed scopes, a workstation and a leased build node, each with a service that mounts a host directory, and a toolchain parity between them |
 | [`groups-host.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/groups-host.yaml) | a build pool on a workstation and a leased build node, in groups |
 | [`workload-config-host.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/workload-config-host.yaml) | a host process and a service on one build node with environment and secrets; systemd maps the text environment and refuses each secret form by name |
+| [`host-secrets.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/host-secrets.yaml) | a system daemon and a user daemon on one build node that read secrets; systemd loads each from the host's credential store as a credential and writes no value into a unit ([Secrets](secrets.md)) |
 | [`workload-scratch-host.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/workload-scratch-host.yaml) | two host processes with scratch directories: a runtime directory in memory, a state directory on disk |
 
 ## Contracts and ESS systems
