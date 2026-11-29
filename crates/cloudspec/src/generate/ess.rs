@@ -9,9 +9,11 @@
 //! - `files`: the system files, `{directory: <path>}` (relative to the binding file, or
 //!   absolute) packed into ConfigMaps of at most [`files::CONFIGMAP_MAX`] bytes each (keys and
 //!   values; `data` for a UTF-8 file, else `binaryData`), named `<part>-system-<12 hex of the
-//!   digest>-<n>`, immutable, the digest in [`DIGEST_KEY`] on each and on the pod template, and
-//!   mounted as one projected volume; or `{image: <ref>@sha256:<hex>}`, an artifact mounted as an
-//!   image volume. Either is read-only at [`MOUNT`]. Refused: `ess_system_files_unbound` (no
+//!   digest>-<n>`, immutable, the digest in [`DIGEST_KEY`] on each and on the pod template, in
+//!   one projected volume whose files are each mounted on their own by `subPath` at their path
+//!   under [`MOUNT`], plain files and not links into `..data/`; or `{image:
+//!   <ref>@sha256:<hex>}`, an artifact mounted whole as an image volume at [`MOUNT`]. Either is
+//!   read-only. Refused: `ess_system_files_unbound` (no
 //!   `files`, neither form, an image of no sha256 digest), `ess_system_files_unreadable` (the
 //!   directory cannot be read, holds no file, or holds an entry that is neither a regular file
 //!   nor a directory, or a name that is not UTF-8), `ess_system_files_too_large` (more than
@@ -70,10 +72,11 @@ const RESERVED: &str = "CLOUDSPEC_";
 /// The system files as the pod reads them.
 enum Files {
     /// The ConfigMaps (name, `data`, `binaryData`, bytes), the projected volume over them, the
-    /// digest and the coverage of the package.
+    /// paths of its items in their order, the digest and the coverage of the package.
     Directory {
         configmaps: Vec<(String, Mapping, Mapping, usize)>,
         volume: Value,
+        paths: Vec<String>,
         digest: String,
         note: String,
     },
@@ -270,14 +273,27 @@ pub(super) fn lower(
             written.join(" and ")
         )
     };
-    container.insert(
-        s("volumeMounts"),
-        list(vec![map([
+    // A projected volume mounted whole is a directory of links into `..data/`: each file of the
+    // directory form is mounted on its own by `subPath`, so the runtime reads a plain file.
+    let mounts = match &sys {
+        Files::Directory { paths, .. } => paths
+            .iter()
+            .map(|path| {
+                map([
+                    ("name", s(VOLUME)),
+                    ("mountPath", s(&format!("{MOUNT}/{path}"))),
+                    ("subPath", s(path)),
+                    ("readOnly", Value::Bool(true)),
+                ])
+            })
+            .collect(),
+        Files::Artifact { .. } => vec![map([
             ("name", s(VOLUME)),
             ("mountPath", s(MOUNT)),
             ("readOnly", Value::Bool(true)),
-        ])]),
-    );
+        ])],
+    };
+    container.insert(s("volumeMounts"), list(mounts));
     let to_need = format!("containers[0] (image{})", {
         kinds.iter().map(|k| format!(", {k}")).collect::<String>()
     });
@@ -314,6 +330,7 @@ pub(super) fn lower(
             volume,
             digest,
             note,
+            ..
         } => {
             template_prov.push((DIGEST_KEY.into(), digest.clone()));
             pod_volumes.push(volume);
@@ -635,7 +652,7 @@ fn directory(
         )
     };
     let note = format!(
-        "system files directory {written} ({} files, {total} bytes, {digest}) in {} ConfigMaps of at most {} bytes each, named {pn}-system-<12 hex of the digest>-<n>, immutable, and mounted read-only as one projected volume at {MOUNT}, the digest in {DIGEST_KEY}; {apply}",
+        "system files directory {written} ({} files, {total} bytes, {digest}) in {} ConfigMaps of at most {} bytes each, named {pn}-system-<12 hex of the digest>-<n>, immutable, the digest in {DIGEST_KEY}; one projected volume, each file mounted read-only on its own at {MOUNT}/<path> by subPath <path>, so the runtime reads a plain file, not a link into ..data/; a subPath mount does not follow an update of its ConfigMap: new files give ConfigMaps of a new name and a new digest on the pod template, which rolls the pods; {apply}",
         read.len(),
         configmaps.len(),
         files::CONFIGMAP_MAX
@@ -643,6 +660,7 @@ fn directory(
     Some(Files::Directory {
         configmaps,
         volume,
+        paths: read.into_keys().collect(),
         digest,
         note,
     })
