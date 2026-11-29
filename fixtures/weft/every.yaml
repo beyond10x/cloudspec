@@ -218,6 +218,8 @@ parts:
   payments:
     kind: payments
     external: true
+  visitor:
+    kind: human
 links:
 - from: hello
   to: api

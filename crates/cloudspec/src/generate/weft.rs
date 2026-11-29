@@ -32,6 +32,13 @@
 //! in every other command. As the Kubernetes generator does, the file is written and a refusal
 //! makes the exit code 1.
 //!
+//! Outside the table, weft serves the runtime port `managed-services`: a contract part, and a
+//! contract need of a workload no part provides ([`contract_needs`], [`contract_part`]), maps
+//! with `source: binding` when the binding names its player (`needs.<contract>.<name>.engine`, a
+//! built-in service of the runtime or an engine), and the submission writes that player on the
+//! need or the part as `engine` ([`with_players`]); with none named it is refused by name,
+//! `contract_unbound`.
+//!
 //! A snippet part: `{kind: snippet, command: [<argv>...], environment?: {<name>:
 //! <value>}, shape?: job, in?: <scope part>, source?}` (`blocks/5-workloads/workloads.yaml`:
 //! `PackageKind::Snippet`, `Process.command`, `Process.environment`). A process part: `{kind:
@@ -971,14 +978,138 @@ fn snippet(step: &mut Step, pp: &str, pn: &str, p: &Value, parts: &[(&str, &Valu
     }
 }
 
-/// The coverage of the weft step over an architecture whose digest is `digest`. A block or a
-/// kind the architecture check admits and the table has no row for is an error, never a silent
-/// mapping.
-pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
+/// The field and the name of a contract need: its first text field other than `contract`
+/// (`name`, `route`, ...), else `name` and the empty name, as `generate kubernetes` and
+/// `generate systemd` read it.
+fn need_name(x: &Value) -> (&str, &str) {
+    entries(Some(x))
+        .into_iter()
+        .find(|(k, _)| *k != "contract")
+        .and_then(|(k, v)| Some((k, v.as_str()?)))
+        .unwrap_or(("name", ""))
+}
+
+/// The player the binding names for the need `name` on `contract`
+/// (`needs.<contract>.<name>.engine`): a built-in service of the runtime or an engine.
+fn player<'a>(binding: Option<&'a Value>, contract: &str, name: &str) -> Option<&'a str> {
+    binding.and_then(|b| str_at(b, &["needs", contract, name, "engine"]))
+}
+
+/// The contract needs of a workload that need the runtime port `managed-services`
+/// ([`crate::runtime::managed_need`]: no other part provides the contract and no contract part
+/// of it is declared): each maps, with `source: binding`, to the `engine` the submission writes
+/// on it ([`with_players`]) when the binding names its player, else is refused by name
+/// (`contract_unbound`). A need another part provides, or one on a contract that takes another
+/// port (`container_registry`), has no entry here.
+fn contract_needs(
+    step: &mut Step,
+    pp: &str,
+    pn: &str,
+    p: &Value,
+    parts: &[(&str, &Value)],
+    links: &[Value],
+    binding: Option<&Value>,
+) {
+    for (i, x) in seq(p.get("needs")).iter().enumerate() {
+        if !crate::runtime::managed_need(parts, links, pn, p, x) {
+            continue;
+        }
+        let contract = crate::contracts::reference(str_at(x, &["contract"]).unwrap_or("")).0;
+        let (field, name) = need_name(x);
+        let o = format!("{pp}.needs[{i}]");
+        let at = format!("needs.{contract}.{name}.engine");
+        match player(binding, contract, name) {
+            Some(e) => step.mapped_by_binding(
+                &o,
+                &format!("{o}.engine"),
+                &format!("{contract} {field} {name}: played by {e}, which the binding names ({at}), a built-in service of the runtime or an engine; the submission writes it on the need as engine"),
+            ),
+            None => step.refuse(
+                &o,
+                CONTRACT_UNBOUND,
+                &format!("{contract} {field} {name}: no part provides it and no binding names its player ({at}), a built-in service of the runtime or an engine"),
+            ),
+        }
+    }
+}
+
+/// The refusal of a contract need or a contract part whose player no binding names.
+pub const CONTRACT_UNBOUND: &str = "contract_unbound";
+
+/// A contract part ([`crate::runtime::managed_part`]): mapped, with `source: binding`, to the
+/// `engine` the submission writes on it when the binding names its player
+/// (`needs.<contract>.<part>.engine`), else refused by name (`contract_unbound`).
+fn contract_part(step: &mut Step, pp: &str, pn: &str, p: &Value, binding: Option<&Value>) {
+    let contract = block_of(p).unwrap_or_default();
+    let at = format!("needs.{contract}.{pn}.engine");
+    match player(binding, contract, pn) {
+        Some(e) => step.mapped_by_binding(
+            pp,
+            &format!("{pp}.engine"),
+            &format!("contract part {pn} on {contract}: played by {e}, which the binding names ({at}), a built-in service of the runtime or an engine; the submission writes it on the part as engine"),
+        ),
+        None => step.refuse(
+            pp,
+            CONTRACT_UNBOUND,
+            &format!("contract part {pn} on {contract}: no binding names its player ({at}), a built-in service of the runtime or an engine"),
+        ),
+    }
+}
+
+/// The architecture with each player the binding names written where weft reads it, on the
+/// parts: `engine: <player>` on each contract need [`contract_needs`] maps and on each contract
+/// part [`contract_part`] maps, unless it names an `engine` already.
+fn with_players(arch: &Value, binding: Option<&Value>) -> Value {
+    let mut out = arch.clone();
+    let parts = entries(arch.get("parts"));
+    let links = seq(arch.get("links"));
+    let key = || Value::String("engine".into());
+    for (pn, p) in &parts {
+        if p.get("external").and_then(Value::as_bool) == Some(true) {
+            continue;
+        }
+        let Some(Value::Mapping(part)) = out.get_mut("parts").and_then(|ps| ps.get_mut(*pn)) else {
+            continue;
+        };
+        if crate::runtime::managed_part(p) {
+            let contract = block_of(p).unwrap_or_default();
+            if let Some(e) = player(binding, contract, pn) {
+                if !part.contains_key(key()) {
+                    part.insert(key(), Value::String(e.into()));
+                }
+            }
+            continue;
+        }
+        let Some(Value::Sequence(needs)) = part.get_mut(Value::String("needs".into())) else {
+            continue;
+        };
+        for x in needs.iter_mut() {
+            if !crate::runtime::managed_need(&parts, links, pn, p, x) {
+                continue;
+            }
+            let contract = crate::contracts::reference(str_at(x, &["contract"]).unwrap_or("")).0;
+            let Some(e) = player(binding, contract, need_name(x).1) else {
+                continue;
+            };
+            if let Value::Mapping(m) = x {
+                if !m.contains_key(key()) {
+                    m.insert(key(), Value::String(e.into()));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The coverage of the weft step over an architecture whose digest is `digest`, with the
+/// binding the contract needs and contract parts read their players from. A block or a kind the
+/// architecture check admits and the table has no row for is an error, never a silent mapping.
+pub fn coverage(arch: &Value, binding: Option<&Value>, digest: &str) -> Result<Step, String> {
     let mut step = Step::new("generate weft", crate::generate::FORMAT, digest);
     let parts = entries(arch.get("parts"));
+    let all_links = seq(arch.get("links"));
     let external = |p: &Value| p.get("external").and_then(Value::as_bool) == Some(true);
-    let links: Vec<String> = seq(arch.get("links")).iter().map(link_name).collect();
+    let links: Vec<String> = all_links.iter().map(link_name).collect();
     for (pn, p) in &parts {
         let pp = format!("parts.{pn}");
         if external(p) {
@@ -1032,6 +1163,7 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
                     &format!("{pn}, workload kind {k}"),
                 );
                 host_and_network(&mut step, &pp, p, false, &links);
+                contract_needs(&mut step, &pp, pn, p, &parts, all_links, binding);
             }
             (Some("workloads"), Some(k @ ("service" | "agent" | "frontend" | "process"))) => {
                 let (row, more) = match k {
@@ -1064,7 +1196,9 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
                 if k == "process" {
                     without_refused_members(&mut step, at, &pp);
                 }
+                contract_needs(&mut step, &pp, pn, p, &parts, all_links, binding);
             }
+            _ if crate::runtime::managed_part(p) => contract_part(&mut step, &pp, pn, p, binding),
             (Some("resources"), Some("volume")) => cover(&mut step, runs::VOLUME, &pp, pn),
             (Some("endpoints"), _) => {
                 let mut name = pn.to_string();
@@ -1135,7 +1269,9 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
 
 /// The submission of an architecture and its binding, with the coverage of `steps` before the
 /// weft step; the steps gain the weft step. `given`: the fields of the architecture the binding's
-/// programs gave (`arch::apply_programs`), each named in the coverage with source `binding`.
+/// programs gave (`arch::apply_programs`), each named in the coverage with source `binding`. The
+/// architecture goes in with the players of the binding written on its contract needs and parts
+/// ([`with_players`]); the coverage reads it as it was.
 pub fn submission(
     arch: &Value,
     binding: Option<&Value>,
@@ -1155,14 +1291,14 @@ pub fn submission(
             ));
         }
     }
-    let a = json(arch)?;
+    let a = json(&with_players(arch, binding))?;
     let b = binding
         .map(json)
         .transpose()?
         .unwrap_or(serde_json::Value::Null);
     let da = yaml::sha256(canonical(&a).as_bytes());
     let db = yaml::sha256(canonical(&b).as_bytes());
-    let mut step = coverage(arch, &da)?;
+    let mut step = coverage(arch, binding, &da)?;
     step.given_by_binding(given);
     crate::runtime::refuse_unserved(&mut step, "weft", arch, binding);
     steps.push(step);

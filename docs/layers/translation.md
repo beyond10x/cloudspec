@@ -13,7 +13,7 @@ format `cloudspec-weft-submission/1`:
 | member | what |
 |---|---|
 | `format` | `cloudspec-weft-submission/1` |
-| `architecture` | the `cloudspec-architecture/2` document as JSON (a bundle is translated first), with the `command`, the `environment` variables and the `environment_files` the binding's `programs` gives a part (`docs/layers/hosts.md` § Programs); otherwise unchanged |
+| `architecture` | the `cloudspec-architecture/2` document as JSON (a bundle is translated first), with the `command`, the `environment` variables and the `environment_files` the binding's `programs` gives a part (`docs/layers/hosts.md` § Programs), and `engine: <player>` on each contract need and contract part whose player the binding names (the bullet on contract needs below); otherwise unchanged |
 | `binding` | the binding document as JSON (`--binding`, with a bundle's `runtimes.<role>`), else `null` |
 | `coverage` | the `cloudspec-coverage/1` report: the translation step of a bundle, then `generate weft` |
 | `digests` | `{architecture, binding}`: `sha256:<hex>` of the canonical JSON of each member, `null` included |
@@ -126,6 +126,21 @@ format `cloudspec-weft-submission/1`:
   `EgressLinkMissing`), and so is any other name (`weft_egress_unreadable`;
   `EgressUnreadable`). Each part of the `border` maps: weft puts it on the formation's border
   (`AddToBorder`) and adds no route.
+- weft serves the runtime port `managed-services` with its built-in services and the engines it
+  holds, each playing one contract; the binding names which one plays a need
+  (`needs.<contract>.<name>.engine`, the key `generate kubernetes` and `generate systemd` read).
+  A contract need of a workload that needs the port (no other part provides its contract, no
+  contract part of it is declared, and the contract takes no other port, as `container_registry`
+  takes `images`; § Derived runtime ports) and a contract part (a part whose kind is a contract,
+  its name the need's name) map when the binding names the player: the entry has `source:
+  binding`, and the submission writes the player on the need or the part in `architecture` as
+  `engine: <player>`, the one form weft reads, since it reads the parts alone (a need or a part
+  that names an `engine` already keeps it). The need's name is its first text field other than
+  `contract` (`name`, `route`, ...). With no binding naming the player the need or the part is
+  refused by name, `contract_unbound`, the note naming the contract, the name and the binding
+  key; `fixtures/weft/broken/contract_unbound.yaml` is refused for that rule alone. Which players
+  weft holds is not checked here. A link to a contract part stays refused as written above (no
+  served port carries it).
 - weft's apply route skips a part whose own entry `parts.<name>` is refused and no object inside
   it, so a process weft would run otherwise than written is refused as a part: without `run_as`
   (`weft_run_as_missing`; weft's `DefineWorkload` would answer `422` `run-as-missing`), under an
@@ -201,7 +216,7 @@ format `cloudspec-weft-submission/1`:
   | `weft_snippet_command` | a snippet without a command (a non-empty list of strings) |
   | `weft_snippet_environment` | a snippet environment that is not a map of scalars |
   | `weft_snippet_placement_unsupported` | a snippet in a placed scope: weft runs a snippet's Job on any node |
-  | `weft_block_unsupported` | a part of any other block (a contract, a non-external actor) |
+  | `weft_block_unsupported` | a part of any other block (a non-external actor, a node pool) |
   | `weft_socket_activation_unsupported` | `activation: socket` of a unix socket or FIFO port, and the process that has one; any `activation` of a service or an agent |
   | `weft_deployer_path_unsupported` | a path starting with `${runtime_dir}/` or `${home}/` where weft does not write the deploying user: a word of a `prestart` command, a path of a service or an agent |
   | `weft_open_files_unsupported` | `limits.open_files` of a process (weft: `NotServed` `limits.open_files`) |

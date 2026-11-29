@@ -1903,7 +1903,7 @@
       ]
     },
     "weft": {
-      "summary": "generate weft, the submission a weft runtime runs: host processes and snippets on its nodes, placed by node facts, with the devices of a node they ask for, their links, egress and border",
+      "summary": "generate weft, the submission a weft runtime runs: host processes and snippets on its nodes, placed by node facts, with the devices of a node they ask for, their links, egress and border, and the player of a contract need, a built-in service of the runtime or an engine, the binding's",
       "serves": [
         "exec",
         "node-facts",
@@ -1912,6 +1912,7 @@
         "devices",
         "machines",
         "edge",
+        "managed-services",
         "network"
       ]
     }

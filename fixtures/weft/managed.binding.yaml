@@ -1,0 +1,7 @@
+binding: managed-a
+architecture: managed
+needs:
+  credential_pool:
+    sessions: {engine: builtin}
+  model_endpoint:
+    upstream: {engine: builtin}

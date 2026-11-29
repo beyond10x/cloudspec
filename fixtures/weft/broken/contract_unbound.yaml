@@ -1,0 +1,21 @@
+format: cloudspec-architecture/2
+architecture: contract-unbound
+summary: Refused by generate weft for contract_unbound alone. The gateway, a host process weft runs, needs model_endpoint, which no part of the architecture provides, and the architecture needs one key-value store, the contract part cache; with no binding, nothing names the player of either.
+parts:
+  workstation:
+    kind: scope
+    placement: {host: workstation}
+  gateway:
+    kind: process
+    shape: daemon
+    in: workstation
+    package: {kind: process}
+    command: [/usr/bin/true, --listen, '127.0.0.1:8400']
+    isolation: none
+    run_as: {user: deployer}
+    ports:
+    - {name: models, tcp: 8400, bind: loopback, protocol: http}
+    needs:
+    - {contract: model_endpoint/1, name: upstream}
+  cache:
+    kind: key_value_store
