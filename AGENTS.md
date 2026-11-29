@@ -149,7 +149,9 @@ new code is written before the specification of what it implements.
   files that, laid over `refs/` and its coverage, make one
   refusal of the check),
   `weft/` (architectures and golden weft submissions; `every.yaml` reaches each row of the table;
-  `broken/<rule>.yaml`, refused by `generate weft` for a rule outside the table alone),
+  `model-gateway-host-secrets.yaml` is `architectures/model-gateway-host.yaml` with secret
+  variables, a test compares the two; `broken/<rule>.yaml`, refused by `generate weft` for a rule
+  outside the table alone, or by the check it runs first, writing nothing),
   `render/` (architectures, check results and coverage the page is drawn from, and golden page
   models), `systemd/` (golden units: `host-daemon/<scope>/` and `host-pool/<scope>/` with
   `<scope>.coverage.json` beside, the latter

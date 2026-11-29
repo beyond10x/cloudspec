@@ -129,7 +129,7 @@ the scope's namespace). `fixtures/agenticspec/served-names/` has one.
 |---|---|---|---|---|
 | Kubernetes | `env[].value`, in document order, after the variables the generator writes itself (an agent's document path and digest) | `env[].valueFrom.secretKeyRef` with the name and the key | `args` of the container | a `secret` volume mounted read-only at `path`; with `key`, `items: [{key, path: <key>}]` and `subPath: <key>`, so that one key is the file `path` |
 | systemd (process) | one `Environment=` line per variable | refused, `environment_secret_no_systemd_form` | (no field: a process's arguments are its `command`) | with `key`, `LoadCredential=` from the host's credential store and `BindReadOnlyPaths=` at `path`; without `key`, refused, `secret_file_no_systemd_form` ([Secrets](../secrets.md#delivery-per-target)) |
-| weft | `Process.environment`, the text variables (a number or a Boolean as its text) | refused, `weft_secret_unsupported` (on a process, the part too) | `Process.command` after the program | refused, `weft_secret_unsupported` |
+| weft | `Process.environment`, the text variables (a number or a Boolean as its text) | on a process, a grant of the secret to the part, the variable its target, delivered at each start ([Secrets](../secrets.md#delivery-per-target)); on a service or an agent refused, `weft_secret_variable_unsupported` | `Process.command` after the program | refused, `weft_secret_file_unsupported` (on a process, the part too) |
 
 - Kubernetes: no Secret object and no value is written. The coverage lists each secret reference
   with what the cluster must hold before the roll: `the cluster must hold Secret <namespace>/<name>

@@ -2,7 +2,8 @@
 //! translator maps a unit's `config.env` and `config.args` with no loss, the check accepts each
 //! form and refuses a malformed one by name, `generate kubernetes` writes them by reference only
 //! and lists each Secret and key the cluster must hold, systemd writes a text variable and refuses
-//! each secret form by name, and weft refuses each by name. The architectures are
+//! each secret form by name, and weft grants a variable of a host process from a secret and
+//! refuses each other form by name. The architectures are
 //! `architectures/workload-config.yaml` and `architectures/workload-config-host.yaml`, their
 //! goldens `fixtures/kubernetes/workload-config/` and `fixtures/systemd/workload-config/`.
 
@@ -559,19 +560,25 @@ fn weft_maps_text_environment_and_args_and_refuses_each_secret_form_by_name() {
     let got = refused(&cov, W);
     for (object, rule) in [
         ("parts.api", "weft_service_unsupported"),
-        ("parts.api.environment.API_TOKEN", "weft_secret_unsupported"),
+        (
+            "parts.api.environment.API_TOKEN",
+            "weft_secret_variable_unsupported",
+        ),
         (
             "parts.api.environment.DATABASE_URL",
-            "weft_secret_unsupported",
+            "weft_secret_variable_unsupported",
         ),
-        ("parts.api.secret_files[0]", "weft_secret_unsupported"),
-        ("parts.api.secret_files[1]", "weft_secret_unsupported"),
+        ("parts.api.secret_files[0]", "weft_secret_file_unsupported"),
+        ("parts.api.secret_files[1]", "weft_secret_file_unsupported"),
         ("parts.assistant", "weft_kind_unsupported"),
         (
             "parts.assistant.environment.MODEL_KEY",
-            "weft_secret_unsupported",
+            "weft_secret_variable_unsupported",
         ),
-        ("parts.assistant.secret_files[0]", "weft_secret_unsupported"),
+        (
+            "parts.assistant.secret_files[0]",
+            "weft_secret_file_unsupported",
+        ),
     ] {
         assert!(
             got.contains(&(object.to_owned(), rule.to_owned())),
@@ -594,21 +601,26 @@ fn weft_maps_text_environment_and_args_and_refuses_each_secret_form_by_name() {
     assert_eq!(code, Some(1));
     let got = refused(&cov, W);
     for (object, rule) in [
-        ("parts.poold", "weft_secret_unsupported"),
+        ("parts.poold", "weft_process_secret_unsupported"),
         (
-            "parts.poold.environment.POOLD_TOKEN",
-            "weft_secret_unsupported",
+            "parts.poold.secret_files[0]",
+            "weft_secret_file_unsupported",
         ),
-        ("parts.poold.secret_files[0]", "weft_secret_unsupported"),
     ] {
         assert!(
             got.contains(&(object.to_owned(), rule.to_owned())),
             "{object} {rule}: {got:?}"
         );
     }
-    assert_eq!(
-        status_rule(entry(&cov, W, "parts.poold.environment")),
-        (Some("mapped"), None),
-        "the text variable POOLD_LOG"
-    );
+    for (object, status) in [
+        ("parts.poold.environment", "mapped"),
+        ("parts.poold.environment.POOLD_TOKEN", "mapped"),
+        ("parts.poold.environment.POOLD_SIGNING", "mapped_with_loss"),
+    ] {
+        assert_eq!(
+            status_rule(entry(&cov, W, object)),
+            (Some(status), None),
+            "{object}: the text variable POOLD_LOG, a grant of pool-token and one of pool-signing"
+        );
+    }
 }

@@ -23,14 +23,14 @@
 //! and moves no data); a border part maps; the text variables of an environment and the
 //! arguments of a service or an agent map. Every other workload kind (service, agent,
 //! ess_system, frontend), a port weft does not serve, a contract port, an egress weft cannot
-//! read, a link no served port carries, an endpoint, a secret, a volume, a host directory of a
-//! service or an agent, a socket activation, a path of the deploying user where weft does not
-//! write it, a variable from a secret, a secret file, a scratch directory and the other host
-//! settings of a process (`limits.open_files`, a stop weft does not keep, `new_pid: true`, a
-//! check the node does not run, a prestart or environment file `${instance}`) is refused by name
-//! with the note "weft does not run this yet". The architecture check runs first and refuses as
-//! in every other command. As the Kubernetes generator does, the file is written and a refusal
-//! makes the exit code 1.
+//! read, a link no served port carries, an endpoint, an entry of `secrets`, a volume, a host
+//! directory of a service or an agent, a socket activation, a path of the deploying user where
+//! weft does not write it, a variable from a secret of a service or an agent, a secret file, a
+//! scratch directory and the other host settings of a process (`limits.open_files`, a stop weft
+//! does not keep, `new_pid: true`, a check the node does not run, a prestart or environment file
+//! `${instance}`) is refused by name with the note "weft does not run this yet". The
+//! architecture check runs first and refuses as in every other command. As the Kubernetes
+//! generator does, the file is written and a refusal makes the exit code 1.
 //!
 //! Outside the table, weft serves the runtime port `managed-services`: a contract part, and a
 //! contract need of a workload no part provides ([`contract_needs`], [`contract_part`]), maps
@@ -38,6 +38,12 @@
 //! built-in service of the runtime or an engine), and the submission writes that player on the
 //! need or the part as `engine` ([`with_players`]); with none named it is refused by name,
 //! `contract_unbound`.
+//!
+//! weft serves the runtime port `secret-store` too (`story:weft-secret-store`): a variable of a
+//! host process from a secret maps to a grant of the secret to its part ([`config`]), which the
+//! submission writes on the part as `grants` and takes out of its `environment`
+//! ([`with_grants`]); the runtime writes the value at each start into a file of its own, mode
+//! 0600, read after every environment file.
 //!
 //! A snippet part: `{kind: snippet, command: [<argv>...], environment?: {<name>:
 //! <value>}, shape?: job, in?: <scope part>, source?}` (`blocks/5-workloads/workloads.yaml`:
@@ -254,8 +260,8 @@ fn deployer_words(step: &mut Step, pp: &str, p: &Value, process: bool) {
 /// a `${instance}` weft does not resolve, `upgrade.reload.new_pid: true` and every other check
 /// are refused by name. The node reads the environment files in order, a later one winning; a
 /// secret delivered as a variable comes after every entry, from a file of its own the runtime
-/// writes with mode 0600 and removes when the process ends (`docs/layers/hosts.md` § Programs),
-/// and is refused here as a secret variable (`weft_secret_unsupported`).
+/// writes with mode 0600 and removes when the process ends (`docs/layers/hosts.md` § Programs):
+/// a variable of a process from a secret, granted by [`config`].
 fn host_settings(step: &mut Step, pp: &str, pn: &str, p: &Value, parts: &[(&str, &Value)]) {
     if let Some(l) = p.get("limits") {
         let named: Vec<String> = ["cpu_millis", "memory_mib"]
@@ -423,7 +429,7 @@ fn optional(f: &Value) -> bool {
 
 /// The text variables of a part's `environment` under `row`, named in document order: what
 /// weft's `Process.environment` takes (a number or a Boolean as its text). No entry when every
-/// variable is a secret; each of those is refused by [`config`].
+/// variable is a secret; each of those is a grant or refused, by [`config`].
 fn environment(step: &mut Step, row: usize, pp: &str, p: &Value) {
     let texts: Vec<&str> = crate::config::variables(p)
         .into_iter()
@@ -479,6 +485,23 @@ fn dropped_fields(p: &Value) -> Vec<&'static str> {
         }
     }
     out
+}
+
+/// The secrets of a process weft does not deliver to it, by [`runs::MEMBERS`]: an entry of
+/// `secrets` (every key of a secret) and a secret file. weft grants a secret as a variable alone
+/// (`story:weft-secret-store`), so it would run the process without them, and each refuses the
+/// part.
+fn undelivered(p: &Value) -> Vec<&'static str> {
+    [
+        ("secrets", "secrets (every key of a secret)"),
+        ("secret_files", "secret_files"),
+    ]
+    .into_iter()
+    .filter(|(k, _)| !seq(p.get(*k)).is_empty())
+    .map(|(_, field)| runs::member(field))
+    .filter(|m| m.part)
+    .map(|m| m.field)
+    .collect()
 }
 
 /// The member of an `environment_files` entry whose path names `${instance}` in
@@ -787,11 +810,13 @@ fn unresolved_placeholder(pp: &str, p: &Value) -> bool {
 /// node_selector (weft@a8157dd:product/cloud/crates/weft-bin/src/cloudspec_apply.rs). It skips
 /// no refused object inside a part, so a part weft would run otherwise than written is refused
 /// as a whole: an isolation other than none, no `run_as` (`DefineWorkload` answers 422
-/// `run-as-missing`), a shape other than daemon, no command, a variable from a secret (passed as
-/// its text), `per` a scope with no placement (422 `UnplacedPerScope` for the whole apply), a
-/// host directory not at its own path (422 `MountNotSame` for the whole apply), a placeholder
-/// where weft does not resolve it ([`unresolved_placeholder`]), the deploying user on no known
-/// node (`CreateInstance` answers `no-deployer`, [`run_node_known`]), a named host user other
+/// `run-as-missing`), a shape other than daemon, no command, a secret weft does not deliver to it
+/// (an entry of `secrets` or a secret file, [`undelivered`]: weft grants a secret as a variable
+/// alone, and would run it without the secret), `per` a scope with no placement (422
+/// `UnplacedPerScope` for the whole apply), a host directory not at its own path (422
+/// `MountNotSame` for the whole apply), a placeholder where weft does not resolve it
+/// ([`unresolved_placeholder`]), the deploying user on no known node (`CreateInstance` answers
+/// `no-deployer`, [`run_node_known`]), a named host user other
 /// than the deployer or a privileged prestart step (weft refuses either at start today:
 /// `NotServed` `run_as`, `NotServed` `prestart.privileged`),
 /// a socket-activated port (`422` `SocketActivationUnsupported`), or a field weft drops
@@ -803,9 +828,7 @@ fn process_row(pp: &str, p: &Value, parts: &[(&str, &Value)]) -> (usize, String)
         .and_then(text);
     let user = str_at(p, &["run_as", "user"]).filter(|u| !u.trim().is_empty());
     let command = seq(p.get("command"));
-    let secret = crate::config::variables(p)
-        .iter()
-        .any(|(_, v)| matches!(v, Some(crate::config::Var::Secret { .. })));
+    let undelivered = undelivered(p);
     let unplaced = str_at(p, &["per"]).is_some_and(|s| !placed(parts, s));
     let elsewhere = seq(p.get("volumes")).iter().any(|x| !same_mount(x));
     let dropped = dropped_fields(p);
@@ -817,8 +840,11 @@ fn process_row(pp: &str, p: &Value, parts: &[(&str, &Value)]) -> (usize, String)
         runs::PROCESS_SHAPE
     } else if command.is_empty() || command.iter().any(|a| a.as_str().is_none()) {
         runs::PROCESS_COMMAND_MISSING
-    } else if secret {
-        runs::PROCESS_SECRET
+    } else if !undelivered.is_empty() {
+        return (
+            runs::PROCESS_SECRET,
+            format!("; {}", undelivered.join(", ")),
+        );
     } else if unplaced {
         runs::PER_UNPLACED
     } else if elsewhere {
@@ -889,10 +915,44 @@ fn process_fields(step: &mut Step, pp: &str, pn: &str, p: &Value) {
     }
 }
 
+/// One grant of a secret to a host process (`story:weft-secret-store`): the variable of its
+/// `environment` that names the secret, the secret by its name and the key written, if one is.
+struct Grant<'a> {
+    variable: &'a str,
+    secret: &'a str,
+    key: Option<&'a str>,
+}
+
+/// The grants of a part, one per variable of its `environment` from a secret, in document
+/// order: the index of each is its place in the part's `grants` in the submission.
+fn grants(p: &Value) -> Vec<Grant<'_>> {
+    entries(p.get("environment"))
+        .into_iter()
+        .filter_map(|(variable, v)| {
+            let (secret, key) = crate::config::secret_ref(v)?;
+            Some(Grant {
+                variable,
+                secret,
+                key,
+            })
+        })
+        .collect()
+}
+
+/// Whether a part is a host process weft runs: a workload of kind `process` that is not external.
+fn host_process(p: &Value) -> bool {
+    block_of(p) == Some("workloads")
+        && str_at(p, &["kind"]) == Some("process")
+        && p.get("external").and_then(Value::as_bool) != Some(true)
+}
+
 /// The arguments of a workload, each variable of its environment from a secret, each secret file
 /// (`story:workload-config-env-args`) and each scratch directory
-/// (`story:workload-scratch-directories`), refused by name.
-fn config(step: &mut Step, pp: &str, p: &Value) {
+/// (`story:workload-scratch-directories`). A variable of a host process from a secret maps to its
+/// grant (`story:weft-secret-store`), with loss when it names a key, since weft's secret holds
+/// one value; a variable of a container workload from a secret, a secret file and a scratch
+/// directory are refused by name.
+fn config(step: &mut Step, pp: &str, p: &Value, process: bool) {
     if p.get("args").is_some() {
         let n = crate::config::args(p).len();
         cover(
@@ -902,14 +962,31 @@ fn config(step: &mut Step, pp: &str, p: &Value) {
             &format!("{n} words"),
         );
     }
-    for (k, v) in crate::config::variables(p) {
-        if let Some(crate::config::Var::Secret { secret, key }) = v {
-            cover(
+    for (i, g) in grants(p).into_iter().enumerate() {
+        let o = format!("{pp}.environment.{}", g.variable);
+        let (variable, secret) = (g.variable, g.secret);
+        match (process, g.key) {
+            (false, key) => cover(
+                step,
+                runs::SECRET_ENVIRONMENT_CONTAINER,
+                &o,
+                &format!(
+                    "{variable} from secret {secret}, key {}",
+                    key.unwrap_or(variable)
+                ),
+            ),
+            (true, None) => cover(
                 step,
                 runs::SECRET_ENVIRONMENT,
-                &format!("{pp}.environment.{k}"),
-                &format!("{k} from secret {secret}, key {key}"),
-            );
+                &o,
+                &format!("{variable} from secret {secret}, grants[{i}]"),
+            ),
+            (true, Some(key)) => cover(
+                step,
+                runs::SECRET_ENVIRONMENT_KEY,
+                &o,
+                &format!("{variable} from secret {secret}, key {key}, grants[{i}]"),
+            ),
         }
     }
     for (i, f) in crate::config::secret_files(p) {
@@ -1104,6 +1181,46 @@ fn with_players(arch: &Value, binding: Option<&Value>) -> Value {
     out
 }
 
+/// The architecture with each variable of a host process from a secret written as a grant
+/// (`story:weft-secret-store`): the part's `grants`, `[{secret, mode: EnvVar, target, pin:
+/// Latest}]` in the order of [`grants`] (the secret by its name, the variable as the target,
+/// following the latest version), and the variable taken out of its `environment`, which is
+/// dropped when nothing is left in it; weft passes each value of `environment` on as its text.
+fn with_grants(arch: &Value) -> Value {
+    let mut out = arch.clone();
+    let word = |s: &str| Value::String(s.into());
+    for (pn, p) in entries(arch.get("parts")) {
+        let gs = grants(p);
+        if !host_process(p) || gs.is_empty() {
+            continue;
+        }
+        let Some(Value::Mapping(part)) = out.get_mut("parts").and_then(|ps| ps.get_mut(pn)) else {
+            continue;
+        };
+        if let Some(Value::Mapping(env)) = part.get_mut(word("environment")) {
+            for g in &gs {
+                env.remove(word(g.variable));
+            }
+            if env.is_empty() {
+                part.remove(word("environment"));
+            }
+        }
+        let list = gs
+            .iter()
+            .map(|g| {
+                let mut m = serde_norway::Mapping::new();
+                m.insert(word("secret"), word(g.secret));
+                m.insert(word("mode"), word("EnvVar"));
+                m.insert(word("target"), word(g.variable));
+                m.insert(word("pin"), word("Latest"));
+                Value::Mapping(m)
+            })
+            .collect();
+        part.insert(word("grants"), Value::Sequence(list));
+    }
+    out
+}
+
 /// The coverage of the weft step over an architecture whose digest is `digest`, with the
 /// binding the contract needs and contract parts read their players from. A block or a kind the
 /// architecture check admits and the table has no row for is an error, never a silent mapping.
@@ -1195,7 +1312,7 @@ pub fn coverage(arch: &Value, binding: Option<&Value>, digest: &str) -> Result<S
                     runs::CONTAINER_ENVIRONMENT
                 };
                 environment(&mut step, env, &pp, p);
-                config(&mut step, &pp, p);
+                config(&mut step, &pp, p, k == "process");
                 if k == "process" {
                     without_refused_members(&mut step, at, &pp);
                 }
@@ -1274,7 +1391,8 @@ pub fn coverage(arch: &Value, binding: Option<&Value>, digest: &str) -> Result<S
 /// weft step; the steps gain the weft step. `given`: the fields of the architecture the binding's
 /// programs gave (`arch::apply_programs`), each named in the coverage with source `binding`. The
 /// architecture goes in with the players of the binding written on its contract needs and parts
-/// ([`with_players`]); the coverage reads it as it was.
+/// ([`with_players`]) and each variable of a host process from a secret as a grant on its part
+/// ([`with_grants`]); the coverage reads it as it was.
 pub fn submission(
     arch: &Value,
     binding: Option<&Value>,
@@ -1294,7 +1412,7 @@ pub fn submission(
             ));
         }
     }
-    let a = json(&with_players(arch, binding))?;
+    let a = json(&with_grants(&with_players(arch, binding)))?;
     let b = binding
         .map(json)
         .transpose()?

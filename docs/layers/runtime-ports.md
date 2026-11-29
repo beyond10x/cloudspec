@@ -48,7 +48,11 @@ hand for an architecture; they are derived from it, construct by construct.
   and a contract need no part provides, to the player the binding names
   (`needs.<contract>.<name>.engine`, a built-in service of the runtime or an engine; `source:
   binding`), and refuses one no binding names a player for as `contract_unbound`
-  ([11. Weft submission](translation.md#11-weft-submission)). A target's coverage refuses each
+  ([11. Weft submission](translation.md#11-weft-submission)). All three serve `secret-store`:
+  `generate weft` maps a variable of a host process from a secret to a grant of the secret to
+  its part, which the runtime delivers at each start through a file of its own, mode 0600, and
+  refuses every other secret form by name
+  ([Secrets](../secrets.md#delivery-per-target)). A target's coverage refuses each
   needed port it does not serve as `port_not_served`, an entry with the port in `port` and the
   object `parts.<part>.<field>` (a link at `links[<i>].to`) that needs it; a target that writes
   one scope refuses for that scope's parts and links only.

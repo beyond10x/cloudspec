@@ -40,7 +40,7 @@ Each rule has its broken architecture under `architectures/broken/` and its row 
 |---|---|---|---|---|
 | Kubernetes | `envFrom` `secretRef` (none when a secret file of the part names the same secret) | `env[].valueFrom.secretKeyRef` | a `secret` volume, `items` and `subPath`, read-only | a `secret` volume at `path`, read-only |
 | systemd | `LoadCredential=<secret>:%t/credstore/<secret>`, each key a file `$CREDENTIALS_DIRECTORY/<secret>_<key>` (a loss: files, not variables) | refused, `environment_secret_no_systemd_form` | `LoadCredential=<secret>_<key>:%t/credstore/<secret>/<key>` and `BindReadOnlyPaths=%d/<secret>_<key>:<path>` | refused, `secret_file_no_systemd_form` |
-| weft | refused, `weft_secret_unsupported` | refused, `weft_secret_unsupported` | refused, `weft_secret_unsupported` | refused, `weft_secret_unsupported` |
+| weft | refused, `weft_secret_keys_unsupported` | on a process, a grant of the secret to the part, the variable its target (with `key`, mapped with loss); on a service or an agent refused, `weft_secret_variable_unsupported` | refused, `weft_secret_file_unsupported` | refused, `weft_secret_file_unsupported` |
 
 Kubernetes writes no Secret object. The coverage names each Secret, and each key of it, that the
 cluster must hold before the roll.
@@ -62,6 +62,19 @@ on a live host. A user unit needs user namespaces for it.
 
 `architectures/host-secrets.yaml` is the example: a system daemon and a user daemon that read
 secrets. Its units are in `fixtures/systemd/host-secrets/build-node/`.
+
+On weft the port `secret-store` is served by the runtime's own secret store. The operator enters
+a value under the secret's name, and the runtime delivers it to the parts it is granted to; no
+value is written into the submission. Each variable of a host process from a secret becomes one
+grant on its part in the submission, `{secret, mode: EnvVar, target, pin: Latest}`: the secret
+by its name, the variable as the target, the latest version. The variable leaves the part's
+`environment`. When the process starts, the runtime writes the value into a file of its own,
+mode 0600, read after every environment file of the part, and removes the file when the process
+ends ([Programs](layers/hosts.md#programs)). weft's secret holds one value, so a variable that
+names a `key` maps with loss: the grant delivers the whole value. A secret file and an entry of
+`secrets` have no form on weft, and a process that has either is refused as a whole.
+`fixtures/weft/model-gateway-host-secrets.yaml` is the example: the credential of each member of
+the pool reaches the gateway as a variable from a secret.
 
 ## The life of a secret
 

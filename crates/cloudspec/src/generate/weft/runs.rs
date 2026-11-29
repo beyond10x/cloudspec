@@ -101,8 +101,10 @@ pub const CHECK_READY: usize = 79;
 pub const CHECK_UNRUN: usize = 80;
 pub const ENVIRONMENT_FILE_INSTANCE: usize = 81;
 pub const DEVICE: usize = 82;
+pub const SECRET_ENVIRONMENT_CONTAINER: usize = 83;
+pub const SECRET_ENVIRONMENT_KEY: usize = 84;
 
-pub const TABLE: [Row; 83] = [
+pub const TABLE: [Row; 85] = [
     Row {
         what: "one bounded command on the local placement, package kind snippet",
         runs: Runs::Yes("cloud.workloads.Workload package_kind Snippet"),
@@ -178,8 +180,8 @@ pub const TABLE: [Row; 83] = [
         runs: Runs::No("weft_network_unsupported"),
     },
     Row {
-        what: "a secret at start",
-        runs: Runs::No("weft_secret_unsupported"),
+        what: "a secret with every key at start (secrets): weft grants one value to one variable",
+        runs: Runs::No("weft_secret_keys_unsupported"),
     },
     Row {
         what: "a volume",
@@ -274,12 +276,12 @@ pub const TABLE: [Row; 83] = [
         runs: Runs::Yes("cloud.workloads.Process.command"),
     },
     Row {
-        what: "a variable of the environment from a secret",
-        runs: Runs::No("weft_secret_unsupported"),
+        what: "a variable of a host process's environment from a secret: a grant of the secret to the part (grants), the variable its target, which the runtime writes at each start into a file of its own, mode 0600, read after every environment file and removed when the process ends",
+        runs: Runs::Yes("cloud.secrets.SecretGrant mode EnvVar"),
     },
     Row {
         what: "a secret mounted as a file",
-        runs: Runs::No("weft_secret_unsupported"),
+        runs: Runs::No("weft_secret_file_unsupported"),
     },
     Row {
         what: "a writable scratch directory of a workload, no claim behind it",
@@ -306,8 +308,8 @@ pub const TABLE: [Row; 83] = [
         runs: Runs::No("weft_process_command"),
     },
     Row {
-        what: "a host process with a variable of its environment from a secret (weft would pass the reference as its text)",
-        runs: Runs::No("weft_secret_unsupported"),
+        what: "a host process with a secret weft does not deliver to it, an entry of secrets or a secret file (weft grants a secret as a variable alone, and would run it without the secret)",
+        runs: Runs::No("weft_process_secret_unsupported"),
     },
     Row {
         what: "a host process whose prestart names ${home}, ${runtime_dir} or ${instance}, or whose host directory names ${instance} (weft does not resolve it there)",
@@ -443,6 +445,14 @@ pub const TABLE: [Row; 83] = [
         what: "a device a host process asks of its node, passed through: the node reports its devices as inventory and serves them on the port devices",
         runs: Runs::Yes("cloud.inventory.Device"),
     },
+    Row {
+        what: "a variable of the environment of a container workload (service, agent, frontend) from a secret: weft delivers a secret to a host process alone",
+        runs: Runs::No("weft_secret_variable_unsupported"),
+    },
+    Row {
+        what: "a variable of a host process's environment from one key of a secret: weft's secret holds one value, which the grant delivers whole",
+        runs: Runs::Loss,
+    },
 ];
 
 /// What weft does without one member of a host process the coverage refuses: weft (a280b18)
@@ -458,7 +468,7 @@ pub struct Member {
 }
 
 /// The decision for each member weft does not apply, held to the table of `docs/layers.md` § 11.
-pub const MEMBERS: [Member; 14] = [
+pub const MEMBERS: [Member; 15] = [
     Member {
         field: "limits.open_files",
         part: false,
@@ -510,9 +520,14 @@ pub const MEMBERS: [Member; 14] = [
         lost: "the directory at the path the process reads",
     },
     Member {
-        field: "environment (from a secret)",
+        field: "secrets (every key of a secret)",
         part: true,
-        lost: "a variable the command reads",
+        lost: "every key of the secret the program reads",
+    },
+    Member {
+        field: "secret_files",
+        part: true,
+        lost: "the file the program reads the secret from",
     },
     Member {
         field: "prestart (privileged)",

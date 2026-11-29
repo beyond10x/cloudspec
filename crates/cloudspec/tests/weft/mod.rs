@@ -200,12 +200,12 @@ fn the_workstation_refuses_each_service_agent_network_rule_secret_and_volume_by_
         ),
         (
             "parts.gateway.secrets[0]",
-            "weft_secret_unsupported",
+            "weft_secret_keys_unsupported",
             "model-api-key",
         ),
         (
             "parts.operator.secrets[0]",
-            "weft_secret_unsupported",
+            "weft_secret_keys_unsupported",
             "chat-token",
         ),
         ("parts.tree", "weft_volume_unsupported", "tree"),
@@ -816,9 +816,9 @@ fn a_link_no_served_port_carries_and_an_egress_weft_cannot_read_are_refused_by_n
 /// A process part weft would run otherwise than written is refused as a part, so weft's apply
 /// route skips it: without `run_as` (weft's `DefineWorkload` answers 422 `run-as-missing`),
 /// under an isolation other than none (weft runs it with none), of a shape other than daemon
-/// (weft supervises it as a Daemon), without a command, with a variable from a secret (weft
-/// would pass the reference as its text), or with a word weft reads naming a placeholder it does
-/// not resolve as written. A part whose loss of a member changes what it does is refused as a
+/// (weft supervises it as a Daemon), without a command, with a secret weft does not deliver to it
+/// (an entry of `secrets` or a secret file: weft grants a secret as a variable alone), or with a
+/// word weft reads naming a placeholder it does not resolve as written. A part whose loss of a member changes what it does is refused as a
 /// whole: one reading a required environment file, one with a socket-activated port, and one
 /// `per` a scope with no placement (weft answers 422 `UnplacedPerScope` to the whole apply).
 #[test]
@@ -830,7 +830,7 @@ fn a_process_weft_would_run_otherwise_than_written_is_refused_as_a_part_by_name(
     const FIELD: &str = "weft_process_field_unsupported";
     // A unix port is reached only from its own scope: a case that moves agentd drops the link.
     const SOCKET_LINK: &str = "- {from: sweeper, to: agentd, carries: status, to_port: control}\n";
-    let cases: [Case; 16] = [
+    let cases: [Case; 17] = [
         (
             "run-as",
             "poold",
@@ -860,11 +860,24 @@ fn a_process_weft_would_run_otherwise_than_written_is_refused_as_a_part_by_name(
             "without a command",
         ),
         (
-            "secret",
+            "secret-file",
             "poold",
-            &[("POOLD_LOG: info", "POOLD_LOG: {secret: pool-log}")],
-            "weft_secret_unsupported",
-            "from a secret",
+            &[(
+                "      POOLD_VERBOSE: true\n",
+                "      POOLD_VERBOSE: true\n    secret_files:\n    - {secret: pool-token, key: token, path: /etc/poold/token}\n",
+            )],
+            "weft_process_secret_unsupported",
+            "secret_files",
+        ),
+        (
+            "secret-keys",
+            "poold",
+            &[(
+                "      POOLD_VERBOSE: true\n",
+                "      POOLD_VERBOSE: true\n    secrets: [pool-token]\n",
+            )],
+            "weft_process_secret_unsupported",
+            "secrets",
         ),
         (
             "placeholder",
@@ -1273,7 +1286,7 @@ fn a_named_host_user_or_a_privileged_prestart_is_refused_by_weft_and_kept_by_sys
 /// `story:weft-environment-and-args`: weft (8c8f22e, weft#38) takes a Service process's
 /// environment text values and its arguments (the words of its command after the program). The
 /// text variables of a service or an agent map, its args map, and a variable from a secret stays
-/// refused by name: weft declares no secret form.
+/// refused by name: weft delivers a secret to a host process alone (`story:weft-secret-store`).
 #[test]
 fn a_service_environment_text_and_args_map_and_a_secret_variable_stays_refused() {
     let (run, bytes, doc) = weft(
@@ -1316,7 +1329,7 @@ fn a_service_environment_text_and_args_map_and_a_secret_variable_stays_refused()
         let e = entry(&doc, object);
         assert_eq!(
             (e["status"].as_str(), e["rule"].as_str()),
-            (Some("refused"), Some("weft_secret_unsupported")),
+            (Some("refused"), Some("weft_secret_variable_unsupported")),
             "{object}"
         );
     }
@@ -1515,4 +1528,245 @@ fn a_contract_need_no_binding_names_a_player_for_is_refused_contract_unbound() {
         "{e}"
     );
     assert!(entries(&ws).iter().all(|e| e["port"] != "managed-services"));
+}
+
+const SECRETS: &str = "weft/model-gateway-host-secrets.yaml";
+const SECRETS_GOLDEN: &str = "weft/model-gateway-host-secrets.submission.json";
+const PROGRAMS: &str = "weft/model-gateway-host.binding.yaml";
+
+/// The variables `fixtures/weft/model-gateway-host-secrets.yaml` adds to the gateway of
+/// `architectures/model-gateway-host.yaml`.
+const CREDENTIALS: &str = "    environment:\n      MODEL_CREDENTIAL_A: {secret: model-credential-a}\n      MODEL_CREDENTIAL_B: {secret: model-credential-b}\n";
+
+/// The weft step's `counts`.
+fn counts(doc: &Value) -> &Value {
+    &doc["coverage"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["step"] == STEP)
+        .unwrap()["counts"]
+}
+
+/// `story:weft-secret-store`: weft serves the runtime port `secret-store`. A variable of a host
+/// process from a secret goes into the submission as a grant on its part, `{secret, mode,
+/// target, pin}` (the secret by its name, mode EnvVar, the variable as the target, following
+/// the latest version), and leaves the part's `environment`, so weft never passes the reference
+/// on as a text. The runtime writes the value at each start into a file of its own, mode 0600,
+/// read after every environment file; the coverage says so and refuses nothing for it.
+#[test]
+fn a_variable_from_a_secret_of_a_host_process_maps_to_a_grant_of_the_secret_to_its_part() {
+    let original = std::fs::read_to_string(fx("architectures/model-gateway-host.yaml")).unwrap();
+    let copy = std::fs::read_to_string(fx(SECRETS)).unwrap();
+    let body = |t: &str| -> Vec<String> {
+        t.lines()
+            .map(|l| {
+                if l.starts_with("summary:") {
+                    "summary:".to_owned()
+                } else {
+                    l.to_owned()
+                }
+            })
+            .collect()
+    };
+    assert!(copy.contains(CREDENTIALS), "{SECRETS}");
+    assert_eq!(
+        body(&copy.replacen(CREDENTIALS, "", 1)),
+        body(&original),
+        "{SECRETS} is architectures/model-gateway-host.yaml but its summary and the gateway's variables"
+    );
+
+    let (run, bytes, doc) = weft(
+        "weft-secret-grant",
+        &["--from", &fx(SECRETS), "--binding", &fx(PROGRAMS)],
+    );
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let golden = std::fs::read(fx(SECRETS_GOLDEN)).unwrap_or_default();
+    assert!(bytes == golden, "differs from fixtures/{SECRETS_GOLDEN}");
+    assert_digests(&doc, &bytes, &run);
+    let gateway = &doc["architecture"]["parts"]["gateway"];
+    assert_eq!(
+        gateway["grants"],
+        serde_json::json!([
+            {"secret": "model-credential-a", "mode": "EnvVar", "target": "MODEL_CREDENTIAL_A", "pin": "Latest"},
+            {"secret": "model-credential-b", "mode": "EnvVar", "target": "MODEL_CREDENTIAL_B", "pin": "Latest"},
+        ]),
+        "{gateway:#}"
+    );
+    assert!(
+        gateway.get("environment").is_none(),
+        "a variable from a secret goes in as its grant, never as a text: {gateway:#}"
+    );
+    assert_eq!(
+        gateway["environment_files"],
+        serde_json::json!([{"path": "${home}/.config/model-gateway/credentials.env"}]),
+        "the part's own environment file stays as written"
+    );
+    for (i, (variable, secret)) in [
+        ("MODEL_CREDENTIAL_A", "model-credential-a"),
+        ("MODEL_CREDENTIAL_B", "model-credential-b"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let object = format!("parts.gateway.environment.{variable}");
+        let e = entry(&doc, &object);
+        assert_eq!(
+            (e["status"].as_str(), e["to"].as_str()),
+            (
+                Some("mapped"),
+                Some("cloud.secrets.SecretGrant mode EnvVar")
+            ),
+            "{object}: {e:#}"
+        );
+        let note = e["note"].as_str().unwrap();
+        for word in [
+            secret,
+            variable,
+            &format!("grants[{i}]"),
+            "0600",
+            "after every environment file",
+        ] {
+            assert!(note.contains(word), "{object}: {word} not in {note}");
+        }
+    }
+    assert_eq!(entry(&doc, "parts.gateway")["status"], "mapped");
+    assert_eq!(counts(&doc)["refused"], 0, "{:#}", counts(&doc));
+    assert!(
+        entries(&doc).iter().all(|e| e["port"] != "secret-store"),
+        "weft serves the port secret-store"
+    );
+}
+
+/// `weft_secret_unsupported` is gone: every secret form weft does not deliver is refused under a
+/// name of its own (an entry of `secrets` as `weft_secret_keys_unsupported`, a secret file as
+/// `weft_secret_file_unsupported`, a variable of a container workload as
+/// `weft_secret_variable_unsupported`), and a host process with an entry of `secrets` or a
+/// secret file is refused as a part (`weft_process_secret_unsupported`): weft would run it
+/// without the secret. A variable from one key of a secret maps with loss: weft's secret holds
+/// one value, which its grant delivers whole. No form is refused for the port `secret-store`.
+#[test]
+fn weft_secret_unsupported_is_gone_and_each_form_weft_does_not_deliver_has_a_name_of_its_own() {
+    assert!(
+        runs::TABLE
+            .iter()
+            .all(|r| !matches!(r.runs, runs::Runs::No("weft_secret_unsupported"))),
+        "no row of src/generate/weft/runs.rs refuses as weft_secret_unsupported"
+    );
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for page in [
+        "docs/layers/translation.md",
+        "docs/layers/workloads.md",
+        "docs/secrets.md",
+    ] {
+        let text = std::fs::read_to_string(root.join(page)).unwrap();
+        assert!(
+            !text.contains("weft_secret_unsupported"),
+            "{page} names weft_secret_unsupported"
+        );
+    }
+    let (run, _, doc) = weft(
+        "weft-secret-forms",
+        &["--from", &fx("architectures/workload-config-host.yaml")],
+    );
+    assert_eq!(run.status.code(), Some(1));
+    for (object, status, rule) in [
+        (
+            "parts.poold",
+            "refused",
+            Some("weft_process_secret_unsupported"),
+        ),
+        ("parts.poold.environment.POOLD_TOKEN", "mapped", None),
+        (
+            "parts.poold.environment.POOLD_SIGNING",
+            "mapped_with_loss",
+            None,
+        ),
+        (
+            "parts.poold.secret_files[0]",
+            "refused",
+            Some("weft_secret_file_unsupported"),
+        ),
+    ] {
+        let e = entry(&doc, object);
+        assert_eq!(
+            (e["status"].as_str(), e["rule"].as_str()),
+            (Some(status), rule),
+            "{object}: {e:#}"
+        );
+    }
+    let part = entry(&doc, "parts.poold")["note"].as_str().unwrap();
+    assert!(part.contains("secret_files"), "{part}");
+    let keyed = entry(&doc, "parts.poold.environment.POOLD_SIGNING")["note"]
+        .as_str()
+        .unwrap();
+    assert!(
+        keyed.contains("pool-signing") && keyed.contains("key private") && keyed.contains("whole"),
+        "{keyed}"
+    );
+    assert_eq!(
+        doc["architecture"]["parts"]["poold"]["grants"],
+        serde_json::json!([
+            {"secret": "pool-token", "mode": "EnvVar", "target": "POOLD_TOKEN", "pin": "Latest"},
+            {"secret": "pool-signing", "mode": "EnvVar", "target": "POOLD_SIGNING", "pin": "Latest"},
+        ])
+    );
+    assert_eq!(
+        doc["architecture"]["parts"]["poold"]["environment"],
+        serde_json::json!({"POOLD_LOG": "info"})
+    );
+    let (_, _, every) = weft("weft-secret-every", &["--from", &fx("weft/every.yaml")]);
+    for d in [&doc, &every] {
+        assert!(
+            entries(d)
+                .iter()
+                .all(|e| e["port"] != "secret-store" && e["rule"] != "weft_secret_unsupported"),
+            "no form is refused for the port secret-store or as weft_secret_unsupported"
+        );
+    }
+    let e = entry(&every, "parts.api.environment.API_TOKEN");
+    assert_eq!(e["rule"], "weft_secret_variable_unsupported", "{e:#}");
+    assert!(
+        every["architecture"]["parts"]["api"]
+            .get("grants")
+            .is_none(),
+        "a service is granted nothing"
+    );
+}
+
+/// A secret name that is no DNS label is refused by the architecture check that `generate weft`
+/// runs first, by name (`secret_name_form`, the variable named): no submission is written, so
+/// nothing is granted. `fixtures/weft/broken/secret_name_form.yaml` is refused for that rule
+/// alone.
+#[test]
+fn a_secret_name_that_is_no_label_is_refused_by_name_and_writes_no_submission() {
+    let out = scratch("weft-secret-name").join("submission.json");
+    let run = cloudspec(&[
+        "generate",
+        "weft",
+        "--from",
+        &fx("weft/broken/secret_name_form.yaml"),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(run.status.code(), Some(1));
+    assert!(!out.exists(), "a refused architecture writes no submission");
+    let report: Value = serde_json::from_slice(&run.stdout).unwrap();
+    let violations = report[0]["violations"].as_array().unwrap();
+    let found: Vec<(&str, &str)> = violations
+        .iter()
+        .map(|v| (v["rule"].as_str().unwrap(), v["subject"].as_str().unwrap()))
+        .collect();
+    assert_eq!(found, [("secret_name_form", "gateway")], "{report:#}");
+    let message = violations[0]["message"].as_str().unwrap();
+    assert!(
+        message
+            .starts_with("parts.gateway.environment.MODEL_CREDENTIAL_A: secret MODEL_CREDENTIAL_A"),
+        "{message}"
+    );
 }

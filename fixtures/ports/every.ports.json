@@ -307,6 +307,10 @@
         {
           "part": "keyed",
           "field": "environment"
+        },
+        {
+          "part": "keyed",
+          "field": "secret_files"
         }
       ]
     },
