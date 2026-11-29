@@ -1,8 +1,8 @@
 //! The direction of every KPI cloudspec reports (`docs/layers.md` § KPIs): each key of `kpis` in
 //! the answer of `cloudspec check --json` (the count per rule) and of `cloudspec simulate`
-//! (overall, per part, per journey and per route) has a row in `kpis/catalogue.yaml` whose
-//! `direction` is `higher` or `lower` and whose `gate` is a Boolean. metaspec reads a candidate's
-//! goal from these two fields (`schema/metaspec-kpis-1.schema.json`, `direction` and `gate`).
+//! (overall, per part, per journey, per route and per held part) has a row in
+//! `kpis/catalogue.yaml` whose `direction` is `higher` or `lower` and whose `gate` is a Boolean.
+//! metaspec reads a candidate's goal from these two fields (`schema/metaspec-kpis-1.schema.json`, `direction` and `gate`).
 //!
 //! Beside the counts per rule, `check --json` measures what moves with a part's replicas
 //! (`story:checked-replica-kpis`): `requested_cpu` and `requested_memory`, the claims of every
@@ -428,16 +428,21 @@ fn counted() -> BTreeSet<String> {
 }
 
 /// The KPI ids of `simulate` answers: overall, per part and per journey of the journeys, and per
-/// route of the requests of `fixtures/simulate/routes.yaml`.
+/// route of the requests of `fixtures/simulate/routes.yaml`, and per held part of the sessions of
+/// `fixtures/simulate/sessions.yaml`.
 fn simulated() -> BTreeSet<String> {
     let mut all = BTreeSet::new();
     for (profile, arch) in [
         (fx(PROFILE), fx(JOURNEYS)),
         (fx("simulate/routes.load.yaml"), fx("simulate/routes.yaml")),
+        (
+            fx("simulate/sessions.load.yaml"),
+            fx("simulate/sessions.yaml"),
+        ),
     ] {
         let a = json(&["simulate", "--load", &profile, "--seed", "1", &arch]);
         all.extend(ids(&a["kpis"]));
-        for k in ["per_part", "per_journey", "per_route"] {
+        for k in ["per_part", "per_journey", "per_route", "per_session"] {
             for each in a[k].as_object().into_iter().flat_map(|m| m.values()) {
                 all.extend(ids(each));
             }
@@ -446,6 +451,10 @@ fn simulated() -> BTreeSet<String> {
     assert!(
         all.iter().any(|id| id.starts_with("cloud.route_")),
         "the per-route figures are read: {all:?}"
+    );
+    assert!(
+        all.iter().any(|id| id.starts_with("cloud.sessions_")),
+        "the per-session figures are read: {all:?}"
     );
     all
 }

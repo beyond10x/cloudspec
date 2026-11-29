@@ -6,7 +6,7 @@
 //! cannot be read, answers `{"error": <text>}` with exit 1. A usage error prints nothing on stdout
 //! and exits 2. Otherwise the answer is one line of JSON, `{"kpis", "per_part", "per_journey"}`,
 //! each with the six KPIs of `kpis/catalogue.yaml`, and `per_route` when a journey of the profile
-//! lists `requests`; no timing, no path; the same bytes for the same architecture, profile and
+//! lists `requests`, `per_session` when one declares a `session`; no timing, no path; the same bytes for the same architecture, profile and
 //! seed. `--detail` adds `detail.per_part` (calls, mean wait,
 //! mean service time), outside the contract, for the known-answer test.
 //!
@@ -49,6 +49,15 @@
 //!   (the part and everything behind it, as an edge in front of the part measures it) and the
 //!   answered requests through it per second, each request once however often it calls the part.
 //!   A journey without `requests` is one route along its path.
+//! - Held sessions (`story:held-sessions`): a journey whose load declares `session: {hold_s,
+//!   holds}` is a session kind of request. Each of its requests, once answered, holds one session
+//!   on each part of `holds` for a time drawn from `hold_s` (seconds), on a stream of its own; a
+//!   part holds at most `parts.<part>.sessions` of the profile times its replicas. When any of
+//!   them holds that many, the session is refused there and holds nothing; the request stays
+//!   answered and every other figure is unchanged. `per_session`, only when a journey declares a
+//!   session, so an answer without one keeps its bytes: per held part, the sessions held at once
+//!   within the measured window, weighted by time (mean, the 95th percentile over time, the
+//!   most), and the refused share of the sessions offered by the requests that arrived in it.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap, VecDeque};
@@ -82,6 +91,14 @@ const ROUTE_KPIS: [&str; 4] = [
     "cloud.route_latency_p95_ms",
     "cloud.route_latency_p99_ms",
     "cloud.route_rate_rps",
+];
+
+/// The figures of a part a session holds, `per_session`.
+const SESSION_KPIS: [&str; 4] = [
+    "cloud.sessions_held_mean",
+    "cloud.sessions_held_p95",
+    "cloud.sessions_held_max",
+    "cloud.sessions_refused_share",
 ];
 
 fn usage(why: &str) -> String {
@@ -248,6 +265,23 @@ enum Shape {
 struct Send {
     share: f64,
     steps: Vec<Step>,
+    /// The session the request holds once it is answered, when its journey declares one.
+    session: Option<Session>,
+}
+
+/// A session kind of request (`story:held-sessions`): once answered, the request holds one
+/// session on each of `holders` (indexes of [`Model::holders`]) for a time drawn from `hold`.
+#[derive(Clone)]
+struct Session {
+    hold: Time,
+    holders: Vec<usize>,
+}
+
+/// A part a session holds: its name and the sessions it holds at once, `sessions` of the
+/// profile times its replicas.
+struct Holder {
+    name: String,
+    capacity: u64,
 }
 
 struct Journey {
@@ -267,6 +301,9 @@ struct Model {
     warm_ms: f64,
     /// A journey of the profile lists `requests`: the answer holds `per_route`.
     routes: bool,
+    /// The parts a session of the profile holds, in the order the sessions name them; not empty:
+    /// the answer holds `per_session`.
+    holders: Vec<Holder>,
 }
 
 /// The step of one link, with the parts it can call added to `reach`: its target, then its
@@ -306,6 +343,25 @@ fn step_of(
     })
 }
 
+/// A time distribution of the profile or a service figure, its numbers times `scale` (1 for
+/// milliseconds, 1000 for seconds), as the model's milliseconds.
+fn time_of(t: &Value, scale: f64) -> Option<Time> {
+    let (d, x) = *entries(Some(t)).first()?;
+    Some(match d {
+        "fixed" => Time::Fixed(x.as_f64()? * scale),
+        "exponential" => Time::Exponential(x.as_f64()? * scale),
+        "lognormal" => {
+            let median = x.get("median")?.as_f64()? * scale;
+            let p99 = x.get("p99")?.as_f64()? * scale;
+            Time::LogNormal {
+                mu: median.ln(),
+                sigma: (p99.ln() - median.ln()) / Z99,
+            }
+        }
+        _ => return None,
+    })
+}
+
 /// The fields of a service figure given at one level; `None`: not given there.
 #[derive(Default, Clone)]
 struct Figure {
@@ -319,24 +375,8 @@ impl Figure {
         let Some(v) = v else {
             return Figure::default();
         };
-        let time = v.get("time_ms").and_then(|t| {
-            let (d, x) = *entries(Some(t)).first()?;
-            Some(match d {
-                "fixed" => Time::Fixed(x.as_f64()?),
-                "exponential" => Time::Exponential(x.as_f64()?),
-                "lognormal" => {
-                    let median = x.get("median")?.as_f64()?;
-                    let p99 = x.get("p99")?.as_f64()?;
-                    Time::LogNormal {
-                        mu: median.ln(),
-                        sigma: (p99.ln() - median.ln()) / Z99,
-                    }
-                }
-                _ => return None,
-            })
-        });
         Figure {
-            time,
+            time: v.get("time_ms").and_then(|t| time_of(t, 1.0)),
             concurrency: v.get("concurrency").and_then(Value::as_u64),
             error_rate: v.get("error_rate").and_then(Value::as_f64),
         }
@@ -396,6 +436,28 @@ impl Model {
             index.insert(name.to_owned(), parts.len() - 1);
             Ok(parts.len() - 1)
         };
+        let mut holders: Vec<Holder> = Vec::new();
+        let holder_of = |name: &str, holders: &mut Vec<Holder>| -> Result<usize, String> {
+            if let Some(i) = holders.iter().position(|h| h.name == name) {
+                return Ok(i);
+            }
+            let p = arch_parts
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, p)| *p)
+                .ok_or(format!("{name} is no part"))?;
+            let sessions = profile
+                .get("parts")
+                .and_then(|x| x.get(name))
+                .and_then(|x| x.get("sessions"))
+                .and_then(Value::as_u64)
+                .ok_or(format!("{name} has no session capacity"))?;
+            holders.push(Holder {
+                name: name.to_owned(),
+                capacity: sessions.saturating_mul(arch::instances(p)),
+            });
+            Ok(holders.len() - 1)
+        };
         let run = profile.get("run");
         let length_s = run
             .and_then(|r| r.get("length_s"))
@@ -414,6 +476,19 @@ impl Model {
             let link = |r: &str| {
                 arch::link_named(links, r).ok_or(format!("journey {name}: {r:?} names no one link"))
             };
+            let session = match load.get("session") {
+                None => None,
+                Some(s) => Some(Session {
+                    hold: s
+                        .get("hold_s")
+                        .and_then(|t| time_of(t, 1000.0))
+                        .ok_or(format!("journey {name}: a session of no hold time"))?,
+                    holders: seq(s.get("holds"))
+                        .iter()
+                        .map(|h| holder_of(h.as_str().unwrap_or_default(), &mut holders))
+                        .collect::<Result<_, _>>()?,
+                }),
+            };
             let mut reach = Vec::new();
             let mut sends = Vec::new();
             match load.get("requests") {
@@ -423,7 +498,11 @@ impl Model {
                         let l = link(r.as_str().unwrap_or_default())?;
                         steps.push(step_of(l, &mut part_of, &mut reach)?);
                     }
-                    sends.push(Send { share: 1.0, steps });
+                    sends.push(Send {
+                        share: 1.0,
+                        steps,
+                        session: session.clone(),
+                    });
                 }
                 Some(requests) => {
                     let actor = str_at(j, &["from"]).unwrap_or_default();
@@ -441,7 +520,11 @@ impl Model {
                             steps.push(step_of(l, &mut part_of, &mut reach)?);
                         }
                         let share = rq.get("share").and_then(Value::as_f64).unwrap_or(even);
-                        sends.push(Send { share, steps });
+                        sends.push(Send {
+                            share,
+                            steps,
+                            session: session.clone(),
+                        });
                     }
                 }
             }
@@ -477,6 +560,7 @@ impl Model {
             length_ms: length_s * 1000.0,
             warm_ms: warm_s * 1000.0,
             routes,
+            holders,
         })
     }
 }
@@ -528,6 +612,8 @@ enum Kind {
     Arrive(usize),
     Call(usize),
     Done(usize, usize),
+    /// The end of the hold of a session of journey `j`'s send `k`: `Release(j, k)`.
+    Release(usize, usize),
 }
 
 struct Event {
@@ -590,9 +676,27 @@ struct JourneyStats {
     latencies: Vec<f64>,
 }
 
+/// The sessions of a part a session holds.
+#[derive(Default)]
+struct HolderStats {
+    /// Held now.
+    held: u64,
+    /// The time `held` last changed.
+    since: f64,
+    /// Per number held, the time within the measured window the part held that many.
+    time_at: Vec<f64>,
+    /// The most held for any time within the window.
+    max: u64,
+    /// Of the requests that arrived within the window: the sessions offered to the part and
+    /// those refused because it held its capacity.
+    offered: u64,
+    refused: u64,
+}
+
 struct Run {
     parts: Vec<PartStats>,
     journeys: Vec<JourneyStats>,
+    holders: Vec<HolderStats>,
     window_ms: f64,
 }
 
@@ -609,6 +713,8 @@ struct Sim<'a> {
     errors: Vec<Rng>,
     /// Per journey, which send an arrival is; drawn only for a journey of several sends.
     picks: Vec<Rng>,
+    /// Per journey, the hold time of a session; drawn only for a journey with a session.
+    holds: Vec<Rng>,
     out: Run,
 }
 
@@ -814,7 +920,67 @@ impl<'a> Sim<'a> {
                 }
             }
         }
+        if answered {
+            self.offer(r.journey, r.send, r.measured, t);
+        }
         self.free.push(id);
+    }
+
+    /// An answered request of journey `j`'s send `k` at `t`: when the send is a session kind, one
+    /// session on each of its holders for its hold time, or none when any of them holds its
+    /// capacity (refused there).
+    fn offer(&mut self, j: usize, k: usize, measured: bool, t: f64) {
+        let m = self.m;
+        let Some(session) = &m.journeys[j].sends[k].session else {
+            return;
+        };
+        let mut refused = false;
+        for h in &session.holders {
+            let s = &mut self.out.holders[*h];
+            let full = s.held >= m.holders[*h].capacity;
+            refused |= full;
+            if measured {
+                s.offered += 1;
+                s.refused += u64::from(full);
+            }
+        }
+        if refused {
+            return;
+        }
+        for h in &session.holders {
+            self.count(*h, t);
+            self.out.holders[*h].held += 1;
+        }
+        let hold = self.holds[j].sample(session.hold);
+        self.at(t + hold, Kind::Release(j, k));
+    }
+
+    /// The end of a hold of journey `j`'s send `k` at `t`.
+    fn release(&mut self, j: usize, k: usize, t: f64) {
+        let m = self.m;
+        if let Some(session) = &m.journeys[j].sends[k].session {
+            for h in &session.holders {
+                self.count(*h, t);
+                self.out.holders[*h].held -= 1;
+            }
+        }
+    }
+
+    /// Adds the time since holder `h` last changed, within the measured window, to the number it
+    /// held; `t` the time of the change.
+    fn count(&mut self, h: usize, t: f64) {
+        let (lo, hi) = (self.m.warm_ms, self.m.length_ms);
+        let s = &mut self.out.holders[h];
+        let span = t.min(hi) - s.since.max(lo);
+        if span > 0.0 {
+            let n = s.held as usize;
+            if s.time_at.len() <= n {
+                s.time_at.resize(n + 1, 0.0);
+            }
+            s.time_at[n] += span;
+            s.max = s.max.max(s.held);
+        }
+        s.since = t;
     }
 }
 
@@ -836,12 +1002,20 @@ impl Model {
             picks: (0..self.journeys.len() as u64)
                 .map(|j| Rng::new(seed, 3 << 32 | j))
                 .collect(),
+            holds: (0..self.journeys.len() as u64)
+                .map(|j| Rng::new(seed, 4 << 32 | j))
+                .collect(),
             out: Run {
                 parts: (0..np).map(|_| PartStats::default()).collect(),
                 journeys: self
                     .journeys
                     .iter()
                     .map(|_| JourneyStats::default())
+                    .collect(),
+                holders: self
+                    .holders
+                    .iter()
+                    .map(|_| HolderStats::default())
                     .collect(),
                 window_ms: self.length_ms - self.warm_ms,
             },
@@ -860,7 +1034,12 @@ impl Model {
                 Kind::Arrive(j) => sim.arrive(j, e.t),
                 Kind::Call(id) => sim.call(id, e.t),
                 Kind::Done(p, id) => sim.done(p, id, e.t),
+                Kind::Release(j, k) => sim.release(j, k, e.t),
             }
+        }
+        // The time from each holder's last change to the end of the window.
+        for h in 0..self.holders.len() {
+            sim.count(h, self.length_ms);
         }
         sim.out
     }
@@ -970,6 +1149,9 @@ impl Run {
         if m.routes {
             answer["per_route"] = self.per_route(m, window_s);
         }
+        if !m.holders.is_empty() {
+            answer["per_session"] = self.per_session(m);
+        }
         if detail {
             answer["detail"] = json!({ "per_part": Json::Object(details) });
         }
@@ -997,5 +1179,47 @@ impl Run {
             per_route.insert(p.name.clone(), Json::Object(k));
         }
         Json::Object(per_route)
+    }
+
+    /// Per part a session holds: the sessions it held at once over the measured window (the
+    /// time-weighted mean, the 95th percentile over time and the most) and the refused share of
+    /// the sessions offered to it.
+    fn per_session(&self, m: &Model) -> Json {
+        let mut per_session = Map::new();
+        for (h, s) in m.holders.iter().zip(&self.holders) {
+            let total: f64 = s.time_at.iter().sum();
+            let mean = if total > 0.0 {
+                s.time_at
+                    .iter()
+                    .enumerate()
+                    .map(|(n, t)| n as f64 * t)
+                    .sum::<f64>()
+                    / total
+            } else {
+                0.0
+            };
+            let mut below = 0.0;
+            let p95 = s
+                .time_at
+                .iter()
+                .position(|t| {
+                    below += t;
+                    below >= 0.95 * total
+                })
+                .unwrap_or(0);
+            let refused = if s.offered == 0 {
+                0.0
+            } else {
+                s.refused as f64 / s.offered as f64
+            };
+            let values = [mean, p95 as f64, s.max as f64, refused];
+            let k: Map<String, Json> = SESSION_KPIS
+                .iter()
+                .zip(values)
+                .map(|(k, v)| ((*k).to_owned(), round(v)))
+                .collect();
+            per_session.insert(h.name.clone(), Json::Object(k));
+        }
+        Json::Object(per_session)
     }
 }

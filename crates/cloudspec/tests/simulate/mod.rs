@@ -10,6 +10,7 @@ use super::{cloudspec, fixtures, fx, scratch};
 
 mod batch;
 mod routes;
+mod sessions;
 
 const JOURNEYS: &str = "architectures/journeys.yaml";
 const PROFILE: &str = "architectures/journeys.load.yaml";

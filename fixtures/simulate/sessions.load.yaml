@@ -1,0 +1,15 @@
+format: cloudspec-load/1
+load: sessions
+summary: Calls at 20 per second from the caller of sessions.yaml, a Poisson stream. Each call, once signalling and media answer its set-up, holds one session at media for an exponential time of mean 1 s, so 20 sessions are offered at once; media holds at most 20. Signalling and media answer in a fixed 1 ms with servers to spare, so no set-up waits and none fails.
+run: {length_s: 1800, warm_up_s: 20}
+journeys:
+  call:
+    rate: 20
+    shape: poisson
+    session: {hold_s: {exponential: 1}, holds: [media]}
+parts:
+  signalling:
+    service: {time_ms: {fixed: 1}, concurrency: 64, error_rate: 0}
+  media:
+    service: {time_ms: {fixed: 1}, concurrency: 64, error_rate: 0}
+    sessions: 20

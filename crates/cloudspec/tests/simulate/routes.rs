@@ -248,5 +248,6 @@ fn the_answers_of_profiles_without_requests_are_the_bytes_before_routes() {
         assert_eq!(out, want, "{golden}: the answer changed");
         let v: Value = serde_json::from_str(&out).unwrap();
         assert!(v.get("per_route").is_none(), "{golden}: no per_route");
+        assert!(v.get("per_session").is_none(), "{golden}: no per_session");
     }
 }
