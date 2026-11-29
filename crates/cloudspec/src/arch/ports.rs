@@ -14,7 +14,8 @@
 //!   route (`exposed_by: forward`) exposes its provider through the frontend's endpoint and is
 //!   exempt;
 //! - `use_unresolved`: a required out `use` or `usage` port with no link (`from_port`) to an in
-//!   port (`to_port`) of a part on the same contract and major version; a port with
+//!   port (`to_port`) of a part on the same contract and major version, or to a group that
+//!   provides that contract (`groups.rs`, the port its `via` names); a port with
 //!   `exposed_by: forward` resolves through a `forward` of its part to the same `to` and `port`;
 //! - `public_channel_off_edge`: an in port of kind `public_channel` on a part not on the border;
 //! - `contract_not_accepted`: an out `need` port whose contract is not on the published list of
@@ -243,6 +244,14 @@ fn unresolved(
             held_not.push(format!("links[{j}] goes to {to}, which is no part"));
             continue;
         };
+        // A link to a group reaches the port the group provides the contract on.
+        if super::groups::is_group(t) {
+            match super::groups::reaches(parts, to, contract) {
+                Ok(_) => return None,
+                Err(why) => held_not.push(format!("{why} (links[{j}])")),
+            }
+            continue;
+        }
         let Some(tp) = l.get("to_port").and_then(text) else {
             held_not.push(format!("links[{j}] to {to} names no to_port"));
             continue;

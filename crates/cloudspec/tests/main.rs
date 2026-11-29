@@ -19,6 +19,7 @@ mod check;
 mod config;
 mod contracts;
 mod esssystem;
+mod gateway;
 mod frontends;
 mod groups;
 mod host;

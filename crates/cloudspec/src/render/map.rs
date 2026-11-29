@@ -692,6 +692,9 @@ fn by_layer(layer_by_node: &BTreeMap<String, Option<u32>>, rows: &[Vec<String>])
 }
 
 pub fn page(arch: &Value, inputs: &Inputs) -> Page {
+    // A link to a group that provides a contract is drawn to the port it reaches; the group's
+    // card, when collapsed, merges it into one edge to the group.
+    let arch = &groups::reached(arch);
     let all = entries(arch.get("parts"));
     let border: Vec<String> = seq(arch.get("border")).iter().filter_map(text).collect();
     let scopes: Vec<(&str, &Value)> = all

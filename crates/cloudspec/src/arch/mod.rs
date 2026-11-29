@@ -8,6 +8,9 @@
 //! - `unknown_container`: `in` or `per` names no part;
 //! - `container_cycle`: a part whose chain of `in` comes back to it, one violation per part on the
 //!   cycle (`groups.rs`);
+//! - the rules on a group's `provides` (`group_via_unknown`, `group_via_contract`), in
+//!   `groups.rs`, and on the routes of a model gateway (`route_upstream_unknown`), in
+//!   `routes.rs`;
 //! - `border_without_part`: a name on the border is no part;
 //! - `link_declared_twice`: two links with the same `from`, `to`, `carries`, `protocol`, `data`,
 //!   `from_port` and `to_port`;
@@ -75,6 +78,7 @@ mod load;
 pub mod pools;
 mod ports;
 mod remote;
+mod routes;
 mod rules;
 mod service;
 
@@ -96,11 +100,13 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 75] = [
+pub const RULES: [&str; 78] = [
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
     "container_cycle",
+    "group_via_unknown",
+    "group_via_contract",
     "border_without_part",
     "link_declared_twice",
     "unknown_field",
@@ -142,6 +148,7 @@ pub const RULES: [&str; 75] = [
     "use_unresolved",
     "public_channel_off_edge",
     "contract_not_accepted",
+    "route_upstream_unknown",
     "ess_package_form",
     "ess_package_ref_form",
     "ess_package_path_form",
@@ -541,6 +548,8 @@ fn check_document(
         pools::part(&mut c, pn, p, &parts);
         contracts::part(&mut c, &named, pn, p);
         ports::part(&mut c, pn, p);
+        routes::part(&mut c, pn, p);
+        groups::provides(&mut c, &named, pn, p, &parts);
         for k in ["in", "per"] {
             if let Some(v) = p.get(k) {
                 let target = text(v).unwrap_or_default();

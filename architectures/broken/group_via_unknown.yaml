@@ -1,0 +1,43 @@
+format: cloudspec-architecture/1
+architecture: minimal
+summary: minimal.yaml with one rule broken, a group around the service that provides model_endpoint/1 via the port models of the service, which declares no such port.
+parts:
+  shop:
+    block: scope
+  front:
+    block: group
+    summary: What the customer reaches
+    in: shop
+    provides:
+    - {contract: model_endpoint/1, via: api.models}
+  api:
+    block: workloads
+    kind: service
+    in: front
+    replicas: 1
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+  data:
+    block: resources
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  customer:
+    block: actors
+    kind: human
+    external: true
+links:
+- from: customer
+  to: api
+  carries: http
+  protocol: http
+border:
+- api

@@ -211,6 +211,14 @@ types:
   - name: cloud.shared.GroupId
     kind: newtype
     of: Uuid
+  # cloudspec (story:model-gateway-slice): the identifiers of cloud.credentials.Member and
+  # cloud.credentials.Session, the credential pool.
+  - name: cloud.shared.CredentialMemberId
+    kind: newtype
+    of: Uuid
+  - name: cloud.shared.CredentialSessionId
+    kind: newtype
+    of: Uuid
   # weft@6798e7d:ess/0-foundation/shared.yaml:218
   - name: cloud.shared.ConfigMountId
     kind: newtype
