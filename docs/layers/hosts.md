@@ -84,8 +84,8 @@ named part the binding's fields: weft receives the part with its `command` and
 binding`. A process with a command from neither is still refused (`weft_process_command`,
 `command_missing`). `generate kubernetes` does not read `programs`: it has no form for a
 process. `fixtures/weft/model-gateway-host.binding.yaml` gives `architectures/model-gateway-host.yaml`
-placeholder programs; with it `generate weft` maps every part and refuses what weft does not read
-(§ A local model runtime), and `generate systemd` writes every unit.
+placeholder programs; with it `generate weft` maps every part and `generate systemd` writes every
+unit.
 
 ## A local model runtime
 
@@ -97,11 +97,15 @@ host's own device instead of a hosted provider. `architectures/model-gateway-hos
   binding gives it one (§ Programs).
 - It asks for one GPU, optional: `devices: [{kind: gpu, count: 1, optional: true}]`
   ([Devices](workloads.md#devices)). On a host without one it runs on the processor, slower.
-- The gateway has two upstream needs on `model_endpoint`, `hosted` and `local`, each an out port
-  of kind `need`. `hosted` is linked to the provider, an external part reached through the
-  gateway's egress; `local` is linked to `local-models` on its served port (`to_port`).
-- Its routes send each model name to one of them ([Model routes](workload-ports.md#model-routes)):
-  `chat` and `embed` to `hosted`, `local-chat` to `local`.
+- The gateway reaches it by a plain link to that port, `{from: gateway, to: local-models,
+  carries: model_endpoint/1, to_port: models}`, a port weft carries a link on. The gateway names
+  no need port and no route on this variant: which model names go to the local runtime and which
+  to the hosted provider (reached through the gateway's egress) is the gateway program's
+  configuration, which the binding gives with its program.
+- `architectures/model-gateway.yaml`, the target model, types that choice: the gateway has two
+  upstream needs on `model_endpoint`, `hosted` (linked to the external provider) and `local`
+  (linked to `local-models`, a service there), and routes `chat` and `embed` to `hosted`,
+  `local-chat` to `local` ([Model routes](workload-ports.md#model-routes)).
 
 ```yaml
 local-models:
@@ -119,11 +123,9 @@ local-models:
   - {contract: model_endpoint/1, port: models}
 ```
 
-`cloudspec ports` lists `devices` (N7) for `local-models`. On weft the device is passed through
-and the node reports the host's GPUs as `cloud.inventory.Device`; weft refuses the gateway's two
-need ports (`weft_network_unsupported`, a contract port weft does not read) and the link to the
-provider outside (`weft_link_port_not_served`), so the gateway runs with loss and forwards by its
-own configuration. systemd serves no devices and maps the optional one with loss; a required
+`cloudspec ports` lists `devices` (N7) for `local-models` on both architectures. On weft the
+host variant maps whole: the device is passed through, and the node reports the host's GPUs as
+`cloud.inventory.Device`. systemd serves no devices and maps the optional one with loss; a required
 device would be refused (`port_not_served`).
 
 ## Host directories

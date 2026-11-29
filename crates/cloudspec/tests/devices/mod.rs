@@ -15,6 +15,7 @@ use super::{beside, cloudspec, coverage, entry, fx, scratch};
 
 const MINIMAL: &str = "architectures/minimal.yaml";
 const HOST: &str = "architectures/model-gateway-host.yaml";
+const TARGET: &str = "architectures/model-gateway.yaml";
 const PROGRAMS: &str = "weft/model-gateway-host.binding.yaml";
 const CONTRACT: &str = "credential_pool.contract.yaml";
 const API_PORTS: &str = "    ports:\n    - 8080\n";
@@ -162,70 +163,38 @@ fn an_unknown_kind_and_a_count_below_one_are_refused_by_name() {
     }
 }
 
-#[test]
-fn the_host_variant_runs_a_local_model_runtime_beside_the_hosted_provider() {
-    let (code, r) = check(&fx(HOST));
-    assert_eq!(violations(&r), Vec::<(String, String)>::new(), "{r:#}");
-    assert_eq!(code, Some(0), "{r:#}");
-    let doc = yaml(&fx(HOST));
+/// The local model runtime of a document: a part `local-models` that provides `model_endpoint` on
+/// a port it declares, with one optional GPU. Returns the name of that port.
+fn local_models(doc: &serde_norway::Value, kind: &str) -> String {
     let local = &doc["parts"]["local-models"];
-    assert_eq!(local["kind"].as_str(), Some("process"));
-    assert_eq!(local["shape"].as_str(), Some("daemon"));
+    assert_eq!(local["kind"].as_str(), Some(kind), "{local:?}");
     assert_eq!(local["in"].as_str(), Some("llm"));
-    assert!(
-        local.get("command").is_none(),
-        "the binding gives the program"
+    assert_eq!(
+        local["devices"],
+        yaml_value("[{kind: gpu, count: 1, optional: true}]")
     );
-    let device = &local["devices"][0];
-    assert_eq!(device["kind"].as_str(), Some("gpu"));
-    assert_eq!(device["count"].as_u64(), Some(1));
-    assert_eq!(device["optional"].as_bool(), Some(true));
-    let port = local["provides"][0]["port"].as_str().unwrap();
     assert_eq!(
         local["provides"][0]["contract"].as_str(),
         Some("model_endpoint/1")
     );
+    let port = local["provides"][0]["port"].as_str().unwrap().to_owned();
     assert!(
         local["ports"]
             .as_sequence()
             .unwrap()
             .iter()
-            .any(|p| p["name"].as_str() == Some(port) && p["tcp"].as_u64().is_some()),
+            .any(|p| p["name"].as_str() == Some(port.as_str())),
         "{local:?}"
     );
-    // The gateway has two upstream needs on model_endpoint: the hosted provider and the local
-    // runtime, each linked, and routes to both.
-    let gateway = &doc["parts"]["gateway"];
-    let needs: Vec<&str> = gateway["ports"]
-        .as_sequence()
-        .unwrap()
-        .iter()
-        .filter(|p| {
-            p["direction"].as_str() == Some("out")
-                && p["kind"].as_str() == Some("need")
-                && p["contract"].as_str() == Some("model_endpoint/1")
-        })
-        .map(|p| p["name"].as_str().unwrap())
-        .collect();
-    assert_eq!(needs, ["hosted", "local"]);
-    let link = doc["links"]
-        .as_sequence()
-        .unwrap()
-        .iter()
-        .find(|l| l["from_port"].as_str() == Some("local"))
-        .unwrap();
-    assert_eq!(link["from"].as_str(), Some("gateway"));
-    assert_eq!(link["to"].as_str(), Some("local-models"));
-    assert_eq!(link["to_port"].as_str(), Some(port));
-    let upstreams: Vec<&str> = gateway["routes"]
-        .as_sequence()
-        .unwrap()
-        .iter()
-        .map(|r| r["upstream"].as_str().unwrap())
-        .collect();
-    assert!(upstreams.contains(&"hosted"), "{upstreams:?}");
-    assert!(upstreams.contains(&"local"), "{upstreams:?}");
-    // No program or product is named.
+    port
+}
+
+fn yaml_value(text: &str) -> serde_norway::Value {
+    serde_norway::from_str(text).unwrap()
+}
+
+/// No part of a document names a program or a product.
+fn no_program(doc: &serde_norway::Value) {
     for (n, p) in doc["parts"].as_mapping().unwrap() {
         for k in ["image", "command", "args"] {
             assert!(p.get(k).is_none(), "{n:?} names a program in {k}");
@@ -233,22 +202,126 @@ fn the_host_variant_runs_a_local_model_runtime_beside_the_hosted_provider() {
     }
 }
 
-#[test]
-fn cloudspec_ports_on_the_host_variant_lists_devices_for_the_local_model_runtime() {
-    let run = cloudspec(&["ports", "--json", &fx(HOST)]);
-    assert_eq!(run.status.code(), Some(0), "{run:?}");
-    let answer: Value = serde_json::from_slice(&run.stdout).unwrap();
-    let devices = answer["ports"]
-        .as_array()
-        .unwrap()
+/// The names of a part's out ports of kind `need` on `model_endpoint`.
+fn model_needs(p: &serde_norway::Value) -> Vec<&str> {
+    p["ports"]
+        .as_sequence()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
         .iter()
-        .find(|p| p["port"] == "devices")
-        .unwrap_or_else(|| panic!("no devices: {answer:#}"));
-    assert_eq!(devices["id"], "N7");
-    assert_eq!(
-        devices["needed_by"],
-        serde_json::json!([{"part": "local-models", "field": "devices"}])
+        .filter(|q| {
+            q["direction"].as_str() == Some("out")
+                && q["kind"].as_str() == Some("need")
+                && q["contract"].as_str() == Some("model_endpoint/1")
+        })
+        .map(|q| q["name"].as_str().unwrap())
+        .collect()
+}
+
+fn seq_of(v: &serde_norway::Value) -> Vec<serde_norway::Value> {
+    v.as_sequence().cloned().unwrap_or_default()
+}
+
+/// The host variant: `local-models` is a process daemon serving a TCP port, reached from the
+/// gateway by a plain link to that port; the gateway names no need port and no route there (which
+/// model goes where is its program's configuration from the binding), and the hosted provider is
+/// reached through the egress alone.
+#[test]
+fn the_host_variant_runs_a_local_model_runtime_reached_by_a_plain_link_to_its_port() {
+    let (code, r) = check(&fx(HOST));
+    assert_eq!(violations(&r), Vec::<(String, String)>::new(), "{r:#}");
+    assert_eq!(code, Some(0), "{r:#}");
+    let doc = yaml(&fx(HOST));
+    let port = local_models(&doc, "process");
+    let local = &doc["parts"]["local-models"];
+    assert_eq!(local["shape"].as_str(), Some("daemon"));
+    assert!(
+        local.get("command").is_none(),
+        "the binding gives the program"
     );
+    assert!(
+        seq_of(&local["ports"])
+            .iter()
+            .any(|p| p["name"].as_str() == Some(port.as_str()) && p["tcp"].as_u64().is_some()),
+        "a served TCP port weft carries a link on"
+    );
+    let gateway = &doc["parts"]["gateway"];
+    assert_eq!(model_needs(gateway), Vec::<&str>::new());
+    assert!(gateway.get("routes").is_none(), "{gateway:?}");
+    assert_eq!(
+        gateway["egress"],
+        yaml_value("[{name: 'models.provider.example:443'}]")
+    );
+    assert!(doc["parts"].get("provider").is_none());
+    let links: Vec<serde_norway::Value> = seq_of(&doc["links"])
+        .into_iter()
+        .filter(|l| l["to"].as_str() == Some("local-models"))
+        .collect();
+    assert_eq!(links.len(), 1, "{links:?}");
+    assert_eq!(links[0]["from"].as_str(), Some("gateway"));
+    assert_eq!(links[0]["to_port"].as_str(), Some(port.as_str()));
+    assert!(links[0].get("from_port").is_none(), "{links:?}");
+    no_program(&doc);
+}
+
+/// The target model: the gateway has two upstream needs, `hosted` and `local`, each linked, and
+/// routes `chat` and `embed` to `hosted`, `local-chat` to `local`.
+#[test]
+fn the_target_model_routes_local_model_names_to_the_local_model_runtime() {
+    let (code, r) = check(&fx(TARGET));
+    assert_eq!(violations(&r), Vec::<(String, String)>::new(), "{r:#}");
+    assert_eq!(code, Some(0), "{r:#}");
+    let doc = yaml(&fx(TARGET));
+    let port = local_models(&doc, "service");
+    let gateway = &doc["parts"]["gateway"];
+    assert_eq!(model_needs(gateway), ["hosted", "local"]);
+    let routes: Vec<(String, String)> = seq_of(&gateway["routes"])
+        .iter()
+        .map(|r| {
+            (
+                r["model"].as_str().unwrap().to_owned(),
+                r["upstream"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    let want: Vec<(String, String)> = [
+        ("chat", "hosted"),
+        ("embed", "hosted"),
+        ("local-chat", "local"),
+    ]
+    .iter()
+    .map(|(m, u)| ((*m).to_owned(), (*u).to_owned()))
+    .collect();
+    assert_eq!(routes, want);
+    let link = seq_of(&doc["links"])
+        .into_iter()
+        .find(|l| l["from_port"].as_str() == Some("local"))
+        .unwrap();
+    assert_eq!(link["from"].as_str(), Some("gateway"));
+    assert_eq!(link["to"].as_str(), Some("local-models"));
+    assert_eq!(link["to_port"].as_str(), Some(port.as_str()));
+    no_program(&doc);
+}
+
+#[test]
+fn cloudspec_ports_lists_devices_for_the_local_model_runtime_on_both_architectures() {
+    for arch in [HOST, TARGET] {
+        let run = cloudspec(&["ports", "--json", &fx(arch)]);
+        assert_eq!(run.status.code(), Some(0), "{arch}: {run:?}");
+        let answer: Value = serde_json::from_slice(&run.stdout).unwrap();
+        let devices = answer["ports"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["port"] == "devices")
+            .unwrap_or_else(|| panic!("{arch}: no devices: {answer:#}"));
+        assert_eq!(devices["id"], "N7");
+        assert_eq!(
+            devices["needed_by"],
+            serde_json::json!([{"part": "local-models", "field": "devices"}]),
+            "{arch}"
+        );
+    }
 }
 
 /// `generate kubernetes` of `arch`, with `binding` when given: the exit code, the output directory
@@ -385,9 +458,9 @@ fn generate_systemd_maps_an_optional_device_with_loss_and_refuses_a_required_one
 }
 
 #[test]
-fn generate_weft_passes_a_device_through() {
+fn generate_weft_maps_the_host_variant_with_its_device_passed_through() {
     let out = scratch("devices-weft").join("host.submission.json");
-    cloudspec(&[
+    let run = cloudspec(&[
         "generate",
         "weft",
         "--from",
@@ -397,7 +470,27 @@ fn generate_weft_passes_a_device_through() {
         "--out",
         out.to_str().unwrap(),
     ]);
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
     let doc: Value = serde_json::from_slice(&std::fs::read(&out).unwrap()).unwrap();
+    let counts = &doc["coverage"]["steps"][0]["counts"];
+    assert_eq!(counts["refused"], 0, "{counts}");
+    assert_eq!(counts["mapped_with_loss"], 0, "{counts}");
+    for object in ["parts.local-models", "parts.local-models.ports[0]"] {
+        let e = entry(&doc["coverage"], "generate weft", object);
+        assert_eq!(e["status"], "mapped", "{object}: {e:#}");
+    }
+    let links = doc["architecture"]["links"].as_array().unwrap();
+    let i = links
+        .iter()
+        .position(|l| l["to"] == "local-models")
+        .expect("a link to the local model runtime");
+    let e = entry(&doc["coverage"], "generate weft", &format!("links[{i}]"));
+    assert_eq!(e["status"], "mapped", "{e:#}");
     assert_eq!(
         doc["architecture"]["parts"]["local-models"]["devices"],
         serde_json::json!([{"kind": "gpu", "count": 1, "optional": true}])

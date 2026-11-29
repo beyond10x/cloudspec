@@ -194,11 +194,9 @@ fn weft_entry<'a>(doc: &'a Value, object: &str) -> &'a Value {
 #[test]
 fn generate_weft_gives_each_process_the_program_of_the_binding_and_the_golden_submission() {
     let (run, bytes) = weft("host", Some(&fx(PROGRAMS)));
-    // Every process gets its program; what weft still refuses is the gateway's two upstream
-    // needs (contract ports weft does not read) and the link to the hosted provider outside.
     assert_eq!(
         run.status.code(),
-        Some(1),
+        Some(0),
         "{}",
         String::from_utf8_lossy(&run.stderr)
     );
@@ -232,7 +230,6 @@ fn generate_weft_gives_each_process_the_program_of_the_binding_and_the_golden_su
         "parts.gateway.command",
         "parts.pool.command",
         "parts.pool.environment_files[0]",
-        "parts.local-models.command",
     ] {
         let e = weft_entry(&doc, object);
         assert_eq!(e["status"], "mapped", "{object}: {e:#}");
@@ -240,30 +237,9 @@ fn generate_weft_gives_each_process_the_program_of_the_binding_and_the_golden_su
     }
     let own = weft_entry(&doc, "parts.gateway.environment_files[0]");
     assert!(own.get("source").is_none(), "{own:#}");
-    for part in ["parts.pool", "parts.local-models"] {
+    for part in ["parts.gateway", "parts.pool"] {
         assert_eq!(weft_entry(&doc, part)["status"], "mapped", "{part}");
     }
-    assert_eq!(
-        weft_entry(&doc, "parts.gateway")["status"],
-        "mapped_with_loss",
-        "the gateway runs without its upstream need ports"
-    );
-    let refused: Vec<(&str, &str)> = doc["coverage"]["steps"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .flat_map(|s| s["entries"].as_array().unwrap())
-        .filter(|e| e["status"] == "refused")
-        .map(|e| (e["object"].as_str().unwrap(), e["rule"].as_str().unwrap()))
-        .collect();
-    assert_eq!(
-        refused,
-        [
-            ("parts.gateway.ports[1]", "weft_network_unsupported"),
-            ("parts.gateway.ports[2]", "weft_network_unsupported"),
-            ("links[2]", "weft_link_port_not_served"),
-        ]
-    );
 }
 
 #[test]
@@ -271,7 +247,7 @@ fn without_a_program_each_process_without_a_command_is_still_refused() {
     let (run, bytes) = weft("bare", None);
     assert_eq!(run.status.code(), Some(1));
     let doc: Value = serde_json::from_slice(&bytes.unwrap()).unwrap();
-    for part in ["parts.gateway", "parts.pool", "parts.local-models"] {
+    for part in ["parts.gateway", "parts.pool"] {
         let e = weft_entry(&doc, part);
         assert_eq!(e["rule"], "weft_process_command", "{part}: {e:#}");
     }
@@ -284,11 +260,7 @@ fn without_a_program_each_process_without_a_command_is_still_refused() {
     let (run, bytes) = weft("one", Some(&b));
     assert_eq!(run.status.code(), Some(1));
     let doc: Value = serde_json::from_slice(&bytes.unwrap()).unwrap();
-    assert_eq!(
-        weft_entry(&doc, "parts.gateway")["status"],
-        "mapped_with_loss",
-        "given its program, the gateway runs, without its upstream need ports"
-    );
+    assert_eq!(weft_entry(&doc, "parts.gateway")["status"], "mapped");
     assert_eq!(
         weft_entry(&doc, "parts.pool")["rule"],
         "weft_process_command"

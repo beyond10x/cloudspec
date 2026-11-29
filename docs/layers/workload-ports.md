@@ -336,5 +336,6 @@ gateway:
 - A route needs no runtime port of its own: it is configuration the gateway reads, and each
   upstream is a need that names its own (§ Derived runtime ports).
 - The program that serves the routes is not part of the architecture; a deployment binding gives
-  it. `architectures/model-gateway.yaml` routes two models to one hosted upstream;
+  it. `architectures/model-gateway.yaml` routes two models to its hosted upstream and one to a
+  local model runtime ([A local model runtime](hosts.md#a-local-model-runtime));
   `architectures/broken/route_upstream_unknown.yaml` is the broken architecture of the rule.
