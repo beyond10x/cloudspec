@@ -13,7 +13,7 @@ work on either side (`vision.md` § 15).
   the blocks), `status` (`planned`, `simulated`, `checked`, `observed`, `both`). Rows in a list
   `kpis`, as metaspec reads them through its manifest's `kpis.path`; `direction` is `higher` or
   `lower`. It holds the KPIs of the load model (§ Load profiles and service figures) and the
-  counts of the check (§ KPIs), and a test checks the form of each row and fails when a KPI
+  counts and the measured KPIs of the check (§ KPIs), and a test checks the form of each row and fails when a KPI
   `check --json` or `simulate` reports has no row with a direction.
 - `architectures/<name>.yaml`, format `cloudspec-architecture/2`: composed documents.
   - `parts`: a map from a name to `{kind, ...fields}`. A part names what it is with `kind` alone
@@ -45,6 +45,8 @@ work on either side (`vision.md` § 15).
   - `telemetry`, on the document and on a scope, routes each signal (`logs`, `metrics`, `traces`)
     to a store part or a collector, and a workload names `logs` and `traces`, a metric port
     `measure`, `unit`, `labels` and `from`, a link `trace` (§ Telemetry, § Metric ports);
+  - `tiers`: the logical tiers of the parts, top first, `[{name, summary}]`, and on a part
+    `tier`; a link flows from a tier to the same tier or a lower one (§ Tiers);
   - containment: `in: <part>` places a part inside another (a component in a zone, a scope, a
     group or a node pool, a volume in the workload that mounts it; no chain of `in` comes back to
     its part, `container_cycle`); `per: <part>` makes one copy per instance of another part (a
@@ -111,8 +113,10 @@ work on either side (`vision.md` § 15).
   points of failure), `load` (with `--load`: the profile it was checked against, § Load profiles
   and service figures), `binding` (with `--binding`: the binding it was checked against) or
   `not_run` (without it, on an architecture: the rules that read a binding, § 5 Bindings in the
-  check), `known` and `stale` (with `--known`, below), and `kpis`, the count per rule. On an
-  architecture, `ports`: the runtime ports it needs, as `cloudspec ports` answers them (§ Derived
+  check), `known` and `stale` (with `--known`, below), and `kpis`, the count per rule; on an
+  architecture `kpis` also holds the measured KPIs `requested_cpu`, `requested_memory` and
+  `spread_headroom` (§ KPIs), with `kpi_notes` naming a workload a KPI counted 0 for want of a
+  claim. On an architecture, `ports`: the runtime ports it needs, as `cloudspec ports` answers them (§ Derived
   runtime ports). An
   unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
   when a gate counts a violation. Reference: `orgspec check --json`. `parts` and `links` are
@@ -230,11 +234,11 @@ work on either side (`vision.md` § 15).
   `fixtures/kubernetes/refs`, make one refusal of a manifest rule.
 - What the checker knows about the format: `crates/cloudspec/format/table.yaml` lists the fields
   of the document, of a link, of a part by block and kind, of a part's service figures
-  (`service`) and of a metric port (`metric_port`). Each field cites where `blocks/`
+  (`service`), of a metric port (`metric_port`) and of an entry of `tiers` (`tier`). Each field cites where `blocks/`
   declares it (`from`) or says that `blocks/` does not declare it yet (`note`); an enum field names
   its type in `blocks/`, and `extra` lists values the CLI accepts that the type lacks. A block's
-  `part` lists the fields every part has that a part of that block takes (a group: `kind` and
-  `in`); without it, all of them. The compiled `kinds` maps every kind name to its block, and
+  `part` lists the fields every part has that a part of that block takes (a group: `kind`, `in`
+  and `tier`; a scope all but `tier`); without it, all of them. The compiled `kinds` maps every kind name to its block, and
   `task format` refuses a kind name two blocks give. `task format` compiles the table against `ess specify compile
   --path blocks --format json` into `format/format.json`, compiled into the CLI: it refuses a
   citation that resolves to nothing, a `part` entry that is no field every part has, and an

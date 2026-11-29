@@ -79,7 +79,9 @@ architectures/journeys.yaml: cart [single_point_of_failure] warning: journeys[1]
   `resilience` (on a document with journeys), `load` (with `--load`), `binding` (with
   `--binding`) or `not_run` (without it), `known` and `stale` (with `--known`) and `kpis`, the
   count per rule. Each count is a row of `kpis/catalogue.yaml` with direction `lower`
-  ([KPIs](layers/evaluation.md#kpis)). On an architecture, `ports` lists the runtime ports it needs, as
+  ([KPIs](layers/evaluation.md#kpis)). On an architecture `kpis` also holds the measured KPIs
+  of [KPIs of the check](#kpis-of-the-check), and `kpi_notes` names the workloads a KPI counted 0
+  for want of a claim. On an architecture, `ports` lists the runtime ports it needs, as
   [ports](#ports) answers them. A file that cannot be read gives `{file, valid: false, error}`.
 - A value a search may change, written `{value, vary}` (`vary` a list or `{min, max, step}`), is
   checked as its `value`, and each entry of a list against the values of an enum field;
@@ -124,6 +126,22 @@ Exit 0 when every file is valid, 1 when one is not. The binding rules are in
 [Hosted contracts against their domain](layers/contracts.md#hosted-contracts-against-their-domain). The
 fields of the JSON answer are in [The architecture format](layers/layout.md); the rules are
 listed under [Rules of the check](#rules-of-the-check).
+
+### KPIs of the check
+
+Beside the count per rule, `kpis` of an architecture holds three measured KPIs, each a whole
+number with its row in `kpis/catalogue.yaml`. They move with the replicas of a workload, so a
+search over replica counts ranks its variants by them; each value a search may change counts at
+its `value`. A workload is a part of a workload kind that is not external.
+
+| KPI | what | direction |
+|---|---|---|
+| `requested_cpu` | over every workload, its replicas times its `claims.cpu_millis`, in millicores; a workload without that claim counts 0 and `kpi_notes.requested_cpu` names it | `lower` |
+| `requested_memory` | over every workload, its replicas times its `claims.memory_mib`, in MiB; a workload without that claim counts 0 and `kpi_notes.requested_memory` names it | `lower` |
+| `spread_headroom` | over every workload, summed: its replicas less the most of them one node, zone or pool may hold, by the failure domains `single_point_of_failure` judges; required apart over the zones of a pool, the fullest zone holds the replicas divided by the zones, rounded up | `higher` |
+
+On `architectures/journeys.yaml`, the replicas of search at 3 give `requested_cpu` 1900,
+`requested_memory` 1600 and `spread_headroom` 3; at 6, 2500, 2368 and 6.
 
 ## check kubernetes
 
@@ -527,14 +545,15 @@ clone is checked with `--repositories`.
 | `spread_single_instance` | a workload of one instance requires a spread | [spread_single_instance.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/spread_single_instance.yaml) |
 | `telemetry_route_kind` | a route of `telemetry` goes to a part that is no store of that signal and no collector of it | [telemetry_route_kind.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/telemetry_route_kind.yaml) |
 | `telemetry_route_unknown` | a route of `telemetry`, on the document or a scope, names no part | [telemetry_route_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/telemetry_route_unknown.yaml) |
+| `tier_direction` | a link goes up the tiers: its `from` sits in a lower tier than its `to` (a part's own `tier`, else its nearest group's) | [tier_direction.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/tier_direction.yaml) |
 | `trace_sampling_missing` | traces are routed for a workload and no share of traces kept is given, on the part, a scope above it or the document | [trace_sampling_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/trace_sampling_missing.yaml) |
 | `unknown_block` | a part's kind is no kind of the format, so it has no block | [unknown_block.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_block.yaml) |
 | `unknown_container` | an `in` or a `per` names a part that is not declared | [unknown_container.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_container.yaml) |
 | `unknown_contract` | a need or a `provides` names a contract that is neither in a pack nor named by the architecture | [unknown_contract.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_contract.yaml) |
-| `unknown_field` | a part or a link has a field its block or kind does not declare | [unknown_field.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_field.yaml) |
+| `unknown_field` | a part or a link has a field its block or kind does not declare, or an entry of `tiers` a field other than `name` and `summary` | [unknown_field.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_field.yaml) |
 | `unknown_link_parts` | a link names a part that is not declared | [unknown_link_parts.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_link_parts.yaml) |
 | `unknown_node_pool` | a workload names a node pool no `node_pool` part declares | [unknown_node_pool.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_node_pool.yaml) |
 | `unknown_parity_scope` | a parity names a scope no part declares | [unknown_parity_scope.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_parity_scope.yaml) |
 | `unknown_protocol` | a link's protocol is not one of the format | [unknown_protocol.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_protocol.yaml) |
-| `unknown_value` | a field has a value outside its type, such as an unknown isolation level | [unknown_value.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_value.yaml) |
+| `unknown_value` | a field has a value outside its type, such as an unknown isolation level or a `tier` the document does not declare | [unknown_value.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_value.yaml) |
 | `use_unresolved` | a required `use` port has no link to a part that provides its contract | [use_unresolved.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/use_unresolved.yaml) |

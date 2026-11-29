@@ -5,7 +5,8 @@ whose block is a contract is a contract need. It owns the records that tie lower
 parts: the routes of its border and the workload that realizes a component in a revision and
 environment. Below it, a block names a formation, environment or component by its
 workload-identity path (`cloud.shared.WorkloadIdentity`), never by a record of the composition. A
-group (§ Groups) gathers parts of the document with no runtime meaning.
+group (§ Groups) gathers parts of the document with no runtime meaning, and a tier (§ Tiers) orders
+them so links flow one way.
 
 ## Groups
 
@@ -113,6 +114,58 @@ links:
 gateway; `architectures/model-gateway-host.yaml` the same with host processes, a served port,
 the gateway's `provides` on it and a local model runtime inside the group.
 `architectures/broken/group_via_unknown.yaml` and `group_via_contract.yaml` are the broken architectures of the two rules.
+
+## Tiers
+
+An architecture may order its parts in logical **tiers**, top first, such as edge, application,
+domain and data, so data flows one way: every link goes from a tier to the same tier or a lower
+one. A tier is layer 9 (`cloud.architecture.Tier` in `blocks/9-composition/architecture.yaml`,
+created by `CreateTier` and removed by `RemoveTier`): a name, a `summary` and its place in the
+order. Like a group, it has no runtime meaning. The name is `tier` because "layer" names the
+layers of the building blocks (§ The stack).
+
+```yaml
+tiers:
+- {name: edge, summary: What faces the customer}
+- {name: application, summary: The pages and the requests they make}
+- {name: data, summary: Where the records are kept}
+parts:
+  shop: {kind: scope}
+  storefront: {kind: group, summary: What a customer browses, in: shop, tier: application}
+  gateway: {kind: service, in: shop, tier: edge, ...}
+  web: {kind: service, in: storefront, ...}
+  search-index: {kind: service, in: storefront, tier: data, ...}
+```
+
+- `tiers` is a list of `{name, summary}` (the format table's `tier`), top first. Another field of
+  an entry is `unknown_field`; `tiers` that is no list, an entry without a name or a summary, and
+  a name given before are `unknown_value`.
+- A part names its tier with `tier`: a workload, a frontend, a volume, an actor, an external part,
+  a contract need, a group. A part with no `tier` takes the tier of the nearest group above it
+  that names one, so a group's tier is the default for the parts in it at any depth, and a part's
+  own `tier` wins (`web` above is in application, `search-index` in data). A scope and a node pool
+  take no `tier` (`unknown_field`): a scope holds parts of any tier. A `tier` that names no
+  declared tier, or any `tier` in a document without `tiers`, is `unknown_value`.
+- `tier_direction`: a link whose `from` part sits in a lower tier than its `to` part goes up and
+  is refused at the link, naming both tiers: `links[3]: api (application) -> web (edge) goes up`.
+  A link between parts of one tier, down the tiers, or with an end of no tier passes. A link is
+  judged as written: a link to a group is judged by the group's tier.
+- The generators ignore tiers. `generate kubernetes`, `generate systemd`, `generate weft` and
+  `check kubernetes --declared` read the architecture with its tiers stripped (`tiers` and each
+  `tier` removed, `crates/cloudspec/src/arch/tiers.rs`, `untiered`, applied by `ungrouped`), so
+  the output is the same as for the architecture written without them, the source digest aside.
+- `render html` draws one band per tier in the declared order in place of the bands of the layers
+  (§ Rendering by layer), and a last band "no tier" for the parts of none and a binding's node. A
+  part sits in its tier's band and names its tier in the badge `tier`. Scopes and groups nest
+  inside each band that holds a workload in them, as without tiers: a scope with workloads in
+  three tiers is a region in each of the three bands, the first (top first) under the scope's own
+  name and each further one as `<scope>@<band id>`. A container with no workload in it is drawn
+  once, in the band of its own tier, else in "no tier". The panel "Tiers" lists each tier with
+  its summary and the number of its parts. Without `tiers` the page is as before.
+
+`architectures/tiers.yaml` is a neutral shop in four tiers, two groups that give their tier to
+their parts and two parts that name their own; `architectures/broken/tier_direction.yaml` is the
+broken architecture of the rule.
 
 ## Journeys and single points of failure
 

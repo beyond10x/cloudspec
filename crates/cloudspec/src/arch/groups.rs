@@ -77,13 +77,14 @@ fn outer<'a>(parts: &[(&'a str, &'a Value)], name: &'a str) -> Option<&'a str> {
         .find(|n| find(parts, n).is_some_and(|(_, p)| !is_group(p)))
 }
 
-/// The architecture with its groups stripped: each link to a group that provides a contract, and
-/// each such group on the border, first moved to the port it reaches ([`reached`]); then each
+/// The architecture with its groups and tiers stripped: each link to a group that provides a
+/// contract, and each such group on the border, first moved to the port it reaches ([`reached`]),
+/// and the tiers removed (`tiers::untiered`); then each
 /// group part removed, and a part whose `in` names a group moved to the first container above it
-/// that is no group (no `in` when there is none). An architecture with no group is returned as
-/// it is.
+/// that is no group (no `in` when there is none). An architecture with no group and no tier is
+/// returned as it is.
 pub fn ungrouped(doc: &Value) -> Value {
-    let doc = &reached(doc);
+    let doc = &super::tiers::untiered(&reached(doc));
     let parts = entries(doc.get("parts"));
     if !parts.iter().any(|(_, p)| is_group(p)) {
         return doc.clone();

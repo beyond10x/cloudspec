@@ -11,11 +11,12 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use super::kpis::MEASURED;
 use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 93] = [
+pub(crate) const RULES: [&str; 94] = [
     "activation_form",
     "binding_unknown_part",
     "border_without_part",
@@ -98,6 +99,7 @@ const RULES: [&str; 93] = [
     "spread_single_instance",
     "telemetry_route_kind",
     "telemetry_route_unknown",
+    "tier_direction",
     "trace_sampling_missing",
     "unknown_block",
     "unknown_container",
@@ -130,6 +132,11 @@ fn yaml_files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// `cloudspec check --json` on the files: the exit code and the array it prints.
 fn check(files: &[String]) -> (Option<i32>, Vec<Value>) {
     check_with(&[], files)
+}
+
+/// Whether a key of `kpis` is a measured KPI, not the count of a rule.
+fn measured(k: &str) -> bool {
+    MEASURED.iter().any(|(id, _)| *id == k)
 }
 
 /// The rules whose findings are warnings: a refusal only with `--strict`.
@@ -391,8 +398,17 @@ fn the_minimal_example_is_valid_with_a_count_of_0_for_every_rule() {
     assert_eq!(r["valid"], true);
     assert_eq!(r["architecture"], "minimal");
     let kpis = r["kpis"].as_object().unwrap();
-    assert_eq!(kpis.keys().map(String::as_str).collect::<Vec<_>>(), RULES);
-    assert!(kpis.values().all(|n| n == 0), "{kpis:?}");
+    let mut want: Vec<&str> = RULES.to_vec();
+    want.extend(MEASURED.iter().map(|(id, _)| *id));
+    want.sort_unstable();
+    assert_eq!(kpis.keys().map(String::as_str).collect::<Vec<_>>(), want);
+    for rule in RULES {
+        assert_eq!(kpis[rule], 0, "{rule}");
+    }
+    // One instance of api claiming 100 millicores and 64 MiB, and none left when it fails.
+    assert_eq!(kpis["requested_cpu"], 100);
+    assert_eq!(kpis["requested_memory"], 64);
+    assert_eq!(kpis["spread_headroom"], 0);
 }
 
 /// The rule table of the documentation site's command page (`docs/cli.md` § Rules of the
@@ -428,12 +444,14 @@ fn the_command_page_lists_every_rule_of_the_check() {
 
 #[test]
 fn each_broken_architecture_is_refused_for_its_rule_alone() {
-    // The rules of the check as the CLI counts them (`RULES` of `src/arch/mod.rs`).
+    // The rules of the check as the CLI counts them (`RULES` of `src/arch/mod.rs`): the keys of
+    // `kpis` but the measured KPIs.
     let (_, minimal) = check(&[fx("architectures/minimal.yaml")]);
     let all: Vec<String> = minimal[0]["kpis"]
         .as_object()
         .unwrap()
         .keys()
+        .filter(|k| !measured(k))
         .cloned()
         .collect();
     for (rule, why) in COVERED_ELSEWHERE {
@@ -569,6 +587,9 @@ fn each_broken_architecture_is_refused_for_its_rule_alone() {
             "{rule}: {r:#}"
         );
         for (k, n) in r["kpis"].as_object().unwrap() {
+            if measured(k) {
+                continue;
+            }
             let want = if k == rule { rules.len() } else { 0 };
             assert_eq!(n, want, "{rule}: kpis.{k}");
         }
@@ -582,6 +603,7 @@ fn each_broken_architecture_is_refused_for_its_rule_alone() {
                     | "unknown_protocol"
                     | "socket_cross_scope"
                     | "data_protocol"
+                    | "tier_direction"
             );
             if link {
                 let (ends, carries) = subject.split_once(':').unwrap();

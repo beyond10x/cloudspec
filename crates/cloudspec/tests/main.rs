@@ -52,6 +52,7 @@ mod spread;
 mod step_refusal;
 mod systemd;
 mod telemetry;
+mod tiers;
 mod unitfiles;
 mod volumes;
 mod weft;

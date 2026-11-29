@@ -352,6 +352,66 @@ fn radius<'a>(j: &Journey<'a>) -> Vec<&'a str> {
     out
 }
 
+/// The failure domains a workload's instances may share, as the check judges them.
+enum Domains<'a> {
+    /// One instance.
+    OneInstance,
+    /// On a pool whose nodes sit in one zone (the pool, the zone).
+    OneZone(&'a str, &'a str),
+    /// Required apart over the zones of a pool of several (their number).
+    Zones(usize),
+    /// Required apart over nodes on a pool of several zones (the pool, the number of zones).
+    NodesNotZones(&'a str, usize),
+    /// Required apart, on no declared pool: each instance in a domain of its own.
+    Apart,
+    /// Preferred apart over the named domain, not required.
+    Preferred(&'a str),
+    /// No spread: the instances may share one node.
+    Together,
+}
+
+/// The failure domains of a workload of `instances` > 1: its pool (`pools.rs`) and its spread;
+/// a workload on the host network that serves a port keeps its instances on distinct nodes,
+/// since two of them would bind one port of one node.
+fn domains<'a>(pn: &'a str, p: &'a Value, parts: &[(&'a str, &'a Value)]) -> Domains<'a> {
+    if super::rules::instances(p) < 2 {
+        return Domains::OneInstance;
+    }
+    let pool = super::pools::zones_of(parts, pn, p);
+    let spread = match super::rules::spread(p) {
+        Some(s) if s.required => Some(s),
+        _ if super::rules::host_apart(p) => Some(super::rules::Spread {
+            over: "node",
+            required: true,
+        }),
+        s => s,
+    };
+    match (pool, spread) {
+        (Some((name, zones)), _) if zones.len() == 1 => Domains::OneZone(name, zones[0]),
+        (Some((_, zones)), Some(s)) if s.required && s.over == "zone" => {
+            Domains::Zones(zones.len())
+        }
+        (Some((name, zones)), Some(s)) if s.required => Domains::NodesNotZones(name, zones.len()),
+        (_, Some(s)) if s.required => Domains::Apart,
+        (_, Some(s)) => Domains::Preferred(s.over),
+        (_, None) => Domains::Together,
+    }
+}
+
+/// The instances of a workload left when the node, zone or pool holding the most of them fails:
+/// its instances less the most one failure domain may hold, by the failure domains
+/// single_point_of_failure judges. Instances spread evenly over the zones of a pool put
+/// `ceil(instances / zones)` in the fullest one.
+pub(super) fn headroom(pn: &str, p: &Value, parts: &[(&str, &Value)]) -> u64 {
+    let n = super::rules::instances(p);
+    let most = match domains(pn, p, parts) {
+        Domains::Zones(z) => n.div_ceil(z.max(1) as u64),
+        Domains::Apart => 1,
+        _ => n,
+    };
+    n - most.min(n)
+}
+
 /// Why a part is a single point of failure, each reason with its words; empty when it is none or
 /// is not judged.
 fn reasons(pn: &str, p: &Value, parts: &[(&str, &Value)]) -> Vec<(&'static str, String)> {
@@ -361,40 +421,25 @@ fn reasons(pn: &str, p: &Value, parts: &[(&str, &Value)]) -> Vec<(&'static str, 
     }
     let mut out = Vec::new();
     let n = super::rules::instances(p);
-    if n < 2 {
-        out.push(("one_instance", format!("{pn} has one instance")));
-    } else {
-        let pool = super::pools::zones_of(parts, pn, p);
-        // A workload on the host network that serves a port keeps its instances on distinct
-        // nodes: two of them would bind one port of one node.
-        let spread = match super::rules::spread(p) {
-            Some(s) if s.required => Some(s),
-            _ if super::rules::host_apart(p) => Some(super::rules::Spread {
-                over: "node",
-                required: true,
-            }),
-            s => s,
-        };
-        match (pool, spread) {
-            (Some((name, zones)), _) if zones.len() == 1 => out.push((
-                "one_failure_domain",
-                format!("{pn} has {n} instances on pool {name}, whose nodes sit in one zone, {}: a failure of that zone fails them all", zones[0]),
-            )),
-            (Some(_), Some(s)) if s.required && s.over == "zone" => {}
-            (Some((name, zones)), Some(s)) if s.required => out.push((
-                "one_failure_domain",
-                format!("{pn} has {n} instances apart over nodes, not zones: they may share one of the {} zones of pool {name}", zones.len()),
-            )),
-            (_, Some(s)) if s.required => {}
-            (_, Some(s)) => out.push((
-                "one_failure_domain",
-                format!("{pn} has {n} instances, preferred apart over {o}s, not required: they may share one {o}", o = s.over),
-            )),
-            (_, None) => out.push((
-                "one_failure_domain",
-                format!("{pn} has {n} instances and no required spread: they may share one node"),
-            )),
-        }
+    match domains(pn, p, parts) {
+        Domains::OneInstance => out.push(("one_instance", format!("{pn} has one instance"))),
+        Domains::OneZone(name, zone) => out.push((
+            "one_failure_domain",
+            format!("{pn} has {n} instances on pool {name}, whose nodes sit in one zone, {zone}: a failure of that zone fails them all"),
+        )),
+        Domains::Zones(_) | Domains::Apart => {}
+        Domains::NodesNotZones(name, zones) => out.push((
+            "one_failure_domain",
+            format!("{pn} has {n} instances apart over nodes, not zones: they may share one of the {zones} zones of pool {name}"),
+        )),
+        Domains::Preferred(o) => out.push((
+            "one_failure_domain",
+            format!("{pn} has {n} instances, preferred apart over {o}s, not required: they may share one {o}"),
+        )),
+        Domains::Together => out.push((
+            "one_failure_domain",
+            format!("{pn} has {n} instances and no required spread: they may share one node"),
+        )),
     }
     for (vn, v) in parts {
         let per = str_at(v, &["per"]) == Some(pn);

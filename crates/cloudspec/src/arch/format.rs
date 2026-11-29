@@ -1,5 +1,6 @@
 //! What the architecture check knows about `cloudspec-architecture/2`: the fields of the document,
-//! of a part by block and kind, of a link, of a part's service figures (`service.rs`) and of an
+//! of a part by block and kind, of a link, of a part's service figures (`service.rs`), of an entry
+//! of `tiers` (`tier`, `tiers.rs`) and of an
 //! out port of kind `metric` (`metric_port`, `telemetry.rs`), the
 //! values of each enum field, and the one kind vocabulary: every kind name with the block it
 //! belongs to (`kinds`), the block of a part being worked out from its `kind`.
@@ -179,6 +180,10 @@ pub struct Format {
     /// (`docs/layers/workload-ports.md` § Metric ports).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub metric_port: BTreeMap<String, Field>,
+    /// The fields of one entry of the document's `tiers` (`docs/layers/composition.md` § Tiers,
+    /// `tiers.rs`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tier: BTreeMap<String, Field>,
     pub blocks: BTreeMap<String, Block>,
     /// The ports each top-level field of the document needs, one entry per field of `document`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -461,6 +466,10 @@ pub fn compile(ir_doc: &Json, table: &str, ports: &str) -> Result<String, String
         resolve_field(&ir, &format!("metric_port.{name}"), field, &mut errors);
         check_field_needs(&format!("metric_port.{name}"), field, &names, &mut errors);
     }
+    for (name, field) in &mut f.tier {
+        resolve_field(&ir, &format!("tier.{name}"), field, &mut errors);
+        check_field_needs(&format!("tier.{name}"), field, &names, &mut errors);
+    }
     for (list, needs, keys) in [
         ("document", &f.document_needs, &f.document),
         ("part", &f.part_needs, &f.part),
@@ -516,6 +525,11 @@ pub fn compile(ir_doc: &Json, table: &str, ports: &str) -> Result<String, String
             let at = format!("blocks.{bn}.part_needs.{k}");
             if !b.part.as_ref().unwrap_or(&f.part).contains(k) {
                 errors.push(format!("{at}: {k} is no field of part this block takes"));
+            }
+            if let Some(from) = &n.from {
+                if !ir.resolves(from) {
+                    errors.push(format!("{at}: from {from} names nothing in blocks/"));
+                }
             }
             check_need(
                 &at,

@@ -1,5 +1,8 @@
 # Rendering by layer
 
+An architecture that declares `tiers` is drawn in tiers instead: one band per tier in the
+declared order, then "no tier" (§ Tiers); everything else on this page holds for it too.
+
 `cloudspec render html` draws the stack: the top-level regions of the page model are bands, one
 per layer present, in layer order (1 contracts, 2 infrastructure for a node pool, 3 scope,
 4 resources, 5 workloads, 6 platform, 7 edge, 8 service instances, 10 binding with `--binding`,

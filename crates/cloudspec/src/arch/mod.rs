@@ -56,6 +56,8 @@
 //!   `single_point_of_failure` with each part's blast radius, in `journeys.rs`. A finding is a
 //!   warning (`gate: false`, in `warnings`), a violation with `--strict`;
 //! - `service_form`: a part's `service` figures of another form, in `service.rs`;
+//! - `tier_direction`: a link from a part in a lower tier up to a part in a higher one, and
+//!   `unknown_value` for a `tier` of no declared tier or `tiers` of another form, in `tiers.rs`;
 //! - the rules on what a part emits and where each signal goes (`telemetry_route_unknown`,
 //!   `telemetry_route_kind`, `metric_measure_unknown`, `metric_from_unknown`,
 //!   `trace_sampling_missing`, `scale_signal_unknown`, and `unknown_value` for another form of
@@ -76,6 +78,9 @@
 //! contract. Fields are checked one level deep: a part's or a link's own fields, not the members
 //! of their values. A `cloudspec-contract/1` document given to `cloudspec check` is checked for
 //! its form alone (`contract_form`).
+//!
+//! `kpis` counts the findings per rule; on an architecture it also holds the measured KPIs,
+//! `requested_cpu`, `requested_memory` and `spread_headroom` (`measured.rs`).
 
 mod binding;
 mod contracts;
@@ -86,6 +91,7 @@ pub mod groups;
 pub mod journeys;
 mod known;
 mod load;
+pub mod measured;
 pub mod pools;
 mod ports;
 mod remote;
@@ -93,6 +99,7 @@ mod routes;
 mod rules;
 mod service;
 mod telemetry;
+pub mod tiers;
 
 pub use binding::apply_programs;
 pub use journeys::link_named;
@@ -113,7 +120,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 93] = [
+pub const RULES: [&str; 94] = [
     "format_retired",
     "part_block_removed",
     "unknown_block",
@@ -170,6 +177,7 @@ pub const RULES: [&str; 93] = [
     "scale_signal_unknown",
     "telemetry_route_unknown",
     "telemetry_route_kind",
+    "tier_direction",
     "device_kind_unknown",
     "device_count_invalid",
     "ess_package_form",
@@ -263,8 +271,12 @@ pub struct FileReport {
     /// With `--known`: the entries of the list for this document the check no longer reports.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stale: Option<Vec<known::Stale>>,
+    /// The count per rule and, on an architecture, the measured KPIs (`measured.rs`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kpis: Option<BTreeMap<&'static str, usize>>,
+    /// Per measured KPI that counted a workload 0 for want of a claim: the workloads, named.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kpi_notes: Option<BTreeMap<&'static str, String>>,
     /// The journeys, what the check judged and each part's blast radius; only on a document that
     /// declares `journeys`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -300,6 +312,7 @@ impl FileReport {
             known: None,
             stale: None,
             kpis: None,
+            kpi_notes: None,
             resilience: None,
             load: None,
             binding: None,
@@ -523,6 +536,8 @@ fn check_document(
             );
         }
     }
+    tiers::document(&mut c, name, doc);
+    let order = tiers::declared(doc);
     let named = contracts::named(&mut c, name, doc, base, repositories);
     let parts = entries(doc.get("parts"));
     let names: BTreeSet<&str> = parts.iter().map(|(n, _)| *n).collect();
@@ -612,6 +627,7 @@ fn check_document(
         devices::part(&mut c, pn, p);
         telemetry::part(&mut c, pn, p, base);
         groups::provides(&mut c, &named, pn, p, &parts);
+        tiers::part(&mut c, doc, &order, pn, p);
         for k in ["in", "per"] {
             if let Some(v) = p.get(k) {
                 let target = text(v).unwrap_or_default();
@@ -682,6 +698,7 @@ fn check_document(
         rules::link(&mut c, &lp, &subject, l, &parts);
         journeys::link(&mut c, &lp, &subject, l, &names);
         telemetry::link(&mut c, &lp, &subject, l);
+        tiers::link(&mut c, &order, &lp, &subject, l, &parts);
         let key: Vec<String> = [
             "from",
             "to",
@@ -803,6 +820,12 @@ fn report_of(file: &str, doc: &Value, strict: bool, with: With) -> FileReport {
     for v in &found {
         *kpis.entry(v.rule).or_default() += 1;
     }
+    let mut kpi_notes = None;
+    if str_at(doc, &["format"]) == Some(DOCUMENT) {
+        let (measured, notes) = measured::measure(doc);
+        kpis.extend(measured);
+        kpi_notes = (!notes.is_empty()).then_some(notes);
+    }
     let (mut violations, mut warnings): (Vec<Violation>, Vec<Violation>) =
         found.into_iter().partition(|v| v.gate);
     if strict {
@@ -829,6 +852,7 @@ fn report_of(file: &str, doc: &Value, strict: bool, with: With) -> FileReport {
         known: None,
         stale: None,
         kpis: Some(kpis),
+        kpi_notes,
         resilience,
         load: None,
         binding: None,
