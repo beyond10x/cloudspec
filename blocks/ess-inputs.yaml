@@ -226,3 +226,4 @@ scenarios:
   - scenarios/credentials-deliver-member-secret-not-platform.yaml
   - scenarios/credentials-deliver-member-secret-not-platform-part.yaml
   - scenarios/secrets-platform-grant-by-platform-not-platform-secret.yaml
+  - scenarios/secrets-platform-grant-by-platform-in-old-scope.yaml
