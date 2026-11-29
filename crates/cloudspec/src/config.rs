@@ -126,14 +126,25 @@ pub fn secret_files(p: &Value) -> Vec<(usize, SecretFile<'_>)> {
         .collect()
 }
 
-/// A secret name (`cloud.secrets.SecretName`, `story:secrets-refined`): a DNS label, 1 to 63
-/// lower-case letters, digits and `-`, beginning and ending with a letter or a digit.
-pub fn secret_name(x: &str) -> bool {
+/// An RFC 1123 label (a DNS label): 1 to 63 lower-case letters, digits and `-`, beginning and
+/// ending with a letter or a digit. The one name every target takes as it is.
+pub fn rfc1123_label(x: &str) -> bool {
     (1..=63).contains(&x.len())
         && x.bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
         && !x.starts_with('-')
         && !x.ends_with('-')
+}
+
+/// A secret name (`cloud.secrets.SecretName`, `story:secrets-refined`): an RFC 1123 label.
+pub fn secret_name(x: &str) -> bool {
+    rfc1123_label(x)
+}
+
+/// A part name (`story:part-name-form`): an RFC 1123 label, since a target names a container
+/// and a label value by it (`part_name_form`).
+pub fn part_name(x: &str) -> bool {
+    rfc1123_label(x)
 }
 
 /// A key of a secret (`cloud.secrets.SecretKey`): 1 to 253 letters, digits, `-`, `_` and `.`,

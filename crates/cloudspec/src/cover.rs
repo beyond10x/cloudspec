@@ -14,8 +14,9 @@
 //! `needs.<contract>.<name>.engine`), carries `source: binding`; no other entry carries one.
 //! The field is additive within `cloudspec-coverage/1` as well.
 //!
-//! An entry of a name the translation wrote under another one (`translate kubernetes`, a Secret
-//! name that is no DNS label, `story:translate-secret-names`) carries `renamed: {kind, original,
+//! An entry of a name the translation wrote under another one (`translate kubernetes`: a Secret
+//! name that is no DNS label, `story:translate-secret-names`; a workload name that is no RFC 1123
+//! label, `story:part-name-form`) carries `renamed: {kind, original,
 //! label}`: the source kind, the name in the source and the name written. It is mapped with loss;
 //! no other entry carries one. Additive within `cloudspec-coverage/1` too.
 

@@ -1,0 +1,136 @@
+---
+# Source: pools/templates/workloads.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
+---
+# Source: pools/templates/workloads.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: batch
+---
+# Source: pools/templates/workloads.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: shop
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        pool.example/group: general
+      containers:
+      - name: api
+        image: registry.example/api@sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
+---
+# Source: pools/templates/workloads.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        node.example/tier: fast
+      containers:
+      - name: worker
+        image: registry.example/worker@sha256:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2
+---
+# Source: pools/templates/workloads.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: indexer
+  namespace: shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: indexer
+  template:
+    metadata:
+      labels:
+        app: indexer
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        node.example/tier: fast
+        pool.example/group: general
+      containers:
+      - name: indexer
+        image: registry.example/indexer@sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3
+---
+# Source: pools/templates/workloads.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: typo
+  namespace: batch
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: typo
+  template:
+    metadata:
+      labels:
+        app: typo
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        pool.example/group: genral
+      containers:
+      - name: typo
+        image: registry.example/typo@sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+---
+# Source: pools/templates/workloads.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mixed
+  namespace: batch
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mixed
+  template:
+    metadata:
+      labels:
+        app: mixed
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        pool.example/group: batch-nodes
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: node.example/tier
+                operator: In
+                values: [slow]
+      containers:
+      - name: mixed
+        image: registry.example/mixed@sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5

@@ -1,0 +1,175 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate kubernetes",
+      "status": "refused",
+      "source": {
+        "format": "kubernetes-manifests",
+        "digest": "sha256:51cc930f39cca5ddc0acd50de7a171dc5aa1d300bab178bcc550d45fea849faa"
+      },
+      "counts": {
+        "mapped": 21,
+        "mapped_with_loss": 3,
+        "refused": 2
+      },
+      "entries": [
+        {
+          "object": "translation/kubernetes-kinds.yaml",
+          "status": "mapped",
+          "note": "the kinds table sha256:2e91d596010c1be2ab4e714b1ea3d2e54c529368e924805ef6facc9ca4d0c5d0, read once for this run: 21 rows"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: policy/v1 PodDisruptionBudget",
+          "status": "mapped",
+          "note": "ignored: how many pods of a workload a voluntary disruption (a drain, an upgrade) may take at once; the architecture has no disruption budget (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: storage.k8s.io/v1 StorageClass",
+          "status": "mapped",
+          "note": "ignored: a class of the cluster's storage, a fact of the target; a claim's class is not kept either (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: apiextensions.k8s.io/v1 CustomResourceDefinition",
+          "status": "mapped",
+          "note": "ignored: defines a kind of the cluster's API; it runs nothing (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 Role",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 RoleBinding",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 ClusterRole",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 ClusterRoleBinding",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "Namespace apps",
+          "status": "mapped",
+          "to": "parts.apps",
+          "note": "a namespace: one scope"
+        },
+        {
+          "object": "Deployment apps/web.v2",
+          "status": "mapped_with_loss",
+          "to": "parts.web-v2",
+          "note": "Deployment: a service of 2 replicas; the name web.v2 is no RFC 1123 label (part_name_form): written as web-v2",
+          "renamed": {
+            "kind": "Deployment",
+            "original": "web.v2",
+            "label": "web-v2"
+          }
+        },
+        {
+          "object": "Deployment apps/web.v2: containers[0].image",
+          "status": "mapped",
+          "to": "parts.web-v2.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "Deployment apps/web.v2: containers[0].ports[0]",
+          "status": "mapped",
+          "to": "parts.web-v2.ports",
+          "note": "served on TCP port 8080"
+        },
+        {
+          "object": "Deployment apps/web.v2: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "Deployment apps/statement-renderer-for-the-quarterly-reports-of-every-region-and-tenant",
+          "status": "mapped_with_loss",
+          "to": "parts.statement-renderer-for-the-quarterly-reports-of-every--65fbf3a2",
+          "note": "Deployment: a service of 1 replicas; the name statement-renderer-for-the-quarterly-reports-of-every-region-and-tenant is no RFC 1123 label (part_name_form): written as statement-renderer-for-the-quarterly-reports-of-every--65fbf3a2",
+          "renamed": {
+            "kind": "Deployment",
+            "original": "statement-renderer-for-the-quarterly-reports-of-every-region-and-tenant",
+            "label": "statement-renderer-for-the-quarterly-reports-of-every--65fbf3a2"
+          }
+        },
+        {
+          "object": "Deployment apps/statement-renderer-for-the-quarterly-reports-of-every-region-and-tenant: containers[0].image",
+          "status": "mapped",
+          "to": "parts.statement-renderer-for-the-quarterly-reports-of-every--65fbf3a2.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "Deployment apps/statement-renderer-for-the-quarterly-reports-of-every-region-and-tenant: containers[0].ports[0]",
+          "status": "mapped",
+          "to": "parts.statement-renderer-for-the-quarterly-reports-of-every--65fbf3a2.ports",
+          "note": "served on TCP port 9000"
+        },
+        {
+          "object": "Deployment apps/statement-renderer-for-the-quarterly-reports-of-every-region-and-tenant: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "Deployment apps/api.v1",
+          "status": "refused",
+          "rule": "part_name_collision",
+          "note": "workloads api-v1, api.v1 (Deployment apps/api-v1, Deployment apps/api.v1) give one part name api-v1: a part name names one workload, so neither is written"
+        },
+        {
+          "object": "Deployment apps/api-v1",
+          "status": "refused",
+          "rule": "part_name_collision",
+          "note": "workloads api-v1, api.v1 (Deployment apps/api-v1, Deployment apps/api.v1) give one part name api-v1: a part name names one workload, so neither is written"
+        },
+        {
+          "object": "Deployment apps/worker",
+          "status": "mapped",
+          "to": "parts.worker",
+          "note": "Deployment: a service of 1 replicas"
+        },
+        {
+          "object": "Deployment apps/worker: containers[0].image",
+          "status": "mapped",
+          "to": "parts.worker.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "Deployment apps/worker: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "Service apps/web",
+          "status": "mapped",
+          "to": "parts.web-v2.ports",
+          "note": "the ports of web-v2: the Service port as published where it differs from the port served"
+        },
+        {
+          "object": "Service apps/statements",
+          "status": "mapped",
+          "to": "parts.statement-renderer-for-the-quarterly-reports-of-every--65fbf3a2.ports",
+          "note": "the ports of statement-renderer-for-the-quarterly-reports-of-every--65fbf3a2: the Service port as published where it differs from the port served"
+        },
+        {
+          "object": "Ingress apps/web",
+          "status": "mapped_with_loss",
+          "to": "border",
+          "note": "routes app.example/ to web: the workloads behind them face outside; the hosts and paths are not kept"
+        },
+        {
+          "object": "NetworkPolicy apps/web",
+          "status": "mapped",
+          "to": "links",
+          "note": "the pods of web-v2; links web-v2->statement-renderer-for-the-quarterly-reports-of-every--65fbf3a2"
+        }
+      ]
+    }
+  ]
+}

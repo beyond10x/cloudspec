@@ -3,7 +3,7 @@
 //! ```text
 //! cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
 //! cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
-//!     [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>]
+//!     [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools]
 //! cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
 //!     [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
 //!     [--coverage <file>]
@@ -28,7 +28,10 @@
 //! and `render` run it on the architecture they write or read and exit 1 on a violation, with the
 //! check's report printed; a translation lists each violation as refused, by rule name.
 //! `translate kubernetes` leaves a refused object out and writes the architecture all the same
-//! when the check passes, with exit 1 (`story:translate-kubernetes-round-3`). With `--load`
+//! when the check passes, with exit 1 (`story:translate-kubernetes-round-3`); with
+//! `--strict-pools` a pool label value no pool of `--pools` declares is such a refusal
+//! (`pool_undeclared`, `story:translate-strict-pools`). A translation that writes no
+//! architecture removes the one an earlier run left at `--out`. With `--load`
 //! it checks a `cloudspec-load/1` load profile against each architecture too. `format`
 //! compiles `format/table.yaml` against `blocks/` (`task format`). `check --json --batch` prints
 //! one answer `{"results": [...]}`, one entry per path in argument order, each the object `check
@@ -163,7 +166,7 @@ use serde_norway::{Mapping, Value};
 const USAGE: &str = "usage:
   cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
   cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
-      [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>]
+      [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools]
   cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
       [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
       [--coverage <file>]
@@ -289,7 +292,9 @@ fn translation_coverage(args: &[String], out: &Path) -> PathBuf {
 /// Check a translated architecture, write its coverage, and the architecture unless an object
 /// was refused. `partial`: the translator left each refused object out of the architecture, so
 /// it is written when the check passes; the exit is 1 all the same. A result the check refuses
-/// as a whole writes no architecture, and the run says so on stderr.
+/// as a whole writes no architecture, and the run says so on stderr. A run that writes no
+/// architecture removes the one an earlier run left at `out`, so no reader takes an old
+/// architecture for the answer (`story:translate-strict-pools`).
 fn write_translation(
     out: &Path,
     cov: &Path,
@@ -308,6 +313,13 @@ fn write_translation(
         );
     }
     if refused && !(partial && valid) {
+        if out.is_file() {
+            std::fs::remove_file(out).map_err(|e| format!("{}: {e}", out.display()))?;
+            eprintln!(
+                "removed the architecture an earlier run left at {}",
+                out.display()
+            );
+        }
         return Ok(ExitCode::from(1));
     }
     std::fs::write(out, yaml::to_string(arch)?).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -343,6 +355,14 @@ fn translate_kubernetes_cmd(args: &[String]) -> Result<ExitCode, String> {
             return Err(format!("--pools <architecture>\n{USAGE}"));
         }
         opts.pools = Some(label_values(&file)?);
+    }
+    if args.iter().any(|a| a == "--strict-pools") {
+        if opts.pools.is_none() {
+            return Err(format!(
+                "--strict-pools needs --pools <architecture>: without the pools no value is undeclared\n{USAGE}"
+            ));
+        }
+        opts.strict_pools = true;
     }
     let (objs, digest) = translate::kubernetes::read(&from, &opts)?;
     let name = from

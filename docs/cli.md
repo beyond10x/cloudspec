@@ -6,7 +6,7 @@ prints this usage and exits 2:
 ```text
 cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
 cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
-    [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>]
+    [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools]
 cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
     [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
     [--coverage <file>]
@@ -303,23 +303,30 @@ From agenticspec 033f7f9 a bundle carries three more forms:
 
 ```text
 cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
-    [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>]
+    [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools]
 ```
 
 Reads a directory of rendered manifests and writes an architecture named after the directory,
 with its coverage report. A Helm chart is rendered first (`helm template`); cloudspec never
 renders one. A Secret is read by name, never its values; a Secret name that is no DNS label (a
 dot, over 63 characters) is written under a label derived from it, listed in the coverage as
-`renamed` ([Secret names](layers/kubernetes-manifests.md#secret-names)). A kind the kinds table
+`renamed` ([Secret names](layers/kubernetes-manifests.md#secret-names)). A workload name that
+is no RFC 1123 label is written as a part named by the same derived label, and two workloads of
+one such name are refused ([Part names](layers/kubernetes-manifests.md#part-names)). A kind the kinds table
 does not list, such as a custom resource, is refused by name and left out: the architecture is
 written without it when the check passes, and the run exits 1. A result the check refuses as a
-whole writes no architecture, and the run says so.
+whole writes no architecture, removes the one an earlier run left at `--out`, and the run says
+both.
 
 - `--namespace <name>` sets the scope of objects that name none.
 - `--node-group-label <key>` (repeatable) names a provider's node label whose value is a node
-  pool.
+  pool. When a workload's selector names several of them, the first in the order given whose
+  value a pool declares decides its pool.
 - `--pools <architecture>` reads the node pools of that architecture and selects each by its
-  label value.
+  label value. A value no pool declares is a loss.
+- `--strict-pools` (with `--pools`) refuses a value no pool declares (`pool_undeclared`), naming
+  the workload, the label and the value, so a typo in a selector exits 1
+  ([Node pools](layers/kubernetes-manifests.md#node-pools)).
 
 ```console
 cargo run -p cloudspec -- translate kubernetes --from fixtures/kubernetes-in/shop --out shop.yaml
@@ -516,6 +523,7 @@ clone is checked with `--repositories`.
 | `package_digest_missing` | a frontend's web bundle names no sha256 digest | [package_digest_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/package_digest_missing.yaml) |
 | `parity_form` | a parity is not `{scopes, facts}` with at least two distinct scopes and one fact | [parity_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/parity_form.yaml) |
 | `part_block_removed` | a part writes `block`: a part names its `kind` alone, and the message names the kind to write | [part_block_removed.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/part_block_removed.yaml) |
+| `part_name_form` | a part is named by no RFC 1123 label: other than 1 to 63 lower-case letters, digits and `-`, or with `-` at either end, so no target can name its container or label by it | [part_name_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/part_name_form.yaml) |
 | `placement_form` | a scope placement has another form, such as both a host and a pool | [placement_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/placement_form.yaml) |
 | `port_kind_direction` | a port's kind does not fit its direction, such as an in port of a `use` kind | [port_kind_direction.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/port_kind_direction.yaml) |
 | `port_name_duplicate` | two ports of one workload have one name | [port_name_duplicate.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/port_name_duplicate.yaml) |

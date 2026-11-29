@@ -16,7 +16,9 @@ work on either side (`vision.md` § 15).
   counts and the measured KPIs of the check (§ KPIs), and a test checks the form of each row and fails when a KPI
   `check --json` or `simulate` reports has no row with a direction.
 - `architectures/<name>.yaml`, format `cloudspec-architecture/2`: composed documents.
-  - `parts`: a map from a name to `{kind, ...fields}`. A part names what it is with `kind` alone
+  - `parts`: a map from a name to `{kind, ...fields}`. The name is an RFC 1123 label, 1 to 63
+    lower-case letters, digits and `-`, a letter or a digit at either end, since a target gives
+    the part's container and its label values that name (`part_name_form`). A part names what it is with `kind` alone
     (`kind: service`); its block is worked out from the kind through the one kind vocabulary of
     the format table (`kinds` of `format/format.json`): each kind of a block with kinds
     (`workloads`: `service`, `process`, `agent`, `frontend`, `snippet`, `ess_system`;
