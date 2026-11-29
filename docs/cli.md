@@ -24,6 +24,8 @@ cloudspec check --json [--strict] [--known <file>] [--repositories <dir>] --batc
     [--binding-beside] <architecture-or-contract>...
 cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>
 cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
+cloudspec compare --measured <snapshot> --simulated <simulate.json> [--tolerance <file>]
+    [--seed <n>] [--json]
 cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
 cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>
 cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json>
@@ -62,8 +64,10 @@ cloudspec check --json [--strict] [--known <file>] [--repositories <dir>] --batc
     [--binding-beside] <architecture-or-contract>...
 ```
 
-The architecture check reads `cloudspec-architecture/2` documents and contract documents
-(`cloudspec-contract/1`) and refuses each violation by the name of its rule. Without `--json` it
+The architecture check reads `cloudspec-architecture/2` documents, contract documents
+(`cloudspec-contract/1`), KPI bindings (`cloudspec-kpi-binding/1`) and measured snapshots
+(`cloudspec-measured/1`, [Measured KPIs](layers/measured.md)), and refuses each violation by
+the name of its rule. Without `--json` it
 prints one line per file, then one line per violation and per warning:
 
 ```console
@@ -389,6 +393,45 @@ cargo run -p cloudspec -- simulate --load architectures/journeys.load.yaml --see
 
 The model and its figures: [Load profiles and service figures](layers/evaluation.md#load-profiles-and-service-figures).
 
+## compare
+
+```text
+cloudspec compare --measured <snapshot> --simulated <simulate.json> [--tolerance <file>]
+    [--seed <n>] [--json]
+```
+
+Compares a measured snapshot (`cloudspec-measured/1`) with the answer of `simulate`, KPI by KPI.
+It runs no query. The snapshot is checked first. Each figure is compared with what the answer
+reports for the same KPI: `overall` with `kpis`, a journey with `per_journey`, a part with
+`per_part`, a route with `per_route`. One line per figure gives the measured and simulated value,
+their difference (simulated less measured) and `within` or `outside` its tolerance. A figure not
+measured, or one the answer does not report, is listed as `not comparable`, with its reason. It
+never counts as within. The last line counts each verdict:
+
+```console
+cargo run -p cloudspec -- compare \
+  --measured fixtures/measured/journeys.measured/2026-11-20T1700Z.yaml \
+  --simulated fixtures/measured/journeys.simulated.json
+```
+
+```text
+overall cloud.throughput_rps: measured 47.9, simulated 44.964815, difference -2.935185, within (relative 0.25)
+journeys.checkout cloud.latency_p99_ms: measured 900, simulated 454.020187, difference -445.979813, outside (relative 0.25)
+journeys.browse cloud.saturation: not comparable, not measured: no series counts the busy servers of one journey
+...
+compare: 6 within, 1 outside, 3 not comparable
+```
+
+- `--tolerance <file>` (`cloudspec-tolerance/1`) gives a tolerance per KPI and a default. Without
+  it every KPI has the default `{relative: 0.25}`.
+- `--seed <n>` records the seed the answer was simulated with. The answer does not carry it.
+- `--json` prints the `cloudspec-compare/1` document instead of the lines.
+
+Exit 0 when no comparable figure is outside its tolerance, 1 when one is. Exit 2, with nothing on
+stdout, on a usage error: a snapshot the check refuses, an answer that is an `{"error"}` or lacks
+`kpis`, `per_part` or `per_journey`, or a tolerance for a KPI the catalogue lacks. The formats:
+[Measured KPIs](layers/measured.md).
+
 ## render html
 
 ```text
@@ -491,7 +534,8 @@ One row per rule of `cloudspec check`. Each example is the minimal valid archite
 one rule broken; a rule of the load profile has a broken profile instead, checked with
 `architectures/journeys.yaml`. A rule that reads a binding is broken by the
 `<rule>.binding.yaml` beside its example and refused only with `--binding`; a rule that reads a
-clone is checked with `--repositories`.
+clone is checked with `--repositories`. A rule of a KPI binding or a measured snapshot has such a
+document as its example, checked alone ([Measured KPIs](layers/measured.md)).
 
 | rule | refused when | example |
 |---|---|---|
@@ -534,12 +578,16 @@ clone is checked with `--repositories`.
 | `image_digest_missing` | a workload image is named by tag alone, without its sha256 digest | [image_digest_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/image_digest_missing.yaml) |
 | `instance_without_per` | a process names `${instance}` in its command but declares no `per` | [instance_without_per.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/instance_without_per.yaml) |
 | `journey_broken` | the links of a journey do not chain | [journey_broken.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/journey_broken.yaml) |
+| `kpi_binding_form` | a KPI binding has another form, such as a query with no language label | [kpi_binding_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/kpi_binding_form.yaml) |
+| `kpi_unit_mismatch` | a measured figure has a unit other than its KPI's in the catalogue | [kpi_unit_mismatch.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/kpi_unit_mismatch.yaml) |
+| `kpi_unknown` | a KPI binding or snapshot names a KPI the catalogue lacks | [kpi_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/kpi_unknown.yaml) |
 | `link_declared_twice` | the same link is declared twice | [link_declared_twice.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/link_declared_twice.yaml) |
 | `load_form` | a load profile has another form, such as a warm-up as long as the run | [load_form.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_form.load.yaml) |
 | `load_rate_not_positive` | a journey or a step of a load profile has a rate of 0 or below | [load_rate_not_positive.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_rate_not_positive.load.yaml) |
 | `load_unknown_field` | a journey's load has a field the format does not declare | [load_unknown_field.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_unknown_field.load.yaml) |
 | `load_unknown_journey` | a load profile names a journey the architecture does not declare | [load_unknown_journey.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_unknown_journey.load.yaml) |
 | `load_unknown_part` | a load profile overrides a part the architecture does not declare | [load_unknown_part.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_unknown_part.load.yaml) |
+| `measured_form` | a measured snapshot has another form, such as a window that ends before it starts | [measured_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/measured_form.yaml) |
 | `metric_from_unknown` | a metric port reads `from` a domain on a part that is no `ess_system`, in another form, or naming a view, field or event the domain lacks | [metric_from_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/metric_from_unknown.yaml) |
 | `metric_measure_unknown` | a metric port is measured other than `counter`, `gauge` or `histogram` | [metric_measure_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/metric_measure_unknown.yaml) |
 | `node_address_without_host_network` | an endpoint of visibility `node_address` stands before a workload on its pod's own network, which no node address reaches | [node_address_without_host_network.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_address_without_host_network.yaml) |

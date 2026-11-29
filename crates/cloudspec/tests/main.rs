@@ -33,6 +33,7 @@ mod kubernetes_in;
 mod l4;
 mod load;
 mod marked;
+mod measured;
 mod nodeaddr;
 mod nodes;
 mod packing;

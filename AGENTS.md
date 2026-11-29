@@ -96,7 +96,16 @@ new code is written before the specification of what it implements.
   the one profile and seed: one line `{"results": [...]}`, each entry byte for byte the line a
   single run of that path prints (a test compares them), exit 1 when an entry is an error
   object, 2 and no answer on a usage error. Like `check --batch`, metaspec's manifest declares
-  its `limit`; the CLI sets none. What it knows
+  its `limit`; the CLI sets none. `compare --measured <snapshot> --simulated <simulate json>
+  [--tolerance <file>] [--seed <n>] [--json]` (`src/kpi/`, `story:measured-snapshots`,
+  `docs/layers/measured.md`) compares a `cloudspec-measured/1` snapshot with a simulate answer per
+  KPI: measured, simulated, difference, within or outside its tolerance (`cloudspec-tolerance/1`,
+  default `{relative: 0.25}`); a figure not measured or not simulated is not comparable, never
+  within; exit 1 when a comparable figure is outside, 2 on a usage error or a snapshot the check
+  refuses; `--json` prints `cloudspec-compare/1`. It reads `per_route` of the answer when simulate
+  reports routes. `check` also takes a `cloudspec-kpi-binding/1` (a KPI of `kpis/catalogue.yaml`
+  bound to an opaque query with a free-text language label) and a snapshot; cloudspec runs no
+  query and names no query engine. What it knows
   about the format is `crates/cloudspec/format/table.yaml`, compiled with the runtime ports of
   `format/ports.yaml` against `blocks/` into `format/format.json` by `task format`; every construct
   of the table names the ports it needs or a note why (`docs/layers.md` § Derived runtime ports);
@@ -146,7 +155,8 @@ new code is written before the specification of what it implements.
   refused for that rule alone, with a contract document it names beside it as
   `<rule>.contract.yaml`; a rule of the load profile has `<rule>.load.yaml` instead, checked with
   `architectures/journeys.yaml`; a rule that reads a binding (`--binding`) has its binding beside
-  as `<rule>.binding.yaml`. A reader of the architectures takes `architectures/*.yaml`
+  as `<rule>.binding.yaml`. A rule of a KPI binding or a measured snapshot has such a
+  document as `<rule>.yaml` instead. A reader of the architectures takes `architectures/*.yaml`
   without `*.binding.yaml`, `*.contract.yaml` and `*.load.yaml`. A
   test fails when a rule has no broken file, a hand-written architecture lies under
   `fixtures/cloudspec/`, or no architecture carries a value a search may change (`{value,
@@ -179,7 +189,10 @@ new code is written before the specification of what it implements.
   `failures` the `on_failure` cases, `mid-size` the 30-part speed measurement, `routes` the
   requests of one journey and the per-route figures, `sessions` the held-sessions known answers
   (λ·h and Erlang B); `golden/<name>.json`, the answers of the first five at seed 1, made by
-  `task fixtures`). `repositories/hosting/`: the tree of a
+  `task fixtures`). `measured/`: the worked example of
+  `docs/layers/measured.md`, the binding and a snapshot of `architectures/journeys.yaml` in
+  `journeys.measured/`, `journeys.simulated.json` (a copy of `simulate --seed 1` of that
+  architecture, not regenerated) and a tolerance file; every query and value made up. `repositories/hosting/`: the tree of a
   hosting repository (an ESS system and contract documents) that a test turns into a git
   repository of its own for `check --repositories`; no git repository is committed. The
   architectures of `weft/` and `render/` are inputs of the tests and golden files of that one
