@@ -1,0 +1,132 @@
+domain: fixture.things
+
+summary: >-
+  Things on shelves. Each outcome answers a case no earlier outcome answers.
+
+naming:
+  wire: fixture
+  display: Things
+
+entities:
+  - name: fixture.things.Shelf
+    naming:
+      summary: A shelf.
+    identity:
+      name: shelf_id
+      type: fixture.shared.ShelfId
+    fields:
+      - name: label
+        type: String
+    lifecycle:
+      initial: Present
+      states: [Present]
+      terminal: [Present]
+
+  - name: fixture.things.Thing
+    naming:
+      summary: A thing on one shelf.
+    identity:
+      name: thing_id
+      type: fixture.shared.ThingId
+    fields:
+      - name: shelf_id
+        type: fixture.shared.ShelfId
+      - name: label
+        type: String
+    relations:
+      - name: shelf
+        kind: references
+        target: fixture.things.Shelf
+        cardinality: one
+        via: shelf_id
+    lifecycle:
+      initial: Present
+      states: [Present]
+      terminal: [Present]
+
+errors:
+  - name: fixture.things.NoSuchThing
+    summary: No thing of this shelf has this identifier.
+  - name: fixture.things.NoSuchShelf
+    summary: No shelf has this identifier.
+
+events:
+  - name: fixture.things.ThingAdded
+    fields:
+      - {name: thing_id, type: fixture.shared.ThingId}
+  - name: fixture.things.ThingRemoved
+    fields:
+      - {name: thing_id, type: fixture.shared.ThingId}
+  - name: fixture.things.ThingMoved
+    fields:
+      - {name: thing_id, type: fixture.shared.ThingId}
+
+commands:
+  # A created row has no unknown_instance outcome; the shelf it names is a related row.
+  - name: fixture.things.AddThing
+    naming:
+      display: Add a thing
+    input:
+      - {name: shelf_id, type: fixture.shared.ShelfId}
+      - {name: label, type: String}
+    outcomes:
+      - name: no-such-shelf
+        when_related: {via: input.shelf_id, exists: false}
+        error: fixture.things.NoSuchShelf
+      - name: added
+        creates: fixture.things.Thing
+        instance: thing_id
+        sets:
+          shelf_id: input.shelf_id
+          label: input.label
+        emits: [fixture.things.ThingAdded]
+        payload:
+          fixture.things.ThingAdded:
+            thing_id: {generated: true}
+
+  # The one answer to a thing no row carries; the shelf is read from the thing's own row.
+  - name: fixture.things.RemoveThing
+    naming:
+      display: Remove a thing
+    input:
+      - {name: shelf_id, type: fixture.shared.ShelfId}
+      - {name: thing_id, type: fixture.shared.ThingId}
+    outcomes:
+      - name: unknown-thing
+        unknown_instance: true
+        error: fixture.things.NoSuchThing
+      - name: foreign-thing
+        when_subject: {predicate: shelf_id != input.shelf_id}
+        error: fixture.things.NoSuchThing
+      - name: removed
+        deletes: fixture.things.Thing
+        instance: thing_id
+        emits: [fixture.things.ThingRemoved]
+        payload:
+          fixture.things.ThingRemoved:
+            thing_id: input.thing_id
+
+  # Beside unknown_instance, an exists false outcome on another row (the shelf moved to) answers
+  # a case of its own.
+  - name: fixture.things.MoveThing
+    naming:
+      display: Move a thing to another shelf
+    input:
+      - {name: thing_id, type: fixture.shared.ThingId}
+      - {name: to_shelf_id, type: fixture.shared.ShelfId}
+    outcomes:
+      - name: unknown-thing
+        unknown_instance: true
+        error: fixture.things.NoSuchThing
+      - name: no-such-shelf
+        when_related: {via: input.to_shelf_id, exists: false}
+        error: fixture.things.NoSuchShelf
+      - name: moved
+        updates: fixture.things.Thing
+        instance: thing_id
+        sets:
+          shelf_id: input.to_shelf_id
+        emits: [fixture.things.ThingMoved]
+        payload:
+          fixture.things.ThingMoved:
+            thing_id: input.thing_id

@@ -1,0 +1,11 @@
+format: ess/37
+system: fixture
+version: v1
+
+summary: >-
+  Commands whose every outcome a request can reach: the unknown_instance outcome is the one answer
+  to a thing no row carries, and an exists false outcome reads a row other than the subject.
+
+domains:
+  - fixture.shared
+  - fixture.things

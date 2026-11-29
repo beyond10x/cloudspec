@@ -1,0 +1,37 @@
+type: ess-scenario/6
+domain: cloud.architecture
+scenario: architecture-change-config-unknown
+summary: A config no row carries has one answer, unknown-config, ahead of every row guard; no other branch claims the case, and nothing changes.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop, platform: false}
+      state: Open
+  - instance: formation
+    entity: cloud.architecture.Formation
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000f1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        name: shop
+        internal_domain: shop.internal
+        quota_slice: []
+        zones: []
+        parity: []
+        journeys: []
+      state: Active
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.architecture.ChangeConfig
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      formation_id: {$instance: formation}
+      scope_id: {$instance: scope}
+      config_id: 00000000-0000-4000-8000-000000007001
+      data: {LEVEL: warn}
+    outcome: unknown-config
+    error: {name: cloud.architecture.NoSuchConfig}
+    no_events: [cloud.architecture.ConfigChanged]

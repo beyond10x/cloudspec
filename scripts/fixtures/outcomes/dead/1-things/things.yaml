@@ -1,0 +1,107 @@
+domain: fixture.things
+
+summary: >-
+  Things on shelves. RemoveThing and RenameThing each refuse a thing no row carries twice.
+
+naming:
+  wire: fixture
+  display: Things
+
+entities:
+  - name: fixture.things.Shelf
+    naming:
+      summary: A shelf.
+    identity:
+      name: shelf_id
+      type: fixture.shared.ShelfId
+    fields:
+      - name: label
+        type: String
+    lifecycle:
+      initial: Present
+      states: [Present]
+      terminal: [Present]
+
+  - name: fixture.things.Thing
+    naming:
+      summary: A thing on one shelf.
+    identity:
+      name: thing_id
+      type: fixture.shared.ThingId
+    fields:
+      - name: shelf_id
+        type: fixture.shared.ShelfId
+      - name: label
+        type: String
+    relations:
+      - name: shelf
+        kind: references
+        target: fixture.things.Shelf
+        cardinality: one
+        via: shelf_id
+    lifecycle:
+      initial: Present
+      states: [Present]
+      terminal: [Present]
+
+errors:
+  - name: fixture.things.NoSuchThing
+    summary: No thing of this shelf has this identifier.
+
+events:
+  - name: fixture.things.ThingRemoved
+    fields:
+      - {name: thing_id, type: fixture.shared.ThingId}
+  - name: fixture.things.ThingRenamed
+    fields:
+      - {name: thing_id, type: fixture.shared.ThingId}
+
+commands:
+  # The dead outcome after the unknown_instance one.
+  - name: fixture.things.RemoveThing
+    naming:
+      display: Remove a thing
+    input:
+      - {name: shelf_id, type: fixture.shared.ShelfId}
+      - {name: thing_id, type: fixture.shared.ThingId}
+    outcomes:
+      - name: unknown-thing
+        unknown_instance: true
+        error: fixture.things.NoSuchThing
+      - name: no-such-thing
+        when_related: {via: input.thing_id, exists: false}
+        error: fixture.things.NoSuchThing
+      - name: foreign-thing
+        when_related: {via: input.thing_id, predicate: shelf_id != input.shelf_id}
+        error: fixture.things.NoSuchThing
+      - name: removed
+        deletes: fixture.things.Thing
+        instance: thing_id
+        emits: [fixture.things.ThingRemoved]
+        payload:
+          fixture.things.ThingRemoved:
+            thing_id: input.thing_id
+
+  # The dead outcome ahead of the unknown_instance one.
+  - name: fixture.things.RenameThing
+    naming:
+      display: Rename a thing
+    input:
+      - {name: thing_id, type: fixture.shared.ThingId}
+      - {name: label, type: String}
+    outcomes:
+      - name: missing-thing
+        when_related: {via: input.thing_id, exists: false}
+        error: fixture.things.NoSuchThing
+      - name: unknown-thing
+        unknown_instance: true
+        error: fixture.things.NoSuchThing
+      - name: renamed
+        updates: fixture.things.Thing
+        instance: thing_id
+        sets:
+          label: input.label
+        emits: [fixture.things.ThingRenamed]
+        payload:
+          fixture.things.ThingRenamed:
+            thing_id: input.thing_id
