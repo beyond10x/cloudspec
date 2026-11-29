@@ -1,0 +1,19 @@
+type: ess-scenario/6
+domain: cloud.scope
+scenario: scope-open-platform-by-client
+summary: A client acting in its own scope marks no scope as the platform's; only the operator opens scopes, and no scope is opened.
+arrange:
+  - instance: shop
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop, platform: false}
+      state: Open
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.scope.OpenScope
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: shop}}
+    input: {name: ops, platform: true}
+    refused: not_granted
+    no_events: [cloud.scope.ScopeOpened]

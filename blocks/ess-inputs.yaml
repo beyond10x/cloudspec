@@ -187,3 +187,10 @@ scenarios:
   - scenarios/builds-resize-machine-joins.yaml
   - scenarios/builds-resize-machine-leaves.yaml
   - scenarios/builds-resize-shrink-below-held.yaml
+  - scenarios/secrets-platform-create-in-scope-named-platform.yaml
+  - scenarios/secrets-platform-marked-scope-create-grant.yaml
+  - scenarios/secrets-platform-grant-scope-named-platform.yaml
+  - scenarios/secrets-platform-grant-in-unmarked-scope.yaml
+  - scenarios/scope-open-platform.yaml
+  - scenarios/scope-open-second-platform.yaml
+  - scenarios/scope-open-platform-by-client.yaml

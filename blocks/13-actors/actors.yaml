@@ -27,8 +27,10 @@ actors:
   # ----- Humans and clients -----
 
   # Sketch line 107: runs the cloud itself; never reads tenant secrets or workload data.
-  # story:platform-secret: the operator acts in the platform's own scope (the open scope named
-  # `platform`, cloud.secrets.SecretScope), and the implementation admits no other caller to it.
+  # story:platform-secret: the operator acts in the platform's own scope (the open scope marked
+  # as the platform's, cloud.scope.Scope.platform, cloud.secrets.SecretScope), and the
+  # implementation admits no other caller to it. story:platform-scope-marker: the operator alone
+  # opens scopes, so only it marks one as the platform's.
   # Its `scope_id` is that scope, so every secrets command it runs is held to that scope like a
   # client's to its own: it writes the platform's secrets and reads no account's.
   # weft@6798e7d:ess/9-actors/actors.yaml:41

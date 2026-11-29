@@ -87,14 +87,20 @@ The block declares each step as a command, each with a scenario for every outcom
 `latest` is refused. It is not served an older value.
 
 A secret of the platform itself, such as a provider's token (a model credential, a cloud machine
-account), has scope `Platform`. It lives in the platform's scope, the open scope named `platform`,
-where only the cluster operator acts. The operator creates it, adds and rotates its versions,
-grants it and revokes its grants. `CreateSecret` refuses scope `Platform` in every other scope
-(`not-platform-scope`), so a client cannot create one in its own scope, and every other command
-answers a client of another scope as if the secret did not exist. A grant of it reaches only a
-part of the platform: a workload identity whose first segment, the scope's, is `platform`
-(`grantee-not-platform-part`). The member of a credential pool names such a secret
-(`cloud.credentials.Member.secret`).
+account), has scope `Platform`. It lives in the platform's scope, where only the cluster operator
+acts. The platform's scope is marked by its field `platform` (`cloud.scope.Scope.platform`), not by
+its name: the cluster operator sets it when it opens the scope (`OpenScope` with `platform: true`),
+it never changes, and `OpenScope` refuses a second one while one is open (`platform-taken`,
+`cloud.scope.PlatformScopeTaken`). Only the cluster operator opens scopes, so a client cannot mark
+one. The operator creates a Platform secret, adds and rotates its versions, grants it and revokes
+its grants. `CreateSecret` refuses scope `Platform` in every scope that is not marked
+(`not-platform-scope`), so a client cannot create one in its own scope, whatever its scope is
+named, and every other command answers a client of another scope as if the secret did not exist.
+A grant of it reaches only a part of the platform: a defined workload of the platform's scope that
+holds the workload identity (`grantee-not-platform-part`). The identity's text decides nothing,
+so a workload of a scope named `platform` that is not marked is refused. The workload is defined
+before the grant. A provider's `secret` (`cloud.providers.Provider.secret`) and the member of a
+credential pool (`cloud.credentials.Member.secret`) name such a secret.
 
 A compromised value is answered without deleting the secret:
 
