@@ -9,19 +9,54 @@ tasks:
     cmds: [{task: check}]
 
   check:
-    desc: The gate, locally and in CI (.github/workflows/gate.yml). Test the CI path filter, check that no runtime product is named and that no Markdown file has a broken link, validate the planning store, then each ESS specification that exists (no warning), the layer rule of blocks/, the rename lists of docs/renames/, the vendoring script and the digest of the architecture check's format table and the formatting of the Rust sources (cargo fmt), then test the Rust crates.
+    desc: The gate, locally and in CI (.github/workflows/gate.yml). Prove the gate's own tools, test the CI path filter, check that no runtime product is named and that no Markdown file has a broken link, validate the planning store, then each ESS specification that exists (no warning), the layer rule of blocks/, the rename lists of docs/renames/, the vendoring script and the digest of the architecture check's format table and the formatting of the Rust sources (cargo fmt), then test the Rust crates. Each step prints its wall time (scripts/step-time.sh), and the gate ends with the list of them; a step that fails prints no time and the gate stops there.
     cmds:
+      - {cmd: 'mkdir -p target && rm -f target/check-steps.txt target/check-steps.txt.start', silent: true}
+      - {cmd: 'sh scripts/step-time.sh --start check:gate-tools', silent: true}
+      - task: check:gate-tools
+      - {cmd: 'sh scripts/step-time.sh --end check:gate-tools', silent: true}
+      - {cmd: 'sh scripts/step-time.sh --start check:ci-paths', silent: true}
       - task: check:ci-paths
+      - {cmd: 'sh scripts/step-time.sh --end check:ci-paths', silent: true}
+      - {cmd: 'sh scripts/step-time.sh --start check:names', silent: true}
       - task: check:names
+      - {cmd: 'sh scripts/step-time.sh --end check:names', silent: true}
+      - {cmd: 'sh scripts/step-time.sh --start check:links', silent: true}
       - task: check:links
+      - {cmd: 'sh scripts/step-time.sh --end check:links', silent: true}
+      - {cmd: 'sh scripts/step-time.sh --start check:plan', silent: true}
       - task: check:plan
+      - {cmd: 'sh scripts/step-time.sh --end check:plan', silent: true}
+      - {cmd: 'sh scripts/step-time.sh --start check:spec', silent: true}
       - task: check:spec
+      - {cmd: 'sh scripts/step-time.sh --end check:spec', silent: true}
+      - {cmd: 'sh scripts/step-time.sh --start check:layers', silent: true}
       - task: check:layers
+      - {cmd: 'sh scripts/step-time.sh --end check:layers', silent: true}
+      - {cmd: 'sh scripts/step-time.sh --start check:renames', silent: true}
       - task: check:renames
+      - {cmd: 'sh scripts/step-time.sh --end check:renames', silent: true}
+      - {cmd: 'sh scripts/step-time.sh --start check:vendor', silent: true}
       - task: check:vendor
+      - {cmd: 'sh scripts/step-time.sh --end check:vendor', silent: true}
+      - {cmd: 'sh scripts/step-time.sh --start check:format', silent: true}
       - task: check:format
+      - {cmd: 'sh scripts/step-time.sh --end check:format', silent: true}
+      - {cmd: 'sh scripts/step-time.sh --start check:rustfmt', silent: true}
       - task: check:rustfmt
+      - {cmd: 'sh scripts/step-time.sh --end check:rustfmt', silent: true}
+      - {cmd: 'sh scripts/step-time.sh --start check:rust', silent: true}
       - task: check:rust
+      - {cmd: 'sh scripts/step-time.sh --end check:rust', silent: true}
+      - cmd: |
+          echo "wall time of each step:"
+          cat target/check-steps.txt
+        silent: true
+
+  check:gate-tools:
+    desc: Prove the gate's own tools on copies of /bin/sh under target/test-gate-tools (scripts/test-gate-tools.sh), scripts/step-time.sh (prints and records a step's wall time, keeps a command's exit status, refuses an end that does not match the step started) and scripts/check-debuginfo.sh (refuses a binary with a .debug_* section or one readelf cannot read, given by path or as the executable of a cargo build message). No build.
+    cmds:
+      - sh scripts/test-gate-tools.sh
 
   site:
     desc: Build the documentation site (website/, pages read in place from docs/ and README.md) into website/build, as the job site of .github/workflows/pages.yml does. A broken link or anchor fails the build.
@@ -113,13 +148,16 @@ tasks:
       - cargo fmt --all --check
 
   check:rust:
-    desc: Test every crate of the workspace (crates/cloudspec-sim, crates/cloudspec). Builds the test binaries first; then a test over 60 s is killed (.config/nextest.toml), the test step over 120 s fails, and the ten slowest tests are printed.
+    desc: Test every crate of the workspace (crates/cloudspec-sim, crates/cloudspec). Builds the test binaries first, without debug information (.cargo/config.toml, the same on every machine and on the forge), and fails when a binary the build reported (target/check-rust-build.json) has a .debug_* section (scripts/check-debuginfo.sh); then a test over 60 s is killed (.config/nextest.toml), the test step over 120 s fails, and the ten slowest tests are printed. The build and the test step each print their wall time.
     cmds:
-      - cargo nextest run --workspace --no-run
+      - |
+        mkdir -p target
+        sh scripts/step-time.sh check:rust:build sh -c 'cargo nextest run --workspace --no-run --cargo-message-format json-render-diagnostics > target/check-rust-build.json'
+      - sh scripts/check-debuginfo.sh --from target/check-rust-build.json
       - |
         mkdir -p target
         status=0
-        timeout 120 cargo nextest run --workspace --status-level pass --final-status-level fail > target/check-rust.log 2>&1 || status=$?
+        sh scripts/step-time.sh check:rust:test timeout 120 cargo nextest run --workspace --status-level pass --final-status-level fail > target/check-rust.log 2>&1 || status=$?
         cat target/check-rust.log
         echo "ten slowest tests:"
         sed -nE 's/^ *(PASS|FAIL|SLOW|TIMEOUT) \[ *([0-9.]+)s\] \([0-9]+\/[0-9]+\) (.*)$/\2 s  \1  \3/p' target/check-rust.log | sort -rn | uniq | head -n 10

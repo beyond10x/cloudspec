@@ -43,7 +43,10 @@ new code is written before the specification of what it implements.
 - `scripts/vendor.sh`: a renamed copy of the blocks for another system (identifiers and `wire:`
   names), with `cloud.lock`; `--exclude` leaves a file out and the lock records it.
   `scripts/test-vendor.sh` proves it.
-- `Taskfile.yml`: `task check` is the gate.
+- `Taskfile.yml`: `task check` is the gate. It prints the wall time of each step
+  (`scripts/step-time.sh`) and ends with the list of them. `scripts/test-gate-tools.sh`
+  (`task check:gate-tools`) proves `scripts/step-time.sh` and `scripts/check-debuginfo.sh`.
+- `.cargo/config.toml`: the build profile every machine and the forge use (§ Builds and tests).
 - `crates/cloudspec-sim/`: the in-memory explorer, simulator and search over an ESS spec (from
   weft's `tools/sim`, with its history). Root `Cargo.toml` is the workspace of `crates/*`;
   `task check:rust` tests every crate.
@@ -263,6 +266,14 @@ any other author.
   recorded, sanitized observations.
 - One integration-test binary per crate (`tests/main.rs` with modules).
 - `rust-toolchain.toml` pins one rustc for the local gate and CI, once a crate exists.
+- `.cargo/config.toml` sets `[profile.dev] debug = false`: the local gate and the forge build
+  without debug information, and the gate fails when a binary it built has a `.debug_*` section
+  (`scripts/check-debuginfo.sh`). A cargo config file wins over the manifest, so the setting is not
+  repeated in `Cargo.toml`; do not set `debug` to another value anywhere.
+- The workspace crates build at `opt-level = 0`, their dependencies at 2 (`Cargo.toml`). Built
+  fresh on four CPUs, as the forge builds them, the test targets compiled in about 5 s instead of
+  about 24 s at level 1, and the tests ran about 7 s instead of about 4 s. A change of these levels
+  names both times, measured the same way.
 - `scripts/ci-paths.sh` is the one path list of the CI: `gate` (`.github/workflows/gate.yml`
   runs `task check` unless every changed file is planning, prose or a docs-site source:
   `.engineering/`, `*.md` outside `scripts/`, `website/`) and `site`
