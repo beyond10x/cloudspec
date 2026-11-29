@@ -1,17 +1,23 @@
 // Regression assets of findings that the generic L2 contract does not measure, or measures only in
 // part (ui-iteration-loop § 5). One test per finding and size; each failed before its fix.
+//
+// One page load serves every check of a page: the checks of one page and site theme (`check`, and
+// `checkThemes` for one that reads every system theme) run in one worker, in order (a describe of
+// mode default), on one page per system theme, loaded once at the first size its checks name. Before
+// each check the page is resized to the check's size if it differs (as L2 measures its second size)
+// and scrolled to the top. A check leaves the page as it found it. A failed check ends its worker, and
+// the next check of the page loads it again.
 
-import { test, expect, type Browser, type Page } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
 import { adapter } from '../adapter.ts';
 import { checkAlwaysVisible, frameOverflows, loadFrames, measureOverflow } from '../core/layout.ts';
-import { base, hermetic } from './env.ts';
+import { base, expect, test } from './env.ts';
 
 const GALLERY = '/cloudspec/docs/architectures';
 const EMBEDDING = [GALLERY, '/cloudspec/', '/cloudspec/docs/getting-started'];
 
 async function open(browser: Browser, path: string, width: number, height: number, theme = 'light', siteTheme?: string): Promise<Page> {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme as 'light' | 'dark', reducedMotion: 'reduce' });
-  await hermetic(context);
   const page = await context.newPage();
   // The site takes a chosen theme from its query, as from its own toggle (Docusaurus docusaurus-theme).
   const query = siteTheme ? `?docusaurus-theme=${siteTheme}` : '';
@@ -24,17 +30,100 @@ async function open(browser: Browser, path: string, width: number, height: numbe
 
 const gating = adapter.viewports.gating;
 
+/** Where a check reads: the page, the size of the screen, the system's theme and the theme chosen on the site. */
+interface At {
+  path: string;
+  width: number;
+  height: number;
+  theme?: string;
+  siteTheme?: string;
+}
+
+/** The page of the group in a system theme, at the size of the check and at its top. */
+type PageIn = (theme: string) => Promise<Page>;
+
+interface PageGroup {
+  path: string;
+  siteTheme?: string;
+  checks: { title: string; width: number; height: number; run: (pageIn: PageIn) => Promise<void> }[];
+}
+
+const groups = new Map<string, PageGroup>();
+
+function addCheck(title: string, at: At, run: (pageIn: PageIn) => Promise<void>): void {
+  const key = `${at.path}|${at.siteTheme ?? ''}`;
+  let g = groups.get(key);
+  if (!g) {
+    g = { path: at.path, siteTheme: at.siteTheme, checks: [] };
+    groups.set(key, g);
+  }
+  g.checks.push({ title, width: at.width, height: at.height, run });
+}
+
+/** A test that reads the page at `at` (system theme light unless named), on the page its group loaded once. */
+function check(title: string, at: At, body: (page: Page) => Promise<void>): void {
+  addCheck(title, at, async (pageIn) => body(await pageIn(at.theme ?? 'light')));
+}
+
+/** A test that reads the page at `at` in every system theme the adapter names, each page loaded once for its group. */
+function checkThemes(title: string, at: At, body: (pageIn: PageIn) => Promise<void>): void {
+  addCheck(title, at, body);
+}
+
+/** The pages the checks of one group share in this worker, one per system theme. */
+let held: { key: string; pages: Map<string, Page> } | null = null;
+
+async function release(): Promise<void> {
+  for (const page of held?.pages.values() ?? []) await page.context().close();
+  held = null;
+}
+
+async function sharedPage(browser: Browser, key: string, g: PageGroup, theme: string, width: number, height: number): Promise<Page> {
+  if (held?.key !== key) {
+    await release();
+    held = { key, pages: new Map() };
+  }
+  let page = held.pages.get(theme);
+  if (!page) {
+    page = await open(browser, g.path, width, height, theme, g.siteTheme);
+    held.pages.set(theme, page);
+    return page;
+  }
+  const size = page.viewportSize();
+  if (size?.width !== width || size?.height !== height) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(150);
+    await loadFrames(page, 100);
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  return page;
+}
+
+/** The tests of every check, one describe per page group, the checks of each size together in the order of the gating sizes. */
+function registerChecks(): void {
+  const rank = (w: number, h: number) => {
+    const i = gating.findIndex((v) => v.width === w && v.height === h);
+    return i < 0 ? gating.length : i;
+  };
+  for (const [key, g] of groups) {
+    test.describe(g.path + (g.siteTheme ? ` (site theme ${g.siteTheme})` : ''), () => {
+      test.describe.configure({ mode: 'default' });
+      test.afterAll(release);
+      const ordered = g.checks.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c.width, a.c.height) - rank(b.c.width, b.c.height) || a.i - b.i);
+      for (const { c } of ordered) test(c.title, async ({ browser }) => c.run((theme) => sharedPage(browser, key, g, theme, c.width, c.height)));
+    });
+  }
+}
+
 // UXF-001: nothing on a page that embeds drawings scrolls on its own: no pane in the page or in a
 // drawing (graph view, table boxes), and no frame with a document larger than itself.
 for (const path of EMBEDDING) {
   for (const vp of gating) {
-    test(`UXF-001 nothing scrolls on its own on ${path} at ${vp.name}`, async ({ browser }) => {
-      const page = await open(browser, path, vp.width, vp.height);
+    check(`UXF-001 nothing scrolls on its own on ${path} at ${vp.name}`, { path, width: vp.width, height: vp.height }, async (page) => {
       const r = await measureOverflow(page, adapter.scrollContainersAllowed);
       expect(r.frames.length, 'the page embeds a drawing').toBeGreaterThan(0);
       expect(r.scrollContainers.filter((c) => !c.allowed).map((c) => `${c.axis} ${c.in} ${c.desc}`), 'scroll containers').toEqual([]);
       expect(r.frames.filter(frameOverflows).map((f) => `${f.src} ${f.width}x${f.height} holds ${f.docWidth}x${f.docHeight}`), 'frames that scroll or cut off').toEqual([]);
-      await page.context().close();
     });
   }
 }
@@ -42,8 +131,7 @@ for (const path of EMBEDDING) {
 // UXF-002: every drawing of the gallery takes the full width of the text column and its full height:
 // the frame is as wide as the column, as high as its document, and the graph fits inside it.
 for (const vp of gating) {
-  test(`UXF-002 every drawing takes the column's width and its own height at ${vp.name}`, async ({ browser }) => {
-    const page = await open(browser, GALLERY, vp.width, vp.height);
+  check(`UXF-002 every drawing takes the column's width and its own height at ${vp.name}`, { path: GALLERY, width: vp.width, height: vp.height }, async (page) => {
     const bad = await page.evaluate(() => {
       const out: string[] = [];
       const frames = [...document.querySelectorAll('iframe')];
@@ -69,7 +157,6 @@ for (const vp of gating) {
       return out;
     });
     expect(bad).toEqual([]);
-    await page.context().close();
   });
 }
 
@@ -77,8 +164,7 @@ for (const vp of gating) {
 // line up with the text column, and inside each card the heading, the body and the table start at
 // one inner padding, every padding a step of the site's own scale (the --b10x-space-* tokens).
 for (const vp of gating) {
-  test(`UXF-003 drawings sit on the page's spacing scale at ${vp.name}`, async ({ browser }) => {
-    const page = await open(browser, GALLERY, vp.width, vp.height);
+  check(`UXF-003 drawings sit on the page's spacing scale at ${vp.name}`, { path: GALLERY, width: vp.width, height: vp.height }, async (page) => {
     const bad = await page.evaluate(() => {
       const out: string[] = [];
       const probe = document.createElement('div');
@@ -132,15 +218,13 @@ for (const vp of gating) {
       return [...new Set(out)];
     });
     expect(bad).toEqual([]);
-    await page.context().close();
   });
 }
 
 // UXF-004: a drawing follows the theme the reader chose on the site, not the system's, and shows no
 // theme switch of its own.
 for (const [system, chosen] of [['light', 'dark'], ['dark', 'light']] as const) {
-  test(`UXF-004 a drawing follows the site's ${chosen} theme on a ${system} system`, async ({ browser }) => {
-    const page = await open(browser, GALLERY, 1440, 900, system, chosen);
+  check(`UXF-004 a drawing follows the site's ${chosen} theme on a ${system} system`, { path: GALLERY, width: 1440, height: 900, theme: system, siteTheme: chosen }, async (page) => {
     expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe(chosen);
     const frames = await page.evaluate(() =>
       [...document.querySelectorAll('iframe')].map((f) => {
@@ -155,13 +239,11 @@ for (const [system, chosen] of [['light', 'dark'], ['dark', 'light']] as const) 
     );
     expect(frames.length).toBeGreaterThan(0);
     expect(frames.filter((f) => f.scheme !== chosen || f.switch)).toEqual([]);
-    await page.context().close();
   });
 }
 
 // UXF-005: a drawing on the gallery does not repeat the heading and summary written above it.
-test('UXF-005 a drawing does not repeat the heading and summary above it', async ({ browser }) => {
-  const page = await open(browser, GALLERY, 1440, 900);
+check('UXF-005 a drawing does not repeat the heading and summary above it', { path: GALLERY, width: 1440, height: 900 }, async (page) => {
   const shown = await page.evaluate(() =>
     [...document.querySelectorAll('iframe')].flatMap((f) => {
       const d = f.contentDocument!;
@@ -171,14 +253,12 @@ test('UXF-005 a drawing does not repeat the heading and summary above it', async
     }),
   );
   expect(shown).toEqual([]);
-  await page.context().close();
 });
 
 // UXF-006: the gallery links every drawing from its first screen, so a reader reaches one far down in
 // one action instead of scrolling past the drawings above it.
 for (const vp of gating) {
-  test(`UXF-006 the first screen of the gallery links every drawing at ${vp.name}`, async ({ browser }) => {
-    const page = await open(browser, GALLERY, vp.width, vp.height);
+  check(`UXF-006 the first screen of the gallery links every drawing at ${vp.name}`, { path: GALLERY, width: vp.width, height: vp.height }, async (page) => {
     const missing = await page.evaluate(() => {
       const ids = [...document.querySelectorAll('.markdown h2[id]')].map((h) => h.id);
       const inView = (a: Element) => {
@@ -189,7 +269,6 @@ for (const vp of gating) {
       return ids.length === 0 ? ['no drawing'] : ids.filter((id) => !linked.has(id));
     });
     expect(missing).toEqual([]);
-    await page.context().close();
   });
 }
 
@@ -198,12 +277,10 @@ for (const vp of gating) {
 const TABLE_PAGES = ['/cloudspec/docs/blocks/1-contracts', '/cloudspec/docs/blocks/5-workloads', '/cloudspec/docs/blocks/11-translation', '/cloudspec/docs/cli'];
 for (const path of TABLE_PAGES) {
   for (const vp of gating) {
-    test(`UXF-007 no table scrolls sideways on ${path} at ${vp.name}`, async ({ browser }) => {
-      const page = await open(browser, path, vp.width, vp.height);
+    check(`UXF-007 no table scrolls sideways on ${path} at ${vp.name}`, { path, width: vp.width, height: vp.height }, async (page) => {
       const r = await measureOverflow(page, adapter.scrollContainersAllowed);
       expect(r.scrollContainers.filter((c) => !c.allowed).map((c) => `${c.axis} ${c.desc} ${c.scroll} in ${c.client}`)).toEqual([]);
       expect(r.overflow).toEqual([]);
-      await page.context().close();
     });
   }
 }
@@ -214,8 +291,7 @@ for (const path of TABLE_PAGES) {
 const SIDEBAR_PAGES = ['/cloudspec/docs/cli', '/cloudspec/docs/architectures', '/cloudspec/docs/blocks/6-platform', '/cloudspec/docs/layers/workloads'];
 for (const path of SIDEBAR_PAGES) {
   for (const vp of gating) {
-    test(`UXF-008 the sidebar is reachable at the bottom of ${path} at ${vp.name}`, async ({ browser }) => {
-      const page = await open(browser, path, vp.width, vp.height);
+    check(`UXF-008 the sidebar is reachable at the bottom of ${path} at ${vp.name}`, { path, width: vp.width, height: vp.height }, async (page) => {
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await page.waitForTimeout(100);
       const sidebar = adapter.alwaysVisible.find((a) => a.name === 'sidebar')!;
@@ -223,7 +299,6 @@ for (const path of SIDEBAR_PAGES) {
       expect(`${v.status} ${JSON.stringify(v.box)}`).toMatch(/^ok /);
       const footer = await page.locator('footer').first().boundingBox();
       expect(footer, 'the footer is in view at the bottom').not.toBeNull();
-      await page.context().close();
     });
   }
 }
@@ -231,8 +306,7 @@ for (const path of SIDEBAR_PAGES) {
 // UXF-009: no two pages carry one label in the docs sidebar or the page: a building-block page and the format page
 // of its layer are told apart by their names.
 for (const path of ['/cloudspec/docs/blocks', '/cloudspec/docs/blocks/6-platform', '/cloudspec/docs/blocks/5-workloads']) {
-  test(`UXF-009 no two pages share a label in the sidebar and the page on ${path}`, async ({ browser }) => {
-    const page = await open(browser, path, 1440, 900);
+  check(`UXF-009 no two pages share a label in the sidebar and the page on ${path}`, { path, width: 1440, height: 900 }, async (page) => {
     const shared = await page.evaluate(() => {
       const by = new Map<string, Set<string>>();
       for (const a of document.querySelectorAll('nav[aria-label="Docs sidebar"] a.menu__link[href], .markdown a[href]')) {
@@ -246,7 +320,6 @@ for (const path of ['/cloudspec/docs/blocks', '/cloudspec/docs/blocks/6-platform
       return [...by].filter(([, hrefs]) => hrefs.size > 1).map(([label, hrefs]) => `${label}: ${[...hrefs].join(', ')}`);
     });
     expect(shared).toEqual([]);
-    await page.context().close();
   });
 }
 
@@ -255,8 +328,7 @@ for (const path of ['/cloudspec/docs/blocks', '/cloudspec/docs/blocks/6-platform
 const HEADER_PAGES = ['/cloudspec/docs/blocks/6-platform', '/cloudspec/docs/layers/workloads', '/cloudspec/docs/cli'];
 for (const path of HEADER_PAGES) {
   for (const vp of gating) {
-    test(`UXF-010 the page header draws no box and the lede is said once on ${path} at ${vp.name}`, async ({ browser }) => {
-      const page = await open(browser, path, vp.width, vp.height);
+    check(`UXF-010 the page header draws no box and the lede is said once on ${path} at ${vp.name}`, { path, width: vp.width, height: vp.height }, async (page) => {
       const bad = await page.evaluate(() => {
         const out: string[] = [];
         const h = document.querySelector('.b10x-doc-header');
@@ -279,7 +351,6 @@ for (const path of HEADER_PAGES) {
         return out;
       });
       expect(bad).toEqual([]);
-      await page.context().close();
     });
   }
 }
@@ -290,8 +361,7 @@ for (const path of HEADER_PAGES) {
 const WRAP_PAGES = ['/cloudspec/docs/blocks', '/cloudspec/docs/blocks/5-workloads', '/cloudspec/docs/layers/resources', '/cloudspec/docs/layers/workload-ports', '/cloudspec/docs/layers/protocols', '/cloudspec/docs/blocks/0-protocols'];
 for (const path of WRAP_PAGES) {
   for (const vp of gating) {
-    test(`UXF-012 no table cell splits a word on ${path} at ${vp.name}`, async ({ browser }) => {
-      const page = await open(browser, path, vp.width, vp.height);
+    check(`UXF-012 no table cell splits a word on ${path} at ${vp.name}`, { path, width: vp.width, height: vp.height }, async (page) => {
       const split = await page.evaluate(() => {
         const out: string[] = [];
         // Lines of a range: its rects grouped by their middle (code and text of one line differ by a few px).
@@ -340,7 +410,6 @@ for (const path of WRAP_PAGES) {
         return [...new Set(out)];
       });
       expect(split).toEqual([]);
-      await page.context().close();
     });
   }
 }
@@ -349,8 +418,7 @@ for (const path of WRAP_PAGES) {
 // and font, in both themes: no box of another colour inside the page.
 for (const path of EMBEDDING) {
   for (const theme of ['light', 'dark'] as const) {
-    test(`UXF-014 a drawing takes the page's colours and font on ${path} in the ${theme} theme`, async ({ browser }) => {
-      const page = await open(browser, path, 1440, 900, theme, theme);
+    check(`UXF-014 a drawing takes the page's colours and font on ${path} in the ${theme} theme`, { path, width: 1440, height: 900, theme, siteTheme: theme }, async (page) => {
       const bad = await page.evaluate(() => {
         const out: string[] = [];
         const paint = (d: Document) => {
@@ -384,7 +452,6 @@ for (const path of EMBEDDING) {
         return out;
       });
       expect([...new Set(bad)]).toEqual([]);
-      await page.context().close();
     });
   }
 }
@@ -395,8 +462,7 @@ for (const path of EMBEDDING) {
 const FLAG_PAGES = ['/cloudspec/docs/getting-started', '/cloudspec/docs/cli', '/cloudspec/docs/layers/kubernetes-manifests', '/cloudspec/docs/layers/hosts'];
 for (const path of FLAG_PAGES) {
   for (const vp of gating) {
-    test(`UXF-015 no flag in code wraps after its dash and no code block scrolls sideways on ${path} at ${vp.name}`, async ({ browser }) => {
-      const page = await open(browser, path, vp.width, vp.height);
+    check(`UXF-015 no flag in code wraps after its dash and no code block scrolls sideways on ${path} at ${vp.name}`, { path, width: vp.width, height: vp.height }, async (page) => {
       const split = await page.evaluate(() => {
         const out: string[] = [];
         const lines = (range: Range) => {
@@ -435,7 +501,6 @@ for (const path of FLAG_PAGES) {
           .map((pre) => `${pre.scrollWidth} in ${pre.clientWidth}: ${(pre.textContent ?? '').trim().slice(0, 40)}`),
       );
       expect(wide, 'code blocks that scroll sideways').toEqual([]);
-      await page.context().close();
     });
   }
 }
@@ -445,8 +510,7 @@ for (const path of FLAG_PAGES) {
 const NAME_PAGES = ['/cloudspec/docs/blocks/0-protocols', '/cloudspec/docs/blocks/2-infrastructure', '/cloudspec/docs/layers/resources'];
 for (const path of NAME_PAGES) {
   for (const vp of gating) {
-    test(`UXF-017 the names of a table's first column are whole on ${path} at ${vp.name}`, async ({ browser }) => {
-      const page = await open(browser, path, vp.width, vp.height);
+    check(`UXF-017 the names of a table's first column are whole on ${path} at ${vp.name}`, { path, width: vp.width, height: vp.height }, async (page) => {
       const split = await page.evaluate(() => {
         const out: string[] = [];
         for (const wrap of document.querySelectorAll('.markdown .b10x-table-wrap')) {
@@ -461,7 +525,6 @@ for (const path of NAME_PAGES) {
         return out;
       });
       expect(split).toEqual([]);
-      await page.context().close();
     });
   }
 }
@@ -479,8 +542,7 @@ const ONCE_PAGES = [
   '/cloudspec/docs/blocks',
 ];
 for (const path of ONCE_PAGES) {
-  test(`UXF-016 the lede is said once on ${path}`, async ({ browser }) => {
-    const page = await open(browser, path, 1440, 900);
+  check(`UXF-016 the lede is said once on ${path}`, { path, width: 1440, height: 900 }, async (page) => {
     const bad = await page.evaluate(() => {
       const out: string[] = [];
       const words = (t: string) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2));
@@ -499,7 +561,6 @@ for (const path of ONCE_PAGES) {
       return out;
     });
     expect(bad).toEqual([]);
-    await page.context().close();
   });
 }
 
@@ -516,8 +577,7 @@ const NAME_CELL_PAGES = [
 ];
 for (const path of NAME_CELL_PAGES) {
   for (const vp of gating) {
-    test(`UXF-018 names in table cells are whole or break before a dot on ${path} at ${vp.name}`, async ({ browser }) => {
-      const page = await open(browser, path, vp.width, vp.height);
+    check(`UXF-018 names in table cells are whole or break before a dot on ${path} at ${vp.name}`, { path, width: vp.width, height: vp.height }, async (page) => {
       const bad = await page.evaluate(() => {
         const out: string[] = [];
         const lines = (range: Range) => {
@@ -553,7 +613,6 @@ for (const path of NAME_CELL_PAGES) {
         return [...new Set(out)];
       });
       expect(bad).toEqual([]);
-      await page.context().close();
     });
   }
 }
@@ -567,8 +626,7 @@ const BLOCK_LINKS: [string, string][] = [
   ['/cloudspec/docs/layers/infrastructure', '/cloudspec/docs/blocks/3-scope'],
 ];
 for (const [path, target] of BLOCK_LINKS) {
-  test(`UXF-020 ${path} links ${target} in its first screen`, async ({ browser }) => {
-    const page = await open(browser, path, 1440, 900);
+  check(`UXF-020 ${path} links ${target} in its first screen`, { path, width: 1440, height: 900 }, async (page) => {
     const found = await page.evaluate((t) => {
       return [...document.querySelectorAll<HTMLAnchorElement>('.markdown a')].some((a) => {
         const r = a.getBoundingClientRect();
@@ -576,17 +634,17 @@ for (const [path, target] of BLOCK_LINKS) {
       });
     }, target);
     expect(found, `a link to ${target} in view`).toBe(true);
-    await page.context().close();
   });
 }
 
 // UXF-011: only the page scrolls. Neither navigation column, the docs sidebar nor the table of
 // contents, is a scroll container of its own, nor lies in one: no element of the column or around it
 // scrolls on its own. A column pinned to the screen (fixed or sticky) fits below the navbar, so a
-// pinned column never hides links that only its own scroll would reach. Measured on load, and again
-// after the screen grew so that every column fits and shrank back to its size. The pages: the four
-// whose table of contents scrolled, and Commands, whose sidebar is the longest. L2 holds every page
-// to gate 1 and to the reach of the sidebar.
+// pinned column never hides links that only its own scroll would reach. Measured in both themes at the
+// size (the page as loaded, or resized to it), and again after the screen grew so that every column
+// fits and shrank back to its size. The pages: the four whose table of contents scrolled, and
+// Commands, whose sidebar is the longest. L2 holds every page to gate 1 and to the reach of the
+// sidebar.
 const COLUMN_PAGES = [
   '/cloudspec/docs/blocks/1-contracts',
   '/cloudspec/docs/blocks/6-platform',
@@ -624,22 +682,23 @@ function columnProblems(columns: Record<string, string>): { out: string[]; seen:
 
 for (const path of COLUMN_PAGES) {
   for (const vp of gating) {
-    test(`UXF-011 neither navigation column scrolls on its own on ${path} at ${vp.name}`, async ({ browser }) => {
+    checkThemes(`UXF-011 neither navigation column scrolls on its own on ${path} at ${vp.name}`, { path, width: vp.width, height: vp.height }, async (pageIn) => {
       const problems: string[] = [];
       for (const theme of adapter.themes) {
-        const page = await open(browser, path, vp.width, vp.height, theme);
+        const page = await pageIn(theme);
         const loaded = await page.evaluate(columnProblems, COLUMNS);
         expect(loaded.seen, `the sidebar is on ${path}`).toContain('sidebar');
-        problems.push(...loaded.out.map((p) => `${theme} on load: ${p}`));
+        problems.push(...loaded.out.map((p) => `${theme} at its size: ${p}`));
         await page.setViewportSize({ width: vp.width, height: 4000 });
         await page.waitForTimeout(150);
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await page.waitForTimeout(150);
         const resized = await page.evaluate(columnProblems, COLUMNS);
         problems.push(...resized.out.map((p) => `${theme} after a resize: ${p}`));
-        await page.context().close();
       }
       expect(problems).toEqual([]);
     });
   }
 }
+
+registerChecks();

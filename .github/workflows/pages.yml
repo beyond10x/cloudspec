@@ -103,8 +103,5 @@ jobs:
           npx tsc --noEmit
           node cli.ts findings
           mkdir -p ../target
-          s=0
-          CHECK_STEPS=../target/check-steps.txt sh ../scripts/step-time.sh check:ui:test npx playwright test --workers=4 || s=$?
-          node cli.ts slowest
-          test "$s" -eq 0
+          sh test-step.sh
           node cli.ts ratchet

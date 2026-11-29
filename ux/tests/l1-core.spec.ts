@@ -1,18 +1,19 @@
 // L1: the core's functions, the findings rule of § 5, and break-tests proving each layout check can fail.
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { adapter } from '../adapter.ts';
 import { findingProblems, glob, parseFinding, waiverFor } from '../core/findings.ts';
-import { axeBuilder, checkAlwaysVisible, frameOverflows, keyboardWalk, loadFrames, measureOverflow } from '../core/layout.ts';
+import { checkAlwaysVisible, frameOverflows, keyboardWalk, loadFrames, measureOverflow, runAxe } from '../core/layout.ts';
 import { compare, update, type Baseline } from '../core/ratchet.ts';
 import { atTruth, runScreenOnly, score, wordMatches } from '../core/screen-only.ts';
 import { resolveFile } from '../core/site.ts';
 import { assetResults, specPattern } from '../core/specs.ts';
 import { gateCounts, toMeasured, type Result } from '../core/results.ts';
 import { changedFiles, scrollContainerPages, scrollContainerLines } from '../core/round.ts';
-import { FINDINGS, REPO, SITE_ROOT, UX } from './env.ts';
+import { FINDINGS, OUT, REPO, SITE_ROOT, UX, base, expect, test } from './env.ts';
 
 test.describe('core', () => {
   test('the core imports nothing from the adapter or the UI', () => {
@@ -118,6 +119,20 @@ const shell = (main: string, extra = '') =>
   `<html><body style="margin:0"><a href="#m" class="skip">Skip to main content</a><nav aria-label="Main" style="position:fixed;top:0;left:0;right:0;height:40px;background:#eee">` +
   `<a href="/">Home</a> <button aria-label="Switch between dark and light mode">t</button></nav>${extra}<main id="m" tabindex="-1" style="margin-top:50px">${main}</main></body></html>`;
 
+test('the browser reaches the local site and nothing else: another host, a name and another local port get the closed proxy', async ({ page }) => {
+  const site = new URL(base());
+  expect((await page.goto(base() + adapter.site.home))?.status()).toBe(200);
+  // TEST-NET-1 and a reserved name reach no one either way; the answer says the request went to the
+  // closed proxy and not to the address (that would be a refused connection, a time-out or a failed
+  // name lookup).
+  const otherPort = Number(site.port) === 65535 ? 1 : Number(site.port) + 1;
+  for (const url of ['http://192.0.2.1/', 'http://example.invalid/', `http://127.0.0.1:${otherPort}/`, `http://localhost:${site.port}/`]) {
+    const resp = await page.goto(url, { timeout: 10_000 });
+    expect([resp?.status(), resp?.headers()['x-closed-proxy']], url).toEqual([403, '1']);
+  }
+  await expect(page.goto('https://192.0.2.1/', { timeout: 10_000 })).rejects.toThrow(/net::ERR_TUNNEL_CONNECTION_FAILED/);
+});
+
 test.describe('break-tests: each layout check can fail', () => {
   test.use({ viewport: { width: 800, height: 600 } });
 
@@ -140,9 +155,22 @@ test.describe('break-tests: each layout check can fail', () => {
     // No alt text (image-alt, wcag2a) and text outside every landmark (region, best-practice only).
     const base = await fixture(page, { '/': '<html lang="en"><head><title>t</title></head><body><p>outside</p><main><img src="data:,"></main></body></html>' });
     await page.goto(base + '/');
-    const ids = async (b: ReturnType<typeof axeBuilder>) => (await b.analyze()).violations.map((v) => v.id).sort();
-    expect(await ids(axeBuilder(page, { tags: ['wcag2a'] }))).toEqual(['image-alt']);
-    expect(await ids(axeBuilder(page, { rules: ['region'] }))).toEqual(['region']);
+    const ids = async (only: Parameters<typeof runAxe>[1]) => (await runAxe(page, only)).map((v) => v.id).sort();
+    expect(await ids({ tags: ['wcag2a'] })).toEqual(['image-alt']);
+    expect(await ids({ rules: ['region'] })).toEqual(['region']);
+  });
+
+  test('axe checks inside a frame of the page, and leaves the frames out when told to', async ({ page }) => {
+    // The image without alt text is only inside the frame; the page itself passes.
+    const base = await fixture(page, {
+      '/': '<html lang="en"><head><title>t</title></head><body><main><p>page</p><iframe title="drawing" src="/inner"></iframe></main></body></html>',
+      '/inner': '<html lang="en"><head><title>inner</title></head><body><main><img src="data:,"></main></body></html>',
+    });
+    await page.goto(base + '/');
+    await loadFrames(page);
+    const inFrame = await runAxe(page, { tags: ['wcag2a'] });
+    expect(inFrame.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([['image-alt', [['iframe', 'img']]]]);
+    expect(await runAxe(page, { tags: ['wcag2a'] }, { excludeFrames: true })).toEqual([]);
   });
 
   test('a box that scrolls on its own, on either axis, is a scroll container that is not allowed', async ({ page }) => {
@@ -300,6 +328,12 @@ test.describe('break-tests: each layout check can fail', () => {
     const targets = adapter.alwaysVisible.filter((a) => adapter.keyboard.mustReach.includes(a.name)).map((a) => ({ name: a.name, locate: a.locate }));
     const ok = await keyboardWalk(page, base + '/', adapter.keyboard.skipLink, targets, 10);
     expect(ok).toEqual({ skipLinkFirst: true, skipMovesFocus: true, reached: { navbar: true, 'theme toggle': true } });
+    // A page already open there with nothing focused is walked as it stands; one with focus moved is loaded again.
+    await page.goto(base + '/');
+    expect(await keyboardWalk(page, base + '/', adapter.keyboard.skipLink, targets, 10)).toEqual(ok);
+    await page.goto(base + '/');
+    await page.locator('button').focus();
+    expect(await keyboardWalk(page, base + '/', adapter.keyboard.skipLink, targets, 10)).toEqual(ok);
     const bad = await keyboardWalk(page, base + '/noskip', adapter.keyboard.skipLink, targets, 10);
     expect(bad.skipLinkFirst).toBe(false);
     const none = await keyboardWalk(page, base + '/nobutton', adapter.keyboard.skipLink, targets, 10);
@@ -441,5 +475,28 @@ test.describe('round names its tree', () => {
     expect(changedFiles(porcelain, 'ux/rounds/')).toBe(2);
     // git() trims its output, so the first line may have lost its leading space.
     expect(changedFiles(porcelain.trim(), 'ux/rounds/')).toBe(2);
+  });
+});
+
+test.describe('the test step runs as the runner does', () => {
+  // A fake /sys/devices/system/cpu: one sibling list per CPU.
+  const sysfs = (name: string, siblings: string[]): string => {
+    const dir = join(OUT, 'cpu-sysfs', name);
+    rmSync(dir, { recursive: true, force: true });
+    siblings.forEach((s, i) => {
+      mkdirSync(join(dir, `cpu${i}`, 'topology'), { recursive: true });
+      writeFileSync(join(dir, `cpu${i}`, 'topology', 'thread_siblings_list'), s + '\n');
+    });
+    return dir;
+  };
+  const cpus = (dir: string, n?: number) =>
+    execFileSync('sh', [join(UX, 'test-step.sh'), '--cpus', ...(n ? [String(n)] : [])], { env: { ...process.env, UX_CPU_SYSFS: dir }, encoding: 'utf8' }).trim();
+
+  test('4 logical CPUs, whole cores with their SMT siblings, lowest core first; all of them on a machine of 4', () => {
+    expect(cpus(sysfs('smt-8', ['0,4', '1,5', '2,6', '3,7', '0,4', '1,5', '2,6', '3,7']))).toBe('0,4,1,5');
+    expect(cpus(sysfs('range-4', ['0-1', '0-1', '2-3', '2-3']))).toBe('0,1,2,3');
+    expect(cpus(sysfs('no-smt-8', ['0', '1', '2', '3', '4', '5', '6', '7']))).toBe('0,1,2,3');
+    expect(cpus(sysfs('smt-8', ['0,4', '1,5', '2,6', '3,7', '0,4', '1,5', '2,6', '3,7']), 6)).toBe('0,4,1,5,2,6');
+    expect(cpus(join(OUT, 'cpu-sysfs', 'none'))).toBe('0,1,2,3');
   });
 });
