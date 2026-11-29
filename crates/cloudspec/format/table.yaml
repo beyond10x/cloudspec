@@ -1,7 +1,7 @@
 format: cloudspec-format-table/1
 summary: The fields of a cloudspec-architecture/2 document that cloudspec check knows, by block and kind (a part names its kind alone and its block is worked out from the kind, which is a kind of a block with kinds or the name of a block without; task format compiles the one kind vocabulary into format.json, kinds, and refuses a kind name two blocks give), and the fields of a part's service figures. Each field names where blocks/ declares it (from), or says in note that blocks/ does not declare it yet; an enum field names its type in blocks/, and extra lists values the CLI accepts that the type lacks. task format compiles this table and blocks/ into format.json.
-document: [format, architecture, summary, source, contracts, parts, links, border, parity, journeys, telemetry]
-part: [kind, in, per, external, reach, source, service]
+document: [format, architecture, summary, source, contracts, parts, links, border, parity, journeys, telemetry, tiers]
+part: [kind, in, per, external, reach, source, service, tier]
 external: [variant]
 link:
   from: {from: cloud.architecture.Link.caller_component_id, ports_note: "none: the caller; the link names its need on to"}
@@ -43,9 +43,13 @@ metric_port:
   unit: {from: cloud.observability.MetricSeries.unit, note: "the unit of the samples, a text (requests, ms, bytes); another form is unknown_value", ports_note: "none: metadata of the series"}
   labels: {from: cloud.observability.MetricSeries.labels, note: "the label names of the series, a list of texts; another form is unknown_value", ports_note: "none: metadata of the series"}
   from: {note: "on an ess_system only: {view, field?, by?} (a gauge of a field per row, grouped by fields of the view, or the count of its rows) or {event} (a counter of the event) of the domain of the system; another part, another form or a name the domain lacks is metric_from_unknown; not in blocks/", ports_note: "none: the runtime that runs the system reads it from the domain"}
+tier:
+  name: {from: cloud.architecture.Tier.name, note: "the name of the tier, unique among the tiers of the document; a part names it with tier (docs/layers/composition.md section Tiers); a name given before is unknown_value", ports_note: "none: a tier has no runtime meaning"}
+  summary: {from: cloud.architecture.Tier.summary, note: "what the tier holds, prose; a tier without one is unknown_value", ports_note: "none: prose"}
 blocks:
   scope:
     ports_note: "none: a scope holds parts; its placement names its needs"
+    part: [kind, in, per, external, reach, source, service]
     from: cloud.scope.Scope
     fields:
       placement: {from: cloud.scope.Scope.placement, note: "{host: <name>}, {pool: <name>, lease?: {max_hours}} or {pools: [<name>, ...], lease?} (cloud.scope.Placement.pools: distinct node pools, the first the default a workload without node.pool runs on, a workload with node.arch and no node.pool on the first of that arch); placement_form otherwise, pool and pools together included", value_needs: {host: {ports_note: "none: a host the runtime is given, not one it makes"}, pool: {needs: [machines]}, pools: {needs: [machines]}}, ports_note: "by its form: a pool or pools need machines, a host nothing"}
@@ -265,7 +269,9 @@ blocks:
     ports_note: "none: a group has no runtime meaning"
     from: cloud.architecture.Group
     note: "a group of parts, layer 9, with no runtime meaning; parts and groups name it with in, and its own in (cloud.architecture.Group.parent) names a scope or another group"
-    part: [kind, in]
+    part: [kind, in, tier]
+    part_needs:
+      tier: {from: cloud.architecture.Group.tier, note: "the tier of the group, the default of the parts in it at any depth (a part's own tier wins); a name of no tier of the document is unknown_value (docs/layers/composition.md section Tiers)", ports_note: "none: a tier has no runtime meaning"}
     fields:
       summary: {from: cloud.architecture.Group.summary, ports_note: "none: prose"}
       provides: {note: "contracts the group provides on behalf of its parts, [{contract, via: <part>.<port>}]: a link to the group reaches that port, an in port of a part inside the group (group_via_unknown otherwise) on the same contract and major (group_via_contract otherwise), and callers see nothing else of the group; another form is unknown_value (docs/layers.md section Groups that provide a contract); not in blocks/", ports_note: "none: a link to the group reaches the port its via names, which names its own needs"}
@@ -317,6 +323,7 @@ document_needs:
   parity: {ports_note: "unclear: the runtime holds scopes to matching facts; node-facts reports capacity and isolation, and no port is named that observes a fact such as the version of a toolchain"}
   journeys: {ports_note: "none: read by the check and the simulation"}
   telemetry: {from: cloud.observability.TelemetryPolicy, note: "{logs?, metrics?, traces?}, each a route {to, retention_days?} (traces also sampling?, keep_errors?) of that signal of every part no scope above it routes: to a store part of the signal (log_store, metric_store, trace_store) or a collector of it (a workload with a need on that store), else telemetry_route_kind, to no part telemetry_route_unknown; another form is unknown_value (docs/observability.md section 3)", ports_note: "unclear: a routed signal needs the port that collects and forwards it (telemetry, docs/observability.md section 4), not in ports.yaml yet; a store part names its own need"}
+  tiers: {from: cloud.architecture.Tier, note: "the tiers of the parts, top first, a list of {name, summary} (tier): a link from a part in a lower tier to a part in a higher one is tier_direction; another form is unknown_value, another field of an entry unknown_field (docs/layers/composition.md section Tiers)", ports_note: "none: a tier has no runtime meaning; the generators read the architecture without its tiers"}
 part_needs:
   kind: {ports_note: "none: the needs of its block and kind"}
   in: {ports_note: "none: containment; a volume in a workload names its own (blocks.resources.part_needs)"}
@@ -325,3 +332,4 @@ part_needs:
   reach: {ports_note: "none: how an external part is reached; a link to it names its needs"}
   source: {ports_note: "none: where the part came from"}
   service: {ports_note: "none: the service figures of the load model"}
+  tier: {from: cloud.architecture.Tier.name, note: "the tier of the part, a name of tiers: a part of no tier of its own takes the tier of the nearest group above it that names one; a scope and a node pool name none (unknown_field), a name of no tier unknown_value (docs/layers/composition.md section Tiers)", ports_note: "none: a tier has no runtime meaning"}

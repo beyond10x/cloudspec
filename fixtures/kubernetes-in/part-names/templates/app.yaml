@@ -1,0 +1,182 @@
+---
+# Source: app/templates/app.yaml
+# Synthetic, neutral: workload names a cluster allows and an RFC 1123 label does not hold (a dot,
+# more than 63 characters), a link and a border between them, and two names that give one label.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: apps
+---
+# Source: app/templates/app.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web.v2
+  namespace: apps
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: web
+        image: registry.example/web@sha256:b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1
+        ports:
+        - containerPort: 8080
+---
+# Source: app/templates/app.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: apps
+spec:
+  selector:
+    app: web
+  ports:
+  - port: 80
+    targetPort: 8080
+---
+# Source: app/templates/app.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  namespace: apps
+spec:
+  rules:
+  - host: app.example
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: web
+            port:
+              number: 80
+---
+# Source: app/templates/app.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: statement-renderer-for-the-quarterly-reports-of-every-region-and-tenant
+  namespace: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: statements
+  template:
+    metadata:
+      labels:
+        app: statements
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: renderer
+        image: registry.example/statements@sha256:c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1
+        ports:
+        - containerPort: 9000
+---
+# Source: app/templates/app.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: statements
+  namespace: apps
+spec:
+  selector:
+    app: statements
+  ports:
+  - port: 9000
+    targetPort: 9000
+---
+# Source: app/templates/app.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web
+  namespace: apps
+spec:
+  podSelector:
+    matchLabels:
+      app: web
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app: statements
+    ports:
+    - protocol: TCP
+      port: 9000
+---
+# Source: app/templates/app.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api.v1
+  namespace: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api-dotted
+  template:
+    metadata:
+      labels:
+        app: api-dotted
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: api
+        image: registry.example/api@sha256:d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1
+---
+# Source: app/templates/app.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-v1
+  namespace: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api-dashed
+  template:
+    metadata:
+      labels:
+        app: api-dashed
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: api
+        image: registry.example/api@sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+---
+# Source: app/templates/app.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: worker
+        image: registry.example/worker@sha256:f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1

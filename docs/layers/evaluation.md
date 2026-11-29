@@ -120,7 +120,11 @@ computes it. A contract with one row has a row for each of its KPIs (`credential
 
 The counts of `cloudspec check --json` (`kpis`, the findings per rule, violations and warnings)
 are rows too, one per rule with the rule's name as `id`, `status: checked`, `block: architecture`,
-direction `lower` and `gate: false`: `valid` decides whether a document passes, not a count. A
+direction `lower` and `gate: false`: `valid` decides whether a document passes, not a count.
+Three more rows of `status: checked` are the KPIs the check measures on an architecture, each
+`gate: false`: `requested_cpu` and `requested_memory` (the claims of every instance, `lower`) and
+`spread_headroom` (the instances left when each workload's fullest failure domain fails,
+summed, `higher`); [KPIs of the check](../cli.md#kpis-of-the-check) defines them. A
 test fails when `check --json` or `simulate` reports a KPI with no row whose direction is `higher`
 or `lower`. metaspec reads the goal of a search from `direction` and `gate`; the pack manifest
 that maps the words `higher` and `lower` is metaspec's, not this repository's.

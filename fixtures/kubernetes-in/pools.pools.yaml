@@ -1,0 +1,23 @@
+format: cloudspec-architecture/2
+architecture: pools
+summary: The node pools translate kubernetes --pools reads for fixtures/kubernetes-in/pools.
+parts:
+  general:
+    kind: node_pool
+    machine_type: standard-4
+    desired_size: 2
+    arch: amd64
+    zones: [zone-a]
+  fast:
+    kind: node_pool
+    machine_type: standard-8
+    desired_size: 2
+    arch: amd64
+    zones: [zone-a]
+  batch:
+    kind: node_pool
+    machine_type: standard-4
+    desired_size: 1
+    arch: amd64
+    zones: [zone-a]
+    label_value: batch-nodes

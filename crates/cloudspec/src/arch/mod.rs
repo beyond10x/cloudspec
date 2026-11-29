@@ -5,6 +5,9 @@
 //!
 //! - `format_retired`: a `cloudspec-architecture/1` document, the one violation it gets;
 //! - `part_block_removed`: a part that writes `block`, the message naming the `kind` to write;
+//! - `part_name_form`: a part whose name is no RFC 1123 label (1 to 63 lower-case letters,
+//!   digits and `-`, a letter or a digit at either end), which no target can give a container or
+//!   a label value (`story:part-name-form`);
 //! - `unknown_block`: a part's kind is no kind of the format, so it has no block; an external part
 //!   may keep a kind of its source (it is never deployed), with only the fields every part has and
 //!   `variant`;
@@ -56,6 +59,8 @@
 //!   `single_point_of_failure` with each part's blast radius, in `journeys.rs`. A finding is a
 //!   warning (`gate: false`, in `warnings`), a violation with `--strict`;
 //! - `service_form`: a part's `service` figures of another form, in `service.rs`;
+//! - `tier_direction`: a link from a part in a lower tier up to a part in a higher one, and
+//!   `unknown_value` for a `tier` of no declared tier or `tiers` of another form, in `tiers.rs`;
 //! - the rules on what a part emits and where each signal goes (`telemetry_route_unknown`,
 //!   `telemetry_route_kind`, `metric_measure_unknown`, `metric_from_unknown`,
 //!   `trace_sampling_missing`, `scale_signal_unknown`, and `unknown_value` for another form of
@@ -76,6 +81,9 @@
 //! contract. Fields are checked one level deep: a part's or a link's own fields, not the members
 //! of their values. A `cloudspec-contract/1` document given to `cloudspec check` is checked for
 //! its form alone (`contract_form`).
+//!
+//! `kpis` counts the findings per rule; on an architecture it also holds the measured KPIs,
+//! `requested_cpu`, `requested_memory` and `spread_headroom` (`measured.rs`).
 
 mod binding;
 mod contracts;
@@ -86,6 +94,7 @@ pub mod groups;
 pub mod journeys;
 mod known;
 mod load;
+pub mod measured;
 pub mod pools;
 mod ports;
 mod remote;
@@ -93,6 +102,7 @@ mod routes;
 mod rules;
 mod service;
 mod telemetry;
+pub mod tiers;
 
 pub use binding::apply_programs;
 pub use journeys::link_named;
@@ -113,9 +123,10 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 93] = [
+pub const RULES: [&str; 95] = [
     "format_retired",
     "part_block_removed",
+    "part_name_form",
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -170,6 +181,7 @@ pub const RULES: [&str; 93] = [
     "scale_signal_unknown",
     "telemetry_route_unknown",
     "telemetry_route_kind",
+    "tier_direction",
     "device_kind_unknown",
     "device_count_invalid",
     "ess_package_form",
@@ -208,6 +220,9 @@ pub const RULES: [&str; 93] = [
     "program_file_relative",
     "program_given_twice",
 ];
+
+/// The form of a part name (`part_name_form`, `story:part-name-form`).
+const PART_NAME_RULE: &str = "an RFC 1123 label, 1 to 63 lower-case letters, digits and `-`, beginning and ending with a letter or a digit (cloud.shared.ComponentName): the name a target gives the part's container and its label values";
 
 pub const DOCUMENT: &str = "cloudspec-architecture/2";
 /// The version before parts named their kind alone: refused as `format_retired`.
@@ -263,8 +278,12 @@ pub struct FileReport {
     /// With `--known`: the entries of the list for this document the check no longer reports.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stale: Option<Vec<known::Stale>>,
+    /// The count per rule and, on an architecture, the measured KPIs (`measured.rs`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kpis: Option<BTreeMap<&'static str, usize>>,
+    /// Per measured KPI that counted a workload 0 for want of a claim: the workloads, named.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kpi_notes: Option<BTreeMap<&'static str, String>>,
     /// The journeys, what the check judged and each part's blast radius; only on a document that
     /// declares `journeys`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -300,6 +319,7 @@ impl FileReport {
             known: None,
             stale: None,
             kpis: None,
+            kpi_notes: None,
             resilience: None,
             load: None,
             binding: None,
@@ -523,12 +543,24 @@ fn check_document(
             );
         }
     }
+    tiers::document(&mut c, name, doc);
+    let order = tiers::declared(doc);
     let named = contracts::named(&mut c, name, doc, base, repositories);
     let parts = entries(doc.get("parts"));
     let names: BTreeSet<&str> = parts.iter().map(|(n, _)| *n).collect();
 
     for (pn, p) in &parts {
         let pp = format!("parts.{pn}");
+        if !crate::config::part_name(pn) {
+            c.add(
+                "part_name_form",
+                pn,
+                &pp,
+                format!(
+                    "{pp}: part {pn} is no RFC 1123 label; a part is named by {PART_NAME_RULE}"
+                ),
+            );
+        }
         let kind = str_at(p, &["kind"]);
         let external = p.get("external").and_then(Value::as_bool) == Some(true);
         if let Some(old) = p.get("block") {
@@ -612,6 +644,7 @@ fn check_document(
         devices::part(&mut c, pn, p);
         telemetry::part(&mut c, pn, p, base);
         groups::provides(&mut c, &named, pn, p, &parts);
+        tiers::part(&mut c, doc, &order, pn, p);
         for k in ["in", "per"] {
             if let Some(v) = p.get(k) {
                 let target = text(v).unwrap_or_default();
@@ -682,6 +715,7 @@ fn check_document(
         rules::link(&mut c, &lp, &subject, l, &parts);
         journeys::link(&mut c, &lp, &subject, l, &names);
         telemetry::link(&mut c, &lp, &subject, l);
+        tiers::link(&mut c, &order, &lp, &subject, l, &parts);
         let key: Vec<String> = [
             "from",
             "to",
@@ -803,6 +837,12 @@ fn report_of(file: &str, doc: &Value, strict: bool, with: With) -> FileReport {
     for v in &found {
         *kpis.entry(v.rule).or_default() += 1;
     }
+    let mut kpi_notes = None;
+    if str_at(doc, &["format"]) == Some(DOCUMENT) {
+        let (measured, notes) = measured::measure(doc);
+        kpis.extend(measured);
+        kpi_notes = (!notes.is_empty()).then_some(notes);
+    }
     let (mut violations, mut warnings): (Vec<Violation>, Vec<Violation>) =
         found.into_iter().partition(|v| v.gate);
     if strict {
@@ -829,6 +869,7 @@ fn report_of(file: &str, doc: &Value, strict: bool, with: With) -> FileReport {
         known: None,
         stale: None,
         kpis: Some(kpis),
+        kpi_notes,
         resilience,
         load: None,
         binding: None,

@@ -1,0 +1,89 @@
+format: cloudspec-architecture/2
+architecture: tiers
+summary: A hand-written neutral shop ordered in four tiers, edge, application, domain and data, top first. Every link flows from a tier to the same tier or a lower one. The group storefront is in the application tier and the group ordering in the domain tier, so the parts in them are too; the search index and the volume of the orders name the data tier themselves. The customer names no tier. Tiers have no runtime meaning, so generate kubernetes and generate weft give the same output with the tiers stripped.
+tiers:
+- name: edge
+  summary: What faces the customer
+- name: application
+  summary: The pages and the requests they make
+- name: domain
+  summary: The rules of the shop
+- name: data
+  summary: Where the records are kept
+parts:
+  shop:
+    kind: scope
+  storefront:
+    kind: group
+    summary: What a customer browses
+    in: shop
+    tier: application
+  ordering:
+    kind: group
+    summary: Orders and payments
+    in: shop
+    tier: domain
+  customer:
+    kind: human
+    external: true
+  gateway:
+    kind: service
+    in: shop
+    tier: edge
+    replicas: 1
+    image: registry.example/gateway@sha256:2121212121212121212121212121212121212121212121212121212121212121
+    ports:
+    - 8080
+  web:
+    kind: service
+    in: storefront
+    replicas: 1
+    image: registry.example/web@sha256:2222222222222222222222222222222222222222222222222222222222222222
+    ports:
+    - 8080
+  search:
+    kind: service
+    in: storefront
+    replicas: 1
+    image: registry.example/search@sha256:2323232323232323232323232323232323232323232323232323232323232323
+    ports:
+    - 8080
+  search-index:
+    kind: service
+    in: shop
+    tier: data
+    replicas: 1
+    image: registry.example/search-index@sha256:2424242424242424242424242424242424242424242424242424242424242424
+    ports:
+    - 9200
+  orders:
+    kind: service
+    in: ordering
+    replicas: 1
+    image: registry.example/orders@sha256:2525252525252525252525252525252525252525252525252525252525252525
+    ports:
+    - 8080
+  payments:
+    kind: service
+    in: ordering
+    replicas: 1
+    image: registry.example/payments@sha256:2626262626262626262626262626262626262626262626262626262626262626
+    ports:
+    - 8080
+  orders-data:
+    kind: volume
+    per: orders
+    tier: data
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+links:
+- {from: customer, to: gateway, carries: http, protocol: http}
+- {from: gateway, to: web, carries: http, protocol: http}
+- {from: web, to: search, carries: http, protocol: http}
+- {from: search, to: search-index, carries: http, protocol: http}
+- {from: web, to: orders, carries: http, protocol: http}
+- {from: orders, to: payments, carries: http, protocol: http}
+border:
+- gateway

@@ -1,0 +1,48 @@
+type: ess-scenario/6
+domain: cloud.architecture
+scenario: architecture-create-tier-rank-taken
+summary: Two tiers of a formation never share a place in the order; a tier at a place another holds is refused and nothing is created.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop, platform: false}
+      state: Open
+  - instance: formation
+    entity: cloud.architecture.Formation
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000f1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        name: shop
+        internal_domain: shop.internal
+        quota_slice: []
+        zones: []
+        parity: []
+        journeys: []
+      state: Active
+  - instance: edge
+    entity: cloud.architecture.Tier
+    setup:
+      identity: 00000000-0000-4000-8000-000000000e01
+      fields:
+        formation_id: 00000000-0000-4000-8000-0000000000f1
+        name: edge
+        summary: What faces the customer
+        rank: 0
+      state: Declared
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.architecture.CreateTier
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      formation_id: {$instance: formation}
+      scope_id: {$instance: scope}
+      name: data
+      summary: Where the records are kept
+      rank: 0
+    outcome: rank-taken
+    error: {name: cloud.architecture.TierRankTaken}
+    no_events: [cloud.architecture.TierCreated]

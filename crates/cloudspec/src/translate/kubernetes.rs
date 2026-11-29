@@ -18,7 +18,11 @@
 //!   of its workloads names a pool (`node.pool`, below), the scope allows those pools
 //!   (`placement.pools`, in the order the workloads first name them) and each workload keeps its
 //!   own;
-//! - a workload object is a `workloads` part of kind `service`, named after the object: a
+//! - a workload object is a `workloads` part of kind `service`, named after the object, a name
+//!   that is no RFC 1123 label (a dot, over 63 characters) under its label as a Secret name
+//!   ([`label_of`], `story:part-name-form`, `docs/layers/kubernetes-manifests.md` § Part names),
+//!   its entry a loss with `renamed`, and two workloads of one label refused
+//!   (`part_name_collision`): a
 //!   Deployment or a StatefulSet of shape `service` (`replicas`), a DaemonSet of shape `daemon` (no
 //!   `replicas`), a Job of shape `job` (`replicas` its `parallelism`), a CronJob of shape `schedule`
 //!   with its `schedule` as `calendar`. Of the pod: the first container (a second one, a sidecar,
@@ -35,7 +39,10 @@
 //!   `nodeSelector` and the one term of a required node affinity on `kubernetes.io/arch` as
 //!   `node.arch` and on `cloudspec/pool` (the label `generate kubernetes` writes) as `node.pool`,
 //!   with `--pools` the pool whose `label_value` the value is (`story:pool-label-value`, a value
-//!   no pool declares a loss naming it), any other node label (a provider's node group) a loss; its tolerations as `tolerations`;
+//!   no pool declares a loss naming it, refused as `pool_undeclared` under `--strict-pools`), the
+//!   pool of the first `--node-group-label` in the order given whose value a pool declares
+//!   (`story:translate-strict-pools`), any other node label (a provider's node group) a loss; its
+//!   tolerations as `tolerations`;
 //!   `hostNetwork: true` as `network: host`, the binding grant it needs listed once in the
 //!   coverage (`binding: grants.host_network`, with loss: no binding is written);
 //!   `automountServiceAccountToken: true` (on the pod, else on its ServiceAccount) as a need on
@@ -62,7 +69,7 @@
 //!   makes the container's UDP ports of that run one `udp_range`;
 //! - a ConfigMap, a Secret and a ServiceAccount are listed with the workloads that read them; a
 //!   Secret's values are never read. A Secret name that is no DNS label (a dot, over 63
-//!   characters) is written under its label ([`secret_label`], `story:translate-secret-names`,
+//!   characters) is written under its label ([`label_of`], `story:translate-secret-names`,
 //!   `docs/layers/kubernetes-manifests.md` § Secret names), the Secret's entry a loss with
 //!   `renamed`; two names of one label in a namespace are refused (`secret_name_collision`) and
 //!   no reference to either is written.
@@ -101,11 +108,13 @@ const POOL_LABEL: &str = "cloudspec/pool";
 
 /// What the command line adds to a run: the namespace of an object that names none (`default`
 /// when not given), the node labels whose value is a pool (`--node-group-label`), and the node
-/// pools of `--pools <architecture>` as (label value, pool name) (`story:pool-label-value`).
+/// pools of `--pools <architecture>` as (label value, pool name) (`story:pool-label-value`), and
+/// whether a value no pool declares is refused (`--strict-pools`, `story:translate-strict-pools`).
 pub struct Options {
     pub namespace: String,
     pub node_group_labels: Vec<String>,
     pub pools: Option<Vec<(String, String)>>,
+    pub strict_pools: bool,
 }
 
 impl Default for Options {
@@ -114,6 +123,7 @@ impl Default for Options {
             namespace: "default".into(),
             node_group_labels: Vec::new(),
             pools: None,
+            strict_pools: false,
         }
     }
 }
@@ -391,8 +401,9 @@ struct SecretRef {
     site: SecretSite,
 }
 
-/// What a Secret name of the source is written as (`story:translate-secret-names`).
-enum SecretLabel {
+/// What a Secret name or a workload name of the source is written as
+/// (`story:translate-secret-names`, `story:part-name-form`).
+enum Label {
     /// A DNS label: written as it is.
     Kept,
     /// Written under the derived label.
@@ -401,10 +412,10 @@ enum SecretLabel {
     Refused { rule: &'static str, note: String },
 }
 
-/// The label of a Secret name: dots become `-`, and a name still over 63 characters is cut to 54
-/// characters, `-` and the first 8 hex digits of the SHA-256 of the original name. A name that is
-/// a DNS label already is its own label.
-fn secret_label(name: &str) -> String {
+/// The label of a Secret name or a workload name: dots become `-`, and a name still over 63
+/// characters is cut to 54 characters, `-` and the first 8 hex digits of the SHA-256 of the
+/// original name. A name that is a DNS label already is its own label.
+fn label_of(name: &str) -> String {
     let dashed = name.replace('.', "-");
     if dashed.chars().count() <= 63 {
         return dashed;
@@ -441,12 +452,16 @@ struct Tr<'a> {
     groups: Vec<String>,
     /// The node pools of `--pools`, as (label value, pool name).
     pools: Option<Vec<(String, String)>>,
+    /// A pool label value no pool of `--pools` declares is refused (`--strict-pools`).
+    strict_pools: bool,
     /// The namespace of the objects that name none.
     namespace: String,
     /// What each Secret a workload names is written as, by namespace and name.
-    secret_labels: BTreeMap<(String, String), SecretLabel>,
+    secret_labels: BTreeMap<(String, String), Label>,
     /// The Secret objects of the input, by namespace and name.
     secret_objects: BTreeSet<(String, String)>,
+    /// What each workload's name is written as, by object (`story:part-name-form`).
+    part_labels: BTreeMap<String, Label>,
 }
 
 /// The architecture of the objects and the coverage step. `name` is the architecture's name.
@@ -460,6 +475,7 @@ pub fn translate(
         digest,
         groups: opts.node_group_labels.clone(),
         pools: opts.pools.clone(),
+        strict_pools: opts.strict_pools,
         namespace: opts.namespace.clone(),
         step: Step::new(STEP, FORMAT, digest),
         taken: BTreeMap::new(),
@@ -476,6 +492,7 @@ pub fn translate(
         endpoints: Vec::new(),
         secret_labels: BTreeMap::new(),
         secret_objects: BTreeSet::new(),
+        part_labels: BTreeMap::new(),
     };
     let table = kinds::get()?;
     t.step.mapped(
@@ -580,7 +597,9 @@ pub fn translate(
     for o in group("scope") {
         t.scope(&o.name, Some(o));
     }
-    for (o, shape) in by.get("workloads.service").cloned().unwrap_or_default() {
+    let workloads = by.get("workloads.service").cloned().unwrap_or_default();
+    t.part_names(workloads.iter().map(|(o, _)| *o));
+    for (o, shape) in workloads {
         t.workload(o, shape.unwrap_or("service"));
     }
     for o in group("workloads.service.ports") {
@@ -628,6 +647,49 @@ impl<'a> Tr<'a> {
         true
     }
 
+    /// The part names of the workload objects (`story:part-name-form`): a DNS label is written
+    /// as it is, any other name under its label ([`label_of`]), as a Secret name is. Two
+    /// workloads of one label, one of them renamed, are refused by name
+    /// (`part_name_collision`), and a name whose label is still no DNS label (`part_name_form`).
+    /// Two workloads of one name that is a label already are [`Tr::take`]'s.
+    fn part_names<'o>(&mut self, objs: impl Iterator<Item = &'o Obj>) {
+        let mut by_label: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+        for o in objs {
+            by_label
+                .entry(label_of(&o.name))
+                .or_default()
+                .push((o.name.clone(), o.id()));
+        }
+        for (label, mut named) in by_label {
+            named.sort();
+            let renamed = named.iter().any(|(n, _)| *n != label);
+            let names: Vec<&str> = named.iter().map(|(n, _)| n.as_str()).collect();
+            let ids: Vec<&str> = named.iter().map(|(_, id)| id.as_str()).collect();
+            for (name, id) in &named {
+                let l = if !crate::config::part_name(&label) {
+                    Label::Refused {
+                        rule: "part_name_form",
+                        note: format!("workload {name}: its part name {label} (dots to `-`, cut to 63 characters) is no RFC 1123 label either; no part is written"),
+                    }
+                } else if named.len() > 1 && renamed {
+                    Label::Refused {
+                        rule: "part_name_collision",
+                        note: format!(
+                            "workloads {} ({}) give one part name {label}: a part name names one workload, so neither is written",
+                            names.join(", "),
+                            ids.join(", ")
+                        ),
+                    }
+                } else if label != *name {
+                    Label::Renamed(label.clone())
+                } else {
+                    Label::Kept
+                };
+                self.part_labels.insert(id.clone(), l);
+            }
+        }
+    }
+
     /// The scope of a namespace: from its Namespace object, else from the objects that name it.
     fn scope(&mut self, ns: &str, o: Option<&Obj>) {
         let id = o.map(Obj::id).unwrap_or_else(|| format!("namespace {ns}"));
@@ -670,7 +732,7 @@ impl<'a> Tr<'a> {
     }
 
     /// The Secret names the workloads name, per namespace (`story:translate-secret-names`): a
-    /// DNS label is written as it is, any other name under its label ([`secret_label`]). Two
+    /// DNS label is written as it is, any other name under its label ([`label_of`]). Two
     /// names of one label are refused by name (`secret_name_collision`), and a name with no
     /// label that is a DNS label (`secret_name_form`); no reference to a refused name is
     /// written, and each such reference maps with loss. Every other reference is written under
@@ -680,7 +742,7 @@ impl<'a> Tr<'a> {
         for (kind, ns, name) in self.uses.keys() {
             if kind == "Secret" {
                 by_label
-                    .entry((ns.clone(), secret_label(name)))
+                    .entry((ns.clone(), label_of(name)))
                     .or_default()
                     .push(name.clone());
             }
@@ -689,19 +751,19 @@ impl<'a> Tr<'a> {
             let all = originals.join(", ");
             for o in &originals {
                 let l = if !crate::config::secret_name(&label) {
-                    SecretLabel::Refused {
+                    Label::Refused {
                         rule: "secret_name_form",
                         note: format!("Secret {o}: its label {label} (dots to `-`, cut to 63 characters) is no DNS label either; no reference to it is written"),
                     }
                 } else if originals.len() > 1 {
-                    SecretLabel::Refused {
+                    Label::Refused {
                         rule: "secret_name_collision",
                         note: format!("Secrets {all} of namespace {ns} give one label {label}: a label names one Secret, so no reference to either is written"),
                     }
                 } else if label != *o {
-                    SecretLabel::Renamed(label.clone())
+                    Label::Renamed(label.clone())
                 } else {
-                    SecretLabel::Kept
+                    Label::Kept
                 };
                 self.secret_labels.insert((ns.clone(), o.clone()), l);
             }
@@ -712,8 +774,8 @@ impl<'a> Tr<'a> {
             let pp = format!("parts.{}", w.part);
             let ns = w.ns.clone();
             let written = |name: &str| match labels.get(&(ns.clone(), name.to_owned())) {
-                Some(SecretLabel::Renamed(l)) => Ok(l.clone()),
-                Some(SecretLabel::Refused { rule, .. }) => Err(*rule),
+                Some(Label::Renamed(l)) => Ok(l.clone()),
+                Some(Label::Refused { rule, .. }) => Err(*rule),
                 _ => Ok(name.to_owned()),
             };
             let mut file = 0;
@@ -795,8 +857,7 @@ impl<'a> Tr<'a> {
     fn secrets_not_given(&mut self) {
         let mut out = Vec::new();
         for ((ns, name), l) in &self.secret_labels {
-            if matches!(l, SecretLabel::Kept)
-                || self.secret_objects.contains(&(ns.clone(), name.clone()))
+            if matches!(l, Label::Kept) || self.secret_objects.contains(&(ns.clone(), name.clone()))
             {
                 continue;
             }
@@ -824,7 +885,7 @@ impl<'a> Tr<'a> {
     /// mapped, mapped with loss under its label, or refused by name.
     fn secret_entry(&mut self, id: &str, ns: &str, name: &str, to: &str, named: &str) {
         match self.secret_labels.get(&(ns.to_owned(), name.to_owned())) {
-            Some(SecretLabel::Renamed(label)) => {
+            Some(Label::Renamed(label)) => {
                 let label = label.clone();
                 self.step.loss(
                     id,
@@ -837,7 +898,7 @@ impl<'a> Tr<'a> {
                     label,
                 });
             }
-            Some(SecretLabel::Refused { rule, note }) => {
+            Some(Label::Refused { rule, note }) => {
                 let (rule, note) = (*rule, note.clone());
                 self.step.refuse(id, rule, &note);
             }
@@ -871,10 +932,19 @@ impl<'a> Tr<'a> {
             );
             return;
         };
-        if !self.take(&o.name, &id) {
+        let renamed = match self.part_labels.get(&id) {
+            Some(Label::Refused { rule, note }) => {
+                let (rule, note) = (*rule, note.clone());
+                self.step.refuse(&id, rule, &note);
+                return;
+            }
+            Some(Label::Renamed(label)) => Some(label.clone()),
+            _ => None,
+        };
+        let part = renamed.clone().unwrap_or_else(|| o.name.clone());
+        if !self.take(&part, &id) {
             return;
         }
-        let part = o.name.clone();
         let pp = format!("parts.{part}");
         let mut m = Mapping::new();
         m.insert(s("kind"), s("service"));
@@ -926,14 +996,29 @@ impl<'a> Tr<'a> {
                 m.get("replicas").and_then(Value::as_u64).unwrap_or(1)
             ),
         };
-        if bare {
-            self.step.loss(
-                &id,
-                Some(&pp),
-                &format!("{}: a service of one instance; a bare pod has no controller (Deployment, StatefulSet, DaemonSet, Job) that replaces it when it fails or its node goes", o.kind),
-            );
+        let note = if bare {
+            format!("{}: a service of one instance; a bare pod has no controller (Deployment, StatefulSet, DaemonSet, Job) that replaces it when it fails or its node goes", o.kind)
         } else {
-            self.step.mapped(&id, &pp, &format!("{}: {what}", o.kind));
+            format!("{}: {what}", o.kind)
+        };
+        match &renamed {
+            Some(label) => {
+                self.step.loss(
+                    &id,
+                    Some(&pp),
+                    &format!(
+                        "{note}; the name {} is no RFC 1123 label (part_name_form): written as {label}",
+                        o.name
+                    ),
+                );
+                self.step.rename(crate::cover::Renamed {
+                    kind: o.kind.clone(),
+                    original: o.name.clone(),
+                    label: label.clone(),
+                });
+            }
+            None if bare => self.step.loss(&id, Some(&pp), &note),
+            None => self.step.mapped(&id, &pp, &note),
         }
         let read_spec: &[&str] = &[
             "replicas",
@@ -1118,19 +1203,24 @@ impl<'a> Tr<'a> {
     }
 
     /// The node requirement: `nodeSelector` and the one term of a required node affinity on
-    /// `kubernetes.io/arch` (`node.arch`) and on the pool label `generate kubernetes` writes
-    /// (`node.pool`). Any other node label, a preferred affinity or a term of several choices is
-    /// a loss: a provider's node-group label is not read yet.
+    /// `kubernetes.io/arch` (`node.arch`) and on a pool label (`node.pool`): each label named
+    /// with `--node-group-label`, in the order given, then the label `generate kubernetes` writes
+    /// unless it was named. The workload is in the pool of the first pool label whose value a
+    /// pool declares (`story:translate-strict-pools`); a value no pool of `--pools` declares is a
+    /// loss, refused (`pool_undeclared`) under `--strict-pools`. Any other node label, a
+    /// preferred affinity or a term of several choices is a loss.
     fn node(&mut self, w: &mut Workload, pod: &Value, id: &str, pp: &str) {
-        let mut got: Vec<(&str, String, String)> = Vec::new();
+        let mut got: Vec<(&str, String, String, String)> = Vec::new();
         let groups = self.groups.clone();
         let pool_key = |k: &str| k == POOL_LABEL || groups.iter().any(|g| g == k);
+        // The place of a pool label in the order of the pool labels.
+        let rank = |k: &str| groups.iter().position(|g| g == k).unwrap_or(groups.len());
         let other_label = "a node label that is neither the processor (kubernetes.io/arch), the pool label cloudspec/pool generate kubernetes writes, nor a node-group label named with --node-group-label <key>: not read";
         for (k, v) in entries(pod.get("nodeSelector")) {
             let obj = format!("{id}: nodeSelector.{k}");
             match (k, text(v)) {
-                (ARCH_LABEL, Some(a)) => got.push(("arch", a, obj)),
-                (k, Some(p)) if pool_key(k) => got.push(("pool", p, obj)),
+                (ARCH_LABEL, Some(a)) => got.push(("arch", a, obj, ARCH_LABEL.into())),
+                (k, Some(p)) if pool_key(k) => got.push(("pool", p, obj, k.into())),
                 _ => self.step.loss(&obj, None, other_label),
             }
         }
@@ -1170,8 +1260,8 @@ impl<'a> Tr<'a> {
                         _ => None,
                     };
                     match (str_at(e, &["key"]), one) {
-                        (Some(ARCH_LABEL), Some(a)) => got.push(("arch", a, obj)),
-                        (Some(k), Some(p)) if pool_key(k) => got.push(("pool", p, obj)),
+                        (Some(ARCH_LABEL), Some(a)) => got.push(("arch", a, obj, ARCH_LABEL.into())),
+                        (Some(k), Some(p)) if pool_key(k) => got.push(("pool", p, obj, k.into())),
                         (Some(k), None) if k == ARCH_LABEL || pool_key(k) => self.step.loss(
                             &obj,
                             None,
@@ -1182,8 +1272,10 @@ impl<'a> Tr<'a> {
                 }
             }
         }
+        // The pool labels in their order; the entries of one label keep the order they were read.
+        got.sort_by_key(|(field, _, _, label)| if *field == "pool" { rank(label) } else { 0 });
         let mut node = Mapping::new();
-        for (field, value, obj) in got {
+        for (field, value, obj, label) in got {
             let mut via = None;
             let value = match (field, &self.pools) {
                 ("pool", Some(pools)) => match pools.iter().find(|(l, _)| *l == value) {
@@ -1193,14 +1285,25 @@ impl<'a> Tr<'a> {
                     }
                     None => {
                         let names: Vec<&str> = pools.iter().map(|(_, n)| n.as_str()).collect();
-                        self.step.loss(
-                            &obj,
-                            None,
-                            &format!(
-                                "pool label value {value}: no node pool of --pools declares it (label_value, else its name; pools: {}), so no pool is written",
-                                names.join(", ")
-                            ),
-                        );
+                        let names = names.join(", ");
+                        if self.strict_pools {
+                            self.step.refuse(
+                                &obj,
+                                "pool_undeclared",
+                                &format!(
+                                    "workload {} selects nodes by label {label} value {value}: no node pool of --pools declares the value (label_value, else its name; pools: {names}); refused under --strict-pools, so no pool is written for it",
+                                    w.part
+                                ),
+                            );
+                        } else {
+                            self.step.loss(
+                                &obj,
+                                None,
+                                &format!(
+                                    "pool label value {value}: no node pool of --pools declares it (label_value, else its name; pools: {names}), so no pool is written"
+                                ),
+                            );
+                        }
                         continue;
                     }
                 },
@@ -1221,10 +1324,15 @@ impl<'a> Tr<'a> {
                 }
                 Some(have) => {
                     let have = have.to_owned();
+                    let first = if field == "pool" {
+                        "the first is kept, by the order of the pool labels (each --node-group-label <key> as given, then cloudspec/pool)"
+                    } else {
+                        "the first is kept"
+                    };
                     self.step.loss(
                         &obj,
                         None,
-                        &format!("{field} {value} beside {field} {have}: the first is kept"),
+                        &format!("{field} {value} beside {field} {have}: {first}"),
                     );
                 }
                 None => {

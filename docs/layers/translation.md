@@ -7,8 +7,9 @@
   same every time, and the coverage entry of that object maps with loss and carries `renamed:
   {kind, original, label}`. Two names that would give one derived name are refused by name. A
   refused object is left out and the rest is written; only a result the check refuses as a whole
-  writes nothing. The one such mapping today: a Secret name of rendered Kubernetes manifests
-  ([Secret names](kubernetes-manifests.md#secret-names)).
+  writes nothing. Such mappings today, of rendered Kubernetes manifests: a Secret name
+  ([Secret names](kubernetes-manifests.md#secret-names)) and a workload name, written as its
+  part's name ([Part names](kubernetes-manifests.md#part-names)).
 
 ## 11. Weft submission
 

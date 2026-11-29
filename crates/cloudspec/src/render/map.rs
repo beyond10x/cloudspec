@@ -28,6 +28,12 @@
 //!   `region_collapsed_empty`. The panel "Groups" lists each group with its place, whether it is
 //!   top-level, its number of parts and its summary; the panel "Links between groups" sums the
 //!   links as the collapsed page draws them, by top-level group (`group_links`).
+//! - With `tiers` (`docs/layers/composition.md` § Tiers), the bands are the tiers instead, one per
+//!   declared tier, top first, then "no tier" for the nodes of none (`super::tiers`): a node sits
+//!   in the band of its tier and names it in a badge `tier` (`on: panel`), and the scopes and
+//!   groups nest inside each band that holds a workload in them, a region of a container in a
+//!   further band named `<container>@<band id>`. The panel "Tiers" lists each tier with its
+//!   summary and number of parts.
 //! - With a binding, one node of group `binding` in the band of layer 10: its name, the runtime
 //!   of each role, the image_build provider, the target's registry or images.
 //! - Every other part is a node of a group: `workload`, `stream`, `need` (a part whose block is a
@@ -319,7 +325,7 @@ fn properties(p: &Value, border: bool) -> Vec<Badge> {
 /// One region of the page. `collapsed`: whether the renderer draws it closed by default, as one
 /// card that opens in place, its edges merged per pair of visible ends with their count; true for
 /// each top-level group until [`open_empty`] clears it on a group that holds no node.
-fn region(
+pub(super) fn region(
     id: &str,
     label: &str,
     inside: String,
@@ -770,6 +776,29 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
     let band_ids: BTreeMap<Option<u32>, String> =
         present.iter().map(|&l| (l, free_id(l, &taken))).collect();
     let band_of = |l: Option<u32>| band_ids[&l].clone();
+    // With tiers, the bands are the tiers instead of the layers.
+    let held: Vec<(&str, &str)> = parts
+        .iter()
+        .filter(|(_, p)| layer_of(p) == Some(layers::WORKLOADS))
+        .filter_map(|(n, p)| {
+            str_at(p, &["in"])
+                .filter(|i| is_container(i))
+                .map(|h| (*n, h))
+        })
+        .collect();
+    let tiered = super::tiers::Bands::of(
+        arch,
+        &all,
+        &parts,
+        &containers,
+        &held,
+        inputs.binding.is_some(),
+        &taken,
+    );
+    let band_of_part = |n: &str, l: Option<u32>| match &tiered {
+        Some(t) => t.band_of(n),
+        None => band_of(l),
+    };
 
     let mut nodes = Vec::new();
     for (n, p) in &parts {
@@ -778,7 +807,10 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
         badges.insert(1, badge("layer", layers::band_label(layer)));
         let holder = str_at(p, &["in"]).filter(|i| is_container(i));
         let region = match holder {
-            Some(s) if layer == Some(layers::WORKLOADS) => s.to_string(),
+            Some(s) if layer == Some(layers::WORKLOADS) => match &tiered {
+                Some(t) => t.region_of(n, s),
+                None => s.to_string(),
+            },
             Some(_) => {
                 // A part of another layer stays in its band and names the scope and the group it
                 // sits in: the first container above it that is no group, and the nearest group.
@@ -797,10 +829,13 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                 if let Some(g) = inner.first() {
                     badges.insert(at, badge("group", (*g).into()));
                 }
-                band_of(layer)
+                band_of_part(n, layer)
             }
-            None => band_of(layer),
+            None => band_of_part(n, layer),
         };
+        if let Some(tier) = tiered.as_ref().and_then(|t| t.tier(n)) {
+            badges.insert(2, badge("tier", tier.into()));
+        }
         nodes.push(Node {
             id: (*n).into(),
             label: (*n).into(),
@@ -810,7 +845,11 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
         });
     }
     if let Some(b) = inputs.binding {
-        nodes.push(binding_node(b, band_of(Some(layers::BINDING))));
+        let band = match &tiered {
+            Some(t) => t.untiered(),
+            None => band_of(Some(layers::BINDING)),
+        };
+        nodes.push(binding_node(b, band));
     }
     let common = shared(&mut nodes);
     let layer_by_node: BTreeMap<String, Option<u32>> = parts
@@ -822,23 +861,26 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                 .map(|(n, _)| ((*n).to_string(), Some(layers::SCOPE))),
         )
         .collect();
-    let mut bands: Vec<Region> = present
-        .iter()
-        .map(|&l| {
-            region(
-                &band_of(l),
-                &layers::band_name(l),
-                layers::band_in(l),
-                None,
-                if l == Some(scope_layer) {
-                    regions(&containers, &all, None, &layers::band_name(l))
-                } else {
-                    Vec::new()
-                },
-                false,
-            )
-        })
-        .collect();
+    let mut bands: Vec<Region> = match &tiered {
+        Some(t) => t.regions(&containers, &all),
+        None => present
+            .iter()
+            .map(|&l| {
+                region(
+                    &band_of(l),
+                    &layers::band_name(l),
+                    layers::band_in(l),
+                    None,
+                    if l == Some(scope_layer) {
+                        regions(&containers, &all, None, &layers::band_name(l))
+                    } else {
+                        Vec::new()
+                    },
+                    false,
+                )
+            })
+            .collect(),
+    };
     open_empty(&mut bands, &nodes);
     let mut region_list = Vec::new();
     region_ids(&bands, &mut region_list);
@@ -1104,6 +1146,7 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
     }
     panels.extend(group_links(&all, links));
     panels.extend(groups_panel(&all));
+    panels.extend(tiered.as_ref().map(|t| t.panel(&parts)));
     if !link_rows.is_empty() {
         panels.push(Panel {
             title: "Links".into(),
