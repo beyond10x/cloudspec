@@ -130,8 +130,10 @@ new code is written before the specification of what it implements.
   `architectures/journeys.yaml`; a rule that reads a binding (`--binding`) has its binding beside
   as `<rule>.binding.yaml`. A reader of the architectures takes `architectures/*.yaml`
   without `*.binding.yaml`, `*.contract.yaml` and `*.load.yaml`. A
-  test fails when a rule has no broken file or a hand-written architecture lies under
-  `fixtures/cloudspec/`. Layout and fields: `docs/layers.md` § Layout.
+  test fails when a rule has no broken file, a hand-written architecture lies under
+  `fixtures/cloudspec/`, or no architecture carries a value a search may change (`{value,
+  vary}`; metaspec's search refuses a pack without one; `journeys.yaml` marks replicas).
+  Layout and fields: `docs/layers.md` § Layout.
 - `ux/`: the UI check of the documentation site (§ Documents).
 - `fixtures/`: `agenticspec/` (input bundles with `SHA256SUMS`; a bundle copied from agenticspec
   has a `SOURCE` file with the repository and commit), `kubernetes-in/` (rendered manifests

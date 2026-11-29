@@ -195,7 +195,7 @@ fn name_of(p: &Path) -> String {
 const BESIDE_SUFFIXES: [&str; 3] = [".binding.yaml", ".contract.yaml", ".load.yaml"];
 
 /// A file name of an architecture: `.yaml` without a suffix of [`BESIDE_SUFFIXES`].
-fn is_architecture(name: &str) -> bool {
+pub(super) fn is_architecture(name: &str) -> bool {
     name.ends_with(".yaml") && !BESIDE_SUFFIXES.iter().any(|s| name.ends_with(s))
 }
 

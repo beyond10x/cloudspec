@@ -1,6 +1,6 @@
 format: cloudspec-architecture/2
 architecture: journeys
-summary: A shop a customer browses and checks out in, the two journeys of the architecture. The check finds each kind of single point of failure once, on checkout a cart of one instance and orders whose three instances are not required to spread, on browse a search that holds a volume of its own per instance, and none on the gateway, whose two instances are spread over nodes. The optional link to reviews and the fallback of payments to the ledger stop the blast radius. Payments carries service figures of its own, slower and less reliable than its block's default, and journeys.load.yaml beside it is a load profile of both journeys. generate kubernetes writes each spread (fixtures/kubernetes/journeys).
+summary: A shop a customer browses and checks out in, the two journeys of the architecture. The check finds each kind of single point of failure once, on checkout a cart of one instance and orders whose three instances are not required to spread, on browse a search that holds a volume of its own per instance, and none on the gateway, whose two instances are spread over nodes. The optional link to reviews and the fallback of payments to the ledger stop the blast radius. Payments carries service figures of its own, slower and less reliable than its block's default, and journeys.load.yaml beside it is a load profile of both journeys. A search may change the replicas of search, from 3 to 6, and of payments, 2, 3 or 4. generate kubernetes writes each spread (fixtures/kubernetes/journeys).
 parts:
   shop:
     kind: scope
@@ -19,7 +19,7 @@ parts:
   search:
     kind: service
     in: shop
-    replicas: 3
+    replicas: {value: 3, vary: {min: 3, max: 6, step: 1}}
     spread: {over: zone, required: true}
     image: registry.example/search@sha256:0000000000000000000000000000000000000000000000000000000000000012
     claims: {cpu_millis: 200, memory_mib: 256}
@@ -60,7 +60,7 @@ parts:
   payments:
     kind: service
     in: shop
-    replicas: 2
+    replicas: {value: 2, vary: [2, 3, 4]}
     spread: {over: node, required: false}
     image: registry.example/payments@sha256:0000000000000000000000000000000000000000000000000000000000000016
     claims: {cpu_millis: 100, memory_mib: 64}

@@ -57,7 +57,10 @@ work on either side (`vision.md` § 15).
     `vary` in another form is no such value: it is judged as the field it is.
 
   Every file `architectures/<name>.yaml` is written by hand and passes the check;
-  `architectures/minimal.yaml` is the valid example the broken ones are made from. Beside an
+  `architectures/minimal.yaml` is the valid example the broken ones are made from. At least one
+  of them carries a value a search may change in a part or a link, and a test fails when none
+  does: `architectures/journeys.yaml` marks the replicas of search (`{min: 3, max: 6, step: 1}`)
+  and of payments (`[2, 3, 4]`), the parts its load profile drives. Beside an
   architecture lie the files it is used with, each with its own suffix, so a reader of the
   architectures takes `architectures/*.yaml` without them:
   - `<name>.binding.yaml`: the `--binding` file `generate`, `render` and `check` read with
@@ -233,5 +236,6 @@ work on either side (`vision.md` § 15).
   `extra` value that the type has gained. `format/SHA256SUMS` holds the digests of the table
   and of every file under `blocks/`; `task check:format` compares them without a build, so a
   change of `blocks/` fails the gate until `task format` has run and its diff was reviewed.
-- Unknown: whether metaspec's manifest declares two containment fields (`in` and `per`) for one
-  document class; orgspec uses `in` and agenticspec `per`.
+- metaspec's manifest takes both containment fields, `in` and `per`, for one document class, and
+  one part may carry both: part `sandbox` of `fixtures/render/shop.yaml` has `in: tenant-a` and
+  `per: agent`. orgspec uses `in` and agenticspec `per`.
