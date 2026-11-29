@@ -49,6 +49,7 @@ mod scratchdirs;
 mod secrets;
 mod simulate;
 mod spread;
+mod step_refusal;
 mod systemd;
 mod unitfiles;
 mod volumes;

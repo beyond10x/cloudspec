@@ -62,7 +62,7 @@ same name; `every` is the polling period a runtime may use.
 | `control` | `cloud.scheduling.ScaleRequestsOfFailedPools` | `cloud.scheduling.RecordScaleRefused` | `cloud.actors.ControlPlane` | `PT5S` |
 | `credential-pool` | `cloud.credentials.PendingSessions` | `cloud.credentials.BindSession` | `cloud.actors.Instance` | `PT1S` |
 
-- **Scale refusal** ([6. Platform](platform.md#scale-refusal)): a scale request open for a pool
+- **Scale refusal** ([6. Platform](platform.md#scale-refusal)): a scale-up open for a pool
   whose machine the provider could not make is refused with the provider's reason.
 - **Credential pool** ([8. Services](services.md#credential-pool)): a Pending session is bound,
   or held until the earliest reset, with no bind call.
@@ -73,11 +73,37 @@ which no view answers a row. A command that refuses a row leaves the row in its 
 interpreter stops after 64 rounds (`STEP_ROUNDS`) with an unsupported answer that names the bound
 and the views, never a silent stop. Each view above therefore holds only rows its command moves
 out: a refused scale request is `Refused`, a Pending session is `Bound` or `Held`. The scenarios
-`infrastructure-machine-failed-refuses-scale`, `credentials-step-*` and
-`credentials-bind-again-after-end` (`task check:spec`) send no refusal and no bind; the steps
-answer. A step's events are not claimed in the scenario step that started it: the scenarios read
-the outcome through the views.
+`infrastructure-machine-failed-refuses-scale`, `infrastructure-machine-failed-keeps-scale-down`,
+`credentials-step-*` and `credentials-bind-again-after-end` (`task check:spec`) send no refusal
+and no bind; the steps answer. A step's events are not claimed in the scenario step that started
+it: the scenarios read the outcome through the views.
 
-A runtime that serves `blocks/` runs each step, or refuses it by name. The ESS generators of
-0.99.18 refuse each step as `step_loop_deferred`, naming the form, component, command and actor;
-synthesis names each step as not yet synthesized.
+A runtime that serves `blocks/` runs each step or writes the record below for it. The ESS
+generators of 0.99.18 refuse each step as `step_loop_deferred`, naming the form, component, command
+and actor; synthesis names each step as not yet synthesized.
+
+### The record of a refused step
+
+For each step it does not run, a runtime writes one record, once, at start: one JSON line
+(`cloudspec-step-refusal/1`) on standard error, and the same object in its own status where it
+has one (a status endpoint or file). A step is run or named by this record, never left out
+silently.
+
+```json
+{"format":"cloudspec-step-refusal/1","component":"credential-pool","view":"cloud.credentials.PendingSessions","command":"cloud.credentials.BindSession","actor":"cloud.actors.Instance","every":"PT1S","reason":"step_loop_deferred"}
+```
+
+| key | value |
+|---|---|
+| `format` | `cloudspec-step-refusal/1` |
+| `component`, `view`, `command`, `actor`, `every` | the step as `blocks/components.yaml` declares it |
+| `reason` | why the runtime does not run it, a snake_case name: `step_loop_deferred` when its code comes from an ESS generator that refuses the step under that name |
+
+Every key is required and no other key is allowed. The JSON Schema is
+`crates/cloudspec/format/step-refusal.schema.json`; `fixtures/step-refusal/every-step.jsonl` holds
+the lines of a runtime that runs no step, one per step of the table at the top of § Level steps. The
+tests of `crates/cloudspec/tests/step_refusal/` check each line against what the schema declares
+(its `required` keys, no key outside `properties`, the `const` of `format`, string values and the
+`pattern` of `reason`) with no validator linked, pin those parts of the schema so check and schema
+cannot drift, refuse a line without `reason` or any other key, and compare the lines with the
+steps of `blocks/components.yaml`.
