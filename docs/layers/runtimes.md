@@ -8,14 +8,15 @@
 ## Bindings in the check
 
 `cloudspec check [--json] [--strict] [--load <profile>] --binding <file> <architecture>...`
-checks each architecture against one binding (layer 10) as well, and runs seven rules that read
+checks each architecture against one binding (layer 10) as well, and runs eight rules that read
 it (`crates/cloudspec/src/arch/binding.rs`). Without `--binding` they do not run: the report of an
 architecture lists them in `not_run` (`["binding_unknown_part", "certificate_missing",
-"program_command_empty", "program_file_relative", "program_given_twice", "program_part_kind",
-"session_without_channel"]`) and their counts in `kpis` stay 0; with it the report names the
-binding in `binding` and has no `not_run`. A binding that cannot be read, is not YAML or is not a
-mapping gives each file the error object, with `binding`. Admission has no code of its own for
-these rules in this repository; the checker's are the one implementation.
+"program_command_empty", "program_environment_name", "program_file_relative",
+"program_given_twice", "program_part_kind", "session_without_channel"]`) and their counts in
+`kpis` stay 0; with it the report names the binding in `binding` and has no `not_run`. A binding
+that cannot be read, is not YAML or is not a mapping gives each file the error object, with
+`binding`. Admission has no code of its own for these rules in this repository; the checker's are
+the one implementation.
 
 The binding fields these rules read:
 
@@ -24,7 +25,7 @@ The binding fields these rules read:
 | `sessions` | the transport of each session port: `[{part, port, transport, codecs?}]`; `transport` a name or a list joined by `+`; `codecs` the codecs the bound runtime or edge serves on it | `{part: agent, port: call, transport: [sip, rtp], codecs: [pcmu]}` |
 | `certificates` | the entry-point certificate of each public endpoint: `{<endpoint part>: <certificate>}`, `entry-point` or a certificate name; `entry-point`: the edge issues one for the endpoint; for one deployment, beside the endpoint's own `certificate` in the architecture (§ Endpoints below HTTP), which an architecture names once for every deployment | `{edge: entry-point}` |
 | `grants.host_network`, `image_build.images`, `local_images` | the parts they name (§ Hosts, § Image build, § 5 Frontends) | |
-| `programs` | the program of each process or snippet the architecture names none for: `{<part>: {command, environment_files?}}` (`docs/layers/hosts.md` § Programs) | `{pool: {command: [/usr/bin/true]}}` |
+| `programs` | the program of each process or snippet the architecture names none for: `{<part>: {command, environment?, environment_files?}}` (`docs/layers/hosts.md` § Programs) | `{pool: {command: [/usr/bin/true]}}` |
 
 A session port of the architecture may name `controls` (the control commands it handles) and
 `codecs` (the codecs it accepts). The transports a binding may pick, with the session blocks of
@@ -45,7 +46,8 @@ layer 0 each carries and its control commands (§ 0 Media sessions):
 | `program_part_kind` | a program for a part that is no process or snippet, or for an external part; environment files for a snippet | the part and its kind |
 | `program_command_empty` | a program with no command, or one that is no non-empty list of words with a non-empty first word | the part |
 | `program_file_relative` | an environment file of a program that is no absolute path, nor one under `${home}/` or `${runtime_dir}/` of a process run as `deployer` | the part and the path |
-| `program_given_twice` | a `command` or `environment_files` the part names and the binding's program gives too | the part and the field |
+| `program_environment_name` | an `environment` of a program that is no map, a variable name outside the POSIX form `[A-Z_][A-Z0-9_]*`, or a value that is no literal string | the part and the name |
+| `program_given_twice` | a `command` or `environment_files` the part names and the binding's program gives too, or a variable of `environment` the part sets as well | the part and the field or the variable |
 
 With `--batch` a binding is read beside each architecture, never one for every entry: generated
 architectures differ in their parts, so one binding would name parts most of them lack. `cloudspec

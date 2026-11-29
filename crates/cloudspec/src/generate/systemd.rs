@@ -91,8 +91,9 @@
 //! (`systemd_unit_unknown`; a unit of a part in another scope is listed as not selected).
 //! `ProtectSystem=` or `ProtectHome=` passed to a service is the protection setting that brings
 //! `ReadWritePaths=`. A binding's `programs` reaches this generator applied to the parts already
-//! (`arch::apply_programs`, run by `generate systemd` in `main.rs`): its `command` is `ExecStart=`
-//! and its `environment_files` are `EnvironmentFile=` lines, as the part's own would be.
+//! (`arch::apply_programs`, run by `generate systemd` in `main.rs`): its `command` is `ExecStart=`,
+//! each variable of its `environment` an `Environment=` line and its `environment_files` are
+//! `EnvironmentFile=` lines, as the part's own would be.
 //!
 //! Unlike the Kubernetes generator, the units that can be written are written when other parts are
 //! refused; the run then exits 1.

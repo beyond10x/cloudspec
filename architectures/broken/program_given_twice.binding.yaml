@@ -3,3 +3,4 @@ architecture: minimal
 programs:
   indexer:
     command: [/usr/bin/true, serve]
+    environment: {INDEXER_LOG: debug}

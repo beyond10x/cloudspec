@@ -54,6 +54,7 @@ program:
 | field | what | example |
 |---|---|---|
 | `command` | the program and all its arguments, as the part's `command` | `[/usr/bin/true, --listen, '127.0.0.1:8400']` |
+| `environment` | optional: plain variables, a map from a name of the POSIX form `[A-Z_][A-Z0-9_]*` to a literal string, set beside the part's own `environment` | `{MODELS_DIR: /srv/example/models}` |
 | `environment_files` | optional: absolute paths of files of variable assignments read at start, each as the part's `{path}` (required); `${home}/` or `${runtime_dir}/` on a process run as `deployer` (§ Paths of the deploying user) | `[/etc/example/pool.env]` |
 
 ```yaml
@@ -67,22 +68,33 @@ programs:
     environment_files: [/etc/example/pool.env]
   local-models:
     command: [/usr/bin/true, --listen, '127.0.0.1:8402']
+    environment: {MODELS_DIR: /srv/example/models}
 ```
+
+A secret never goes in `environment`: the binding is a plain file, and its values reach the
+submission and the unit file as written. A secret reaches a process through the secret-store port
+(a variable `{secret, key?}` of the part,
+[Environment, arguments and secret files](workloads.md#environment-arguments-and-secret-files))
+or an environment file.
 
 `check --binding` refuses by name: a program for a part the architecture lacks
 (`binding_unknown_part`); for a part that is no process or snippet, an external part, or
 environment files for a snippet (`program_part_kind`); no command, or one that is no non-empty
-list of words (`program_command_empty`); an environment file by a relative path
+list of words (`program_command_empty`); an `environment` that is no map, a variable name
+outside the POSIX form or a value that is no literal string, a number or a bool unquoted
+included (`program_environment_name`); an environment file by a relative path
 (`program_file_relative`); and a `command` or `environment_files` that the part names and the
-binding gives too (`program_given_twice`): a field comes from the architecture or from the
-binding, never from both.
+binding gives too, or a variable the part's `environment` sets and the binding's sets too
+(`program_given_twice`): a field or a variable comes from the architecture or from the binding,
+never from both.
 
 `generate weft --binding` and `generate systemd --binding` run that check first, then give each
-named part the binding's fields: weft receives the part with its `command` and
-`environment_files` (it reads the parts, never the binding); systemd writes them as
-`ExecStart=` and `EnvironmentFile=`. The coverage lists each such field with `source:
-binding`. A process with a command from neither is still refused (`weft_process_command`,
-`command_missing`). `generate kubernetes` does not read `programs`: it has no form for a
+named part the binding's fields: weft receives the part with its `command`, its
+`environment_files` and the binding's variables in its `environment`, after the part's own (it
+reads the parts, never the binding); systemd writes them as `ExecStart=`, `EnvironmentFile=` and
+one `Environment=` line per variable. The coverage lists each such field, and each variable as
+`parts.<part>.environment.<NAME>`, with `source: binding`. A process with a command from neither
+is still refused (`weft_process_command`, `command_missing`). `generate kubernetes` does not read `programs`: it has no form for a
 process. `fixtures/weft/model-gateway-host.binding.yaml` gives `architectures/model-gateway-host.yaml`
 placeholder programs; with it `generate weft` maps every part and `generate systemd` writes every
 unit.
