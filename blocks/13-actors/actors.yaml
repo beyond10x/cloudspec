@@ -132,6 +132,9 @@ actors:
       - cloud.artifacts.RegisterArtifact
       - cloud.artifacts.RevokeArtifact
       - cloud.claims.DeclareClaim
+      - cloud.claims.DeleteBucket
+      - cloud.claims.DeleteFilesystem
+      - cloud.claims.DeleteVolume
       - cloud.claims.ReleaseClaim
       - cloud.deployments.CreatePlan
       - cloud.deployments.DiscardPlan
@@ -164,9 +167,6 @@ actors:
       - cloud.resources.CreateBucket
       - cloud.resources.CreateFilesystem
       - cloud.resources.CreateVolume
-      - cloud.resources.DeleteBucket
-      - cloud.resources.DeleteFilesystem
-      - cloud.resources.DeleteVolume
       - cloud.resources.DeleteVolumeSnapshot
       - cloud.resources.RestoreVolume
       - cloud.resources.SnapshotVolume

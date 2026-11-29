@@ -1,0 +1,43 @@
+type: ess-scenario/6
+domain: cloud.claims
+scenario: claims-bucket-a-pending-claim-names-is-not-deleted
+summary: A bucket that a claim which is not Released names is in use, so it is not deleted.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop}
+      state: Open
+  - instance: bucket
+    entity: cloud.resources.Bucket
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000d1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        name: shop-assets
+      state: Available
+  - instance: claim
+    entity: cloud.claims.Claim
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000e1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        holder: {kind: instance, value: {instance_id: 00000000-0000-4000-8000-0000000000b1}}
+        class_name: bucket
+        amount: 1
+        sharing: SharedReadWrite
+        bucket_id: 00000000-0000-4000-8000-0000000000d1
+        egress_allow: []
+      state: Pending
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.claims.DeleteBucket
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      bucket_id: {$instance: bucket}
+      scope_id: {$instance: scope}
+    outcome: claimed
+    error: {name: cloud.claims.UnitInUse}
+    no_events: [cloud.resources.BucketDeleted]

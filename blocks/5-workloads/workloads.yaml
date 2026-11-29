@@ -826,9 +826,9 @@ entities:
       # Section 10 line 459 ("`Priority` and `Preemption`"); docs/open-questions.md "workloads
       # loops" (wave 4, decided): the workload names its priority class, given at definition, and
       # cloud.workloads.InstanceCreated carries it to the scheduler. The class is
-      # cloud.infrastructure.PriorityClass (layer 1; moved there in integration 2026-11-26), relation
-      # `priority_class` below. cloud.scheduling.SubmitSchedulingRequest refuses an unknown or
-      # retired one.
+      # cloud.infrastructure.PriorityClass (layer 2; moved there in integration 2026-11-26),
+      # relation `priority_class` below. cloud.scheduling.SubmitSchedulingRequest refuses an
+      # unknown or retired one.
       # OPEN: DefineWorkload does not check the class yet; a guard on `input.priority` (unknown,
       # retired) would refuse it at definition instead of at the first instance.
       - name: priority
@@ -2256,7 +2256,7 @@ commands:
         error: cloud.workloads.IsolationBelowMinimum
       # The artifact is held by the artifacts domain (weft.artifacts); an external check answers
       # after every check on this domain's own records.
-      # Kept external, though the fact is a row of weft.artifacts (layer 3): with these four as
+      # Kept external, though the fact is a row of cloud.artifacts (layer 4): with these four as
       # `when_related` guards on input.artifact_digest (validated: `kind != input.package_kind`
       # compares the two enums by variant), every scenario that arranges a Workload must also
       # arrange its Artifact, and synthesis of this domain's subset ran 40 minutes without an end
@@ -2633,7 +2633,7 @@ commands:
       - name: above-bounds
         when_subject: {predicate: scale_rule.max_replicas < input.replicas}
         error: cloud.workloads.ReplicasOutOfBounds
-      # Kept external: the spending budget is a fact of weft.metering (layer 8), above this layer.
+      # Kept external: the spending budget is a fact of weft.metering, no block of this system.
       - name: over-budget
         external: the scale step would take the scope past its spending budget
         when_subject: {predicate: replicas < input.replicas}
@@ -3585,7 +3585,7 @@ commands:
       - name: outstanding
         when_subject: {predicate: succeeded_tasks < parallelism}
         error: cloud.workloads.TasksOutstanding
-      # Every output is a row of weft.artifacts (layer 3), through the relation `output_artifacts`.
+      # Every output is a row of cloud.artifacts (layer 4), through the relation `output_artifacts`.
       - name: unknown-output
         when_related: {via: input.outputs, exists: false}
         error: cloud.workloads.ArtifactNotFound
@@ -4628,7 +4628,7 @@ commands:
       - name: no-such-snapshot
         unknown_instance: true
         error: cloud.workloads.NotFound
-      # The artifact the node wrote is a row of weft.artifacts (layer 3), relation `artifact`.
+      # The artifact the node wrote is a row of cloud.artifacts (layer 4), relation `artifact`.
       - name: no-artifact
         when_related: {via: input.artifact_digest, exists: false}
         error: cloud.workloads.ArtifactNotFound
