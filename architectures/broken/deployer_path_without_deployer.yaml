@@ -1,11 +1,10 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: minimal
 summary: minimal.yaml with one rule broken, a process daemon run as a named host user whose socket lies in the deploying user's runtime directory.
 parts:
   shop:
-    block: scope
+    kind: scope
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -17,7 +16,6 @@ parts:
     ports:
     - 8080
   indexer:
-    block: workloads
     kind: process
     shape: daemon
     in: shop
@@ -28,7 +26,6 @@ parts:
     - {name: control, unix: '${runtime_dir}/indexer/control.sock'}
     upgrade: restart
   data:
-    block: resources
     kind: volume
     per: api
     access: read_write_once
@@ -36,7 +33,6 @@ parts:
     sharing: exclusive
     mount: /data
   customer:
-    block: actors
     kind: human
     external: true
 links:

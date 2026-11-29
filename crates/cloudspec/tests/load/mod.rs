@@ -268,8 +268,8 @@ fn a_part_carries_service_figures_and_a_figure_of_another_form_is_refused() {
         "group-service",
         "groups.yaml",
         &[(
-            "block: group\n",
-            "block: group\n    service: {concurrency: 1}\n",
+            "kind: group\n",
+            "kind: group\n    service: {concurrency: 1}\n",
         )],
     );
     let run = cloudspec(&["check", "--json", &file]);

@@ -219,7 +219,7 @@
       "needed_by": [
         {
           "part": "web-entry",
-          "field": "kind"
+          "field": "visibility"
         },
         {
           "part": "api",
@@ -313,7 +313,7 @@
         },
         {
           "part": "queue",
-          "field": "block"
+          "field": "kind"
         }
       ]
     },

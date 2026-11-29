@@ -1,4 +1,4 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: lookup
 summary: One gateway that serves an operator and reads from two parts outside the deployment, a catalog reached at an address and a ledger reached by name.
 source:
@@ -7,13 +7,12 @@ source:
   path: architecture.document
 parts:
   edge:
-    block: scope
+    kind: scope
     source:
       format: agenticspec-deployment/1
       digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
       path: binding.name
   gateway:
-    block: workloads
     kind: service
     in: edge
     replicas: 1
@@ -44,7 +43,6 @@ parts:
       digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
       path: units.gateway
   operator:
-    block: actors
     kind: human
     external: true
     reach:
@@ -54,8 +52,8 @@ parts:
       digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
       path: architecture.document.parts.operator
   catalog:
-    block: tool
     kind: tool
+    variant: tool
     external: true
     reach:
       address: https://catalog.example:443
@@ -64,8 +62,8 @@ parts:
       digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
       path: architecture.document.parts.catalog
   ledger:
-    block: store
     kind: store
+    variant: store
     external: true
     reach:
       name: ledger

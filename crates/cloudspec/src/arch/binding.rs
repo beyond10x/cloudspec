@@ -8,10 +8,10 @@
 //!   port's contract, lacks a control command the port handles (`controls`), or serves none of
 //!   the codecs the port accepts (`codecs`, against the entry's `codecs`);
 //! - `certificate_missing`: a required in port of kind `public_channel` of a deployed workload
-//!   reached by a public endpoint of layer l7 (a link from a part of block `endpoints` with
-//!   `kind: public`, to the part, with no `to_port` or the port's name) whose own `certificate`
-//!   (`entry-point` or a certificate's name) is missing or empty and for which the binding's
-//!   `certificates` names none;
+//!   reached by a public endpoint of layer l7 (a link from a part of kind `endpoint` with
+//!   `visibility: public`, to the part, with no `to_port` or the port's name) whose own
+//!   `certificate` (`entry-point` or a certificate's name) is missing or empty and for which the
+//!   binding's `certificates` names none;
 //! - `binding_unknown_part`: a part the binding names that the architecture lacks (in
 //!   `sessions[].part`, `certificates`, `grants.host_network`, `image_build.images`,
 //!   `local_images`), or a port of `sessions[].port` the part does not declare.
@@ -25,6 +25,7 @@ use serde_norway::Value;
 
 use super::ports::contract_port;
 use super::Checker;
+use crate::arch::format::block_of;
 use crate::yaml::{entries, seq, str_at, text};
 
 /// The rules that read a binding, sorted, as `not_run` lists them.
@@ -75,8 +76,7 @@ const TRANSPORTS: [Transport; 5] = [
 const SESSION_BLOCKS: [&str; 3] = ["media_session", "text_session", "request_session"];
 
 fn workload(p: &Value) -> bool {
-    str_at(p, &["block"]) == Some("workloads")
-        && p.get("external").and_then(Value::as_bool) != Some(true)
+    block_of(p) == Some("workloads") && p.get("external").and_then(Value::as_bool) != Some(true)
 }
 
 fn required(x: &Value) -> bool {
@@ -251,8 +251,8 @@ fn certificate(
         let Some((_, e)) = parts.iter().find(|(n, _)| *n == ep) else {
             continue;
         };
-        let public = str_at(e, &["block"]) == Some("endpoints")
-            && str_at(e, &["kind"]) == Some("public")
+        let public = block_of(e) == Some("endpoints")
+            && str_at(e, &["visibility"]) == Some("public")
             && str_at(e, &["layer"]) != Some("l4");
         let own = e
             .get("certificate")

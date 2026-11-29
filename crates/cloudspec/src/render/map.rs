@@ -1,4 +1,4 @@
-//! A `cloudspec-architecture/1` document, with its coverage report, a check result and a binding
+//! A `cloudspec-architecture/2` document, with its coverage report, a check result and a binding
 //! when given, as agenticspec's render model (`agenticspec_render::page::Page`). This is the only
 //! module that knows cloudspec terms; the page is drawn from the model alone.
 //!
@@ -34,10 +34,11 @@
 //!   contract of a pack, `contracts/<pack>/`, or that has `engines` or `floor`), `resource`,
 //!   `actor`, `edge` (layer 7 endpoints), `other`. Each group has a fixed colour and icon
 //!   (`GROUPS`, the page's `groups`). The node's badges on its card are what tells parts apart
-//!   (`ON_CARD`): its `kind`, `replicas`, served ports (`serves`), `provides`, the contracts of its
-//!   `needs`, the `contract` of a need, `external` and `border` (a part on the `border`); its
-//!   other properties (block, role, package, scale, engines, floor, ...) are badges `on: panel`,
-//!   rows of the renderer's table "Details", every value kept.
+//!   (`ON_CARD`): its `kind` (on a block with kinds), `variant`, `visibility`, `replicas`, served
+//!   ports (`serves`), `provides`, the contracts of its `needs`, the `contract` of a need,
+//!   `external` and `border` (a part on the `border`); its other properties (block, role, package,
+//!   scale, engines, floor, ...) are badges `on: panel`, rows of the renderer's table "Details",
+//!   every value kept.
 //! - A card badge whose value is the same on every card of a group of two or more nodes is dropped
 //!   from those cards and named once, with the number of cards, in the panel "Same on every card
 //!   of a group". The renderer's legend lists group names only, and a group's name is also the
@@ -86,13 +87,22 @@ use serde_json::Value as Json;
 use serde_norway::Value;
 
 use super::layers;
+use crate::arch::format::block_of;
 use crate::arch::groups;
 use crate::yaml::{entries, seq, str_at, text};
 
 /// The badges drawn on a node's card, what tells the parts of a group apart; every other property
 /// is a badge `on: panel`. `contract` is on the card for a need only.
-const ON_CARD: [&str; 7] = [
-    "kind", "replicas", "serves", "provides", "needs", "external", "border",
+const ON_CARD: [&str; 9] = [
+    "kind",
+    "variant",
+    "visibility",
+    "replicas",
+    "serves",
+    "provides",
+    "needs",
+    "external",
+    "border",
 ];
 
 /// The title of the panel that names a card badge the same on every card of its group.
@@ -154,8 +164,14 @@ fn short(v: &Value) -> String {
     }
 }
 
+/// The block of a part, worked out from its kind; an external part whose kind is no kind of the
+/// format (the block of its source) by that kind.
+fn block(p: &Value) -> &str {
+    block_of(p).or_else(|| str_at(p, &["kind"])).unwrap_or("")
+}
+
 fn group(p: &Value) -> &'static str {
-    let block = str_at(p, &["block"]).unwrap_or("");
+    let block = block(p);
     match block {
         "workloads" => "workload",
         "stream" => "stream",
@@ -188,11 +204,18 @@ fn badge(name: &str, value: String) -> Badge {
 /// Every property of a part, in order; `ON_CARD` ones on the card, the rest on the panel.
 fn properties(p: &Value, border: bool) -> Vec<Badge> {
     let mut out = Vec::new();
-    let block = str_at(p, &["block"]).unwrap_or("");
+    let block = block(p);
     let field = |k: &str| p.get(k).map(short).filter(|s| !s.is_empty());
     out.push(badge("block", block.into()));
-    if let Some(k) = field("kind") {
+    // A kind that is its block's own name tells no part of the block apart; the variant of an
+    // external part tells what its source called it.
+    if let Some(k) = field("kind").filter(|k| k != block) {
         out.push(badge("kind", k));
+    }
+    for k in ["variant", "visibility"] {
+        if let Some(v) = field(k) {
+            out.push(badge(k, v));
+        }
     }
     match group(p) {
         "workload" => {
@@ -403,7 +426,7 @@ fn group_links(all: &[(&str, &Value)], links: &[Value]) -> Option<Panel> {
     }
     let end = |x: &str| -> Option<(String, bool)> {
         let (n, p) = all.iter().find(|(n, _)| *n == x)?;
-        if str_at(p, &["block"]) == Some("scope") {
+        if block_of(p) == Some("scope") {
             return None;
         }
         let top = groups::groups_of(all, n).last().copied();
@@ -697,25 +720,25 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
     let scopes: Vec<(&str, &Value)> = all
         .iter()
         .copied()
-        .filter(|(_, p)| str_at(p, &["block"]) == Some("scope"))
+        .filter(|(_, p)| block_of(p) == Some("scope"))
         .collect();
     // Scopes and groups are regions, never nodes.
     let containers: Vec<(&str, &Value)> = all
         .iter()
         .copied()
-        .filter(|(_, p)| str_at(p, &["block"]) == Some("scope") || groups::is_group(p))
+        .filter(|(_, p)| block_of(p) == Some("scope") || groups::is_group(p))
         .collect();
     let parts: Vec<(&str, &Value)> = all
         .iter()
         .copied()
-        .filter(|(_, p)| str_at(p, &["block"]) != Some("scope") && !groups::is_group(p))
+        .filter(|(_, p)| block_of(p) != Some("scope") && !groups::is_group(p))
         .collect();
     let is_scope = |n: &str| scopes.iter().any(|(s, _)| *s == n);
     let is_container = |n: &str| containers.iter().any(|(s, _)| *s == n);
     let is_group = |n: &str| all.iter().any(|(s, p)| *s == n && groups::is_group(p));
     let links = seq(arch.get("links"));
 
-    let layer_of = |p: &Value| layers::of(str_at(p, &["block"]).unwrap_or(""));
+    let layer_of = |p: &Value| layers::of(block(p));
     let workloads = parts
         .iter()
         .any(|(_, p)| layer_of(p) == Some(layers::WORKLOADS));

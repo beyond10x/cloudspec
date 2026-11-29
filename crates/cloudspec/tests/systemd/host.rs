@@ -10,15 +10,14 @@ use crate::{beside, cloudspec, coverage, entry, fixtures, fx, scratch};
 
 /// A scope `ws`, a scope `node` and a process run as the user `builder`, with every host
 /// setting; and a refresh job per `node` naming its instance.
-pub const HOST: &str = r#"format: cloudspec-architecture/1
+pub const HOST: &str = r#"format: cloudspec-architecture/2
 architecture: host
 parts:
   ws:
-    block: scope
+    kind: scope
   node:
-    block: scope
+    kind: scope
   d:
-    block: workloads
     kind: process
     in: ws
     command: [/usr/bin/d, serve]
@@ -40,7 +39,6 @@ parts:
     - {host_path: /srv/d, mount: same, mode: rw}
     - {host_path: /etc/d, mount: same, mode: ro}
   refresh:
-    block: workloads
     kind: process
     shape: job
     in: ws

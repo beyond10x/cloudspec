@@ -1,0 +1,6 @@
+status 1
+has docs/a.md:6: missing anchor: #no-such-section
+has docs/a.md:8: missing anchor: b.md#uninstall
+has 4 relative links in 2 files, 2 broken
+lacks #local-section
+lacks b.md#install

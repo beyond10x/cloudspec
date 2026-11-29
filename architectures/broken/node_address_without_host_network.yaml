@@ -1,20 +1,18 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: node-address
 summary: node-address.yaml with one rule broken, an endpoint of kind node_address before a workload that runs on its pod's own network, so no node address reaches it.
 parts:
   calls:
-    block: scope
+    kind: scope
   caller:
-    block: actors
     kind: human
     external: true
   signalling-node:
-    block: endpoints
-    kind: node_address
+    kind: endpoint
+    visibility: node_address
     protocol: udp
     layer: l4
   signalling:
-    block: workloads
     kind: service
     in: calls
     replicas: 1

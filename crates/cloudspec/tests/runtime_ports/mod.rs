@@ -217,7 +217,7 @@ fn format_refuses_a_construct_with_no_port_and_no_note() {
     .unwrap();
     let table = |field: &str| {
         format!(
-            "format: cloudspec-format-table/1\ndocument: [format]\npart: [block]\nexternal: []\nlink: {{}}\ndocument_needs: {{format: {{ports_note: none}}}}\npart_needs: {{block: {{ports_note: none}}}}\nblocks:\n  thing:\n    needs: [exec]\n    fields:\n      size: {field}\n"
+            "format: cloudspec-format-table/1\ndocument: [format]\npart: [kind]\nexternal: []\nlink: {{}}\ndocument_needs: {{format: {{ports_note: none}}}}\npart_needs: {{kind: {{ports_note: none}}}}\nblocks:\n  thing:\n    needs: [exec]\n    fields:\n      size: {field}\n"
         )
     };
     let run = |name: &str, field: &str| {
@@ -363,7 +363,7 @@ fn the_examples_of_the_design_derive_their_ports() {
     // A public endpoint (layer l7, the default) needs edge, dns and certificates; a public
     // endpoint of layer l4 terminates no TLS and needs edge.
     let every = by_port(&answer("weft/every.yaml", None));
-    assert!(needed(&every, "edge").contains(&"web-entry kind".to_owned()));
+    assert!(needed(&every, "edge").contains(&"web-entry visibility".to_owned()));
     for p in ["dns", "certificates"] {
         assert_eq!(needed(&every, p), ["web-entry layer"], "{p}");
     }
@@ -371,7 +371,7 @@ fn the_examples_of_the_design_derive_their_ports() {
         "architectures/l4-media.yaml",
         Some("architectures/l4-media.binding.yaml"),
     ));
-    assert!(needed(&l4, "edge").contains(&"signalling-edge kind".to_owned()));
+    assert!(needed(&l4, "edge").contains(&"signalling-edge visibility".to_owned()));
     let names: Vec<&str> = l4.iter().map(|(p, _)| p.as_str()).collect();
     assert!(!names.contains(&"certificates"), "{names:?}");
 
@@ -395,14 +395,14 @@ fn shared_volumes_secrets_pools_and_contract_parts_derive_their_ports() {
     let file = dir.join("a.yaml");
     std::fs::write(
         &file,
-        "format: cloudspec-architecture/1
+        "format: cloudspec-architecture/2
 architecture: a
 parts:
   s:
-    block: scope
+    kind: scope
     placement: {pool: general}
   general:
-    block: node_pool
+    kind: node_pool
     machine_type: m1
     arch: amd64
     zones: [z1]
@@ -410,7 +410,6 @@ parts:
     max_size: 1
     desired_size: 1
   api:
-    block: workloads
     kind: service
     in: s
     image: api@sha256:0000000000000000000000000000000000000000000000000000000000000001
@@ -420,20 +419,18 @@ parts:
     - {contract: key_value_store, name: sessions}
     - {contract: job_queue, name: jobs}
   worker:
-    block: workloads
     kind: service
     in: s
     image: worker@sha256:0000000000000000000000000000000000000000000000000000000000000002
     provides:
     - {contract: job_queue}
   shared:
-    block: resources
     kind: volume
     in: api
     size: 1Gi
     mount: /data
   events:
-    block: stream
+    kind: stream
 links:
 - {from: api, to: worker, carries: jobs}
 contracts:
@@ -451,10 +448,10 @@ contracts:
     let ports = by_port(&answer);
     assert_eq!(needed(&ports, "zone-volumes"), ["shared in"]);
     assert_eq!(needed(&ports, "secret-store"), ["api secret_files"]);
-    assert_eq!(needed(&ports, "machines"), ["s placement", "general block"]);
+    assert_eq!(needed(&ports, "machines"), ["s placement", "general kind"]);
     assert_eq!(
         needed(&ports, "managed-services"),
-        ["api needs", "events block"]
+        ["api needs", "events kind"]
     );
     // Two workloads on a pool of nodes may run on two of them.
     assert_eq!(needed(&ports, "network"), ["api links[0].to"]);

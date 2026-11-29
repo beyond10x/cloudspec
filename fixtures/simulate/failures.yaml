@@ -1,15 +1,13 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: failures
 summary: A front a customer calls and four parts behind it, one per way a caller handles a failed call, for cloudspec simulate. With failures.load.yaml each of the four fails half its calls; the journey through the link that fails loses half its requests, the one that retries three times an eighth, the one that falls back to spare and the one over an optional link none.
 parts:
   shop:
-    block: scope
+    kind: scope
   customer:
-    block: actors
     kind: human
     external: true
   front:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -18,7 +16,6 @@ parts:
     isolation: container
     ports: [8080]
   b-fail:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -27,7 +24,6 @@ parts:
     isolation: container
     ports: [8080]
   b-retry:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -36,7 +32,6 @@ parts:
     isolation: container
     ports: [8080]
   b-fallback:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -45,7 +40,6 @@ parts:
     isolation: container
     ports: [8080]
   spare:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -54,7 +48,6 @@ parts:
     isolation: container
     ports: [8080]
   b-optional:
-    block: workloads
     kind: service
     in: shop
     replicas: 2

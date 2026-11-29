@@ -5,8 +5,9 @@ The hand-written architectures lie in
 Each passes the check. Beside an architecture lie the files it is used with, each with its own
 suffix: `<name>.binding.yaml` (the `--binding` file of `generate` and `render`),
 `<contract>.contract.yaml` (a contract document it names) and `<name>.load.yaml` (a load profile
-for `check --load` and `simulate`). The format of each field is in
-[The architecture format](layers.md#layout).
+for `check --load` and `simulate`). Every part names what it is with `kind:` alone (`kind: service`,
+`kind: scope`, `kind: endpoint`); its block is worked out from the kind. The format of each field is
+in [The architecture format](layers.md#layout).
 
 Try any of them with the check first:
 

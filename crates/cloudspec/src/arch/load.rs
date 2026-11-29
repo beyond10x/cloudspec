@@ -23,6 +23,7 @@ use std::collections::BTreeSet;
 use serde_norway::Value;
 
 use super::{service, Checker};
+use crate::arch::format::block_of;
 use crate::yaml::{entries, seq, str_at};
 
 pub const FORMAT: &str = "cloudspec-load/1";
@@ -353,7 +354,7 @@ fn parts(c: &mut Checker, name: &str, v: Option<&Value>, arch: &Value) {
             );
             continue;
         };
-        let block = str_at(part, &["block"]);
+        let block = block_of(part);
         let takes = block
             .and_then(|b| fmt.blocks.get(b))
             .and_then(|d| d.part.as_ref())

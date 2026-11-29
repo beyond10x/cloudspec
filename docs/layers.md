@@ -640,7 +640,7 @@ layer 0 each carries and its control commands (§ 0 Media sessions):
 | rule | what it refuses | it names |
 |---|---|---|
 | `session_without_channel` | a required in `session` port of a deployed workload with no `sessions` entry, an entry with no transport or with one not in the table, a transport that does not carry the port's session block (a contract of the table's `carries` column), lacks a control command of `controls`, or serves none of the port's `codecs` (no common entry with the entry's `codecs`). A session port on a service contract (not a session block) names no session block yet, so every transport carries it | the part, the port, the contract, the transport and each thing it lacks |
-| `certificate_missing` | a required in `public_channel` port of a deployed workload reached by a public endpoint (a link to the part from a part of block `endpoints` with `kind: public`, with no `to_port` or the port's name) whose own `certificate` and whose `certificates` entry in the binding are both missing or empty. An endpoint of `layer: l4` forwards packets and terminates no TLS, so it needs none | the part, the port and the endpoint |
+| `certificate_missing` | a required in `public_channel` port of a deployed workload reached by a public endpoint (a link to the part from a part of `kind: endpoint` with `visibility: public`, with no `to_port` or the port's name) whose own `certificate` and whose `certificates` entry in the binding are both missing or empty. An endpoint of `layer: l4` forwards packets and terminates no TLS, so it needs none | the part, the port and the endpoint |
 | `binding_unknown_part` | a part the binding names that the architecture lacks (`sessions[].part`, a key of `certificates`, `image_build.images` or `local_images`, an entry of `grants.host_network`), and a `sessions[].port` the part declares no contract port of | the part as the binding names it; the port on a session entry |
 
 With `--batch` a binding is read beside each architecture, never one for every entry: generated
@@ -912,8 +912,8 @@ The systemd generator and the weft submission refuse a service, an agent and a f
 
 ### Node pools
 
-A part of block `node_pool` (`cloud.infrastructure.NodePool`, layer 2) is a pool of the target's
-nodes, in no scope (it takes `block` alone of the fields every part has). A scope names its pool
+A part of `kind: node_pool` (`cloud.infrastructure.NodePool`, layer 2) is a pool of the target's
+nodes, in no scope (it takes `kind` alone of the fields every part has). A scope names its pool
 by `placement: {pool: <name>}`, or several by `placement: {pools: [<name>, ...]}` (§ Scope
 placement), a workload by `node.pool` (§ Node requirements). A workload's pool is the one it
 names; else, with a `node.arch`, the first pool its scope allows whose `arch` is that one; else
@@ -963,7 +963,7 @@ the pool affinity of a scope or a workload selects: the affinity names the label
 `Equal` (a value) or `Exists` (none) and the effect `NoSchedule`, `PreferNoSchedule` or
 `NoExecute`; the coverage entry `parts.<part>.tolerations` names them.
 `translate kubernetes --pools <architecture>` (§ Rendered Kubernetes manifests) reads the
-`node_pool` parts of a `cloudspec-architecture/1` document, a whole architecture or one that
+`node_pool` parts of a `cloudspec-architecture/2` document, a whole architecture or one that
 holds only its pools, after the architecture check passes on it (a violation stops the run,
 exit 2): a value of the pool label `cloudspec/pool` or of a `--node-group-label <key>` names the
 pool whose `label_value`, else its name, it is; a value no pool declares is a loss naming the
@@ -1215,10 +1215,11 @@ named with its address.
 
 ### Endpoints below HTTP
 
-An endpoint (block `endpoints`, layer 7) takes:
+An endpoint (`kind: endpoint`, block `endpoints`, layer 7) takes:
 
 | field | what | example |
 |---|---|---|
+| `visibility` | `public`: callers outside the architecture reach it; `internal`: only its parts do; `node_address`: callers reach the workload behind it at the address of its node (§ Endpoints at a node's address) | `public` |
 | `layer` | `l4`: a transport listener (`udp`, `tcp`) that forwards packets; `l7` (the default): an application protocol | `l4` |
 | `dedicated` | `true`: a load balancer of its own; `false` (the default): the target's shared entry | `true` |
 | `certificate` | on a public endpoint, its entry-point certificate: `entry-point` (the edge issues one for it) or a certificate's name (`cloud.edge.EdgeCertificate`); the field `certificate_missing` reads (§ 5 Bindings in the check) | `entry-point` |
@@ -1238,12 +1239,12 @@ with its layer and whether it is dedicated.
 
 ### Endpoints at a node's address
 
-An endpoint of `kind: node_address` (`layer: l4`, `story:node-address-endpoint`) puts a workload
+An endpoint of `visibility: node_address` (`layer: l4`, `story:node-address-endpoint`) puts a workload
 on the host network on the border: callers reach it at the address of the node it runs on, on
 the ports its pods bind there, with no load balancer between. Its links lead to that workload:
 
 ```yaml
-signalling-node: {block: endpoints, kind: node_address, protocol: udp, layer: l4}
+signalling-node: {kind: endpoint, visibility: node_address, protocol: udp, layer: l4}
 ```
 
 The check refuses one whose link leads to a part that is no workload with `network: host`, or
@@ -1291,7 +1292,7 @@ failure).
 [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>]` reads a directory of
 rendered manifests, a
 Helm chart rendered with its values before (`helm template`, never by cloudspec or a test), and
-writes a `cloudspec-architecture/1` document named
+writes a `cloudspec-architecture/2` document named
 after the directory and its coverage report (`cloudspec-coverage/1`, step `translate kubernetes`,
 source format `kubernetes-manifests`), beside the architecture as `<stem>.coverage.json` unless
 `--coverage` names another path. Every `.yaml` and `.yml` file under the directory is read, each
@@ -1334,8 +1335,8 @@ gives the same bytes. Source and code: `crates/cloudspec/src/translate/kubernete
 | a topology spread constraint on `topology.kubernetes.io/zone` against its own pods | `spread: {over: zone}`, `required: true` for `DoNotSchedule` |
 | a topology spread constraint on `kubernetes.io/hostname` against its own pods | `spread: {over: node}`, `required: true` for `DoNotSchedule`, preferred for `ScheduleAnyway` |
 | Ingress, a `NodePort` Service | the workloads behind it on the `border`; the hosts and paths are a loss |
-| a `LoadBalancer` Service | an endpoint `{block: endpoints, kind: public, protocol, layer: l4, dedicated: true}` named after the Service (`<name>-endpoint` when a workload has the name) on the `border`, linked to each workload it selects; `protocol` `tcp` or `udp` when every port has it, none for both |
-| a pod on the host network serving a port no Service fronts, or naming endpoints in `cloudspec/node-address` | an endpoint `{block: endpoints, kind: node_address, protocol, layer: l4}` named `<workload>-node` (or as the annotation names it) on the `border`, linked to the workload |
+| a `LoadBalancer` Service | an endpoint `{kind: endpoint, visibility: public, protocol, layer: l4, dedicated: true}` named after the Service (`<name>-endpoint` when a workload has the name) on the `border`, linked to each workload it selects; `protocol` `tcp` or `udp` when every port has it, none for both |
+| a pod on the host network serving a port no Service fronts, or naming endpoints in `cloudspec/node-address` | an endpoint `{kind: endpoint, visibility: node_address, protocol, layer: l4}` named `<workload>-node` (or as the annotation names it) on the `border`, linked to the workload |
 | NetworkPolicy | one link `{from, to}` per pair of workloads its rules allow, whatever the number of rules; an `ipBlock` egress as an `egress` entry `<cidr>[:<port>]`; the cluster's resolver is no link |
 | ConfigMap, Secret, ServiceAccount | listed with the workloads that read them; a Secret's values are never read, a ConfigMap mounted as files is a loss |
 
@@ -1610,7 +1611,7 @@ format `cloudspec-weft-submission/1`:
 | member | what |
 |---|---|
 | `format` | `cloudspec-weft-submission/1` |
-| `architecture` | the `cloudspec-architecture/1` document, unchanged, as JSON (a bundle is translated first) |
+| `architecture` | the `cloudspec-architecture/2` document, unchanged, as JSON (a bundle is translated first) |
 | `binding` | the binding document as JSON (`--binding`, with a bundle's `runtimes.<role>`), else `null` |
 | `coverage` | the `cloudspec-coverage/1` report: the translation step of a bundle, then `generate weft` |
 | `digests` | `{architecture, binding}`: `sha256:<hex>` of the canonical JSON of each member, `null` included |
@@ -1817,19 +1818,19 @@ format `cloudspec-weft-submission/1`:
 ## Groups
 
 A large architecture reads as a few subsystems, each opened on demand. A **group** is a part of
-the document with `block: group`, layer 9 (`cloud.architecture.Group` in
+the document with `kind: group`, layer 9 (`cloud.architecture.Group` in
 `blocks/9-composition/architecture.yaml`, created by `CreateGroup` and removed by `RemoveGroup`):
 a name, a `summary` and the part it sits in. It has no runtime meaning.
 
 ```yaml
 parts:
-  shop: {block: scope}
-  storefront: {block: group, summary: What a customer browses, in: shop}
-  catalog: {block: group, summary: The products, in: storefront}
-  web: {block: workloads, kind: service, in: storefront, ...}
+  shop: {kind: scope}
+  storefront: {kind: group, summary: What a customer browses, in: shop}
+  catalog: {kind: group, summary: The products, in: storefront}
+  web: {kind: service, in: storefront, ...}
 ```
 
-- A group takes `summary` and `in` only (the format table's `part: [block, in]` for the block):
+- A group takes `summary` and `in` only (the format table's `part: [kind, in]` for the block):
   any other field, `per`, `external`, `reach` and `source` included, is `unknown_field`.
 - Parts and groups name a group with `in`. A group sits in a scope, in another group or at the
   top; a scope may sit in a group. A group whose `in` names any other part is `unknown_value`.
@@ -1894,7 +1895,7 @@ journeys:
 - A link of a path is written `from->to`, or `from->to:carries` when more than one link joins
   the two parts. `journey_broken`, at `journeys[<i>]...`, subject the journey's name: a journey
   that is no `{name, from, path}`, a name used before, a `from` that is no part or no actor
-  (`block: actors`), an empty path, a link reference naming no link or more than one, a path
+  (`kind: human` or `kind: remote_agent`, block `actors`), an empty path, a link reference naming no link or more than one, a path
   that does not start at `from` or whose links do not chain (each starts where the one before
   it ends), and a first link whose target is not on the border.
 - `on_failure: fallback` without `fallback`, and `fallback` with another `on_failure`, are
@@ -1998,7 +1999,6 @@ outside `[0, 1)`. In a load profile the same rule refuses an override of that fo
 
 ```yaml
 payments:
-  block: workloads
   kind: service
   replicas: 2
   service: {time_ms: {lognormal: {median: 40, p99: 400}}, error_rate: 0.01}
@@ -2197,8 +2197,8 @@ wall time of the whole command, load average 10 to 15):
 `cloudspec render html` draws the stack: the top-level regions of the page model are bands, one
 per layer present, in layer order (1 contracts, 2 infrastructure for a node pool, 3 scope,
 4 resources, 5 workloads, 6 platform, 7 edge, 8 service instances, 10 binding with `--binding`,
-13 actors), and a last band "outside the layers" for an external part that keeps a block of its
-source. The page model sets `layout: bands`, so agenticspec's renderer (`agenticspec-render` at
+13 actors), and a last band "outside the layers" for an external part that keeps a kind of its
+source that is no kind of the format. The page model sets `layout: bands`, so agenticspec's renderer (`agenticspec-render` at
 d34ea91) draws each band across the page and stacks the bands top to bottom in that order; what
 a band holds is laid out inside it, and an edge between two bands runs through the gaps between
 them, on lanes the edges between bands share. A node sits in the
@@ -2290,9 +2290,9 @@ hand for an architecture; they are derived from it, construct by construct.
   need may hold under a condition, `when`: `cross_node` (a link whose two ends may run on
   different nodes: not both in scopes placed on one host, and not from a caller outside the
   architecture), `unprovided` (a contract need no other part provides, on a contract the field
-  gives no ports of its own) or `public` (a part of kind `public`). `task format` compiles both
-  files into `format.json` and refuses a construct that names no port and says no note why, and a
-  port `ports.yaml` does not have.
+  gives no ports of its own) or `public` (an endpoint of `visibility: public`).
+  `task format` compiles both files into `format.json` and refuses a construct that names no port
+  and says no note why, and a port `ports.yaml` does not have.
 - **Examples.** A process daemon (`shape: daemon`, a service when absent) needs `workloads`, a job
   `exec`; an image by digest `images`; a volume `per` a workload `volumes`, one `in` a workload
   `zone-volumes`; a public endpoint `edge`, and on layer l7 (the default) `dns` and
@@ -2334,13 +2334,23 @@ work on either side (`vision.md` § 15).
   `lower`. It holds the KPIs of the load model (§ Load profiles and service figures) and the
   counts of the check (§ KPIs), and a test checks the form of each row and fails when a KPI
   `check --json` or `simulate` reports has no row with a direction.
-- `architectures/<name>.yaml`, format `cloudspec-architecture/1`: composed documents.
-  - `parts`: a map from a name to `{block, ...fields}`;
+- `architectures/<name>.yaml`, format `cloudspec-architecture/2`: composed documents.
+  - `parts`: a map from a name to `{kind, ...fields}`. A part names what it is with `kind` alone
+    (`kind: service`); its block is worked out from the kind through the one kind vocabulary of
+    the format table (`kinds` of `format/format.json`): each kind of a block with kinds
+    (`workloads`: `service`, `process`, `agent`, `frontend`, `snippet`, `ess_system`;
+    `resources`: `volume`; `actors`: `human`, `remote_agent`; `endpoints`: `endpoint`, whose
+    `visibility` is `public`, `internal` or `node_address`), and the name of a block without kinds
+    (`scope`, `group`, `node_pool`, a contract such as `queue`). No two blocks give one kind name.
+    A part writes no `block` (`part_block_removed`, the message naming the `kind` to write), and a
+    document of the retired version `cloudspec-architecture/1`, whose parts wrote `block` beside
+    `kind`, is refused as `format_retired`. An external part may keep a kind of its source that is
+    no kind of the format (`kind: model`), with the source's own kind as `variant`;
   - `links`: a list of `{from, to, carries, ...fields}`; `carries` names a protocol (a link a
     client opens to an endpoint) or a contract operation (`store.put`, `queue.enqueue`,
     `pubsub.publish`); a link between workload ports adds `from_port` and `to_port` and carries
     the ports' contract with its major version (§ 5 Workload ports);
-  - a part whose `block` is a contract is a contract need, with the fields `engines`
+  - a part whose kind is a contract is a contract need, with the fields `engines`
     (`{required, refused}`) and `floor` (§ Contract needs);
   - `contracts`: the contracts outside the packs it names, `[{name, version?, from}]`, and on a
     workload `provides: [{contract, port?, guarantees?}]` (§ Contract documents and packs);
@@ -2530,8 +2540,9 @@ work on either side (`vision.md` § 15).
   (`service`). Each field cites where `blocks/`
   declares it (`from`) or says that `blocks/` does not declare it yet (`note`); an enum field names
   its type in `blocks/`, and `extra` lists values the CLI accepts that the type lacks. A block's
-  `part` lists the fields every part has that a part of that block takes (a group: `block` and
-  `in`); without it, all of them. `task format` compiles the table against `ess specify compile
+  `part` lists the fields every part has that a part of that block takes (a group: `kind` and
+  `in`); without it, all of them. The compiled `kinds` maps every kind name to its block, and
+  `task format` refuses a kind name two blocks give. `task format` compiles the table against `ess specify compile
   --path blocks --format json` into `format/format.json`, compiled into the CLI: it refuses a
   citation that resolves to nothing, a `part` entry that is no field every part has, and an
   `extra` value that the type has gained. `format/SHA256SUMS` holds the digests of the table

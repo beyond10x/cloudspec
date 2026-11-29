@@ -488,13 +488,12 @@ fn the_refused_bundle_misses_its_statefulset() {
 
 /// One service `api` in scope `shop` with a volume `data` per instance and one egress
 /// destination.
-const CLAIMED: &str = "format: cloudspec-architecture/1
+const CLAIMED: &str = "format: cloudspec-architecture/2
 architecture: claimed
 parts:
   shop:
-    block: scope
+    kind: scope
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -505,7 +504,6 @@ parts:
     egress:
     - payments.example:443
   data:
-    block: resources
     kind: volume
     per: api
     access: read_write_once
@@ -603,7 +601,7 @@ fn a_changed_volume_against_the_previous_output_is_a_claim_template_changed() {
             "added",
             vec![(
                 "    mount: /data\n",
-                "    mount: /data\n  cache:\n    block: resources\n    kind: volume\n    per: api\n    access: read_write_once\n    size: 1Gi\n    sharing: exclusive\n    mount: /cache\n",
+                "    mount: /data\n  cache:\n    kind: volume\n    per: api\n    access: read_write_once\n    size: 1Gi\n    sharing: exclusive\n    mount: /cache\n",
             )],
         ),
     ] {
@@ -630,7 +628,7 @@ fn a_changed_volume_against_the_previous_output_is_a_claim_template_changed() {
     let declared = claimed(
         "claims-removed",
         &[(
-            "  data:\n    block: resources\n    kind: volume\n    per: api\n    access: read_write_once\n    size: 1Gi\n    sharing: exclusive\n    mount: /data\n",
+            "  data:\n    kind: volume\n    per: api\n    access: read_write_once\n    size: 1Gi\n    sharing: exclusive\n    mount: /data\n",
             "",
         )],
     );

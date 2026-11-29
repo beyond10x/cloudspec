@@ -144,8 +144,8 @@ fn a_spread_in_a_pool_scope_keeps_the_node_affinity_beside_the_anti_affinity() {
         "spread-pool",
         &[
             (
-                "  shop:\n    block: scope\n",
-                "  shop:\n    block: scope\n    placement: {pool: build}\n",
+                "  shop:\n    kind: scope\n",
+                "  shop:\n    kind: scope\n    placement: {pool: build}\n",
             ),
             (
                 "    replicas: 1\n",

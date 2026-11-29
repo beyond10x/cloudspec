@@ -8,7 +8,7 @@ metadata:
     app.kubernetes.io/name: api
   annotations:
     cloudspec/part: api
-    cloudspec/source-format: cloudspec-architecture/1
+    cloudspec/source-format: cloudspec-architecture/2
     cloudspec/source-digest: sha256:7bfae8ed85d32469379c3e66afbf8945d112b407dfbd19b12486dd3877fab88e
     cloudspec/source-path: parts.api
 spec:
@@ -23,7 +23,7 @@ spec:
         app.kubernetes.io/name: api
       annotations:
         cloudspec/part: api
-        cloudspec/source-format: cloudspec-architecture/1
+        cloudspec/source-format: cloudspec-architecture/2
         cloudspec/source-digest: sha256:7bfae8ed85d32469379c3e66afbf8945d112b407dfbd19b12486dd3877fab88e
         cloudspec/source-path: parts.api
         egress.cloudspec/destination: payments.example:443

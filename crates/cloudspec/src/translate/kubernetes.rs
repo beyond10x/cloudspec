@@ -1,4 +1,4 @@
-//! Inbound translator: a directory of rendered Kubernetes manifests to `cloudspec-architecture/1`
+//! Inbound translator: a directory of rendered Kubernetes manifests to `cloudspec-architecture/2`
 //! (`story:translate-in-helm`). A Helm chart is rendered with its values before (`helm template`),
 //! outside cloudspec; this translator reads what came out.
 //!
@@ -49,8 +49,8 @@
 //!   the pair `<n>-tcp`, `<n>-udp`); the headless Service that governs a StatefulSet adds nothing;
 //!   a `NodePort` Service puts its workloads on the `border`; a `LoadBalancer` Service is an
 //!   endpoint of its own name (`<name>-endpoint` when a workload has the name), `layer: l4`,
-//!   `dedicated: true`, `kind: public`, with the protocol its ports share, on the `border` and
-//!   linked to the workloads it selects;
+//!   `dedicated: true`, `visibility: public`, with the protocol its ports share, on the `border`
+//!   and linked to the workloads it selects;
 //! - an Ingress puts the workloads of the Services it routes to on the `border`; its hosts and paths
 //!   are a loss;
 //! - a PersistentVolumeClaim mounted by exactly one workload is a `resources` volume `in` that
@@ -577,7 +577,7 @@ impl<'a> Tr<'a> {
     /// The scope of a namespace: from its Namespace object, else from the objects that name it.
     fn scope(&mut self, ns: &str, o: Option<&Obj>) {
         let id = o.map(Obj::id).unwrap_or_else(|| format!("namespace {ns}"));
-        let part = map([("block", s("scope")), ("source", source(self.digest, &id))]);
+        let part = map([("kind", s("scope")), ("source", source(self.digest, &id))]);
         match (o, self.scopes.iter().position(|(x, _)| x == ns)) {
             (None, Some(_)) => return,
             // A Namespace object after objects that named its namespace: it owns the scope.
@@ -637,7 +637,6 @@ impl<'a> Tr<'a> {
         let part = o.name.clone();
         let pp = format!("parts.{part}");
         let mut m = Mapping::new();
-        m.insert(s("block"), s("workloads"));
         m.insert(s("kind"), s("service"));
         if shape != "service" {
             m.insert(s("shape"), s(shape));
@@ -1651,7 +1650,6 @@ impl<'a> Tr<'a> {
             return;
         }
         let mut v = Mapping::new();
-        v.insert(s("block"), s("resources"));
         v.insert(s("kind"), s("volume"));
         v.insert(s("per"), s(&w.part));
         volume_fields(&mut v, t.get("spec"), &mut notes);
@@ -1969,7 +1967,7 @@ impl<'a> Tr<'a> {
         self.services.insert((ns, o.name.clone()), ws);
     }
 
-    /// The endpoint of a LoadBalancer Service: a part of block `endpoints`, kind `public`, layer
+    /// The endpoint of a LoadBalancer Service: a `public` endpoint, layer
     /// `l4`, `dedicated`, named after the Service (`<name>-endpoint` when a workload has that
     /// name), with the protocol its ports share, a link to each workload it selects, and on the
     /// border. `None` when its name is taken.
@@ -1989,8 +1987,8 @@ impl<'a> Tr<'a> {
             return None;
         }
         let mut m = Mapping::new();
-        m.insert(s("block"), s("endpoints"));
-        m.insert(s("kind"), s("public"));
+        m.insert(s("kind"), s("endpoint"));
+        m.insert(s("visibility"), s("public"));
         match protocols.iter().collect::<Vec<_>>().as_slice() {
             [false] => {
                 m.insert(s("protocol"), s("tcp"));
@@ -2301,7 +2299,6 @@ impl<'a> Tr<'a> {
         };
         let mut v = Mapping::new();
         let mut losses = Vec::new();
-        v.insert(s("block"), s("resources"));
         v.insert(s("kind"), s("volume"));
         v.insert(s("in"), s(holder.unwrap_or(&ns)));
         volume_fields(&mut v, o.doc.get("spec"), &mut losses);
@@ -2417,7 +2414,7 @@ impl<'a> Tr<'a> {
 
     /// The architecture: the scopes, each workload with its claim templates' volumes, the claims;
     /// the links by their ends; the border.
-    /// The endpoints of kind `node_address` (`story:node-address-endpoint`): a workload on its
+    /// The `node_address` endpoints (`story:node-address-endpoint`): a workload on its
     /// node's network that serves a port no Service fronts (a range above all) is reached at its
     /// node's address, an endpoint `<part>-node` on the border linked to it; the endpoints
     /// `generate kubernetes` names on the object (`cloudspec/node-address`) come back by their
@@ -2487,8 +2484,8 @@ impl<'a> Tr<'a> {
                     continue;
                 }
                 let mut m = Mapping::new();
-                m.insert(s("block"), s("endpoints"));
-                m.insert(s("kind"), s("node_address"));
+                m.insert(s("kind"), s("endpoint"));
+                m.insert(s("visibility"), s("node_address"));
                 match flags.iter().collect::<Vec<_>>().as_slice() {
                     [false] => {
                         m.insert(s("protocol"), s("tcp"));
@@ -2509,7 +2506,7 @@ impl<'a> Tr<'a> {
                 self.step.mapped(
                     &format!("{id}: node address {name}"),
                     &format!("parts.{name}"),
-                    &format!("callers reach {part} at the address of the node that runs it ({why}): an endpoint of kind node_address on the border, linked to {part}"),
+                    &format!("callers reach {part} at the address of the node that runs it ({why}): an endpoint of visibility node_address on the border, linked to {part}"),
                 );
                 self.endpoints.push((name, m));
             }
@@ -2574,7 +2571,7 @@ impl<'a> Tr<'a> {
             let mut m = Mapping::new();
             for (k, x) in v.as_mapping().into_iter().flatten() {
                 m.insert(k.clone(), x.clone());
-                if k.as_str() == Some("block") {
+                if k.as_str() == Some("kind") {
                     m.insert(
                         s("placement"),
                         map([("pools", list(pools.iter().map(|x| s(x)).collect()))]),
