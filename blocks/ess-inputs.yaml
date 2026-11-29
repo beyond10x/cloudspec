@@ -61,9 +61,11 @@ scenarios:
   - scenarios/secrets-add-version-in-current-backend.yaml
   - scenarios/secrets-add-version-too-large.yaml
   - scenarios/secrets-create-backend-retired.yaml
+  - scenarios/secrets-create-managed-by.yaml
   - scenarios/secrets-create-name-not-admitted.yaml
   - scenarios/secrets-create-name-of-deleted-secret.yaml
   - scenarios/secrets-create-no-such-backend.yaml
+  - scenarios/secrets-create-not-managed.yaml
   - scenarios/secrets-deadline-no-such-version.yaml
   - scenarios/secrets-deadline-not-callers-scope.yaml
   - scenarios/secrets-deadline-secret-of-other-scope.yaml
