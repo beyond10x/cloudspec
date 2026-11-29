@@ -1,0 +1,6 @@
+format: cloudspec-tolerance/1
+summary: The tail latency of the shop varies more from evening to evening than its rates do, and a failure rate near 0 is judged by an absolute bound.
+default: {relative: 0.25}
+kpis:
+  cloud.latency_p99_ms: {relative: 0.6}
+  cloud.failure_rate: {absolute: 0.001}

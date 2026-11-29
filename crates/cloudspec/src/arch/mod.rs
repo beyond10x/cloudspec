@@ -80,7 +80,10 @@
 //! `subject` is the part, the link written `from->to:carries`, the name on the border, or the
 //! contract. Fields are checked one level deep: a part's or a link's own fields, not the members
 //! of their values. A `cloudspec-contract/1` document given to `cloudspec check` is checked for
-//! its form alone (`contract_form`).
+//! its form alone (`contract_form`). A `cloudspec-kpi-binding/1` or `cloudspec-measured/1`
+//! document is checked for its form (`kpi_binding_form`, `measured_form`), its KPI ids against
+//! `kpis/catalogue.yaml` (`kpi_unknown`) and a snapshot's units against the catalogue's
+//! (`kpi_unit_mismatch`), in `src/kpi/`.
 //!
 //! `kpis` counts the findings per rule; on an architecture it also holds the measured KPIs,
 //! `requested_cpu`, `requested_memory` and `spread_headroom` (`measured.rs`).
@@ -123,7 +126,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 95] = [
+pub const RULES: [&str; 99] = [
     "format_retired",
     "part_block_removed",
     "part_name_form",
@@ -219,6 +222,10 @@ pub const RULES: [&str; 95] = [
     "program_environment_name",
     "program_file_relative",
     "program_given_twice",
+    "kpi_binding_form",
+    "measured_form",
+    "kpi_unknown",
+    "kpi_unit_mismatch",
 ];
 
 /// The form of a part name (`part_name_form`, `story:part-name-form`).
@@ -823,12 +830,16 @@ fn report_of(file: &str, doc: &Value, strict: bool, with: With) -> FileReport {
         }
         Some(RETIRED) => (vec![retired(doc)], None),
         Some(crate::contracts::FORMAT) => (contract_document(doc), None),
+        Some(crate::kpi::BINDING) => (crate::kpi::binding(doc), None),
+        Some(crate::kpi::MEASURED) => (crate::kpi::measured(doc), None),
         other => {
             return FileReport::error(
                 file,
                 format!(
-                    "format {other:?} is neither {DOCUMENT} nor {}",
-                    crate::contracts::FORMAT
+                    "format {other:?} is none of {DOCUMENT}, {}, {} and {}",
+                    crate::contracts::FORMAT,
+                    crate::kpi::BINDING,
+                    crate::kpi::MEASURED
                 ),
             );
         }

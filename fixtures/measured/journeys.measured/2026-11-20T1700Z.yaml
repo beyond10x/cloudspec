@@ -1,0 +1,62 @@
+format: cloudspec-measured/1
+architecture: journeys
+environment: staging
+binding: binding.yaml
+load: ../../../architectures/journeys.load.yaml
+summary: The busiest hour of a week of the shop, read with the queries of binding.yaml. Every value is made up.
+read_at: '2026-11-21T08:15:00Z'
+window:
+  start: '2026-11-20T17:00:00Z'
+  end: '2026-11-20T18:00:00Z'
+  length_s: 3600
+  timezone: '+01:00'
+  local: {start: '2026-11-20T18:00:00+01:00', end: '2026-11-20T19:00:00+01:00'}
+  picked:
+    how: peak
+    query: 'max_over_time(sum(rate(requests{edge="gateway"}[5m]))[7d:5m])'
+    language: example-ql
+    value: '47.91'
+    reason: The hour around the highest request rate of the seven days before the read.
+  data_from: '2026-11-13T00:00:00Z'
+  reason: The load profile models an evening; the busiest measured hour is its nearest counterpart.
+overall:
+  figures:
+    cloud.throughput_rps:
+      measured: true
+      value: 47.9
+      unit: requests_per_second
+      raw: '47.9104'
+      query: 'sum(rate(requests{edge="gateway"}[5m]))'
+      language: example-ql
+      window: '2026-11-20T17:00:00Z/2026-11-20T18:00:00Z'
+      read_at: '2026-11-21T08:15:00Z'
+      reason: Every request the edge answered without failure.
+    cloud.latency_p99_ms:
+      measured: true
+      value: 290
+      unit: milliseconds
+      raw: '0.2901'
+      query: 'quantile(0.99, rate(request_seconds{edge="gateway"}[5m])) * 1000'
+      language: example-ql
+      window: '2026-11-20T17:00:00Z/2026-11-20T18:00:00Z'
+journeys:
+  browse:
+    figures:
+      cloud.throughput_rps: {measured: true, value: 41.5, unit: requests_per_second}
+      cloud.latency_p50_ms: {measured: true, value: 68.0, unit: milliseconds}
+      cloud.saturation: {not_measured: no series counts the busy servers of one journey}
+    no_field:
+      held sessions: gap-held-sessions
+  checkout:
+    figures:
+      cloud.latency_p99_ms: {measured: true, value: 900, unit: milliseconds, reason: The payment provider answered slowly that evening.}
+      cloud.failure_rate: {measured: true, value: 0.0009, unit: ratio}
+parts:
+  search:
+    figures:
+      cloud.saturation: {measured: true, value: 0.65, unit: ratio}
+      requested_cpu: {measured: true, value: 600, unit: millicores}
+routes:
+  search:
+    figures:
+      cloud.latency_p99_ms: {measured: true, value: 270, unit: milliseconds}

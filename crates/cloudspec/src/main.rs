@@ -20,6 +20,8 @@
 //!     [--binding-beside] <architecture-or-contract>...
 //! cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>
 //! cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
+//! cloudspec compare --measured <snapshot> --simulated <simulate.json> [--tolerance <file>]
+//!     [--seed <n>] [--json]
 //! cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
 //! cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>
 //! ```
@@ -44,6 +46,12 @@
 //! answer. `simulate --batch` runs many architectures under the one profile and seed for
 //! metaspec's search: one line `{"results": [...]}`, each entry byte for byte the line a single
 //! run of that path prints, exit 1 when an entry is an error object.
+//!
+//! `compare` compares a `cloudspec-measured/1` snapshot with a simulate answer per KPI
+//! (`src/kpi/`, `docs/layers/measured.md`): measured, simulated, difference and whether it is
+//! within its tolerance; a figure not measured or not simulated is not comparable. Exit 1 when a
+//! comparable figure is outside, 2 on a usage error or a snapshot the check refuses. `check`
+//! takes a `cloudspec-kpi-binding/1` or a `cloudspec-measured/1` document too.
 //!
 //! `render html` writes one self-contained page, drawn by agenticspec's renderer crate
 //! (`agenticspec-render`; `src/render/` maps the architecture onto its model): one band per
@@ -149,6 +157,7 @@ mod config;
 mod contracts;
 mod cover;
 mod generate;
+mod kpi;
 mod marked;
 mod reference;
 mod render;
@@ -183,6 +192,8 @@ const USAGE: &str = "usage:
       [--binding-beside] <architecture-or-contract>...
   cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>
   cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
+  cloudspec compare --measured <snapshot> --simulated <simulate.json> [--tolerance <file>]
+      [--seed <n>] [--json]
   cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
   cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>
   cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json> --out <dir> [--source-base <url>]";
@@ -225,6 +236,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         ["ports", ..] => runtime::cmd(&args[1..]),
         ["render", "html"] => render_cmd(rest),
         ["simulate", ..] => simulate::cmd(&args[1..]),
+        ["compare", ..] => kpi::compare::cmd(args),
         _ => Err(USAGE.into()),
     }
 }
