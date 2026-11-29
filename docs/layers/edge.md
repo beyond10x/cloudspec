@@ -53,6 +53,7 @@ An endpoint (`kind: endpoint`, block `endpoints`, layer 7) takes:
 | `layer` | `l4`: a transport listener (`udp`, `tcp`) that forwards packets; `l7` (the default): an application protocol | `l4` |
 | `dedicated` | `true`: a load balancer of its own; `false` (the default): the target's shared entry | `true` |
 | `certificate` | on a public endpoint, its entry-point certificate: `entry-point` (the edge issues one for it) or a certificate's name (`cloud.edge.EdgeCertificate`); the field `certificate_missing` reads (§ 5 Bindings in the check) | `entry-point` |
+| `host` | the DNS name callers reach it by (`cloud.edge.Endpoint.host`); the part name when absent (§ An endpoint's host) | `shop.example.test` |
 
 The checker refuses another value of either (`unknown_value`). The Kubernetes generator writes a
 dedicated endpoint as a Service of type `LoadBalancer` named after the endpoint, in the namespace
@@ -63,7 +64,8 @@ none), each with its protocols: a `tcp_udp` port is a TCP and a UDP port of the 
 the endpoint, of its border entry and of a link to it names `Service <namespace>/<endpoint>
 (LoadBalancer)`. A dedicated endpoint whose links reach no workload or more than one, or no port a
 Service carries, is refused (`dedicated_endpoint_unmapped`). An endpoint that is not dedicated
-has no Kubernetes form, as before (`block_unmapped`). The systemd generator refuses every endpoint
+has no Kubernetes form (`block_unmapped`), unless it is a public endpoint of layer l7 before
+frontends (§ An endpoint's host). The systemd generator refuses every endpoint
 (`block_no_systemd_form`); the weft submission refuses it (`weft_network_unsupported`), named
 with its layer and whether it is dedicated.
 
@@ -88,6 +90,35 @@ endpoint on the workload's objects in the annotation `cloudspec/node-address`. `
 kubernetes` reads such an endpoint back from that annotation, and from a pod on the host network
 that serves a port no Service fronts (a UDP range above all), as `<workload>-node`.
 `architectures/node-address.yaml` holds the journey caller, endpoint, signalling, media.
+
+### An endpoint's host
+
+An endpoint names the DNS name callers reach it by in `host` (`cloud.edge.Endpoint.host`,
+`story:endpoint-host`); without one its host is its part name:
+
+```yaml
+www: {kind: endpoint, visibility: public, protocol: https, host: shop.example.test}
+backoffice: {kind: endpoint, visibility: public, protocol: https}
+```
+
+The check refuses a `host` that is no DNS name (`endpoint_host_form`): labels of 1 to 63
+lower-case letters, digits and `-`, each beginning and ending with a letter or a digit, joined by
+dots, 253 characters at most, with no dot at the end and no wildcard. It refuses two endpoints of
+layer l7 on one host and one path (`endpoint_host_path_twice`), naming both: the path of an
+endpoint is the route `path` of each part its links reach, `/` for a part without a route, and
+an endpoint with no `host` counts on its part name. One host on two paths is two routes.
+
+`generate kubernetes` writes a public endpoint of layer l7 that is not dedicated, and whose
+links reach only frontends with an Ingress, as the host of a rule of each such frontend's
+Ingress: one rule per endpoint before the frontend, in the order of the parts, each with the
+frontend's paths. A frontend with no endpoint before it keeps one rule with no host. The
+coverage maps the endpoint, its border entry and each link to it to `Ingress <namespace>/<frontend>
+spec.rules[<i>].host`. Such an endpoint needs the runtime ports `dns` and `certificates`, which
+plain manifests do not serve: the record that points the host at the cluster's ingress and the
+host's certificate are the target's, and the coverage lists both with loss at
+`parts.<endpoint>.layer` instead of refusing them. `translate kubernetes` reads an Ingress's hosts
+as a loss, so the endpoint does not come back. `architectures/endpoint-host.yaml` (golden
+`fixtures/kubernetes/endpoint-host/`) has one endpoint that names its host and one that does not.
 
 ### Host network
 

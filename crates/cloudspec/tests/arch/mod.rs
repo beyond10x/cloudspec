@@ -16,7 +16,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-pub(crate) const RULES: [&str; 95] = [
+pub(crate) const RULES: [&str; 97] = [
     "activation_form",
     "binding_unknown_part",
     "border_without_part",
@@ -35,6 +35,8 @@ pub(crate) const RULES: [&str; 95] = [
     "deployer_path_without_deployer",
     "device_count_invalid",
     "device_kind_unknown",
+    "endpoint_host_form",
+    "endpoint_host_path_twice",
     "ess_configuration_form",
     "ess_configuration_name_twice",
     "ess_configuration_secret",

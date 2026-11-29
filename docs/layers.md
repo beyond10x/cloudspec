@@ -120,6 +120,7 @@ Reaching the parts:
   [Ports below HTTP](layers/edge.md#ports-below-http),
   [Endpoints below HTTP](layers/edge.md#endpoints-below-http),
   [Endpoints at a node's address](layers/edge.md#endpoints-at-a-nodes-address),
+  [An endpoint's host](layers/edge.md#an-endpoints-host),
   [Host network](layers/edge.md#host-network).
 - [8. Services](layers/services.md): managed services by name;
   [Credential pool](layers/services.md#credential-pool),

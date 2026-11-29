@@ -136,6 +136,13 @@ pub fn rfc1123_label(x: &str) -> bool {
         && !x.ends_with('-')
 }
 
+/// A DNS name (an RFC 1123 subdomain, `cloud.edge.Host`, `story:endpoint-host`): RFC 1123 labels
+/// joined by dots, 253 characters at most, no dot at the end and no wildcard. The host a target
+/// routes to an endpoint.
+pub fn dns_name(x: &str) -> bool {
+    x.len() <= 253 && x.split('.').all(rfc1123_label)
+}
+
 /// A secret name (`cloud.secrets.SecretName`, `story:secrets-refined`): an RFC 1123 label.
 pub fn secret_name(x: &str) -> bool {
     rfc1123_label(x)

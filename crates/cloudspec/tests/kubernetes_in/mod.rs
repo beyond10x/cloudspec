@@ -461,6 +461,7 @@ const MIXED_LB: &str =
     "a load balancer of TCP and UDP ports: the endpoint's protocol is neither, so none is written";
 const FRONTEND_KIND: &str = "Kubernetes has no frontend kind: the web bundle runs as a Deployment of its static image and comes back as a service";
 const FRONTEND_ROUTE: &str = "the route of a frontend is written as the container port of its static server, which reads back as a served port";
+const INGRESS_HOST: &str = "a public endpoint before a frontend is written as the host of the frontend's Ingress rule; translate kubernetes reads an Ingress's hosts and paths as a loss";
 
 /// The parts a translation adds to one hand-written architecture, with the reason, and the links
 /// to or from them: what the manifests say that the architecture said otherwise.
@@ -472,7 +473,7 @@ const GAINED: [(&str, &str, &str); 1] = [(
 
 /// What one hand-written architecture does not give back, by its object path (a part, a link by
 /// index, a field of a part; for a variable the generator adds, its path in the translation).
-const LOST: [(&str, &str, &str); 55] = [
+const LOST: [(&str, &str, &str); 67] = [
     ("minimal", "parts.customer", ACTOR),
     ("minimal", "links[0]", FROM_OUTSIDE),
     ("refs", "parts.customer", ACTOR),
@@ -544,6 +545,18 @@ const LOST: [(&str, &str, &str); 55] = [
     ),
     ("workload-scratch", "parts.web.kind", FRONTEND_KIND),
     ("workload-scratch", "parts.web.ports", FRONTEND_ROUTE),
+    ("endpoint-host", "parts.customer", ACTOR),
+    ("endpoint-host", "parts.operator", ACTOR),
+    ("endpoint-host", "parts.www", INGRESS_HOST),
+    ("endpoint-host", "parts.backoffice", INGRESS_HOST),
+    ("endpoint-host", "links[0]", INGRESS_HOST),
+    ("endpoint-host", "links[1]", INGRESS_HOST),
+    ("endpoint-host", "links[2]", INGRESS_HOST),
+    ("endpoint-host", "links[3]", INGRESS_HOST),
+    ("endpoint-host", "parts.web.kind", FRONTEND_KIND),
+    ("endpoint-host", "parts.web.ports", FRONTEND_ROUTE),
+    ("endpoint-host", "parts.admin.kind", FRONTEND_KIND),
+    ("endpoint-host", "parts.admin.ports", FRONTEND_ROUTE),
 ];
 
 /// A text of an environment value as the generator reads it: a string, a number or a bool as
@@ -928,7 +941,7 @@ fn generate_then_translate_gives_back_the_parts_links_spread_limits_and_workload
         refused, REFUSED_BY_GENERATE,
         "the architectures generate refuses"
     );
-    assert_eq!(accepted.len(), 15, "{accepted:?}");
+    assert_eq!(accepted.len(), 16, "{accepted:?}");
     let listed: BTreeSet<(String, String)> = LOST
         .iter()
         .map(|(a, p, _)| ((*a).to_owned(), (*p).to_owned()))
