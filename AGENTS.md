@@ -266,6 +266,10 @@ any other author.
   without debug information, and the gate fails when a binary it built has a `.debug_*` section
   (`scripts/check-debuginfo.sh`). A cargo config file wins over the manifest, so the setting is not
   repeated in `Cargo.toml`; do not set `debug` to another value anywhere.
+- The workspace crates build at `opt-level = 0`, their dependencies at 2 (`Cargo.toml`). Built
+  fresh on four CPUs, as the forge builds them, the test targets compiled in about 5 s instead of
+  about 24 s at level 1, and the tests ran about 7 s instead of about 4 s. A change of these levels
+  names both times, measured the same way.
 - `scripts/ci-paths.sh` is the one path list of the CI: `gate` (`.github/workflows/gate.yml`
   runs `task check` unless every changed file is planning, prose or a docs-site source:
   `.engineering/`, `*.md` outside `scripts/`, `website/`) and `site`
