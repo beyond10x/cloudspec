@@ -46,6 +46,8 @@ plays a contract on a placement. A part that uses a contract holds a **contract 
 - [Load profiles and service figures](#load-profiles-and-service-figures): the load model, its KPIs
   and `simulate`.
 - [Rendering by layer](#rendering-by-layer): the page `render html` draws.
+- [Derived runtime ports](#derived-runtime-ports): the ports a runtime must serve for an
+  architecture, derived from the format table, and the ports each generate target serves.
 - [Layout](#layout): the files of a pack, the check's answer, the coverage report, the manifest
   check.
 
@@ -2264,6 +2266,57 @@ is drawn. The panels that list one row per item ("Links", "Links not drawn", "Po
 card of a group", "Coverage by layer") stay in the column beside the graph. The renderer wraps a
 cell value longer than 32 characters and gives it its full value as its title.
 
+## Derived runtime ports
+
+A runtime is whatever serves the runtime ports an architecture needs: the capabilities it takes
+from the place it runs, each with its operations and its refusals. The ports are not written by
+hand for an architecture; they are derived from it, construct by construct.
+
+- **The vocabulary.** `crates/cloudspec/format/ports.yaml` (`cloudspec-ports/1`) lists the ports,
+  the node ports N1-N7 and the cloud ports C1-C9 (`exec`, `node-facts`, `workloads`, `endpoints`,
+  `volumes`, `images`, `devices`, `machines`, `edge`, `dns`, `certificates`, `objects`,
+  `secret-store`, `zone-volumes`, `managed-services`, `network`), each with its operations and its
+  own refusals, the refusals every port shares (`Unavailable`, `NotServed`, `Invalid`), and the
+  ports each generate target serves. The design of each port is in
+  [Platform ports](platform-ports.md).
+- **The needs of a construct.** Every construct of the format table
+  (`crates/cloudspec/format/table.yaml`: a block, a kind, a field, a value of a field, each
+  top-level field of the document in `document_needs` and each field of `part` in `part_needs`)
+  names the ports it needs in `needs`, or says in `ports_note` why it names none or only some
+  (`none: ...` when the construct needs nothing of a runtime, `unclear: ...` when the design does
+  not say which port serves it). `value_needs` gives the ports of one value of a field (a text
+  equal to the key, a mapping with the key, or a `kind` or `contract` equal to it, in the value
+  or one level below it), and `default` the value read when a part does not carry the field. A
+  need may hold under a condition, `when`: `cross_node` (a link whose two ends may run on
+  different nodes: not both in scopes placed on one host, and not from a caller outside the
+  architecture), `unprovided` (a contract need no other part provides, on a contract the field
+  gives no ports of its own) or `public` (a part of kind `public`). `task format` compiles both
+  files into `format.json` and refuses a construct that names no port and says no note why, and a
+  port `ports.yaml` does not have.
+- **Examples.** A process daemon (`shape: daemon`, a service when absent) needs `workloads`, a job
+  `exec`; an image by digest `images`; a volume `per` a workload `volumes`, one `in` a workload
+  `zone-volumes`; a public endpoint `edge`, and on layer l7 (the default) `dns` and
+  `certificates`; a part on the border `edge`; a secret, a value from a secret or a secret file
+  `secret-store`; a node pool, or a scope placed on a pool, `machines`; a contract part, or a
+  contract need no part of the architecture provides, `managed-services` (a need on
+  `container_registry` is the image of the workload, `images`); a served port or a check over
+  HTTP or TCP `endpoints`; egress, an isolated network and a link between parts on different
+  nodes `network`. An external part needs nothing; a group has no runtime meaning.
+- **The answer.** `cloudspec ports [--json] [--binding <file>] <architecture>` runs the check, then
+  answers `{architecture, ports}`, one entry per needed port in the order of `ports.yaml`:
+  `{port, id, operations, needed_by: [{part, field}]}`. A link is needed by its caller, its field
+  `links[<i>].to`; a part on the border by the field `border`; with a binding, an endpoint whose
+  certificate it names by `binding.certificates`. `check --json` carries the same list as
+  `ports` on each architecture. Golden answers: `fixtures/ports/<case>.ports.json`.
+- **The targets.** Each generate target declares the ports it serves (`targets` of
+  `ports.yaml`): a target serves a port when its generator gives the constructs that need it a
+  form, mapped or mapped with loss, the work left to the place the target runs or to the binding
+  where its coverage says so (a cluster makes the nodes of a pool; the binding names the engine
+  of a contract need). Its coverage refuses each needed port it does not serve as
+  `port_not_served`, an entry with the port in `port` and the object `parts.<part>.<field>` (a
+  link at `links[<i>].to`) that needs it; a target that writes one scope refuses for that scope's
+  parts and links only.
+
 ## Layout
 
 The layout is the one orgspec and agenticspec share, so metaspec reads cloudspec as a pack with no
@@ -2361,7 +2414,9 @@ work on either side (`vision.md` § 15).
   points of failure), `load` (with `--load`: the profile it was checked against, § Load profiles
   and service figures), `binding` (with `--binding`: the binding it was checked against) or
   `not_run` (without it, on an architecture: the rules that read a binding, § 5 Bindings in the
-  check), `known` and `stale` (with `--known`, below), and `kpis`, the count per rule. An
+  check), `known` and `stale` (with `--known`, below), and `kpis`, the count per rule. On an
+  architecture, `ports`: the runtime ports it needs, as `cloudspec ports` answers them (§ Derived
+  runtime ports). An
   unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
   when a gate counts a violation. Reference: `orgspec check --json`. `parts` and `links` are
   counts. The rules are in `crates/cloudspec/src/arch/mod.rs`; one broken architecture per rule
@@ -2399,8 +2454,9 @@ work on either side (`vision.md` § 15).
 - The coverage report, format `cloudspec-coverage/1` (`crates/cloudspec/src/cover.rs`):
   `{format, steps}`, one step per translation or generation, `{step, status, source: {format,
   digest}, counts: {mapped, mapped_with_loss, refused}, entries}`. Each entry is `{object,
-  status, to?, rule?, note, placement?, unit?}`: `status` is `mapped`, `mapped_with_loss` or
-  `refused` (with its `rule`); `to` names what the object became. An entry whose `object` is a
+  status, to?, rule?, note, port?, placement?, unit?}`: `status` is `mapped`, `mapped_with_loss` or
+  `refused` (with its `rule`); `to` names what the object became. A refused entry of rule
+  `port_not_served` names the runtime port in `port` (§ Derived runtime ports). An entry whose `object` is a
   source part of a bundle (`architecture.document.parts.<id>`) and that is not refused carries
   `placement`:
   - `packed_in`, with `unit: <target part id>`: the part runs inside the workload of that unit,
@@ -2408,7 +2464,7 @@ work on either side (`vision.md` § 15).
   - `kept`: the part is written under its own id (`to` is `parts.<id>`): the part a unit is
     named after, now its workload, an external part, a volume.
 
-  No other entry carries `placement` or `unit`. The two fields are additive within
+  No other entry carries `placement` or `unit`. The fields `placement`, `unit` and `port` are additive within
   `cloudspec-coverage/1`: no reader of the format in this repository refuses a field it does not
   know (`check kubernetes` and `render` read the report as untyped JSON and check `format`
   alone), so a reader of the earlier entries reads the same report.

@@ -129,6 +129,79 @@ fn the_port_vocabulary_has_the_node_and_cloud_ports_and_each_target_serves_known
     }
 }
 
+/// § 2 of `docs/platform-ports.md` takes its port list and the ports each target serves from
+/// `ports.yaml`: its two tables are the rows of `format.json`, in order, and nothing else.
+#[test]
+fn the_port_list_of_the_platform_ports_page_is_the_one_of_ports_yaml() {
+    let f = format_json();
+    let page = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/platform-ports.md");
+    let page = std::fs::read_to_string(&page).expect("docs/platform-ports.md");
+    let start = page
+        .find("\n## 2. ")
+        .expect("§ 2 of docs/platform-ports.md");
+    let end = start
+        + 1
+        + page[start + 1..]
+            .find("\n## ")
+            .expect("a section after § 2");
+    let section = &page[start..end];
+    let ticked = |v: &Value| {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|s| format!("`{}`", s.as_str().unwrap()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let rows = |head: &str| -> Vec<String> {
+        let at = section
+            .find(head)
+            .unwrap_or_else(|| panic!("§ 2 has the table {head}"));
+        section[at..]
+            .lines()
+            .skip(2)
+            .take_while(|l| l.starts_with('|'))
+            .map(str::to_string)
+            .collect()
+    };
+    let ports: Vec<String> = f["ports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            format!(
+                "| {} | {} | `{}` | {} |",
+                p["layer"].as_str().unwrap(),
+                p["id"].as_str().unwrap(),
+                p["port"].as_str().unwrap(),
+                ticked(&p["operations"])
+            )
+        })
+        .collect();
+    assert_eq!(rows("| Layer | Id | Port | Operations |"), ports);
+    let targets: Vec<String> = f["targets"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(t, v)| format!("| `{t}` | {} |", ticked(&v["serves"])))
+        .collect();
+    assert_eq!(rows("| Target | Serves |"), targets);
+    let count = |layer: &str| {
+        f["ports"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|p| p["layer"] == layer)
+            .count()
+    };
+    let line = format!(
+        "Node layer: {} ports. Cloud layer: {} ports.",
+        count("node"),
+        count("cloud")
+    );
+    assert!(section.contains(&line), "§ 2 says: {line}");
+}
+
 /// `cloudspec format` refuses a table construct that names no port and says no note why, naming
 /// its path, and a need on a port `ports.yaml` does not have.
 #[test]
