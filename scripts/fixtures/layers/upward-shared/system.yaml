@@ -1,0 +1,11 @@
+format: ess/37
+system: fixture
+version: v1
+
+summary: >-
+  Broken for the rule `upward-shared`: a value type of shared names a type of the low block.
+
+domains:
+  - fixture.shared
+  - fixture.low
+  - fixture.high

@@ -1,0 +1,65 @@
+domain: fixture.low
+
+summary: >-
+  A thing that names nothing above it; it names fixture.shared.ThingId only.
+
+naming:
+  wire: fixture
+  display: Low
+
+types:
+  # A size in the low block's unit; fixture.shared holds the identifiers.
+  - name: fixture.low.Size
+    kind: newtype
+    of: Integer
+
+entities:
+  - name: fixture.low.Thing
+    naming:
+      summary: A thing.
+    identity:
+      name: thing_id
+      type: fixture.shared.ThingId
+    fields:
+      - name: label
+        type: String
+      - name: size
+        type: fixture.low.Size
+    lifecycle:
+      initial: Present
+      states: [Present, Retired]
+      terminal: [Retired]
+      transitions:
+        - {name: retire, from: [Present], to: Retired}
+
+errors:
+  - name: fixture.low.NotFound
+    summary: No thing has this identifier.
+  - name: fixture.low.InUse
+    summary: The thing is still in use.
+
+events:
+  - name: fixture.low.ThingRetired
+    fields:
+      - {name: thing_id, type: fixture.shared.ThingId}
+
+commands:
+  - name: fixture.low.RetireThing
+    naming:
+      display: Retire a thing
+    input:
+      - {name: thing_id, type: fixture.shared.ThingId}
+    outcomes:
+      - name: no-such-thing
+        unknown_instance: true
+        error: fixture.low.NotFound
+      - name: in-use
+        external: a part of fixture.high still names the thing
+        error: fixture.low.InUse
+      - name: retired
+        moves: fixture.low.Thing.retire
+        instance: thing_id
+        emits: [fixture.low.ThingRetired]
+        payload:
+          fixture.low.ThingRetired:
+            thing_id: input.thing_id

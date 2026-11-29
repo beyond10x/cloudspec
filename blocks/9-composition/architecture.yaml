@@ -168,10 +168,10 @@ entities:
     # Every row below is part of the formation's document ("Topology as data": "The formation document is the
     # topology"), so the formation owns each of them.
     relations:
-      # Section 3: "named, inside one account". The account (layer 2, `weft.accounts`) stands on
-      # its own and outlives the link: references.
+      # Section 3: "named, inside one account". The account (the scope here, layer 3,
+      # `cloud.scope`) stands on its own and outlives the link: references.
       - {name: scope, kind: references, target: cloud.scope.Scope, cardinality: one, via: scope_id}
-      # Section 10 line 456: a zone (layer 1, `weft.infrastructure`) stands on its own: references.
+      # Section 10 line 456: a zone (layer 2, `cloud.infrastructure`) stands on its own: references.
       - {name: allowed_zones, kind: references, target: cloud.infrastructure.Zone, cardinality: many, via: zones}
       - {name: revisions, kind: owns, target: cloud.architecture.FormationRevision, cardinality: many, via: formation_id}
       - {name: environments, kind: owns, target: cloud.architecture.Environment, cardinality: many, via: formation_id}
@@ -210,8 +210,8 @@ entities:
         type: cloud.shared.ArtifactDigest
     invariants:
       - number >= 1
-    # Integration 2: the frozen document is a content-addressed artifact (layer 3,
-    # `weft.artifacts`). It stands on its own and outlives the revision: references.
+    # Integration 2: the frozen document is a content-addressed artifact (layer 4,
+    # `cloud.artifacts`). It stands on its own and outlives the revision: references.
     relations:
       - {name: document, kind: references, target: cloud.artifacts.Artifact, cardinality: one, via: document_digest}
     # Immutable: one state, no transition, no command that updates or deletes it.
@@ -1247,7 +1247,7 @@ commands:
     input:
       - {name: environment_id, type: cloud.shared.EnvironmentId}
     outcomes:
-      # Releases are `weft.deployments`' (layer 6, section 5 "Releases"): a higher layer, so no
+      # Releases are the deployments block's (layer 11, section 5 "Releases"): a higher layer, so no
       # guard here may read them, and the check stays external.
       # `before_row: true` (soundness pass, 2026-11-26): a release names an environment that
       # exists and is Active (this command refuses to retire one while a release is live), so for

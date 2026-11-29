@@ -1,0 +1,9 @@
+format: cloudspec-contract/1
+contract: store
+version: 1
+summary: A store keeps a value by key. It keeps the size of a fixture.high.Part.
+operations:
+- {name: put, summary: "keep a value under a key"}
+- {name: get, summary: "the value under a key"}
+kpis:
+- {id: store.get_latency_p99, event: get, measure: latency_p99, unit: ms}

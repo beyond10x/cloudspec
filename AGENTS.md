@@ -34,8 +34,9 @@ new code is written before the specification of what it implements.
 - `contracts/<pack>/<contract>.yaml` (`cloudspec-contract/1`): the contract packs (`core`, the
   layer 1 contracts; `ci`), compiled into the CLI by `crates/cloudspec/build.rs`; the built-in
   contracts the architecture check reads (`docs/layers.md` § Contract documents and packs).
-- `scripts/check-layers.sh`: the layer check; it fails on any violation. `scripts/test-layers.sh`
-  runs it on `blocks/` and on `scripts/fixtures/layers/`.
+- `scripts/check-layers.sh`: the layer check of `blocks/` and `contracts/`; it fails on any
+  violation and warns on a higher block named in a comment. `scripts/test-layers.sh` runs it on
+  `blocks/` and on `scripts/fixtures/layers/`.
 - `docs/renames/`: one JSON list per change that renames or moves items of `blocks/`
   (`[{"old", "new"}]`, qualified names, sorted by old). `scripts/check-renames.sh` checks that each
   old name is gone and each new one exists; `scripts/test-renames.sh` proves its refusals.
@@ -156,8 +157,11 @@ path or a field below is a change for metaspec too.
 - Every noun is declared in `blocks/` before code uses it.
 - A block names only blocks of its own or a lower layer. When a lower block needs to name a higher
   one, turn the edge around: the higher block holds the identifier of the lower one. A layer check
-  in the gate refuses an upward reference, a cycle inside one layer and a domain outside a
-  numbered layer directory.
+  in the gate refuses an upward reference (in an item, a text such as a summary or an external
+  guard, a shared value type or a conversion), a name of a domain the system does not declare, a
+  cycle inside one layer, a domain outside a numbered layer directory, and a contract document
+  that names a block above layer 1 or that the stack and the pack table of `docs/layers.md` do
+  not list as they list the files.
 - The layer check runs with no known violations. A new upward reference or in-layer cycle is fixed
   by refactoring `blocks/` in the same change, never by listing it. `ess specify validate
   --strict-requires` prints no warning (`task check:spec` fails on one).

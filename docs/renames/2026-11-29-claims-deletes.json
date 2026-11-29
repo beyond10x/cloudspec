@@ -1,0 +1,22 @@
+[
+  {
+    "old": "cloud.resources.BucketNotEmpty",
+    "new": "cloud.claims.BucketNotEmpty"
+  },
+  {
+    "old": "cloud.resources.DeleteBucket",
+    "new": "cloud.claims.DeleteBucket"
+  },
+  {
+    "old": "cloud.resources.DeleteFilesystem",
+    "new": "cloud.claims.DeleteFilesystem"
+  },
+  {
+    "old": "cloud.resources.DeleteVolume",
+    "new": "cloud.claims.DeleteVolume"
+  },
+  {
+    "old": "cloud.resources.UnitInUse",
+    "new": "cloud.claims.UnitInUse"
+  }
+]

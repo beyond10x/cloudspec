@@ -179,7 +179,7 @@ entities:
       - name: machine_type
         type: Optional<String>
       # The provider's name of the machine image a pool's node boots (an AMI on `aws`), carried
-      # as text. Never a weft artifact: artifacts sit in layer 3, and layer 1 names none
+      # as text. Never a weft artifact: artifacts sit in layer 4, and layer 2 names none
       # (integration 2026-11-26).
       - name: image
         type: String
@@ -305,7 +305,7 @@ entities:
 
   # Sketch line 459 (§10 "`Priority` and `Preemption`"). Cluster-wide, set by the
   # ClusterOperator. Moved here from weft.scheduling (integration 2026-11-26) so that
-  # cloud.workloads.Workload (layer 4) and weft.scheduling (layer 5) both reference it downward;
+  # the workload (layer 5) and the scheduling block (layer 6) both reference it downward;
   # the scheduler reads it and copies its value into each request.
   # OPEN: are priority classes cluster-wide (taken) or per tenant? Per tenant would let a tenant
   # preempt only its own instances.

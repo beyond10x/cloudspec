@@ -1,0 +1,23 @@
+domain: fixture.shared
+
+summary: >-
+  Identifiers of the fixture's entities.
+
+naming:
+  wire: fixture
+  display: Shared
+
+types:
+  - name: fixture.shared.ThingId
+    kind: newtype
+    of: Uuid
+  - name: fixture.shared.PartId
+    kind: newtype
+    of: Uuid
+  # A value type of shared names only shared names.
+  - name: fixture.shared.Pair
+    kind: struct
+    fields:
+      - {name: thing_id, type: fixture.shared.ThingId}
+      - {name: part_id, type: fixture.shared.PartId}
+      - {name: size, type: fixture.low.Size}

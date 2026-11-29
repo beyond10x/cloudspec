@@ -93,7 +93,7 @@ tasks:
         done
 
   check:layers:
-    desc: Refuse any upward reference, cycle inside a layer or domain outside a numbered layer directory in blocks/ (no list of accepted violations), and prove each refusal on scripts/fixtures/layers/.
+    desc: Refuse any upward reference (in an item, a text, a shared value type or a conversion), name of an undeclared domain, cycle inside a layer or domain outside a numbered layer directory in blocks/, and any contract of contracts/ that names a block above layer 1 or that the stack and pack table of docs/layers.md do not list as the files do (no list of accepted violations); warn on a higher block named in a comment; prove each refusal on scripts/fixtures/layers/.
     cmds:
       - sh scripts/test-layers.sh
 

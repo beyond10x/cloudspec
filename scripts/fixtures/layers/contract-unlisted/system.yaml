@@ -1,0 +1,11 @@
+format: ess/37
+system: fixture
+version: v1
+
+summary: >-
+  Broken for the rule `contract-unlisted`: a contract document the stack and the pack table do not list.
+
+domains:
+  - fixture.shared
+  - fixture.low
+  - fixture.high

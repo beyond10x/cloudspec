@@ -173,9 +173,9 @@ the observation (pattern A) or "external" (pattern B).
 | `scheduling.RequestScaleUp` `weft:ess/5-runtime/scheduling.yaml:1562`, `RequestScaleDown` `:1612` | through `RequestNodePoolScaleUp`/`Down` | C1 | `RecordScaleFulfilled` `:1672`, `RecordScaleRefused` `:1694` |
 | `inventory.ReportDevice` .. `ReportDeviceRemoved` `weft:ess/1-infrastructure/inventory.yaml:311-472`, `ResetDevice` `:450` | a device listed, wiped, sliced | N7 `devices` | the Report commands themselves (NodeAgent) |
 | `resources.CreateVolume` `weft:ess/3-resources/resources.yaml:361`, `RestoreVolume` `:402` | a volume, node-local (`node_id` set, `:61-62`) or in a zone | N5 `volumes` or C7 `zone-volumes` | `ReportVolumeProvisioned` `:463` (NodeAgent, `weft:ess/9-actors/actors.yaml:700`) |
-| `resources.SnapshotVolume` `:534`, `DeleteVolume` `:495`, `DeleteVolumeSnapshot` `:609` | snapshot, delete | N5 or C7 | `ReportVolumeSnapshotTaken` `:577` |
-| `resources.CreateFilesystem` `:634`, `DeleteFilesystem` `:702` | a shared filesystem | C7 `zone-volumes` | `ReportFilesystemProvisioned` `:670` |
-| `resources.CreateBucket` `:733`, `DeleteBucket` `:808` (`not-empty`, "the object store still holds objects in the bucket", `:827-829`) | a bucket | C5 `objects` | `ReportBucketProvisioned` `:775`; `not-empty` external |
+| `resources.SnapshotVolume` `:534`, `DeleteVolume` `:495` (here `claims.DeleteVolume`), `DeleteVolumeSnapshot` `:609` | snapshot, delete | N5 or C7 | `ReportVolumeSnapshotTaken` `:577` |
+| `resources.CreateFilesystem` `:634`, `DeleteFilesystem` `:702` (here `claims.DeleteFilesystem`) | a shared filesystem | C7 `zone-volumes` | `ReportFilesystemProvisioned` `:670` |
+| `resources.CreateBucket` `:733`, `DeleteBucket` `:808` (here `claims.DeleteBucket`; `not-empty`, "the object store still holds objects in the bucket", `:827-829`) | a bucket | C5 `objects` | `ReportBucketProvisioned` `:775`; `not-empty` external |
 | `artifacts.RegisterArtifact` `weft:ess/3-resources/artifacts.yaml:196` | the bytes of a content-addressed artifact | C5 `objects` (artifact store) | none: the bytes are stored before the command |
 | `workloads.RecordArtifactVerified` `weft:ess/4-applications/workloads.yaml:2483` | the artifact fetched, its digest checked, a root filesystem made | N6 `images`, C5 `objects` | itself (NodeAgent) |
 | `nodes.Assign` `weft:ess/5-runtime/nodes.yaml:1015`, `node.StartProcess` `weft:ess/5-runtime/node.yaml:303` | a process of the instance runs | N3 `workloads`; N1 `exec` for a process that ends within exec bounds | `workloads.RecordInstanceRunning` `weft:ess/4-applications/workloads.yaml:2565` |
@@ -384,7 +384,7 @@ the observation (pattern A) or "external" (pattern B).
 - Refusals: `NotEmpty`, `NameTaken`, `NotFound`, `QuotaExceeded`, `NotServed`, `Unavailable`.
 - Idempotency: keyed by `bucket_id` and `(bucket_id, key)`; an artifact `put` of an existing digest
   is a no-op.
-- Serves: `resources.CreateBucket`, `DeleteBucket/not-empty`, `artifacts.RegisterArtifact`,
+- Serves: `resources.CreateBucket`, `claims.DeleteBucket/not-empty`, `artifacts.RegisterArtifact`,
   `workloads.RecordArtifactVerified` (the node fetches the bytes), `observability.ConfigureBucketSink`,
   `catalog.BackupServiceInstance`. Lowering: "buckets to S3" (`weft:docs/domain-sketch.md:715`).
 
@@ -409,7 +409,7 @@ the observation (pattern A) or "external" (pattern B).
   `create_filesystem`, `delete_filesystem` for shared filesystems.
 - Refusals: `ZoneMismatch`, `InUse`, `NotServed`, `Unavailable`.
 - Serves: `resources.CreateVolume` (zone scope), `RestoreVolume`, `SnapshotVolume`,
-  `CreateFilesystem`, `DeleteFilesystem`. "what provisions a zone volume" is OPEN
+  `CreateFilesystem`, `claims.DeleteFilesystem`. "what provisions a zone volume" is OPEN
   (`weft:ess/3-resources/resources.yaml:40-42`). Lowering: "volumes to EBS" (`weft:docs/domain-sketch.md:715`),
   "volume -> PVC" (`:717`).
 

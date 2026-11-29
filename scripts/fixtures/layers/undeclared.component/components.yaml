@@ -1,0 +1,7 @@
+# No component. One conversion that keeps the layer rule: a value of the low block stands where
+# the high block declares its own type.
+conversions:
+  - from: fixture.low.Size
+    to: fixture.high.Size
+    because: >-
+      A size of fixture.low is a size of the part in the unit of fixture.ghost.

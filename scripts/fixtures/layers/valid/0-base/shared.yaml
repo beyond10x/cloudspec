@@ -14,3 +14,9 @@ types:
   - name: fixture.shared.PartId
     kind: newtype
     of: Uuid
+  # A value type of shared names only shared names.
+  - name: fixture.shared.Pair
+    kind: struct
+    fields:
+      - {name: thing_id, type: fixture.shared.ThingId}
+      - {name: part_id, type: fixture.shared.PartId}

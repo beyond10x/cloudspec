@@ -1,0 +1,11 @@
+format: ess/37
+system: fixture
+version: v1
+
+summary: >-
+  Broken for the rule `contract-missing`: the stack and the pack table list a contract with no document.
+
+domains:
+  - fixture.shared
+  - fixture.low
+  - fixture.high
