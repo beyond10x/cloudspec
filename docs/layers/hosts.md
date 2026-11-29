@@ -25,7 +25,7 @@ A workload of kind `process` is a program run on its scope's host, not in a cont
 | `stop` | `{grace?, kill?: main \| group \| mixed}`: the time between the stop signal and the kill, and what the stop reaches; `kill` defaults to `group` (`cloud.workloads.Stop`) | `{grace: 2h, kill: mixed}` |
 | `prestart` | `[{command, privileged?}]`: commands run in order before the process; `privileged` runs one with the host's full rights (`cloud.workloads.PrestartStep`) | `[{command: [setup], privileged: true}]` |
 | `restart` | `{policy: always \| on_failure \| never, delay?, keep_down_on_exit?: [<code>...]}` (`cloud.workloads.ProcessRestart`) | `{policy: always, delay: 10s}` |
-| `environment_files` | `[{path, optional?}]`: files of variable assignments read at start; an optional file may be missing (`cloud.workloads.EnvironmentFile`) | `[{path: /etc/poold/env, optional: true}]` |
+| `environment_files` | `[{path, optional?}]`: files of variable assignments read at start, in order, a later file winning; an optional file may be missing; a secret delivered as a variable is read after every entry, from a file of its own (§ Programs) (`cloud.workloads.EnvironmentFile`) | `[{path: /etc/poold/env, optional: true}]` |
 | `per` | a scope part: one process per instance of that scope, run in the scope of `in`; `${instance}` in `command`, an `environment` value or an `environment_files` path is the name of the instance, the node name (`cloud.infrastructure.Node.name`, § Scope placement) | `per: build-node` |
 
 A duration (`grace`, `delay`) is a whole number and a unit: `<n>s`, `<n>m` or `<n>h`. The new
@@ -76,6 +76,13 @@ submission and the unit file as written. A secret reaches a process through the 
 (a variable `{secret, key?}` of the part,
 [Environment, arguments and secret files](workloads.md#environment-arguments-and-secret-files))
 or an environment file.
+
+A secret delivered as an environment variable to a host program (a grant of mode `EnvVar`,
+`cloud.secrets.DeliveryMode`) goes into a file of its own. The runtime writes that file before
+the start with mode 0600, reads it after every entry of `environment_files`, so a delivered value
+wins over a variable of the same name in those files, and removes it when the process ends. The
+binding names no path for it, and neither does the architecture: where the file lies is the
+runtime's.
 
 `check --binding` refuses by name: a program for a part the architecture lacks
 (`binding_unknown_part`); for a part that is no process or snippet, an external part, or

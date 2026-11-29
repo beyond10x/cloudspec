@@ -245,7 +245,10 @@ fn deployer_words(step: &mut Step, pp: &str, p: &Value, process: bool) {
 /// (the Daemon's node_selector, the scope node's name); `limits.open_files`, a stop weft does not
 /// keep, an environment file whose path names `${instance}`, `per` on a scope with no placement,
 /// a `${instance}` weft does not resolve, `upgrade.reload.new_pid: true` and every other check
-/// are refused by name.
+/// are refused by name. The node reads the environment files in order, a later one winning; a
+/// secret delivered as a variable comes after every entry, from a file of its own the runtime
+/// writes with mode 0600 and removes when the process ends (`docs/layers/hosts.md` § Programs),
+/// and is refused here as a secret variable (`weft_secret_unsupported`).
 fn host_settings(step: &mut Step, pp: &str, pn: &str, p: &Value, parts: &[(&str, &Value)]) {
     if let Some(l) = p.get("limits") {
         let named: Vec<String> = ["cpu_millis", "memory_mib"]

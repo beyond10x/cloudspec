@@ -82,7 +82,11 @@ format `cloudspec-weft-submission/1`:
   `cpu_millis` and `memory_mib` into the process's cgroup as `cpu.max` and `memory.max` right
   after the start), `priority` (`cpu.weight`: 20, 100 or 200), each `environment_files` entry
   (the node reads the files before each start, in order, a later file winning; a missing
-  required file fails the start; `${home}` and `${runtime_dir}` of a path are written per node),
+  required file fails the start; `${home}` and `${runtime_dir}` of a path are written per node;
+  a secret delivered as a variable is read after every entry, from a file of its own that the
+  runtime writes with mode 0600 and removes when the process ends, so a delivered value wins over
+  one of the same name in the files, and the binding names no path for it, `docs/layers/hosts.md`
+  § Programs; weft refuses such a variable today, `weft_secret_unsupported`),
   `upgrade` (`restart`, or a reload: a second release sends the signal and the process keeps its
   process ID) and a `ready` check of kind `exec` (the node runs its command; the instance is
   Ready when it passes). `limits.open_files` is refused as a member
