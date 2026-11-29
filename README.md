@@ -90,8 +90,15 @@ an object in `packing.document.external` or an ingress entry per export) an ingr
 `bind` is bound to loopback, with no `unit` it belongs to the core unit and with no `part` to the
 control part, and its `protocol` names the Service port; in the older one a missing bind means
 every address. `fixtures/agenticspec/workstation/` is a bundle of the newer format written by
-agenticspec: it is refused for its agent units, their agent documents and the roles its units ask
-for, which this slice does not map yet, and its coverage report names each.
+agenticspec, and both steps map it with no refusal. Each agent unit becomes a workload of kind
+`agent` ([Agents](docs/boundary.md#agents)), run by the runtime bound to role `agent-runtime`, with
+its agent document by digest. `generate kubernetes` writes it as a Deployment or a StatefulSet of
+the image the `--binding` file gives that role, and the agent document as a ConfigMap mounted
+read-only, its digest in the annotation `cloudspec/agent-digest`. A unit's model route becomes a
+contract need on `model_endpoint` ([Models](docs/layers/services.md#models)); it stays unbound
+until a binding names an engine, a loss for which no object is written. The coverage reports
+(`fixtures/cloudspec/workstation/workstation.coverage.json`,
+`fixtures/kubernetes/workstation.coverage.json`) name each.
 
 Network rules are NetworkPolicies, default deny: one per namespace, plus one allow per served port
 on every address (from any source), per link between two units and per egress destination with an
