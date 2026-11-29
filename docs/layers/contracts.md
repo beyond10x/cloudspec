@@ -168,6 +168,10 @@ A `job_runner` acquires the tokens a job holds from a `build_pool` and passes th
 job (its `submit` names the tokens); `job_runner` itself is unchanged. The pool holds the KPIs of
 the whole pool (its queue, its slot-hours, the jobs it killed), the runner those of one job.
 
+The state and rules of a pool are the ESS domain `cloud.builds` of layer 8
+([Build pool](services.md#build-pool)): `queue_order: fifo`, `disk_floor: admission_held` and
+`time_limit: enforced` for a job whose start is recorded. The contract document names no domain.
+
 ## Source, review and mirror
 
 | contract | operations | guarantees | KPIs |

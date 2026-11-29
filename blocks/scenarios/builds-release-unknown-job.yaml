@@ -1,0 +1,37 @@
+type: ess-scenario/6
+domain: cloud.builds
+scenario: builds-release-unknown-job
+summary: A release of a job the pool does not hold, or of a job with tokens other than it holds, is refused by name, and the pool's free tokens do not change.
+arrange:
+  - instance: pool
+    entity: cloud.builds.Pool
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0060001
+      fields: {size: 2, free: 1, default_limit: 600, ceiling: 1800, disk_free: 50000, disk_floor: 10000}
+      state: Active
+  - instance: running
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0060101
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0060001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:50:00Z, recheck: false, due_check: false}
+      state: Running
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.builds.Release
+    actor: cloud.actors.Instance
+    input: {job_id: 00000000-0000-4000-8000-0000b0060199, pool_id: {$instance: pool}, tokens: 1, cpu_seconds: 10}
+    outcome: no-such-job
+    error: {name: cloud.builds.JobUnknown}
+    no_events: [cloud.builds.JobReleased, cloud.builds.PoolChanged]
+  - at: 2026-11-29T09:00:01Z
+    command: cloud.builds.Release
+    actor: cloud.actors.Instance
+    input: {job_id: {$instance: running}, pool_id: {$instance: pool}, tokens: 2, cpu_seconds: 10}
+    outcome: job-unknown
+    error: {name: cloud.builds.JobUnknown}
+    no_events: [cloud.builds.JobReleased, cloud.builds.PoolChanged]
+assert:
+  - view: cloud.builds.Pools
+    contains: {pool_id: {$instance: pool}, size: 2, free: 1}
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: running}, state: Running}

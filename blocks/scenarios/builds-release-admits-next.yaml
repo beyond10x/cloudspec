@@ -1,0 +1,41 @@
+type: ess-scenario/6
+domain: cloud.builds
+scenario: builds-release-admits-next
+summary: A running job releases its tokens with the CPU seconds it used; the pool's free tokens rise by its tokens in the same command, and the level step admits the job that waited for them.
+arrange:
+  - instance: pool
+    entity: cloud.builds.Pool
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0040001
+      fields: {size: 2, free: 0, default_limit: 600, ceiling: 1800, disk_free: 50000, disk_floor: 10000}
+      state: Active
+  - instance: running
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0040101
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0040001, tokens: 2, limit: 1800, queued_at: 2026-11-29T08:50:00Z, started_at: 2026-11-29T08:50:00Z, deadline: 2026-11-29T09:20:00Z, ceiling: 1800, recheck: false, due_check: false}
+      state: Running
+  - instance: waiting
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0040102
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0040001, tokens: 2, limit: 600, queued_at: 2026-11-29T08:55:00Z, ceiling: 1800, recheck: false, due_check: false}
+      state: Waiting
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.builds.Release
+    actor: cloud.actors.Instance
+    input: {job_id: {$instance: running}, pool_id: {$instance: pool}, tokens: 2, cpu_seconds: 900}
+    outcome: released
+    events:
+      - event: cloud.builds.JobReleased
+        payload: {job_id: {$instance: running}, cpu_seconds: 900}
+      - event: cloud.builds.PoolChanged
+        payload: {pool_id: {$instance: pool}}
+assert:
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: running}, state: Released, cpu_seconds: 900}
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: waiting}, state: Running}
+  - view: cloud.builds.Pools
+    contains: {pool_id: {$instance: pool}, size: 2, free: 0}

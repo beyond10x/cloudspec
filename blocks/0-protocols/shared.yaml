@@ -228,6 +228,14 @@ types:
   - name: cloud.shared.ProviderOfferingId
     kind: newtype
     of: Uuid
+  # cloudspec (story:build-pool-block): the identifiers of a build pool and of a job that holds
+  # its tokens (blocks/8-services/build-pool.yaml).
+  - name: cloud.shared.BuildPoolId
+    kind: newtype
+    of: Uuid
+  - name: cloud.shared.BuildJobId
+    kind: newtype
+    of: Uuid
   # weft@6798e7d:ess/0-foundation/shared.yaml:218
   - name: cloud.shared.ConfigMountId
     kind: newtype

@@ -21,6 +21,7 @@ specification:
   - 7-edge/edge.yaml
   - 8-services/services.yaml
   - 8-services/credentials.yaml
+  - 8-services/build-pool.yaml
   - 9-composition/architecture.yaml
   - 11-translation/deployments.yaml
   - 13-actors/actors.yaml
@@ -156,3 +157,33 @@ scenarios:
   - scenarios/secrets-platform-move-by-client.yaml
   - scenarios/secrets-platform-operator-create-version-grant.yaml
   - scenarios/secrets-platform-revoke-by-client.yaml
+  - scenarios/builds-acquire-default-limit.yaml
+  - scenarios/builds-acquire-limit-invalid.yaml
+  - scenarios/builds-acquire-tokens-invalid.yaml
+  - scenarios/builds-acquire-tokens-over-pool.yaml
+  - scenarios/builds-acquire-unknown-pool.yaml
+  - scenarios/builds-admit-burst-over-round-bound.yaml
+  - scenarios/builds-admit-in-arrival-order.yaml
+  - scenarios/builds-admit-not-queued.yaml
+  - scenarios/builds-disk-below-floor-holds.yaml
+  - scenarios/builds-disk-report-above-floor-admits.yaml
+  - scenarios/builds-disk-report-below-floor.yaml
+  - scenarios/builds-extend-above-ceiling.yaml
+  - scenarios/builds-extend-at-ceiling.yaml
+  - scenarios/builds-extend-before-start.yaml
+  - scenarios/builds-extend-unknown-job.yaml
+  - scenarios/builds-extend-within-ceiling.yaml
+  - scenarios/builds-kill-at-deadline.yaml
+  - scenarios/builds-kill-not-due.yaml
+  - scenarios/builds-kill-not-running.yaml
+  - scenarios/builds-large-head-holds-back-smaller.yaml
+  - scenarios/builds-open-pool.yaml
+  - scenarios/builds-record-start-refused.yaml
+  - scenarios/builds-record-start-sets-deadline.yaml
+  - scenarios/builds-release-admits-next.yaml
+  - scenarios/builds-release-unknown-job.yaml
+  - scenarios/builds-release-waiting-job.yaml
+  - scenarios/builds-requeue-not-waiting.yaml
+  - scenarios/builds-resize-machine-joins.yaml
+  - scenarios/builds-resize-machine-leaves.yaml
+  - scenarios/builds-resize-shrink-below-held.yaml
