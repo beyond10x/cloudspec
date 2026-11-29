@@ -64,8 +64,9 @@ same name; `every` is the polling period a runtime may use.
 
 - **Scale refusal** ([6. Platform](platform.md#scale-refusal)): a scale request open for a pool
   whose machine the provider could not make is refused with the provider's reason.
-- **Credential pool** ([8. Services](services.md#credential-pool)): a Pending session is bound,
-  or held until the earliest reset, with no bind call.
+- **Credential pool** ([8. Services](services.md#credential-pool)): a Pending session is bound to
+  an active member, or held until the earliest reset of one (with no reset to wait for when the
+  model has no active member), with no bind call.
 
 The ESS interpreter runs the steps after each command a scenario sends, in rounds: each round
 runs every level step once per row its view answers, and the rounds end at the first round in
