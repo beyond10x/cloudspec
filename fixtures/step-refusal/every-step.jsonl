@@ -1,5 +1,7 @@
 {"format":"cloudspec-step-refusal/1","component":"control","view":"cloud.scheduling.ScaleRequestsOfFailedPools","command":"cloud.scheduling.RecordScaleRefused","actor":"cloud.actors.ControlPlane","every":"PT5S","reason":"step_loop_deferred"}
 {"format":"cloudspec-step-refusal/1","component":"credential-pool","view":"cloud.credentials.PendingSessions","command":"cloud.credentials.BindSession","actor":"cloud.actors.Instance","every":"PT1S","reason":"step_loop_deferred"}
+{"format":"cloudspec-step-refusal/1","component":"credential-pool","view":"cloud.credentials.UngrantedDeliveries","command":"cloud.secrets.GrantPlatformSecret","actor":"cloud.actors.ControlPlane","every":"PT5S","reason":"step_loop_deferred"}
+{"format":"cloudspec-step-refusal/1","component":"credential-pool","view":"cloud.credentials.RetiredGrants","command":"cloud.secrets.RevokePlatformGrant","actor":"cloud.actors.ControlPlane","every":"PT5S","reason":"step_loop_deferred"}
 {"format":"cloudspec-step-refusal/1","component":"build-pool","view":"cloud.builds.QueuedJobs","command":"cloud.builds.AdmitJob","actor":"cloud.actors.Instance","every":"PT1S","reason":"step_loop_deferred"}
 {"format":"cloudspec-step-refusal/1","component":"build-pool","view":"cloud.builds.RecheckJobs","command":"cloud.builds.RequeueJob","actor":"cloud.actors.Instance","every":"PT1S","reason":"step_loop_deferred"}
 {"format":"cloudspec-step-refusal/1","component":"build-pool","view":"cloud.builds.DueJobs","command":"cloud.builds.KillJob","actor":"cloud.actors.Instance","every":"PT1S","reason":"step_loop_deferred"}

@@ -47,8 +47,13 @@ components:
   # story:level-steps (ess/38): the credential pool binds its Pending sessions itself, so a caller
   # opens a session and reads its member, and sends no bind. BindSession moves every Pending
   # session (bound, or held until the earliest reset), so each row leaves the view.
+  # story:member-secret-grants: the platform grants the Platform secret of each Active member to
+  # the part named for it (cloud.credentials.MemberDelivery) while the member's provider, when it
+  # has one, is Ready, and revokes the grant once the member is Retired; no caller grants or
+  # revokes. Each command writes or revokes the grant whose identity the row names, so each row
+  # leaves its view.
   - component: credential-pool
-    summary: The credential pool of a service reached with many credentials; it binds the sessions of its callers.
+    summary: The credential pool of a service reached with many credentials; it binds the sessions of its callers, and the platform grants each member's secret to the part named for it.
     owns:
       domains:
         - cloud.credentials
@@ -58,6 +63,16 @@ components:
         command: cloud.credentials.BindSession
         actor: cloud.actors.Instance
         every: PT1S
+      - form: level
+        view: cloud.credentials.UngrantedDeliveries
+        command: cloud.secrets.GrantPlatformSecret
+        actor: cloud.actors.ControlPlane
+        every: PT5S
+      - form: level
+        view: cloud.credentials.RetiredGrants
+        command: cloud.secrets.RevokePlatformGrant
+        actor: cloud.actors.ControlPlane
+        every: PT5S
 
   # story:build-pool-block (ess/38): the build pool admits its queued jobs, puts a waiting job back
   # in the queue once room may have been made, and kills a job at its deadline, itself. AdmitJob
