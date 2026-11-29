@@ -21,6 +21,7 @@ and `cloudspec simulate` once it runs ESS, run the same specification.
 | `EndSession`, `ExpireSession` | a gateway ends a bound session with what it spent, or expires one idle past the pool's limit; either lowers the member's counters in the same command |
 | `CountSession`, `RecordLimit` | a gateway counts a bound session on its member and records the limit and reset its provider reported |
 | `Members`, `Sessions` | the views of both |
+| `PendingSessions` | the Pending sessions only, `session_id` and `model`: the view of the pool's level step |
 
 `BindSession` picks the member with an ordered related head inside the command:
 
@@ -31,7 +32,18 @@ and `cloudspec simulate` once it runs ESS, run the same specification.
   of a member of its model;
 - a session that is not pending is refused (`NotPending`).
 
-`BindSession` takes `used_at`, the instant of the bind, and writes it on the session.
+The pool binds its Pending sessions itself: the level step of component `credential-pool`
+(`blocks/components.yaml`, [Level steps](runtime-ports.md#level-steps)) runs `BindSession` as
+`cloud.actors.Instance` once per row of `PendingSessions`, so a gateway opens a session and reads
+its member from `Sessions`, and sends no bind. Every Pending session moves, bound or held, so no
+row stays in the view; no branch of `BindSession` refuses a Pending session, because a refused
+row would stay and the interpreter would stop at 64 rounds.
+
+`BindSession` takes `used_at`, the instant of the bind, and writes it on the session; it is
+optional. A level step fills an input only from its row, and no ESS command value reads the clock
+yet (ESS story
+`a-command-value-may-read-the-clock-and-a-generated-view-query-reads-the-instant-of-its-read`),
+so a session the step bound has no `used_at`, and `ExpireSession` does not take it as idle.
 
 A bound session ends in one of two ways, each one command:
 
@@ -40,7 +52,7 @@ A bound session ends in one of two ways, each one command:
   `tokens_spent`;
 - `ExpireSession {session_id, member_id}`, `expired`: a session whose `used_at` lies more than 30
   minutes back goes `Ended`; the member's `live` goes down by one, its `remaining` stays;
-  `NotIdle` for a session used within the limit;
+  `NotIdle` for a session used within the limit or with no `used_at`;
 - a session that is not bound to the named member, pending, held or ended, is refused by both
   (`NotBound`).
 

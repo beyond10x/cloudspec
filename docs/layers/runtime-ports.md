@@ -48,3 +48,36 @@ hand for an architecture; they are derived from it, construct by construct.
   `port_not_served`, an entry with the port in `port` and the object `parts.<part>.<field>` (a
   link at `links[<i>].to`) that needs it; a target that writes one scope refuses for that scope's
   parts and links only.
+
+## Level steps
+
+Some rules need a runtime to act on every row that matches them, with no caller. `blocks/` writes
+them as ESS level steps (format `ess/38`), in the `steps:` of a component in
+`blocks/components.yaml`: `{form: level, view, command, actor, every}` runs `command` as `actor`
+once for each row `view` answers, each input of the command read from the row's field of the
+same name; `every` is the polling period a runtime may use.
+
+| component | view | command | actor | every |
+|---|---|---|---|---|
+| `control` | `cloud.scheduling.ScaleRequestsOfFailedPools` | `cloud.scheduling.RecordScaleRefused` | `cloud.actors.ControlPlane` | `PT5S` |
+| `credential-pool` | `cloud.credentials.PendingSessions` | `cloud.credentials.BindSession` | `cloud.actors.Instance` | `PT1S` |
+
+- **Scale refusal** ([6. Platform](platform.md#scale-refusal)): a scale request open for a pool
+  whose machine the provider could not make is refused with the provider's reason.
+- **Credential pool** ([8. Services](services.md#credential-pool)): a Pending session is bound,
+  or held until the earliest reset, with no bind call.
+
+The ESS interpreter runs the steps after each command a scenario sends, in rounds: each round
+runs every level step once per row its view answers, and the rounds end at the first round in
+which no view answers a row. A command that refuses a row leaves the row in its view, so the
+interpreter stops after 64 rounds (`STEP_ROUNDS`) with an unsupported answer that names the bound
+and the views, never a silent stop. Each view above therefore holds only rows its command moves
+out: a refused scale request is `Refused`, a Pending session is `Bound` or `Held`. The scenarios
+`infrastructure-machine-failed-refuses-scale`, `credentials-step-*` and
+`credentials-bind-again-after-end` (`task check:spec`) send no refusal and no bind; the steps
+answer. A step's events are not claimed in the scenario step that started it: the scenarios read
+the outcome through the views.
+
+A runtime that serves `blocks/` runs each step, or refuses it by name. The ESS generators of
+0.99.18 refuse each step as `step_loop_deferred`, naming the form, component, command and actor;
+synthesis names each step as not yet synthesized.
