@@ -180,7 +180,12 @@ fn doubling_the_replicas_of_the_busiest_part_lowers_p95_and_saturation() {
     let mut doc: serde_norway::Value =
         serde_norway::from_str(&std::fs::read_to_string(fx(JOURNEYS)).unwrap()).unwrap();
     let part = &mut doc["parts"][busiest.as_str()];
-    let replicas = part["replicas"].as_u64().unwrap_or(1);
+    // A value a search may change (`{value, vary}`) counts by its `value`.
+    let at = &part["replicas"];
+    let replicas = at
+        .as_u64()
+        .or_else(|| at.get("value").and_then(serde_norway::Value::as_u64))
+        .unwrap_or(1);
     part["replicas"] = serde_norway::Value::from(replicas * 2);
     let path = scratch("simulate-doubled").join("journeys.yaml");
     std::fs::write(&path, serde_norway::to_string(&doc).unwrap()).unwrap();

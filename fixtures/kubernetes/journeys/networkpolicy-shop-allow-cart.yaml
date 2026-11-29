@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: cart
     cloudspec/source-format: cloudspec-architecture/2
-    cloudspec/source-digest: sha256:57c9abdd93f066de7560820f9038e464fb8be78b29b84d23787b13662f1aa34e
+    cloudspec/source-digest: sha256:fc5803b1836427c49686709d26a77e8c22c622d1f5134f96a3a23d7f76482255
     cloudspec/source-path: parts.cart
 spec:
   podSelector:
