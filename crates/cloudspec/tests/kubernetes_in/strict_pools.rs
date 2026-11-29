@@ -110,7 +110,7 @@ fn entry<'a>(cov: &'a Json, object: &str) -> &'a Json {
 #[test]
 fn both_runs_match_the_golden_architecture_and_coverage() {
     let pools = pools_file();
-    for (golden, strict, code) in [(GOLDEN, false, 0), (GOLDEN_STRICT, true, 1)] {
+    for (golden, strict, code) in [(GOLDEN, false, 0), (GOLDEN_STRICT, true, 3)] {
         let (o, out, _, _) = run(
             &fixtures().join(POOLS_IN),
             &format!("golden-{strict}"),
@@ -190,7 +190,7 @@ fn without_strict_pools_an_undeclared_value_stays_a_loss() {
 fn strict_pools_refuses_an_undeclared_value_naming_workload_label_and_value() {
     let pools = pools_file();
     let (o, _, a, cov) = run(&fixtures().join(POOLS_IN), "strict", &flags(&pools, true));
-    assert_eq!(o.status.code(), Some(1), "{}", said(&o));
+    assert_eq!(o.status.code(), Some(3), "{}", said(&o));
     let (a, cov) = (
         a.unwrap_or_else(|| panic!("the rest is written: {}", said(&o))),
         cov.unwrap(),

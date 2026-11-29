@@ -75,7 +75,8 @@
 //!   no reference to either is written.
 //!
 //! Every object is listed in the coverage report, and every field of a pod this slice does not
-//! read as a loss by its path. A refused object is left out and the run exits 1. The same input
+//! read as a loss by its path. A refused object is left out and the run exits 1, or 3 when its
+//! rule is one of `--fail-on` ([`REFUSALS`] or a rule of the check). The same input
 //! gives the same bytes.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -105,6 +106,21 @@ const NS_LABEL: &str = "kubernetes.io/metadata.name";
 /// writes (`cloudspec/pool: <name>` on the nodes of pool `<name>`).
 const ARCH_LABEL: &str = "kubernetes.io/arch";
 const POOL_LABEL: &str = "cloudspec/pool";
+
+/// The rules a refusal of this translator names, sorted; beside them a translation refuses each
+/// violation of the architecture check by its rule. `--fail-on` accepts these and the check's
+/// (`story:translate-fail-on`); a test holds the list to the refusals of this file.
+pub const REFUSALS: [&str; 9] = [
+    "declared_twice",
+    "foreign",
+    "object_form",
+    "part_name_collision",
+    "part_name_form",
+    "part_name_taken",
+    "pool_undeclared",
+    "secret_name_collision",
+    "secret_name_form",
+];
 
 /// What the command line adds to a run: the namespace of an object that names none (`default`
 /// when not given), the node labels whose value is a pool (`--node-group-label`), and the node

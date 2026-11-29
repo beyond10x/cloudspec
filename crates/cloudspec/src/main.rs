@@ -4,6 +4,7 @@
 //! cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
 //! cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
 //!     [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools]
+//!     [--fail-on <rule>]...
 //! cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
 //!     [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
 //!     [--coverage <file>]
@@ -167,6 +168,7 @@ const USAGE: &str = "usage:
   cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
   cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
       [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools]
+      [--fail-on <rule>]...
   cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
       [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
       [--coverage <file>]
@@ -294,18 +296,25 @@ fn translation_coverage(args: &[String], out: &Path) -> PathBuf {
 /// it is written when the check passes; the exit is 1 all the same. A result the check refuses
 /// as a whole writes no architecture, and the run says so on stderr. A run that writes no
 /// architecture removes the one an earlier run left at `out`, so no reader takes an old
-/// architecture for the answer (`story:translate-strict-pools`).
+/// architecture for the answer (`story:translate-strict-pools`). A refusal by a rule of
+/// `fail_on` makes the exit 3 instead of 1, after the same writes (`story:translate-fail-on`).
 fn write_translation(
     out: &Path,
     cov: &Path,
     arch: &Value,
     mut step: cover::Step,
     partial: bool,
+    fail_on: &[String],
 ) -> Result<ExitCode, String> {
     let valid = checked(&out.to_string_lossy(), arch, Some(&mut step))?;
     let steps = [step];
     cover::write(cov, &steps)?;
     let refused = cover::report_refused(&steps);
+    let failed = steps
+        .iter()
+        .flat_map(cover::Step::refused)
+        .any(|e| e.rule.as_ref().is_some_and(|r| fail_on.contains(r)));
+    let refused_code = ExitCode::from(if failed { 3 } else { 1 });
     if !valid {
         eprintln!(
             "no architecture written: the check refuses the translated architecture as a whole ({})",
@@ -320,23 +329,54 @@ fn write_translation(
                 out.display()
             );
         }
-        return Ok(ExitCode::from(1));
+        return Ok(refused_code);
     }
     std::fs::write(out, yaml::to_string(arch)?).map_err(|e| format!("{}: {e}", out.display()))?;
     Ok(if refused {
-        ExitCode::from(1)
+        refused_code
     } else {
         ExitCode::SUCCESS
     })
 }
 
+/// The rules of `--fail-on <rule>` (repeatable), each one translate kubernetes can refuse with:
+/// a rule of the translator or of the architecture check. Any other is a usage error before the
+/// run, listing the rules it can emit.
+fn fail_on_rules(args: &[String]) -> Result<Vec<String>, String> {
+    if args.last().is_some_and(|a| a == "--fail-on") {
+        return Err(format!("--fail-on <rule>\n{USAGE}"));
+    }
+    let emits: std::collections::BTreeSet<&str> = translate::kubernetes::REFUSALS
+        .iter()
+        .chain(arch::RULES.iter())
+        .copied()
+        .collect();
+    let mut rules = Vec::new();
+    for w in args.windows(2).filter(|w| w[0] == "--fail-on") {
+        let rule = &w[1];
+        if rule.is_empty() || rule.starts_with("--") {
+            return Err(format!("--fail-on <rule>\n{USAGE}"));
+        }
+        if !emits.contains(rule.as_str()) {
+            return Err(format!(
+                "--fail-on {rule}: translate kubernetes never refuses with this rule\nrules it can emit: {}",
+                emits.iter().copied().collect::<Vec<_>>().join(", ")
+            ));
+        }
+        rules.push(rule.clone());
+    }
+    Ok(rules)
+}
+
 /// `translate kubernetes`: the rendered manifests of a directory; the architecture is named after
 /// the directory. A refused object is left out: the architecture is written without it, and the
-/// exit is 1.
+/// exit is 1, or 3 when a rule of `--fail-on` (or `pool_undeclared` under `--strict-pools`)
+/// refused it.
 fn translate_kubernetes_cmd(args: &[String]) -> Result<ExitCode, String> {
     let from = PathBuf::from(need(args, "--from")?);
     let out = PathBuf::from(need(args, "--out")?);
     let cov = translation_coverage(args, &out);
+    let mut fail_on = fail_on_rules(args)?;
     let mut opts = translate::kubernetes::Options::default();
     if let Some(ns) = flag(args, "--namespace") {
         if ns.is_empty() || ns.starts_with("--") {
@@ -363,6 +403,7 @@ fn translate_kubernetes_cmd(args: &[String]) -> Result<ExitCode, String> {
             ));
         }
         opts.strict_pools = true;
+        fail_on.push("pool_undeclared".into());
     }
     let (objs, digest) = translate::kubernetes::read(&from, &opts)?;
     let name = from
@@ -372,7 +413,7 @@ fn translate_kubernetes_cmd(args: &[String]) -> Result<ExitCode, String> {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "architecture".into());
     let (arch, step) = translate::kubernetes::translate(&name, &objs, &digest, &opts)?;
-    write_translation(&out, &cov, &arch, step, true)
+    write_translation(&out, &cov, &arch, step, true, &fail_on)
 }
 
 /// The node pools of the architecture `--pools` names, as (label value, pool name)
@@ -408,7 +449,7 @@ fn translate_cmd(args: &[String]) -> Result<ExitCode, String> {
     let cov = translation_coverage(args, &out);
     let (bundle, _) = yaml::load(Path::new(&from))?;
     let (arch, step) = translate::translate(&bundle)?;
-    write_translation(&out, &cov, &arch, step, false)
+    write_translation(&out, &cov, &arch, step, false, &[])
 }
 
 /// The architecture check on the architecture a command reads or writes. On a violation the

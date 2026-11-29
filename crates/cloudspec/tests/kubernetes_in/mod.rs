@@ -13,6 +13,7 @@ use serde_norway::Value;
 use super::{architectures, cloudspec, coverage, files, fixtures, fx, ok, scratch};
 
 mod claims;
+mod fail_on;
 mod kinds;
 mod part_names;
 mod readback;

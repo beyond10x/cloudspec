@@ -1,7 +1,7 @@
 # Rendered Kubernetes manifests
 
 `cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
-[--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools]` reads a directory of
+[--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools] [--fail-on <rule>]...` reads a directory of
 rendered manifests, a
 Helm chart rendered with its values before (`helm template`, never by cloudspec or a test), and
 writes a `cloudspec-architecture/2` document named
@@ -15,7 +15,9 @@ value, as the cluster's API server keeps it, and is listed as a loss (`<object>:
 key>`); an object given again with the same text is read once, with another text the second is
 refused (`declared_twice`). A field set to null, a probe above all, is absent. A refused object
 is left out: the architecture is written without it when the check passes, the coverage lists
-the refusal, and the run exits 1 (`story:translate-kubernetes-round-3`, N17). Only a result the
+the refusal, and the run exits 1 (`story:translate-kubernetes-round-3`, N17), or 3 when a rule
+`--fail-on` names refused it (`story:translate-fail-on`; the table of exit codes:
+[translate kubernetes](../cli.md#translate-kubernetes)). Only a result the
 check refuses as a whole writes no architecture; the run then prints `no architecture written:
 the check refuses the translated architecture as a whole (<path>)` after the refusals, and
 removes an architecture an earlier run left at that path (`removed the architecture an earlier
@@ -89,7 +91,8 @@ once, in the order given, and then `cloudspec/pool` unless it was named. A workl
 | declared by no pool, with `--strict-pools` | refused (`pool_undeclared`), the note naming the workload, the label and the value; the workload is written without that pool |
 
 `--strict-pools` needs `--pools` (else a usage error, exit 2). A refusal leaves the rest of the
-translation written and exits 1, so a typo in a selector no longer passes as a loss. Fixture:
+translation written and exits 3 (`--strict-pools` implies `--fail-on pool_undeclared`), so a typo
+in a selector no longer passes as a loss, nor as one of the refusals every run has. Fixture:
 `fixtures/kubernetes-in/pools` with the pools `fixtures/kubernetes-in/pools.pools.yaml`, golden
 `fixtures/cloudspec/kubernetes-pools` and, with `--strict-pools`,
 `fixtures/cloudspec/kubernetes-pools-strict`.

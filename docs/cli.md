@@ -7,6 +7,7 @@ prints this usage and exits 2:
 cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
 cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
     [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools]
+    [--fail-on <rule>]...
 cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
     [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
     [--coverage <file>]
@@ -49,7 +50,8 @@ Build it as [Getting started](getting-started.md) shows; the examples below run 
   field that need it (`object`, `parts.<part>.<field>`); see [ports](#ports).
 - **Deterministic.** The same input gives the same bytes.
 - **Exit codes.** 0: done, or valid. 1: a refusal or a violation, with the report. 2: a usage
-  error (a missing or unknown flag), with the reason on stderr.
+  error (a missing or unknown flag), with the reason on stderr. `translate kubernetes` also exits
+  3 on a refusal its `--fail-on` names ([its table](#translate-kubernetes)).
 
 ## check
 
@@ -304,6 +306,7 @@ From agenticspec 033f7f9 a bundle carries three more forms:
 ```text
 cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
     [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools]
+    [--fail-on <rule>]...
 ```
 
 Reads a directory of rendered manifests and writes an architecture named after the directory,
@@ -314,9 +317,9 @@ dot, over 63 characters) is written under a label derived from it, listed in the
 is no RFC 1123 label is written as a part named by the same derived label, and two workloads of
 one such name are refused ([Part names](layers/kubernetes-manifests.md#part-names)). A kind the kinds table
 does not list, such as a custom resource, is refused by name and left out: the architecture is
-written without it when the check passes, and the run exits 1. A result the check refuses as a
-whole writes no architecture, removes the one an earlier run left at `--out`, and the run says
-both.
+written without it when the check passes, and the run exits 1 (exit codes below). A result the
+check refuses as a whole writes no architecture, removes the one an earlier run left at `--out`,
+and the run says both.
 
 - `--namespace <name>` sets the scope of objects that name none.
 - `--node-group-label <key>` (repeatable) names a provider's node label whose value is a node
@@ -325,8 +328,23 @@ both.
 - `--pools <architecture>` reads the node pools of that architecture and selects each by its
   label value. A value no pool declares is a loss.
 - `--strict-pools` (with `--pools`) refuses a value no pool declares (`pool_undeclared`), naming
-  the workload, the label and the value, so a typo in a selector exits 1
-  ([Node pools](layers/kubernetes-manifests.md#node-pools)).
+  the workload, the label and the value, so a typo in a selector exits 3
+  ([Node pools](layers/kubernetes-manifests.md#node-pools)). It implies
+  `--fail-on pool_undeclared`.
+- `--fail-on <rule>` (repeatable) makes a refusal by that rule exit 3, so a gate fails on the
+  refusals it is strict about without reading the coverage, while the refusals every run has
+  (`foreign`, say) still exit 1. The rule is one translate kubernetes refuses with: one of its
+  own (`declared_twice`, `foreign`, `object_form`, `part_name_collision`, `part_name_form`,
+  `part_name_taken`, `pool_undeclared`, `secret_name_collision`, `secret_name_form`) or a rule of
+  the check ([Rules of the check](#rules-of-the-check)). Any other is a usage error before
+  the run, and the message lists the rules it can emit.
+
+| exit | when |
+|---|---|
+| 0 | every object mapped, or mapped with loss; the architecture and the coverage are written |
+| 1 | a refusal by a rule `--fail-on` does not name; the coverage is written, and the architecture too unless the check refuses it as a whole |
+| 2 | a usage error, such as a missing flag or a `--fail-on` rule translate never refuses with; nothing is written |
+| 3 | a refusal by a rule `--fail-on` names (or `pool_undeclared` under `--strict-pools`); it wins over 1, after the same writes |
 
 ```console
 cargo run -p cloudspec -- translate kubernetes --from fixtures/kubernetes-in/shop --out shop.yaml
