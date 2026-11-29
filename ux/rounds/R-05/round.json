@@ -1,0 +1,1580 @@
+{
+  "id": "R-05",
+  "commit": "fb308c7",
+  "date": "2026-11-29",
+  "adapter": "cloudspec documentation site",
+  "cards": {
+    "anchors": [
+      "task-journeys-drawing",
+      "task-rule-part-block"
+    ],
+    "rotating": "task-secret-fields",
+    "all_tasks_run": [
+      "task-journeys-drawing",
+      "task-rule-part-block",
+      "task-secret-fields"
+    ]
+  },
+  "gates": {
+    "gate1": {
+      "checked": 168,
+      "pass": 168,
+      "fail": 0,
+      "waived": 0
+    },
+    "gate2": {
+      "checked": 168,
+      "pass": 168,
+      "fail": 0,
+      "waived": 0
+    },
+    "gate5": {
+      "checked": 84,
+      "pass": 84,
+      "fail": 0,
+      "waived": 0
+    },
+    "gate4": {
+      "checked": 3,
+      "pass": 3,
+      "fail": 0,
+      "waived": 0
+    },
+    "gate3": "n/a: a docs site has no completion control",
+    "gate6": "n/a: no guidance cue, no L0"
+  },
+  "units": {
+    "expected": 420,
+    "missing": []
+  },
+  "playwright": {
+    "passed": 264,
+    "failed": 0,
+    "flaky": 0,
+    "skipped": 0
+  },
+  "ratchet": {
+    "problems": []
+  },
+  "totals": {
+    "layout.page_scroll": 0,
+    "layout.overflow": 0,
+    "layout.scroll_containers": 0,
+    "layout.scroll_containers_allowed": 178,
+    "layout.frame_overflow": 0,
+    "always_visible.misses": 0,
+    "keyboard.misses": 0,
+    "axe.critical": 0,
+    "axe.serious": 0,
+    "axe.moderate": 0,
+    "axe.minor": 0,
+    "layout_shift.after_ready_max": 0,
+    "layout_shift.load_max": 0.0261
+  },
+  "measured": {
+    "page-docs-architectures": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-0-protocols": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-1-contracts": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 8,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-11-translation": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-13-actors": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-2-infrastructure": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-3-scope": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-4-resources": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-5-workloads": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-6-platform": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 8,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-7-edge": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-8-services": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-9-composition": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-boundary": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 6,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-cli": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-examples": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-getting-started": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-actors": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-composition": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-contracts": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-edge": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-evaluation": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-hosts": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-infrastructure": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-kubernetes-manifests": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-layout": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-platform": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-protocols": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-rendering": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-resources": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-runtime-ports": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-runtimes": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-services": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-translation": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-workload-ports": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-workloads": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-platform-ports": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 8,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-vision": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-home": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.scroll_containers_allowed": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "task-journeys-drawing": {
+      "screen_only.actions": 2,
+      "screen_only.looks": 3,
+      "screen_only.steps": 3,
+      "screen_only.unreached": 0
+    },
+    "task-rule-part-block": {
+      "screen_only.actions": 7,
+      "screen_only.looks": 2,
+      "screen_only.steps": 8,
+      "screen_only.unreached": 0
+    },
+    "task-secret-fields": {
+      "screen_only.actions": 4,
+      "screen_only.looks": 6,
+      "screen_only.steps": 5,
+      "screen_only.unreached": 0
+    }
+  },
+  "measured_only": [
+    {
+      "viewport": "1024x768",
+      "checked": 84,
+      "page_scroll": 0,
+      "overflow": 0,
+      "always_visible_misses": 0,
+      "axe_serious_critical": 0,
+      "scroll_containers": 92
+    },
+    {
+      "viewport": "768x1024",
+      "checked": 84,
+      "page_scroll": 0,
+      "overflow": 0,
+      "always_visible_misses": 0,
+      "axe_serious_critical": 0,
+      "scroll_containers": 0
+    },
+    {
+      "viewport": "390x844",
+      "checked": 84,
+      "page_scroll": 0,
+      "overflow": 0,
+      "always_visible_misses": 0,
+      "axe_serious_critical": 0,
+      "scroll_containers": 0
+    }
+  ],
+  "scroll_containers_gating": 178,
+  "scroll_container_pages": [
+    {
+      "path": "/cloudspec/docs/blocks/1-contracts",
+      "count": 8,
+      "widest": "2236 in 694 (y) at 1280x800",
+      "last": 8
+    },
+    {
+      "path": "/cloudspec/docs/blocks/6-platform",
+      "count": 8,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": 8
+    },
+    {
+      "path": "/cloudspec/docs/platform-ports",
+      "count": 8,
+      "widest": "1806 in 694 (y) at 1280x800",
+      "last": 10
+    },
+    {
+      "path": "/cloudspec/docs/boundary",
+      "count": 6,
+      "widest": "1772 in 726 (y) at 1280x800",
+      "last": 6
+    },
+    {
+      "path": "/cloudspec/docs",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 20
+    },
+    {
+      "path": "/cloudspec/docs/architectures",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/blocks",
+      "count": 4,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/blocks/0-protocols",
+      "count": 4,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/blocks/11-translation",
+      "count": 4,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/blocks/13-actors",
+      "count": 4,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/blocks/2-infrastructure",
+      "count": 4,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/blocks/3-scope",
+      "count": 4,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/blocks/4-resources",
+      "count": 4,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/blocks/5-workloads",
+      "count": 4,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/blocks/7-edge",
+      "count": 4,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/blocks/8-services",
+      "count": 4,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/blocks/9-composition",
+      "count": 4,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/cli",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 62
+    },
+    {
+      "path": "/cloudspec/docs/examples",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/getting-started",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 22
+    },
+    {
+      "path": "/cloudspec/docs/layers",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/layers/actors",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/layers/composition",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 12
+    },
+    {
+      "path": "/cloudspec/docs/layers/contracts",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/layers/edge",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 6
+    },
+    {
+      "path": "/cloudspec/docs/layers/evaluation",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 6
+    },
+    {
+      "path": "/cloudspec/docs/layers/hosts",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/layers/infrastructure",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/layers/kubernetes-manifests",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/layers/layout",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/layers/platform",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/layers/protocols",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/layers/rendering",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/layers/resources",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/layers/runtime-ports",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/layers/runtimes",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/layers/services",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/layers/translation",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/layers/workload-ports",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 6
+    },
+    {
+      "path": "/cloudspec/docs/layers/workloads",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": 4
+    },
+    {
+      "path": "/cloudspec/docs/vision",
+      "count": 4,
+      "widest": "1772 in 726 (y) at 1280x800",
+      "last": 4
+    }
+  ],
+  "failure_kinds": [],
+  "worst": [],
+  "screen_only": [
+    {
+      "scenario": "task-journeys-drawing",
+      "reached": true,
+      "actions": 2,
+      "looks": 3,
+      "steps": 3,
+      "trace": [
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "click link \"Architectures\"",
+          "glance": 2
+        },
+        {
+          "url": "/cloudspec/docs/architectures#journeys",
+          "action": "click link \"journeys\"",
+          "glance": 1
+        }
+      ]
+    },
+    {
+      "scenario": "task-rule-part-block",
+      "reached": true,
+      "actions": 7,
+      "looks": 2,
+      "steps": 8,
+      "trace": [
+        {
+          "url": "/cloudspec/docs/cli",
+          "action": "click link \"Commands\"",
+          "glance": 1
+        },
+        {
+          "url": "/cloudspec/docs/cli#rules-of-the-check",
+          "action": "click link \"Rules of the check\"",
+          "glance": 1
+        },
+        {
+          "url": "/cloudspec/docs/cli#rules-of-the-check",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/cli#rules-of-the-check",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/cli#rules-of-the-check",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/cli#rules-of-the-check",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/cli#rules-of-the-check",
+          "action": "PageDown",
+          "glance": 0
+        }
+      ]
+    },
+    {
+      "scenario": "task-secret-fields",
+      "reached": true,
+      "actions": 4,
+      "looks": 6,
+      "steps": 5,
+      "trace": [
+        {
+          "url": "/cloudspec/docs/blocks",
+          "action": "click link \"Building blocks\"",
+          "glance": 2
+        },
+        {
+          "url": "/cloudspec/docs/layers/platform",
+          "action": "click link \"6. Platform\"",
+          "glance": 2
+        },
+        {
+          "url": "/cloudspec/docs/blocks/6-platform",
+          "action": "click link \"6. Platform blocks\"",
+          "glance": 1
+        },
+        {
+          "url": "/cloudspec/docs/blocks/6-platform#secrets",
+          "action": "click link \"Secrets\"",
+          "glance": 1
+        }
+      ]
+    }
+  ],
+  "regression_assets": {
+    "passed": 130,
+    "failed": 0,
+    "failing": [],
+    "findings_tests": [
+      {
+        "title": "UXF-001 nothing scrolls on its own on /cloudspec/docs/architectures at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-001 nothing scrolls on its own on /cloudspec/docs/architectures at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-001 nothing scrolls on its own on /cloudspec/ at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-001 nothing scrolls on its own on /cloudspec/ at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-001 nothing scrolls on its own on /cloudspec/docs/getting-started at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-001 nothing scrolls on its own on /cloudspec/docs/getting-started at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-002 every drawing takes the column's width and its own height at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-002 every drawing takes the column's width and its own height at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-003 drawings sit on the page's spacing scale at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-003 drawings sit on the page's spacing scale at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-004 a drawing follows the site's dark theme on a light system",
+        "ok": true
+      },
+      {
+        "title": "UXF-004 a drawing follows the site's light theme on a dark system",
+        "ok": true
+      },
+      {
+        "title": "UXF-005 a drawing does not repeat the heading and summary above it",
+        "ok": true
+      },
+      {
+        "title": "UXF-006 the first screen of the gallery links every drawing at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-006 the first screen of the gallery links every drawing at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-007 no table scrolls sideways on /cloudspec/docs/blocks/1-contracts at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-007 no table scrolls sideways on /cloudspec/docs/blocks/1-contracts at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-007 no table scrolls sideways on /cloudspec/docs/blocks/5-workloads at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-007 no table scrolls sideways on /cloudspec/docs/blocks/5-workloads at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-007 no table scrolls sideways on /cloudspec/docs/blocks/11-translation at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-007 no table scrolls sideways on /cloudspec/docs/blocks/11-translation at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-007 no table scrolls sideways on /cloudspec/docs/cli at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-007 no table scrolls sideways on /cloudspec/docs/cli at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-008 the sidebar is whole in view at the bottom of /cloudspec/docs/cli at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-008 the sidebar is whole in view at the bottom of /cloudspec/docs/cli at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-008 the sidebar is whole in view at the bottom of /cloudspec/docs/architectures at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-008 the sidebar is whole in view at the bottom of /cloudspec/docs/architectures at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-008 the sidebar is whole in view at the bottom of /cloudspec/docs/blocks/6-platform at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-008 the sidebar is whole in view at the bottom of /cloudspec/docs/blocks/6-platform at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-008 the sidebar is whole in view at the bottom of /cloudspec/docs/layers/workloads at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-008 the sidebar is whole in view at the bottom of /cloudspec/docs/layers/workloads at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-009 no two pages share a label in the sidebar and the page on /cloudspec/docs/blocks",
+        "ok": true
+      },
+      {
+        "title": "UXF-009 no two pages share a label in the sidebar and the page on /cloudspec/docs/blocks/6-platform",
+        "ok": true
+      },
+      {
+        "title": "UXF-009 no two pages share a label in the sidebar and the page on /cloudspec/docs/blocks/5-workloads",
+        "ok": true
+      },
+      {
+        "title": "UXF-010 the page header draws no box and the lede is said once on /cloudspec/docs/blocks/6-platform at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-010 the page header draws no box and the lede is said once on /cloudspec/docs/blocks/6-platform at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-010 the page header draws no box and the lede is said once on /cloudspec/docs/layers/workloads at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-010 the page header draws no box and the lede is said once on /cloudspec/docs/layers/workloads at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-010 the page header draws no box and the lede is said once on /cloudspec/docs/cli at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-010 the page header draws no box and the lede is said once on /cloudspec/docs/cli at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-012 no table cell splits a word on /cloudspec/docs/blocks at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-012 no table cell splits a word on /cloudspec/docs/blocks at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-012 no table cell splits a word on /cloudspec/docs/blocks/5-workloads at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-012 no table cell splits a word on /cloudspec/docs/blocks/5-workloads at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-012 no table cell splits a word on /cloudspec/docs/layers/resources at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-012 no table cell splits a word on /cloudspec/docs/layers/resources at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-012 no table cell splits a word on /cloudspec/docs/layers/workload-ports at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-012 no table cell splits a word on /cloudspec/docs/layers/workload-ports at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-012 no table cell splits a word on /cloudspec/docs/layers/protocols at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-012 no table cell splits a word on /cloudspec/docs/layers/protocols at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-012 no table cell splits a word on /cloudspec/docs/blocks/0-protocols at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-012 no table cell splits a word on /cloudspec/docs/blocks/0-protocols at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-014 a drawing takes the page's colours and font on /cloudspec/docs/architectures in the light theme",
+        "ok": true
+      },
+      {
+        "title": "UXF-014 a drawing takes the page's colours and font on /cloudspec/docs/architectures in the dark theme",
+        "ok": true
+      },
+      {
+        "title": "UXF-014 a drawing takes the page's colours and font on /cloudspec/ in the light theme",
+        "ok": true
+      },
+      {
+        "title": "UXF-014 a drawing takes the page's colours and font on /cloudspec/ in the dark theme",
+        "ok": true
+      },
+      {
+        "title": "UXF-014 a drawing takes the page's colours and font on /cloudspec/docs/getting-started in the light theme",
+        "ok": true
+      },
+      {
+        "title": "UXF-014 a drawing takes the page's colours and font on /cloudspec/docs/getting-started in the dark theme",
+        "ok": true
+      },
+      {
+        "title": "UXF-015 no flag in code wraps after its dash and no code block scrolls sideways on /cloudspec/docs/getting-started at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-015 no flag in code wraps after its dash and no code block scrolls sideways on /cloudspec/docs/getting-started at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-015 no flag in code wraps after its dash and no code block scrolls sideways on /cloudspec/docs/cli at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-015 no flag in code wraps after its dash and no code block scrolls sideways on /cloudspec/docs/cli at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-015 no flag in code wraps after its dash and no code block scrolls sideways on /cloudspec/docs/layers/kubernetes-manifests at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-015 no flag in code wraps after its dash and no code block scrolls sideways on /cloudspec/docs/layers/kubernetes-manifests at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-015 no flag in code wraps after its dash and no code block scrolls sideways on /cloudspec/docs/layers/hosts at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-015 no flag in code wraps after its dash and no code block scrolls sideways on /cloudspec/docs/layers/hosts at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-017 the names of a table's first column are whole on /cloudspec/docs/blocks/0-protocols at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-017 the names of a table's first column are whole on /cloudspec/docs/blocks/0-protocols at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-017 the names of a table's first column are whole on /cloudspec/docs/blocks/2-infrastructure at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-017 the names of a table's first column are whole on /cloudspec/docs/blocks/2-infrastructure at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-017 the names of a table's first column are whole on /cloudspec/docs/layers/resources at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-017 the names of a table's first column are whole on /cloudspec/docs/layers/resources at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-016 the lede is said once on /cloudspec/docs/layers/actors",
+        "ok": true
+      },
+      {
+        "title": "UXF-016 the lede is said once on /cloudspec/docs/layers/evaluation",
+        "ok": true
+      },
+      {
+        "title": "UXF-016 the lede is said once on /cloudspec/docs/layers/resources",
+        "ok": true
+      },
+      {
+        "title": "UXF-016 the lede is said once on /cloudspec/docs/layers/platform",
+        "ok": true
+      },
+      {
+        "title": "UXF-016 the lede is said once on /cloudspec/docs/layers/services",
+        "ok": true
+      },
+      {
+        "title": "UXF-016 the lede is said once on /cloudspec/docs/layers/composition",
+        "ok": true
+      },
+      {
+        "title": "UXF-016 the lede is said once on /cloudspec/docs/architectures",
+        "ok": true
+      },
+      {
+        "title": "UXF-016 the lede is said once on /cloudspec/docs/blocks",
+        "ok": true
+      },
+      {
+        "title": "UXF-018 names in table cells are whole or break before a dot on /cloudspec/docs/layers/resources at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-018 names in table cells are whole or break before a dot on /cloudspec/docs/layers/resources at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-018 names in table cells are whole or break before a dot on /cloudspec/docs/layers/workload-ports at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-018 names in table cells are whole or break before a dot on /cloudspec/docs/layers/workload-ports at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-018 names in table cells are whole or break before a dot on /cloudspec/docs/layers/hosts at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-018 names in table cells are whole or break before a dot on /cloudspec/docs/layers/hosts at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-018 names in table cells are whole or break before a dot on /cloudspec/docs/blocks at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-018 names in table cells are whole or break before a dot on /cloudspec/docs/blocks at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-018 names in table cells are whole or break before a dot on /cloudspec/docs/blocks/2-infrastructure at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-018 names in table cells are whole or break before a dot on /cloudspec/docs/blocks/2-infrastructure at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-018 names in table cells are whole or break before a dot on /cloudspec/docs/blocks/9-composition at 1440x900",
+        "ok": true
+      },
+      {
+        "title": "UXF-018 names in table cells are whole or break before a dot on /cloudspec/docs/blocks/9-composition at 1280x800",
+        "ok": true
+      },
+      {
+        "title": "UXF-020 /cloudspec/docs/layers/platform links /cloudspec/docs/blocks/6-platform in its first screen",
+        "ok": true
+      },
+      {
+        "title": "UXF-020 /cloudspec/docs/layers/services links /cloudspec/docs/blocks/8-services in its first screen",
+        "ok": true
+      },
+      {
+        "title": "UXF-020 /cloudspec/docs/layers/actors links /cloudspec/docs/blocks/13-actors in its first screen",
+        "ok": true
+      },
+      {
+        "title": "UXF-020 /cloudspec/docs/layers/workloads links /cloudspec/docs/blocks/5-workloads in its first screen",
+        "ok": true
+      },
+      {
+        "title": "UXF-020 /cloudspec/docs/layers/infrastructure links /cloudspec/docs/blocks/3-scope in its first screen",
+        "ok": true
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "UXF-001",
+      "severity": "S1",
+      "status": "closed",
+      "title": "Boxes scroll inside the page: drawing frames and the graph and table panes inside them"
+    },
+    {
+      "id": "UXF-002",
+      "severity": "S1",
+      "status": "closed",
+      "title": "An embedded drawing is neither the full width of the column nor its full height"
+    },
+    {
+      "id": "UXF-003",
+      "severity": "S1",
+      "status": "closed",
+      "title": "Paddings: a drawing is a card inside a framed card, its tables sit flush on the card edge, off one scale"
+    },
+    {
+      "id": "UXF-004",
+      "severity": "S2",
+      "status": "closed",
+      "title": "An embedded drawing ignores the theme chosen on the site and shows a theme switch of its own"
+    },
+    {
+      "id": "UXF-005",
+      "severity": "S3",
+      "status": "closed",
+      "title": "Each embedded drawing repeats the heading and the summary written above it"
+    },
+    {
+      "id": "UXF-006",
+      "severity": "S1",
+      "status": "closed",
+      "title": "The Architectures page lists none of its 20 drawings and has no contents column, so the journeys drawing is not reached"
+    },
+    {
+      "id": "UXF-007",
+      "severity": "S1",
+      "status": "closed",
+      "title": "Thirty tables of the docs scroll sideways in a box of their own"
+    },
+    {
+      "id": "UXF-008",
+      "severity": "S1",
+      "status": "closed",
+      "title": "The docs sidebar is cut off at the bottom of the screen"
+    },
+    {
+      "id": "UXF-009",
+      "severity": "S2",
+      "status": "closed",
+      "title": "Two pages per layer carry one label, and the sidebar offers only the format page"
+    },
+    {
+      "id": "UXF-010",
+      "severity": "S2",
+      "status": "closed",
+      "title": "Every page opens with a boxed header card whose lede the first paragraph repeats, pushing the content below the middle of the screen"
+    },
+    {
+      "id": "UXF-011",
+      "severity": "S2",
+      "status": "decided",
+      "title": "The sidebar does not show the page the reader is on: one long tree for the whole site"
+    },
+    {
+      "id": "UXF-012",
+      "severity": "S2",
+      "status": "closed",
+      "title": "Table cells break words and identifiers inside the word, on nine pages at both gating viewports"
+    },
+    {
+      "id": "UXF-013",
+      "severity": "S3",
+      "status": "open",
+      "title": "Format and building-block pages cite decision and planning ids the reader cannot open"
+    },
+    {
+      "id": "UXF-014",
+      "severity": "S2",
+      "status": "closed",
+      "title": "In the dark theme each drawing sits in a box of its own colour, with neutral grey cards and another typeface"
+    },
+    {
+      "id": "UXF-015",
+      "severity": "S2",
+      "status": "closed",
+      "title": "Command lines and flags in code break after a dash, on Getting started, Commands, Hosts and Rendered Kubernetes manifests"
+    },
+    {
+      "id": "UXF-016",
+      "severity": "S3",
+      "status": "closed",
+      "title": "Format pages, Architectures and Building blocks say their lede again in the first bullet or paragraph; 13. Actors says nothing else"
+    },
+    {
+      "id": "UXF-017",
+      "severity": "S3",
+      "status": "closed",
+      "title": "A table's name column is a few letters wide, so its names wrap at every part while the next column has room"
+    },
+    {
+      "id": "UXF-018",
+      "severity": "S3",
+      "status": "closed",
+      "title": "Names outside a table's first column still break at every part, and a break after a dot reads as the end of a sentence"
+    },
+    {
+      "id": "UXF-019",
+      "severity": "S2",
+      "status": "closed",
+      "title": "Since code blocks keep their lines, long command lines are cut at the column edge and their blocks scroll sideways, on Commands and other pages"
+    },
+    {
+      "id": "UXF-020",
+      "severity": "S3",
+      "status": "closed",
+      "title": "A format page names its building-block page in plain text, not as a link, so the reader goes back through Building blocks"
+    }
+  ],
+  "missing_inputs": [
+    "L6 trial sessions and their rrweb recordings: none recorded in this round",
+    "questionnaire scores: no sessions, none",
+    "L4 keyed replay and L5 discoverability probe: operator-only, not run",
+    "review-heuristics.md and review-report.md: the two review agents run after this command (§ 8)",
+    "search: no task used search (no visible search box, or a strong link was in view first)"
+  ]
+}
