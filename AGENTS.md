@@ -221,8 +221,8 @@ path or a field below is a change for metaspec too.
   by its GitHub URL. `docs/getting-started.md`, `docs/cli.md`, `docs/examples.md` and `docs/secrets.md` are for
   users; a change to a command, a flag or an example updates its page in the same change, and the
   rule table of `docs/cli.md` lists every rule of the check (a test compares it with the CLI's).
-  `docs/layers.md` with `docs/layers/*.md`, `vision.md`, `boundary.md` and `platform-ports.md`
-  are the format reference and design notes. A format page stays under about 400 lines and holds
+  `docs/layers.md` with `docs/layers/*.md`, `vision.md`, `boundary.md`, `platform-ports.md` and
+  `observability.md` are the format reference and design notes. A format page stays under about 400 lines and holds
   one topic; a new section goes on the page of its layer or topic, and into the § Pages list of
   `docs/layers.md`. The CLI and the fixtures cite `docs/layers.md` § sections, which that list
   resolves; a new citation names the page (`docs/layers/hosts.md` § systemd units).
