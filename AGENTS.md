@@ -123,7 +123,8 @@ new code is written before the specification of what it implements.
   for a layer over the page bound, § Documents) and an index, each block with its
   kinds and their fields (from `format.json`), actors, entities with fields, types, lifecycle
   states and moves, commands with actor and outcomes, events, types and views (from the compiled
-  IR), each contract with its kinds, operations, guarantees and KPIs. It refuses, writing
+  IR), each contract with its kinds, operations, guarantees and KPIs, and its probes and trusted
+  caller when it states them. It refuses, writing
   nothing, a domain outside a numbered directory and a kind with neither a domain of the IR nor a
   contract. Its tests read the mini system `fixtures/reference/` (compiled `ir.json`, golden
   pages, both made by `task fixtures`).

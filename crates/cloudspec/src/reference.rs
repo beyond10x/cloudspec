@@ -13,9 +13,10 @@
 //! entry: its domain and file, its summary, the kinds an architecture names it by with the fields
 //! of each, its entities with fields and types, lifecycle states and moves, its commands with the
 //! actors that may run them and their outcomes, its events, its types and its views. Each contract
-//! gets its operations, guarantees and KPIs. A kind whose block is neither a domain of the IR nor
-//! a contract, and a domain whose file lies in no numbered directory, are refused by name: the
-//! reference then does not exist rather than miss a block.
+//! gets its operations, guarantees and KPIs, and the probes and the trusted caller it states, if
+//! any. A kind whose block is neither a domain of the IR nor a contract, and a domain whose file
+//! lies in no numbered directory, are refused by name: the reference then does not exist rather
+//! than miss a block.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -54,6 +55,20 @@ struct Contract {
     domain: Option<String>,
     guarantees: Vec<(String, Vec<String>)>,
     kpis: Vec<[String; 4]>,
+    /// `(check, path)`, in the document's order.
+    probes: Vec<(String, String)>,
+    trusted_caller: Option<TrustedCaller>,
+}
+
+/// The `trusted_caller` of a contract document, as its form states it.
+struct TrustedCaller {
+    required: Vec<String>,
+    optional: Vec<String>,
+    form: String,
+    secret: String,
+    status: String,
+    refusal: String,
+    proxy: String,
 }
 
 /// The kinds of one block of the format table: the kind names and the table's entry.
@@ -651,6 +666,26 @@ fn contracts(dir: &Path, refusals: &mut Vec<String>) -> Result<Vec<Contract>, St
             .iter()
             .map(|k| ["id", "event", "measure", "unit"].map(|f| s(k, f)))
             .collect();
+        let probes = crate::yaml::entries(doc.get("probes"))
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v.as_str().unwrap_or_default().to_owned()))
+            .collect();
+        let trusted_caller = doc.get("trusted_caller").map(|t| {
+            let caller = t.get("caller").unwrap_or(&Yaml::Null);
+            let refusal = t.get("refusal").unwrap_or(&Yaml::Null);
+            TrustedCaller {
+                required: names(caller.get("required")),
+                optional: names(caller.get("optional")),
+                form: s(caller, "form"),
+                secret: s(t, "secret"),
+                status: refusal
+                    .get("status")
+                    .and_then(crate::yaml::text)
+                    .unwrap_or_default(),
+                refusal: s(refusal, "summary"),
+                proxy: s(t, "proxy"),
+            }
+        });
         out.push(Contract {
             name: s(&doc, "contract"),
             pack: file
@@ -668,6 +703,8 @@ fn contracts(dir: &Path, refusals: &mut Vec<String>) -> Result<Vec<Contract>, St
             domain,
             guarantees,
             kpis,
+            probes,
+            trusted_caller,
         });
     }
     Ok(out)
@@ -860,7 +897,8 @@ fn index(layers: &[Layer], sheets: &[Vec<Sheet>], homes: &BTreeMap<String, Vec<K
     out.push_str(
         "Each block with the kinds a part of an architecture names it by, its entities with their \
          fields and lifecycles, its commands with the actors that may run them and their outcomes, its events, types and views; each \
-         contract with its operations, guarantees and KPIs. `task site` writes them with \
+         contract with its operations, guarantees and KPIs, and the probes and trusted caller it \
+         states. `task site` writes them with \
          `cloudspec reference` from the output of `ess specify compile`, the contract documents \
          and `crates/cloudspec/format/format.json`, so they never disagree with `blocks/`.\n\n",
     );
@@ -1194,6 +1232,37 @@ impl Page<'_> {
                     text(unit)
                 );
             }
+            out.push('\n');
+        }
+        if !c.probes.is_empty() {
+            out.push_str(
+                "### Probes\n\nA player answers each check on its path without a caller.\n\n\
+                 | check | path |\n|---|---|\n",
+            );
+            for (check, path) in &c.probes {
+                let _ = writeln!(out, "| {} | {} |", code(check), code(path));
+            }
+            out.push('\n');
+        }
+        if let Some(t) = &c.trusted_caller {
+            out.push_str(
+                "### Trusted caller\n\nA player accepts every other call only from a trusted \
+                 caller, by this protocol; the binding names the caller header and the secret \
+                 header.\n\n| field | what |\n|---|---|\n",
+            );
+            let mut members = format!("required {}", codes(&t.required));
+            if !t.optional.is_empty() {
+                let _ = write!(members, "; optional {}", codes(&t.optional));
+            }
+            let _ = writeln!(out, "| `caller` | {members}. {} |", text(&t.form));
+            let _ = writeln!(out, "| `secret` | {} |", text(&t.secret));
+            let _ = writeln!(
+                out,
+                "| `refusal` | status {}: {} |",
+                t.status,
+                text(&t.refusal)
+            );
+            let _ = writeln!(out, "| `proxy` | {} |", text(&t.proxy));
             out.push('\n');
         }
     }

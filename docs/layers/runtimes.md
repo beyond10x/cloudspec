@@ -42,7 +42,7 @@ layer 0 each carries and its control commands (§ 0 Media sessions):
 |---|---|---|
 | `session_without_channel` | a required in `session` port of a deployed workload with no `sessions` entry, an entry with no transport or with one not in the table, a transport that does not carry the port's session block (a contract of the table's `carries` column), lacks a control command of `controls`, or serves none of the port's `codecs` (no common entry with the entry's `codecs`). A session port on a service contract (not a session block) names no session block yet, so every transport carries it | the part, the port, the contract, the transport and each thing it lacks |
 | `certificate_missing` | a required in `public_channel` port of a deployed workload reached by a public endpoint (a link to the part from a part of `kind: endpoint` with `visibility: public`, with no `to_port` or the port's name) whose own `certificate` and whose `certificates` entry in the binding are both missing or empty. An endpoint of `layer: l4` forwards packets and terminates no TLS, so it needs none | the part, the port and the endpoint |
-| `binding_unknown_part` | a part the binding names that the architecture lacks (`sessions[].part`, a key of `certificates`, `image_build.images`, `local_images` or `programs`, an entry of `grants.host_network`), and a `sessions[].port` the part declares no contract port of | the part as the binding names it; the port on a session entry |
+| `binding_unknown_part` | a part the binding names that the architecture lacks (`sessions[].part`, a key of `certificates`, `image_build.images`, `local_images`, `programs` or `ess_runtime`, an entry of `grants.host_network`), and a `sessions[].port` the part declares no contract port of | the part as the binding names it; the port on a session entry |
 | `program_part_kind` | a program for a part that is no process or snippet, or for an external part; environment files for a snippet | the part and its kind |
 | `program_command_empty` | a program with no command, or one that is no non-empty list of words with a non-empty first word | the part |
 | `program_file_relative` | an environment file of a program that is no absolute path, nor one under `${home}/` or `${runtime_dir}/` of a process run as `deployer` | the part and the path |
@@ -140,7 +140,8 @@ The package (repository, revision, path, domain or system) is provenance in anno
 pod template (`cloudspec/ess-*`): cloudspec fetches no repository and does not check that the
 files are the package's (a loss). `scale` is a loss: no HorizontalPodAutoscaler is written. A
 volume of the part is refused (`resource_unmapped`). An entry of `ess_runtime` for no `ess_system`
-part is a loss.
+part is a loss; `cloudspec check --binding` also refuses one for a part the architecture lacks
+(`binding_unknown_part`).
 
 Refused by name, naming the part:
 
