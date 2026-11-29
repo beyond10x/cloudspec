@@ -265,7 +265,7 @@ fn the_directory_form_mounts_configmaps_named_by_the_digest_of_the_files() {
     let mount = &container(&d)["volumeMounts"][0];
     assert_eq!(
         mount["mountPath"].as_str(),
-        Some("/etc/cloudspec/ess-system")
+        Some("/etc/cloudspec/ess-system/domains/pool.yaml")
     );
     assert_eq!(mount["readOnly"], Y::Bool(true));
     let cov = coverage(&beside(&out));
@@ -274,6 +274,103 @@ fn the_directory_form_mounts_configmaps_named_by_the_digest_of_the_files() {
         .unwrap()
         .to_owned();
     assert!(note.contains("system files directory"), "{note}");
+}
+
+/// A mount as `(mountPath, subPath, readOnly)`.
+type Mount = (String, Option<String>, bool);
+
+/// The mounts of the system-files volume in a Deployment and the paths of the volume's items,
+/// in order.
+fn system_mounts(d: &Y) -> (Vec<Mount>, Vec<String>) {
+    let mounts = container(d)["volumeMounts"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .filter(|m| m["name"].as_str() == Some("ess-system"))
+        .map(|m| {
+            (
+                m["mountPath"].as_str().unwrap().to_owned(),
+                m.get("subPath").map(|x| x.as_str().unwrap().to_owned()),
+                m.get("readOnly") == Some(&Y::Bool(true)),
+            )
+        })
+        .collect();
+    let paths = d["spec"]["template"]["spec"]["volumes"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .filter(|v| v["name"].as_str() == Some("ess-system"))
+        .filter_map(|v| v.get("projected"))
+        .flat_map(|v| v["sources"].as_sequence().unwrap())
+        .flat_map(|x| x["configMap"]["items"].as_sequence().unwrap())
+        .map(|i| i["path"].as_str().unwrap().to_owned())
+        .collect();
+    (mounts, paths)
+}
+
+#[test]
+fn each_system_file_is_mounted_on_its_own_with_a_sub_path_and_none_through_the_root() {
+    // A projected volume mounted whole is a directory of links into `..data/`; a runtime that
+    // refuses a linked input reads each file only through a mount of its own.
+    let dir = scratch("sub-path");
+    let sys = dir.join("pool");
+    std::fs::create_dir_all(sys.join("domains")).unwrap();
+    for i in 0..3 {
+        std::fs::write(
+            sys.join(format!("domains/part-{i}.yaml")),
+            "a".repeat(600_000),
+        )
+        .unwrap();
+    }
+    std::fs::write(sys.join("system.yaml"), "system: pool\n").unwrap();
+    let split = binding_variant(&dir, "{directory: pool}", "{directory: ./pool}");
+    for (case, binding, part, files) in [
+        ("sub-path-pool", fx(DIRECTORY), "pool", 2),
+        ("sub-path-ledger", fx(DIRECTORY), "ledger", 1),
+        ("sub-path-split", split, "pool", 4),
+    ] {
+        let (r, out) = run(&fx(ARCH), &binding, case);
+        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+        let d = yaml(&out.join(format!("deployment-ci-{part}.yaml")));
+        let (mounts, paths) = system_mounts(&d);
+        assert_eq!(paths.len(), files, "{case}: {paths:?}");
+        let want: Vec<Mount> = paths
+            .iter()
+            .map(|p| {
+                (
+                    format!("/etc/cloudspec/ess-system/{p}"),
+                    Some(p.clone()),
+                    true,
+                )
+            })
+            .collect();
+        assert_eq!(
+            mounts, want,
+            "{case}: one read-only mount per system file, its subPath the item's path, in item order; no mount of the whole volume"
+        );
+        let cov = coverage(&beside(&out));
+        let note = entry(&cov, G, &format!("parts.{part}.package"))["note"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(
+            note.contains("subPath") && note.contains("does not follow"),
+            "{case}: {note}"
+        );
+        assert!(
+            note.contains("rolls the pods"),
+            "{case}: the digest in each ConfigMap's name rolls the pods: {note}"
+        );
+    }
+    // The artifact form is one image volume mounted whole, with no subPath.
+    let (r, out) = run(&fx(ARCH), &fx(ARTIFACT), "sub-path-artifact");
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let d = yaml(&out.join("deployment-ci-pool.yaml"));
+    let (mounts, _) = system_mounts(&d);
+    assert_eq!(
+        mounts,
+        [("/etc/cloudspec/ess-system".to_owned(), None, true)]
+    );
 }
 
 #[test]
