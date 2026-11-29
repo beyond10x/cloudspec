@@ -108,9 +108,9 @@ pub use binding::apply_programs;
 pub use journeys::link_named;
 pub use load::{DEFAULT_LENGTH_S, DEFAULT_WARM_UP_S};
 pub use rules::{
-    dedicated, deployer_prefix, deployer_word, deployer_words, instance_words, instances, node,
-    node_address, parities, published_port, scope_of, socket, spread, udp_port, udp_range,
-    INSTANCE, L4_ADDRESS,
+    dedicated, deployer_prefix, deployer_word, deployer_words, endpoint_host, instance_words,
+    instances, node, node_address, parities, published_port, routed, scope_of, socket, spread,
+    udp_port, udp_range, INSTANCE, L4_ADDRESS,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -123,7 +123,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 95] = [
+pub const RULES: [&str; 97] = [
     "format_retired",
     "part_block_removed",
     "part_name_form",
@@ -167,6 +167,8 @@ pub const RULES: [&str; 95] = [
     "node_arch_unmet",
     "node_taint_unmet",
     "node_address_without_host_network",
+    "endpoint_host_form",
+    "endpoint_host_path_twice",
     "port_kind_direction",
     "port_name_duplicate",
     "port_transport_named",
@@ -750,6 +752,7 @@ fn check_document(
         }
     }
     rules::node_addresses(&mut c, doc, &parts);
+    rules::endpoint_hosts(&mut c, doc, &parts);
     ports::resolve(&mut c, doc, &parts);
     rules::parity(&mut c, name, doc, &parts);
     telemetry::document(&mut c, name, doc, &parts);

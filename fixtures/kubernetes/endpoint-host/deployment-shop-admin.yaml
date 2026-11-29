@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: admin
+  namespace: shop
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: admin
+  annotations:
+    cloudspec/part: admin
+    cloudspec/source-format: cloudspec-architecture/2
+    cloudspec/source-digest: sha256:53421f176032fecd5e0666ab359c65862e2f198b1707d2ec53c9f715076c68d0
+    cloudspec/source-path: parts.admin
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: admin
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: admin
+      annotations:
+        cloudspec/part: admin
+        cloudspec/source-format: cloudspec-architecture/2
+        cloudspec/source-digest: sha256:53421f176032fecd5e0666ab359c65862e2f198b1707d2ec53c9f715076c68d0
+        cloudspec/source-path: parts.admin
+        cloudspec/package-kind: web_bundle
+        cloudspec/package-digest: sha256:0000000000000000000000000000000000000000000000000000000000000042
+        cloudspec/package-archive: admin.tar
+        cloudspec/image-build-provider: builds
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: admin
+        image: registry.example/admin-static@sha256:0000000000000000000000000000000000000000000000000000000000000044
+        ports:
+        - containerPort: 8080
+        resources:
+          requests:
+            cpu: 100m
+            memory: 64Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi

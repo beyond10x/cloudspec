@@ -2221,18 +2221,18 @@
     },
     "task-rule-part-block": {
       "screen_only.actions": {
-        "value": 8,
+        "value": 9,
         "tolerance": 0,
-        "decision": "main-25a0a68-cli-rules"
+        "decision": "rules-table-growth-2026-11-29"
       },
       "screen_only.looks": {
         "value": 2,
         "tolerance": 0
       },
       "screen_only.steps": {
-        "value": 9,
+        "value": 10,
         "tolerance": "5%",
-        "decision": "main-25a0a68-cli-rules"
+        "decision": "rules-table-growth-2026-11-29"
       },
       "screen_only.unreached": {
         "value": 0,
