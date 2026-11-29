@@ -1,7 +1,9 @@
 //! Contract documents and packs (`docs/layers.md` § Contract documents): every pack document is
-//! valid and built in, an architecture names a hosted contract from a sibling file, a part
-//! provides it and another needs it, the check refuses each contract fault by name, and
-//! `generate kubernetes` resolves a need to its providing part by name.
+//! valid and built in, the build contracts of the `ci` pack (`build_pool`, `source_repository`,
+//! `change_review`, `mirror`) declare their operations, guarantees and KPIs and name no product,
+//! a floor on them is held to their lists, an architecture names a hosted contract from a sibling
+//! file, a part provides it and another needs it, the check refuses each contract fault by name,
+//! and `generate kubernetes` resolves a need to its providing part by name.
 
 use std::path::{Path, PathBuf};
 
@@ -84,8 +86,12 @@ fn every_pack_document_is_valid_and_named_after_its_file() {
         names,
         [
             "ci/artifact_cache",
+            "ci/build_pool",
+            "ci/change_review",
             "ci/compile_cache",
             "ci/job_runner",
+            "ci/mirror",
+            "ci/source_repository",
             "core/artifact_store",
             "core/cluster_api",
             "core/container_registry",
@@ -116,6 +122,349 @@ fn every_pack_document_is_valid_and_named_after_its_file() {
         );
     }
     assert_eq!(code, Some(0));
+}
+
+/// An inline operation of a pack document: its name, the events it emits, its refusals.
+type Op = (
+    &'static str,
+    &'static [&'static str],
+    &'static [&'static str],
+);
+/// A guarantee: its setting and its values, weakest first.
+type Guarantee = (&'static str, &'static [&'static str]);
+/// A KPI: `(id, event, measure, unit)`.
+type Kpi = (&'static str, &'static str, &'static str, &'static str);
+
+/// What one document of the `ci` pack declares: its operations in order, guarantees, KPIs and
+/// the words its summary carries.
+struct Declared {
+    contract: &'static str,
+    operations: &'static [Op],
+    guarantees: &'static [Guarantee],
+    kpis: &'static [Kpi],
+    summary_words: &'static [&'static str],
+}
+
+const PUSH_REFUSALS: &[&str] = &[
+    "stale_ref",
+    "not_fast_forward",
+    "ref_protected",
+    "hook_refused",
+    "object_missing",
+    "digest_mismatch",
+];
+
+const CI_CONTRACTS: [Declared; 4] = [
+    Declared {
+        contract: "build_pool",
+        operations: &[
+            (
+                "acquire",
+                &["queued", "admitted"],
+                &["tokens_over_pool", "limit_invalid"],
+            ),
+            ("release", &["released"], &["job_unknown"]),
+            ("extend", &["extended"], &["job_unknown", "ceiling_reached"]),
+            ("status", &[], &[]),
+            ("kill", &["killed"], &[]),
+        ],
+        guarantees: &[
+            ("queue_order", &["none", "fifo"]),
+            ("token_accounting", &["exact"]),
+            ("time_limit", &["enforced"]),
+            ("release_on_exit", &["none", "enforced"]),
+            ("disk_floor", &["none", "admission_held"]),
+            ("status_view", &["snapshot", "live"]),
+        ],
+        kpis: &[
+            ("build_pool.queue_wait", "admitted", "duration", "s"),
+            ("build_pool.queue_depth", "queued", "gauge", "jobs"),
+            ("build_pool.slot_hours", "released", "sum", "slot_h"),
+            ("build_pool.killed_at_limit", "killed", "count", "jobs"),
+            (
+                "build_pool.held_slot_cpu",
+                "released",
+                "ratio",
+                "cpu_s_per_slot_s",
+            ),
+            ("build_pool.disk_holds", "queued", "count", "holds"),
+        ],
+        summary_words: &[
+            "slot",
+            "token",
+            "default time limit",
+            "ceiling",
+            "disk floor",
+            "wait in the queue",
+        ],
+    },
+    Declared {
+        contract: "source_repository",
+        operations: &[
+            ("push", &["pushed"], PUSH_REFUSALS),
+            ("fetch", &[], &["ref_unknown"]),
+            ("list_refs", &[], &[]),
+            ("update_refs", &["refs_updated"], PUSH_REFUSALS),
+            ("protect", &["rule_changed"], &[]),
+        ],
+        guarantees: &[
+            ("objects", &["content_addressed"]),
+            ("ref_update", &["per_ref", "atomic_set"]),
+            ("ref_compare", &["compare_and_set"]),
+            ("protected_refs", &["none", "enforced"]),
+            ("hooks", &["none", "post_receive", "pre_receive"]),
+            ("durability", &["none", "instance", "zone", "region"]),
+        ],
+        kpis: &[
+            (
+                "source_repository.push_latency_p99",
+                "pushed",
+                "latency_p99",
+                "ms",
+            ),
+            ("source_repository.fetch_bytes", "fetch", "sum", "bytes"),
+            (
+                "source_repository.refused_pushes",
+                "push",
+                "count",
+                "refusals",
+            ),
+            (
+                "source_repository.ref_updates",
+                "refs_updated",
+                "count",
+                "updates",
+            ),
+            (
+                "source_repository.hook_time_p99",
+                "push",
+                "latency_p99",
+                "ms",
+            ),
+        ],
+        summary_words: &["object", "digest", "commit", "parents", "ref"],
+    },
+    Declared {
+        contract: "change_review",
+        operations: &[
+            ("open", &["opened"], &["ref_unknown", "target_not_reviewed"]),
+            ("update", &["head_moved"], &[]),
+            ("record_check", &["check_recorded"], &["head_unknown"]),
+            ("require", &["rule_changed"], &[]),
+            (
+                "merge",
+                &["merged"],
+                &[
+                    "required_check_missing",
+                    "check_failed",
+                    "head_moved",
+                    "target_moved",
+                    "conflict",
+                ],
+            ),
+            ("close", &["closed"], &[]),
+        ],
+        guarantees: &[
+            ("merge_gate", &["required_checks_passed"]),
+            ("check_binding", &["head_digest"]),
+            ("target_update", &["compare_and_set"]),
+        ],
+        kpis: &[
+            ("change_review.time_to_merge", "merged", "duration", "s"),
+            (
+                "change_review.check_wait",
+                "check_recorded",
+                "duration",
+                "s",
+            ),
+            ("change_review.refused_merges", "merge", "count", "refusals"),
+            (
+                "change_review.stale_rounds",
+                "head_moved",
+                "count",
+                "rounds",
+            ),
+            ("change_review.open_changes", "opened", "gauge", "changes"),
+        ],
+        summary_words: &["one integration branch", "policy", "configuration"],
+    },
+    Declared {
+        contract: "mirror",
+        operations: &[
+            ("configure", &["configured"], &[]),
+            (
+                "run",
+                &["pushed"],
+                &[
+                    "outside_rejected",
+                    "outside_unreachable",
+                    "credential_refused",
+                ],
+            ),
+            ("status", &[], &[]),
+        ],
+        guarantees: &[
+            ("direction", &["one_way"]),
+            ("on_rejection", &["refused_never_forced"]),
+            ("batch", &["per_ref", "atomic_set"]),
+            ("ref_scope", &["declared_patterns"]),
+        ],
+        kpis: &[
+            ("mirror.lag", "pushed", "age", "s"),
+            ("mirror.runs", "run", "count", "runs"),
+            ("mirror.refusals", "run", "count", "refusals"),
+            ("mirror.bytes", "pushed", "sum", "bytes"),
+            ("mirror.refs_behind", "run", "gauge", "refs"),
+        ],
+        summary_words: &["schedule", "duration", "pushes nothing"],
+    },
+];
+
+/// The strings of a YAML list, empty when absent.
+fn strs(v: &serde_norway::Value) -> Vec<String> {
+    v.as_sequence()
+        .into_iter()
+        .flatten()
+        .map(|x| x.as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn each_build_contract_of_the_ci_pack_declares_its_operations_guarantees_and_kpis() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contracts/ci");
+    for d in &CI_CONTRACTS {
+        let c = d.contract;
+        let doc = super::yaml_file(&root.join(format!("{c}.yaml")));
+        assert_eq!(doc["format"].as_str(), Some("cloudspec-contract/1"), "{c}");
+        assert_eq!(doc["contract"].as_str(), Some(c), "{c}");
+        assert_eq!(doc["version"].as_u64(), Some(1), "{c}");
+        let ops = doc["operations"].as_sequence().unwrap();
+        let got: Vec<(String, Vec<String>, Vec<String>)> = ops
+            .iter()
+            .map(|o| {
+                (
+                    o["name"].as_str().unwrap().to_owned(),
+                    strs(&o["events"]),
+                    strs(&o["refusals"]),
+                )
+            })
+            .collect();
+        let want: Vec<(String, Vec<String>, Vec<String>)> = d
+            .operations
+            .iter()
+            .map(|(n, e, r)| {
+                (
+                    (*n).to_owned(),
+                    e.iter().map(|x| (*x).to_owned()).collect(),
+                    r.iter().map(|x| (*x).to_owned()).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(got, want, "{c}: operations, events, refusals");
+        let mut all: Vec<String> = Vec::new();
+        for (_, _, r) in &want {
+            for x in r {
+                if !all.contains(x) {
+                    all.push(x.clone());
+                }
+            }
+        }
+        assert_eq!(strs(&doc["refusals"]), all, "{c}: every refusal, once");
+        let got: Vec<(String, Vec<String>)> = doc["guarantees"]
+            .as_mapping()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (k.as_str().unwrap().to_owned(), strs(v)))
+            .collect();
+        let want: Vec<(String, Vec<String>)> = d
+            .guarantees
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), v.iter().map(|x| (*x).to_owned()).collect()))
+            .collect();
+        assert_eq!(got, want, "{c}: guarantees, weakest first");
+        let got: Vec<[String; 4]> = doc["kpis"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .map(|k| ["id", "event", "measure", "unit"].map(|f| k[f].as_str().unwrap().to_owned()))
+            .collect();
+        let want: Vec<[String; 4]> = d
+            .kpis
+            .iter()
+            .map(|(i, e, m, u)| [*i, *e, *m, *u].map(str::to_owned))
+            .collect();
+        assert_eq!(got, want, "{c}: KPIs");
+        let summary = doc["summary"].as_str().unwrap();
+        for w in d.summary_words {
+            assert!(
+                summary.contains(w),
+                "{c}: the summary says {w:?}: {summary}"
+            );
+        }
+    }
+}
+
+#[test]
+fn no_build_contract_names_a_product_tool_vendor_or_forge() {
+    const NAMES: [&str; 14] = [
+        "git",
+        "github",
+        "gitlab",
+        "gitea",
+        "forgejo",
+        "gerrit",
+        "bitbucket",
+        "jenkins",
+        "buildkite",
+        "circleci",
+        "sccache",
+        "bazel",
+        "pull request",
+        "merge request",
+    ];
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contracts/ci");
+    for d in &CI_CONTRACTS {
+        let text = std::fs::read_to_string(root.join(format!("{}.yaml", d.contract)))
+            .unwrap()
+            .to_lowercase();
+        let words: Vec<&str> = text.split(|ch: char| !ch.is_ascii_alphanumeric()).collect();
+        for n in NAMES {
+            let found = if n.contains(' ') {
+                text.contains(n)
+            } else {
+                words.contains(&n)
+            };
+            assert!(!found, "{}: names {n}", d.contract);
+        }
+    }
+}
+
+#[test]
+fn a_need_on_the_build_pool_with_a_fifo_floor_passes_and_one_outside_its_list_is_refused() {
+    let base = std::fs::read_to_string(fx("architectures/minimal.yaml")).unwrap();
+    let with = |floor: &str| {
+        let needs = format!(
+            "    needs:\n    - {{contract: build_pool, floor: {{queue_order: {floor}}}}}\n    - {{contract: source_repository, floor: {{ref_update: atomic_set, hooks: pre_receive, durability: region}}}}\n    - {{contract: change_review/1, floor: {{merge_gate: required_checks_passed}}}}\n    - {{contract: mirror, floor: {{batch: atomic_set, on_rejection: refused_never_forced}}}}\n    ports:\n"
+        );
+        let text = base.replacen("    ports:\n", &needs, 1);
+        let path = scratch(&format!("build-pool-{floor}")).join("architecture.yaml");
+        std::fs::write(&path, text).unwrap();
+        check(&[path.to_str().unwrap()])
+    };
+    let (code, reports) = with("fifo");
+    assert_eq!(violations(&reports[0]), []);
+    assert_eq!(code, Some(0));
+    let (code, reports) = with("lifo");
+    let got = violations(&reports[0]);
+    assert_eq!(code, Some(1));
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0].0, "guarantee_value", "{got:?}");
+    assert!(
+        got[0]
+            .1
+            .starts_with("parts.api.needs[0].floor.queue_order:"),
+        "{got:?}"
+    );
 }
 
 #[test]

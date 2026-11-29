@@ -475,7 +475,7 @@ fn a_need_port_on_a_contract_off_the_accepted_list_is_refused() {
         "need-unknown-contract",
         &[(
             "kind: need, contract: job_queue/1",
-            "kind: need, contract: build_pool/1",
+            "kind: need, contract: absent_contract/1",
         )],
     ));
     assert_eq!(rule, "unknown_contract", "{message}");
