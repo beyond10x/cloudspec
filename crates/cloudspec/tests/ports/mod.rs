@@ -70,12 +70,13 @@ const PORT_RULES: [&str; 7] = [
 #[test]
 fn each_port_rule_is_a_rule_of_the_check_and_named_in_the_layers_document() {
     let (_, minimal) = check(&fx("architectures/minimal.yaml"));
-    let layers = std::fs::read_to_string(architectures().join("../docs/layers.md")).unwrap();
+    let layers =
+        std::fs::read_to_string(architectures().join("../docs/layers/workload-ports.md")).unwrap();
     for rule in PORT_RULES {
         assert_eq!(minimal["kpis"][rule], 0, "{rule}: no rule of the check");
         assert!(
             layers.contains(&format!("`{rule}`")),
-            "{rule}: not in layers.md"
+            "{rule}: not in docs/layers/workload-ports.md"
         );
     }
 }
@@ -524,6 +525,7 @@ fn a_frontend_package_without_its_digest_is_refused_by_name() {
         assert_eq!(subject, "web", "{name}");
         assert!(message.starts_with("parts.web.package"), "{name}: {message}");
     }
-    let layers = std::fs::read_to_string(architectures().join("../docs/layers.md")).unwrap();
+    let layers =
+        std::fs::read_to_string(architectures().join("../docs/layers/workload-ports.md")).unwrap();
     assert!(layers.contains("`package_digest_missing`"));
 }

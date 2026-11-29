@@ -524,7 +524,7 @@ process, and the test decides when controllers and bindings act
 ## Layout
 
 The layout orgspec and agenticspec share, so that metaspec reads cloudspec as a pack by its layout
-alone. The fields of each format are in [`layers.md`](layers.md) § Layout.
+alone. The fields of each format are in [`layers/layout.md`](layers/layout.md).
 
 | directory | holds | note |
 |---|---|---|

@@ -11,11 +11,44 @@ const command = (label: string, anchor: string) => ({
   href: `/docs/cli#${anchor}`,
 });
 
+/** A category of format pages (docs/layers/), open by default. */
+const group = (label: string, pages: string[]) => ({
+  type: 'category' as const,
+  label,
+  collapsed: false,
+  items: pages.map((page) => `docs/layers/${page}`),
+});
+
 const sidebars: SidebarsConfig = {
   docsSidebar: [
     'README',
     'docs/getting-started',
-    'docs/layers',
+    {
+      type: 'category',
+      label: 'The architecture format',
+      collapsed: false,
+      link: {type: 'doc', id: 'docs/layers'},
+      items: [
+        group('The bottom of the stack', ['protocols', 'contracts']),
+        group('Where things run', ['infrastructure', 'resources']),
+        group('Workloads', ['workloads', 'workload-ports', 'platform']),
+        group('Reaching the parts', ['edge', 'services']),
+        group('The composition and above', [
+          'composition',
+          'layout',
+          'runtimes',
+          'translation',
+          'evaluation',
+          'actors',
+        ]),
+        group('Sources, targets and outputs', [
+          'hosts',
+          'kubernetes-manifests',
+          'rendering',
+          'runtime-ports',
+        ]),
+      ],
+    },
     {
       type: 'category',
       label: 'Commands',

@@ -19,6 +19,8 @@ expect false false docs/renames/README.md
 expect false true .engineering/planning/epic/runtimes.md docs/vision.md README.md AGENTS.md
 expect false true docs/platform-ports.md
 expect false true docs/layers.md
+expect false true docs/layers/hosts.md
+expect true false docs/layers/notes.txt
 expect false true README.md
 expect false true website/docusaurus.config.ts
 expect false true website/sidebars.ts

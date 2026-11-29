@@ -13,7 +13,7 @@
 #   unnumbered         a domain file sits outside a numbered layer directory (<N>-<name>/<block>.yaml);
 #   contract-upward    a contract document (layer 1) names a block above layer 1, in its text or as
 #                      the domain its operations are commands of;
-#   contract-missing   the stack (row `contracts`) or the pack table of the layers document lists a
+#   contract-missing   the stack (row `contracts`) or the pack table of the contracts page lists a
 #                      contract that has no document in contracts/<pack>/;
 #   contract-unlisted  a contract document that the stack or the table of its pack does not list.
 # A name of a higher block in a comment is printed as `warning:` and fails nothing.
@@ -30,13 +30,15 @@
 # Every violation fails the check; there is no list of accepted ones. A violation is fixed by
 # refactoring the blocks in the same change (AGENTS.md, rules for the specification).
 #
-# Usage: scripts/check-layers.sh [--graph] [--contracts DIR] [--stack FILE] [DIR]
+# Usage: scripts/check-layers.sh [--graph] [--contracts DIR] [--stack FILE] [--packs FILE] [DIR]
 #   DIR          the directory with ess-inputs.yaml (default: blocks)
 #   --contracts  the contract packs, one directory per pack (default: DIR/contracts, else
 #                DIR/../contracts)
-#   --stack      the layers document with the stack and the pack table (default: DIR/layers.md,
-#                else DIR/../docs/layers.md); without it and without contracts the contract pass
-#                is skipped
+#   --stack      the document with the stack, heading "The stack" (default: DIR/layers.md, else
+#                DIR/../docs/layers.md); without it and without contracts the contract pass is
+#                skipped
+#   --packs      the document with the pack table, heading "Contract documents and packs"
+#                (default: DIR/layers.md, else DIR/../docs/layers/contracts.md)
 #   --graph      print every edge between domains with its count before the result.
 set -eu
 LC_ALL=C
@@ -46,11 +48,13 @@ graph=0
 dir=""
 contracts=""
 stack=""
+packs=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --graph) graph=1; shift ;;
     --contracts) contracts="$2"; shift 2 ;;
     --stack) stack="$2"; shift 2 ;;
+    --packs) packs="$2"; shift 2 ;;
     -*) echo "check-layers: unknown option $1" >&2; exit 2 ;;
     *) dir="$1"; shift ;;
   esac
@@ -65,6 +69,9 @@ if [ -z "$contracts" ]; then
 fi
 if [ -z "$stack" ]; then
   if [ -f "$dir/layers.md" ]; then stack="$dir/layers.md"; else stack="$dir/../docs/layers.md"; fi
+fi
+if [ -z "$packs" ]; then
+  if [ -f "$dir/layers.md" ]; then packs="$dir/layers.md"; else packs="$dir/../docs/layers/contracts.md"; fi
 fi
 
 tag="$(printf '%s' "$dir" | cksum | cut -d' ' -f1)"
@@ -259,6 +266,7 @@ done < "$work/files.txt"
 ncontracts=0
 if [ -f "$stack" ] || [ -d "$contracts" ]; then
   [ -f "$stack" ] || { echo "check-layers: $contracts has contracts and $stack, the stack, is missing" >&2; exit 2; }
+  [ -f "$packs" ] || { echo "check-layers: $contracts has contracts and $packs, the pack table, is missing" >&2; exit 2; }
   : > "$work/contract-files.txt"
   if [ -d "$contracts" ]; then
     contracts="$(cd "$contracts" && pwd)"
@@ -273,7 +281,9 @@ if [ -f "$stack" ] || [ -d "$contracts" ]; then
   fi
   ncontracts="$(wc -l < "$work/contract-files.txt" | tr -d ' ')"
   # `stack <name>` for each contract of the stack row `contracts`, `pack <pack> <name>` for each
-  # of the pack table; the names of the packs themselves are not contracts.
+  # of the pack table; the names of the packs themselves are not contracts. The stack is read from
+  # the first file, the pack table from the second (the same file in a fixture), each under its
+  # heading at any level.
   awk '
     function names(cell, kind, pack,    m) {
       while (match(cell, /`[a-z][a-z0-9_]*`/)) {
@@ -282,26 +292,29 @@ if [ -f "$stack" ] || [ -d "$contracts" ]; then
         cell = substr(cell, RSTART + RLENGTH)
       }
     }
-    /^#/ { in_stack = ($0 == "## The stack"); in_docs = ($0 == "### Contract documents and packs") }
+    FNR == 1 { fileno++; in_stack = 0; in_docs = 0; in_packs = 0 }
+    /^#/ { t = $0; sub(/^#+ /, "", t); in_stack = (fileno == 1 && t == "The stack"); in_docs = (fileno == 2 && t == "Contract documents and packs") }
     !/^\|/ { in_packs = 0 }
     in_docs && /^\| pack \| contracts \|/ { in_packs = 1 }
     in_stack && /^\|/ { n = split($0, c, "|"); g = c[3]; gsub(/^ +| +$/, "", g); if (g == "contracts") names(c[4], "stack") }
     in_packs && /^\| `[a-z][a-z0-9_]*` \|/ { n = split($0, c, "|"); p = c[2]; gsub(/[ `]/, "", p); names(c[3], "pack", p) }
-  ' "$stack" > "$work/contract-listed.txt"
+  ' "$stack" "$packs" > "$work/contract-listed.txt"
   shown_stack="$(cd "$(dirname "$stack")" && pwd)/$(basename "$stack")"
   shown_stack="${shown_stack#"$root"/}"
-  if awk -v doc="$shown_stack" -v packs_dir="${shown_root:-contracts}" '
+  shown_packs="$(cd "$(dirname "$packs")" && pwd)/$(basename "$packs")"
+  shown_packs="${shown_packs#"$root"/}"
+  if awk -v doc="$shown_stack" -v pdoc="$shown_packs" -v packs_dir="${shown_root:-contracts}" '
     FILENAME == ARGV[1] { file[$1 " " $2] = 1; any[$2] = 1; packs[$1] = 1; next }
     $1 == "stack" { stack[$2] = 1 }
     $1 == "pack" { table[$2 " " $3] = 1 }
     END {
       bad = 0
       for (k in stack) if (!(k in any) && !(k in packs)) { printf "contract-missing: %s is in the stack row contracts of %s and has no document\n", k, doc; bad++ }
-      for (k in table) if (!(k in file)) { split(k, a, " "); printf "contract-missing: %s is in the table row %s of %s and has no document %s/%s/%s.yaml\n", a[2], a[1], doc, packs_dir, a[1], a[2]; bad++ }
+      for (k in table) if (!(k in file)) { split(k, a, " "); printf "contract-missing: %s is in the table row %s of %s and has no document %s/%s/%s.yaml\n", a[2], a[1], pdoc, packs_dir, a[1], a[2]; bad++ }
       for (k in file) {
         split(k, a, " ")
         if (!(a[2] in stack)) { printf "contract-unlisted: %s/%s/%s.yaml is not in the stack row contracts of %s\n", packs_dir, a[1], a[2], doc; bad++ }
-        if (!(k in table)) { printf "contract-unlisted: %s/%s/%s.yaml is not in the table row %s of %s\n", packs_dir, a[1], a[2], a[1], doc; bad++ }
+        if (!(k in table)) { printf "contract-unlisted: %s/%s/%s.yaml is not in the table row %s of %s\n", packs_dir, a[1], a[2], a[1], pdoc; bad++ }
       }
       exit bad ? 1 : 0
     }

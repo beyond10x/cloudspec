@@ -25,7 +25,10 @@ new code is written before the specification of what it implements.
 - `docs/boundary.md`: what moves here from weft, what stays in weft, what cloudspec takes from ESS,
   and the coupling that blocks a clean cut.
 - `docs/layers.md`: the layer stack, bottom up (protocols, contracts of managed services, then
-  the blocks from weft), and the formats of the layout below.
+  the blocks from weft), the layer rule, and the index of the format pages `docs/layers/*.md`:
+  one page per layer or group of layers, and one each for hosts, rendered Kubernetes manifests,
+  rendering, derived runtime ports and the layout below. A citation `docs/layers.md § <section>`
+  names a section of one of those pages; its § Pages lists each with its page.
 - `docs/getting-started.md`, `docs/cli.md`, `docs/examples.md`: the user pages of the
   documentation site; `website/`: the site (§ Documents).
 - `blocks/`: one ESS system `cloud`: `blocks/system.yaml`, `blocks/ess-inputs.yaml`,
@@ -160,8 +163,8 @@ path or a field below is a change for metaspec too.
   in the gate refuses an upward reference (in an item, a text such as a summary or an external
   guard, a shared value type or a conversion), a name of a domain the system does not declare, a
   cycle inside one layer, a domain outside a numbered layer directory, and a contract document
-  that names a block above layer 1 or that the stack and the pack table of `docs/layers.md` do
-  not list as they list the files.
+  that names a block above layer 1 or that the stack of `docs/layers.md` and the pack table of
+  `docs/layers/contracts.md` do not list as they list the files.
 - The layer check runs with no known violations. A new upward reference or in-layer cycle is fixed
   by refactoring `blocks/` in the same change, never by listing it. `ess specify validate
   --strict-requires` prints no warning (`task check:spec` fails on one).
@@ -194,16 +197,19 @@ path or a field below is a change for metaspec too.
 ## Documents
 
 - The documentation site is `website/` (Docusaurus on `@beyond10x/docs-system`, pinned by commit
-  in `website/package.json`). Its pages are `README.md` and `docs/*.md`, read in place;
+  in `website/package.json`). Its pages are `README.md`, `docs/*.md` and `docs/layers/*.md`, read
+  in place;
   `website/docusaurus.config.ts` gives each its route, title and lede (`pages`),
   `website/sidebars.ts` its place, `website/product.json` is the landing page. A new page needs an
   entry in both. A broken link or anchor fails the build: link a file the site does not publish
   by its GitHub URL. `docs/getting-started.md`, `docs/cli.md` and `docs/examples.md` are for
   users; a change to a command, a flag or an example updates its page in the same change, and the
   rule table of `docs/cli.md` lists every rule of the check (a test compares it with the CLI's).
-  `docs/layers.md`, `vision.md`, `boundary.md` and `platform-ports.md` are the format reference
-  and design notes; the CLI and the fixtures cite `docs/layers.md` § sections, so it stays one
-  page.
+  `docs/layers.md` with `docs/layers/*.md`, `vision.md`, `boundary.md` and `platform-ports.md`
+  are the format reference and design notes. A format page stays under about 400 lines and holds
+  one topic; a new section goes on the page of its layer or topic, and into the § Pages list of
+  `docs/layers.md`. The CLI and the fixtures cite `docs/layers.md` § sections, which that list
+  resolves; a new citation names the page (`docs/layers/hosts.md` § systemd units).
 - `task site` builds the site into `website/build` (`slot task site`); `task site:serve` serves
   it on http://127.0.0.1:3000/cloudspec/ (`PORT=<n>` for another port; no build, without
   `slot`). `website/build`, `website/node_modules` and `website/.docusaurus` are ignored. `.github/workflows/pages.yml`
@@ -266,8 +272,8 @@ any other author.
 - `scripts/ci-paths.sh` is the one path list of the CI: `gate` (`.github/workflows/gate.yml`
   runs `task check` unless every changed file is planning, prose or a docs-site source:
   `.engineering/`, `*.md` outside `scripts/`, `website/`) and `site`
-  (`.github/workflows/pages.yml` builds the site when a changed file is `docs/*.md`, `README.md`,
-  `website/` or `pages.yml`).
+  (`.github/workflows/pages.yml` builds the site when a changed file is `docs/*.md`,
+  `docs/layers/*.md`, `README.md`, `website/` or `pages.yml`).
   `scripts/test-ci-paths.sh` (`task check:ci-paths`) holds a case for each side of both; a new
   source of the site goes into the list with a case.
 

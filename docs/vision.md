@@ -210,7 +210,7 @@ Any source that declares agents is translated into it; which runtime serves it i
 metaspec, the app over orgspec, agenticspec and cloudspec, draws and measures a pack by its
 layout: the ESS system in `blocks/`, `kpis/catalogue.yaml`, the composed documents with `parts`,
 `links` and `border`, the broken documents (one per rule), and the checker's JSON. cloudspec keeps
-the layout orgspec and agenticspec share ([`layers.md`](layers.md) § Layout), so metaspec reads it
+the layout orgspec and agenticspec share ([`layers/layout.md`](layers/layout.md)), so metaspec reads it
 with no work on either side.
 
 - Exists: the layout in orgspec (`blocks/`, `kpis/catalogue.yaml`, `organizations/`,
