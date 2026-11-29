@@ -1,0 +1,29 @@
+type: ess-scenario/6
+domain: cloud.builds
+scenario: builds-extend-within-ceiling
+summary: A running job raises its time limit to a value within the pool's ceiling and holds that limit.
+arrange:
+  - instance: pool
+    entity: cloud.builds.Pool
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0070001
+      fields: {size: 2, free: 1, default_limit: 600, ceiling: 1800, disk_free: 50000, disk_floor: 10000}
+      state: Active
+  - instance: job
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0070101
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0070001, tokens: 1, limit: 600, queued_at: 2026-11-29T08:55:00Z, started_at: 2026-11-29T08:55:00Z, deadline: 2026-11-29T09:05:00Z, ceiling: 1800, recheck: false, due_check: false}
+      state: Running
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.builds.Extend
+    actor: cloud.actors.Instance
+    input: {job_id: {$instance: job}, limit: 900}
+    outcome: extended
+    events:
+      - event: cloud.builds.JobExtended
+        payload: {job_id: {$instance: job}}
+assert:
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: job}, state: Running, limit: 900, deadline: 2026-11-29T09:10:00Z}

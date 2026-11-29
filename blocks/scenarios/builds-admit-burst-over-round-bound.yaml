@@ -1,0 +1,453 @@
+type: ess-scenario/6
+domain: cloud.builds
+scenario: builds-admit-burst-over-round-bound
+summary: Seventy waiting jobs go back to the queue at once, more than the 64 step rounds; the step takes them in arrival order and admits every one.
+arrange:
+  - instance: pool
+    entity: cloud.builds.Pool
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260001
+      fields: {size: 70, free: 70, default_limit: 600, ceiling: 1800, disk_free: 4000, disk_floor: 10000}
+      state: Active
+  - instance: job1
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260999
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:01Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job2
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260998
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:02Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job3
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260997
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:03Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job4
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260996
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:04Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job5
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260995
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:05Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job6
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260994
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:06Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job7
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260993
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:07Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job8
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260992
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:08Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job9
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260991
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:09Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job10
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260990
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:10Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job11
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260989
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:11Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job12
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260988
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:12Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job13
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260987
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:13Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job14
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260986
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:14Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job15
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260985
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:15Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job16
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260984
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:16Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job17
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260983
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:17Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job18
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260982
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:18Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job19
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260981
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:19Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job20
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260980
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:20Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job21
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260979
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:21Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job22
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260978
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:22Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job23
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260977
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:23Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job24
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260976
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:24Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job25
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260975
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:25Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job26
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260974
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:26Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job27
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260973
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:27Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job28
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260972
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:28Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job29
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260971
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:29Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job30
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260970
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:30Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job31
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260969
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:31Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job32
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260968
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:32Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job33
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260967
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:33Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job34
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260966
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:34Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job35
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260965
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:35Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job36
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260964
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:36Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job37
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260963
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:37Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job38
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260962
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:38Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job39
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260961
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:39Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job40
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260960
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:40Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job41
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260959
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:41Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job42
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260958
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:42Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job43
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260957
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:43Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job44
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260956
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:44Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job45
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260955
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:45Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job46
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260954
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:46Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job47
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260953
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:47Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job48
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260952
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:48Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job49
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260951
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:49Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job50
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260950
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:50Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job51
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260949
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:51Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job52
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260948
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:52Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job53
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260947
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:53Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job54
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260946
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:54Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job55
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260945
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:55Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job56
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260944
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:56Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job57
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260943
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:57Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job58
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260942
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:58Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job59
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260941
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:00:59Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job60
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260940
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:01:00Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job61
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260939
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:01:01Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job62
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260938
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:01:02Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job63
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260937
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:01:03Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job64
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260936
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:01:04Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job65
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260935
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:01:05Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job66
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260934
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:01:06Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job67
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260933
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:01:07Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job68
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260932
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:01:08Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job69
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260931
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:01:09Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: job70
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0260930
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0260001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:01:10Z, recheck: false, due_check: false}
+      state: Waiting
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.builds.RecordDisk
+    actor: cloud.actors.Instance
+    input: {pool_id: {$instance: pool}, disk_free: 20000}
+    outcome: recorded-above-floor
+    events:
+      - event: cloud.builds.PoolChanged
+        payload: {pool_id: {$instance: pool}}
+assert:
+  - view: cloud.builds.Pools
+    contains: {pool_id: {$instance: pool}, size: 70, free: 0}
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: job1}, state: Running}
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: job2}, state: Running}
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: job35}, state: Running}
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: job69}, state: Running}
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: job70}, state: Running}

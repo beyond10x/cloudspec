@@ -3,7 +3,7 @@
 An offering or a service instance also states the guarantees it meets per contract. A workload
 gets access to one only through a service binding. The blocks page of this layer lists offerings,
 instances and bindings with their fields and commands. The layer also holds the credential pool
-(§ Credential pool) and the offerings a provider hosts (§ Models).
+(§ Credential pool), the build pool (§ Build pool) and the offerings a provider hosts (§ Models).
 
 ## Credential pool
 
@@ -107,6 +107,71 @@ domain: credentials}` and the hosted contract `credential_pool`
 § Hosted contracts against their domain). The gateway that uses it holds the members' secrets by
 name and forwards with the one the pool chose (§ Model routes, § Groups that provide a
 contract; `architectures/model-gateway.yaml`).
+
+## Build pool
+
+A shared pool of build slots is the domain `cloud.builds` (`blocks/8-services/build-pool.yaml`):
+the state and rules a runtime that plays the `build_pool` contract
+([Build pool](contracts.md#build-pool)) runs, and the one `cloudspec simulate` is to run. A slot
+is one unit of the pool's capacity, a token a job's claim on one slot. The tokens are a counter on
+the pool, never a row per slot. The pool admits first in, first out (`queue_order: fifo`) and holds
+admission below its disk floor (`disk_floor: admission_held`).
+
+| item | what |
+|---|---|
+| `Pool` | `size` (the tokens in all, the slots of its machines), `free` (the tokens no running job holds), `default_limit` and `ceiling` (seconds), `disk_free` and `disk_floor` (bytes); one state, `Active` |
+| `Job` | `pool_id`, `tokens`, `limit` (seconds, counted from the start), `ceiling` (the pool's when the job arrived), `queued_at`, `started_at`, `deadline` (the start moved by the limit), `cpu_seconds`; `Queued`, `Waiting` (an older job waits before it, too few free tokens, or free disk below the floor), `Running`, `Released` or `Killed` (both terminal); two marks for the pool's steps, `recheck` and `due_check` |
+| `OpenPool` | the operator (`cloud.actors.ClusterOperator`) opens a pool, every token free |
+| `ResizePool` | a machine, named as its node of layer 2, joins (`grown`: its slots added to `size` and `free`) or leaves (`shrunk`: taken from both); `ShrinkBelowHeld` when its slots are more than `free`, since the size would fall below the tokens held |
+| `Acquire` | a job's client (`cloud.actors.Instance`) queues a job: `queued`, or `queued-default-limit` with the pool's `default_limit`; `TokensInvalid` (below 1), `LimitInvalid` (below 1 s), `PoolUnknown`, `TokensOverPool` (more than `size`) |
+| `AdmitJob` | the admission step: `admitted` takes the job's tokens from `free` and marks the pool's waiting jobs `recheck`; `waiting-behind`, `waiting-disk`, `waiting-room` move it to `Waiting` |
+| `RequeueJob` | the requeue step: a marked waiting job back to `Queued` |
+| `RecordStart` | the runtime records an admitted job's start (stamped by its clock) and with it the deadline; `StartRecorded` for a second start |
+| `Release` | a job gives its tokens back with the CPU seconds it used: `released` raises `free` by its tokens, `released-unadmitted` for a job that was queued or waiting; both mark the waiting jobs; `JobUnknown` for a job, pool or tokens it does not hold |
+| `Extend` | a running job's new limit (`extended`), the ceiling when it asks for more (`extended-to-ceiling`), a new deadline when its start is recorded; `CeilingReached` at the ceiling |
+| `RecordDisk` | the runtime reports free disk; at or above the floor (`recorded-above-floor`) the waiting jobs are marked |
+| `MarkDue`, `KillJob` | the kill: every period the running jobs with a deadline are marked `due_check`; the kill step kills each marked job whose deadline has passed (`killed`, its tokens back to `free`, the waiting jobs marked) or clears the mark (`not-due`) |
+| `Pools`, `Jobs` | the views of both, with `state` |
+| `QueuedJobs`, `RecheckJobs`, `DueJobs` | the views of the three level steps |
+
+The order of the queue is `queued_at`, an instant the runtime stamps
+(`cloud.shared.StampedAt`); two jobs stamped at one instant have no order between them.
+`AdmitJob` decides in this order: a job waits behind an older job of its pool that is `Queued` or
+`Waiting`, then while the free disk is below the floor, then while its tokens do not fit in `free`;
+otherwise it is admitted. The pool is the subject of each command that changes `free`, and the
+job is changed beside it by its identity, so the caller (or the step's row) names the job's pool and
+tokens, and a job that does not hold them is refused (`JobUnknown`, `NotQueued`, `NotRunning`).
+
+The pool runs four steps of component `build-pool` (`blocks/components.yaml`,
+[Level steps](runtime-ports.md#level-steps)), as `cloud.actors.Instance`:
+
+- `AdmitJob` once per row of `QueuedJobs`, in arrival order; every row moves to `Running` or
+  `Waiting`, so the rounds end;
+- `RequeueJob` once per row of `RecheckJobs`. A command that can make room for a waiting job (an
+  admission, a release, a kill, a machine that joins, a disk report at or above the floor) marks the
+  pool's waiting jobs `recheck`, a field and no transition, because an ESS outcome takes one
+  transition per entity and these already move a job; the step moves each marked job back to the
+  queue, where `AdmitJob` judges it again. A job held back only by an older one is admitted in the
+  round after that one;
+- `MarkDue` every 10 s (a time step), then `KillJob` once per row of `DueJobs`.
+
+Three things `ess` 0.99.18 cannot say shape this, each an `OPEN:` in the block:
+
+- No command value reads the clock, so the admission writes no start; the runtime sends
+  `RecordStart`, and a job whose start is not recorded has no deadline and is never killed. Once
+  the ESS story
+  `a-command-value-may-read-the-clock-and-a-generated-view-query-reads-the-instant-of-its-read`
+  lands, the admission sets the start and the deadline from `now`, and `RecordStart` goes.
+- A set effect's filter does not read `now`, so `MarkDue` marks every running job with a deadline,
+  and `KillJob` decides by the clock.
+- A Duration has no ordering, so the limits are whole seconds, and a deadline is the start moved
+  by `1s * limit`.
+
+A scenario runs against the interpreter's wall clock, so no scenario lets 10 s pass for the time
+step: `builds-kill-at-deadline` sends `MarkDue` itself and lets the kill step answer, with deadlines
+far in the past and far ahead. The scenarios `blocks/scenarios/builds-*.yaml` prove each outcome
+(`task check:spec`); `builds-admit-burst-over-round-bound` admits 70 jobs released at once, more
+than the 64 rounds of the steps.
 
 ## Models
 

@@ -1,0 +1,49 @@
+type: ess-scenario/6
+domain: cloud.builds
+scenario: builds-kill-not-due
+summary: A kill check of a running job within its deadline, or of one with no recorded start, kills nothing; it clears the mark and frees no token.
+arrange:
+  - instance: pool
+    entity: cloud.builds.Pool
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0120001
+      fields: {size: 4, free: 2, default_limit: 600, ceiling: 1800, disk_free: 50000, disk_floor: 10000}
+      state: Active
+  - instance: ahead
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0120101
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0120001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2098-12-31T23:49:00Z, started_at: 2098-12-31T23:50:00Z, deadline: 2099-01-01T00:00:00Z, recheck: false, due_check: true}
+      state: Running
+  - instance: unstarted
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0120102
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0120001, tokens: 1, limit: 60, ceiling: 1800, queued_at: 2019-12-31T23:49:00Z, recheck: false, due_check: true}
+      state: Running
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.builds.KillJob
+    actor: cloud.actors.Instance
+    input: {job_id: {$instance: ahead}, pool_id: {$instance: pool}, tokens: 1}
+    outcome: not-due
+    events:
+      - event: cloud.builds.JobNotDue
+        payload: {job_id: {$instance: ahead}}
+    no_events: [cloud.builds.JobKilled]
+  - at: 2026-11-29T09:00:01Z
+    command: cloud.builds.KillJob
+    actor: cloud.actors.Instance
+    input: {job_id: {$instance: unstarted}, pool_id: {$instance: pool}, tokens: 1}
+    outcome: not-due
+    events:
+      - event: cloud.builds.JobNotDue
+        payload: {job_id: {$instance: unstarted}}
+    no_events: [cloud.builds.JobKilled]
+assert:
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: ahead}, state: Running, due_check: false}
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: unstarted}, state: Running, due_check: false}
+  - view: cloud.builds.Pools
+    contains: {pool_id: {$instance: pool}, free: 2}

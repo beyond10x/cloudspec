@@ -1,0 +1,28 @@
+type: ess-scenario/6
+domain: cloud.builds
+scenario: builds-extend-at-ceiling
+summary: A running job whose time limit is the pool's ceiling already cannot extend it; the refusal is named and the limit stays.
+arrange:
+  - instance: pool
+    entity: cloud.builds.Pool
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0090001
+      fields: {size: 2, free: 1, default_limit: 600, ceiling: 1800, disk_free: 50000, disk_floor: 10000}
+      state: Active
+  - instance: job
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0090101
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0090001, tokens: 1, limit: 1800, queued_at: 2026-11-29T08:55:00Z, started_at: 2026-11-29T08:55:00Z, deadline: 2026-11-29T09:25:00Z, ceiling: 1800, recheck: false, due_check: false}
+      state: Running
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.builds.Extend
+    actor: cloud.actors.Instance
+    input: {job_id: {$instance: job}, limit: 2400}
+    outcome: ceiling-reached
+    error: {name: cloud.builds.CeilingReached}
+    no_events: [cloud.builds.JobExtended]
+assert:
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: job}, state: Running, limit: 1800}

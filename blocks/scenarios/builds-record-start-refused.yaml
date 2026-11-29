@@ -1,0 +1,50 @@
+type: ess-scenario/6
+domain: cloud.builds
+scenario: builds-record-start-refused
+summary: A start is not recorded for a job the pool does not hold, for one that is not running, or a second time; each refusal is named and the job stays as it was.
+arrange:
+  - instance: pool
+    entity: cloud.builds.Pool
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0280001
+      fields: {size: 4, free: 3, default_limit: 600, ceiling: 1800, disk_free: 4000, disk_floor: 10000}
+      state: Active
+  - instance: waiting
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0280101
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0280001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:59:00Z, recheck: false, due_check: false}
+      state: Waiting
+  - instance: started
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0280102
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0280001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:50:00Z, started_at: 2026-11-29T08:55:00Z, deadline: 2026-11-29T09:05:00Z, recheck: false, due_check: false}
+      state: Running
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.builds.RecordStart
+    actor: cloud.actors.Instance
+    input: {job_id: 00000000-0000-4000-8000-0000b0280199, started_at: 2026-11-29T09:00:00Z}
+    outcome: job-unknown
+    error: {name: cloud.builds.JobUnknown}
+    no_events: [cloud.builds.JobStarted]
+  - at: 2026-11-29T09:00:01Z
+    command: cloud.builds.RecordStart
+    actor: cloud.actors.Instance
+    input: {job_id: {$instance: waiting}, started_at: 2026-11-29T09:00:00Z}
+    outcome: not-running
+    error: {name: cloud.builds.JobUnknown}
+    no_events: [cloud.builds.JobStarted]
+  - at: 2026-11-29T09:00:02Z
+    command: cloud.builds.RecordStart
+    actor: cloud.actors.Instance
+    input: {job_id: {$instance: started}, started_at: 2026-11-29T09:00:00Z}
+    outcome: started-already
+    error: {name: cloud.builds.StartRecorded}
+    no_events: [cloud.builds.JobStarted]
+assert:
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: started}, started_at: 2026-11-29T08:55:00Z, deadline: 2026-11-29T09:05:00Z}
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: waiting}, state: Waiting}

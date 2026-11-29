@@ -1,0 +1,25 @@
+type: ess-scenario/6
+domain: cloud.builds
+scenario: builds-disk-below-floor-holds
+summary: While the pool's free disk is below its floor, a job that would fit is not admitted; the level step moves it to Waiting and no token is taken.
+arrange:
+  - instance: pool
+    entity: cloud.builds.Pool
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0130001
+      fields: {size: 4, free: 4, default_limit: 600, ceiling: 1800, disk_free: 4000, disk_floor: 10000}
+      state: Active
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.builds.Acquire
+    actor: cloud.actors.Instance
+    input: {job_id: 00000000-0000-4000-8000-0000b0130101, pool_id: {$instance: pool}, tokens: 1, limit: 600, queued_at: 2026-11-29T09:00:00Z}
+    outcome: queued
+    events:
+      - event: cloud.builds.JobQueued
+        payload: {job_id: 00000000-0000-4000-8000-0000b0130101, pool_id: {$instance: pool}}
+assert:
+  - view: cloud.builds.Jobs
+    contains: {job_id: 00000000-0000-4000-8000-0000b0130101, state: Waiting}
+  - view: cloud.builds.Pools
+    contains: {pool_id: {$instance: pool}, free: 4}

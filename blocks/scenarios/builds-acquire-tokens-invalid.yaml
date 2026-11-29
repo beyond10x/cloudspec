@@ -1,0 +1,22 @@
+type: ess-scenario/6
+domain: cloud.builds
+scenario: builds-acquire-tokens-invalid
+summary: A job that asks for no token is refused by name; no job is queued.
+arrange:
+  - instance: pool
+    entity: cloud.builds.Pool
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0220001
+      fields: {size: 4, free: 4, default_limit: 600, ceiling: 1800, disk_free: 50000, disk_floor: 10000}
+      state: Active
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.builds.Acquire
+    actor: cloud.actors.Instance
+    input: {job_id: 00000000-0000-4000-8000-0000b0220101, pool_id: {$instance: pool}, tokens: 0, limit: 600, queued_at: 2026-11-29T09:00:00Z}
+    outcome: tokens-invalid
+    error: {name: cloud.builds.TokensInvalid}
+    no_events: [cloud.builds.JobQueued]
+assert:
+  - view: cloud.builds.Jobs
+    excludes: {job_id: 00000000-0000-4000-8000-0000b0220101}

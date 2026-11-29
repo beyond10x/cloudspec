@@ -52,6 +52,12 @@ actors:
       - cloud.credentials.Members
       - cloud.credentials.Sessions
       - cloud.credentials.Capacity
+      # builds (story:build-pool-block): the operator opens a build pool, adds or takes away the
+      # slots of a machine that joins or leaves it, and reads the pool and its jobs.
+      - cloud.builds.OpenPool
+      - cloud.builds.ResizePool
+      - cloud.builds.Pools
+      - cloud.builds.Jobs
       - cloud.infrastructure.CreateCloud
       - cloud.infrastructure.SetCloudPolicy
       - cloud.infrastructure.DeclareZone
@@ -317,6 +323,24 @@ actors:
       - cloud.credentials.Sessions
       - cloud.credentials.PendingSessions
       - cloud.credentials.Capacity
+      # builds (story:build-pool-block): a job's client acquires tokens, releases them and extends
+      # its limit; the build pool's runtime reports its free disk and the start of a job, and its own
+      # steps (component build-pool) admit a queued job, put a waiting one back in the queue, mark
+      # the running jobs with a deadline and kill each one past it.
+      - cloud.builds.Acquire
+      - cloud.builds.Release
+      - cloud.builds.Extend
+      - cloud.builds.RecordDisk
+      - cloud.builds.RecordStart
+      - cloud.builds.AdmitJob
+      - cloud.builds.RequeueJob
+      - cloud.builds.MarkDue
+      - cloud.builds.KillJob
+      - cloud.builds.Pools
+      - cloud.builds.Jobs
+      - cloud.builds.QueuedJobs
+      - cloud.builds.RecheckJobs
+      - cloud.builds.DueJobs
 
   # Sketch line 75 (weft-edge, data plane), design:components 2026-11-26: the gateway in front of
   # public endpoints acting on its own. It holds a request while a sleeping service wakes and ends

@@ -59,6 +59,37 @@ components:
         actor: cloud.actors.Instance
         every: PT1S
 
+  # story:build-pool-block (ess/38): the build pool admits its queued jobs, puts a waiting job back
+  # in the queue once room may have been made, and kills a job at its deadline, itself. AdmitJob
+  # moves every Queued job (Running, or Waiting), RequeueJob every marked Waiting job back to
+  # Queued; MarkDue marks every Running job with a deadline each period, and KillJob kills each
+  # marked job whose deadline has passed or unmarks it. Each row leaves its view.
+  - component: build-pool
+    summary: A shared pool of build slots; it admits the jobs of its queue and kills a job at its deadline.
+    owns:
+      domains:
+        - cloud.builds
+    steps:
+      - form: level
+        view: cloud.builds.QueuedJobs
+        command: cloud.builds.AdmitJob
+        actor: cloud.actors.Instance
+        every: PT1S
+      - form: level
+        view: cloud.builds.RecheckJobs
+        command: cloud.builds.RequeueJob
+        actor: cloud.actors.Instance
+        every: PT1S
+      - form: time
+        command: cloud.builds.MarkDue
+        actor: cloud.actors.Instance
+        every: PT10S
+      - form: level
+        view: cloud.builds.DueJobs
+        command: cloud.builds.KillJob
+        actor: cloud.actors.Instance
+        every: PT1S
+
 # A level step runs its command once for each row its view answers, each input read from the row's
 # field of the same name, in rounds until no view answers a row. The ESS interpreter stops at 64
 # rounds (STEP_ROUNDS) with an unsupported answer that names the views still answering: a command

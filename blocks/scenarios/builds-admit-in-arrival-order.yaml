@@ -1,0 +1,52 @@
+type: ess-scenario/6
+domain: cloud.builds
+scenario: builds-admit-in-arrival-order
+summary: The pool's level step admits queued jobs in the order they arrived, not by identity; the first that does not fit waits, and a newer one waits behind it.
+arrange:
+  - instance: pool
+    entity: cloud.builds.Pool
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0020001
+      fields: {size: 2, free: 2, default_limit: 600, ceiling: 1800, disk_free: 50000, disk_floor: 10000}
+      state: Active
+  # The identities run against the arrival order: `third` sorts first.
+  - instance: first
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0020103
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0020001, tokens: 1, limit: 600, queued_at: 2026-11-29T08:59:00Z, ceiling: 1800, recheck: false, due_check: false}
+      state: Queued
+  - instance: second
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0020102
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0020001, tokens: 1, limit: 600, queued_at: 2026-11-29T08:59:01Z, ceiling: 1800, recheck: false, due_check: false}
+      state: Queued
+  - instance: third
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0020101
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0020001, tokens: 1, limit: 600, queued_at: 2026-11-29T08:59:02Z, ceiling: 1800, recheck: false, due_check: false}
+      state: Queued
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.builds.Acquire
+    actor: cloud.actors.Instance
+    input: {job_id: 00000000-0000-4000-8000-0000b0020104, pool_id: {$instance: pool}, tokens: 1, limit: 600, queued_at: 2026-11-29T09:00:00Z}
+    outcome: queued
+    events:
+      - event: cloud.builds.JobQueued
+        payload: {job_id: 00000000-0000-4000-8000-0000b0020104, pool_id: {$instance: pool}}
+assert:
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: first}, state: Running}
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: second}, state: Running}
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: third}, state: Waiting}
+  - view: cloud.builds.Jobs
+    contains: {job_id: 00000000-0000-4000-8000-0000b0020104, state: Waiting}
+  - view: cloud.builds.Pools
+    contains: {pool_id: {$instance: pool}, size: 2, free: 0}
+  - view: cloud.builds.QueuedJobs
+    excludes: {job_id: 00000000-0000-4000-8000-0000b0020104}
