@@ -1,5 +1,5 @@
 {
-  "about": "cloudspec documentation site (website/) ratchet, ui-iteration-loop § 6. Lower is better. Page scenarios: sums over the gating viewports 1440x900 and 1280x800 × light and dark; layout.scroll_containers counts the elements that scroll on their own other than code blocks and the navigation columns, in the page and its frames; layout.frame_overflow the frames whose document is larger than their box; layout_shift.after_ready is the max of the shifts after load and fonts. Task scenarios: the screen-only user at 1440x900 light. Update with `task ui:ratchet -- --update [--decision <id>]`.",
+  "about": "cloudspec documentation site (website/) ratchet, ui-iteration-loop § 6. Lower is better. Page scenarios: sums over the gating viewports 1440x900 and 1280x800 × light and dark; layout.scroll_containers counts the elements that scroll on their own other than code blocks and the navigation columns, in the page and its frames; layout.scroll_containers_allowed counts those code blocks and navigation columns; layout.frame_overflow the frames whose document is larger than their box; layout_shift.after_ready is the max of the shifts after load and fonts. Task scenarios: the screen-only user at 1440x900 light. Update with `task ui:ratchet -- --update [--decision <id>]`.",
   "scenarios": {
     "page-docs": {
       "always_visible.misses": {
@@ -40,6 +40,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -88,6 +92,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -132,6 +140,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -180,6 +192,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -224,6 +240,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 8,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -272,6 +292,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -316,6 +340,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -364,6 +392,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -408,6 +440,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -456,6 +492,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -500,6 +540,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -548,6 +592,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 8,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -592,6 +640,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -640,6 +692,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -686,6 +742,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -701,7 +761,7 @@
         "tolerance": 0
       },
       "axe.minor": {
-        "value": 2,
+        "value": 0,
         "tolerance": 0
       },
       "axe.moderate": {
@@ -730,6 +790,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 6,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -778,6 +842,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -824,6 +892,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -843,7 +915,7 @@
         "tolerance": 0
       },
       "axe.moderate": {
-        "value": 2,
+        "value": 0,
         "tolerance": 0
       },
       "axe.serious": {
@@ -868,6 +940,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -916,6 +992,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -960,6 +1040,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1008,6 +1092,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -1052,6 +1140,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1100,6 +1192,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -1144,6 +1240,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1192,6 +1292,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -1236,6 +1340,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1284,6 +1392,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -1328,6 +1440,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1376,6 +1492,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -1420,6 +1540,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1468,6 +1592,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -1512,6 +1640,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1560,6 +1692,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -1604,6 +1740,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1652,6 +1792,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -1696,6 +1840,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1744,6 +1892,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -1788,6 +1940,10 @@
       },
       "layout.scroll_containers": {
         "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1836,6 +1992,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 8,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -1882,6 +2042,10 @@
         "value": 0,
         "tolerance": 0
       },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
@@ -1901,7 +2065,7 @@
         "tolerance": 0
       },
       "axe.moderate": {
-        "value": 2,
+        "value": 0,
         "tolerance": 0
       },
       "axe.serious": {
@@ -1925,6 +2089,10 @@
         "tolerance": 0
       },
       "layout.scroll_containers": {
+        "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
         "value": 0,
         "tolerance": 0
       },
@@ -1971,15 +2139,15 @@
     },
     "task-secret-fields": {
       "screen_only.actions": {
-        "value": 5,
+        "value": 4,
         "tolerance": 0
       },
       "screen_only.looks": {
-        "value": 9,
+        "value": 6,
         "tolerance": 0
       },
       "screen_only.steps": {
-        "value": 6,
+        "value": 5,
         "tolerance": "5%"
       },
       "screen_only.unreached": {

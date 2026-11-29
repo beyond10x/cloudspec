@@ -1,7 +1,9 @@
 // A rehype plugin of the docs: the text of a table cell gets a break point (<wbr>) where a name has
 // a part of its own, so a long identifier wraps there and never inside a word, and the table still
 // fits its column (site.css lets nothing else break a word). The break points:
-// - after a run of `.`, `_`, `/`, `:` or `-` (`cloud.workloads.CheckKind`, `binding_unknown_part.yaml`);
+// - before a dot inside a name (`cloud|.workloads|.CheckKind`), so no line ends in a dot that would read as
+//   the end of a sentence;
+// - after a run of `_`, `/`, `:` or `-` (`binding_|unknown_|part.yaml`);
 // - between a lower-case letter or digit and an upper-case letter (`ReleaseClaim|Bindings`);
 // - every 8 characters of a run of 16 or more hex digits (a digest or a revision).
 // A flag kept whole by src/rehype-code-flags.ts (<span class="cloudspec-flag">) gets none.
@@ -17,7 +19,8 @@ interface Node {
 /** The offsets inside `word` (no white space) after which it may break. */
 export function breakPoints(word: string): number[] {
   const at = new Set<number>();
-  for (const m of word.matchAll(/[._/:-]+/g)) at.add(m.index! + m[0].length);
+  for (const m of word.matchAll(/\.+(?=\w)/g)) at.add(m.index!);
+  for (const m of word.matchAll(/[_/:-]+/g)) at.add(m.index! + m[0].length);
   for (const m of word.matchAll(/[a-z0-9](?=[A-Z])/g)) at.add(m.index! + 1);
   for (const m of word.matchAll(/[0-9a-f]{16,}/g)) for (let i = 8; i < m[0].length; i += 8) at.add(m.index! + i);
   return [...at].filter((i) => i > 0 && i < word.length).sort((a, b) => a - b);

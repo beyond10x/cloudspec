@@ -1,6 +1,9 @@
 // A rehype plugin of the docs: in inline code, a flag (`-p`, `--coverage`, `--image-tag`) is put in a
 // <span class="cloudspec-flag"> that site.css keeps on one line, so a command wraps at its spaces and
-// never right after a dash. Code blocks are left as they are (they do not wrap).
+// never right after a dash (src/code-flags.ts). Code blocks are highlighted in the browser; their
+// flags are kept whole by theme/CodeBlock/Line/Token.
+
+import {flagParts, mayHoldFlag} from './code-flags';
 
 interface Node {
   type: string;
@@ -10,17 +13,12 @@ interface Node {
   children?: Node[];
 }
 
-const FLAG = /((?:^|(?<=[\s[(]))--?[A-Za-z][\w-]*)/;
-
 function split(text: string): Node[] {
-  const out: Node[] = [];
-  for (const part of text.split(FLAG)) {
-    if (part === '') continue;
-    if (/^--?[A-Za-z][\w-]*$/.test(part))
-      out.push({type: 'element', tagName: 'span', properties: {className: ['cloudspec-flag']}, children: [{type: 'text', value: part}]});
-    else out.push({type: 'text', value: part});
-  }
-  return out;
+  return flagParts(text).map((part) =>
+    part.flag
+      ? {type: 'element', tagName: 'span', properties: {className: ['cloudspec-flag']}, children: [{type: 'text', value: part.text}]}
+      : {type: 'text', value: part.text},
+  );
 }
 
 function walk(node: Node, inPre: boolean, inCode: boolean): void {
@@ -29,7 +27,7 @@ function walk(node: Node, inPre: boolean, inCode: boolean): void {
   const code = inCode || (node.type === 'element' && node.tagName === 'code');
   const children: Node[] = [];
   for (const child of node.children) {
-    if (child.type === 'text' && code && !pre && child.value && /--?[A-Za-z]/.test(child.value)) children.push(...split(child.value));
+    if (child.type === 'text' && code && !pre && child.value && mayHoldFlag(child.value)) children.push(...split(child.value));
     else {
       walk(child, pre, code);
       children.push(child);
