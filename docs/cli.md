@@ -347,7 +347,10 @@ part). Each part is a queue with replicas times concurrency servers; each reques
 journey's links, and a failed call follows the link's `on_failure`. It prints one line of JSON,
 `{"kpis", "per_part", "per_journey"}`, with throughput, latency percentiles (50, 95, 99), failure
 rate and saturation, each with its direction in `kpis/catalogue.yaml`. The same seed gives the
-same bytes. A value written `{value, vary}` is run at its `value`.
+same bytes. A value written `{value, vary}` is run at its `value`. When a journey of the profile
+lists the separate `requests` its actor sends (a page load and its API calls), the answer adds
+`per_route`: per part, the latency of the part and everything behind it, as an edge in front of
+it measures, and the requests per second through it.
 
 - `--json` is the only form and may be left out.
 - `--detail` adds the mean wait and service time per part.

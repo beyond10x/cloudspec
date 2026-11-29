@@ -2,15 +2,18 @@
 //! profiles and service figures), checked against the architecture it is given with:
 //! `cloudspec check --load <profile> <architecture>...`. The rules:
 //!
-//! - `load_unknown_field`: a field the profile, its `run`, a journey, a step, a payload or a part
-//!   does not declare, named with its path;
+//! - `load_unknown_field`: a field the profile, its `run`, a journey, a step, a payload, a request
+//!   or a part does not declare, named with its path;
 //! - `load_unknown_journey`: a journey the architecture does not declare;
-//! - `load_unknown_part`: a part the architecture does not declare;
+//! - `load_unknown_part`: a part, or the entry of a request, the architecture does not declare;
 //! - `load_rate_not_positive`: a rate of a journey or of a step that is 0 or below;
 //! - `load_form`: every other fault of form: a `format` other than `cloudspec-load/1`, a missing
 //!   or malformed `journeys`, rate, shape or payload, a malformed `run`, steps out of order or
 //!   past the run, a warm-up not shorter than the run, an override on a part whose block takes no
-//!   service figures;
+//!   service figures; of a journey's `requests`: an empty list, a request with no entry part or
+//!   one no link from the journey's actor reaches, a share outside (0, 1], shares given to some
+//!   requests only or not summing to 1, a path whose links name no one link or do not chain from
+//!   the entry;
 //! - `service_form`: an override of a part's service figures of another form (`service.rs`).
 //!
 //! The subject is the journey or the part, else the profile's name (`load`); the path and the
@@ -38,6 +41,9 @@ pub const DEFAULT_LENGTH_S: f64 = 300.0;
 pub const DEFAULT_WARM_UP_S: f64 = 30.0;
 
 const SHAPE: &str = "constant, poisson or {steps: [{at_s, rate}...]}";
+
+/// How far the shares of a journey's requests may sum away from 1.
+const SHARE_SUM: f64 = 1e-6;
 
 /// A finite number.
 fn number(v: &Value) -> Option<f64> {
@@ -208,7 +214,7 @@ fn journeys(c: &mut Checker, name: &str, v: Option<&Value>, arch: &Value, length
             jn,
             &jp,
             j,
-            &["rate", "shape", "payload"],
+            &["rate", "shape", "payload", "requests"],
             "a journey's load",
         );
         rate(c, jn, &format!("{jp}.rate"), j.get("rate"));
@@ -216,6 +222,161 @@ fn journeys(c: &mut Checker, name: &str, v: Option<&Value>, arch: &Value, length
         if let Some(pl) = j.get("payload") {
             payload(c, jn, &format!("{jp}.payload"), pl);
         }
+        if let Some(rq) = j.get("requests") {
+            let actor = seq(arch.get("journeys"))
+                .iter()
+                .find(|d| str_at(d, &["name"]) == Some(jn))
+                .and_then(|d| str_at(d, &["from"]));
+            requests(c, jn, &format!("{jp}.requests"), rq, arch, actor);
+        }
+    }
+}
+
+/// `requests: [{entry, share?, path?}...]`, at least one: the requests the journey's actor sends,
+/// each to its entry part over the one link from the actor (`actor` the journey's `from`; `None`
+/// when the journey is unknown, then no link is judged), then along `path`, links that chain from
+/// the entry. Shares lie in (0, 1] and sum to 1; without any share the requests split the rate
+/// evenly. A request of no entry, a share or a path of another form are `load_form`; an entry the
+/// architecture does not declare `load_unknown_part`.
+fn requests(
+    c: &mut Checker,
+    subject: &str,
+    path: &str,
+    v: &Value,
+    arch: &Value,
+    actor: Option<&str>,
+) {
+    let list = v.as_sequence().filter(|l| !l.is_empty());
+    let Some(list) = list else {
+        c.add(
+            FORM,
+            subject,
+            path,
+            format!("{path}: a list of {{entry, share?, path?}}, at least one"),
+        );
+        return;
+    };
+    let links = seq(arch.get("links"));
+    let arch_parts = entries(arch.get("parts"));
+    let mut shares = Vec::new();
+    for (i, r) in list.iter().enumerate() {
+        let rp = format!("{path}[{i}]");
+        if !r.is_mapping() {
+            c.add(
+                FORM,
+                subject,
+                &rp,
+                format!("{rp}: {{entry, share?, path?}}"),
+            );
+            continue;
+        }
+        fields(c, subject, &rp, r, &["entry", "share", "path"], "a request");
+        match r.get("share") {
+            None => shares.push(None),
+            Some(s) => match number(s).filter(|x| *x > 0.0 && *x <= 1.0) {
+                Some(x) => shares.push(Some(x)),
+                None => {
+                    c.add(
+                        FORM,
+                        subject,
+                        &format!("{rp}.share"),
+                        format!("{rp}.share: {s:?} is no share of the journey's rate in (0, 1]"),
+                    );
+                    shares.push(Some(f64::NAN));
+                }
+            },
+        }
+        let ep = format!("{rp}.entry");
+        let Some(entry) = r.get("entry").and_then(Value::as_str) else {
+            c.add(
+                FORM,
+                subject,
+                &ep,
+                format!("{ep}: the part the request enters at is missing"),
+            );
+            continue;
+        };
+        if !arch_parts.iter().any(|(n, _)| *n == entry) {
+            let arch_name = str_at(arch, &["architecture"]).unwrap_or("(unnamed)");
+            c.add(
+                UNKNOWN_PART,
+                subject,
+                &ep,
+                format!("{ep}: {entry} is no part of architecture {arch_name}"),
+            );
+            continue;
+        }
+        if let Some(actor) = actor {
+            if super::link_named(links, &format!("{actor}->{entry}")).is_none() {
+                c.add(
+                    FORM,
+                    subject,
+                    &ep,
+                    format!("{ep}: no one link leads from the journey's actor {actor} to {entry}"),
+                );
+            }
+        }
+        let pp = format!("{rp}.path");
+        let Some(p) = r.get("path") else { continue };
+        let Some(refs) = p.as_sequence() else {
+            c.add(
+                FORM,
+                subject,
+                &pp,
+                format!("{pp}: a list of links from the entry on"),
+            );
+            continue;
+        };
+        let mut at = entry;
+        for (k, x) in refs.iter().enumerate() {
+            let kp = format!("{pp}[{k}]");
+            let link = x.as_str().and_then(|s| super::link_named(links, s));
+            let Some(link) = link else {
+                c.add(
+                    FORM,
+                    subject,
+                    &kp,
+                    format!("{kp}: {x:?} names no one link of the architecture"),
+                );
+                break;
+            };
+            if str_at(link, &["from"]) != Some(at) {
+                c.add(
+                    FORM,
+                    subject,
+                    &kp,
+                    format!("{kp}: the link does not start at {at}, where the path is"),
+                );
+                break;
+            }
+            at = str_at(link, &["to"]).unwrap_or_default();
+        }
+    }
+    let given: Vec<f64> = shares.iter().flatten().copied().collect();
+    if given.is_empty() || given.iter().any(|x| x.is_nan()) {
+        return;
+    }
+    if given.len() != shares.len() {
+        c.add(
+            FORM,
+            subject,
+            path,
+            format!(
+                "{path}: {} of {} requests name a share; either each names one or none does",
+                given.len(),
+                shares.len()
+            ),
+        );
+    } else if (given.iter().sum::<f64>() - 1.0).abs() > SHARE_SUM {
+        c.add(
+            FORM,
+            subject,
+            path,
+            format!(
+                "{path}: the shares sum to {}, not 1",
+                given.iter().sum::<f64>()
+            ),
+        );
     }
 }
 

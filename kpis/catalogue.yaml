@@ -72,6 +72,54 @@ kpis:
     reads: []
     status: simulated
 
+  - id: cloud.route_latency_p50_ms
+    block: architecture
+    measures: latency
+    over: [route]
+    unit: milliseconds
+    summary: Median latency of a route, a part and everything behind it, as an edge in front of the part measures it.
+    how: Answered only when a journey of the load profile lists requests. Over the answered requests that arrive after the warm-up and reach the part, take the 50th percentile of the time from the request's first call of the part to its answer, queueing, retries and every part after it included.
+    direction: lower
+    gate: false
+    reads: []
+    status: simulated
+
+  - id: cloud.route_latency_p95_ms
+    block: architecture
+    measures: latency
+    over: [route]
+    unit: milliseconds
+    summary: 95th percentile of the latency of a route, a part and everything behind it.
+    how: As cloud.route_latency_p50_ms, the 95th percentile.
+    direction: lower
+    gate: false
+    reads: []
+    status: simulated
+
+  - id: cloud.route_latency_p99_ms
+    block: architecture
+    measures: latency
+    over: [route]
+    unit: milliseconds
+    summary: 99th percentile of the latency of a route, a part and everything behind it.
+    how: As cloud.route_latency_p50_ms, the 99th percentile.
+    direction: lower
+    gate: false
+    reads: []
+    status: simulated
+
+  - id: cloud.route_rate_rps
+    block: architecture
+    measures: throughput
+    over: [route]
+    unit: requests_per_second
+    summary: Requests answered per second through a route, each request once however often it calls the part.
+    how: Answered only when a journey of the load profile lists requests. Count the answered requests that arrive after the warm-up and reach the part, by any request of any journey, and divide by the run length less the warm-up.
+    direction: higher
+    gate: false
+    reads: []
+    status: simulated
+
   - {id: credential_pool.bound_sessions, block: credential_pool, measures: throughput, over: [part, model], unit: sessions, summary: "Sessions the pool moved: opened, bound, held, released, ended or expired.", how: "Count SessionMoved over the window, per part that plays the pool and per model of the session.", direction: higher, gate: false, reads: [cloud.credentials.SessionMoved], status: planned}
   - {id: credential_pool.limits_recorded, block: credential_pool, measures: throughput, over: [part, member], unit: records, summary: "Changes of a member: a limit reported, a session counted, a state changed.", how: "Count MemberChanged over the window, per part and per member.", direction: lower, gate: false, reads: [cloud.credentials.MemberChanged], status: planned}
   - {id: credential_pool.requests, block: credential_pool, measures: throughput, over: [part, model, member, minute], unit: requests, summary: "Requests the pool recorded, whatever their outcome.", how: "Count RequestRecorded per minute (the last 15 minutes of the pool's page) and per member over the last 5 minutes; a recorded request with no member counts per part and model only.", direction: higher, gate: false, reads: [cloud.credentials.RequestRecorded], status: planned}

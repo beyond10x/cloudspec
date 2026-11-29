@@ -5,8 +5,9 @@
 //! The architecture and the profile pass `cloudspec check --load` first; a refusal, or a file that
 //! cannot be read, answers `{"error": <text>}` with exit 1. A usage error prints nothing on stdout
 //! and exits 2. Otherwise the answer is one line of JSON, `{"kpis", "per_part", "per_journey"}`,
-//! each with the six KPIs of `kpis/catalogue.yaml`; no timing, no path; the same bytes for the
-//! same architecture, profile and seed. `--detail` adds `detail.per_part` (calls, mean wait,
+//! each with the six KPIs of `kpis/catalogue.yaml`, and `per_route` when a journey of the profile
+//! lists `requests`; no timing, no path; the same bytes for the same architecture, profile and
+//! seed. `--detail` adds `detail.per_part` (calls, mean wait,
 //! mean service time), outside the contract, for the known-answer test.
 //!
 //! `--batch <architecture>...` (`story:simulate-batch`) runs each path under the one profile and
@@ -19,7 +20,9 @@
 //!
 //! - Each journey's requests arrive by its rate and shape from 0 to the end of the run and walk
 //!   the journey's links in order; a call is a visit of the link's target part. An actor is no
-//!   queue.
+//!   queue. A journey whose load lists `requests` sends, at each arrival, one of them, drawn by
+//!   its share (evenly without shares): the link from the journey's actor to the request's entry
+//!   part, then the request's `path`; the journey's own path is then not walked.
 //! - Each part is one FIFO queue with `replicas x concurrency` servers and the part's service
 //!   time; a part over capacity queues without bound. A server is held for the part's own service
 //!   time, not while the request goes on downstream (a chain of queues). A part's figures are its
@@ -40,6 +43,12 @@
 //!   failure rate the failed share; saturation a part's busy server time within the window over
 //!   its capacity, for a journey and the architecture the largest of the parts they reach.
 //!   Numbers are rounded to 6 decimals.
+//! - `per_route` (`story:journey-requests-and-route-latency`), only when a journey of the profile
+//!   lists `requests`, so an answer of a profile without them keeps its bytes: per part a request
+//!   reaches, the percentiles of the time from a request's first call of the part to its answer
+//!   (the part and everything behind it, as an edge in front of the part measures it) and the
+//!   answered requests through it per second, each request once however often it calls the part.
+//!   A journey without `requests` is one route along its path.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BinaryHeap, VecDeque};
@@ -65,6 +74,14 @@ const KPIS: [&str; 6] = [
     "cloud.latency_p99_ms",
     "cloud.failure_rate",
     "cloud.saturation",
+];
+
+/// The figures of a route, `per_route`.
+const ROUTE_KPIS: [&str; 4] = [
+    "cloud.route_latency_p50_ms",
+    "cloud.route_latency_p95_ms",
+    "cloud.route_latency_p99_ms",
+    "cloud.route_rate_rps",
 ];
 
 fn usage(why: &str) -> String {
@@ -226,9 +243,18 @@ enum Shape {
     Poisson(Vec<(f64, f64)>),
 }
 
+/// One request a journey's actor sends: the links it walks, from the actor to its entry part and
+/// on, and the share of the journey's arrivals that are this request.
+struct Send {
+    share: f64,
+    steps: Vec<Step>,
+}
+
 struct Journey {
     name: String,
-    steps: Vec<Step>,
+    /// One per request of the profile's `requests`, in order; without them one, the journey's
+    /// path with share 1.
+    sends: Vec<Send>,
     shape: Shape,
     /// The parts it can call, its steps' targets and fallbacks.
     parts: Vec<usize>,
@@ -239,6 +265,45 @@ struct Model {
     journeys: Vec<Journey>,
     length_ms: f64,
     warm_ms: f64,
+    /// A journey of the profile lists `requests`: the answer holds `per_route`.
+    routes: bool,
+}
+
+/// The step of one link, with the parts it can call added to `reach`: its target, then its
+/// fallback.
+fn step_of(
+    l: &Value,
+    part_of: &mut impl FnMut(&str) -> Result<usize, String>,
+    reach: &mut Vec<usize>,
+) -> Result<Step, String> {
+    let target = part_of(str_at(l, &["to"]).unwrap_or_default())?;
+    reach.push(target);
+    let policy = l.get("retry");
+    let attempts = policy
+        .and_then(|p| p.get("attempts"))
+        .and_then(Value::as_u64)
+        .unwrap_or(3) as u32;
+    let backoff_ms = policy
+        .and_then(|p| p.get("backoff_ms"))
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    let on_failure = match str_at(l, &["on_failure"]) {
+        Some("retry" | "queue") => OnFailure::Retry {
+            attempts,
+            backoff_ms,
+        },
+        Some("fallback") => {
+            let f = part_of(str_at(l, &["fallback"]).unwrap_or_default())?;
+            reach.push(f);
+            OnFailure::Fallback(f)
+        }
+        _ => OnFailure::Fail,
+    };
+    Ok(Step {
+        target,
+        on_failure,
+        required: str_at(l, &["criticality"]).unwrap_or("required") == "required",
+    })
 }
 
 /// The fields of a service figure given at one level; `None`: not given there.
@@ -346,39 +411,39 @@ impl Model {
             let Some(load) = profile.get("journeys").and_then(|x| x.get(name)) else {
                 continue;
             };
-            let mut steps = Vec::new();
+            let link = |r: &str| {
+                arch::link_named(links, r).ok_or(format!("journey {name}: {r:?} names no one link"))
+            };
             let mut reach = Vec::new();
-            for r in seq(j.get("path")) {
-                let l = arch::link_named(links, r.as_str().unwrap_or_default())
-                    .ok_or(format!("journey {name}: {r:?} names no one link"))?;
-                let target = part_of(str_at(l, &["to"]).unwrap_or_default())?;
-                reach.push(target);
-                let policy = l.get("retry");
-                let attempts = policy
-                    .and_then(|p| p.get("attempts"))
-                    .and_then(Value::as_u64)
-                    .unwrap_or(3) as u32;
-                let backoff_ms = policy
-                    .and_then(|p| p.get("backoff_ms"))
-                    .and_then(Value::as_f64)
-                    .unwrap_or(0.0);
-                let on_failure = match str_at(l, &["on_failure"]) {
-                    Some("retry" | "queue") => OnFailure::Retry {
-                        attempts,
-                        backoff_ms,
-                    },
-                    Some("fallback") => {
-                        let f = part_of(str_at(l, &["fallback"]).unwrap_or_default())?;
-                        reach.push(f);
-                        OnFailure::Fallback(f)
+            let mut sends = Vec::new();
+            match load.get("requests") {
+                None => {
+                    let mut steps = Vec::new();
+                    for r in seq(j.get("path")) {
+                        let l = link(r.as_str().unwrap_or_default())?;
+                        steps.push(step_of(l, &mut part_of, &mut reach)?);
                     }
-                    _ => OnFailure::Fail,
-                };
-                steps.push(Step {
-                    target,
-                    on_failure,
-                    required: str_at(l, &["criticality"]).unwrap_or("required") == "required",
-                });
+                    sends.push(Send { share: 1.0, steps });
+                }
+                Some(requests) => {
+                    let actor = str_at(j, &["from"]).unwrap_or_default();
+                    let list = seq(Some(requests));
+                    let even = 1.0 / list.len().max(1) as f64;
+                    for rq in list {
+                        let entry = str_at(rq, &["entry"]).unwrap_or_default();
+                        let mut steps = vec![step_of(
+                            link(&format!("{actor}->{entry}"))?,
+                            &mut part_of,
+                            &mut reach,
+                        )?];
+                        for r in seq(rq.get("path")) {
+                            let l = link(r.as_str().unwrap_or_default())?;
+                            steps.push(step_of(l, &mut part_of, &mut reach)?);
+                        }
+                        let share = rq.get("share").and_then(Value::as_f64).unwrap_or(even);
+                        sends.push(Send { share, steps });
+                    }
+                }
             }
             reach.sort_unstable();
             reach.dedup();
@@ -398,16 +463,20 @@ impl Model {
             };
             journeys.push(Journey {
                 name: name.to_owned(),
-                steps,
+                sends,
                 shape,
                 parts: reach,
             });
         }
+        let routes = entries(profile.get("journeys"))
+            .iter()
+            .any(|(_, j)| j.get("requests").is_some());
         Ok(Model {
             parts,
             journeys,
             length_ms: length_s * 1000.0,
             warm_ms: warm_s * 1000.0,
+            routes,
         })
     }
 }
@@ -489,6 +558,8 @@ impl Ord for Event {
 #[derive(Clone, Copy)]
 struct Request {
     journey: usize,
+    /// Which of the journey's sends it is.
+    send: usize,
     arrived: f64,
     step: usize,
     attempt: u32,
@@ -508,6 +579,9 @@ struct PartStats {
     latencies: Vec<f64>,
     wait_ms: f64,
     service_ms: f64,
+    /// Of each answered request that reached the part: the time from its first call of the part
+    /// to its answer, the part's route.
+    route: Vec<f64>,
 }
 
 #[derive(Default)]
@@ -527,14 +601,18 @@ struct Sim<'a> {
     heap: BinaryHeap<Event>,
     seq: u64,
     requests: Vec<Request>,
+    /// Per request, with routes: each part it called and the time of its first call there.
+    reached: Vec<Vec<(usize, f64)>>,
     free: Vec<usize>,
     arrivals: Vec<Rng>,
     service: Vec<Rng>,
     errors: Vec<Rng>,
+    /// Per journey, which send an arrival is; drawn only for a journey of several sends.
+    picks: Vec<Rng>,
     out: Run,
 }
 
-impl Sim<'_> {
+impl<'a> Sim<'a> {
     fn at(&mut self, t: f64, kind: Kind) {
         self.seq += 1;
         self.heap.push(Event {
@@ -575,9 +653,28 @@ impl Sim<'_> {
         next.filter(|n| *n < self.m.length_ms)
     }
 
+    /// The send of an arrival of journey `j`, by the sends' shares.
+    fn pick(&mut self, j: usize) -> usize {
+        let sends = &self.m.journeys[j].sends;
+        if sends.len() < 2 {
+            return 0;
+        }
+        let u = self.picks[j].open();
+        let mut sum = 0.0;
+        for (k, s) in sends.iter().enumerate() {
+            sum += s.share;
+            if u < sum {
+                return k;
+            }
+        }
+        sends.len() - 1
+    }
+
     fn arrive(&mut self, j: usize, t: f64) {
+        let send = self.pick(j);
         let r = Request {
             journey: j,
+            send,
             arrived: t,
             step: 0,
             attempt: 1,
@@ -596,7 +693,13 @@ impl Sim<'_> {
                 self.requests.len() - 1
             }
         };
-        if self.m.journeys[j].steps.is_empty() {
+        if self.m.routes {
+            match self.reached.get_mut(id) {
+                Some(v) => v.clear(),
+                None => self.reached.push(Vec::new()),
+            }
+        }
+        if self.m.journeys[j].sends[send].steps.is_empty() {
             self.finish(id, true, t);
         } else {
             self.call(id, t);
@@ -607,17 +710,25 @@ impl Sim<'_> {
     }
 
     fn target(&self, id: usize) -> usize {
-        let r = &self.requests[id];
-        let step = &self.m.journeys[r.journey].steps[r.step];
-        match (r.on_fallback, step.on_failure) {
+        let step = self.step(id);
+        match (self.requests[id].on_fallback, step.on_failure) {
             (true, OnFailure::Fallback(f)) => f,
             _ => step.target,
         }
     }
 
+    /// The step request `id` is at.
+    fn step(&self, id: usize) -> &'a Step {
+        let (m, r) = (self.m, &self.requests[id]);
+        &m.journeys[r.journey].sends[r.send].steps[r.step]
+    }
+
     fn call(&mut self, id: usize, t: f64) {
         let p = self.target(id);
         self.requests[id].at_part = t;
+        if self.m.routes && !self.reached[id].iter().any(|(q, _)| *q == p) {
+            self.reached[id].push((p, t));
+        }
         let free = self.m.parts[p]
             .servers
             .is_none_or(|s| self.out.parts[p].busy < s);
@@ -656,7 +767,7 @@ impl Sim<'_> {
             self.advance(id, t);
             return;
         }
-        let step = &self.m.journeys[r.journey].steps[r.step];
+        let step = self.step(id);
         match step.on_failure {
             OnFailure::Retry {
                 attempts,
@@ -681,7 +792,7 @@ impl Sim<'_> {
         r.step += 1;
         r.attempt = 1;
         r.on_fallback = false;
-        if r.step == self.m.journeys[r.journey].steps.len() {
+        if r.step == self.m.journeys[r.journey].sends[r.send].steps.len() {
             self.finish(id, true, t);
         } else {
             self.call(id, t);
@@ -697,6 +808,11 @@ impl Sim<'_> {
             } else {
                 s.failed += 1;
             }
+            if answered && self.m.routes {
+                for (p, first) in &self.reached[id] {
+                    self.out.parts[*p].route.push(t - first);
+                }
+            }
         }
         self.free.push(id);
     }
@@ -710,12 +826,16 @@ impl Model {
             heap: BinaryHeap::new(),
             seq: 0,
             requests: Vec::new(),
+            reached: Vec::new(),
             free: Vec::new(),
             arrivals: (0..self.journeys.len() as u64)
                 .map(|j| Rng::new(seed, j))
                 .collect(),
             service: (0..np).map(|p| Rng::new(seed, 1 << 32 | p)).collect(),
             errors: (0..np).map(|p| Rng::new(seed, 2 << 32 | p)).collect(),
+            picks: (0..self.journeys.len() as u64)
+                .map(|j| Rng::new(seed, 3 << 32 | j))
+                .collect(),
             out: Run {
                 parts: (0..np).map(|_| PartStats::default()).collect(),
                 journeys: self
@@ -847,9 +967,35 @@ impl Run {
             "per_part": Json::Object(per_part),
             "per_journey": Json::Object(per_journey),
         });
+        if m.routes {
+            answer["per_route"] = self.per_route(m, window_s);
+        }
         if detail {
             answer["detail"] = json!({ "per_part": Json::Object(details) });
         }
         answer
+    }
+
+    /// Per part a request reaches: the percentiles of the time from a request's first call of the
+    /// part to its answer, and the answered requests through it per second.
+    fn per_route(&mut self, m: &Model, window_s: f64) -> Json {
+        let mut per_route = Map::new();
+        for (i, p) in m.parts.iter().enumerate() {
+            let route = &mut self.parts[i].route;
+            route.sort_unstable_by(f64::total_cmp);
+            let values = [
+                percentile(route, 0.50),
+                percentile(route, 0.95),
+                percentile(route, 0.99),
+                route.len() as f64 / window_s,
+            ];
+            let k: Map<String, Json> = ROUTE_KPIS
+                .iter()
+                .zip(values)
+                .map(|(k, v)| ((*k).to_owned(), round(v)))
+                .collect();
+            per_route.insert(p.name.clone(), Json::Object(k));
+        }
+        Json::Object(per_route)
     }
 }

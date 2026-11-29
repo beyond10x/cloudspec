@@ -78,8 +78,11 @@ new code is written before the specification of what it implements.
   § Simulate) and prints one line `{"kpis", "per_part", "per_journey"}` with the six
   `cloud.*` KPIs: no timing, no path, the same bytes for the same seed. Exit 1 and `{"error"}`
   when the check refuses the architecture or the profile, exit 2 and no answer on a usage error.
-  metaspec accepted these keys and exit codes; do not change them. `--detail` (mean wait and
-  service per part) is outside that answer. It reads `translation/block-service.yaml` once per
+  metaspec accepted these keys and exit codes; do not change them. A profile whose journey lists
+  `requests` (each an entry part, a share and a path) adds `per_route` (the four
+  `cloud.route_*` figures per part: the part and everything behind it); without `requests` the
+  answer is byte for byte `fixtures/simulate/golden/` (`story:journey-requests-and-route-latency`).
+  `--detail` (mean wait and service per part) is outside that answer. It reads `translation/block-service.yaml` once per
   run. `simulate ... --batch <architecture>...` (`story:simulate-batch`) runs many paths under
   the one profile and seed: one line `{"results": [...]}`, each entry byte for byte the line a
   single run of that path prints (a test compares them), exit 1 when an entry is an error
@@ -164,7 +167,9 @@ new code is written before the specification of what it implements.
   `step-refusal/every-step.jsonl` (the `cloudspec-step-refusal/1` lines of a runtime that runs no
   level step, checked against `crates/cloudspec/format/step-refusal.schema.json`),
   `simulate/` (architectures with `<name>.load.yaml` beside: `mmc` the M/M/c known answer,
-  `failures` the `on_failure` cases, `mid-size` the 30-part speed measurement). `repositories/hosting/`: the tree of a
+  `failures` the `on_failure` cases, `mid-size` the 30-part speed measurement, `routes` the
+  requests of one journey and the per-route figures; `golden/<name>.json`, the answers of the
+  first four at seed 1, made by `task fixtures`). `repositories/hosting/`: the tree of a
   hosting repository (an ESS system and contract documents) that a test turns into a git
   repository of its own for `check --repositories`; no git repository is committed. The
   architectures of `weft/` and `render/` are inputs of the tests and golden files of that one

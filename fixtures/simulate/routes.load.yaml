@@ -1,0 +1,18 @@
+format: cloudspec-load/1
+load: routes
+summary: Twenty requests per second from the user's visit of routes.yaml, a quarter of them page loads at web-app and three quarters API calls at api, both of which call backend. Each part answers in a fixed time with servers to spare, so no request waits and none fails.
+run: {length_s: 300, warm_up_s: 30}
+journeys:
+  visit:
+    rate: 20
+    shape: poisson
+    requests:
+    - {entry: web-app, share: 0.25, path: [web-app->backend]}
+    - {entry: api, share: 0.75, path: [api->backend]}
+parts:
+  web-app:
+    service: {time_ms: {fixed: 5}, concurrency: 64, error_rate: 0}
+  api:
+    service: {time_ms: {fixed: 3}, concurrency: 64, error_rate: 0}
+  backend:
+    service: {time_ms: {fixed: 10}, concurrency: 64, error_rate: 0}
