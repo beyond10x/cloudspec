@@ -10,6 +10,7 @@ use std::path::PathBuf;
 
 use super::{cloudspec, fixtures, fx, ok, scratch};
 
+mod embed;
 mod references;
 
 const ARCH: &str = "render/shop.yaml";

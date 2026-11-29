@@ -1,0 +1,13 @@
+{
+  "kind": "task",
+  "goal": "Find the fields of a secret.",
+  "persona": "An author who wants to know what a secret record holds before writing one.",
+  "card": "rotating",
+  "start": "/cloudspec/",
+  "cues": [
+    { "word": "secret", "weight": 3 },
+    { "word": "building blocks", "weight": 2 },
+    { "word": "platform", "weight": 2 },
+    { "word": "fields", "weight": 1 }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "kind": "task",
+  "goal": "Open the drawing of the journeys architecture.",
+  "persona": "A reader who heard of the journeys example and wants to see it drawn.",
+  "card": "anchor",
+  "start": "/cloudspec/",
+  "cues": [
+    { "word": "journeys", "weight": 3 },
+    { "word": "architectures", "weight": 2 },
+    { "word": "drawn", "weight": 1 }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "kind": "task",
+  "goal": "Find the rule the check refuses a part that writes block with.",
+  "persona": "An author whose architecture was refused, who wants the rule and what to write instead.",
+  "card": "anchor",
+  "start": "/cloudspec/",
+  "cues": [
+    { "word": "rules of the check", "weight": 3 },
+    { "word": "rule", "weight": 2 },
+    { "word": "commands", "weight": 2 },
+    { "word": "check", "weight": 1 }
+  ]
+}

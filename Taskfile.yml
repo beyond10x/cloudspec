@@ -63,6 +63,34 @@ tasks:
     cmds:
       - sh scripts/site.sh
 
+  check:ui:
+    desc: The UI check of the documentation site (ux/, the every-merge levels L1 to L3 of the UI iteration loop) on website/build as task site built it, served on a free local port; no request leaves that server. Typechecks ux/ and checks the finding records of ux/findings/, then runs L1 (the core of ux/ and break-tests that prove each check can fail), L2 (every page of the sitemap in both themes at 1440x900 and 1280x800 - gate 1 nothing scrolls on its own but the page and code blocks, and no frame is larger than its box, gate 2 navbar and theme toggle in view and the sidebar reachable without a nested scroll, gate 5 axe and the keyboard), the regression assets of the findings and L3 (the screen-only user on the task cards of ux/scenarios/). A test over 60 s fails, the run fails over 120 s, and the ten slowest tests are printed. Then the ratchet against ux/baseline.json and the baseline on main. Needs website/build (task site) and Chromium for Playwright (npx playwright install chromium in ux/).
+    cmds:
+      - |
+        test -f website/build/sitemap.xml || { echo "check:ui: no website/build; run task site first"; exit 1; }
+      - cd ux && { test -x node_modules/.bin/playwright || npm ci --no-audit --no-fund; }
+      - cd ux && npx tsc --noEmit
+      - cd ux && node cli.ts findings
+      - |
+        cd ux && { CHECK_STEPS=../target/check-steps.txt sh ../scripts/step-time.sh check:ui:test npx playwright test --workers=4; s=$?; node cli.ts slowest; exit $s; }
+      - cd ux && node cli.ts ratchet
+
+  ui:round:
+    desc: The Measure step of a round of the UI iteration loop (operator, not part of any gate) on website/build - every page at the gating and the measured viewports (1024x768, 768x1024, 390x844) in both themes, the regression assets, the screen-only user, a contact sheet per page and the key shots - into ux/rounds/R-<nn>/ (report.md, round.json, shots/) and ux/rounds/trend.md. task ui:round -- --round R-02 names the round; without it the next number. Then two fresh review agents write review-heuristics.md and review-report.md into the round dir.
+    cmds:
+      - cd ux && { test -x node_modules/.bin/playwright || npm ci --no-audit --no-fund; }
+      - cd ux && node cli.ts round {{.CLI_ARGS}}
+
+  ui:ratchet:
+    desc: The ratchet of the UI check alone, over the results of the last task check:ui. task ui:ratchet -- --update [--decision <id>] takes the measured values into ux/baseline.json in the same merge; a value made worse needs the decision id.
+    cmds:
+      - cd ux && node cli.ts ratchet {{.CLI_ARGS}}
+
+  ui:scenarios:
+    desc: Add a page scenario under ux/scenarios/ for every page of website/build/sitemap.xml that has none, and name the stale ones. No build.
+    cmds:
+      - cd ux && node cli.ts scenarios
+
   site:serve:
     desc: Serve the site task site built (website/build) on http://127.0.0.1:3000/cloudspec/ until stopped; another port with task site:serve PORT=<n>. Runs npm ci first when website/node_modules lacks docusaurus (a build on another machine brings back website/build only). No build; run without slot.
     dir: website
