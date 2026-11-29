@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-29T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:secret-managed-by",
+  "kind": "story",
+  "revision": 3,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "integ/65 local gate: check:spec 266 scenarios passed, task check 719 tests passed, check:ui 84.4 s at load 17, ratchet clean"
+  }
+}
