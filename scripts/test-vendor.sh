@@ -1,10 +1,13 @@
 #!/bin/sh
-# Vendor blocks/ at HEAD as system `demo` into target/test-vendor, add a system.yaml and an
+# Vendor blocks/ of the working tree (not HEAD: the gate tests the tree under test) as system
+# `demo` into target/test-vendor, add a system.yaml of the format of blocks/system.yaml and an
 # ess-inputs.yaml of the consumer, and validate the result with ess; every `wire: cloud` must read
 # `wire: demo`. Then `--check` must pass, and must fail once one byte of an output file is changed,
 # once an output file is missing, once an unlisted file is added, and once a changed file has its
 # digest rewritten into the lock. A copy with `--exclude` must leave the excluded files out of the
 # output and the lock, record the excludes in the lock, and pass `--check` without repeating them.
+# A copy with `--ref HEAD` must name the commit in its lock and pass `--check`, and `--check` must
+# fail once one of its files is changed and the digest rewritten into the lock.
 set -eu
 LC_ALL=C
 export LC_ALL
@@ -16,7 +19,14 @@ log="$root/target/test-vendor/log"
 rm -rf "$root/target/test-vendor"
 mkdir -p "$out" "$log"
 
-sh "$vendor" demo "$out"
+sh "$vendor" --worktree demo "$out"
+
+# the gate tests the tree under test, not the last commit: the copy is taken from the working tree
+grep -qx "worktree $(git -C "$root" rev-parse HEAD)" "$out/cloud.lock" || {
+  echo "test-vendor: the copy was not taken from the working tree; its lock says:" >&2
+  sed -n -e '/^commit /p' -e '/^worktree /p' "$out/cloud.lock" >&2
+  exit 1
+}
 
 if grep -rqE '(^|[^A-Za-z0-9_.])cloud\.[a-z_]+\.' "$out" --include='*.yaml'; then
   echo "test-vendor: a cloud.<domain> name is left in the output:" >&2
@@ -30,7 +40,7 @@ if grep -rqE '^[[:space:]]*wire:[[:space:]]*cloud[[:space:]]*$' "$out" --include
   grep -rnE '^[[:space:]]*wire:[[:space:]]*cloud[[:space:]]*$' "$out" --include='*.yaml' | head -n 5 >&2
   exit 1
 fi
-wire_src="$(git -C "$root" grep -lE '^[[:space:]]*wire:[[:space:]]*cloud[[:space:]]*$' HEAD -- blocks | wc -l | tr -d ' ')"
+wire_src="$(grep -rlE '^[[:space:]]*wire:[[:space:]]*cloud[[:space:]]*$' "$root/blocks" --include='*.yaml' | wc -l | tr -d ' ')"
 wire_out="$(grep -rlE '^[[:space:]]*wire:[[:space:]]*demo[[:space:]]*$' "$out" --include='*.yaml' | wc -l | tr -d ' ')"
 [ "$wire_src" -gt 0 ] && [ "$wire_src" = "$wire_out" ] || {
   echo "test-vendor: $wire_src source file(s) say \`wire: cloud\`, $wire_out output file(s) say \`wire: demo\`" >&2
@@ -39,8 +49,11 @@ wire_out="$(grep -rlE '^[[:space:]]*wire:[[:space:]]*demo[[:space:]]*$' "$out" -
 echo "test-vendor: $wire_out file(s) say \`wire: demo\`, none \`wire: cloud\`"
 
 files="$(sed -n 's/^output [0-9a-f]* //p' "$out/cloud.lock")"
+# the consumer's system.yaml takes the format of blocks/system.yaml, which the copy is written for
+format="$(sed -n 's/^format:[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' "$root/blocks/system.yaml" | head -n 1)"
+[ -n "$format" ] || { echo "test-vendor: blocks/system.yaml names no format" >&2; exit 1; }
 {
-  echo "format: ess/37"
+  echo "format: $format"
   echo "system: demo"
   echo "version: v1"
   echo
@@ -128,7 +141,7 @@ sh "$vendor" --check "$out" > /dev/null
 # --exclude: excluded files are neither written nor listed, the lock records the excludes and
 # --check reads them from there
 ex="$root/target/test-vendor/excluded"
-sh "$vendor" --exclude 13-actors/actors.yaml --exclude components.yaml demo "$ex"
+sh "$vendor" --worktree --exclude 13-actors/actors.yaml --exclude components.yaml demo "$ex"
 for x in 13-actors/actors.yaml components.yaml; do
   if [ -e "$ex/$x" ] || grep -Eq "^(source|output) [0-9a-f]+ (blocks/)?$x\$" "$ex/cloud.lock"; then
     echo "test-vendor: excluded $x was written or listed" >&2
@@ -150,12 +163,30 @@ grep -vxF 'exclude components.yaml' "$log/saved-ex.lock" > "$ex/cloud.lock"
 expect_fail exclude-dropped "an exclude line removed from the lock" "$ex"
 cp "$log/saved-ex.lock" "$ex/cloud.lock"
 sh "$vendor" --check "$ex" > /dev/null
-if sh "$vendor" --exclude 13-actors/nothing.yaml demo "$root/target/test-vendor/bad" > "$log/bad-exclude.txt" 2>&1; then
+if sh "$vendor" --worktree --exclude 13-actors/nothing.yaml demo "$root/target/test-vendor/bad" > "$log/bad-exclude.txt" 2>&1; then
   echo "test-vendor: an exclude that names no file passed" >&2
   failed=1
 else
   echo "test-vendor: an exclude that names no file is refused: $(head -n 1 "$log/bad-exclude.txt")"
 fi
 
+# commit mode: --ref takes blocks/ at a commit, the lock names it, and --check compares a fresh run
+# from that commit with the whole lock
+cm="$root/target/test-vendor/commit"
+head="$(git -C "$root" rev-parse HEAD)"
+sh "$vendor" --ref HEAD demo "$cm"
+grep -qx "commit $head" "$cm/cloud.lock" || { echo "test-vendor: the --ref HEAD lock does not say commit $head" >&2; failed=1; }
+sh "$vendor" --check "$cm"
+cmt="$(sed -n 's/^output [0-9a-f]* //p' "$cm/cloud.lock" | grep -m 1 'shared\.yaml$')"
+cp "$cm/$cmt" "$log/saved-commit.yaml"
+cp "$cm/cloud.lock" "$log/saved-commit.lock"
+sed 's/^domain:/Domain:/' "$log/saved-commit.yaml" > "$cm/$cmt"
+digest="$(sha256sum "$cm/$cmt" | cut -d' ' -f1)"
+sed "s|^output [0-9a-f]* $cmt\$|output $digest $cmt|" "$log/saved-commit.lock" > "$cm/cloud.lock"
+expect_fail commit-relocked "one byte of $cmt changed in the --ref copy and the lock rewritten to match" "$cm"
+cp "$log/saved-commit.yaml" "$cm/$cmt"
+cp "$log/saved-commit.lock" "$cm/cloud.lock"
+sh "$vendor" --check "$cm" > /dev/null
+
 [ "$failed" = 0 ] || exit 1
-echo "test-vendor: demo validates, --check passes on the output and fails on each change, excludes hold"
+echo "test-vendor: demo validates, --check passes on the output and fails on each change, excludes hold, --ref copies hold"

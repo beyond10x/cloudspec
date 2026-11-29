@@ -1,0 +1,76 @@
+type: ess-scenario/6
+domain: cloud.workloads
+scenario: workloads-retire-then-define
+summary: A new revision retires the workload that holds the identity, then defines its own workload under that identity.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop}
+      state: Open
+  - instance: runtime
+    entity: cloud.workloads.Runtime
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000c1
+      fields: {name: containers, version: "1", package_kinds: [Image], minimum_isolation: Container}
+      state: Registered
+  - instance: old
+    entity: cloud.workloads.Workload
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000d1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        identity: shop/web
+        component: web
+        package_kind: Image
+        artifact_digest: web@sha256:1111111111111111111111111111111111111111111111111111111111111111
+        runtime_id: 00000000-0000-4000-8000-0000000000c1
+        isolation: Container
+        shape: Service
+        settings: {shape: service, value: {stateful: false}}
+        claims: []
+        processes: [{name: web, role: Main, command: [serve], environment: {}, checks: []}]
+        restart_policy: {mode: Always, backoff_initial_seconds: 1, backoff_max_seconds: 60, backoff_limit: 5, backoff_window_seconds: 600}
+        priority: normal
+      state: Defined
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.workloads.RetireWorkload
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      workload_id: {$instance: old}
+    outcome: retired
+    events:
+      - event: cloud.workloads.WorkloadRetired
+        payload: {workload_id: {$instance: old}}
+  - at: 2026-11-29T09:00:01Z
+    command: cloud.workloads.DefineWorkload
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      scope_id: {$instance: scope}
+      identity: shop/web
+      component: web
+      package_kind: Image
+      artifact_digest: web@sha256:2222222222222222222222222222222222222222222222222222222222222222
+      runtime_id: {$instance: runtime}
+      isolation: Container
+      shape: Service
+      settings: {shape: service, value: {stateful: false}}
+      claims: []
+      processes: [{name: web, role: Main, command: [serve], environment: {}, checks: []}]
+      restart_policy: {mode: Always, backoff_initial_seconds: 1, backoff_max_seconds: 60, backoff_limit: 5, backoff_window_seconds: 600}
+      priority: normal
+    outcome: defined
+    events:
+      - event: cloud.workloads.WorkloadDefined
+        payload:
+          scope_id: {$instance: scope}
+          identity: shop/web
+          component: web
+          package_kind: Image
+          artifact_digest: web@sha256:2222222222222222222222222222222222222222222222222222222222222222
+          shape: Service
+          isolation: Container

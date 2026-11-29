@@ -119,8 +119,8 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "ess-compiler"
-version = "0.99.5"
-source = "git+https://github.com/beyond10x/ess?rev=c0b5f560cb7cae0b04d845f27b06341d3013218e#c0b5f560cb7cae0b04d845f27b06341d3013218e"
+version = "0.99.18"
+source = "git+https://github.com/beyond10x/ess?rev=ed2a5f51c483513786326147592726977bd48ff0#ed2a5f51c483513786326147592726977bd48ff0"
 dependencies = [
  "ess-domain",
  "ess-primitives",
@@ -131,8 +131,8 @@ dependencies = [
 
 [[package]]
 name = "ess-conformance"
-version = "0.99.5"
-source = "git+https://github.com/beyond10x/ess?rev=c0b5f560cb7cae0b04d845f27b06341d3013218e#c0b5f560cb7cae0b04d845f27b06341d3013218e"
+version = "0.99.18"
+source = "git+https://github.com/beyond10x/ess?rev=ed2a5f51c483513786326147592726977bd48ff0#ed2a5f51c483513786326147592726977bd48ff0"
 dependencies = [
  "ess-compiler",
  "ess-domain",
@@ -146,8 +146,8 @@ dependencies = [
 
 [[package]]
 name = "ess-domain"
-version = "0.99.5"
-source = "git+https://github.com/beyond10x/ess?rev=c0b5f560cb7cae0b04d845f27b06341d3013218e#c0b5f560cb7cae0b04d845f27b06341d3013218e"
+version = "0.99.18"
+source = "git+https://github.com/beyond10x/ess?rev=ed2a5f51c483513786326147592726977bd48ff0#ed2a5f51c483513786326147592726977bd48ff0"
 dependencies = [
  "ess-primitives",
  "ess-yaml",
@@ -159,8 +159,8 @@ dependencies = [
 
 [[package]]
 name = "ess-gen"
-version = "0.99.5"
-source = "git+https://github.com/beyond10x/ess?rev=c0b5f560cb7cae0b04d845f27b06341d3013218e#c0b5f560cb7cae0b04d845f27b06341d3013218e"
+version = "0.99.18"
+source = "git+https://github.com/beyond10x/ess?rev=ed2a5f51c483513786326147592726977bd48ff0#ed2a5f51c483513786326147592726977bd48ff0"
 dependencies = [
  "ess-compiler",
  "ess-domain",
@@ -176,8 +176,8 @@ dependencies = [
 
 [[package]]
 name = "ess-http"
-version = "0.99.5"
-source = "git+https://github.com/beyond10x/ess?rev=c0b5f560cb7cae0b04d845f27b06341d3013218e#c0b5f560cb7cae0b04d845f27b06341d3013218e"
+version = "0.99.18"
+source = "git+https://github.com/beyond10x/ess?rev=ed2a5f51c483513786326147592726977bd48ff0#ed2a5f51c483513786326147592726977bd48ff0"
 dependencies = [
  "ess-compiler",
  "ess-domain",
@@ -190,8 +190,8 @@ dependencies = [
 
 [[package]]
 name = "ess-primitives"
-version = "0.99.5"
-source = "git+https://github.com/beyond10x/ess?rev=c0b5f560cb7cae0b04d845f27b06341d3013218e#c0b5f560cb7cae0b04d845f27b06341d3013218e"
+version = "0.99.18"
+source = "git+https://github.com/beyond10x/ess?rev=ed2a5f51c483513786326147592726977bd48ff0#ed2a5f51c483513786326147592726977bd48ff0"
 dependencies = [
  "ess-yaml",
  "schemars",
@@ -202,8 +202,8 @@ dependencies = [
 
 [[package]]
 name = "ess-transport"
-version = "0.99.5"
-source = "git+https://github.com/beyond10x/ess?rev=c0b5f560cb7cae0b04d845f27b06341d3013218e#c0b5f560cb7cae0b04d845f27b06341d3013218e"
+version = "0.99.18"
+source = "git+https://github.com/beyond10x/ess?rev=ed2a5f51c483513786326147592726977bd48ff0#ed2a5f51c483513786326147592726977bd48ff0"
 dependencies = [
  "ess-compiler",
  "ess-domain",
@@ -214,8 +214,8 @@ dependencies = [
 
 [[package]]
 name = "ess-yaml"
-version = "0.99.5"
-source = "git+https://github.com/beyond10x/ess?rev=c0b5f560cb7cae0b04d845f27b06341d3013218e#c0b5f560cb7cae0b04d845f27b06341d3013218e"
+version = "0.99.18"
+source = "git+https://github.com/beyond10x/ess?rev=ed2a5f51c483513786326147592726977bd48ff0#ed2a5f51c483513786326147592726977bd48ff0"
 dependencies = [
  "serde",
  "serde_norway",

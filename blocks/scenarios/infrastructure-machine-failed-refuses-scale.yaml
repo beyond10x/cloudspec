@@ -1,0 +1,78 @@
+type: ess-scenario/6
+domain: cloud.infrastructure
+scenario: infrastructure-machine-failure-refuses-the-open-scale-request-of-its-pool
+summary: When the machine of a pool's provisioning node fails, the pool keeps the reason, and the level step of the control component refuses the open scale request of that pool with it, with no refusal call.
+arrange:
+  - instance: cloud
+    entity: cloud.infrastructure.Cloud
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000c1
+      fields: {name: main, placement: Aws, policy: {minimum_isolation: None}}
+      state: Active
+  - instance: zone
+    entity: cloud.infrastructure.Zone
+    setup:
+      identity: zone-a
+      fields: {cloud_id: 00000000-0000-4000-8000-0000000000c1}
+      state: Declared
+  - instance: pool
+    entity: cloud.infrastructure.NodePool
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000e1
+      fields:
+        cloud_id: 00000000-0000-4000-8000-0000000000c1
+        name: builders
+        zones: [zone-a]
+        autoscaled: false
+        instance_families: []
+        arch: Amd64
+        taints: []
+        machine_type: m-large
+        image: base-image
+        min_size: 0
+        max_size: 4
+        desired_size: 1
+      state: Active
+  - instance: node
+    entity: cloud.infrastructure.Node
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000d1
+      fields:
+        cloud_id: 00000000-0000-4000-8000-0000000000c1
+        name: build-1
+        zone: zone-a
+        node_pool_id: 00000000-0000-4000-8000-0000000000e1
+        role: Worker
+        join_token_expires_at: 2026-11-29T10:00:00Z
+        join_token_used: false
+      state: Provisioning
+  - instance: scale
+    entity: cloud.scheduling.ScaleRequest
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000f1
+      fields:
+        node_pool_id: 00000000-0000-4000-8000-0000000000e1
+        direction: Up
+        count: 1
+        requested_at: 2026-11-29T08:00:00Z
+      state: Requested
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.infrastructure.RecordNodeMachineFailed
+    actor: cloud.actors.ControlPlane
+    input:
+      node_id: {$instance: node}
+      reason: capacity exhausted
+    outcome: machine-failed
+    events:
+      - event: cloud.infrastructure.NodeMachineFailed
+        payload:
+          node_id: {$instance: node}
+          reason: capacity exhausted
+assert:
+  - view: cloud.scheduling.ScaleRequests
+    contains: {scale_id: {$instance: scale}, state: Refused, detail: capacity exhausted}
+  - view: cloud.scheduling.ScaleRequestsOfFailedPools
+    excludes: {scale_id: {$instance: scale}}
+  - view: cloud.infrastructure.NodePools
+    contains: {node_pool_id: {$instance: pool}, machine_failure: capacity exhausted}

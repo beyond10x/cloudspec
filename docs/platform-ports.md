@@ -559,7 +559,9 @@ moves to (`blocks/`, `epic:realization`); a line in a file that stays in the sou
   `Provisioning` to `Gone` (transition `remove`, `:268-270`), emitting `NodeMachineFailed {node_id,
   reason}`; and a binding in `weft:ess/components.yaml` from `NodeMachineFailed` to
   `scheduling.RecordScaleRefused` where a scale request is open. Without it a pool whose `make` is
-  refused (`CapacityExhausted`) holds a `Provisioning` node until its token expires.
+  refused (`CapacityExhausted`) holds a `Provisioning` node until its token expires. A binding
+  reads no stored row, so cloudspec's `blocks/` writes this as a level step (ess/38) over the open
+  requests of a pool that keeps the failure ([Scale refusal](layers/platform.md#scale-refusal)).
 - **S4. Port names in `external:` texts.** Every pattern-B branch starts its text with
   `port <name>: `: `weft:ess/5-runtime/secrets.yaml:410`, `:553`, `:884` (`secret-store`),
   `weft:ess/3-resources/resources.yaml:829` (`objects`), `weft:ess/4-applications/formations.yaml:1526` and
@@ -603,6 +605,8 @@ the same four.
   one implementation per component (`ess:website/docs/concepts/ess.md:53`).
 - Gap 4 (level and time steps, `weft:docs/ess-gaps.md:13-15`) and gap 6 (a row-set count compares only
   with a literal, `weft:docs/ess-gaps.md:18`) apply to every C1 step: `pool-scale` counts in code.
+  ESS 0.99.18 closes gap 4 with component `steps:` (format `ess/38`); cloudspec's `blocks/` uses
+  the level form ([Level steps](layers/runtime-ports.md#level-steps)).
 
 ## 10. Runtime gaps
 

@@ -90,7 +90,9 @@ Where things run:
 
 Workloads:
 
-- [5. Workloads](layers/workloads.md): [Container workloads](layers/workloads.md#container-workloads),
+- [5. Workloads](layers/workloads.md):
+  [One workload per identity](layers/workloads.md#one-workload-per-identity),
+  [Container workloads](layers/workloads.md#container-workloads),
   [Image by digest](layers/workloads.md#image-by-digest), [Checks](layers/workloads.md#checks),
   [Published ports](layers/workloads.md#published-ports),
   [Environment, arguments and secret files](layers/workloads.md#environment-arguments-and-secret-files),
@@ -106,7 +108,7 @@ Workloads:
   [ESS systems](layers/workload-ports.md#ess-systems),
   [Model routes](layers/workload-ports.md#model-routes).
 - [6. Platform](layers/platform.md): [Limits](layers/platform.md#limits),
-  [Spread](layers/platform.md#spread).
+  [Spread](layers/platform.md#spread), [Scale refusal](layers/platform.md#scale-refusal).
 
 Reaching the parts:
 
@@ -149,4 +151,6 @@ Sources, targets and outputs:
   reads; [The kinds table](layers/kubernetes-manifests.md#the-kinds-table).
 - [Rendering by layer](layers/rendering.md): the page `render html` draws.
 - [Derived runtime ports](layers/runtime-ports.md): the ports a runtime must serve for an
-  architecture, derived from the format table, and the ports each generate target serves.
+  architecture, derived from the format table, and the ports each generate target serves;
+  [Level steps](layers/runtime-ports.md#level-steps), the rules a runtime runs on every matching
+  row, and the 64-round stop of the ESS interpreter.
