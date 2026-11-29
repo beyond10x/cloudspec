@@ -1,0 +1,119 @@
+domain: demo.pools
+
+summary: >-
+  Node pools: machines of one processor kind that a scope may lease.
+
+naming:
+  wire: demo
+  display: Pools
+
+types:
+  - name: demo.pools.Arch
+    kind: enum
+    variants: [Amd64, Arm64]
+  - name: demo.pools.Lease
+    kind: struct
+    fields:
+      - name: max_hours
+        type: Integer
+      - name: renew
+        type: Optional<Boolean>
+
+entities:
+  - name: demo.pools.Pool
+    naming:
+      summary: A pool of nodes of one processor kind.
+    identity:
+      name: pool_id
+      type: demo.shared.PoolId
+    fields:
+      - name: name
+        type: String
+      - name: arch
+        type: demo.pools.Arch
+      - name: zones
+        type: List<String>
+      - name: lease
+        type: Optional<demo.pools.Lease>
+    lifecycle:
+      initial: Active
+      states: [Active, Retired]
+      terminal: [Retired]
+      transitions:
+        - {name: retire, from: [Active], to: Retired}
+
+errors:
+  - name: demo.pools.NotFound
+    summary: No pool has this identifier.
+  - name: demo.pools.NameTaken
+    summary: An active pool has this name.
+
+events:
+  - name: demo.pools.PoolCreated
+    fields:
+      - {name: pool_id, type: demo.shared.PoolId}
+      - {name: name, type: String}
+  - name: demo.pools.PoolRetired
+    fields:
+      - {name: pool_id, type: demo.shared.PoolId}
+
+commands:
+  - name: demo.pools.CreatePool
+    naming:
+      display: Create a pool
+    input:
+      - {name: name, type: String}
+      - {name: arch, type: demo.pools.Arch}
+      - {name: zones, type: List<String>}
+    response:
+      - {name: pool_id, type: demo.shared.PoolId}
+    outcomes:
+      - name: name-taken
+        when_related:
+          entity: demo.pools.Pool
+          where:
+            all:
+              - name == input.name
+              - state == Active
+          exists: true
+        error: demo.pools.NameTaken
+      - name: created
+        creates: demo.pools.Pool
+        instance: pool_id
+        returns: true
+        sets:
+          name: input.name
+          arch: input.arch
+          zones: input.zones
+        emits: [demo.pools.PoolCreated]
+        payload:
+          demo.pools.PoolCreated:
+            pool_id: {response: pool_id}
+            name: input.name
+  - name: demo.pools.RetirePool
+    naming:
+      display: Retire a pool
+    input:
+      - {name: pool_id, type: demo.shared.PoolId}
+    outcomes:
+      - name: no-such-pool
+        unknown_instance: true
+        error: demo.pools.NotFound
+      - name: retired
+        moves: demo.pools.Pool.retire
+        instance: pool_id
+        emits: [demo.pools.PoolRetired]
+        payload:
+          demo.pools.PoolRetired:
+            pool_id: input.pool_id
+
+views:
+  - name: demo.pools.Pools
+    naming:
+      summary: Every pool.
+    source: demo.pools.Pool
+    consistency: read_your_writes
+    fields:
+      - {name: pool_id, type: demo.shared.PoolId}
+      - {name: name, type: String}
+      - {name: state, type: demo.pools.Pool.State}

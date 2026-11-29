@@ -1,0 +1,13 @@
+domain: demo.shared
+
+summary: >-
+  Identifiers of the entities of the demo system.
+
+naming:
+  wire: demo
+  display: Shared
+
+types:
+  - name: demo.shared.PoolId
+    kind: newtype
+    of: Uuid

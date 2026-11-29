@@ -1,0 +1,20 @@
+type: ess-scenario/6
+domain: cloud.infrastructure
+scenario: infrastructure-cloud-naming-the-served-placement-is-created
+summary: A cloud naming the placement the control host serves is created.
+arrange: []
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.infrastructure.CreateCloud
+    actor: cloud.actors.ClusterOperator
+    input:
+      name: main
+      placement: Aws
+      policy: {minimum_isolation: None}
+    outcome: created
+    events:
+      - event: cloud.infrastructure.CloudCreated
+        payload:
+          name: main
+          placement: Aws
+          policy: {minimum_isolation: None}

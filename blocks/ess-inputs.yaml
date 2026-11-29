@@ -45,3 +45,8 @@ scenarios:
   - scenarios/claims-delete-volume-of-other-scope.yaml
   - scenarios/claims-delete-claimed-filesystem.yaml
   - scenarios/claims-delete-claimed-bucket.yaml
+  - scenarios/infrastructure-machine-failed-provisioning.yaml
+  - scenarios/infrastructure-machine-failed-ready.yaml
+  - scenarios/infrastructure-machine-failed-joining.yaml
+  - scenarios/infrastructure-create-cloud-served.yaml
+  - scenarios/infrastructure-create-cloud-not-served.yaml

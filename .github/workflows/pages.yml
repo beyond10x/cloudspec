@@ -1,7 +1,8 @@
-# Builds the documentation site (website/, pages read in place from docs/ and README.md), as
-# `task site` does, on a pull request that changes a source of the site (answer site of
-# scripts/ci-paths.sh). A broken link or anchor fails the build. Nothing is deployed: publishing
-# the site is not set up.
+# Builds the documentation site as `task site` does, with scripts/site.sh: the pages read in place
+# from docs/ and README.md, the building-block reference generated from blocks/ and contracts/,
+# and every architecture of architectures/ drawn. It runs on a pull request that changes a source
+# of the site (answer site of scripts/ci-paths.sh). A broken link or anchor fails the build.
+# Nothing is deployed: publishing the site is not set up.
 name: Documentation site
 
 on:
@@ -41,6 +42,42 @@ jobs:
           fi
           echo "site=true" >> "$GITHUB_OUTPUT"
 
+      - name: Pinned toolchain (rust-toolchain.toml)
+        id: toolchain
+        if: steps.paths.outputs.site == 'true'
+        run: |
+          channel=$(sed -n 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' rust-toolchain.toml | head -n 1)
+          if [ -z "$channel" ]; then echo "no channel in rust-toolchain.toml"; exit 1; fi
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        if: steps.paths.outputs.site == 'true'
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        if: steps.paths.outputs.site == 'true'
+        with:
+          workspaces: .
+
+      - name: Install the ESS CLI the specification requires (requires of blocks/ess-inputs.yaml, release binary)
+        if: steps.paths.outputs.site == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          version=$(sed -n 's/^requires:[[:space:]]*ess[[:space:]]*\([^[:space:]]*\).*/\1/p' blocks/ess-inputs.yaml | head -n 1)
+          if [ -z "$version" ]; then echo "no ess release in the requires of blocks/ess-inputs.yaml"; exit 1; fi
+          dir="$RUNNER_TEMP/ess-tool"
+          mkdir -p "$dir/bin"
+          cd "$RUNNER_TEMP"
+          gh release download "$version" --repo beyond10x/ess --pattern "ess-$version-x86_64-unknown-linux-gnu.tar.gz" --pattern SHA256SUMS
+          grep " ess-$version-x86_64-unknown-linux-gnu.tar.gz$" SHA256SUMS | sha256sum -c -
+          tar -xzf "ess-$version-x86_64-unknown-linux-gnu.tar.gz"
+          install -m 0755 "$(find . -type f -name ess -perm -u+x | head -1)" "$dir/bin/ess"
+          echo "$dir/bin" >> "$GITHUB_PATH"
+          "$dir/bin/ess" --version
+
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         if: steps.paths.outputs.site == 'true'
         with:
@@ -48,13 +85,15 @@ jobs:
           cache: npm
           cache-dependency-path: website/package-lock.json
 
-      - name: Build the Docusaurus site
+      - name: Build the site (scripts/site.sh, as task site)
         if: steps.paths.outputs.site == 'true'
-        run: npm --prefix website ci && npm --prefix website run build
+        run: sh scripts/site.sh
 
       - name: Refuse a site that holds a machine path
         if: steps.paths.outputs.site == 'true'
         run: |
           set -eu
           test -f website/build/index.html
+          test -f website/build/docs/blocks.html
+          test -f website/build/docs/architectures.html
           if grep -rIl -e '/home/' -e '/Users/' website/build; then echo "website/build holds a machine path"; exit 1; fi

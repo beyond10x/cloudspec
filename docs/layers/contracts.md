@@ -1,0 +1,315 @@
+# 1. Contracts of managed services
+
+A contract declares three things.
+
+- **Operations**: the commands it accepts and the events it emits, each with its refusals by name.
+  Every operation that reaches the world is a port (`epic:realization`): an intent and its reports.
+- **Guarantees**: what holds for any service that plays it, as settings a service instance
+  declares and a binding must meet: durability, ordering, consistency, delivery, expiry.
+- **KPIs**: rows of `kpis/catalogue.yaml` with `block` set to the contract: throughput, latency
+  percentiles, failure rate, and the contract's own (backlog age, recall, binding count).
+
+A contract records that an operation happened, its key, digest and caller, never the bytes.
+
+## Stores, one contract per store kind
+
+The five store contracts are written so that one contract serves every source: agenticspec's
+`store` block (`agentic.store`, kinds `record`, `artifact`, `key_value`, `semantic`, `graph`;
+agenticspec `design/events-and-storage.md` E4, E5, E8, on its branch `design/ingress`) maps onto
+them one to one. Shared by all five, from that block: entities `Store` (kind, retention, record
+type) and `Record` (store, key, revision, content digest, `recorded_by`, `recorded_at`,
+`derived_from`, `expires_at`; lifecycle `Present`, then `Superseded`, `Expired` or `Deleted`);
+events `RecordPut`, `RecordSuperseded`, `RecordExpired`, `RecordDeleted`; ports `store.put`, `store.get`,
+`store.query`, `store.expire`; retention `<duration> | run | forever`; deleting an unexpired record
+needs approval.
+
+| contract | agenticspec kind | operations | guarantees | KPIs |
+|---|---|---|---|---|
+| `record_store` (relational record store) | `record` | put (a new revision), get by key, query by a predicate over fields with order and limit, delete (a tombstone), expire | durability declared (`none`, `instance`, `zone`, `region`); revisions per key strictly increasing; consistency declared (`strong`: a get after an acknowledged put sees it; `eventual` with a bound); a query reads one consistent revision per key | put, get and query latency p50 and p99; operations per second; failure rate; revision conflicts; storage used |
+| `key_value_store` | `key_value` | put, get, delete, compare-and-set, scan by key prefix, expiry per key | compare-and-set is atomic per key; a key is never returned after its expiry; durability declared (`none` for a cache) | get latency p99; operations per second; failure rate; compare-and-set conflict rate; hit ratio; evictions |
+| `artifact_store` | `artifact` | put once, addressed by digest; get by id or digest; list by class or provenance | content required and never revised; get returns bytes whose digest is the address; provenance (`recorded_by`, `derived_from`) required; durability declared | put and get latency; bytes per second; failure rate; digest mismatches (gate, 0); storage used |
+| `semantic_store` | `semantic` | put an item (vector supplied, or made over the store's model route), nearest k to a vector or a text with a filter over the payload, delete | one vector dimension and one embedding route per store; a put is visible to queries within a declared lag; a store that makes vectors has a model route (refused without one) | query latency p99; recall at k against an exact search; index lag; embedding calls; failure rate |
+| `graph_store` | `graph` | assert a fact, retract a fact, match a pattern, traverse a path with a depth bound | an assert is visible to the next match of the same caller; consistency declared; a traversal stops at its depth bound | match and traverse latency p99; asserts per second; failure rate |
+
+agenticspec's store scope maps onto the composition (layer 9): `per: <part>` is a store part with
+`per`, one store per instance; `architecture` is one store part linked to its users; `external` is
+an external dependency (`story:external-dependencies-and-kpi-ids`). A store part is a contract
+need (§ Contract needs).
+
+## Container registry
+
+The owner's rule, 2026-11-28 about 03:36 CET (relayed by the host operator): cloudspec has a
+generic container registry concept, because formations are submitted, managed services are
+delivered by a deployment that pulls images, images can be the operator's own, and a deployment of
+a runtime may start a registry and provide it.
+
+| contract | operations | guarantees | KPIs |
+|---|---|---|---|
+| `container_registry` | push a blob and a manifest; pull by digest; resolve a tag to a digest; list tags; delete a tag | content-addressed and immutable by digest; a pull returns bytes whose digest is the address; access by right (`read`, `push`) per caller, default deny; signature or provenance recorded per manifest when declared; durability declared | pull and push latency p99; bytes per second; failure rate; digest mismatches (gate, 0); storage used |
+
+It sits beside `artifact_store`: both are addressed by digest, but a registry holds manifests,
+blobs and tags, and a tag is the one thing that moves. Access is granted per scope; the scope
+(layer 3) holds the grant and names the registry need, the edge turned around. A workload's image
+(layer 5) is a contract need on `container_registry` plus a digest; which registry serves it is a
+binding (layer 10), like every other need.
+
+In an architecture the need is `{contract: container_registry, image: <name>, digest, tag?}` in a
+workload's `needs`, in place of `image`. The Kubernetes generator resolves it from the target the
+binding declares:
+
+- `target.registry: <host[:port]/prefix>`: the image is `<registry>/<name>@sha256:<digest>`;
+- `target.images: local` (or `--image-pull never`): the local form `<name>:<tag>`, with the digest
+  kept in the annotation `cloudspec/image-digest`;
+- neither: the workload is refused, `registry_unbound`, naming it and the need.
+
+A workload whose `image` is an address (a reference with a registry host, as a translated bundle
+writes it) is resolved through `target.registry` too, when the binding declares one: the host is
+dropped and named in the coverage report, and the entry is mapped with loss. Without
+`target.registry` such an image is written as it is.
+
+## Image build
+
+A unit's code may be a source archive by digest instead of an image. A frontend's `web_bundle` is
+served as files; a `build_context` package (`{archive, build}`: an artifact digest of layer 4 and a
+build kind, `static` or `container`) is built into an image.
+
+| contract | operations | guarantees | KPIs |
+|---|---|---|---|
+| `image_build` | `build`: an archive digest and a declared build kind; returns the image digest, or a refusal by name: `build_failed`, `archive_unknown`, `build_kind_unsupported` | the same archive and build kind give the same image digest (reproducible) when the provider declares it; the image goes to the bound `container_registry` | build time p99; failure rate; cache hit ratio |
+
+A runtime provides it, for example an operation of its API that takes an uploaded archive and
+registers an image. The binding names the provider and the image digest each build returned
+(`image_build: {provider, images: {<part>: <name>@sha256:<digest>}}`); cloudspec runs no build. A
+`build_context` workload, or a frontend, with no provider or no built image in the binding is
+refused by the Kubernetes generator, `image_build_unprovided`, naming the workload. A frontend
+needs no build when the binding lowers it as files (§ 5 Frontends, The files lowering).
+
+## Queue and pub/sub
+
+| contract | operations | guarantees | KPIs |
+|---|---|---|---|
+| `queue` | enqueue, receive, acknowledge, reject (back to the queue or to a dead-letter queue), expire | delivery declared (`at_most_once`, `at_least_once`); order declared (`none`, `per_key`, `total`); a received message is invisible for a declared time, then delivered again; after a declared number of deliveries it goes to the dead-letter queue; retention declared; nothing lost within retention under `at_least_once` | enqueues and deliveries per second; backlog depth; age of the oldest message; enqueue-to-delivery latency p99; redelivery rate; dead-letter rate; lost messages (gate, 0, under `at_least_once`) |
+| `pubsub` | publish to a topic, subscribe, unsubscribe | every message goes to every subscriber of its topic (fan-out), never to one of competing consumers; delivery declared (`at_most_once`, `at_least_once`); order declared (`none`, `per_key`); retention for late subscribers declared (`none`, or a duration: a new subscriber receives what was published within it); durability of subscriptions declared (`none`: a subscription ends with its subscriber's connection; or a durability level as for the stores) | publishes and deliveries per second; fan-out latency p99 (publish to the last subscriber's delivery); undelivered messages per subscriber; subscriber lag |
+
+A queue hands each message to one of its consumers; pub/sub hands each message to all of its
+subscribers. A part that needs both (a work queue fed by a topic) holds two needs.
+
+agenticspec's explicit event channel (`channel` of kind `Event` with `bus.publish` and
+`bus.deliver`, at least once, order per source, `may_lose`; its E1, E3, E8) maps onto `queue` with
+`at_least_once`, order `per_key` keyed by source, and `may_lose` as a fault of the simulation. A
+channel whose every event goes to each of several receiving parts (fan-out) maps onto `pubsub`
+instead, with the same delivery and order and retention `none`. A channel with one receiver, or
+with receivers that share the events between them, stays on `queue`. Unknown: which field of an
+agenticspec channel says that it fans out; the translator reads it from the number of receiving
+parts until that field is named.
+
+## SIP services
+
+| contract | operations | guarantees | KPIs |
+|---|---|---|---|
+| `sip_registrar` | register a contact for an address of record with an expiry, refresh, unregister, look up the contacts of an address, expire | names `sip` (layer 0); a register is authenticated (digest challenge, default deny); a lookup returns unexpired contacts only; a binding ends at its expiry; durability of bindings declared | registrations per second; registration failure rate by class (challenge, refused, error); lookup latency p99; active bindings; bindings expired without refresh |
+| `sip_outbound_proxy` | route an outbound request to its next hop, keep a flow to a registered client alive, fail over to the next hop of a declared list | names `sip` and `sip_registrar` (lookup); transaction state declared (`stateless`, `transaction`); a request over its hop limit is refused; TLS to the next hop when declared; no request leaves without a route | requests per second; time to the first response p99; failure rate (error answers and timeouts); failovers; active flows |
+
+## Stream and model endpoint
+
+| contract | operations | guarantees | KPIs |
+|---|---|---|---|
+| `stream` (an ordered, replayable log with consumer offsets) | append a record under a partition key; read from an offset of a partition, with a limit; commit a consumer group's offset; expire records past retention | order per partition key: records of one key are read in the order they were appended, offsets strictly increasing per partition; replay: a read from any offset within retention returns the same records in the same order, for any number of consumer groups; delivery to a consumer group `at_least_once`: after a restart a group reads again from its last committed offset, so nothing past it is skipped; a record stays until retention ends, whether read or not; retention declared (a duration, a size, or `forever`); durability declared; refusals by name: a read below the start of retention (`offset_expired`), a commit past the end of a partition (`offset_beyond_end`), an append to a stream that does not exist (`stream_unknown`) | appends per second; bytes per second; append latency p99; append-to-read latency p99; consumer lag per group (records and age of the oldest unread record); failure rate; records lost within retention (gate, 0) |
+| `model_endpoint` | invoke a model by name and version, request and response; invoke streaming (output in chunks as it is made, ending with a final event that carries the token counts); list the models and versions served | a model is addressed by name and version, and an invocation is served by that version only; a timeout declared per invocation (time to the first token and total), after which the invocation ends with `timeout`; limits declared (invocations and tokens per minute, concurrent invocations, input and output tokens per invocation); refusals by name: a model or version not served (`model_unknown`), a limit reached (`limit_exceeded`, naming the limit), an input over the model's context (`input_too_large`), the timeout (`timeout`); token counts recorded per invocation, never the input or the output | time to the first token p50 and p99; latency p99; output tokens per second; invocations per second; failure rate by refusal name; timeouts |
+
+A `stream` differs from `queue` and `pubsub` in what a read does: a queue removes a message when
+it is acknowledged, pub/sub delivers each message once to each subscriber, and a stream keeps every
+record until its retention ends while each consumer group keeps its own offset, so a new group
+replays from the start of retention. A part that publishes events (`publish`, § 5 Workload ports)
+and a part that reads them (`event`) both link to one `stream` need. An engine that plays it is a
+binding (a Kafka or Redpanda cluster, for example).
+
+A `model_endpoint` need is bound to a runtime of the role `model-runtime` (`epic:runtimes`; a model
+server such as vLLM) or to a hosted service; the architecture names the model and version, never
+the server. Its guarantees declare their values weakest first like every other contract (a
+timeout from the longest to the shortest, a limit from the lowest to the highest), so a contract
+need can set a floor on them.
+
+## Cluster API
+
+A workload that calls the API of the cluster it runs on holds a need on `cluster_api`: `{contract:
+cluster_api}` in its `needs`. Without that need a workload gets no cluster API credential. The
+Kubernetes generator writes `automountServiceAccountToken: false` in every pod spec and `true` only
+for a part that declares the need; the coverage report names, per workload, which it wrote. The
+generator writes no service account and no role: the pod runs as the namespace's default account.
+
+The `agenticspec-deployment/1` bundle has no field by which a unit declares that it calls the
+cluster API, so no translated workload holds this need.
+
+## Decision D6: who owns the store contracts (default A)
+
+- **A. cloudspec owns them (default).** cloudspec knows agenticspec only as a deployment artifact
+  (`boundary.md` § Roles), so the contracts are cloudspec's, and `story:translate-in-agenticspec`
+  maps each store kind and the event channel onto them by the tables above. agenticspec keeps its
+  block; a change of a store kind there is a change of the translator's table here.
+- B. agenticspec owns them and cloudspec reads its `store` block. cloudspec would then know
+  agenticspec as more than a deployment artifact.
+- C. Each keeps its own, and both keep a mapping table. Two copies with no way to say which one is
+  in force.
+
+A is reversible: the contracts are documents `contracts/<pack>/<contract>.yaml` (format
+`cloudspec-contract/1`, § Contract documents and packs), compiled into the CLI by
+`crates/cloudspec/build.rs` and held to layer 1 by the layer check (`scripts/check-layers.sh`:
+a contract names nothing above layer 1, and the stack, the pack table and the files list the
+same contracts), and the mapping lives in one translator.
+
+## Contract needs
+
+The owner's rule, 2026-11-28 about 03:33 CET (relayed by the host operator): a part that needs a
+key-value store, a queue, pub/sub or another managed service becomes in cloudspec a need for that
+contract. The need starts unmapped and stays at the specification level ("I need a key-value
+store; this engine no, that one yes"). Translation never turns it into an engine. Which engine
+serves it is configuration of the runtime: a binding. A runtime may hold several engines per
+contract. In tests the in-memory runtime binds it to memory.
+
+A **contract need** is declared by a part and names one contract of this layer: a contract of a
+pack, or one the architecture names (§ Contract documents and packs). It carries:
+
+| field | what | example |
+|---|---|---|
+| contract | the contract needed, by block name | `key_value_store` |
+| engines required | engine names of which the binding must pick one; empty means any | `[valkey]` |
+| engines refused | engine names the binding must not pick | `[memcached]` |
+| floor | the lowest value the part accepts for each guarantee the contract declares (durability, consistency, ordering, delivery, retention); a guarantee left out has no floor | `{durability: zone, consistency: strong}` |
+
+- The value type `contract_need` (layer 1) is the form of a need, not a contract: it has no
+  document in a pack and names the contracts of its own layer. Engines are named by value, never
+  by reference: an engine is an entity of layer 8, and layer 1 names nothing above it.
+- Each contract declares its guarantee values in order, weakest first (durability `none`,
+  `instance`, `zone`, `region`; consistency `eventual`, `strong`; delivery `at_most_once`,
+  `at_least_once`; order `none`, `per_key`, `total`; a retention by its duration), so a floor is
+  met when the bound value is the same or later in that order. A floor that names a guarantee its
+  contract does not declare, or a value outside the contract's list, is refused by name
+  (`guarantee_unknown`, `guarantee_value`; § Contract documents and packs).
+- An engine named both required and refused is refused by name.
+- In an architecture (layer 9) a need is a part whose block is a contract, with `engines` and
+  `floor` as fields; the parts that use it link to it with the contract's operations
+  (`carries: store.put`), and `per: <part>` gives each instance of that part a need of its own. A
+  workload's image (layer 5) is a need on `container_registry` with the image's digest.
+- Translation (layer 11) keeps every need with its contract, constraints and floor unchanged. A
+  translator writes no binding and names no engine the source did not name as a constraint. A
+  source that deploys an engine itself (a Valkey StatefulSet in a chart) yields a workload, not a
+  need.
+- Services (layer 8): an offering or a service instance names the contracts it fulfils and, per
+  contract, the guarantee values it meets, and its engine by name.
+- Runtimes (layer 10): a runtime declares, per contract, the engines and offerings it can bind,
+  several per contract if it holds several. A binding maps each need of a deployment to one of
+  them. The architecture does not change when the binding does.
+- Admission (layer 10) refuses, each by name in the admit report (`Refused(missing[])`):
+  - a need with no binding, naming the contract and the part that needs it;
+  - a binding to an engine the need refuses, or to one outside the engines it requires, naming
+    the engine and the need;
+  - a binding whose guarantees are below the floor, naming each guarantee, the floor and the
+    value met.
+- The in-memory runtime (`epic:memory-runtime`) binds every need to its in-memory provider of the
+  contract by default, with no binding file; an explicit binding overrides the default for the
+  needs it names. The in-memory provider models every guarantee value its contract declares, so a
+  floor never refuses it; a need that refuses the engine `memory` is refused, not bound elsewhere.
+
+## Contract documents and packs
+
+A contract is written down as a **contract document**, format `cloudspec-contract/1`. cloudspec's
+own contracts are grouped in **packs**: a pack is a directory `contracts/<pack>/` holding one
+document per contract, `<contract>.yaml`. The packs are compiled into the CLI (`build.rs` of
+`crates/cloudspec`); they are the built-in contracts, the one list the architecture check reads.
+
+| pack | contracts |
+|---|---|
+| `core` | the contracts of this layer: `record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `cluster_api`, `ess_runtime` (a runtime that runs an ESS system, § ESS systems) |
+| `ci` | `job_runner` (one job, a command over a source tree, its exit code passed unchanged), `compile_cache` (compiler outputs by key), `artifact_cache` (build artifacts by digest); a runner farm, a hosted CI service or a local daemon plays them, as a binding |
+
+A repository may also host a contract of its own, its API for example, as a document in its own
+tree whose operations are an ESS domain of that repository; an architecture names it in
+`contracts`.
+
+| field | what | example |
+|---|---|---|
+| `format` | `cloudspec-contract/1` | |
+| `contract` | the name, snake case, unique across the packs; a pack document is named after it | `job_runner` |
+| `version` | `<major>[.<minor>[.<patch>]]` | `1` |
+| `summary` | one or two sentences | |
+| `operations` | by reference, `{system, domain, commands?, events?, views?}`: an ESS domain of the hosting repository and at least one of its commands, events or views, named, never copied; or inline, `[{name, summary, refusals?, events?}]` (an operation and the events it emits), while no ESS domain exists, as in the packs | `{system: example, domain: pool, commands: [SubmitJob], events: [JobQueued]}` |
+| `refusals` | the refusal names, optional | `[job_unknown]` |
+| `guarantees` | a map from a setting to its values, weakest first (the order a floor is met in), optional | `{order: [none, fifo]}` |
+| `kpis` | `[{id, event, measure, unit}]`, optional; `event` is an event the document declares (by reference: one of `events` when it lists any; inline: an operation or one of its events) | `{id: job_runner.queue_wait, event: started, measure: duration, unit: s}` |
+
+A guarantee that holds without a choice is a list of one value (`exit_code: [passed_unchanged]`).
+A setting whose value is no member of a list (a duration, a limit) is not a guarantee of the
+document; its summary or an operation says it.
+
+An architecture uses contracts through three fields:
+
+- `contracts` (top level): `[{name, version?, from}]`, the contracts outside the packs it uses.
+  `from` is a path relative to the architecture file. `cloudspec check` reads the document and
+  checks its form, and the operations it names against the hosting repository's ESS domain
+  (§ Hosted contracts against their domain); no `ess` runs. The form
+  `<repository>@<revision>:<path>` is resolved against a local clone with `--repositories
+  <dir>`, never fetched, and refused without it. A pack contract is never named here.
+- `provides`, on a workload of kind `service`, `agent` or `process` (the kinds that serve a
+  port; a `frontend` serves files, a `snippet` runs to its end): `[{contract, port?, guarantees?:
+  {<setting>: <value>}}]`. `contract` is `<name>` or `<name>/<major>`; `port` names one of the
+  part's ports; each guarantee is one value of the contract's list.
+- a need: a `needs` entry `{contract, floor?, ...}` of a workload names a pack contract or one in
+  `contracts`; a port of kind `need` (§ 5 Workload ports) names a pack contract, the published
+  accepted contracts (`contract_not_accepted` otherwise). Either is written `<name>` or
+  `<name>/<major>`; its `floor` names settings of the contract's `guarantees`.
+
+A need resolves to a part of the architecture that provides its contract: the only one, or of
+several the one the needing part links to. Otherwise it is left to the binding (§ Contract needs).
+The coverage of `generate kubernetes` lists a resolved need as mapped, `to:
+parts.<provider>.provides[<i>]`, with the providing part and its port named; any other need is
+listed as before, bound or unbound by the binding. A `provides` entry is mapped and writes no
+object.
+
+`cloudspec check` refuses, each by name:
+
+| rule | refused |
+|---|---|
+| `contract_form` | a `contracts` entry that is no `{name, version?, from}`, names a contract twice or a pack contract, has an absolute `from`, a document that cannot be read, is not YAML or fails the form above (the field named), or a document of another contract than the entry's `name` |
+| `contract_remote_unsupported` | a `from` in the form `<repository>@<revision>:<path>` without `--repositories` |
+| `contract_clone_missing`, `contract_revision_missing`, `contract_domain_missing`, `contract_operation_missing` | a hosted contract that cannot be read from its clone or whose operations its domain lacks (§ Hosted contracts against their domain) |
+| `unknown_contract` | a need or a `provides` on a contract that is neither in a pack nor named in `contracts` |
+| `contract_version` | a major (in a need, a `provides` or a `contracts` entry's `version`) other than the document's; so a `provides` whose major differs from a need's is refused |
+| `guarantee_unknown` | a setting of a `provides` entry's `guarantees` or of a floor that the contract does not declare |
+| `guarantee_value` | a value of such a setting outside the contract's list |
+
+Given a contract document, `cloudspec check` checks its form alone and reports `contract` in
+place of `architecture`. The architecture `architectures/hosted-contract.yaml` names a hosted
+contract from a sibling file, one part provides it on a port and one needs it.
+
+## Hosted contracts against their domain
+
+`cloudspec check --repositories <dir>` (also with `--batch`) resolves a `from` of the form
+`<repository>@<revision>:<path>` against the local clone `<dir>/<repository>`
+(`crates/cloudspec/src/arch/remote.rs`). `<repository>` is the name of one directory, `<revision>`
+anything `git rev-parse` takes for a commit (a full or short hash, a tag, a branch), `<path>` a
+path from the repository's root. The document is read with git at that commit (`git rev-parse`,
+`git cat-file`); git never fetches here: lazy fetching is off and every transport protocol is
+refused. Without `--repositories` the form stays `contract_remote_unsupported`.
+
+A contract whose operations are by reference (`{system, domain, commands?, events?, views?}`)
+is then held to its ESS domain. The domain is read the way the ESS documents are written, with no
+`ess` run and no compile: every `ess-inputs.yaml` of the repository (`git ls-tree` at the
+revision; for a contract given by a relative `from`, `git ls-files` in the working tree of the git
+repository holding the document), the files its `specification` lists, the one with `system:
+<system>`, and in that specification the file with `domain: <system>.<domain>`. Each command,
+event and view the contract names must be one of the `name`s of that file's `commands`, `events`
+or `views` (written `<system>.<domain>.<Name>` there, `<Name>` in the contract). A relative
+`from` is held to its domain only when its repository has the system: a document copied from
+another repository names a system that is not in this one, as `architectures/hosted-contract.yaml`
+does; such a contract is checked for its form alone.
+
+| rule | refused | it names |
+|---|---|---|
+| `contract_clone_missing` | a remote `from` with `--repositories` whose `<dir>/<repository>` is no git repository of its own | the contract, the repository and the directory |
+| `contract_revision_missing` | a remote `from` whose clone has no commit by that revision | the contract, the repository, the directory and the revision |
+| `contract_domain_missing` | no ESS specification of the repository at the revision declares the system, or several do, or its specification has no file of the domain (for a relative `from`, only once the system is found) | the contract, the system or domain, and the revision |
+| `contract_operation_missing` | a command, event or view the contract names that the domain does not declare | the contract, the operation, the domain, its file and the revision (`<repository>@<revision> (commit <hash>)`, or the working tree) |
+
+A remote `from` whose repository is no name of one directory, whose revision starts with `-`,
+or whose path is absolute or not in the tree at the revision, is `contract_form`.
