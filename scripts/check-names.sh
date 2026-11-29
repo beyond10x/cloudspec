@@ -2,7 +2,8 @@
 # The design names the runtime abstractly (AGENTS.md § Documents). Fail when the name of the
 # runtime product the design notes once named appears in a tracked or untracked, not ignored file
 # of the git tree at $1 (default: this repository), in its content or in its path, outside
-# .engineering/evidence/ (evidence is a record and is never rewritten). The name is assembled
+# .engineering/evidence/ (evidence is a record and is never rewritten). The working tree is read,
+# never the index: a path removed from the working tree is not listed. The name is assembled
 # below so that this script does not hold it.
 set -eu
 
@@ -16,7 +17,12 @@ if [ -n "$hits" ]; then
   printf '%s\n' "$hits"
   found=1
 fi
-paths=$( { git ls-files; git ls-files --others --exclude-standard; } | grep -v '^\.engineering/evidence/' | grep -i -F -e "$name" || true)
+# the paths of the working tree: tracked and untracked, not ignored, and not removed from it
+paths=$(git -c core.quotePath=false ls-files --cached --others --exclude-standard |
+  grep -v '^\.engineering/evidence/' | grep -i -F -e "$name" |
+  while IFS= read -r p; do
+    if [ -e "$p" ] || [ -L "$p" ]; then printf '%s\n' "$p"; fi
+  done || true)
 if [ -n "$paths" ]; then
   printf '%s\n' "$paths" | sed 's/^/path: /'
   found=1
