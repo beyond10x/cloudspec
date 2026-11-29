@@ -1,4 +1,22 @@
 import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+/**
+ * The pages scripts/site.sh generates into website/generated/ (task site): the gallery of
+ * architectures and one page of building blocks per layer, in layer order. The build stops when
+ * they are missing rather than drop them.
+ */
+const generated = path.join(path.dirname(fileURLToPath(import.meta.url)), 'generated');
+if (!fs.existsSync(path.join(generated, 'blocks', 'index.md'))) {
+  throw new Error('website/generated/ is missing: build the site with task site (scripts/site.sh)');
+}
+const layerPages = fs
+  .readdirSync(path.join(generated, 'blocks'))
+  .filter((file) => /^[0-9]+-.*\.md$/.test(file))
+  .sort((a, b) => parseInt(a, 10) - parseInt(b, 10))
+  .map((file) => `website/generated/blocks/${file.replace(/\.md$/, '')}`);
 
 /**
  * Document ids are the repository paths of the Markdown files, without `.md`. A command's entry
@@ -11,12 +29,53 @@ const command = (label: string, anchor: string) => ({
   href: `/docs/cli#${anchor}`,
 });
 
+/** A category of format pages (docs/layers/), open by default. */
+const group = (label: string, pages: string[]) => ({
+  type: 'category' as const,
+  label,
+  collapsed: false,
+  items: pages.map((page) => `docs/layers/${page}`),
+});
+
 const sidebars: SidebarsConfig = {
   docsSidebar: [
     'README',
     'docs/getting-started',
-    'docs/layers',
+    'website/generated/architectures',
+    {
+      type: 'category',
+      label: 'The architecture format',
+      collapsed: false,
+      link: {type: 'doc', id: 'docs/layers'},
+      items: [
+        group('The bottom of the stack', ['protocols', 'contracts']),
+        group('Where things run', ['infrastructure', 'resources']),
+        group('Workloads', ['workloads', 'workload-ports', 'platform']),
+        group('Reaching the parts', ['edge', 'services']),
+        group('The composition and above', [
+          'composition',
+          'layout',
+          'runtimes',
+          'translation',
+          'evaluation',
+          'actors',
+        ]),
+        group('Sources, targets and outputs', [
+          'hosts',
+          'kubernetes-manifests',
+          'rendering',
+          'runtime-ports',
+        ]),
+      ],
+    },
     'docs/secrets',
+    {
+      type: 'category',
+      label: 'Building blocks',
+      collapsed: true,
+      link: {type: 'doc', id: 'website/generated/blocks/index'},
+      items: layerPages,
+    },
     {
       type: 'category',
       label: 'Commands',

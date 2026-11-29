@@ -1,4 +1,4 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: relay
 summary: One unit that runs a relay; it reads its credentials only from files a flag names and writes run files under a fixed directory of each instance.
 source:
@@ -7,13 +7,12 @@ source:
   path: architecture.document
 parts:
   desk:
-    block: scope
+    kind: scope
     source:
       format: agenticspec-deployment/1
       digest: sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6
       path: binding.name
   relay:
-    block: workloads
     kind: service
     in: desk
     replicas: 1
@@ -56,7 +55,6 @@ parts:
       digest: sha256:e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6
       path: units.relay
   caller:
-    block: actors
     kind: human
     external: true
     reach:

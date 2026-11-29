@@ -19,10 +19,11 @@ The binary is `target/debug/cloudspec`. Every example on this site runs it throu
 
 ## Check an architecture
 
-An architecture is a YAML document of the format `cloudspec-architecture/1`. Its parts are
-building blocks (a scope, workloads, volumes, actors), and its links say what one part calls on
-another. `architectures/minimal.yaml` is the smallest valid one: a scope that holds one service
-workload with a volume per instance, reached by a customer from outside.
+An architecture is a YAML document of the format `cloudspec-architecture/2`. Its parts are
+building blocks (a scope, workloads, volumes, actors), each named by its `kind` alone (`kind:
+service`, `kind: volume`, `kind: human`), and its links say what one part calls on another.
+`architectures/minimal.yaml` is the smallest valid one: a scope that holds one service workload
+with a volume per instance, reached by a customer from outside.
 
 ```console
 cargo run -p cloudspec -- check architectures/minimal.yaml
@@ -44,7 +45,7 @@ cargo run -p cloudspec -- check architectures/broken/unknown_block.yaml
 ```
 
 ```text
-architectures/broken/unknown_block.yaml: relay [unknown_block]: parts.relay.block: relay is no block of the format
+architectures/broken/unknown_block.yaml: relay [unknown_block]: parts.relay.kind: relay is no kind of the format, so the part has no block
 architectures/broken/unknown_block.yaml: not run without --binding: binding_unknown_part, certificate_missing, session_without_channel
 ```
 
@@ -94,6 +95,12 @@ and the links between them.
 ```console
 cargo run -p cloudspec -- render html --from architectures/minimal.yaml --out minimal.html
 ```
+
+On the documentation site, that page for `architectures/minimal.yaml` follows; drag to move it,
+zoom with its buttons. The site's page Architectures draws every hand-written architecture the
+same way.
+
+<iframe src="/cloudspec/architectures/minimal" title="architectures/minimal.yaml, drawn by cloudspec render html" loading="lazy" style="width: 100%; height: 640px; border: 1px solid rgba(127, 127, 127, 0.35); border-radius: 8px;"></iframe>
 
 ## Next
 

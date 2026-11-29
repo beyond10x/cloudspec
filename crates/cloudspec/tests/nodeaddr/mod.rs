@@ -141,8 +141,8 @@ fn translate_kubernetes_reads_a_host_network_pod_whose_port_no_service_fronts_as
     let a: serde_norway::Value = serde_norway::from_slice(&std::fs::read(&out).unwrap()).unwrap();
     let ep = &a["parts"]["sip-node"];
     for (k, v) in [
-        ("block", "endpoints"),
-        ("kind", "node_address"),
+        ("kind", "endpoint"),
+        ("visibility", "node_address"),
         ("protocol", "udp"),
         ("layer", "l4"),
     ] {

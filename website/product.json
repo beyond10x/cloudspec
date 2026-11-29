@@ -41,7 +41,7 @@
         {
           "label": "translate",
           "title": "Read a source",
-          "description": "Rendered Kubernetes manifests or an agenticspec deployment bundle become a cloudspec-architecture/1 document and a coverage report."
+          "description": "Rendered Kubernetes manifests or an agenticspec deployment bundle become a cloudspec-architecture/2 document and a coverage report."
         },
         {
           "label": "check",
@@ -70,6 +70,16 @@
           "title": "The architecture format",
           "description": "Layered building blocks, from protocols and service contracts up to workloads, edges and the composition, and every field of an architecture.",
           "href": "/docs/layers"
+        },
+        {
+          "title": "Building blocks",
+          "description": "Every block and contract, generated from the specification: entities, lifecycles, commands with their actors, events, and the kinds an architecture names.",
+          "href": "/docs/blocks"
+        },
+        {
+          "title": "Architectures, drawn",
+          "description": "Every hand-written architecture rendered layer by layer, with its source.",
+          "href": "/docs/architectures"
         },
         {
           "title": "The check",

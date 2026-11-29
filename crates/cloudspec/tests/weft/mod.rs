@@ -295,8 +295,8 @@ fn a_snippet_in_a_placed_scope_is_refused_as_a_part() {
     let arch = super::variant_of(
         "weft/snippet.yaml",
         "weft-snippet-placed",
-        "  jobs:\n    block: scope\n",
-        "  jobs:\n    block: scope\n    placement: {host: workstation}\n",
+        "  jobs:\n    kind: scope\n",
+        "  jobs:\n    kind: scope\n    placement: {host: workstation}\n",
     );
     let (run, _, doc) = weft("weft-snippet-placed-out", &["--from", &arch]);
     assert_eq!(run.status.code(), Some(1));
@@ -308,17 +308,18 @@ fn a_snippet_in_a_placed_scope_is_refused_as_a_part() {
     assert_eq!(entry(&doc, "parts.jobs.placement")["status"], "mapped");
 }
 
-/// The refusal table of `docs/layers.md` § 11 names each rule the weft table can refuse with,
-/// and no rule the table no longer has.
+/// The refusal table of `docs/layers/translation.md` § 11 names each rule the weft table can
+/// refuse with, and no rule the table no longer has.
 #[test]
 fn the_layers_document_names_exactly_the_refusals_of_the_weft_table() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/layers.md");
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/layers/translation.md");
     let doc = std::fs::read_to_string(&path).unwrap();
     let section = doc
         .split("\n## 11. Weft submission\n")
         .nth(1)
         .and_then(|s| s.split("\n## ").next())
-        .expect("docs/layers.md has § 11");
+        .expect("docs/layers/translation.md has § 11");
     let named: std::collections::BTreeSet<&str> = section
         .lines()
         .filter_map(|l| l.trim_start().strip_prefix("| `weft_"))
@@ -333,21 +334,22 @@ fn the_layers_document_names_exactly_the_refusals_of_the_weft_table() {
         .collect();
     assert_eq!(
         named, rules,
-        "docs/layers.md § 11 against src/generate/weft/runs.rs"
+        "docs/layers/translation.md § 11 against src/generate/weft/runs.rs"
     );
 }
 
-/// The member table of `docs/layers.md` § 11 is `MEMBERS` of the weft table: each member, how
-/// weft's loss of it is refused (the member, or the part) and what is lost, in order.
+/// The member table of `docs/layers/translation.md` § 11 is `MEMBERS` of the weft table: each
+/// member, how weft's loss of it is refused (the member, or the part) and what is lost, in order.
 #[test]
 fn the_layers_document_names_exactly_the_member_decisions_of_the_weft_table() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/layers.md");
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/layers/translation.md");
     let doc = std::fs::read_to_string(&path).unwrap();
     let section = doc
         .split("\n## 11. Weft submission\n")
         .nth(1)
         .and_then(|s| s.split("\n## ").next())
-        .expect("docs/layers.md has § 11");
+        .expect("docs/layers/translation.md has § 11");
     let named: Vec<(String, bool, String)> = section
         .lines()
         .filter_map(|l| {
@@ -373,7 +375,7 @@ fn the_layers_document_names_exactly_the_member_decisions_of_the_weft_table() {
         .collect();
     assert_eq!(
         named, members,
-        "docs/layers.md § 11 against MEMBERS of src/generate/weft/runs.rs"
+        "docs/layers/translation.md § 11 against MEMBERS of src/generate/weft/runs.rs"
     );
 }
 

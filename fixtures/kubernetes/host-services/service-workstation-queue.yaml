@@ -8,8 +8,8 @@ metadata:
     app.kubernetes.io/name: queue
   annotations:
     cloudspec/part: queue
-    cloudspec/source-format: cloudspec-architecture/1
-    cloudspec/source-digest: sha256:283a9e8423fe325358a8b54d6ac07b0f7ebd32ced544c76c5147bd9f202f698a
+    cloudspec/source-format: cloudspec-architecture/2
+    cloudspec/source-digest: sha256:9b8572858b59fad4ed5226ea829395df9ffe46c722c67f40a32658066a7fcc9f
     cloudspec/source-path: parts.queue
 spec:
   selector:

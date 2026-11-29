@@ -15,7 +15,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 75] = [
+const RULES: [&str; 77] = [
     "activation_form",
     "binding_unknown_part",
     "border_without_part",
@@ -41,6 +41,7 @@ const RULES: [&str; 75] = [
     "ess_package_path_form",
     "ess_package_ref_form",
     "ess_runtime_need_missing",
+    "format_retired",
     "frontend_use_not_public",
     "guarantee_unknown",
     "guarantee_value",
@@ -61,6 +62,7 @@ const RULES: [&str; 75] = [
     "node_taint_unmet",
     "package_digest_missing",
     "parity_form",
+    "part_block_removed",
     "placement_form",
     "port_kind_direction",
     "port_name_duplicate",
@@ -258,7 +260,7 @@ fn every_architecture_in_the_architectures_directory_is_valid() {
             let doc = yaml_file(p);
             assert_eq!(
                 doc["format"].as_str(),
-                Some("cloudspec-architecture/1"),
+                Some("cloudspec-architecture/2"),
                 "{name}"
             );
             assert!(doc["source"].is_null(), "{name}: hand-written, no source");
@@ -312,7 +314,7 @@ fn no_hand_written_architecture_lies_under_fixtures_cloudspec() {
             .to_string_lossy()
             .into_owned();
         let doc = yaml_file(p);
-        if doc["format"].as_str() != Some("cloudspec-architecture/1") {
+        if doc["format"].as_str() != Some("cloudspec-architecture/2") {
             assert!(
                 rel.ends_with(".binding.yaml") && !rel.contains('/'),
                 "{rel}: fixtures/cloudspec/ holds translator outputs and the bindings of bundles"

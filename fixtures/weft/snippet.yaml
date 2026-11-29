@@ -1,11 +1,10 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: hello
 summary: One snippet, one bounded command run to its end on the local placement.
 parts:
   jobs:
-    block: scope
+    kind: scope
   hello:
-    block: workloads
     kind: snippet
     in: jobs
     command:

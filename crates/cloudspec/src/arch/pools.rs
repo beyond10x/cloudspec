@@ -29,6 +29,7 @@ use serde_norway::Value;
 
 use super::rules::{node, scope_placement, ARCHES};
 use super::Checker;
+use crate::arch::format::block_of;
 use crate::yaml::{entries, seq, str_at};
 
 /// The effects of a taint (`cloud.shared.TaintEffect`).
@@ -36,7 +37,7 @@ pub const TAINT_EFFECTS: [&str; 3] = ["no_schedule", "prefer_no_schedule", "no_e
 
 /// Whether a part is a node pool.
 pub fn is_pool(p: &Value) -> bool {
-    str_at(p, &["block"]) == Some("node_pool")
+    block_of(p) == Some("node_pool")
 }
 
 /// Whether a document's parts declare a node pool.
@@ -211,7 +212,7 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
         form(c, pn, &pp, p, parts);
         return;
     }
-    let block = str_at(p, &["block"]);
+    let block = block_of(p);
     let named: Vec<(&str, String)> = match block {
         Some("scope") => match scope_placement(parts, pn) {
             Some(pl) if pl.get("pools").is_some() => allowed(pl)

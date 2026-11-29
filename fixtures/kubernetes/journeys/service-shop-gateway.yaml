@@ -8,8 +8,8 @@ metadata:
     app.kubernetes.io/name: gateway
   annotations:
     cloudspec/part: gateway
-    cloudspec/source-format: cloudspec-architecture/1
-    cloudspec/source-digest: sha256:4a0c7a06c8f90b377f26f5a0337ebac2430a96d81b5388ac710450f07d148106
+    cloudspec/source-format: cloudspec-architecture/2
+    cloudspec/source-digest: sha256:57c9abdd93f066de7560820f9038e464fb8be78b29b84d23787b13662f1aa34e
     cloudspec/source-path: parts.gateway
 spec:
   selector:

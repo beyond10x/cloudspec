@@ -1,20 +1,18 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: node-address
 summary: A call service whose signalling a caller reaches at the address of the node it runs on, with no load balancer between. The signalling workload runs on its node's network and serves SIP on UDP; an endpoint of kind node_address puts it on the border, so the inbound call journey enters there and chains on to the media workload, also on its node's network, which only signalling reaches. The binding grants both the host network (architectures/node-address.binding.yaml). The check finds signalling of one instance, so the failure of its node fails the call; media keeps its two instances on two nodes. generate kubernetes writes no object for the endpoint, and translate kubernetes reads it back from the signalling pod, whose port a network rule opens to any peer and no load balancer fronts (story node-address-endpoint).
 parts:
   calls:
-    block: scope
+    kind: scope
   caller:
-    block: actors
     kind: human
     external: true
   signalling-node:
-    block: endpoints
-    kind: node_address
+    kind: endpoint
+    visibility: node_address
     protocol: udp
     layer: l4
   signalling:
-    block: workloads
     kind: service
     in: calls
     replicas: 1
@@ -25,7 +23,6 @@ parts:
     ports:
     - {name: sip, udp: 5060}
   media:
-    block: workloads
     kind: service
     in: calls
     replicas: 2

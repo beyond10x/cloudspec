@@ -1,0 +1,4 @@
+status 0
+has check-links: 1 relative links in 2 files, 0 broken; 3 external links not fetched
+lacks example.com
+lacks example.org

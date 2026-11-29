@@ -156,7 +156,7 @@
           "object": "Deployment voice/sip: node address sip-node",
           "status": "mapped",
           "to": "parts.sip-node",
-          "note": "callers reach sip at the address of the node that runs it (its pods on the host network serve UDP 5060 that no Service fronts): an endpoint of kind node_address on the border, linked to sip"
+          "note": "callers reach sip at the address of the node that runs it (its pods on the host network serve UDP 5060 that no Service fronts): an endpoint of visibility node_address on the border, linked to sip"
         },
         {
           "object": "binding: grants.host_network",

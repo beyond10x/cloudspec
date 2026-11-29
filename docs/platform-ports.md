@@ -87,7 +87,7 @@ Node layer: 7 ports. Cloud layer: 9 ports.
   (`connectors:crates/connectors-host/src/server.rs:93-101`).
 - The ports an architecture needs are derived from it (§ 4), and each generate target serves the
   ports below (`targets` of `ports.yaml`); its coverage refuses a needed port it does not serve as
-  `port_not_served` ([Derived runtime ports](layers.md#derived-runtime-ports)).
+  `port_not_served` ([Derived runtime ports](layers/runtime-ports.md)).
 
 | Target | Serves |
 |---|---|
@@ -129,7 +129,7 @@ Node layer: 7 ports. Cloud layer: 9 ports.
 
 The ports one architecture needs are derived from it: each construct of the format table names
 the ports it needs, and `cloudspec ports` collects them
-([Derived runtime ports](layers.md#derived-runtime-ports)). The rows below are why a construct
+([Derived runtime ports](layers/runtime-ports.md)). The rows below are why a construct
 names its port: the commands of the blocks behind it whose effect leaves the runtime's own state.
 The blocks move to cloudspec from the specification cited as `weft:ess/` (`docs/boundary.md`
 § Domains).

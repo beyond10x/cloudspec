@@ -1,0 +1,6 @@
+status 1
+has docs/a.md:3: missing file: b.md
+has docs/a.md:5: missing file: ../../outside.md
+has docs/a.md:7: missing file: ../fixtures/none.yaml
+has check-links: 5 relative links in 2 files, 3 broken
+lacks ../README.md

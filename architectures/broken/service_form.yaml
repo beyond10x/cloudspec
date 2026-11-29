@@ -1,11 +1,10 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: minimal
 summary: minimal.yaml with one rule broken, service figures of another form on the api workload, a lognormal service time whose p99 lies below its median and a concurrency of 0.
 parts:
   shop:
-    block: scope
+    kind: scope
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -20,7 +19,6 @@ parts:
       time_ms: {lognormal: {median: 20, p99: 5}}
       concurrency: 0
   data:
-    block: resources
     kind: volume
     per: api
     access: read_write_once
@@ -28,7 +26,6 @@ parts:
     sharing: exclusive
     mount: /data
   customer:
-    block: actors
     kind: human
     external: true
 links:

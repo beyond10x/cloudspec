@@ -1,0 +1,44 @@
+# 6. Platform
+
+- **6 platform**: placing instances on nodes and scaling (`scheduling`), workload identity,
+  secrets, logs, metrics and alerts, and the limits a workload or an endpoint consumes.
+
+## Limits
+
+`limits: {cpu_millis?, memory_mib?, open_files?}` (`cloud.workloads.Workload.limits`,
+`cloud.workloads.Limits`) is declared on kinds `service`, `agent` and `process`: the ceilings of
+the workload's processes, each a whole number of at least 1; `claims` stays the reservation. The
+checker refuses another form (`unknown_value`). The Kubernetes generator writes `claims` as
+`resources.requests` and `limits` as `resources.limits` (cpu in millicores `<n>m`, memory
+`<n>Mi`); a ceiling that `limits` leaves out is the claim, and a workload without `limits` gets its
+claims as both. `open_files` has no form in a pod spec: mapped with loss. The systemd generator
+refuses a service or an agent as before (`container_no_systemd_form`, `agent_no_systemd_form`) and
+writes the limits of a process (§ systemd units); the weft submission refuses a service or an
+agent as before and maps the limits of a process (weft writes `cpu.max` and `memory.max` into its
+cgroup), refusing `open_files` by name (`weft_open_files_unsupported`, § 11).
+
+## Spread
+
+`spread: {over: node | zone, required?: <bool>}` (`cloud.workloads.Workload.spread`,
+`cloud.workloads.Spread`) is declared on kinds `service`, `agent` and `frontend`: the failure
+domain the workload's instances are spread over. `node`: no two instances on one node; `zone`:
+the instances spread evenly over the zones of the nodes. `required` (default false) makes the
+spread a constraint an instance waits for; false, the scheduler prefers it and breaks it when it
+must. The checker refuses another form (`unknown_value`, at `parts.<part>.spread`) and a required
+spread on a workload of one instance (`spread_single_instance`; no `replicas` is one instance, and
+`{value, vary}` is judged by its `value`); a preferred spread on one instance is accepted. A
+process takes no spread (`unknown_field`).
+
+The Kubernetes generator writes, in the pod template, beside a pool's node affinity:
+
+| spread | pod spec |
+|---|---|
+| `{over: node, required: true}` | `affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution`: one term on `kubernetes.io/hostname` selecting the workload's own pods |
+| `{over: node}`, `required: false` | `affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution`: the same term, weight 100 |
+| `{over: zone, required: true}` | `topologySpreadConstraints`: `maxSkew: 1` on `topology.kubernetes.io/zone`, `whenUnsatisfiable: DoNotSchedule` |
+| `{over: zone}`, `required: false` | the same with `whenUnsatisfiable: ScheduleAnyway` |
+
+The coverage entry `parts.<part>.spread` names what was written. The systemd generator and the
+weft submission refuse a service, an agent and a frontend as before. The architecture check reads
+a required spread as instances in distinct failure domains (§ Journeys and single points of
+failure).

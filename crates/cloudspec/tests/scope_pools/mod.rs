@@ -63,9 +63,9 @@ fn findings(r: &Value) -> Vec<(String, String, String)> {
 /// minimal.yaml with the scope `shop` placed as given and the service `api` with the given node
 /// requirement (none when empty).
 fn minimal(name: &str, placement: &str, node: &str) -> String {
-    let place = format!("  shop:\n    block: scope\n    placement: {placement}\n");
+    let place = format!("  shop:\n    kind: scope\n    placement: {placement}\n");
     let need = format!("    replicas: 1\n    node: {node}\n");
-    let mut pairs = vec![("  shop:\n    block: scope\n", place.as_str())];
+    let mut pairs = vec![("  shop:\n    kind: scope\n", place.as_str())];
     if !node.is_empty() {
         pairs.push(("    replicas: 1\n", need.as_str()));
     }

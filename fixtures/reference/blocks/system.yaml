@@ -1,0 +1,12 @@
+format: ess/37
+system: demo
+version: v1
+
+summary: >-
+  A small system in layers, the input of the tests of cloudspec reference: shared identifiers, a
+  block of node pools with a lifecycle, commands and events, and the actor that runs them.
+
+domains:
+  - demo.shared
+  - demo.pools
+  - demo.actors

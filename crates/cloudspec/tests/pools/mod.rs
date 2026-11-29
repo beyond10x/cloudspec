@@ -115,7 +115,7 @@ fn the_node_pool_block_cites_each_field_of_the_entity() {
         );
     }
     assert_eq!(block["fields"]["arch"]["values"], json!(["amd64", "arm64"]));
-    assert_eq!(block["part"], json!(["block"]), "a pool sits in no scope");
+    assert_eq!(block["part"], json!(["kind"]), "a pool sits in no scope");
 }
 
 #[test]

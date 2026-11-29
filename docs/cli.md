@@ -24,6 +24,8 @@ cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture
 cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
 cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
 cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>
+cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json>
+    --out <dir> [--source-base <url>]
 ```
 
 Build it as [Getting started](getting-started.md) shows; the examples below run it with
@@ -31,8 +33,8 @@ Build it as [Getting started](getting-started.md) shows; the examples below run 
 
 ## Common to every command
 
-- **Inputs.** An architecture is a `cloudspec-architecture/1` document
-  ([The architecture format](layers.md#layout)). Where a command takes
+- **Inputs.** An architecture is a `cloudspec-architecture/2` document
+  ([The architecture format](layers/layout.md)). Where a command takes
   `<bundle-or-architecture>`, it also reads an agenticspec deployment bundle and translates it in
   memory first.
 - **The check runs first.** `translate`, `generate` and `render` run the architecture check on
@@ -57,7 +59,7 @@ cloudspec check --json [--strict] [--known <file>] [--repositories <dir>] --batc
     [--binding-beside] <architecture-or-contract>...
 ```
 
-The architecture check reads `cloudspec-architecture/1` documents and contract documents
+The architecture check reads `cloudspec-architecture/2` documents and contract documents
 (`cloudspec-contract/1`) and refuses each violation by the name of its rule. Without `--json` it
 prints one line per file, then one line per violation and per warning:
 
@@ -76,11 +78,11 @@ architectures/journeys.yaml: cart [single_point_of_failure] warning: journeys[1]
   `resilience` (on a document with journeys), `load` (with `--load`), `binding` (with
   `--binding`) or `not_run` (without it), `known` and `stale` (with `--known`) and `kpis`, the
   count per rule. Each count is a row of `kpis/catalogue.yaml` with direction `lower`
-  ([KPIs](layers.md#kpis)). On an architecture, `ports` lists the runtime ports it needs, as
+  ([KPIs](layers/evaluation.md#kpis)). On an architecture, `ports` lists the runtime ports it needs, as
   [ports](#ports) answers them. A file that cannot be read gives `{file, valid: false, error}`.
 - A value a search may change, written `{value, vary}` (`vary` a list or `{min, max, step}`), is
   checked as its `value`, and each entry of a list against the values of an enum field;
-  `simulate` and `generate` read `value` ([The architecture format](layers.md#layout)).
+  `simulate` and `generate` read `value` ([The architecture format](layers/layout.md)).
 - `--strict` makes warnings violations. The only rule whose findings are warnings is
   `single_point_of_failure`.
 - `--load <profile>` also checks a load profile (`cloudspec-load/1`) against each architecture.
@@ -111,9 +113,9 @@ cargo run -p cloudspec -- check --binding architectures/broken/certificate_missi
 ```
 
 Exit 0 when every file is valid, 1 when one is not. The binding rules are in
-[Bindings in the check](layers.md#bindings-in-the-check), and hosted contracts in
-[Hosted contracts against their domain](layers.md#hosted-contracts-against-their-domain). The
-fields of the JSON answer are in [The architecture format](layers.md#layout); the rules are
+[Bindings in the check](layers/runtimes.md#bindings-in-the-check), and hosted contracts in
+[Hosted contracts against their domain](layers/contracts.md#hosted-contracts-against-their-domain). The
+fields of the JSON answer are in [The architecture format](layers/layout.md); the rules are
 listed under [Rules of the check](#rules-of-the-check).
 
 ## check kubernetes
@@ -160,7 +162,7 @@ cargo run -p cloudspec -- generate kubernetes \
   --image-pull if-not-present
 ```
 
-What each construct becomes: [Container workloads](layers.md#container-workloads).
+What each construct becomes: [Container workloads](layers/workloads.md#container-workloads).
 
 ## generate systemd
 
@@ -180,7 +182,7 @@ cargo run -p cloudspec -- generate systemd --from architectures/host-daemon.yaml
   --scope workstation --out units
 ```
 
-What each construct becomes: [systemd units](layers.md#systemd-units).
+What each construct becomes: [systemd units](layers/hosts.md#systemd-units).
 
 ## generate weft
 
@@ -209,14 +211,14 @@ coverage report, for example:
 
 A refused member leaves its part mapped with loss; a process weft would run otherwise than
 written is refused as a part. Every refusal is listed in
-[Weft submission](layers.md#11-weft-submission).
+[Weft submission](layers/translation.md#11-weft-submission).
 
 ```console
 cargo run -p cloudspec -- generate weft --from fixtures/weft/snippet.yaml \
   --out snippet.submission.json
 ```
 
-The members and what weft does with them: [Weft submission](layers.md#11-weft-submission).
+The members and what weft does with them: [Weft submission](layers/translation.md#11-weft-submission).
 
 ## translate agenticspec
 
@@ -233,20 +235,20 @@ cargo run -p cloudspec -- translate agenticspec \
   --from fixtures/agenticspec/neutral/neutral.bundle.yaml --out control-plane-server.yaml
 ```
 
-What a bundle's parts become: [Frontends](layers.md#frontends) and
-[Workload ports](layers.md#5-workload-ports).
+What a bundle's parts become: [Frontends](layers/workload-ports.md#frontends) and
+[Workload ports](layers/workload-ports.md).
 
 From agenticspec 033f7f9 a bundle carries three more forms:
 
 - a unit's Interface ports (`ports` entries with `settings: {ingress, protocol}`): each is read as
   the served port of the export it names; a unit whose Interface ports disagree with its ingress
   entries is refused (`unit_ports_mismatch`). See
-  [Ports of an agenticspec unit](layers.md#ports-of-an-agenticspec-unit).
+  [Ports of an agenticspec unit](layers/workload-ports.md#ports-of-an-agenticspec-unit).
 - an environment value `{served_names: host_port}`: the bundle carries the text agenticspec filled
   in, and the workload's `environment` gets that text. See
-  [Environment, arguments and secret files](layers.md#environment-arguments-and-secret-files).
+  [Environment, arguments and secret files](layers/workloads.md#environment-arguments-and-secret-files).
 - a UI unit's `upstream.secret`: refused (`upstream_secret_unsupported`), because a frontend holds
-  no secret. See [Frontends](layers.md#frontends).
+  no secret. See [Frontends](layers/workload-ports.md#frontends).
 
 ## translate kubernetes
 
@@ -271,7 +273,7 @@ it when the check passes, and the run exits 1.
 cargo run -p cloudspec -- translate kubernetes --from fixtures/kubernetes-in/shop --out shop.yaml
 ```
 
-What each kind becomes: [Rendered Kubernetes manifests](layers.md#rendered-kubernetes-manifests).
+What each kind becomes: [Rendered Kubernetes manifests](layers/kubernetes-manifests.md).
 
 ## simulate
 
@@ -301,7 +303,7 @@ cargo run -p cloudspec -- simulate --load architectures/journeys.load.yaml --see
   architectures/journeys.yaml
 ```
 
-The model and its figures: [Load profiles and service figures](layers.md#load-profiles-and-service-figures).
+The model and its figures: [Load profiles and service figures](layers/evaluation.md#load-profiles-and-service-figures).
 
 ## render html
 
@@ -324,7 +326,7 @@ cargo run -p cloudspec -- render html --from fixtures/render/shop.yaml \
   --binding fixtures/render/shop.binding.yaml --out shop.html
 ```
 
-The layout of the page: [Rendering by layer](layers.md#rendering-by-layer).
+The layout of the page: [Rendering by layer](layers/rendering.md).
 
 ## ports
 
@@ -333,7 +335,7 @@ cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
 ```
 
 Answers the runtime ports an architecture needs: the capabilities a runtime must serve to
-realize it, derived from the architecture ([Derived runtime ports](layers.md#derived-runtime-ports)).
+realize it, derived from the architecture ([Derived runtime ports](layers/runtime-ports.md)).
 The check runs first; on a violation it prints the check's report and exits 1. Without `--json`
 it prints one line per port with the parts and fields that need it:
 
@@ -369,9 +371,29 @@ cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml>
 
 Compiles the format table, what the check knows about the architecture format, against the
 compiled building blocks, with the runtime ports each construct of the table needs
-(`crates/cloudspec/format/ports.yaml`); a construct that names no port and says no note why is
-refused. Contributors run it through `task format` after a change of `blocks/`;
-a user does not need it.
+(`crates/cloudspec/format/ports.yaml`) and the one kind vocabulary: every kind a part names, with
+the block it belongs to. A construct that names no port and says no note why is refused, and so is
+a kind name that two blocks give. Contributors run it through `task format` after a change of
+`blocks/`; a user does not need it.
+
+## reference
+
+```text
+cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json>
+    --out <dir> [--source-base <url>]
+```
+
+Writes the building-block reference of the documentation site (its section Building blocks)
+into `--out`: one Markdown page per layer directory of `--blocks` (`<N>-<layer>.md`) and
+`index.md`. Each block lists the kinds an
+architecture names it by, with their fields (from the format table), its actors, its entities with
+fields and types, lifecycle states and moves, its commands with actor and outcomes, its events,
+types and views (from the compiled blocks, `ess specify compile --format json`). Each contract of
+`--contracts` lists its kinds, operations, guarantees and KPIs. `--source-base` is the URL each
+page links its source files under. It refuses a domain whose file lies outside a numbered
+directory and a kind whose block has neither a domain of the compiled blocks nor a contract,
+writing nothing. `scripts/site.sh` runs it for the documentation site; a user does not need it.
+Exit 0 with the pages, 1 on a refusal, 2 on a usage error.
 
 ## Rules of the check
 
@@ -408,6 +430,7 @@ clone is checked with `--repositories`.
 | `ess_package_path_form` | the package path of an `ess_system` workload is absolute, not relative to its repository | [ess_package_path_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_package_path_form.yaml) |
 | `ess_package_ref_form` | the package ref of an `ess_system` workload is not a full 40-digit revision | [ess_package_ref_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_package_ref_form.yaml) |
 | `ess_runtime_need_missing` | an `ess_system` workload has no contract need on `ess_runtime`, the runtime that runs it | [ess_runtime_need_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_runtime_need_missing.yaml) |
+| `format_retired` | a document of the retired version `cloudspec-architecture/1`, whose parts wrote `block` beside `kind` | [format_retired.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/format_retired.yaml) |
 | `frontend_use_not_public` | a frontend's use port links to a service the browser cannot reach: not on the border and with no `public_channel` port | [frontend_use_not_public.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/frontend_use_not_public.yaml) |
 | `guarantee_unknown` | a `provides` states a guarantee the contract does not declare | [guarantee_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/guarantee_unknown.yaml) |
 | `guarantee_value` | a `provides` gives a guarantee a value outside the contract's list | [guarantee_value.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/guarantee_value.yaml) |
@@ -421,13 +444,14 @@ clone is checked with `--repositories`.
 | `load_unknown_field` | a journey's load has a field the format does not declare | [load_unknown_field.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_unknown_field.load.yaml) |
 | `load_unknown_journey` | a load profile names a journey the architecture does not declare | [load_unknown_journey.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_unknown_journey.load.yaml) |
 | `load_unknown_part` | a load profile overrides a part the architecture does not declare | [load_unknown_part.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_unknown_part.load.yaml) |
-| `node_address_without_host_network` | an endpoint of kind `node_address` stands before a workload on its pod's own network, which no node address reaches | [node_address_without_host_network.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_address_without_host_network.yaml) |
+| `node_address_without_host_network` | an endpoint of visibility `node_address` stands before a workload on its pod's own network, which no node address reaches | [node_address_without_host_network.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_address_without_host_network.yaml) |
 | `node_arch_unmet` | a workload requires a CPU architecture its node pool does not have | [node_arch_unmet.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_arch_unmet.yaml) |
 | `node_pool_form` | a node pool has another form, such as an autoscaled pool that names no instance family | [node_pool_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_pool_form.yaml) |
 | `node_pool_outside_scope` | a workload names a node pool its scope does not allow | [node_pool_outside_scope.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_pool_outside_scope.yaml) |
 | `node_taint_unmet` | a workload on a tainted node pool does not tolerate the taint | [node_taint_unmet.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_taint_unmet.yaml) |
 | `package_digest_missing` | a frontend's web bundle names no sha256 digest | [package_digest_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/package_digest_missing.yaml) |
 | `parity_form` | a parity is not `{scopes, facts}` with at least two distinct scopes and one fact | [parity_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/parity_form.yaml) |
+| `part_block_removed` | a part writes `block`: a part names its `kind` alone, and the message names the kind to write | [part_block_removed.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/part_block_removed.yaml) |
 | `placement_form` | a scope placement has another form, such as both a host and a pool | [placement_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/placement_form.yaml) |
 | `port_kind_direction` | a port's kind does not fit its direction, such as an in port of a `use` kind | [port_kind_direction.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/port_kind_direction.yaml) |
 | `port_name_duplicate` | two ports of one workload have one name | [port_name_duplicate.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/port_name_duplicate.yaml) |
@@ -448,10 +472,10 @@ clone is checked with `--repositories`.
 | `single_point_of_failure` | a part whose failure fails a journey; a warning, a violation with `--strict` | [single_point_of_failure.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/single_point_of_failure.yaml) |
 | `socket_cross_scope` | a link reaches a unix socket port from outside the socket's scope | [socket_cross_scope.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/socket_cross_scope.yaml) |
 | `spread_single_instance` | a workload of one instance requires a spread | [spread_single_instance.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/spread_single_instance.yaml) |
-| `unknown_block` | a part's block is no block of the format | [unknown_block.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_block.yaml) |
+| `unknown_block` | a part's kind is no kind of the format, so it has no block | [unknown_block.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_block.yaml) |
 | `unknown_container` | an `in` or a `per` names a part that is not declared | [unknown_container.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_container.yaml) |
 | `unknown_contract` | a need or a `provides` names a contract that is neither in a pack nor named by the architecture | [unknown_contract.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_contract.yaml) |
-| `unknown_field` | a part or a link has a field its block does not declare | [unknown_field.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_field.yaml) |
+| `unknown_field` | a part or a link has a field its block or kind does not declare | [unknown_field.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_field.yaml) |
 | `unknown_link_parts` | a link names a part that is not declared | [unknown_link_parts.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_link_parts.yaml) |
 | `unknown_node_pool` | a workload names a node pool no `node_pool` part declares | [unknown_node_pool.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_node_pool.yaml) |
 | `unknown_parity_scope` | a parity names a scope no part declares | [unknown_parity_scope.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_parity_scope.yaml) |

@@ -205,7 +205,7 @@
           "object": "architecture.document.parts.archive",
           "status": "mapped",
           "to": "parts.archive",
-          "note": "an external dependency: never deployed, keeps its block",
+          "note": "an external dependency: never deployed, keeps the block of its source as its kind",
           "placement": "kept"
         },
         {
