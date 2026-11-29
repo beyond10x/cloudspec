@@ -13,7 +13,7 @@ format `cloudspec-weft-submission/1`:
 | member | what |
 |---|---|
 | `format` | `cloudspec-weft-submission/1` |
-| `architecture` | the `cloudspec-architecture/2` document as JSON (a bundle is translated first), with the `command`, the `environment` variables and the `environment_files` the binding's `programs` gives a part (`docs/layers/hosts.md` § Programs), and `engine: <player>` on each contract need and contract part whose player the binding names (the bullet on contract needs below); otherwise unchanged |
+| `architecture` | the `cloudspec-architecture/2` document as JSON (a bundle is translated first), with the `command`, the `environment` variables and the `environment_files` the binding's `programs` gives a part (`docs/layers/hosts.md` § Programs), and `engine: <player>` on each contract need and contract part whose player the binding names (the bullet on contract needs below), and on a process the `grants` of each variable from a secret, which leaves its `environment` (the bullet on secrets below); otherwise unchanged |
 | `binding` | the binding document as JSON (`--binding`, with a bundle's `runtimes.<role>`), else `null` |
 | `coverage` | the `cloudspec-coverage/1` report: the translation step of a bundle, then `generate weft` |
 | `digests` | `{architecture, binding}`: `sha256:<hex>` of the canonical JSON of each member, `null` included |
@@ -86,7 +86,7 @@ format `cloudspec-weft-submission/1`:
   a secret delivered as a variable is read after every entry, from a file of its own that the
   runtime writes with mode 0600 and removes when the process ends, so a delivered value wins over
   one of the same name in the files, and the binding names no path for it, `docs/layers/hosts.md`
-  § Programs; weft refuses such a variable today, `weft_secret_unsupported`),
+  § Programs; weft takes such a variable as a grant, the bullet on secrets below),
   `upgrade` (`restart`, or a reload: a second release sends the signal and the process keeps its
   process ID) and a `ready` check of kind `exec` (the node runs its command; the instance is
   Ready when it passes). `limits.open_files` is refused as a member
@@ -145,11 +145,34 @@ format `cloudspec-weft-submission/1`:
   key; `fixtures/weft/broken/contract_unbound.yaml` is refused for that rule alone. Which players
   weft holds is not checked here. A link to a contract part stays refused as written above (no
   served port carries it).
+- weft serves the runtime port `secret-store` with its own secret store: a client enters a
+  value under the secret's name in the scope, and the runtime delivers it to a part it is
+  granted to. A variable of a process from a secret, `<NAME>: {secret: <name>, key?: <key>}`,
+  maps to a grant of the secret to its part (`cloud.secrets.SecretGrant`, layer 6): the
+  submission writes it on the part in `architecture` as one entry of `grants`, `{secret:
+  <name>, mode: EnvVar, target: <NAME>, pin: Latest}`, and takes the variable out of the
+  part's `environment` (dropped when nothing is left), since weft passes each value of
+  `environment` on as its text. The secret is named by its name, a DNS label
+  (`cloud.secrets.SecretName`): one that is not is refused by the architecture check that runs
+  first (`secret_name_form`; `fixtures/weft/broken/secret_name_form.yaml`), so no submission is
+  written. The runtime delivers one grant per variable when an instance of the part starts:
+  it writes the value into a file of its own, mode 0600, read after every environment file,
+  and removes it when the process ends (`docs/layers/hosts.md` § Programs). The coverage entry
+  `parts.<part>.environment.<NAME>` maps to `cloud.secrets.SecretGrant mode EnvVar` and names
+  the secret and the grant's place, `grants[<i>]`. A variable that names a `key` maps with
+  loss: weft's secret holds one value, which the grant delivers whole. A variable of a service
+  or an agent from a secret stays refused (`weft_secret_variable_unsupported`), and so do an
+  entry of `secrets` (`weft_secret_keys_unsupported`) and a secret file
+  (`weft_secret_file_unsupported`); a process with either is refused as a part, below.
+  `fixtures/weft/model-gateway-host-secrets.yaml`, the host gateway with the credential of each
+  member of its pool as a variable from a secret, maps every part
+  (`fixtures/weft/model-gateway-host-secrets.submission.json`).
 - weft's apply route skips a part whose own entry `parts.<name>` is refused and no object inside
   it, so a process weft would run otherwise than written is refused as a part: without `run_as`
   (`weft_run_as_missing`; weft's `DefineWorkload` would answer `422` `run-as-missing`), under an
   isolation other than `none`, of a shape other than `daemon`, without a command, with a
-  variable from a secret (weft would pass the reference as its text), `per` a scope with no
+  secret weft does not deliver to it (an entry of `secrets` or a secret file:
+  `weft_process_secret_unsupported`; weft would run it without the secret), `per` a scope with no
   placement (`weft_per_unplaced`; weft would answer `422` `UnplacedPerScope` to the whole
   apply), with a host directory elsewhere than at its own path (`weft_mount_not_same`; `422`
   `MountNotSame` to the whole apply), with a placeholder where weft does not resolve it (a
@@ -183,7 +206,8 @@ format `cloudspec-weft-submission/1`:
   | `egress (unreadable, or naming no link)` | member | the egress claim; nothing enforces egress under isolation none |
   | `ports (activation: socket)` | part | the socket handed over at start |
   | `volumes (mount not same)` | part | the directory at the path the process reads |
-  | `environment (from a secret)` | part | a variable the command reads |
+  | `secrets (every key of a secret)` | part | every key of the secret the program reads |
+  | `secret_files` | part | the file the program reads the secret from |
   | `prestart (privileged)` | part | the privileged setup before the start |
   | `prestart (a placeholder weft does not resolve)` | part | a setup step on the path it names |
   | `run_as (a named user)` | part | the host user the process runs as |
@@ -212,7 +236,10 @@ format `cloudspec-weft-submission/1`:
   | `weft_socket_unsupported` | a unix socket or FIFO port of a service or an agent |
   | `weft_ess_system_unsupported` | a workload of kind `ess_system` (§ ESS systems) |
   | `weft_scope_pools_unsupported` | a scope that allows several node pools (`placement.pools`): weft reads one pool of a scope (`placement.pool`), so the scope would reach it unplaced |
-  | `weft_secret_unsupported` | a secret, a variable of an `environment` from a secret (and the process that names one, as a part), a secret file |
+  | `weft_secret_keys_unsupported` | an entry of `secrets`, a secret with every key: weft grants one value to one variable |
+  | `weft_secret_file_unsupported` | a secret file (`secret_files`) |
+  | `weft_secret_variable_unsupported` | a variable of an `environment` from a secret on a service, an agent or a frontend: weft delivers a secret to a host process alone |
+  | `weft_process_secret_unsupported` | a process with an entry of `secrets` or a secret file, which weft would run without the secret |
   | `weft_volume_unsupported` | a volume |
   | `weft_host_path_unsupported` | a host directory in the `volumes` of a service or an agent |
   | `weft_scratch_unsupported` | a scratch directory (§ Scratch directories) |

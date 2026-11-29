@@ -198,6 +198,9 @@ parts:
     run_as: {user: builder}
     environment:
       POOLD_TOKEN: {secret: pool-token}
+      POOLD_SIGNING: {secret: pool-signing, key: private}
+    secret_files:
+    - {secret: pool-token, key: token, path: /etc/poold/token}
   activated:
     kind: process
     in: host
