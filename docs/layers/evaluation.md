@@ -111,6 +111,13 @@ each `gate: false` and `status: simulated`: `cloud.throughput_rps` (direction `h
 `cloud.saturation` (utilisation), each `lower`. Each is answered over the architecture, per
 journey and per part.
 
+A KPI a contract declares (`kpis` of a contract document, § Contract documents and packs) is a row
+with `block` the contract, `status: planned`, `gate: false`, `reads` the event it is measured from
+(`<system>.<domain>.<event>` for a hosted contract, `<contract>.<event>` for a pack contract) and
+the unit of the contract: a runtime that plays the contract measures it, no command of cloudspec
+computes it. A contract with one row has a row for each of its KPIs (`credential_pool`,
+`model_endpoint`); a test fails otherwise.
+
 The counts of `cloudspec check --json` (`kpis`, the findings per rule, violations and warnings)
 are rows too, one per rule with the rule's name as `id`, `status: checked`, `block: architecture`,
 direction `lower` and `gate: false`: `valid` decides whether a document passes, not a count. A

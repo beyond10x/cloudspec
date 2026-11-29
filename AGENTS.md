@@ -116,7 +116,9 @@ new code is written before the specification of what it implements.
   the blocks), `status`, in a list `kpis`; metaspec reads it through its manifest's `kpis.path`.
   The `cloud.*` rows are `status: simulated`: `cloudspec simulate` computes them. One row per
   rule of the check, its name as `id`, is `status: checked`: the counts of `check --json`. A test
-  fails when a KPI either command reports has no row with a direction (`tests/kpis/`).
+  fails when a KPI either command reports has no row with a direction (`tests/kpis/`). A KPI of a
+  contract is a row with `block` the contract and `status: planned` (a runtime that plays the
+  contract measures it); a contract with one row has a row for each of its KPIs, `reads` its event.
 - `architectures/` (`cloudspec-architecture/2`): the hand-written architectures, composed
   documents (`parts`, each naming its `kind` alone, its block worked out from the kind; `links`,
   `border`, containment by `in` or `per`), one per file, `architectures/<name>.yaml`
