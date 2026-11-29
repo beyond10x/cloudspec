@@ -298,8 +298,18 @@ const HOLD: &str = "{exponential: 1}";
 fn a_session_refuses_a_held_part_without_capacity_and_a_hold_not_positive_by_rule() {
     let (code, r) = check_load(&fx(SESSIONS_LOAD), &fx(SESSIONS));
     assert_eq!(code, Some(0), "{r:#}");
-    let cases: [Case; 18] = [
+    let cases: [Case; 20] = [
         ("hold-fixed", &[(HOLD, "{fixed: 180}")], None),
+        (
+            "capacity-unlimited",
+            &[("sessions: 20", "sessions: unlimited")],
+            None,
+        ),
+        (
+            "capacity-word",
+            &[("sessions: 20", "sessions: endless")],
+            Some("load_form"),
+        ),
         (
             "hold-lognormal",
             &[(HOLD, "{lognormal: {median: 60, p99: 600}}")],

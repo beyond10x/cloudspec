@@ -114,6 +114,50 @@ fn with_capacity_to_spare_the_mean_held_is_rate_times_hold() {
 }
 
 #[test]
+fn an_unlimited_part_holds_rate_times_hold_and_refuses_none() {
+    let p = profile(
+        "sessions-unlimited",
+        &[("sessions: 20", "sessions: unlimited")],
+    );
+    let a = answer(&p, "1", &fx(SESSIONS));
+    assert_eq!(keys(&a["per_session"]), ["media"]);
+    assert_eq!(keys(&a["per_session"]["media"]), SESSION_KPIS);
+    let (mean, p95, max, refused) = held(&a, "media");
+    let want = LAMBDA * HOLD_S;
+    assert!(
+        (mean - want).abs() <= MEAN_SHARE * want,
+        "mean held {mean}, λ·h {want}"
+    );
+    assert_eq!(refused, 0.0, "an unlimited part refuses no session");
+    let q = poisson_quantile(want, 0.95);
+    assert!((p95 - q).abs() <= 1.0, "p95 held {p95}, Poisson {q}");
+    assert!(max > q, "max held {max}");
+    // Nothing is refused at a capacity no run reaches either: the same draws, the same bytes.
+    let big = profile(
+        "sessions-unlimited-big",
+        &[("sessions: 20", "sessions: 100000")],
+    );
+    assert_eq!(a, answer(&big, "1", &fx(SESSIONS)));
+    let page =
+        std::fs::read_to_string(crate::fixtures().join("../docs/layers/evaluation.md")).unwrap();
+    assert!(
+        page.contains("`sessions: unlimited`"),
+        "docs/layers/evaluation.md states the unlimited capacity"
+    );
+}
+
+#[test]
+fn the_answer_of_a_profile_with_a_session_capacity_keeps_its_bytes() {
+    // `fixtures/simulate/golden/sessions.json`, written first by the binary before a part could
+    // hold sessions without a limit, then by `task fixtures`.
+    let (code, out, err) = simulate(&["--load", &fx(SESSIONS_LOAD), "--seed", "1", &fx(SESSIONS)]);
+    assert_eq!(code, Some(0), "{out}{err}");
+    let want =
+        std::fs::read_to_string(crate::fixtures().join("simulate/golden/sessions.json")).unwrap();
+    assert_eq!(out, want, "sessions: the answer changed");
+}
+
+#[test]
 fn with_capacity_c_the_refused_share_is_erlang_b() {
     let a = answer(&fx(SESSIONS_LOAD), "1", &fx(SESSIONS));
     let (mean, p95, max, refused) = held(&a, "media");

@@ -4,7 +4,8 @@
 //! journey, part or route, to the query that measures it: opaque text with a free-text language
 //! label. cloudspec runs no query and names no engine. A `cloudspec-measured/1` snapshot holds
 //! the window it was measured in, the environment, the binding and the load profile it
-//! corresponds to, and per KPI either a value with its unit or why it was not measured.
+//! corresponds to, per KPI either a value with its unit or why it was not measured, and per figure
+//! without a KPI its gap or reason, with a value and its unit when one was measured.
 //!
 //! `cloudspec check` holds either document to its form (`kpi_binding_form`, `measured_form`), to
 //! the catalogue's ids (`kpi_unknown`) and a snapshot to the catalogue's units
@@ -363,12 +364,7 @@ pub fn measured(doc: &Value) -> Vec<Violation> {
             None => {}
             Some(n) if n.is_mapping() => {
                 for (name, gap) in entries(Some(n)) {
-                    if gap.as_str().is_none_or(|g| g.trim().is_empty()) {
-                        c.bad(
-                            &format!("{path}.no_field.{name}"),
-                            "the gap or the reason, a text",
-                        );
-                    }
+                    no_field(&mut c, &format!("{path}.no_field.{name}"), gap);
                 }
             }
             Some(_) => c.bad(
@@ -394,6 +390,82 @@ pub fn measured(doc: &Value) -> Vec<Violation> {
         );
     }
     c.out
+}
+
+/// One figure the load format has no field for, at `path`: its gap or reason, a text; or
+/// `{reason, value?, unit?}`, a figure measured before a KPI of the catalogue names it, its value
+/// a number with its unit, both or neither.
+fn no_field(c: &mut Found, path: &str, gap: &Value) {
+    if let Some(g) = gap.as_str() {
+        if g.trim().is_empty() {
+            c.bad(path, "the gap or the reason, a text");
+        }
+        return;
+    }
+    if !gap.is_mapping() {
+        c.bad(
+            path,
+            "the gap or the reason, a text, or {reason, value, unit}",
+        );
+        return;
+    }
+    c.fields(gap, path, &["reason", "value", "unit"]);
+    c.text(gap, "reason", &format!("{path}.reason"), true);
+    match (gap.get("value"), gap.get("unit")) {
+        (None, None) => {}
+        (Some(_), None) => c.bad(
+            &format!("{path}.unit"),
+            "required with a value, the unit of the value",
+        ),
+        (None, Some(_)) => c.bad(&format!("{path}.value"), "required with a unit, a number"),
+        (Some(v), Some(_)) => {
+            if !v.is_number() {
+                c.bad(&format!("{path}.value"), "a number");
+            }
+            c.text(gap, "unit", &format!("{path}.unit"), true);
+        }
+    }
+}
+
+/// A figure of a snapshot with a value and no KPI yet: a `no_field` figure with a `value`.
+pub struct NoKpi {
+    /// `None` for `overall`, else the kind of subject of [`SUBJECTS`] and its id.
+    pub kind: Option<&'static str>,
+    pub id: String,
+    pub name: String,
+    pub value: f64,
+    pub unit: String,
+    pub reason: String,
+}
+
+/// The figures of a snapshot with a value and no KPI yet, `overall` first, then by kind of
+/// subject in the order of [`SUBJECTS`].
+pub fn no_kpi(doc: &Value) -> Vec<NoKpi> {
+    let mut out = Vec::new();
+    let mut add = |kind: Option<&'static str>, id: &str, s: &Value| {
+        for (name, gap) in entries(s.get("no_field")) {
+            if let Some(value) = gap.get("value").and_then(Value::as_f64) {
+                let text = |k: &str| str_at(gap, &[k]).unwrap_or_default().to_owned();
+                out.push(NoKpi {
+                    kind,
+                    id: id.to_owned(),
+                    name: name.to_owned(),
+                    value,
+                    unit: text("unit"),
+                    reason: text("reason"),
+                });
+            }
+        }
+    };
+    if let Some(o) = doc.get("overall") {
+        add(None, "", o);
+    }
+    for (kind, _) in SUBJECTS {
+        for (id, s) in entries(doc.get(kind)) {
+            add(Some(kind), id, s);
+        }
+    }
+    out
 }
 
 /// The window of a snapshot.

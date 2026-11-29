@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-29T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:sessions-compare-and-figures",
+  "kind": "story",
+  "revision": 3,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "integ/60: gate12 exit 0; task check 695 Rust tests passed, site exit 0, check:ui step 84.5 s at load 4.85, ratchet clean"
+  }
+}
