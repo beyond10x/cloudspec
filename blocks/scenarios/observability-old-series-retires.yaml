@@ -1,0 +1,25 @@
+type: ess-scenario/6
+domain: cloud.observability
+scenario: observability-old-series-retires
+summary: A metric series of an instance stored before series carried a kind, a unit and their part's path has none of them, and the end of its instance retires it as before.
+arrange:
+  - instance: series
+    entity: cloud.observability.MetricSeries
+    setup:
+      identity: 00000000-0000-4000-8000-0000000062a1
+      fields: {name: http_requests_total, labels: {}, source: System, node_id: 00000000-0000-4000-8000-0000000062d1, instance_id: 00000000-0000-4000-8000-0000000062c1, scope_id: 00000000-0000-4000-8000-0000000000a1, registered_at: 2026-11-01T09:00:00Z}
+      state: Active
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.observability.RetireInstanceMetricSeries
+    actor: cloud.actors.ControlPlane
+    input: {instance_id: 00000000-0000-4000-8000-0000000062c1}
+    outcome: retired
+    events:
+      - event: cloud.observability.InstanceMetricSeriesRetired
+        payload: {instance_id: 00000000-0000-4000-8000-0000000062c1, retired: 1}
+      - event: cloud.observability.MetricSeriesRetired
+        payload: {metric_series_id: {$instance: series}}
+assert:
+  - view: cloud.observability.MetricSeriesIndex
+    contains: {metric_series_id: {$instance: series}, state: Retired}

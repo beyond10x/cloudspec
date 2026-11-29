@@ -1,0 +1,45 @@
+type: ess-scenario/6
+domain: cloud.observability
+scenario: observability-old-alert-rule-deleted
+summary: An alert rule stored when a rule named one series keeps that series and has no metric, path or labels; it is read with its series and deleted as before.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop}
+      state: Open
+  - instance: target
+    entity: cloud.observability.NotificationTarget
+    setup:
+      identity: 00000000-0000-4000-8000-0000000063c1
+      fields: {scope_id: 00000000-0000-4000-8000-0000000000a1, name: on-call, kind: Webhook, address: "https://hooks.example/on-call"}
+      state: Active
+  - instance: rule
+    entity: cloud.observability.AlertRule
+    setup:
+      identity: 00000000-0000-4000-8000-0000000063a1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        name: gateway-failures
+        metric_series_id: 00000000-0000-4000-8000-0000000063b1
+        aggregation: Sum
+        window: 5m
+        comparison: Above
+        threshold: 10.0
+        notification_target_id: 00000000-0000-4000-8000-0000000063c1
+      state: Active
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.observability.DeleteAlertRule
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input: {alert_rule_id: {$instance: rule}}
+    outcome: deleted
+    events:
+      - event: cloud.observability.AlertRuleDeleted
+        payload: {alert_rule_id: {$instance: rule}}
+assert:
+  - view: cloud.observability.AlertRules
+    params: {scope_id: {$instance: scope}}
+    contains: {alert_rule_id: {$instance: rule}, metric_series_id: 00000000-0000-4000-8000-0000000063b1, state: Deleted}

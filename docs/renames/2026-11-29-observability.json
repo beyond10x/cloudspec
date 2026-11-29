@@ -1,23 +1,7 @@
 [
   {
-    "old": "cloud.observability.ActiveAlertRules.metric_series_id",
-    "new": "cloud.observability.ActiveAlertRules.metric"
-  },
-  {
-    "old": "cloud.observability.AlertRule.metric_series_id",
-    "new": "cloud.observability.AlertRule.metric"
-  },
-  {
     "old": "cloud.observability.AlertRuleCreated.metric_series_id",
     "new": "cloud.observability.AlertRuleCreated.metric"
-  },
-  {
-    "old": "cloud.observability.AlertRuleIndex.metric_series_id",
-    "new": "cloud.observability.AlertRuleIndex.metric"
-  },
-  {
-    "old": "cloud.observability.AlertRules.metric_series_id",
-    "new": "cloud.observability.AlertRules.metric"
   },
   {
     "old": "cloud.observability.CreateAlertRule.metric_series_id",

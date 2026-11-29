@@ -43,6 +43,12 @@ new code is written before the specification of what it implements.
 - `docs/renames/`: one JSON list per change that renames or moves items of `blocks/`
   (`[{"old", "new"}]`, qualified names, sorted by old). `scripts/check-renames.sh` checks that each
   old name is gone and each new one exists; `scripts/test-renames.sh` proves its refusals.
+- `scripts/check-state.sh` (`task check:state`): every change of an entity or a type of `blocks/`
+  since its state baseline (the revision of the oldest state a runtime still holds) reads the rows
+  stored under it: an added field is Optional and its summary says what absent means on an old
+  row, no invariant is added, no field is removed or narrowed. It decides what `ess verify diff
+  --compatibility` rates `unknown` for history. A break moves the baseline in the same change.
+  `scripts/test-state.sh` proves its refusals on `scripts/fixtures/state/`.
 - `scripts/vendor.sh`: a renamed copy of the blocks for another system (identifiers and `wire:`
   names), with `cloud.lock`; `--exclude` leaves a file out and the lock records it.
   `scripts/test-vendor.sh` proves it.

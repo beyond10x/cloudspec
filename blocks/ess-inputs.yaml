@@ -210,3 +210,20 @@ scenarios:
   - scenarios/scope-open-platform.yaml
   - scenarios/scope-open-second-platform.yaml
   - scenarios/scope-open-platform-by-client.yaml
+  - scenarios/scope-old-row-not-platform.yaml
+  - scenarios/secrets-platform-create-in-old-scope.yaml
+  - scenarios/secrets-platform-grant-in-old-scope.yaml
+  - scenarios/credentials-old-rows-bind-and-count.yaml
+  - scenarios/credentials-old-session-records-request.yaml
+  - scenarios/observability-old-log-stream-closes.yaml
+  - scenarios/observability-old-series-retires.yaml
+  - scenarios/observability-old-alert-rule-deleted.yaml
+  - scenarios/credentials-step-grants-added-member-secret.yaml
+  - scenarios/credentials-step-revokes-retired-member-grant.yaml
+  - scenarios/credentials-step-keeps-grant-of-rejected-member.yaml
+  - scenarios/credentials-step-no-grant-provider-not-ready.yaml
+  - scenarios/credentials-step-grants-once-provider-ready.yaml
+  - scenarios/credentials-deliver-member-secret-not-platform.yaml
+  - scenarios/credentials-deliver-member-secret-not-platform-part.yaml
+  - scenarios/secrets-platform-grant-by-platform-not-platform-secret.yaml
+  - scenarios/secrets-platform-grant-by-platform-in-old-scope.yaml

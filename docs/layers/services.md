@@ -14,8 +14,8 @@ and `cloudspec simulate` once it runs ESS, run the same specification.
 
 | item | what |
 |---|---|
-| `Member` | one credential for one model: `secret`, the secret that holds it, by name (`cloud.secrets.SecretName`, layer 6), never a value; `model`; `live`, the sessions bound to it; `cap`, the most it takes; `remaining`, the tokens left in the window as the provider last reported them, less what sessions ended since spent; `resets_at`, when the window ends; `provider_id`, the provider that contributed it, when one did; `counted`, false for a member shared with callers outside the pool, which counts in no usable figure; `in_flight_cap`, the requests in flight it takes at most; `windows`, its limit windows as last reported (`LimitWindow`: `name`, `length`, `used_percent`, `resets_at`, `limited_until` while the window limits it, `model` when the window limits one model only), with `weekly_used_percent` and `limited_until` beside them; `last_outcome` and `last_model` of the last request it took. `Active`, `LoginRequired` with `login_retry_at`, `Rejected` with `rejected_reason` (`expired`, `revoked`, `unauthorized`, `other`) and `rejected_at`, or `Retired` (terminal) |
-| `Session` | a caller's session for one model: `Pending`, `Held` until `held_until`, `Bound` to `member_id` since `used_at`, or `Ended` with `tokens_spent`, `invocations_spent` and `ended_reason` (`ended`, `expired`, `credential_rejected`); `attempts` and `rebinds` of its requests summed, and `queue_wait_ms`, `last_model`, `last_ttfb_ms` and `last_seen` of its last request |
+| `Member` | one credential for one model: `secret`, the secret that holds it, by name (`cloud.secrets.SecretName`, layer 6), never a value; `model`; `live`, the sessions bound to it; `cap`, the most it takes; `remaining`, the tokens left in the window as the provider last reported them, less what sessions ended since spent; `resets_at`, when the window ends; `provider_id`, the provider that contributed it, when one did; `counted`, false for a member shared with callers outside the pool, which counts in no usable figure (absent on a member added before the field, read as true); `in_flight_cap`, the requests in flight it takes at most; `windows`, its limit windows as last reported (`LimitWindow`: `name`, `length`, `used_percent`, `resets_at`, `limited_until` while the window limits it, `model` when the window limits one model only), with `weekly_used_percent` and `limited_until` beside them; `last_outcome` and `last_model` of the last request it took. `Active`, `LoginRequired` with `login_retry_at`, `Rejected` with `rejected_reason` (`expired`, `revoked`, `unauthorized`, `other`) and `rejected_at`, or `Retired` (terminal) |
+| `Session` | a caller's session for one model: `Pending`, `Held` until `held_until`, `Bound` to `member_id` since `used_at`, or `Ended` with `tokens_spent`, `invocations_spent` and `ended_reason` (`ended`, `expired`, `credential_rejected`); `attempts` and `rebinds` of its requests summed (absent on a session opened before them, read as 0), and `queue_wait_ms`, `last_model`, `last_ttfb_ms` and `last_seen` of its last request |
 | `AddMember` | the operator adds an `Active` member (`cloud.actors.ClusterOperator`), `counted` or shared, with `provider_id` when a provider contributes it: refused unless that provider is `Ready` and contributes `credentials` ([Providers](platform.md#providers)) |
 | `RequireLogin`, `CompleteLogin` | a gateway records that the provider asks for a new login of a member's credential, `Active` to `LoginRequired` with `login_retry_at` (`MemberNotActive` otherwise; its bound sessions stay), and that the login was renewed, back to `Active` (`LoginNotRequired` otherwise) |
 | `QueueRequest`, `StartRequest`, `RecordRequest` | a gateway queues a request of a session (`SessionEnded` for an ended one), starts it on the member the session is bound to after its queue wait (`NotBound` otherwise), and records how it ended: `outcome` (`ok`, `refused`, `throttled`, `unauthorized`, `failed`), attempts, rebinds, queue wait, time to first byte and duration; events `RequestQueued`, `RequestStarted`, `RequestRecorded` |
@@ -27,6 +27,8 @@ and `cloudspec simulate` once it runs ESS, run the same specification.
 | `Members`, `Sessions` | the views of both, each with its `state` (§ Reading the pool) |
 | `Capacity` | one row per model over its `Active` members, with the usable figures (§ Reading the pool) |
 | `PendingSessions` | the Pending sessions only, `session_id` and `model`: the view of the pool's level step |
+| `MemberDelivery`, `DeliverMemberSecret` | the operator names the part of the platform a member's secret is granted to: `grantee` (its workload identity), `delivery` (`File` or `EnvVar`), `target` and `grant_id`, the identity of the grant the platform writes (§ A member's secret) |
+| `MemberDeliveries`, `UngrantedDeliveries`, `RetiredGrants` | every such record; the records the grant step works on; the records whose member is `Retired` and whose grant is still `Active`, which the revoke step works on |
 
 `BindSession` picks the member with an ordered related head inside the command, among the
 `Active` members only, so a rejected, retired or login-required member takes no new session:
@@ -78,6 +80,39 @@ writes it back. The member is the subject of both commands, and the session is m
 its identity, because an ESS outcome writes a computed value only on its subject (an effect on
 another row takes a literal or an input); so the caller names the member it was bound to. `CountSession` and `RecordLimit` stay: one counts a bound session, the
 other records the limit and reset a provider reports, never a quota a session spent.
+
+### A member's secret
+
+A member names its secret, a Platform secret ([Secrets](../secrets.md#a-members-secret)), and
+the part that forwards with its credential needs that secret. The members a provider contributes
+come and go while the pool runs, so no architecture part and no binding grants their secrets; the
+platform does:
+
+- The operator sends `DeliverMemberSecret {delivery_id, grant_id, member_id, secret, grantee,
+  delivery, target}` once per member and part: the part that holds the pool's sessions, how it
+  takes a secret and where. The target is derived from the member id: as a file
+  `/etc/credential-pool/members/<member id>`, as a variable `CREDENTIAL_` and the 32 hex digits
+  of the member id upper-case, without `-`. It is refused, by name, for a target the grant would
+  not admit, a member never added (`NoSuchMember`) or `Retired`, a secret that is not the member's
+  (`SecretNotMembers`), a secret that is not an active Platform secret of the platform's scope
+  (`secret-not-platform`, `cloud.secrets.NotPlatformSecret`), a part that no defined workload of
+  that scope is (`grantee-not-platform-part`), a part or grant identity named already
+  (`DeliveryTaken`), and a target another record or an active grant of the part delivers to
+  (`cloud.secrets.TargetTaken`).
+- A level step of component `credential-pool` runs `cloud.secrets.GrantPlatformSecret` as
+  `cloud.actors.ControlPlane` once per row of `UngrantedDeliveries`: a record whose member is
+  `Active`, whose provider is `Ready` or absent, and whose grant does not exist yet. The grant
+  follows `latest` and carries the record's `grant_id`, so the row leaves the view.
+- A `Rejected` member keeps its grant: a replaced value reaches the part when the member is
+  reinstated. A second level step runs `cloud.secrets.RevokePlatformGrant` once per row of
+  `RetiredGrants`, so the grant of a `Retired` member is revoked.
+
+What ESS 0.99.18 does not let the block say is written as an open point beside it: the target
+rule above is the operator's, since no ESS value composes a text from an identity; each member
+names its part on its own record, since a view has one source and reads another row only through
+a reference of its own; and a record whose secret was deleted or whose part was retired after it
+was made stays in `UngrantedDeliveries`, refused by the grant: a runtime retries it every period,
+the interpreter stops at 64 rounds.
 
 ### Reading the pool
 

@@ -54,6 +54,10 @@ actors:
       - cloud.credentials.Members
       - cloud.credentials.Sessions
       - cloud.credentials.Capacity
+      # (story:member-secret-grants) names the part of the platform a member's secret is granted
+      # to, and reads those records.
+      - cloud.credentials.DeliverMemberSecret
+      - cloud.credentials.MemberDeliveries
       # builds (story:build-pool-block): the operator opens a build pool, adds or takes away the
       # slots of a machine that joins or leaves it, and reads the pool and its jobs.
       - cloud.builds.OpenPool
@@ -412,3 +416,13 @@ actors:
       # story:providers-register: the runtime reports whether a provider's credential works.
       - cloud.providers.VerifyProvider
       - cloud.providers.RecordProviderFailing
+      # story:state-compatible-fields: when an instance ends, the runtime closes its log streams
+      # and retires its metric series, old rows among them.
+      - cloud.observability.CloseInstanceLogStreams
+      - cloud.observability.RetireInstanceMetricSeries
+      # story:member-secret-grants: the level steps of component credential-pool grant a member's
+      # Platform secret to the part named for it and revoke the grant once the member is retired.
+      - cloud.secrets.GrantPlatformSecret
+      - cloud.secrets.RevokePlatformGrant
+      - cloud.credentials.UngrantedDeliveries
+      - cloud.credentials.RetiredGrants

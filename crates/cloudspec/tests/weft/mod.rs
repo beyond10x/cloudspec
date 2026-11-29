@@ -1643,6 +1643,40 @@ fn a_variable_from_a_secret_of_a_host_process_maps_to_a_grant_of_the_secret_to_i
     );
 }
 
+/// `story:member-secret-grants`: `generate weft` writes no grant for a member of the credential
+/// pool. A grant of the submission comes from a variable of a host process from a secret alone;
+/// the members a provider contributes are rows of the running pool, and the runtime's platform
+/// grants each member's secret to the part named for it (the level steps of component
+/// `credential-pool`, `docs/layers/services.md` § Credential pool). So the pool's part, and every
+/// part without such a variable, carries no `grants`, with or without the gateway's variables.
+#[test]
+fn generate_weft_writes_no_grant_for_a_member_of_the_credential_pool() {
+    for (name, from, granted) in [
+        (
+            "weft-pool-no-grant",
+            fx("architectures/model-gateway-host.yaml"),
+            vec![],
+        ),
+        ("weft-pool-no-grant-secrets", fx(SECRETS), vec!["gateway"]),
+    ] {
+        let (run, _, doc) = weft(name, &["--from", &from, "--binding", &fx(PROGRAMS)]);
+        assert_eq!(
+            run.status.code(),
+            Some(0),
+            "{name}: {}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        let parts = doc["architecture"]["parts"].as_object().unwrap();
+        assert!(parts.contains_key("pool"), "{name}: the pool is a part");
+        let with: Vec<&str> = parts
+            .iter()
+            .filter(|(_, p)| p.get("grants").is_some())
+            .map(|(n, _)| n.as_str())
+            .collect();
+        assert_eq!(with, granted, "{name}: the parts with grants");
+    }
+}
+
 /// `weft_secret_unsupported` is gone: every secret form weft does not deliver is refused under a
 /// name of its own (an entry of `secrets` as `weft_secret_keys_unsupported`, a secret file as
 /// `weft_secret_file_unsupported`, a variable of a container workload as

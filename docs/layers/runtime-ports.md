@@ -69,6 +69,8 @@ same name; `every` is the polling period a runtime may use.
 |---|---|---|---|---|
 | `control` | `cloud.scheduling.ScaleRequestsOfFailedPools` | `cloud.scheduling.RecordScaleRefused` | `cloud.actors.ControlPlane` | `PT5S` |
 | `credential-pool` | `cloud.credentials.PendingSessions` | `cloud.credentials.BindSession` | `cloud.actors.Instance` | `PT1S` |
+| `credential-pool` | `cloud.credentials.UngrantedDeliveries` | `cloud.secrets.GrantPlatformSecret` | `cloud.actors.ControlPlane` | `PT5S` |
+| `credential-pool` | `cloud.credentials.RetiredGrants` | `cloud.secrets.RevokePlatformGrant` | `cloud.actors.ControlPlane` | `PT5S` |
 | `build-pool` | `cloud.builds.QueuedJobs` | `cloud.builds.AdmitJob` | `cloud.actors.Instance` | `PT1S` |
 | `build-pool` | `cloud.builds.RecheckJobs` | `cloud.builds.RequeueJob` | `cloud.actors.Instance` | `PT1S` |
 | `build-pool` | `cloud.builds.DueJobs` | `cloud.builds.KillJob` | `cloud.actors.Instance` | `PT1S` |
@@ -77,7 +79,10 @@ same name; `every` is the polling period a runtime may use.
   whose machine the provider could not make is refused with the provider's reason.
 - **Credential pool** ([8. Services](services.md#credential-pool)): a Pending session is bound to
   an active member, or held until the earliest reset of one (with no reset to wait for when the
-  model has no active member), with no bind call.
+  model has no active member), with no bind call. The platform grants the Platform secret of
+  each `Active` member, whose provider is `Ready` or absent, to the part named for it, and
+  revokes the grant once the member is `Retired`, with no grant or revoke call
+  ([A member's secret](services.md#a-members-secret)).
 - **Build pool** ([8. Services](services.md#build-pool)): a queued job is admitted in arrival order
   or moved to Waiting, a waiting job marked for a recheck goes back to the queue, and a running job
   marked by the periodic step is killed once its deadline has passed, or unmarked.
@@ -96,13 +101,14 @@ runs every level step once per row its view answers, and the rounds end at the f
 which no view answers a row. A command that refuses a row leaves the row in its view, so the
 interpreter stops after 64 rounds (`STEP_ROUNDS`) with an unsupported answer that names the bound
 and the views, never a silent stop. Each view above therefore holds only rows its command moves
-out: a refused scale request is `Refused`, a Pending session is `Bound` or `Held`, a queued job
+out: a refused scale request is `Refused`, a Pending session is `Bound` or `Held`, a member's
+secret is granted under the identity its record names or that grant is revoked, a queued job
 `Running` or `Waiting`, a marked waiting job `Queued` and a marked running job `Killed` or
 unmarked. The scenarios `infrastructure-machine-failed-refuses-scale`,
 `infrastructure-machine-failed-keeps-scale-down`, `credentials-step-*`,
 `credentials-bind-again-after-end` and the `builds-*` scenarios of admission, release, resize,
-disk and kill (`task check:spec`) send no refusal, bind, admission, requeue or kill; the steps
-answer. A step's events are not claimed in the scenario step that started
+disk and kill (`task check:spec`) send no refusal, bind, grant, revoke, admission, requeue or
+kill; the steps answer. A step's events are not claimed in the scenario step that started
 it: the scenarios read the outcome through the views.
 
 A runtime that serves `blocks/` runs each step or writes the record below for it. The ESS

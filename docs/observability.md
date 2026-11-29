@@ -63,6 +63,11 @@ Changes to `observability` (by story, not in this note):
   `LogStream` and `MetricSeries`, so a series of a part is found across its instances.
   `AlertRule` then selects by name, path and labels instead of one `metric_series_id`.
 - A new entity `TraceStream`: the traces of one part, keyed by its path.
+- A row stored before these fields reads: `kind`, `unit` and `path` are Optional and no invariant
+  demands them, so an old stream or series has none and closes or retires as before; an old
+  `AlertRule` keeps its one `metric_series_id` and has no `metric`, `path` or `labels`.
+  `OpenLogStream`, both commands that register a series and `CreateAlertRule` require them on
+  every new row.
 
 | field | type | what |
 |---|---|---|
