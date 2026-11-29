@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-29T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:ess-files-no-symlinks",
+  "kind": "story",
+  "revision": 3,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "integ/62: gate12 exit 0; 712 Rust tests passed, site exit 0, check:ui step 78.0 s at load 3.28, ratchet clean"
+  }
+}
