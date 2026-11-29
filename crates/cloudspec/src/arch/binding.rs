@@ -14,7 +14,9 @@
 //!   binding's `certificates` names none;
 //! - `binding_unknown_part`: a part the binding names that the architecture lacks (in
 //!   `sessions[].part`, `certificates`, `grants.host_network`, `image_build.images`,
-//!   `local_images`, `programs`), or a port of `sessions[].port` the part does not declare.
+//!   `local_images`, `programs`, `ess_runtime`), or a port of `sessions[].port` the part does not
+//!   declare. An `ess_runtime` entry of a part that is no `ess_system` part is no unknown part:
+//!   `generate kubernetes` reports it as a loss.
 //!
 //! The program of a part (`programs: {<part>: {command: [<argv>...], environment?: {<NAME>:
 //! <string>}, environment_files?: [<path>...]}}`, `docs/layers/hosts.md` § Programs), each entry
@@ -502,7 +504,7 @@ fn certificate(
 
 /// `binding_unknown_part`: each part, and each session port, the binding names that the
 /// architecture lacks, in the order of the binding's sections: `sessions`, `certificates`,
-/// `grants.host_network`, `image_build.images`, `local_images`, `programs`.
+/// `grants.host_network`, `image_build.images`, `local_images`, `programs`, `ess_runtime`.
 fn unknown_parts(c: &mut Checker, parts: &[(&str, &Value)], binding: &Value) {
     let mut named: Vec<(String, String, Option<String>, String)> = Vec::new();
     for (i, s) in seq(binding.get("sessions")).iter().enumerate() {
@@ -553,6 +555,9 @@ fn unknown_parts(c: &mut Checker, parts: &[(&str, &Value)], binding: &Value) {
     }
     for (k, _) in entries(binding.get("programs")) {
         keys.push((format!("binding.programs.{k}"), k.into()));
+    }
+    for (k, _) in entries(binding.get("ess_runtime")) {
+        keys.push((format!("binding.ess_runtime.{k}"), k.into()));
     }
     for (at, part) in keys {
         if !parts.iter().any(|(n, _)| *n == part) {

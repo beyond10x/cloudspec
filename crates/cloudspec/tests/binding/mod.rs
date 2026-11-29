@@ -261,6 +261,46 @@ fn a_binding_that_names_a_part_the_architecture_lacks_is_refused_by_name() {
 }
 
 #[test]
+fn an_ess_runtime_entry_for_a_part_the_architecture_lacks_is_refused_by_name() {
+    let dir = scratch("unknown-ess");
+    let arch = session_arch();
+    let b = write(
+        &dir,
+        "b.yaml",
+        "binding: a\narchitecture: minimal\nsessions:\n- {part: api, port: call, transport: media_bridge}\nprograms:\n  revenant: {command: [run]}\ness_runtime:\n  ghoul: {port: 1}\n",
+    );
+    let (code, r) = check(&arch, Some(&b));
+    assert_eq!(code, Some(1), "{r:#}");
+    // The rule, the part as the binding names it, and the path of the key the message opens with.
+    let got: Vec<(String, String, String)> = found(&r)
+        .into_iter()
+        .zip(messages(&r))
+        .map(|((rule, subject, _), m)| (rule, subject, m.split(": ").next().unwrap().to_owned()))
+        .collect();
+    let want: Vec<(String, String, String)> = [
+        ("revenant", "binding.programs.revenant"),
+        ("ghoul", "binding.ess_runtime.ghoul"),
+    ]
+    .iter()
+    .map(|(s, p)| ("binding_unknown_part".into(), (*s).into(), (*p).into()))
+    .collect();
+    assert_eq!(got, want, "{r:#}");
+    assert!(
+        messages(&r)[1].starts_with("binding.ess_runtime.ghoul: ghoul is no part"),
+        "{r:#}"
+    );
+    // A part the architecture has, though no ess_system part, is no unknown part here: generate
+    // reports such an entry as a loss.
+    let b = write(
+        &dir,
+        "known.yaml",
+        "binding: a\narchitecture: minimal\nsessions:\n- {part: api, port: call, transport: media_bridge}\ness_runtime:\n  api: {port: 1}\n",
+    );
+    let (code, r) = check(&arch, Some(&b));
+    assert_eq!(code, Some(0), "{r:#}");
+}
+
+#[test]
 fn the_text_answer_lists_the_binding_rules_and_says_when_they_did_not_run() {
     let arch = session_arch();
     let out = run(&["check", &arch]);

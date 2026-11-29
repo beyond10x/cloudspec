@@ -47,3 +47,35 @@ A part of an architecture names this block with `kind:`.
 |---|---|---|---|
 | `queue.backlog_depth` | `enqueue` | gauge | messages |
 
+## `runner`
+
+Pack `core`, version 2, [`contracts/core/runner.yaml`](https://example.org/demo/tree/main/contracts/core/runner.yaml).
+
+A runner runs one job at a time; it answers its health paths without a caller and every other call only from a trusted caller.
+
+### Operations
+
+| operation | what | refusals | events |
+|---|---|---|---|
+| `start` | start one job | `busy` |  |
+
+### Probes
+
+A player answers each check on its path without a caller.
+
+| check | path |
+|---|---|
+| `alive` | `/healthz` |
+| `startup` | `/started` |
+
+### Trusted caller
+
+A player accepts every other call only from a trusted caller, by this protocol; the binding names the caller header and the secret header.
+
+| field | what |
+|---|---|
+| `caller` | required `subject`; optional `scope`, `level`. The caller header holds one JSON object with subject and, when present, scope and level, for example {"subject": "demo.Clerk", "scope": "s-1"}. |
+| `secret` | The secret header holds the shared key of the runner and its gateway. |
+| `refusal` | status 401: A call without both headers is refused and changes nothing. |
+| `proxy` | The gateway in front of the runner strips both headers from each client request and sets them itself. |
+
