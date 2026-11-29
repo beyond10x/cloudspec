@@ -118,7 +118,8 @@ Reaching the parts:
   [Endpoints at a node's address](layers/edge.md#endpoints-at-a-nodes-address),
   [Host network](layers/edge.md#host-network).
 - [8. Services](layers/services.md): managed services by name;
-  [Credential pool](layers/services.md#credential-pool).
+  [Credential pool](layers/services.md#credential-pool),
+  [Reading the pool](layers/services.md#reading-the-pool).
 
 The composition and above:
 
