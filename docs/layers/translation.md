@@ -3,6 +3,12 @@
 - **11 translation**: translators, sources, translations and their coverage, plans, releases,
   drift (`epic:translation`, `epic:ingestion`). A translator keeps every contract need, its
   constraints and its floor unchanged.
+- A name of a source the format does not admit is written under a name derived from it, the
+  same every time, and the coverage entry of that object maps with loss and carries `renamed:
+  {kind, original, label}`. Two names that would give one derived name are refused by name. A
+  refused object is left out and the rest is written; only a result the check refuses as a whole
+  writes nothing. The one such mapping today: a Secret name of rendered Kubernetes manifests
+  ([Secret names](kubernetes-manifests.md#secret-names)).
 
 ## 11. Weft submission
 

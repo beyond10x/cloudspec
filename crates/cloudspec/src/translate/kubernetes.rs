@@ -61,11 +61,15 @@
 //!   the address; the cluster's resolver is no link; an ingress rule on UDP `port` to `endPort`
 //!   makes the container's UDP ports of that run one `udp_range`;
 //! - a ConfigMap, a Secret and a ServiceAccount are listed with the workloads that read them; a
-//!   Secret's values are never read.
+//!   Secret's values are never read. A Secret name that is no DNS label (a dot, over 63
+//!   characters) is written under its label ([`secret_label`], `story:translate-secret-names`,
+//!   `docs/layers/kubernetes-manifests.md` § Secret names), the Secret's entry a loss with
+//!   `renamed`; two names of one label in a namespace are refused (`secret_name_collision`) and
+//!   no reference to either is written.
 //!
 //! Every object is listed in the coverage report, and every field of a pod this slice does not
-//! read as a loss by its path. A refused object stops the run with exit 1. The same input gives the
-//! same bytes.
+//! read as a loss by its path. A refused object is left out and the run exits 1. The same input
+//! gives the same bytes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -367,6 +371,48 @@ struct Workload<'a> {
     at_node: Vec<String>,
     /// The served ports a Service fronts: number and UDP.
     fronted: BTreeSet<(u64, bool)>,
+    /// Each Secret the workload names, in the order written, with its coverage entry.
+    secret_refs: Vec<SecretRef>,
+}
+
+/// Where a workload names a Secret: `secrets` (an `envFrom`), a variable of `environment` or an
+/// entry of `secret_files`.
+enum SecretSite {
+    From,
+    Env(String),
+    File,
+}
+
+/// A Secret a workload names, as in the source, and the index of the coverage entry of the
+/// reference.
+struct SecretRef {
+    name: String,
+    entry: usize,
+    site: SecretSite,
+}
+
+/// What a Secret name of the source is written as (`story:translate-secret-names`).
+enum SecretLabel {
+    /// A DNS label: written as it is.
+    Kept,
+    /// Written under the derived label.
+    Renamed(String),
+    /// Refused by name; no reference to it is written.
+    Refused { rule: &'static str, note: String },
+}
+
+/// The label of a Secret name: dots become `-`, and a name still over 63 characters is cut to 54
+/// characters, `-` and the first 8 hex digits of the SHA-256 of the original name. A name that is
+/// a DNS label already is its own label.
+fn secret_label(name: &str) -> String {
+    let dashed = name.replace('.', "-");
+    if dashed.chars().count() <= 63 {
+        return dashed;
+    }
+    let digest = crate::yaml::sha256(name.as_bytes());
+    let hex = digest.trim_start_matches("sha256:");
+    let head: String = dashed.chars().take(54).collect();
+    format!("{head}-{}", &hex[..8])
 }
 
 /// Who reads a ConfigMap, a Secret, a ServiceAccount or a claim: `(kind, namespace, name)` to the
@@ -397,6 +443,10 @@ struct Tr<'a> {
     pools: Option<Vec<(String, String)>>,
     /// The namespace of the objects that name none.
     namespace: String,
+    /// What each Secret a workload names is written as, by namespace and name.
+    secret_labels: BTreeMap<(String, String), SecretLabel>,
+    /// The Secret objects of the input, by namespace and name.
+    secret_objects: BTreeSet<(String, String)>,
 }
 
 /// The architecture of the objects and the coverage step. `name` is the architecture's name.
@@ -424,6 +474,8 @@ pub fn translate(
         services: BTreeMap::new(),
         host_network: Vec::new(),
         endpoints: Vec::new(),
+        secret_labels: BTreeMap::new(),
+        secret_objects: BTreeSet::new(),
     };
     let table = kinds::get()?;
     t.step.mapped(
@@ -543,12 +595,14 @@ pub fn translate(
     for o in group("resources.volume") {
         t.claim(o);
     }
+    t.secret_names();
     for o in group("workloads.service.environment") {
         t.used(o, "ConfigMap");
     }
     for o in group("workloads.service.secrets") {
         t.used(o, "Secret");
     }
+    t.secrets_not_given();
     for o in group("workloads.service.needs") {
         t.used(o, "ServiceAccount");
     }
@@ -603,6 +657,192 @@ impl<'a> Tr<'a> {
             .entry((kind.into(), ns.into(), name.into()))
             .or_default()
             .push((part.into(), how.into()));
+    }
+
+    /// The Secret `name` the workload names at `site`, its reference the coverage entry pushed
+    /// last.
+    fn secret_ref(&self, w: &mut Workload, name: &str, site: SecretSite) {
+        w.secret_refs.push(SecretRef {
+            name: name.to_owned(),
+            entry: self.step.entries.len().saturating_sub(1),
+            site,
+        });
+    }
+
+    /// The Secret names the workloads name, per namespace (`story:translate-secret-names`): a
+    /// DNS label is written as it is, any other name under its label ([`secret_label`]). Two
+    /// names of one label are refused by name (`secret_name_collision`), and a name with no
+    /// label that is a DNS label (`secret_name_form`); no reference to a refused name is
+    /// written, and each such reference maps with loss. Every other reference is written under
+    /// the label.
+    fn secret_names(&mut self) {
+        let mut by_label: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+        for (kind, ns, name) in self.uses.keys() {
+            if kind == "Secret" {
+                by_label
+                    .entry((ns.clone(), secret_label(name)))
+                    .or_default()
+                    .push(name.clone());
+            }
+        }
+        for ((ns, label), originals) in by_label {
+            let all = originals.join(", ");
+            for o in &originals {
+                let l = if !crate::config::secret_name(&label) {
+                    SecretLabel::Refused {
+                        rule: "secret_name_form",
+                        note: format!("Secret {o}: its label {label} (dots to `-`, cut to 63 characters) is no DNS label either; no reference to it is written"),
+                    }
+                } else if originals.len() > 1 {
+                    SecretLabel::Refused {
+                        rule: "secret_name_collision",
+                        note: format!("Secrets {all} of namespace {ns} give one label {label}: a label names one Secret, so no reference to either is written"),
+                    }
+                } else if label != *o {
+                    SecretLabel::Renamed(label.clone())
+                } else {
+                    SecretLabel::Kept
+                };
+                self.secret_labels.insert((ns.clone(), o.clone()), l);
+            }
+        }
+        let labels = &self.secret_labels;
+        let step = &mut self.step;
+        for w in &mut self.workloads {
+            let pp = format!("parts.{}", w.part);
+            let ns = w.ns.clone();
+            let written = |name: &str| match labels.get(&(ns.clone(), name.to_owned())) {
+                Some(SecretLabel::Renamed(l)) => Ok(l.clone()),
+                Some(SecretLabel::Refused { rule, .. }) => Err(*rule),
+                _ => Ok(name.to_owned()),
+            };
+            let mut file = 0;
+            let mut files = Vec::new();
+            let mut secrets = Vec::new();
+            for r in &w.secret_refs {
+                let label = match written(&r.name) {
+                    Ok(l) => l,
+                    Err(rule) => {
+                        step.unwritten(
+                            r.entry,
+                            &format!("Secret {} is refused ({rule}): not written", r.name),
+                        );
+                        if let SecretSite::File = r.site {
+                            file += 1;
+                        }
+                        continue;
+                    }
+                };
+                match &r.site {
+                    SecretSite::From => secrets.push(s(&label)),
+                    SecretSite::Env(k) => {
+                        if let Some(Value::Mapping(v)) =
+                            w.m.get_mut("environment")
+                                .and_then(|e| e.as_mapping_mut())
+                                .and_then(|e| e.get_mut(k.as_str()))
+                        {
+                            v.insert(s("secret"), s(&label));
+                        }
+                    }
+                    SecretSite::File => {
+                        let at = seq(w.m.get("secret_files")).get(file).cloned();
+                        if let Some(Value::Mapping(mut f)) = at {
+                            f.insert(s("secret"), s(&label));
+                            step.retarget(r.entry, &format!("{pp}.secret_files[{}]", files.len()));
+                            files.push(Value::Mapping(f));
+                        }
+                        file += 1;
+                    }
+                }
+            }
+            let mut drop_env = Vec::new();
+            for r in &w.secret_refs {
+                if let (SecretSite::Env(k), Err(_)) = (&r.site, written(&r.name)) {
+                    drop_env.push(k.clone());
+                }
+            }
+            if let Some(env) = w.m.get_mut("environment").and_then(|e| e.as_mapping_mut()) {
+                for k in &drop_env {
+                    env.remove(k.as_str());
+                }
+            }
+            if w.m
+                .get("environment")
+                .and_then(Value::as_mapping)
+                .is_some_and(Mapping::is_empty)
+            {
+                w.m.remove("environment");
+            }
+            if w.m.contains_key("secrets") {
+                if secrets.is_empty() {
+                    w.m.remove("secrets");
+                } else {
+                    w.m.insert(s("secrets"), list(secrets));
+                }
+            }
+            if w.m.contains_key("secret_files") {
+                if files.is_empty() {
+                    w.m.remove("secret_files");
+                } else {
+                    w.m.insert(s("secret_files"), list(files));
+                }
+            }
+        }
+    }
+
+    /// The Secrets a workload names that the input does not hold and that are written under a
+    /// label, or refused: one entry each, by namespace and name.
+    fn secrets_not_given(&mut self) {
+        let mut out = Vec::new();
+        for ((ns, name), l) in &self.secret_labels {
+            if matches!(l, SecretLabel::Kept)
+                || self.secret_objects.contains(&(ns.clone(), name.clone()))
+            {
+                continue;
+            }
+            out.push((ns.clone(), name.clone()));
+        }
+        for (ns, name) in out {
+            let id = format!("Secret {ns}/{name}");
+            let users = self
+                .uses
+                .get(&("Secret".into(), ns.clone(), name.clone()))
+                .cloned()
+                .unwrap_or_default();
+            let who: Vec<String> = users.iter().map(|(w, h)| format!("{w} ({h})")).collect();
+            let parts: BTreeSet<String> = users.iter().map(|(w, _)| format!("parts.{w}")).collect();
+            let to = parts.into_iter().collect::<Vec<_>>().join(", ");
+            let named = format!(
+                "not in the input, by name, never a value: named by {}",
+                who.join(", ")
+            );
+            self.secret_entry(&id, &ns, &name, &to, &named);
+        }
+    }
+
+    /// The entry of the Secret `name` of namespace `ns`, object `id`, named by the parts `to`:
+    /// mapped, mapped with loss under its label, or refused by name.
+    fn secret_entry(&mut self, id: &str, ns: &str, name: &str, to: &str, named: &str) {
+        match self.secret_labels.get(&(ns.to_owned(), name.to_owned())) {
+            Some(SecretLabel::Renamed(label)) => {
+                let label = label.clone();
+                self.step.loss(
+                    id,
+                    (!to.is_empty()).then_some(to),
+                    &format!("{named}; the name {name} is no DNS label (cloud.secrets.SecretName): written as {label}"),
+                );
+                self.step.rename(crate::cover::Renamed {
+                    kind: "Secret".into(),
+                    original: name.into(),
+                    label,
+                });
+            }
+            Some(SecretLabel::Refused { rule, note }) => {
+                let (rule, note) = (*rule, note.clone());
+                self.step.refuse(id, rule, &note);
+            }
+            _ => self.step.mapped(id, to, named),
+        }
     }
 
     /// A workload object: a `workloads` part of kind `service` and shape `shape`.
@@ -749,6 +989,7 @@ impl<'a> Tr<'a> {
                 })
                 .unwrap_or_default(),
             fronted: BTreeSet::new(),
+            secret_refs: Vec::new(),
         };
         self.pod(&mut w, pod, spec);
         self.workloads.push(w);
@@ -1302,6 +1543,7 @@ impl<'a> Tr<'a> {
                         &format!("every key of the Secret as a variable, by name; the prefix {prefix} is not kept"),
                     );
                 }
+                self.secret_ref(w, name, SecretSite::From);
             } else if let Some(name) = str_at(f, &["configMapRef", "name"]) {
                 self.use_of("ConfigMap", &w.ns, name, &w.part, "every key as a variable");
                 let data = self
@@ -1389,6 +1631,7 @@ impl<'a> Tr<'a> {
                     self.step
                         .mapped(&obj, &to, "a Secret key by name, never a value");
                 }
+                self.secret_ref(w, name, SecretSite::Env(k.to_owned()));
             } else if let Some(r) = from.and_then(|f| f.get("configMapKeyRef")) {
                 let (name, key) = (
                     str_at(r, &["name"]).unwrap_or(""),
@@ -1522,6 +1765,7 @@ impl<'a> Tr<'a> {
                     &format!("{pp}.secret_files[{}]", files.len() - 1),
                     &format!("{what}, by name, never a value"),
                 );
+                self.secret_ref(w, name, SecretSite::File);
             } else if let Some(cm) = v.get("configMap") {
                 let name = str_at(cm, &["name"]).unwrap_or("");
                 self.use_of(
@@ -2396,11 +2640,12 @@ impl<'a> Tr<'a> {
                 &to,
                 &format!("its values read into the environment of {}", who.join(", ")),
             ),
-            "Secret" => self.step.mapped(
-                &id,
-                &to,
-                &format!("by name, never a value: named by {}", who.join(", ")),
-            ),
+            "Secret" => {
+                let ns = o.ns.clone().unwrap_or_default();
+                self.secret_objects.insert((ns.clone(), o.name.clone()));
+                let named = format!("by name, never a value: named by {}", who.join(", "));
+                self.secret_entry(&id, &ns, &o.name, &to, &named);
+            }
             _ => self.step.mapped(
                 &id,
                 &to,

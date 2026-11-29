@@ -13,6 +13,11 @@
 //! need or contract part whose player the binding names (`generate weft`, its
 //! `needs.<contract>.<name>.engine`), carries `source: binding`; no other entry carries one.
 //! The field is additive within `cloudspec-coverage/1` as well.
+//!
+//! An entry of a name the translation wrote under another one (`translate kubernetes`, a Secret
+//! name that is no DNS label, `story:translate-secret-names`) carries `renamed: {kind, original,
+//! label}`: the source kind, the name in the source and the name written. It is mapped with loss;
+//! no other entry carries one. Additive within `cloudspec-coverage/1` too.
 
 use std::path::Path;
 
@@ -52,6 +57,18 @@ pub struct Entry {
     /// `binding`: the field was given by the binding (its `programs`), not by the architecture.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// A name the translation wrote under another one: the source kind, the original name and
+    /// the name written (`story:translate-secret-names`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub renamed: Option<Renamed>,
+}
+
+/// A name written under another one: `{kind, original, label}`.
+#[derive(Serialize, Clone, PartialEq, Eq, Debug)]
+pub struct Renamed {
+    pub kind: String,
+    pub original: String,
+    pub label: String,
 }
 
 #[derive(Serialize)]
@@ -113,6 +130,7 @@ impl Step {
             port: None,
             placement: None,
             source: None,
+            renamed: None,
         });
     }
 
@@ -157,6 +175,7 @@ impl Step {
                     port: None,
                     placement: None,
                     source: Some(BINDING.into()),
+                    renamed: None,
                 },
             );
         }
@@ -214,6 +233,44 @@ impl Step {
         self.counts.mapped -= 1;
         self.counts.mapped_with_loss += 1;
         self.status = self.status.max(Status::MappedWithLoss);
+    }
+
+    /// Name the entry pushed last as a name written under another one.
+    pub fn rename(&mut self, renamed: Renamed) {
+        if let Some(e) = self.entries.last_mut() {
+            e.renamed = Some(renamed);
+        }
+    }
+
+    /// The entry at `index` (mapped, or mapped with loss) now maps to nothing written: mapped
+    /// with loss, no `to`, `why` before its note. A refused entry is left as it is.
+    pub fn unwritten(&mut self, index: usize, why: &str) {
+        let Some(e) = self.entries.get_mut(index) else {
+            return;
+        };
+        match e.status {
+            Status::Refused => return,
+            Status::Mapped => {
+                self.counts.mapped -= 1;
+                self.counts.mapped_with_loss += 1;
+            }
+            Status::MappedWithLoss => {}
+        }
+        e.status = Status::MappedWithLoss;
+        e.to = None;
+        e.note = if e.note.is_empty() {
+            why.into()
+        } else {
+            format!("{why}; {}", e.note)
+        };
+        self.status = self.status.max(Status::MappedWithLoss);
+    }
+
+    /// The entry at `index` now maps to `to`.
+    pub fn retarget(&mut self, index: usize, to: &str) {
+        if let Some(e) = self.entries.get_mut(index) {
+            e.to = Some(to.into());
+        }
     }
 
     pub fn refused(&self) -> impl Iterator<Item = &Entry> {

@@ -290,9 +290,12 @@ cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--c
 
 Reads a directory of rendered manifests and writes an architecture named after the directory,
 with its coverage report. A Helm chart is rendered first (`helm template`); cloudspec never
-renders one. A Secret is read by name, never its values. A kind the kinds table does not list,
-such as a custom resource, is refused by name and left out: the architecture is written without
-it when the check passes, and the run exits 1.
+renders one. A Secret is read by name, never its values; a Secret name that is no DNS label (a
+dot, over 63 characters) is written under a label derived from it, listed in the coverage as
+`renamed` ([Secret names](layers/kubernetes-manifests.md#secret-names)). A kind the kinds table
+does not list, such as a custom resource, is refused by name and left out: the architecture is
+written without it when the check passes, and the run exits 1. A result the check refuses as a
+whole writes no architecture, and the run says so.
 
 - `--namespace <name>` sets the scope of objects that name none.
 - `--node-group-label <key>` (repeatable) names a provider's node label whose value is a node
