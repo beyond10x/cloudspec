@@ -223,6 +223,11 @@ types:
   - name: cloud.shared.CredentialSessionId
     kind: newtype
     of: Uuid
+  # cloudspec (story:member-secret-grants): the identifier of the record that names the part a
+  # member's secret is granted to, in the credential pool (blocks/8-services/credentials.yaml).
+  - name: cloud.shared.MemberDeliveryId
+    kind: newtype
+    of: Uuid
   # cloudspec (story:providers-register): the identifiers of a provider
   # (blocks/6-platform/providers.yaml) and of an offering a provider hosts
   # (blocks/8-services/services.yaml).

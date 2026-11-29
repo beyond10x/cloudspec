@@ -210,3 +210,11 @@ scenarios:
   - scenarios/scope-open-platform.yaml
   - scenarios/scope-open-second-platform.yaml
   - scenarios/scope-open-platform-by-client.yaml
+  - scenarios/credentials-step-grants-added-member-secret.yaml
+  - scenarios/credentials-step-revokes-retired-member-grant.yaml
+  - scenarios/credentials-step-keeps-grant-of-rejected-member.yaml
+  - scenarios/credentials-step-no-grant-provider-not-ready.yaml
+  - scenarios/credentials-step-grants-once-provider-ready.yaml
+  - scenarios/credentials-deliver-member-secret-not-platform.yaml
+  - scenarios/credentials-deliver-member-secret-not-platform-part.yaml
+  - scenarios/secrets-platform-grant-by-platform-not-platform-secret.yaml

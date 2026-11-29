@@ -90,6 +90,8 @@ The block declares each step as a command, each with a scenario for every outcom
 | write a value | `AddSecretVersion` | client | 1 to 65536 bytes of text. A binary value is written as base64 by its writer and decoded by its reader. A version never changes; the value is never returned |
 | grant | `GrantSecret` | client | one workload identity, one version or `latest`, as a file at an admitted path or as a variable with a variable name |
 | revoke | `RevokeSecretGrant` | client | an instance that starts after it gets nothing. A running instance keeps the value until it stops |
+| grant as the platform | `GrantPlatformSecret` | control plane | a Platform secret by its name, to a part of the platform, following `latest`, under the identity the caller names; the rules of `GrantSecret` for a Platform secret. Run by a level step, never by a client (§ A member's secret) |
+| revoke as the platform | `RevokePlatformGrant` | control plane | a grant of a Platform secret only; any other grant answers like a missing one |
 | rotate | `AddSecretVersion`, then `SetVersionDeadline` on the old version | client | a grant that follows `latest` delivers the new value to every instance that starts after it. A running instance is not restarted |
 | deadline | `DisableDueVersion` | control plane | once a version's deadline has passed, the version is disabled |
 | disable | `DisableSecretVersion` | client | delivery of that version stops at once. A disabled version is never enabled again |
@@ -116,6 +118,34 @@ holds the workload identity (`grantee-not-platform-part`). The identity's text d
 so a workload of a scope named `platform` that is not marked is refused. The workload is defined
 before the grant. A provider's `secret` (`cloud.providers.Provider.secret`) and the member of a
 credential pool (`cloud.credentials.Member.secret`) name such a secret.
+
+### A member's secret
+
+A member of the credential pool names its Platform secret, and the members a provider contributes
+come and go while the pool runs, so no architecture part and no binding names their secrets. The
+platform grants them:
+
+1. The cluster operator adds the member (`AddMember`) and names, once per member and part, the
+   part of the platform that holds the pool's sessions and forwards with the member's credential,
+   how that part takes a secret (`File` or `EnvVar`) and where, and the identity of the grant to
+   write (`DeliverMemberSecret`). The target is derived from the member id: as a file
+   `/etc/credential-pool/members/<member id>`, as a variable `CREDENTIAL_` and the 32 hex digits
+   of the member id upper-case, without `-`. `DeliverMemberSecret` refuses a secret that is not
+   an active Platform secret of the platform's scope (`secret-not-platform`), a part that is not
+   a defined workload of that scope (`grantee-not-platform-part`), and a target the grant would
+   refuse.
+2. While the member is `Active` and its provider, when it has one, is `Ready`, a level step of
+   component `credential-pool` sends `GrantPlatformSecret` as the control plane: the grant
+   follows `latest`, so a replaced value reaches the part at its next start. A member of a
+   provider that is not `Ready` waits for its grant until the provider is verified again.
+3. A `Rejected` member keeps its grant, so the replaced secret reaches the part once the member
+   is reinstated. Once the member is `Retired`, a second level step sends `RevokePlatformGrant`.
+
+No client grants or revokes a member's secret, and `generate weft` writes no grant for one: a
+grant in a weft submission comes from a variable of a host process alone. The steps are in
+[Level steps](layers/runtime-ports.md#level-steps); the scenarios are
+`blocks/scenarios/credentials-step-*grant*.yaml`, `credentials-deliver-member-secret-*.yaml` and
+`secrets-platform-grant-by-platform-not-platform-secret.yaml`.
 
 A compromised value is answered without deleting the secret:
 
