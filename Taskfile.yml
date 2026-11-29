@@ -24,11 +24,9 @@ tasks:
       - task: check:rust
 
   site:
-    desc: Build the documentation site (website/, pages read in place from docs/ and README.md) into website/build, as the job site of .github/workflows/pages.yml does. A broken link or anchor fails the build.
-    dir: website
+    desc: Build the documentation site (website/, pages read in place from docs/ and README.md) into website/build with scripts/site.sh, as the job site of .github/workflows/pages.yml does. It first generates website/generated/ (ignored) - the building-block reference (cloudspec reference over the compiled blocks/, contracts/ and format.json) and every architectures/<name>.yaml that passes the check drawn by cloudspec render html, with the gallery page Architectures - then runs npm ci and the Docusaurus build. A broken link or anchor fails the build.
     cmds:
-      - npm ci
-      - npm run build
+      - sh scripts/site.sh
 
   site:serve:
     desc: Serve the site task site built (website/build) on http://127.0.0.1:3000/cloudspec/ until stopped; another port with task site:serve PORT=<n>. Runs npm ci first when website/node_modules lacks docusaurus (a build on another machine brings back website/build only). No build; run without slot.

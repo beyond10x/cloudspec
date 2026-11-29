@@ -15,6 +15,9 @@ const siteDir = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(siteDir, '..');
 const repository = 'https://github.com/beyond10x/cloudspec';
 const sourceBase = `${repository}/blob/main/`;
+// The pages scripts/site.sh generates (the gallery of architectures and the building-block
+// reference), a path of the repository root like the pages above; ignored by git.
+const generated = 'website/generated';
 
 interface Page {
   slug: string;
@@ -208,10 +211,20 @@ const config: Config = {
       {
         docs: {
           path: '..',
-          include: ['README.md', 'docs/*.md', 'docs/layers/*.md'],
+          include: [
+            'README.md',
+            'docs/*.md',
+            'docs/layers/*.md',
+            `${generated}/*.md`,
+            `${generated}/blocks/*.md`,
+          ],
           sidebarPath: './sidebars.ts',
           routeBasePath: 'docs',
-          editUrl: `${repository}/tree/main/`,
+          // The layer pages of the building blocks keep their number in their id (5-workloads).
+          numberPrefixParser: false,
+          // A generated page has no file of its own to edit; its sources are named on it.
+          editUrl: ({docPath}) =>
+            docPath.startsWith(`${generated}/`) ? undefined : `${repository}/tree/main/${docPath}`,
         },
         blog: false,
       } satisfies Preset.Options,
@@ -223,7 +236,9 @@ const config: Config = {
       title: 'cloudspec',
       items: [
         {to: '/docs/getting-started', label: 'Getting started', position: 'left'},
+        {to: '/docs/architectures', label: 'Architectures', position: 'left'},
         {to: '/docs/layers', label: 'Format', position: 'left'},
+        {to: '/docs/blocks', label: 'Building blocks', position: 'left'},
         {to: '/docs/cli', label: 'Commands', position: 'left'},
         {to: '/docs/examples', label: 'Examples', position: 'left'},
         {href: repository, label: 'GitHub', position: 'right'},
@@ -236,7 +251,9 @@ const config: Config = {
           items: [
             {label: 'What cloudspec is', to: '/docs/'},
             {label: 'Getting started', to: '/docs/getting-started'},
+            {label: 'Architectures', to: '/docs/architectures'},
             {label: 'The architecture format', to: '/docs/layers'},
+            {label: 'Building blocks', to: '/docs/blocks'},
             {label: 'Commands', to: '/docs/cli'},
             {label: 'Examples', to: '/docs/examples'},
           ],
@@ -265,10 +282,15 @@ const config: Config = {
 const site = withProductSite(config, {mark: 'C'});
 
 // withProductSite adds its static directories as absolute paths, which the build would ship in its
-// bundle; they are made relative to the site so no machine path reaches the built site.
+// bundle; they are made relative to the site so no machine path reaches the built site. The
+// rendered architectures scripts/site.sh writes are served from generated/static, under
+// <baseUrl>architectures/.
 export default {
   ...site,
-  staticDirectories: site.staticDirectories?.map((directory) =>
-    directory && path.isAbsolute(directory) ? path.relative(siteDir, directory) : directory,
-  ),
+  staticDirectories: [
+    ...(site.staticDirectories ?? []).map((directory) =>
+      directory && path.isAbsolute(directory) ? path.relative(siteDir, directory) : directory,
+    ),
+    'generated/static',
+  ],
 } satisfies Config;

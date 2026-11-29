@@ -219,12 +219,24 @@ path or a field below is a change for metaspec too.
   one topic; a new section goes on the page of its layer or topic, and into the § Pages list of
   `docs/layers.md`. The CLI and the fixtures cite `docs/layers.md` § sections, which that list
   resolves; a new citation names the page (`docs/layers/hosts.md` § systemd units).
-- `task site` builds the site into `website/build` (`slot task site`); `task site:serve` serves
-  it on http://127.0.0.1:3000/cloudspec/ (`PORT=<n>` for another port; no build, without
-  `slot`). `website/build`, `website/node_modules` and `website/.docusaurus` are ignored. `.github/workflows/pages.yml`
-  builds it on a pull request that changes a source of the site (answer `site` of
-  `scripts/ci-paths.sh`). Deployment is not set up: no workflow publishes the site and GitHub
-  Pages is not enabled; publishing waits for the owner.
+- Two parts of the site are generated, never written by hand: the building-block reference
+  (section Building blocks, `cloudspec reference` over the compiled `blocks/`, `contracts/` and
+  `format.json`) and the gallery Architectures (every `architectures/*.yaml` that passes the check,
+  with its `.binding.yaml` where one exists, drawn by `cloudspec render html` and embedded).
+  `scripts/site.sh` makes both into `website/generated/`, which git ignores: they are made anew
+  from the sources on every build, so they cannot go stale and a change of `blocks/` needs no
+  second step. A block or contract changes its page by changing its source. The landing page and
+  `docs/getting-started.md` embed one drawing each (`journeys`, `minimal`) by its URL
+  `<baseUrl>architectures/<name>`.
+- `task site` (`slot --timeout 20m task site`) runs `scripts/site.sh`: the generated pages, then
+  the Docusaurus build into `website/build`; `scripts/site.sh --no-build` makes the generated
+  pages only. It needs `ess` (the release of `blocks/ess-inputs.yaml`), `jq` and `npm`.
+  `task site:serve` serves the build on http://127.0.0.1:3000/cloudspec/ (`PORT=<n>` for another
+  port; no build, without `slot`). `website/build`, `website/generated`, `website/node_modules`
+  and `website/.docusaurus` are ignored. `.github/workflows/pages.yml` runs `scripts/site.sh` on
+  a pull request that changes a source of the site (answer `site` of `scripts/ci-paths.sh`).
+  Deployment is not set up: no workflow publishes the site and GitHub Pages is not enabled;
+  publishing waits for the owner.
 - A claim about existing code cites `file:line` or a command's output. An unknown is written as
   unknown.
 - Documents state the product in its own words. They quote no person and no session, and carry no
