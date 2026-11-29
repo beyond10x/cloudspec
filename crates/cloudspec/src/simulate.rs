@@ -52,9 +52,10 @@
 //! - Held sessions (`story:held-sessions`): a journey whose load declares `session: {hold_s,
 //!   holds}` is a session kind of request. Each of its requests, once answered, holds one session
 //!   on each part of `holds` for a time drawn from `hold_s` (seconds), on a stream of its own; a
-//!   part holds at most `parts.<part>.sessions` of the profile times its replicas. When any of
-//!   them holds that many, the session is refused there and holds nothing; the request stays
-//!   answered and every other figure is unchanged. `per_session`, only when a journey declares a
+//!   part holds at most `parts.<part>.sessions` of the profile times its replicas (any number
+//!   with `sessions: unlimited`). When any of them holds that many, the session is refused there
+//!   and holds nothing; the request stays answered and every other figure is unchanged.
+//!   `per_session`, only when a journey declares a
 //!   session, so an answer without one keeps its bytes: per held part, the sessions held at once
 //!   within the measured window, weighted by time (mean, the 95th percentile over time, the
 //!   most), and the refused share of the sessions offered by the requests that arrived in it.
@@ -94,7 +95,7 @@ const ROUTE_KPIS: [&str; 4] = [
 ];
 
 /// The figures of a part a session holds, `per_session`.
-const SESSION_KPIS: [&str; 4] = [
+pub(crate) const SESSION_KPIS: [&str; 4] = [
     "cloud.sessions_held_mean",
     "cloud.sessions_held_p95",
     "cloud.sessions_held_max",
@@ -278,7 +279,7 @@ struct Session {
 }
 
 /// A part a session holds: its name and the sessions it holds at once, `sessions` of the
-/// profile times its replicas.
+/// profile times its replicas; `u64::MAX` for `sessions: unlimited`, a capacity no run reaches.
 struct Holder {
     name: String,
     capacity: u64,
@@ -449,12 +450,17 @@ impl Model {
             let sessions = profile
                 .get("parts")
                 .and_then(|x| x.get(name))
-                .and_then(|x| x.get("sessions"))
-                .and_then(Value::as_u64)
-                .ok_or(format!("{name} has no session capacity"))?;
+                .and_then(|x| x.get("sessions"));
+            let capacity = match sessions {
+                Some(s) if s.as_str() == Some(arch::UNLIMITED) => u64::MAX,
+                _ => sessions
+                    .and_then(Value::as_u64)
+                    .ok_or(format!("{name} has no session capacity"))?
+                    .saturating_mul(arch::instances(p)),
+            };
             holders.push(Holder {
                 name: name.to_owned(),
-                capacity: sessions.saturating_mul(arch::instances(p)),
+                capacity,
             });
             Ok(holders.len() - 1)
         };

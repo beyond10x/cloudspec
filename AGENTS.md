@@ -95,7 +95,7 @@ new code is written before the specification of what it implements.
   `cloud.route_*` figures per part: the part and everything behind it); without `requests` the
   answer is byte for byte `fixtures/simulate/golden/` (`story:journey-requests-and-route-latency`).
   A profile whose journey declares a `session` (a hold time and the parts it holds, each with
-  `parts.<part>.sessions` per instance) adds `per_session` (the four `cloud.sessions_*` figures
+  `parts.<part>.sessions` per instance, a whole number or `unlimited`) adds `per_session` (the four `cloud.sessions_*` figures
   per held part); without one the answer keeps its bytes (`story:held-sessions`).
   `--detail` (mean wait and service per part) is outside that answer. It reads `translation/block-service.yaml` once per
   run. `simulate ... --batch <architecture>...` (`story:simulate-batch`) runs many paths under
@@ -108,8 +108,8 @@ new code is written before the specification of what it implements.
   KPI: measured, simulated, difference, within or outside its tolerance (`cloudspec-tolerance/1`,
   default `{relative: 0.25}`); a figure not measured or not simulated is not comparable, never
   within; exit 1 when a comparable figure is outside, 2 on a usage error or a snapshot the check
-  refuses; `--json` prints `cloudspec-compare/1`. It reads `per_route` of the answer when simulate
-  reports routes. `check` also takes a `cloudspec-kpi-binding/1` (a KPI of `kpis/catalogue.yaml`
+  refuses; `--json` prints `cloudspec-compare/1`. It reads `per_route` and `per_session` (a part's `cloud.sessions_*` figures) of the answer when simulate
+  reports them; a `no_field` figure with a value is listed apart as no KPI yet, never compared. `check` also takes a `cloudspec-kpi-binding/1` (a KPI of `kpis/catalogue.yaml`
   bound to an opaque query with a free-text language label) and a snapshot; cloudspec runs no
   query and names no query engine. What it knows
   about the format is `crates/cloudspec/format/table.yaml`, compiled with the runtime ports of
@@ -194,11 +194,15 @@ new code is written before the specification of what it implements.
   `simulate/` (architectures with `<name>.load.yaml` beside: `mmc` the M/M/c known answer,
   `failures` the `on_failure` cases, `mid-size` the 30-part speed measurement, `routes` the
   requests of one journey and the per-route figures, `sessions` the held-sessions known answers
-  (λ·h and Erlang B); `golden/<name>.json`, the answers of the first five at seed 1, made by
+  (λ·h, Erlang B and `sessions: unlimited`); `golden/<name>.json`, the answers at seed 1 of each
+  of them and of `architectures/journeys.yaml`, made by
   `task fixtures`). `measured/`: the worked example of
   `docs/layers/measured.md`, the binding and a snapshot of `architectures/journeys.yaml` in
   `journeys.measured/`, `journeys.simulated.json` (a copy of `simulate --seed 1` of that
-  architecture, not regenerated) and a tolerance file; every query and value made up. `repositories/hosting/`: the tree of a
+  architecture, not regenerated), a tolerance file and `journeys.compare.txt` and
+  `journeys.compare.json` (the answers of `compare` of that snapshot, the JSON with its paths and
+  version as `<snapshot>`, `<simulated>`, `<tolerance>`, `<version>`; copies, not regenerated);
+  every query and value made up. `repositories/hosting/`: the tree of a
   hosting repository (an ESS system and contract documents) that a test turns into a git
   repository of its own for `check --repositories`; no git repository is committed. The
   architectures of `weft/` and `render/` are inputs of the tests and golden files of that one

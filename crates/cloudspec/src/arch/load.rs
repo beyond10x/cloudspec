@@ -16,7 +16,8 @@
 //!   requests only or not summing to 1, a path whose links name no one link or do not chain from
 //!   the entry; of a journey's `session`: a missing hold time or one of another form or not above
 //!   0, an empty `holds`, a part held twice, a held part with no session capacity
-//!   (`parts.<part>.sessions`); a session capacity that is no whole number of at least 1;
+//!   (`parts.<part>.sessions`); a session capacity that is neither a whole number of at least 1
+//!   nor `unlimited`;
 //! - `service_form`: an override of a part's service figures of another form (`service.rs`).
 //!
 //! The subject is the journey or the part, else the profile's name (`load`); the path and the
@@ -42,6 +43,9 @@ pub const RATE: &str = "load_rate_not_positive";
 /// The run of a profile without `run`, in seconds: its length and its warm-up.
 pub const DEFAULT_LENGTH_S: f64 = 300.0;
 pub const DEFAULT_WARM_UP_S: f64 = 30.0;
+
+/// `parts.<part>.sessions: unlimited`: the part holds every session offered to it.
+pub const UNLIMITED: &str = "unlimited";
 
 const SHAPE: &str = "constant, poisson or {steps: [{at_s, rate}...]}";
 
@@ -591,7 +595,8 @@ fn payload(c: &mut Checker, subject: &str, path: &str, v: &Value) {
 /// `parts: {<part>: {service?: <figure>, sessions?: <n>}}`, at least one of the two: each a part
 /// of the architecture whose block takes service figures. `sessions` is the sessions one
 /// instance of the part holds at once, a whole number of at least 1; times the part's replicas,
-/// its capacity for held sessions.
+/// its capacity for held sessions. `sessions: unlimited` ([`UNLIMITED`]) holds every session
+/// offered, refusing none.
 fn parts(c: &mut Checker, name: &str, v: Option<&Value>, arch: &Value) {
     let Some(v) = v else { return };
     if !v.is_mapping() {
@@ -654,14 +659,14 @@ fn parts(c: &mut Checker, name: &str, v: Option<&Value>, arch: &Value) {
             service::figure(c, pn, &format!("{pp}.service"), s);
         }
         if x.get("sessions")
-            .is_some_and(|n| !n.as_u64().is_some_and(|n| n >= 1))
+            .is_some_and(|n| !(n.as_u64().is_some_and(|n| n >= 1) || n.as_str() == Some(UNLIMITED)))
         {
             c.add(
                 FORM,
                 pn,
                 &format!("{pp}.sessions"),
                 format!(
-                    "{pp}.sessions: the sessions one instance holds at once, a whole number of at least 1"
+                    "{pp}.sessions: the sessions one instance holds at once, a whole number of at least 1, or {UNLIMITED}"
                 ),
             );
         }

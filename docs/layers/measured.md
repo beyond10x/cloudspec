@@ -123,8 +123,19 @@ A time in UTC is written `YYYY-MM-DDTHH:MM:SSZ`, with a fraction of a second if 
   `window` (an ISO interval `<start>/<end>` in UTC), `read_at` and `reason`;
 - not measured: `not_measured: <reason>` and no other field.
 
-`no_field.<figure>` names a figure the load format has no field for, with the id of its gap or a
-reason. A snapshot holds at least one figure.
+`no_field.<figure>` names a figure the catalogue has no KPI for, in one of two forms:
+
+- a text: the id of its gap or a reason;
+- `{reason, value, unit}`: `reason` a text, required; `value` (a number) and `unit` (a text) of
+  what was measured, both or neither. The value waits for a KPI of the catalogue to take it up;
+  its unit is not checked against any row.
+
+```yaml
+    no_field:
+      busy channels: {reason: no KPI counts the busy channels yet, value: 12, unit: channels}
+```
+
+A snapshot holds at least one figure.
 
 ## `cloudspec-tolerance/1`
 
@@ -155,8 +166,9 @@ The answer of `cloudspec compare --json`, a JSON object:
 | `measured`, `simulated`, `tolerance` | the paths given to `--measured`, `--simulated` and `--tolerance` (`null` without a file) |
 | `cloudspec` | the version of the `cloudspec` that compared |
 | `seed` | the seed given to `--seed`, else `null` |
-| `counts` | `{within, outside, not_comparable}` |
+| `counts` | `{within, outside, not_comparable}`, and `no_kpi` when `no_kpi` is there |
 | `overall.<kpi>`, `journeys.<id>.<kpi>`, `parts.<id>.<kpi>`, `routes.<id>.<kpi>` | one entry per figure of the snapshot |
+| `no_kpi` | only when the snapshot has a `no_field` figure with a value: `overall.<figure>`, `journeys.<id>.<figure>`, `parts.<id>.<figure>`, `routes.<id>.<figure>`, each `{value, unit, reason}` |
 
 An entry is `{verdict, measured, simulated, difference, ratio, unit, tolerance}` with `verdict`
 `within` or `outside`, `difference` simulated less measured and `ratio` simulated over measured
@@ -165,7 +177,18 @@ An entry is `{verdict, measured, simulated, difference, ratio, unit, tolerance}`
 is not comparable when it was not measured, or when the simulate answer has no figure of that KPI
 for that subject. A route is compared with `per_route.<id>` of the answer, each KPI read by its
 id; while the answer has no `per_route`, each route's figure is not comparable, with the reason
-`simulate reports no per_route`.
+`simulate reports no per_route`. A part's held-session figure (`cloud.sessions_held_mean`,
+`cloud.sessions_held_p95`, `cloud.sessions_held_max`, `cloud.sessions_refused_share`) is compared
+with `per_session.<part>` of the answer, each KPI read by its id; its other figures with
+`per_part.<part>`. Without `per_session` such a figure is not comparable, with the reason
+`simulate reports no per_session`; when `per_session` does not hold the part, `simulate reports
+no held part <part>`.
+
+A `no_field` figure with a value is listed apart, after the compared figures, as having no KPI
+yet: never compared, never within, and no change to the exit code. The text answer gives one line
+per such figure, `<subject> <figure>: no KPI yet, <value> <unit> (<reason>)`, and the last line
+adds `, <n> no KPI yet`. A snapshot without one gives the answer it gave before such figures
+existed, byte for byte (`fixtures/measured/journeys.compare.txt` and `journeys.compare.json`).
 
 ## Rules of the check
 
@@ -174,8 +197,8 @@ id; while the answer has no `per_route`, each route's figure is not comparable, 
 - `kpi_binding_form`: a binding of another form, such as an unknown field, a KPI without `query`
   or `language`, or a URL variable outside the POSIX form;
 - `measured_form`: a snapshot of another form, such as a time that is not UTC, a window that ends
-  at or before its start, a `length_s` other than its length, or a figure that is neither measured
-  nor `not_measured` alone;
+  at or before its start, a `length_s` other than its length, a figure that is neither measured
+  nor `not_measured` alone, or a `no_field` figure with a value and no unit;
 - `kpi_unknown`: a KPI id `kpis/catalogue.yaml` does not have, in a binding or a snapshot;
 - `kpi_unit_mismatch`: a measured figure whose unit is not its KPI's unit in the catalogue.
 
