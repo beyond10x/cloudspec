@@ -24,6 +24,8 @@ cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture
 cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
 cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
 cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>
+cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json>
+    --out <dir> [--source-base <url>]
 ```
 
 Build it as [Getting started](getting-started.md) shows; the examples below run it with
@@ -373,6 +375,25 @@ compiled building blocks, with the runtime ports each construct of the table nee
 the block it belongs to. A construct that names no port and says no note why is refused, and so is
 a kind name that two blocks give. Contributors run it through `task format` after a change of
 `blocks/`; a user does not need it.
+
+## reference
+
+```text
+cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json>
+    --out <dir> [--source-base <url>]
+```
+
+Writes the building-block reference of the documentation site (its section Building blocks)
+into `--out`: one Markdown page per layer directory of `--blocks` (`<N>-<layer>.md`) and
+`index.md`. Each block lists the kinds an
+architecture names it by, with their fields (from the format table), its actors, its entities with
+fields and types, lifecycle states and moves, its commands with actor and outcomes, its events,
+types and views (from the compiled blocks, `ess specify compile --format json`). Each contract of
+`--contracts` lists its kinds, operations, guarantees and KPIs. `--source-base` is the URL each
+page links its source files under. It refuses a domain whose file lies outside a numbered
+directory and a kind whose block has neither a domain of the compiled blocks nor a contract,
+writing nothing. `scripts/site.sh` runs it for the documentation site; a user does not need it.
+Exit 0 with the pages, 1 on a refusal, 2 on a usage error.
 
 ## Rules of the check
 

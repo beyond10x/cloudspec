@@ -139,6 +139,7 @@ mod contracts;
 mod cover;
 mod generate;
 mod marked;
+mod reference;
 mod render;
 mod runtime;
 mod simulate;
@@ -171,7 +172,8 @@ const USAGE: &str = "usage:
   cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>
   cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
   cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
-  cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>";
+  cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>
+  cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json> --out <dir> [--source-base <url>]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -207,6 +209,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         ["check", "kubernetes"] => check_cmd(rest),
         ["check", ..] => arch::cmd(&args[1..]),
         ["format", ..] => arch::format::cmd(&args[1..]),
+        ["reference", ..] => reference::cmd(&args[1..]),
         ["ports", ..] => runtime::cmd(&args[1..]),
         ["render", "html"] => render_cmd(rest),
         ["simulate", ..] => simulate::cmd(&args[1..]),

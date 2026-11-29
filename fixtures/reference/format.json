@@ -1,0 +1,42 @@
+{
+  "format": "cloudspec-format/1",
+  "kinds": {
+    "human": "actors",
+    "node_pool": "node_pool",
+    "queue": "queue"
+  },
+  "blocks": {
+    "actors": {
+      "from": "demo.actors",
+      "kinds": {
+        "human": {
+          "note": "a person outside the architecture that calls in",
+          "fields": {}
+        }
+      }
+    },
+    "node_pool": {
+      "from": "demo.pools.Pool",
+      "note": "a pool of the target; a scope names it by placement.pool",
+      "fields": {
+        "arch": {
+          "from": "demo.pools.Pool.arch",
+          "enum": "demo.pools.Arch",
+          "note": "the processor of every node | one of two",
+          "values": ["amd64", "arm64"]
+        },
+        "lease": {
+          "note": "{max_hours: <n>}; not in blocks/"
+        }
+      }
+    },
+    "queue": {
+      "note": "contract of layer 1; not in blocks/",
+      "fields": {
+        "retention": {
+          "note": "how long a message is kept"
+        }
+      }
+    }
+  }
+}

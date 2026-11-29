@@ -86,6 +86,15 @@ new code is written before the specification of what it implements.
   of the table names the ports it needs or a note why (`docs/layers.md` § Derived runtime ports);
   `task check:format` fails when `blocks/`, the table or the ports changed since, so a change of
   `blocks/` runs `task format` in the same change.
+  `reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json> --out
+  <dir> [--source-base <url>]` (`src/reference.rs`) writes the building-block reference of the
+  site: one Markdown page per layer directory of `blocks/` and an index, each block with its
+  kinds and their fields (from `format.json`), actors, entities with fields, types, lifecycle
+  states and moves, commands with actor and outcomes, events, types and views (from the compiled
+  IR), each contract with its kinds, operations, guarantees and KPIs. It refuses, writing
+  nothing, a domain outside a numbered directory and a kind with neither a domain of the IR nor a
+  contract. Its tests read the mini system `fixtures/reference/` (compiled `ir.json`, golden
+  pages, both made by `task fixtures`).
 - `translation/accepts.yaml` (`cloudspec-accepts/1`): the accepted workload kinds, shapes and
   roles, and per inbound translator the source kinds it maps with the refusal name of each one it
   does not (`story:accepted-kinds-and-roles`). It is compiled into the CLI; a translator decides

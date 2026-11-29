@@ -1,0 +1,12 @@
+format: cloudspec-contract/1
+contract: queue
+version: 1
+summary: A queue hands each message to one of its consumers.
+operations:
+- {name: enqueue, summary: "add a message", events: [enqueued]}
+- {name: receive, summary: "take a message, invisible to others for a declared time", refusals: [empty]}
+refusals: [empty]
+guarantees:
+  delivery: [at_most_once, at_least_once]
+kpis:
+- {id: queue.backlog_depth, event: enqueue, measure: gauge, unit: messages}
