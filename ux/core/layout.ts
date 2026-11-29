@@ -456,7 +456,12 @@ export interface KeyboardResult {
   reached: Record<string, boolean>;
 }
 
-
+/**
+ * The keyboard on one load of the page: Tab from its top up to `maxTabs` times, until every target
+ * has held focus (the first stop names `skipLinkFirst`), then Enter on that first stop, the skip
+ * link, and whether focus lands in its target (`skipMovesFocus`, one Tab more allowed). The walk
+ * comes first, so it starts where a reader starts; the skip link, focused again, is pressed after it.
+ */
 export async function keyboardWalk(
   page: Page,
   url: string,
@@ -465,24 +470,34 @@ export async function keyboardWalk(
   maxTabs: number,
   ready?: string,
 ): Promise<KeyboardResult> {
-  const open = async () => {
-    await page.goto(url);
-    if (ready) await page.locator(ready).first().waitFor({ state: 'attached' });
-  };
-  // A page already open at `url` with nothing focused (loaded and only read since) starts the first
-  // walk as it stands; any other page is loaded first.
+  // A page already open at `url` with nothing focused (loaded and only read since) is walked as it
+  // stands; any other page is loaded first.
   const asLoaded = page.url() === url && (await page.evaluate(() => !document.activeElement || document.activeElement === document.body));
-  if (asLoaded && ready) await page.locator(ready).first().waitFor({ state: 'attached' });
-  if (!asLoaded) await open();
+  if (!asLoaded) await page.goto(url);
+  if (ready) await page.locator(ready).first().waitFor({ state: 'attached' });
+  const locs = new Map<string, Locator | null>();
+  for (const t of targets) locs.set(t.name, await locate(page, t.locate));
+  const reached: Record<string, boolean> = Object.fromEntries(targets.map((t) => [t.name, false]));
+  const look = async () => {
+    for (const t of targets) {
+      const loc = locs.get(t.name);
+      if (reached[t.name] || !loc) continue;
+      reached[t.name] = await loc.evaluate((e) => !!document.activeElement && (e === document.activeElement || e.contains(document.activeElement)));
+    }
+  };
   await page.keyboard.press('Tab');
-  const first = await page.evaluate(() => {
-    const a = document.activeElement as HTMLElement | null;
-    return a ? (a.getAttribute('aria-label') ?? a.innerText ?? '').trim() : '';
-  });
-  const skipLinkFirst = skipLink.test(first);
+  const first = await page.evaluateHandle(() => document.activeElement);
+  const label = await first.evaluate((a) => (a ? ((a as HTMLElement).getAttribute('aria-label') ?? (a as HTMLElement).innerText ?? '').trim() : ''));
+  const skipLinkFirst = skipLink.test(label);
+  await look();
+  for (let i = 1; i < maxTabs && Object.values(reached).some((v) => !v); i++) {
+    await page.keyboard.press('Tab');
+    await look();
+  }
   let skipMovesFocus = false;
   if (skipLinkFirst) {
-    const target = await page.evaluate(() => (document.activeElement as HTMLAnchorElement | null)?.getAttribute('href') ?? '');
+    const target = await first.evaluate((a) => (a as HTMLAnchorElement | null)?.getAttribute('href') ?? '');
+    await first.evaluate((a) => (a as HTMLElement).focus());
     await page.keyboard.press('Enter');
     await page.waitForTimeout(100);
     // Focus is on the skip link's target or inside it.
@@ -498,18 +513,7 @@ export async function keyboardWalk(
       skipMovesFocus = await past();
     }
   }
-  await open();
-  const locs = new Map<string, Locator | null>();
-  for (const t of targets) locs.set(t.name, await locate(page, t.locate));
-  const reached: Record<string, boolean> = Object.fromEntries(targets.map((t) => [t.name, false]));
-  for (let i = 0; i < maxTabs && Object.values(reached).some((v) => !v); i++) {
-    await page.keyboard.press('Tab');
-    for (const t of targets) {
-      const loc = locs.get(t.name);
-      if (reached[t.name] || !loc) continue;
-      reached[t.name] = await loc.evaluate((e) => !!document.activeElement && (e === document.activeElement || e.contains(document.activeElement)));
-    }
-  }
+  await first.dispose();
   return { skipLinkFirst, skipMovesFocus, reached };
 }
 

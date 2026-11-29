@@ -96,8 +96,15 @@ for (const sc of SCENARIOS.filter((s) => s.page)) {
           if (!a) throw new Error(`keyboard target ${n} is not an always-visible element`);
           return { name: n, locate: a.locate };
         });
+        // The walk reads the page as loaded and leaves it where the skip link scrolled it: back to the
+        // top. A page the walk had to load again loads its frames again.
+        let loads = 0;
+        const onLoad = () => void loads++;
+        page.on('load', onLoad);
         keyboard = await keyboardWalk(page, url, adapter.keyboard.skipLink, targets, adapter.keyboard.maxTabs, adapter.keyboard.ready);
-        await loadFrames(page);
+        page.off('load', onLoad);
+        if (loads) await loadFrames(page);
+        else await page.evaluate(() => window.scrollTo(0, 0));
       }
       lap("keyboard");
 
