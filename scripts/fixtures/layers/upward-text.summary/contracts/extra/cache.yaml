@@ -1,0 +1,9 @@
+format: cloudspec-contract/1
+contract: cache
+version: 1
+summary: A cache keeps a value by key for a while; a store (another contract of layer 1) may sit behind it.
+operations:
+- {name: put, summary: "keep a value under a key"}
+- {name: get, summary: "the value under a key, if it is still kept"}
+kpis:
+- {id: cache.hit_ratio, event: get, measure: ratio, unit: hits_per_get}

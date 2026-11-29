@@ -1,0 +1,44 @@
+type: ess-scenario/6
+domain: cloud.claims
+scenario: claims-volume-a-pending-claim-names-is-not-deleted
+summary: A volume that a claim which is not Released names is in use, so it is not deleted.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop}
+      state: Open
+  - instance: volume
+    entity: cloud.resources.Volume
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000d1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        size_bytes: 1073741824
+        zone: zone-a
+      state: Available
+  - instance: claim
+    entity: cloud.claims.Claim
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000e1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        holder: {kind: instance, value: {instance_id: 00000000-0000-4000-8000-0000000000b1}}
+        class_name: volume
+        amount: 1
+        sharing: SharedReadOnly
+        volume_id: 00000000-0000-4000-8000-0000000000d1
+        egress_allow: []
+      state: Pending
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.claims.DeleteVolume
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      volume_id: {$instance: volume}
+      scope_id: {$instance: scope}
+    outcome: claimed
+    error: {name: cloud.claims.UnitInUse}
+    no_events: [cloud.resources.VolumeDeleted]

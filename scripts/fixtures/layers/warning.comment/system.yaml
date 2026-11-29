@@ -1,0 +1,11 @@
+format: ess/37
+system: fixture
+version: v1
+
+summary: >-
+  Keeps the layer rule, with a comment of the low block that names the high one: a warning, no failure.
+
+domains:
+  - fixture.shared
+  - fixture.low
+  - fixture.high

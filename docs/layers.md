@@ -56,7 +56,7 @@ plays a contract on a placement. A part that uses a contract holds a **contract 
 | # | layer | blocks | may depend on | epic |
 |---|---|---|---|---|
 | 0 | protocols | `shared`, `tcp`, `udp`, `http`, `grpc`, `websocket`, `sip`, `rtp`, `media_bridge`, `media_session` | layer 0 only | `epic:protocols` |
-| 1 | contracts | `record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `cluster_api`, `contract_need` | 0-1 | `epic:service-contracts` |
+| 1 | contracts | the packs of `contracts/`: `core` (`record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `cluster_api`, `ess_runtime`); `ci` (`job_runner`, `compile_cache`, `artifact_cache`) | 0-1 | `epic:service-contracts` |
 | 2 | infrastructure | `infrastructure` (placement, zones, node pools, nodes, priority classes), `inventory`, `topology` | 0-2 | `epic:building-blocks`; placements: `epic:realization` |
 | 3 | scope | `scope` (D1 A) | 0-3 | `epic:building-blocks` |
 | 4 | resources | `resources` (volumes, snapshots, filesystems, buckets), `artifacts` | 0-4 | `epic:building-blocks` |
@@ -280,8 +280,11 @@ cluster API, so no translated workload holds this need.
 - C. Each keeps its own, and both keep a mapping table. Two copies with no way to say which one is
   in force.
 
-A is reversible: the contracts are blocks in `blocks/1-contracts/`, and the mapping lives in one
-translator.
+A is reversible: the contracts are documents `contracts/<pack>/<contract>.yaml` (format
+`cloudspec-contract/1`, § Contract documents and packs), compiled into the CLI by
+`crates/cloudspec/build.rs` and held to layer 1 by the layer check (`scripts/check-layers.sh`:
+a contract names nothing above layer 1, and the stack, the pack table and the files list the
+same contracts), and the mapping lives in one translator.
 
 ### Contract needs
 
@@ -302,9 +305,9 @@ pack, or one the architecture names (§ Contract documents and packs). It carrie
 | engines refused | engine names the binding must not pick | `[memcached]` |
 | floor | the lowest value the part accepts for each guarantee the contract declares (durability, consistency, ordering, delivery, retention); a guarantee left out has no floor | `{durability: zone, consistency: strong}` |
 
-- The value type is the block `contract_need` (layer 1); it names the contracts of its own layer
-  and comes after them in the layer's order. Engines are named by value, never by reference: an
-  engine is an entity of layer 8, and layer 1 names nothing above it.
+- The value type `contract_need` (layer 1) is the form of a need, not a contract: it has no
+  document in a pack and names the contracts of its own layer. Engines are named by value, never
+  by reference: an engine is an entity of layer 8, and layer 1 names nothing above it.
 - Each contract declares its guarantee values in order, weakest first (durability `none`,
   `instance`, `zone`, `region`; consistency `eventual`, `strong`; delivery `at_most_once`,
   `at_least_once`; order `none`, `per_key`, `total`; a retention by its duration), so a floor is

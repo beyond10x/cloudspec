@@ -34,15 +34,19 @@ new code is written before the specification of what it implements.
 - `contracts/<pack>/<contract>.yaml` (`cloudspec-contract/1`): the contract packs (`core`, the
   layer 1 contracts; `ci`), compiled into the CLI by `crates/cloudspec/build.rs`; the built-in
   contracts the architecture check reads (`docs/layers.md` § Contract documents and packs).
-- `scripts/check-layers.sh`: the layer check; it fails on any violation. `scripts/test-layers.sh`
-  runs it on `blocks/` and on `scripts/fixtures/layers/`.
+- `scripts/check-layers.sh`: the layer check of `blocks/` and `contracts/`; it fails on any
+  violation and warns on a higher block named in a comment. `scripts/test-layers.sh` runs it on
+  `blocks/` and on `scripts/fixtures/layers/`.
 - `docs/renames/`: one JSON list per change that renames or moves items of `blocks/`
   (`[{"old", "new"}]`, qualified names, sorted by old). `scripts/check-renames.sh` checks that each
   old name is gone and each new one exists; `scripts/test-renames.sh` proves its refusals.
 - `scripts/vendor.sh`: a renamed copy of the blocks for another system (identifiers and `wire:`
   names), with `cloud.lock`; `--exclude` leaves a file out and the lock records it.
   `scripts/test-vendor.sh` proves it.
-- `Taskfile.yml`: `task check` is the gate.
+- `Taskfile.yml`: `task check` is the gate. It prints the wall time of each step
+  (`scripts/step-time.sh`) and ends with the list of them. `scripts/test-gate-tools.sh`
+  (`task check:gate-tools`) proves `scripts/step-time.sh` and `scripts/check-debuginfo.sh`.
+- `.cargo/config.toml`: the build profile every machine and the forge use (§ Builds and tests).
 - `crates/cloudspec-sim/`: the in-memory explorer, simulator and search over an ESS spec (from
   weft's `tools/sim`, with its history). Root `Cargo.toml` is the workspace of `crates/*`;
   `task check:rust` tests every crate.
@@ -156,8 +160,11 @@ path or a field below is a change for metaspec too.
 - Every noun is declared in `blocks/` before code uses it.
 - A block names only blocks of its own or a lower layer. When a lower block needs to name a higher
   one, turn the edge around: the higher block holds the identifier of the lower one. A layer check
-  in the gate refuses an upward reference, a cycle inside one layer and a domain outside a
-  numbered layer directory.
+  in the gate refuses an upward reference (in an item, a text such as a summary or an external
+  guard, a shared value type or a conversion), a name of a domain the system does not declare, a
+  cycle inside one layer, a domain outside a numbered layer directory, and a contract document
+  that names a block above layer 1 or that the stack and the pack table of `docs/layers.md` do
+  not list as they list the files.
 - The layer check runs with no known violations. A new upward reference or in-layer cycle is fixed
   by refactoring `blocks/` in the same change, never by listing it. `ess specify validate
   --strict-requires` prints no warning (`task check:spec` fails on one).
@@ -259,6 +266,14 @@ any other author.
   recorded, sanitized observations.
 - One integration-test binary per crate (`tests/main.rs` with modules).
 - `rust-toolchain.toml` pins one rustc for the local gate and CI, once a crate exists.
+- `.cargo/config.toml` sets `[profile.dev] debug = false`: the local gate and the forge build
+  without debug information, and the gate fails when a binary it built has a `.debug_*` section
+  (`scripts/check-debuginfo.sh`). A cargo config file wins over the manifest, so the setting is not
+  repeated in `Cargo.toml`; do not set `debug` to another value anywhere.
+- The workspace crates build at `opt-level = 0`, their dependencies at 2 (`Cargo.toml`). Built
+  fresh on four CPUs, as the forge builds them, the test targets compiled in about 5 s instead of
+  about 24 s at level 1, and the tests ran about 7 s instead of about 4 s. A change of these levels
+  names both times, measured the same way.
 - `scripts/ci-paths.sh` is the one path list of the CI: `gate` (`.github/workflows/gate.yml`
   runs `task check` unless every changed file is planning, prose or a docs-site source:
   `.engineering/`, `*.md` outside `scripts/`, `website/`) and `site`

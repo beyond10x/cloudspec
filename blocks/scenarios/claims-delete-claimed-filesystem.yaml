@@ -1,0 +1,44 @@
+type: ess-scenario/6
+domain: cloud.claims
+scenario: claims-filesystem-a-pending-claim-names-is-not-deleted
+summary: A filesystem that a claim which is not Released names is in use, so it is not deleted.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop}
+      state: Open
+  - instance: filesystem
+    entity: cloud.resources.Filesystem
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000d1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        size_bytes: 1073741824
+        zone: zone-a
+      state: Available
+  - instance: claim
+    entity: cloud.claims.Claim
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000e1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        holder: {kind: instance, value: {instance_id: 00000000-0000-4000-8000-0000000000b1}}
+        class_name: filesystem
+        amount: 1
+        sharing: SharedReadWrite
+        filesystem_id: 00000000-0000-4000-8000-0000000000d1
+        egress_allow: []
+      state: Pending
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.claims.DeleteFilesystem
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      filesystem_id: {$instance: filesystem}
+      scope_id: {$instance: scope}
+    outcome: claimed
+    error: {name: cloud.claims.UnitInUse}
+    no_events: [cloud.resources.FilesystemDeleted]

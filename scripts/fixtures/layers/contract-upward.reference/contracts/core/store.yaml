@@ -1,0 +1,11 @@
+format: cloudspec-contract/1
+contract: store
+version: 1
+summary: A store keeps the parts of the high block; its operations are commands of that domain.
+operations:
+  system: fixture
+  domain: high
+  commands: [PutPart]
+  events: [PartPut]
+kpis:
+- {id: store.put_latency_p99, event: PartPut, measure: latency_p99, unit: ms}

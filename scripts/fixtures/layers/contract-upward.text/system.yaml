@@ -1,0 +1,11 @@
+format: ess/37
+system: fixture
+version: v1
+
+summary: >-
+  Broken for the rule `contract-upward`: a contract names a block of layer 2.
+
+domains:
+  - fixture.shared
+  - fixture.low
+  - fixture.high

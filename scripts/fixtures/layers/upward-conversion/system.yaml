@@ -1,0 +1,11 @@
+format: ess/37
+system: fixture
+version: v1
+
+summary: >-
+  Broken for the rule `upward-conversion`: a value of the high block stands where the low one declares its type.
+
+domains:
+  - fixture.shared
+  - fixture.low
+  - fixture.high

@@ -1,0 +1,11 @@
+format: ess/37
+system: fixture
+version: v1
+
+summary: >-
+  Broken for the rule `upward-text`: the summary of the low block names the high one.
+
+domains:
+  - fixture.shared
+  - fixture.low
+  - fixture.high
