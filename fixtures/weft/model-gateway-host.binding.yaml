@@ -1,0 +1,10 @@
+binding: model-gateway-host-a
+architecture: model-gateway-host
+programs:
+  gateway:
+    command: [/usr/bin/true, --listen, '127.0.0.1:8400']
+  pool:
+    command: [/usr/bin/true, --listen, '127.0.0.1:8401']
+    environment_files: [/etc/example/pool.env]
+  local-models:
+    command: [/usr/bin/true, --listen, '127.0.0.1:8402']

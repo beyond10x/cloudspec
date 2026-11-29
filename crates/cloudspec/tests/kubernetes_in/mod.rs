@@ -390,11 +390,14 @@ fn the_usage_names_translate_kubernetes() {
 // kubernetes` of its output.
 
 /// The hand-written architectures `generate kubernetes` refuses, so outside the round trip.
-const REFUSED_BY_GENERATE: [&str; 6] = [
+const REFUSED_BY_GENERATE: [&str; 9] = [
     "ess-system",
     "groups-host",
     "host-daemon",
     "host-pool",
+    "host-secrets",
+    "model-gateway",
+    "model-gateway-host",
     "workload-config-host",
     "workload-scratch-host",
 ];

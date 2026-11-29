@@ -37,6 +37,8 @@ actors:
       # scope (D1 A): the operator opens and closes scopes.
       - cloud.scope.OpenScope
       - cloud.scope.CloseScope
+      # credentials (story:model-gateway-slice): the operator adds the members of a pool.
+      - cloud.credentials.AddMember
       - cloud.infrastructure.CreateCloud
       - cloud.infrastructure.SetCloudPolicy
       - cloud.infrastructure.DeclareZone
@@ -78,8 +80,9 @@ actors:
       - cloud.identity.FinishKeyRotation
       - cloud.identity.RetireTrustDomain
       - cloud.identity.RevokeIdentityDocument
-      # secrets: registers backends only; reads no secret value.
+      # secrets: registers and retires backends only; reads no secret value.
       - cloud.secrets.RegisterSecretBackend
+      - cloud.secrets.RetireSecretBackend
       # deployments
       - cloud.deployments.RegisterTranslator
       - cloud.deployments.RetireTranslator
@@ -173,9 +176,13 @@ actors:
       - cloud.resources.SnapshotVolume
       - cloud.secrets.AddSecretVersion
       - cloud.secrets.CreateSecret
+      - cloud.secrets.DeleteSecret
+      - cloud.secrets.DestroySecretVersion
       - cloud.secrets.DisableSecretVersion
       - cloud.secrets.GrantSecret
+      - cloud.secrets.MoveSecret
       - cloud.secrets.RevokeSecretGrant
+      - cloud.secrets.SetVersionDeadline
       - cloud.services.BackupServiceInstance
       - cloud.services.BindService
       - cloud.services.ChangeServicePlan
@@ -262,6 +269,18 @@ actors:
       - cloud.workloads.WakeService # source `link_request` only
       - cloud.identity.ExchangeToken
       - cloud.services.CheckServiceAccess
+      # credentials (story:model-gateway-slice): a model gateway opens and binds the sessions of
+      # its callers, ends a session or expires an idle one, counts a bound session and records
+      # the limit its upstream reported.
+      - cloud.credentials.OpenSession
+      - cloud.credentials.BindSession
+      - cloud.credentials.ReleaseSession
+      - cloud.credentials.EndSession
+      - cloud.credentials.ExpireSession
+      - cloud.credentials.CountSession
+      - cloud.credentials.RecordLimit
+      - cloud.credentials.Members
+      - cloud.credentials.Sessions
 
   # Sketch line 75 (weft-edge, data plane), design:components 2026-11-26: the gateway in front of
   # public endpoints acting on its own. It holds a request while a sleeping service wakes and ends
@@ -305,13 +324,15 @@ actors:
       # deployments
       - cloud.deployments.RecordPlanResult
 
-  # story:infra-machine-failed-placement: the control plane acting on its own, here only to record
-  # what the port machines answered for a node it asked to be made. Its grants of run-time records
-  # stay in weft (D7 A, above). Not `system: true`: a runtime sends the command when the port
-  # answers, so conformance invokes it.
+  # story:infra-machine-failed-placement: the control plane acting on its own, here to record what
+  # the port machines answered for a node it asked to be made, and (story:secrets-refined) to
+  # disable a secret version whose deadline has passed, by its clock. Its grants of run-time
+  # records stay in weft (D7 A, above). Not `system: true`: a runtime sends each command when the
+  # port answers or the deadline passes, so conformance invokes it.
   - name: cloud.actors.ControlPlane
     naming:
       wire: control_plane
       display: Control plane
     may:
       - cloud.infrastructure.RecordNodeMachineFailed
+      - cloud.secrets.DisableDueVersion

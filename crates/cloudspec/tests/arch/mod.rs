@@ -15,7 +15,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 74] = [
+const RULES: [&str; 86] = [
     "activation_form",
     "binding_unknown_part",
     "border_without_part",
@@ -32,6 +32,8 @@ const RULES: [&str; 74] = [
     "contract_version",
     "data_protocol",
     "deployer_path_without_deployer",
+    "device_count_invalid",
+    "device_kind_unknown",
     "ess_configuration_form",
     "ess_configuration_name_twice",
     "ess_configuration_secret",
@@ -43,6 +45,8 @@ const RULES: [&str; 74] = [
     "ess_runtime_need_missing",
     "format_retired",
     "frontend_use_not_public",
+    "group_via_contract",
+    "group_via_unknown",
     "guarantee_unknown",
     "guarantee_value",
     "host_path_relative",
@@ -68,13 +72,21 @@ const RULES: [&str; 74] = [
     "port_name_duplicate",
     "port_published_twice",
     "port_transport_named",
+    "program_command_empty",
+    "program_file_relative",
+    "program_given_twice",
+    "program_part_kind",
     "public_channel_off_edge",
+    "route_upstream_unknown",
     "run_as_missing",
     "scratch_path_form",
     "scratch_path_overlaps",
     "scratch_path_twice",
+    "secret_file_path_not_admitted",
     "secret_file_path_twice",
     "secret_file_relative",
+    "secret_key_form",
+    "secret_name_form",
     "service_form",
     "session_without_channel",
     "single_point_of_failure",
@@ -118,9 +130,13 @@ const WARNINGS: [&str; 1] = ["single_point_of_failure"];
 
 /// The rules that read a binding (`--binding`), sorted: their broken architecture is valid
 /// without it and refused with `broken/<rule>.binding.yaml`.
-const BINDING_RULES: [&str; 3] = [
+const BINDING_RULES: [&str; 7] = [
     "binding_unknown_part",
     "certificate_missing",
+    "program_command_empty",
+    "program_file_relative",
+    "program_given_twice",
+    "program_part_kind",
     "session_without_channel",
 ];
 

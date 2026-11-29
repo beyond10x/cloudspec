@@ -29,7 +29,7 @@ new code is written before the specification of what it implements.
   one page per layer or group of layers, and one each for hosts, rendered Kubernetes manifests,
   rendering, derived runtime ports and the layout below. A citation `docs/layers.md § <section>`
   names a section of one of those pages; its § Pages lists each with its page.
-- `docs/getting-started.md`, `docs/cli.md`, `docs/examples.md`: the user pages of the
+- `docs/getting-started.md`, `docs/cli.md`, `docs/examples.md`, `docs/secrets.md`: the user pages of the
   documentation site; `website/`: the site (§ Documents).
 - `blocks/`: one ESS system `cloud`: `blocks/system.yaml`, `blocks/ess-inputs.yaml`,
   `blocks/components.yaml`, one domain per block in `blocks/<N>-<layer>/<block>.yaml`. The layers
@@ -215,7 +215,7 @@ path or a field below is a change for metaspec too.
   `website/docusaurus.config.ts` gives each its route, title and lede (`pages`),
   `website/sidebars.ts` its place, `website/product.json` is the landing page. A new page needs an
   entry in both. A broken link or anchor fails the build: link a file the site does not publish
-  by its GitHub URL. `docs/getting-started.md`, `docs/cli.md` and `docs/examples.md` are for
+  by its GitHub URL. `docs/getting-started.md`, `docs/cli.md`, `docs/examples.md` and `docs/secrets.md` are for
   users; a change to a command, a flag or an example updates its page in the same change, and the
   rule table of `docs/cli.md` lists every rule of the check (a test compares it with the CLI's).
   `docs/layers.md` with `docs/layers/*.md`, `vision.md`, `boundary.md` and `platform-ports.md`

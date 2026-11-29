@@ -2,4 +2,61 @@
 
 An offering or a service instance also states the guarantees it meets per contract. A workload
 gets access to one only through a service binding. The blocks page of this layer lists offerings,
-instances and bindings with their fields and commands.
+instances and bindings with their fields and commands. The layer also holds the credential pool
+(§ Credential pool).
+
+## Credential pool
+
+A hosted service reached with many credentials, each with its own quota, sits behind one pool:
+a caller's session is bound to one credential, and the caller never sees it. The pool is the
+domain `cloud.credentials` (`blocks/8-services/credentials.yaml`), so a runtime that offers it,
+and `cloudspec simulate` once it runs ESS, run the same specification.
+
+| item | what |
+|---|---|
+| `Member` | one credential for one model: `secret`, the secret that holds it, by name (`cloud.secrets.SecretName`, layer 6), never a value; `model`; `live`, the sessions bound to it; `cap`, the most it takes; `remaining`, the tokens left in the window as the provider last reported them, less what sessions ended since spent; `resets_at`, when the window ends |
+| `Session` | a caller's session for one model: `Pending`, `Held` until `held_until`, `Bound` to `member_id` since `used_at`, or `Ended` with `tokens_spent` and `invocations_spent` |
+| `AddMember` | the operator adds a member (`cloud.actors.ClusterOperator`) |
+| `OpenSession`, `BindSession`, `ReleaseSession` | a gateway (`cloud.actors.Instance`) opens a session, binds it, and releases a held session once its hold is over (`HoldNotOver` before) |
+| `EndSession`, `ExpireSession` | a gateway ends a bound session with what it spent, or expires one idle past the pool's limit; either lowers the member's counters in the same command |
+| `CountSession`, `RecordLimit` | a gateway counts a bound session on its member and records the limit and reset its provider reported |
+| `Members`, `Sessions` | the views of both |
+
+`BindSession` picks the member with an ordered related head inside the command:
+
+- `bound`: `member_id` is the first member of the session's model that has room (`live < cap`)
+  and quota left or a window that has reset (`remaining > 0` or `resets_at <= now`), ordered by
+  `live`, then `remaining` from the most, then `member_id`;
+- `held`: when no member qualifies, the session is held, `held_until` the earliest `resets_at`
+  of a member of its model;
+- a session that is not pending is refused (`NotPending`).
+
+`BindSession` takes `used_at`, the instant of the bind, and writes it on the session.
+
+A bound session ends in one of two ways, each one command:
+
+- `EndSession {session_id, member_id, tokens_spent, invocations_spent}`, `ended`: the session goes
+  `Ended` with what it spent; the member's `live` goes down by one and its `remaining` by
+  `tokens_spent`;
+- `ExpireSession {session_id, member_id}`, `expired`: a session whose `used_at` lies more than 30
+  minutes back goes `Ended`; the member's `live` goes down by one, its `remaining` stays;
+  `NotIdle` for a session used within the limit;
+- a session that is not bound to the named member, pending, held or ended, is refused by both
+  (`NotBound`).
+
+So a member at its cap takes a session again once one of its sessions has ended, and two
+callers ending sessions of one member at once each lower its counters: neither reads a count and
+writes it back. The member is the subject of both commands, and the session is moved beside it by
+its identity, because an ESS outcome writes a computed value only on its subject (an effect on
+another row takes a literal or an input); so the caller names the member it was bound to. `CountSession` and `RecordLimit` stay: one counts a bound session, the
+other records the limit and reset a provider reports, never a quota a session spent.
+
+The scenarios `blocks/scenarios/credentials-*.yaml` prove each outcome against the interpreted
+model (`task check:spec`). A runtime that cannot choose a row by order does not serve the pool.
+
+An architecture runs the pool as a part of kind `ess_system` with the package `{path: blocks,
+domain: credentials}` and the hosted contract `credential_pool`
+(`architectures/credential_pool.contract.yaml`, whose operations the check holds to this domain,
+§ Hosted contracts against their domain). The gateway that uses it holds the members' secrets by
+name and forwards with the one the pool chose (§ Model routes, § Groups that provide a
+contract; `architectures/model-gateway.yaml`).

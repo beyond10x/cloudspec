@@ -100,11 +100,11 @@ ports:
   refusals: [LinkDenied, EgressNotAllowed]
 targets:
   kubernetes:
-    summary: "generate kubernetes, manifests a cluster applies: the cluster makes the nodes of a pool, and the engine of a contract need is the binding's"
-    serves: [exec, node-facts, workloads, endpoints, volumes, images, machines, edge, secret-store, zone-volumes, managed-services, network]
+    summary: "generate kubernetes, manifests a cluster applies: the cluster makes the nodes of a pool, a device is a resource the binding names, and the engine of a contract need is the binding's"
+    serves: [exec, node-facts, workloads, endpoints, volumes, images, devices, machines, edge, secret-store, zone-volumes, managed-services, network]
   systemd:
-    summary: "generate systemd, the units of one scope on its host: the machine of a pool and the reach between hosts are the host's, and the engine of a contract need is the binding's"
-    serves: [exec, workloads, endpoints, machines, managed-services, network]
+    summary: "generate systemd, the units of one scope on its host: the machine of a pool and the reach between hosts are the host's, the engine of a contract need is the binding's, and secret values come from the host's credential store"
+    serves: [exec, workloads, endpoints, machines, secret-store, managed-services, network]
   weft:
-    summary: "generate weft, the submission a weft runtime runs: host processes and snippets on its nodes, placed by node facts, with their links, egress and border"
-    serves: [exec, node-facts, workloads, endpoints, machines, edge, network]
+    summary: "generate weft, the submission a weft runtime runs: host processes and snippets on its nodes, placed by node facts, with the devices of a node they ask for, their links, egress and border"
+    serves: [exec, node-facts, workloads, endpoints, devices, machines, edge, network]

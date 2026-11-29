@@ -1,12 +1,16 @@
 //! Outbound generator: the weft submission (`cloudspec-weft-submission/1`), one JSON document
 //! `{format, architecture, binding, coverage, digests: {architecture, binding}}`.
 //!
-//! weft runs a cloudspec specification itself: the architecture and the binding go in unchanged,
-//! as JSON, and each digest is the sha256 of the canonical JSON of its member ([`canonical`]:
-//! keys sorted, no white space). The coverage says which parts weft runs today, by the table of
+//! weft runs a cloudspec specification itself: the architecture and the binding go in as JSON,
+//! and each digest is the sha256 of the canonical JSON of its member ([`canonical`]: keys sorted,
+//! no white space). weft reads the parts alone, so the architecture goes in with the binding's
+//! `programs` applied (`arch::apply_programs`): each named part carries the `command` and
+//! `environment_files` the binding gives it, which the check admitted first (`check --binding`),
+//! and the coverage names each such field with source `binding`; the binding goes in as read. The coverage says which parts weft runs today, by the table of
 //! [`runs`]: a workload of kind `snippet` (one bounded command) maps; a host process maps with
 //! its command, `run_as` deployer (the one host user weft takes today), each prestart
-//! step that is not privileged, `stop`, `restart`, `per`, `limits` (but `open_files`),
+//! step that is not privileged, `stop`, `restart`, `per`, `limits` (but `open_files`), each
+//! device it asks of its node (passed through, weft serves the port `devices`),
 //! `priority`, each environment file, `upgrade`, a `ready` check of kind `exec`, each host
 //! directory at its own path, each TCP port, unix socket and FIFO weft serves, each egress as a
 //! claim or as the link it names, each `${instance}` of its command or environment and each
@@ -233,8 +237,9 @@ fn deployer_words(step: &mut Step, pp: &str, p: &Value, process: bool) {
 }
 
 /// The host settings of a process (`story:systemd-unit-fidelity`, `story:weft-single-rules`):
-/// `limits` (but `open_files`), `priority`, `stop`, each `prestart` command, `restart`, each
-/// `environment_files` entry, `upgrade` and a `ready` check of kind `exec` map (weft takes them);
+/// `limits` (but `open_files`), each device (passed through), `priority`, `stop`, each `prestart`
+/// command, `restart`, each `environment_files` entry, `upgrade` and a `ready` check of kind
+/// `exec` map (weft takes them);
 /// `per` on a placed scope and each word of the command or environment naming `${instance}` map
 /// (the Daemon's node_selector, the scope node's name); `limits.open_files`, a stop weft does not
 /// keep, an environment file whose path names `${instance}`, `per` on a scope with no placement,
@@ -266,6 +271,16 @@ fn host_settings(step: &mut Step, pp: &str, pn: &str, p: &Value, parts: &[(&str,
                 &format!("{pn}, open_files {n}; {lost}"),
             );
         }
+    }
+    for (i, d) in crate::arch::devices::of(p) {
+        let mut what = format!("{pn}, {} {}", d.count, d.kind);
+        if let Some(m) = d.memory {
+            what.push_str(&format!(", memory {m}"));
+        }
+        if d.optional {
+            what.push_str(", optional");
+        }
+        cover(step, runs::DEVICE, &format!("{pp}.devices[{i}]"), &what);
     }
     if let Some(c) = str_at(p, &["priority", "cpu"]) {
         cover(
@@ -1118,10 +1133,12 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
 }
 
 /// The submission of an architecture and its binding, with the coverage of `steps` before the
-/// weft step; the steps gain the weft step.
+/// weft step; the steps gain the weft step. `given`: the fields of the architecture the binding's
+/// programs gave (`arch::apply_programs`), each named in the coverage with source `binding`.
 pub fn submission(
     arch: &Value,
     binding: Option<&Value>,
+    given: &[String],
     steps: &mut Vec<Step>,
 ) -> Result<serde_json::Value, String> {
     if str_at(arch, &["format"]) != Some(crate::generate::FORMAT) {
@@ -1145,6 +1162,7 @@ pub fn submission(
     let da = yaml::sha256(canonical(&a).as_bytes());
     let db = yaml::sha256(canonical(&b).as_bytes());
     let mut step = coverage(arch, &da)?;
+    step.given_by_binding(given);
     crate::runtime::refuse_unserved(&mut step, "weft", arch, binding);
     steps.push(step);
     let mut digests = serde_json::Map::new();
@@ -1166,20 +1184,21 @@ pub fn submission(
 pub fn run(args: &[String]) -> Result<ExitCode, String> {
     let from = crate::need(args, "--from")?;
     let out = PathBuf::from(crate::need(args, "--out")?);
+    let file = crate::binding_file(args)?;
     let mut steps = Vec::new();
     let (arch, _, _) = crate::architecture(&from, &mut steps)?;
-    let valid = crate::checked(&from, &arch, steps.last_mut())?;
+    let bound = file.as_ref().map(|(f, b)| (f.as_str(), b));
+    let valid = crate::checked_bound(&from, &arch, bound, steps.last_mut())?;
     if cover::report_refused(&steps) || !valid {
         return Ok(ExitCode::from(1));
     }
     // Groups have no runtime meaning: weft receives the architecture without them.
     let arch = crate::arch::groups::ungrouped(&crate::marked::unmark(&arch));
     let source = yaml::load(Path::new(&from))?.0;
-    let file = crate::flag(args, "--binding")
-        .map(|p| yaml::load(Path::new(&p)).map(|(v, _)| v))
-        .transpose()?;
-    let binding = crate::binding(&source, file, &arch)?;
-    let doc = submission(&arch, binding.as_ref(), &mut steps)?;
+    let binding = crate::binding(&source, file.map(|(_, b)| b), &arch)?;
+    // weft reads the parts alone: each program of the binding goes in on its part.
+    let (arch, given) = crate::arch::apply_programs(&arch, binding.as_ref());
+    let doc = submission(&arch, binding.as_ref(), &given, &mut steps)?;
     let mut bytes = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
     bytes.push('\n');
     std::fs::write(&out, &bytes).map_err(|e| format!("{}: {e}", out.display()))?;

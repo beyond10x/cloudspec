@@ -26,6 +26,12 @@ export function breakPoints(word: string): number[] {
   return [...at].filter((i) => i > 0 && i < word.length).sort((a, b) => a - b);
 }
 
+/**
+ * A dot that is no break point, followed by a sign (`devices.<kind>`), is joined to it with a word
+ * joiner (U+2060): the browser breaks a line between a dot and `<` on its own.
+ */
+const join = (piece: string): string => piece.replace(/\.(?=[^\w.\s])/g, '.\u2060');
+
 function split(text: string): Node[] {
   const out: Node[] = [];
   const wbr = (): Node => ({type: 'element', tagName: 'wbr', properties: {}, children: []});
@@ -37,10 +43,10 @@ function split(text: string): Node[] {
     }
     let from = 0;
     for (const at of breakPoints(part)) {
-      out.push({type: 'text', value: part.slice(from, at)}, wbr());
+      out.push({type: 'text', value: join(part.slice(from, at))}, wbr());
       from = at;
     }
-    out.push({type: 'text', value: part.slice(from)});
+    out.push({type: 'text', value: join(part.slice(from))});
   }
   return out;
 }

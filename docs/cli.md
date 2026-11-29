@@ -88,10 +88,16 @@ architectures/journeys.yaml: cart [single_point_of_failure] warning: journeys[1]
   `single_point_of_failure`.
 - `--load <profile>` also checks a load profile (`cloudspec-load/1`) against each architecture.
 - `--binding <file>` checks each architecture against one binding as well, the file that says
-  for one deployment which transport carries a session port and which certificate an endpoint
-  has. Three rules read it: `session_without_channel`, `certificate_missing` and
-  `binding_unknown_part`. Without `--binding` they do not run: each report lists them in
-  `not_run`, and the text form prints a line `not run without --binding`.
+  for one deployment which transport carries a session port, which certificate an endpoint
+  has and which program a process runs. Seven rules read it: `session_without_channel`,
+  `certificate_missing`, `binding_unknown_part`, and on its `programs` `program_part_kind`,
+  `program_command_empty`, `program_file_relative` and `program_given_twice`. Without
+  `--binding` they do not run: each report lists them in `not_run`, and the text form prints a
+  line `not run without --binding`.
+- A binding's `programs` gives a process or a snippet the program the architecture leaves out:
+  `programs: {<part>: {command: [<argv>...], environment_files?: [<absolute path>...]}}`.
+  `generate weft` and `generate systemd` apply it; the fields are in
+  [Programs](layers/hosts.md#programs).
 - `--known <file>` holds each report to a list of violations a consumer accepts for now, a YAML
   or JSON list of `{rule, subject, reason, file?}`. A finding an entry names moves from
   `violations` or `warnings` to `known`, with the entry's reason, and does not fail the run. An
@@ -150,8 +156,9 @@ Writes plain Kubernetes manifests, one file per object, into `<dir>`, and the co
 on its own output and prints its report. Network rules are NetworkPolicies, default deny.
 
 - `--binding <file>` names, for one deployment, the runtime of a role, the engine of a contract
-  need, the images an image build provider built and the target's registry. It changes nothing
-  in the architecture.
+  need, the images an image build provider built, the target's registry and the resource a
+  device kind is scheduled by (`devices: {gpu: {resource: <name>}}`,
+  [Devices](layers/workloads.md#devices)). It changes nothing in the architecture.
 - `--image-pull` sets `imagePullPolicy` on every container. Without it, a bundle whose binding
   says `target.images: local` gets `Never`.
 - `--image-tag <unit>=<tag>` (repeatable) names the tag of a locally built image, which a local
@@ -176,7 +183,10 @@ Writes the systemd units of one scope, one file per unit (`user/` for units of t
 user, `system/` for units of a named user), and the coverage report as `generate kubernetes`
 does. The scope is the one `--scope` names, else the one scope that holds a workload; with
 several and no `--scope` the run stops with exit 2. A binding's `systemd` entry passes settings
-the architecture has no construct for.
+the architecture has no construct for. A binding's `programs` gives a process its
+`ExecStart=` and `EnvironmentFile=` lines where the architecture names no command or environment
+file ([Programs](layers/hosts.md#programs)); the check runs against the binding first, and the
+coverage lists each field so given with `source: binding`.
 
 ```console
 cargo run -p cloudspec -- generate systemd --from architectures/host-daemon.yaml \
@@ -195,8 +205,20 @@ Writes one `cloudspec-weft-submission/1` document for weft, which runs an archit
 the architecture, the binding, the coverage report and the digests of the first two. It prints
 the sha256 of the file it wrote.
 
+weft reads the parts of the architecture alone. With `--binding`, the check runs against the
+binding first, and each part the binding's `programs` names goes into the submission with the
+binding's `command` and `environment_files` ([Programs](layers/hosts.md#programs)); the
+coverage lists each of those fields with `source: binding`. A process with no command from
+either is refused (`weft_process_command`).
+
+```console
+cargo run -p cloudspec -- generate weft --from architectures/model-gateway-host.yaml \
+  --binding fixtures/weft/model-gateway-host.binding.yaml --out submission.json
+```
+
 weft runs snippets and host processes. Of a process, its command, `run_as: deployer`,
-`prestart`, `stop`, `restart`, environment and environment files, `limits`, `priority`,
+`prestart`, `stop`, `restart`, environment and environment files, `limits`, `priority`, the
+devices it asks of its node (passed through),
 `upgrade` (restart, or a reload that keeps the process ID), a `ready` check of kind `exec`, a
 `parity`, its scope's placement and `per` map. What weft does not run is refused by name in the
 coverage report, for example:
@@ -428,6 +450,8 @@ clone is checked with `--repositories`.
 | `contract_version` | a `provides` names another major version of a contract than its need and its document | [contract_version.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/contract_version.yaml) |
 | `data_protocol` | a link moves a data set over a protocol that moves none, such as UDP | [data_protocol.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/data_protocol.yaml) |
 | `deployer_path_without_deployer` | a path relative to the deploying user (`${home}`, `${runtime_dir}`) is used by a workload that does not run as that user | [deployer_path_without_deployer.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/deployer_path_without_deployer.yaml) |
+| `device_count_invalid` | a device of a workload has no count, or one that is no whole number of at least 1 | [device_count_invalid.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/device_count_invalid.yaml) |
+| `device_kind_unknown` | a device of a workload has no kind, or one other than `gpu` or `accelerator` | [device_kind_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/device_kind_unknown.yaml) |
 | `ess_configuration_form` | an entry of an `ess_system` workload's configuration has another form, such as no type | [ess_configuration_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_configuration_form.yaml) |
 | `ess_configuration_name_twice` | an `ess_system` workload's configuration names one entry twice | [ess_configuration_name_twice.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_configuration_name_twice.yaml) |
 | `ess_configuration_secret` | an `ess_system` workload's configuration holds a secret as a value; secrets go through `secrets` | [ess_configuration_secret.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_configuration_secret.yaml) |
@@ -439,6 +463,8 @@ clone is checked with `--repositories`.
 | `ess_runtime_need_missing` | an `ess_system` workload has no contract need on `ess_runtime`, the runtime that runs it | [ess_runtime_need_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_runtime_need_missing.yaml) |
 | `format_retired` | a document of the retired version `cloudspec-architecture/1`, whose parts wrote `block` beside `kind` | [format_retired.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/format_retired.yaml) |
 | `frontend_use_not_public` | a frontend's use port links to a service the browser cannot reach: not on the border and with no `public_channel` port | [frontend_use_not_public.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/frontend_use_not_public.yaml) |
+| `group_via_contract` | a group's `provides` names a `via` port that serves another contract or major, or none | [group_via_contract.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/group_via_contract.yaml) |
+| `group_via_unknown` | a group's `provides` names a `via` that is no in port of a part inside the group | [group_via_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/group_via_unknown.yaml) |
 | `guarantee_unknown` | a `provides` states a guarantee the contract does not declare | [guarantee_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/guarantee_unknown.yaml) |
 | `guarantee_value` | a `provides` gives a guarantee a value outside the contract's list | [guarantee_value.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/guarantee_value.yaml) |
 | `host_path_relative` | a host directory is given by a relative path | [host_path_relative.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/host_path_relative.yaml) |
@@ -464,13 +490,21 @@ clone is checked with `--repositories`.
 | `port_name_duplicate` | two ports of one workload have one name | [port_name_duplicate.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/port_name_duplicate.yaml) |
 | `port_published_twice` | two ports of one workload are published on one number | [port_published_twice.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/port_published_twice.yaml) |
 | `port_transport_named` | a session port names its transport, which the binding picks, never the workload | [port_transport_named.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/port_transport_named.yaml) |
+| `program_command_empty` | with `--binding`: a program of the binding has no command, or one that is no non-empty list of words | [program_command_empty.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/program_command_empty.yaml) |
+| `program_file_relative` | with `--binding`: a program of the binding names an environment file by a relative path | [program_file_relative.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/program_file_relative.yaml) |
+| `program_given_twice` | with `--binding`: a part names its `command` or `environment_files` and the binding's program gives it too | [program_given_twice.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/program_given_twice.yaml) |
+| `program_part_kind` | with `--binding`: the binding gives a program to a part that is no process or snippet, or environment files to a snippet | [program_part_kind.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/program_part_kind.yaml) |
 | `public_channel_off_edge` | a `public_channel` port is on a service that is not on the border | [public_channel_off_edge.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/public_channel_off_edge.yaml) |
+| `route_upstream_unknown` | a route of a model gateway names an upstream that is no out need on `model_endpoint` of its part | [route_upstream_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/route_upstream_unknown.yaml) |
 | `run_as_missing` | a process under isolation `none` names no host user to run as | [run_as_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/run_as_missing.yaml) |
 | `scratch_path_form` | a scratch directory is given by a relative path | [scratch_path_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/scratch_path_form.yaml) |
 | `scratch_path_overlaps` | a scratch directory lies inside the mount of a volume of the same workload | [scratch_path_overlaps.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/scratch_path_overlaps.yaml) |
 | `scratch_path_twice` | two scratch directories are on one path | [scratch_path_twice.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/scratch_path_twice.yaml) |
+| `secret_file_path_not_admitted` | a secret file lies outside the admitted paths: a segment is empty, `.`, `..` or holds a character other than letters, digits, `.`, `_` and `-`, or the path is `/` or lies in `/proc`, `/sys`, `/dev` or `/run/credentials` ([Secrets](secrets.md#in-an-architecture)) | [secret_file_path_not_admitted.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/secret_file_path_not_admitted.yaml) |
 | `secret_file_path_twice` | two secret files are mounted on one path | [secret_file_path_twice.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/secret_file_path_twice.yaml) |
 | `secret_file_relative` | a secret file is given by a relative path | [secret_file_relative.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/secret_file_relative.yaml) |
+| `secret_key_form` | a key of a secret is no file name: other than 1 to 253 letters, digits, `-`, `_` and `.`, or `.` or `..` ([Secrets](secrets.md#in-an-architecture)) | [secret_key_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/secret_key_form.yaml) |
+| `secret_name_form` | a secret is named by no DNS label: other than 1 to 63 lower-case letters, digits and `-`, or with `-` at either end ([Secrets](secrets.md#in-an-architecture)) | [secret_name_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/secret_name_form.yaml) |
 | `service_form` | a part's service figures have another form, such as a p99 below the median or a concurrency of 0 | [service_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/service_form.yaml) |
 | `session_without_channel` | with `--binding`: a required session port gets no transport from the binding, or one that does not carry its session or lacks a control command or codec it needs | [session_without_channel.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/session_without_channel.yaml) |
 | `single_point_of_failure` | a part whose failure fails a journey; a warning, a violation with `--strict` | [single_point_of_failure.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/single_point_of_failure.yaml) |

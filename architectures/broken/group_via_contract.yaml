@@ -1,0 +1,41 @@
+format: cloudspec-architecture/2
+architecture: minimal
+summary: minimal.yaml with one rule broken, a group around the service that provides queue/1 via the port models of the service, an in port on model_endpoint/1.
+parts:
+  shop:
+    kind: scope
+  front:
+    kind: group
+    summary: What the customer reaches
+    in: shop
+    provides:
+    - {contract: queue/1, via: api.models}
+  api:
+    kind: service
+    in: front
+    replicas: 1
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+    - {name: models, direction: in, kind: session, contract: model_endpoint/1}
+  data:
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  customer:
+    kind: human
+    external: true
+links:
+- from: customer
+  to: api
+  carries: http
+  protocol: http
+border:
+- api

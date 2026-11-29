@@ -14,7 +14,20 @@
 //!   binding's `certificates` names none;
 //! - `binding_unknown_part`: a part the binding names that the architecture lacks (in
 //!   `sessions[].part`, `certificates`, `grants.host_network`, `image_build.images`,
-//!   `local_images`), or a port of `sessions[].port` the part does not declare.
+//!   `local_images`, `programs`), or a port of `sessions[].port` the part does not declare.
+//!
+//! The program of a part (`programs: {<part>: {command: [<argv>...], environment_files?:
+//! [<path>...]}}`, `docs/layers/hosts.md` § Programs), each entry of a part the architecture has:
+//!
+//! - `program_part_kind`: the part is no process or snippet the runtime deploys (another kind,
+//!   another block, an external part), or a snippet given environment files, which it does not
+//!   read;
+//! - `program_command_empty`: no command, or one that is no non-empty list of words with a
+//!   non-empty first word;
+//! - `program_file_relative`: an environment file that is no absolute path, nor one under
+//!   `${home}/` or `${runtime_dir}/` on a process run as `deployer`;
+//! - `program_given_twice`: `command` or `environment_files` given both by the part and by the
+//!   binding.
 //!
 //! Each violation has `subject` the part (the name the binding gives, for
 //! `binding_unknown_part`) and, on a port, `port`.
@@ -29,9 +42,13 @@ use crate::arch::format::block_of;
 use crate::yaml::{entries, seq, str_at, text};
 
 /// The rules that read a binding, sorted, as `not_run` lists them.
-pub const RULES: [&str; 3] = [
+pub const RULES: [&str; 7] = [
     "binding_unknown_part",
     "certificate_missing",
+    "program_command_empty",
+    "program_file_relative",
+    "program_given_twice",
+    "program_part_kind",
     "session_without_channel",
 ];
 
@@ -119,6 +136,134 @@ pub(super) fn check(c: &mut Checker, doc: &Value, parts: &[(&str, &Value)], bind
             }
         }
     }
+    programs(c, parts, binding);
+}
+
+/// The fields of a program the binding may give a part, as the part names them.
+const PROGRAM_FIELDS: [&str; 2] = ["command", "environment_files"];
+
+/// The rules on `programs`: each entry of a part the architecture has, in the binding's order
+/// (an entry of another part is `binding_unknown_part`).
+fn programs(c: &mut Checker, parts: &[(&str, &Value)], binding: &Value) {
+    for (pn, prog) in entries(binding.get("programs")) {
+        let Some((_, p)) = parts.iter().find(|(n, _)| *n == pn) else {
+            continue;
+        };
+        let at = format!("binding.programs.{pn}");
+        let kind = str_at(p, &["kind"]);
+        let external = p.get("external").and_then(Value::as_bool) == Some(true);
+        let deployed = block_of(p) == Some("workloads")
+            && matches!(kind, Some("process" | "snippet"))
+            && !external;
+        if !deployed {
+            let what = if external {
+                "an external part, never deployed".to_owned()
+            } else {
+                format!("a part of kind {}", kind.unwrap_or("(none)"))
+            };
+            c.add(
+                "program_part_kind",
+                pn,
+                &at,
+                format!("{at}: {pn} is {what}; a binding gives a program to a process or a snippet only"),
+            );
+            continue;
+        }
+        let snippet = kind == Some("snippet");
+        if snippet && prog.get("environment_files").is_some() {
+            let o = format!("{at}.environment_files");
+            c.add(
+                "program_part_kind",
+                pn,
+                &o,
+                format!("{o}: {pn} is a snippet, which reads no environment file; a binding gives a snippet its command alone"),
+            );
+        }
+        let words = seq(prog.get("command"));
+        let command = !words.is_empty()
+            && words.iter().all(|w| w.as_str().is_some())
+            && words[0].as_str().is_some_and(|w| !w.is_empty());
+        if !command {
+            let o = format!("{at}.command");
+            c.add(
+                "program_command_empty",
+                pn,
+                &o,
+                format!("{o}: the program of {pn} has no command; a command is a non-empty list of words, the first naming the program"),
+            );
+        }
+        let deployer = str_at(p, &["run_as", "user"]) == Some("deployer");
+        for (i, f) in seq(prog.get("environment_files")).iter().enumerate() {
+            if snippet {
+                break;
+            }
+            let path = text(f).unwrap_or_default();
+            let absolute =
+                path.starts_with('/') || deployer && crate::arch::deployer_prefix(&path).is_some();
+            if !absolute {
+                let o = format!("{at}.environment_files[{i}]");
+                c.add(
+                    "program_file_relative",
+                    pn,
+                    &o,
+                    format!("{o}: {path:?} is no absolute path; an environment file is an absolute path, or one under ${{home}}/ or ${{runtime_dir}}/ of a process run as deployer"),
+                );
+            }
+        }
+        for field in PROGRAM_FIELDS {
+            let given = |v: &Value| v.get(field).is_some_and(|x| !x.is_null());
+            if given(prog) && given(p) {
+                let o = format!("{at}.{field}");
+                c.add(
+                    "program_given_twice",
+                    pn,
+                    &o,
+                    format!("{o}: {pn} names its {field} in the architecture (parts.{pn}.{field}) and the binding gives it too; a program's {field} comes from one of them"),
+                );
+            }
+        }
+    }
+}
+
+/// The architecture with the programs of `binding` applied: each part the binding gives a
+/// program gets its `command` and its `environment_files` (each path as `{path}`), where the part
+/// names none; and the object of each field so given (`parts.<part>.command`,
+/// `parts.<part>.environment_files[<i>]`), for the coverage to name the binding as its source.
+/// The check (`programs`) has refused every program that would change a field the part names.
+pub fn apply_programs(arch: &Value, binding: Option<&Value>) -> (Value, Vec<String>) {
+    let mut out = arch.clone();
+    let mut bound = Vec::new();
+    let Some(programs) = binding.and_then(|b| b.get("programs")) else {
+        return (out, bound);
+    };
+    for (pn, prog) in entries(Some(programs)) {
+        let Some(Value::Mapping(part)) = out.get_mut("parts").and_then(|ps| ps.get_mut(pn)) else {
+            continue;
+        };
+        let key = |k: &str| Value::String(k.to_owned());
+        if let Some(c) = prog.get("command").filter(|c| !c.is_null()) {
+            if !part.contains_key(key("command")) {
+                part.insert(key("command"), c.clone());
+                bound.push(format!("parts.{pn}.command"));
+            }
+        }
+        let files = seq(prog.get("environment_files"));
+        if !files.is_empty() && !part.contains_key(key("environment_files")) {
+            let list: Vec<Value> = files
+                .iter()
+                .map(|f| {
+                    let mut m = serde_norway::Mapping::new();
+                    m.insert(key("path"), f.clone());
+                    Value::Mapping(m)
+                })
+                .collect();
+            for i in 0..list.len() {
+                bound.push(format!("parts.{pn}.environment_files[{i}]"));
+            }
+            part.insert(key("environment_files"), Value::Sequence(list));
+        }
+    }
+    (out, bound)
 }
 
 /// `session_without_channel` for the required session port `x` of part `pn`.
@@ -273,7 +418,7 @@ fn certificate(
 
 /// `binding_unknown_part`: each part, and each session port, the binding names that the
 /// architecture lacks, in the order of the binding's sections: `sessions`, `certificates`,
-/// `grants.host_network`, `image_build.images`, `local_images`.
+/// `grants.host_network`, `image_build.images`, `local_images`, `programs`.
 fn unknown_parts(c: &mut Checker, parts: &[(&str, &Value)], binding: &Value) {
     let mut named: Vec<(String, String, Option<String>, String)> = Vec::new();
     for (i, s) in seq(binding.get("sessions")).iter().enumerate() {
@@ -321,6 +466,9 @@ fn unknown_parts(c: &mut Checker, parts: &[(&str, &Value)], binding: &Value) {
     }
     for (k, _) in entries(binding.get("local_images")) {
         keys.push((format!("binding.local_images.{k}"), k.into()));
+    }
+    for (k, _) in entries(binding.get("programs")) {
+        keys.push((format!("binding.programs.{k}"), k.into()));
     }
     for (at, part) in keys {
         if !parts.iter().any(|(n, _)| *n == part) {

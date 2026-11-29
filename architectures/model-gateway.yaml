@@ -1,0 +1,66 @@
+format: cloudspec-architecture/2
+architecture: model-gateway
+summary: A hand-written model gateway with a credential pool, the target model. The group llm provides model_endpoint on behalf of its parts, through the gateway's port models, so a caller outside reaches one model endpoint and nothing of its inside. The gateway is a service that routes each model to its upstream, a need on model_endpoint, with the model name the upstream expects; before it forwards, it binds the caller's session to a member of the pool and forwards with that member's credential. The pool is an ESS system, the domain credentials of the specification in blocks/ (members name their secrets, never values; the member is picked by an ordered related head), run by the runtime bound to its need on ess_runtime. Its upstreams are a hosted provider outside the architecture and a local model runtime inside the group, a service that provides model_endpoint and asks for one GPU of its node, optional, so it runs on the processor of a node that has none; the gateway routes chat and embed to the hosted provider and local-chat to the local model runtime. No program is named; a deployment binding outside this repository gives each part its program, and the package's repository and revision are placeholders a deployment replaces.
+contracts:
+- {name: credential_pool, version: 1, from: credential_pool.contract.yaml}
+parts:
+  platform:
+    kind: scope
+  llm:
+    kind: group
+    summary: One model endpoint, a gateway with the credential pool it binds each session to
+    in: platform
+    provides:
+    - {contract: model_endpoint/1, via: gateway.models}
+  gateway:
+    kind: service
+    in: llm
+    replicas: 1
+    secrets: [provider-key-a, provider-key-b, provider-key-c]
+    ports:
+    - {name: models, direction: in, kind: session, contract: model_endpoint/1}
+    - {name: pool, direction: out, kind: use, contract: credential_pool/1}
+    - {name: hosted, direction: out, kind: need, contract: model_endpoint/1}
+    - {name: local, direction: out, kind: need, contract: model_endpoint/1}
+    provides:
+    - {contract: model_endpoint/1, port: models}
+    routes:
+    - {model: chat, upstream: hosted, upstream_model: chat-large-2}
+    - {model: embed, upstream: hosted, upstream_model: embed-small-1}
+    - {model: local-chat, upstream: local, upstream_model: chat-small-1}
+  local-models:
+    kind: service
+    in: llm
+    replicas: 1
+    devices:
+    - {kind: gpu, count: 1, optional: true}
+    ports:
+    - {name: models, direction: in, kind: session, contract: model_endpoint/1}
+    provides:
+    - {contract: model_endpoint/1, port: models}
+  pool:
+    kind: ess_system
+    in: llm
+    package:
+      repository: https://git.example/example/specification.git
+      ref: 0123456789abcdef0123456789abcdef01234567
+      path: blocks
+      domain: credentials
+    replicas: 1
+    ports:
+    - {name: sessions, direction: in, kind: command, contract: credential_pool/1}
+    - {name: runtime, direction: out, kind: need, contract: ess_runtime/1}
+    provides:
+    - {contract: credential_pool/1, port: sessions}
+  provider:
+    kind: model_endpoint
+    external: true
+  client:
+    kind: remote_agent
+    external: true
+links:
+- {from: client, to: llm, carries: model_endpoint/1}
+- {from: gateway, to: pool, carries: credential_pool/1, from_port: pool, to_port: sessions}
+- {from: gateway, to: provider, carries: model_endpoint.invoke, from_port: hosted}
+- {from: gateway, to: local-models, carries: model_endpoint/1, from_port: local, to_port: models}
+border: [llm]

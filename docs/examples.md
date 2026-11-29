@@ -46,6 +46,7 @@ cargo run -p cloudspec -- check architectures/node-pools.yaml
 | [`host-services.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/host-services.yaml) | two placed scopes, a workstation and a leased build node, each with a service that mounts a host directory, and a toolchain parity between them |
 | [`groups-host.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/groups-host.yaml) | a build pool on a workstation and a leased build node, in groups |
 | [`workload-config-host.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/workload-config-host.yaml) | a host process and a service on one build node with environment and secrets; systemd maps the text environment and refuses each secret form by name |
+| [`host-secrets.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/host-secrets.yaml) | a system daemon and a user daemon on one build node that read secrets; systemd loads each from the host's credential store as a credential and writes no value into a unit ([Secrets](secrets.md)) |
 | [`workload-scratch-host.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/workload-scratch-host.yaml) | two host processes with scratch directories: a runtime directory in memory, a state directory on disk |
 
 ## Contracts and ESS systems
@@ -54,6 +55,8 @@ cargo run -p cloudspec -- check architectures/node-pools.yaml
 |---|---|
 | [`hosted-contract.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/hosted-contract.yaml) | a contract named from a file beside the architecture (`job_queue.contract.yaml`): a queue provides it, a worker needs it |
 | [`ess-system.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/ess-system.yaml) | two workloads of kind `ess_system`, each run by the runtime its binding gives to its need on `ess_runtime`; one runs a domain at a full revision with two replicas, a scale rule, a secret by name and its configuration |
+| [`model-gateway.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/model-gateway.yaml) | a model gateway with a credential pool, the target model: a group provides `model_endpoint` through the gateway's port, the gateway routes each model to its upstream need, the hosted provider or a local model runtime that asks for an optional GPU, and an `ess_system` runs the credential pool of `blocks/` ([Groups that provide a contract](layers/composition.md#groups-that-provide-a-contract), [Credential pool](layers/services.md#credential-pool)) |
+| [`model-gateway-host.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/model-gateway-host.yaml) | the same model gateway on one host: gateway, pool and a local model runtime that asks for an optional GPU as host daemons on one placed scope, each linked by its port; which model goes to the local runtime is the gateway program's configuration ([A local model runtime](layers/hosts.md#a-local-model-runtime)); no program is named, so a generator refuses each process for its missing command until a binding gives it one ([Programs](layers/hosts.md#programs)) |
 
 ## Broken on purpose
 

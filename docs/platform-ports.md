@@ -91,9 +91,9 @@ Node layer: 7 ports. Cloud layer: 9 ports.
 
 | Target | Serves |
 |---|---|
-| `kubernetes` | `exec`, `node-facts`, `workloads`, `endpoints`, `volumes`, `images`, `machines`, `edge`, `secret-store`, `zone-volumes`, `managed-services`, `network` |
-| `systemd` | `exec`, `workloads`, `endpoints`, `machines`, `managed-services`, `network` |
-| `weft` | `exec`, `node-facts`, `workloads`, `endpoints`, `machines`, `edge`, `network` |
+| `kubernetes` | `exec`, `node-facts`, `workloads`, `endpoints`, `volumes`, `images`, `devices`, `machines`, `edge`, `secret-store`, `zone-volumes`, `managed-services`, `network` |
+| `systemd` | `exec`, `workloads`, `endpoints`, `machines`, `secret-store`, `managed-services`, `network` |
+| `weft` | `exec`, `node-facts`, `workloads`, `endpoints`, `devices`, `machines`, `edge`, `network` |
 
 ## 3. Rules every port follows
 
@@ -479,7 +479,7 @@ runtime of `epic:memory-runtime` (`docs/boundary.md` § In-memory runtime).
 | N4 `endpoints` | not served (no inbound path into an exec, § 10) | as local | as local | as local |
 | N5 `volumes` | not served (§ 10) | as local | as local | not served |
 | N6 `images` | kind `Snippet` only: the process runs on the root the runtime gives every exec | as local | as local | as local |
-| N7 `devices` | not served | not served | not served | not served |
+| N7 `devices` | the node agent lists the host's GPUs and reports each as a device (`inventory.ReportDevice`); no wipe or slice yet | as local | not served | not served |
 | C1 `machines` | a node agent process on this host beside the runtime's daemon, built (§ 12.3) | not served: the operator brings the host and records it with `ProvisionNode` (`weft:ess/1-infrastructure/infrastructure.yaml:930-932`) | an instance from a launch template per pool ("NodePools to EC2 launch templates", `weft:docs/domain-sketch.md:715`), through connectors | a node agent pod per node of the pool through the Kubernetes API (connectors provider, `connectors:README.md:270`); the cluster's own autoscaler owns its machines |
 | C2 `edge` | the runtime's edge on a loopback port | the runtime's edge on a host's public interface | a load balancer through connectors | a Service of type LoadBalancer or an Ingress |
 | C3 `dns` | names under `.localhost` only, proved by their form | the operator's DNS through connectors, or not served | the vendor's DNS through connectors | not served (the cluster's DNS operator) |

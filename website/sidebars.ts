@@ -68,6 +68,7 @@ const sidebars: SidebarsConfig = {
         ]),
       ],
     },
+    'docs/secrets',
     {
       type: 'category',
       label: 'Building blocks',

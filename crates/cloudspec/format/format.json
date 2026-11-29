@@ -265,6 +265,10 @@
         "in"
       ],
       "fields": {
+        "provides": {
+          "note": "contracts the group provides on behalf of its parts, [{contract, via: <part>.<port>}]: a link to the group reaches that port, an in port of a part inside the group (group_via_unknown otherwise) on the same contract and major (group_via_contract otherwise), and callers see nothing else of the group; another form is unknown_value (docs/layers.md section Groups that provide a contract); not in blocks/",
+          "ports_note": "none: a link to the group reaches the port its via names, which names its own needs"
+        },
         "summary": {
           "from": "cloud.architecture.Group.summary",
           "ports_note": "none: prose"
@@ -713,7 +717,7 @@
             },
             "secret_files": {
               "from": "cloud.workloads.Workload.secret_files",
-              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice",
+              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice, a path outside the admitted paths (cloud.secrets.DeliveryTarget) secret_file_path_not_admitted, a secret that is no DNS label (cloud.secrets.SecretName) secret_name_form, a key that is no file name (cloud.secrets.SecretKey) secret_key_form",
               "needs": [
                 "secret-store"
               ]
@@ -1023,6 +1027,13 @@
               "from": "cloud.workloads.Process.command",
               "ports_note": "none: the argv in the spec the port of its shape takes"
             },
+            "devices": {
+              "from": "cloud.inventory.Device",
+              "note": "devices of its node the workload asks for, [{kind: gpu | accelerator, count: <n>, memory?: <n>Ki | Mi | Gi | Ti, optional?: false}] (cloud.inventory.Device: class_name gpu or accelerator, memory_bytes), count a whole number of at least 1; another kind is device_kind_unknown, a count below 1 or none device_count_invalid, another form unknown_value; optional: the workload runs without the device when its node has none; generate kubernetes writes a resource limit whose name the binding gives (devices.<kind>.resource), never the architecture",
+              "needs": [
+                "devices"
+              ]
+            },
             "egress": {
               "from": "cloud.claims.Claim.egress_allow",
               "needs": [
@@ -1119,6 +1130,10 @@
               "note": "{policy: always | on_failure | never, delay?: <n>s | <n>m | <n>h, keep_down_on_exit?: [<exit code 0-255>...]} (cloud.workloads.ProcessRestart, cloud.workloads.RestartMode)",
               "ports_note": "none: the runtime decides restarts and calls workloads restart; the port never restarts on its own"
             },
+            "routes": {
+              "note": "the routes of a model gateway, [{model, upstream, upstream_model?}], each a text: the model name a caller asks for, the upstream it goes to (an out port of kind need on model_endpoint of the part; route_upstream_unknown otherwise) and the model name that upstream expects (the same when absent); another form is unknown_value (docs/layers.md section Model routes); not in blocks/",
+              "ports_note": "none: configuration of the gateway; each upstream is a need that names its own"
+            },
             "run_as": {
               "from": "cloud.workloads.Workload.run_as",
               "note": "{user: <name> | deployer}; required under isolation none (run_as_missing)",
@@ -1131,7 +1146,7 @@
             },
             "secret_files": {
               "from": "cloud.workloads.Workload.secret_files",
-              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice",
+              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice, a path outside the admitted paths (cloud.secrets.DeliveryTarget) secret_file_path_not_admitted, a secret that is no DNS label (cloud.secrets.SecretName) secret_name_form, a key that is no file name (cloud.secrets.SecretKey) secret_key_form",
               "needs": [
                 "secret-store"
               ]
@@ -1246,6 +1261,13 @@
             "claims": {
               "from": "cloud.workloads.Workload.claims",
               "ports_note": "none: a reservation the scheduling of the runtime counts; no port takes it"
+            },
+            "devices": {
+              "from": "cloud.inventory.Device",
+              "note": "devices of its node the workload asks for, [{kind: gpu | accelerator, count: <n>, memory?: <n>Ki | Mi | Gi | Ti, optional?: false}] (cloud.inventory.Device: class_name gpu or accelerator, memory_bytes), count a whole number of at least 1; another kind is device_kind_unknown, a count below 1 or none device_count_invalid, another form unknown_value; optional: the workload runs without the device when its node has none; generate kubernetes writes a resource limit whose name the binding gives (devices.<kind>.resource), never the architecture",
+              "needs": [
+                "devices"
+              ]
             },
             "egress": {
               "from": "cloud.claims.Claim.egress_allow",
@@ -1365,6 +1387,10 @@
               "note": "roles of runtimes, layer 10; not in blocks/",
               "ports_note": "unclear: the role of a runtime (layer 10); no port is named for it"
             },
+            "routes": {
+              "note": "the routes of a model gateway, [{model, upstream, upstream_model?}], each a text: the model name a caller asks for, the upstream it goes to (an out port of kind need on model_endpoint of the part; route_upstream_unknown otherwise) and the model name that upstream expects (the same when absent); another form is unknown_value (docs/layers.md section Model routes); not in blocks/",
+              "ports_note": "none: configuration of the gateway; each upstream is a need that names its own"
+            },
             "scale": {
               "from": "cloud.workloads.Service.scale_rule",
               "ports_note": "none: the runtime scales the instances by its own rule"
@@ -1376,7 +1402,7 @@
             },
             "secret_files": {
               "from": "cloud.workloads.Workload.secret_files",
-              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice",
+              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice, a path outside the admitted paths (cloud.secrets.DeliveryTarget) secret_file_path_not_admitted, a secret that is no DNS label (cloud.secrets.SecretName) secret_name_form, a key that is no file name (cloud.secrets.SecretKey) secret_key_form",
               "needs": [
                 "secret-store"
               ]
@@ -1847,7 +1873,7 @@
   ],
   "targets": {
     "kubernetes": {
-      "summary": "generate kubernetes, manifests a cluster applies: the cluster makes the nodes of a pool, and the engine of a contract need is the binding's",
+      "summary": "generate kubernetes, manifests a cluster applies: the cluster makes the nodes of a pool, a device is a resource the binding names, and the engine of a contract need is the binding's",
       "serves": [
         "exec",
         "node-facts",
@@ -1855,6 +1881,7 @@
         "endpoints",
         "volumes",
         "images",
+        "devices",
         "machines",
         "edge",
         "secret-store",
@@ -1864,23 +1891,25 @@
       ]
     },
     "systemd": {
-      "summary": "generate systemd, the units of one scope on its host: the machine of a pool and the reach between hosts are the host's, and the engine of a contract need is the binding's",
+      "summary": "generate systemd, the units of one scope on its host: the machine of a pool and the reach between hosts are the host's, the engine of a contract need is the binding's, and secret values come from the host's credential store",
       "serves": [
         "exec",
         "workloads",
         "endpoints",
         "machines",
+        "secret-store",
         "managed-services",
         "network"
       ]
     },
     "weft": {
-      "summary": "generate weft, the submission a weft runtime runs: host processes and snippets on its nodes, placed by node facts, with their links, egress and border",
+      "summary": "generate weft, the submission a weft runtime runs: host processes and snippets on its nodes, placed by node facts, with the devices of a node they ask for, their links, egress and border",
       "serves": [
         "exec",
         "node-facts",
         "workloads",
         "endpoints",
+        "devices",
         "machines",
         "edge",
         "network"

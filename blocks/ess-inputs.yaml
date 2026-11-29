@@ -19,6 +19,7 @@ specification:
   - 6-platform/limits.yaml
   - 7-edge/edge.yaml
   - 8-services/services.yaml
+  - 8-services/credentials.yaml
   - 9-composition/architecture.yaml
   - 11-translation/deployments.yaml
   - 13-actors/actors.yaml
@@ -50,3 +51,61 @@ scenarios:
   - scenarios/infrastructure-machine-failed-joining.yaml
   - scenarios/infrastructure-create-cloud-served.yaml
   - scenarios/infrastructure-create-cloud-not-served.yaml
+  - scenarios/secrets-add-version-deleted-secret.yaml
+  - scenarios/secrets-add-version-grant-follows-latest.yaml
+  - scenarios/secrets-add-version-in-current-backend.yaml
+  - scenarios/secrets-add-version-too-large.yaml
+  - scenarios/secrets-create-backend-retired.yaml
+  - scenarios/secrets-create-name-not-admitted.yaml
+  - scenarios/secrets-create-name-of-deleted-secret.yaml
+  - scenarios/secrets-create-no-such-backend.yaml
+  - scenarios/secrets-deadline-no-such-version.yaml
+  - scenarios/secrets-deadline-not-callers-scope.yaml
+  - scenarios/secrets-deadline-secret-of-other-scope.yaml
+  - scenarios/secrets-deadline-set.yaml
+  - scenarios/secrets-deadline-wrong-state.yaml
+  - scenarios/secrets-delete-deleted.yaml
+  - scenarios/secrets-delete-granted.yaml
+  - scenarios/secrets-delete-no-such-secret.yaml
+  - scenarios/secrets-delete-not-callers-scope.yaml
+  - scenarios/secrets-delete-not-destroyed.yaml
+  - scenarios/secrets-delete-secret-of-other-scope.yaml
+  - scenarios/secrets-delete-wrong-state.yaml
+  - scenarios/secrets-destroy-destroyed.yaml
+  - scenarios/secrets-destroy-no-such-version.yaml
+  - scenarios/secrets-destroy-not-callers-scope.yaml
+  - scenarios/secrets-destroy-not-destroyed.yaml
+  - scenarios/secrets-destroy-secret-of-other-scope.yaml
+  - scenarios/secrets-destroy-wrong-state.yaml
+  - scenarios/secrets-disable-disabled-version.yaml
+  - scenarios/secrets-disable-newest-version.yaml
+  - scenarios/secrets-due-disabled.yaml
+  - scenarios/secrets-due-no-such-version.yaml
+  - scenarios/secrets-due-not-due.yaml
+  - scenarios/secrets-due-wrong-state.yaml
+  - scenarios/secrets-grant-destroyed-version.yaml
+  - scenarios/secrets-grant-file-target-not-admitted.yaml
+  - scenarios/secrets-grant-variable-target-not-admitted.yaml
+  - scenarios/secrets-move-backend-retired.yaml
+  - scenarios/secrets-move-moved.yaml
+  - scenarios/secrets-move-no-such-backend.yaml
+  - scenarios/secrets-move-no-such-secret.yaml
+  - scenarios/secrets-move-not-callers-scope.yaml
+  - scenarios/secrets-move-secret-of-other-scope.yaml
+  - scenarios/secrets-move-wrong-state.yaml
+  - scenarios/secrets-register-vault-locator-only.yaml
+  - scenarios/secrets-retire-backend-no-such-backend.yaml
+  - scenarios/secrets-retire-backend-retired.yaml
+  - scenarios/secrets-retire-backend-secret-in-backend.yaml
+  - scenarios/secrets-retire-backend-version-in-backend.yaml
+  - scenarios/secrets-retire-backend-wrong-state.yaml
+  - scenarios/secrets-revoke-grant-revoked.yaml
+  - scenarios/credentials-bind-fewest-live-most-remaining.yaml
+  - scenarios/credentials-bind-held-until-earliest-reset.yaml
+  - scenarios/credentials-end-session-lowers-live-and-remaining.yaml
+  - scenarios/credentials-end-session-not-bound.yaml
+  - scenarios/credentials-end-session-of-another-member.yaml
+  - scenarios/credentials-expire-session-idle.yaml
+  - scenarios/credentials-expire-session-not-idle.yaml
+  - scenarios/credentials-expire-session-not-bound.yaml
+  - scenarios/credentials-bind-again-after-end.yaml

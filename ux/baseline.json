@@ -2001,6 +2001,56 @@
         "tolerance": 0.01
       }
     },
+    "page-docs-secrets": {
+      "always_visible.misses": {
+        "value": 0,
+        "tolerance": 0
+      },
+      "axe.critical": {
+        "value": 0,
+        "tolerance": 0
+      },
+      "axe.minor": {
+        "value": 0,
+        "tolerance": 0
+      },
+      "axe.moderate": {
+        "value": 0,
+        "tolerance": 0
+      },
+      "axe.serious": {
+        "value": 0,
+        "tolerance": 0
+      },
+      "keyboard.misses": {
+        "value": 0,
+        "tolerance": 0
+      },
+      "layout.frame_overflow": {
+        "value": 0,
+        "tolerance": 0
+      },
+      "layout.overflow": {
+        "value": 0,
+        "tolerance": 0
+      },
+      "layout.page_scroll": {
+        "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers": {
+        "value": 0,
+        "tolerance": 0
+      },
+      "layout.scroll_containers_allowed": {
+        "value": 4,
+        "tolerance": 0
+      },
+      "layout_shift.after_ready": {
+        "value": 0,
+        "tolerance": 0.01
+      }
+    },
     "page-docs-vision": {
       "always_visible.misses": {
         "value": 0,
@@ -2121,16 +2171,18 @@
     },
     "task-rule-part-block": {
       "screen_only.actions": {
-        "value": 7,
-        "tolerance": 0
+        "value": 8,
+        "tolerance": 0,
+        "decision": "main-25a0a68-cli-rules"
       },
       "screen_only.looks": {
         "value": 2,
         "tolerance": 0
       },
       "screen_only.steps": {
-        "value": 8,
-        "tolerance": "5%"
+        "value": 9,
+        "tolerance": "5%",
+        "decision": "main-25a0a68-cli-rules"
       },
       "screen_only.unreached": {
         "value": 0,
