@@ -1,0 +1,5 @@
+binding: minimal-a
+architecture: minimal
+programs:
+  indexer:
+    command: [/usr/bin/true, serve]

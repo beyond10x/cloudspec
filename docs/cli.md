@@ -87,10 +87,16 @@ architectures/journeys.yaml: cart [single_point_of_failure] warning: journeys[1]
   `single_point_of_failure`.
 - `--load <profile>` also checks a load profile (`cloudspec-load/1`) against each architecture.
 - `--binding <file>` checks each architecture against one binding as well, the file that says
-  for one deployment which transport carries a session port and which certificate an endpoint
-  has. Three rules read it: `session_without_channel`, `certificate_missing` and
-  `binding_unknown_part`. Without `--binding` they do not run: each report lists them in
-  `not_run`, and the text form prints a line `not run without --binding`.
+  for one deployment which transport carries a session port, which certificate an endpoint
+  has and which program a process runs. Seven rules read it: `session_without_channel`,
+  `certificate_missing`, `binding_unknown_part`, and on its `programs` `program_part_kind`,
+  `program_command_empty`, `program_file_relative` and `program_given_twice`. Without
+  `--binding` they do not run: each report lists them in `not_run`, and the text form prints a
+  line `not run without --binding`.
+- A binding's `programs` gives a process or a snippet the program the architecture leaves out:
+  `programs: {<part>: {command: [<argv>...], environment_files?: [<absolute path>...]}}`.
+  `generate weft` and `generate systemd` apply it; the fields are in
+  [Programs](layers/hosts.md#programs).
 - `--known <file>` holds each report to a list of violations a consumer accepts for now, a YAML
   or JSON list of `{rule, subject, reason, file?}`. A finding an entry names moves from
   `violations` or `warnings` to `known`, with the entry's reason, and does not fail the run. An
@@ -175,7 +181,10 @@ Writes the systemd units of one scope, one file per unit (`user/` for units of t
 user, `system/` for units of a named user), and the coverage report as `generate kubernetes`
 does. The scope is the one `--scope` names, else the one scope that holds a workload; with
 several and no `--scope` the run stops with exit 2. A binding's `systemd` entry passes settings
-the architecture has no construct for.
+the architecture has no construct for. A binding's `programs` gives a process its
+`ExecStart=` and `EnvironmentFile=` lines where the architecture names no command or environment
+file ([Programs](layers/hosts.md#programs)); the check runs against the binding first, and the
+coverage lists each field so given with `source: binding`.
 
 ```console
 cargo run -p cloudspec -- generate systemd --from architectures/host-daemon.yaml \
@@ -193,6 +202,17 @@ cloudspec generate weft --from <bundle-or-architecture> [--binding <file>] --out
 Writes one `cloudspec-weft-submission/1` document for weft, which runs an architecture itself:
 the architecture, the binding, the coverage report and the digests of the first two. It prints
 the sha256 of the file it wrote.
+
+weft reads the parts of the architecture alone. With `--binding`, the check runs against the
+binding first, and each part the binding's `programs` names goes into the submission with the
+binding's `command` and `environment_files` ([Programs](layers/hosts.md#programs)); the
+coverage lists each of those fields with `source: binding`. A process with no command from
+either is refused (`weft_process_command`).
+
+```console
+cargo run -p cloudspec -- generate weft --from architectures/model-gateway-host.yaml \
+  --binding fixtures/weft/model-gateway-host.binding.yaml --out submission.json
+```
 
 weft runs snippets and host processes. Of a process, its command, `run_as: deployer`,
 `prestart`, `stop`, `restart`, environment and environment files, `limits`, `priority`,
@@ -459,6 +479,10 @@ clone is checked with `--repositories`.
 | `port_name_duplicate` | two ports of one workload have one name | [port_name_duplicate.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/port_name_duplicate.yaml) |
 | `port_published_twice` | two ports of one workload are published on one number | [port_published_twice.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/port_published_twice.yaml) |
 | `port_transport_named` | a session port names its transport, which the binding picks, never the workload | [port_transport_named.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/port_transport_named.yaml) |
+| `program_command_empty` | with `--binding`: a program of the binding has no command, or one that is no non-empty list of words | [program_command_empty.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/program_command_empty.yaml) |
+| `program_file_relative` | with `--binding`: a program of the binding names an environment file by a relative path | [program_file_relative.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/program_file_relative.yaml) |
+| `program_given_twice` | with `--binding`: a part names its `command` or `environment_files` and the binding's program gives it too | [program_given_twice.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/program_given_twice.yaml) |
+| `program_part_kind` | with `--binding`: the binding gives a program to a part that is no process or snippet, or environment files to a snippet | [program_part_kind.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/program_part_kind.yaml) |
 | `public_channel_off_edge` | a `public_channel` port is on a service that is not on the border | [public_channel_off_edge.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/public_channel_off_edge.yaml) |
 | `route_upstream_unknown` | a route of a model gateway names an upstream that is no out need on `model_endpoint` of its part | [route_upstream_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/route_upstream_unknown.yaml) |
 | `run_as_missing` | a process under isolation `none` names no host user to run as | [run_as_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/run_as_missing.yaml) |

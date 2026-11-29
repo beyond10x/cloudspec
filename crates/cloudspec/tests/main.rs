@@ -38,6 +38,7 @@ mod placement;
 mod pool_labels;
 mod pools;
 mod ports;
+mod programs;
 mod reference;
 mod remote;
 mod render;

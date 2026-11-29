@@ -56,7 +56,9 @@
 //!   warning (`gate: false`, in `warnings`), a violation with `--strict`;
 //! - `service_form`: a part's `service` figures of another form, in `service.rs`;
 //! - with `--binding <file>`, the rules that read a binding (`binding_unknown_part`,
-//!   `certificate_missing`, `session_without_channel`), in `binding.rs`; without it they do not
+//!   `certificate_missing`, `session_without_channel`, and on its `programs`
+//!   `program_part_kind`, `program_command_empty`, `program_file_relative`,
+//!   `program_given_twice`), in `binding.rs`; without it they do not
 //!   run and the report lists them in `not_run`;
 //! - with `--known <file>`, a list of accepted violations each report is held to: a listed
 //!   finding is `known`, a listed entry no longer found `stale` (`known.rs`);
@@ -85,6 +87,7 @@ mod routes;
 mod rules;
 mod service;
 
+pub use binding::apply_programs;
 pub use journeys::link_named;
 pub use load::{DEFAULT_LENGTH_S, DEFAULT_WARM_UP_S};
 pub use rules::{
@@ -103,7 +106,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 80] = [
+pub const RULES: [&str; 84] = [
     "format_retired",
     "part_block_removed",
     "unknown_block",
@@ -184,6 +187,10 @@ pub const RULES: [&str; 80] = [
     "binding_unknown_part",
     "session_without_channel",
     "certificate_missing",
+    "program_part_kind",
+    "program_command_empty",
+    "program_file_relative",
+    "program_given_twice",
 ];
 
 pub const DOCUMENT: &str = "cloudspec-architecture/2";

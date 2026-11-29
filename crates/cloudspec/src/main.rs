@@ -122,7 +122,11 @@
 //! settings the architecture has no construct for to a unit `generate systemd` writes; each is
 //! listed as unmodelled (`docs/layers.md` § systemd units). `sessions: [{part, port, transport,
 //! codecs?}]` and `certificates: {<endpoint>: entry-point | <certificate>}` are read by `check
-//! --binding` (`src/arch/binding.rs`, `docs/layers.md` § 5 Bindings in the check). The accepted
+//! --binding` (`src/arch/binding.rs`, `docs/layers.md` § 5 Bindings in the check). `programs:
+//! {<part>: {command: [<argv>...], environment_files?: [<path>...]}}` gives a process or a
+//! snippet the program the architecture names none for; `check --binding` holds it to its rules,
+//! and `generate weft` and `generate systemd` check against the binding first and apply it to
+//! the parts (`arch::apply_programs`, `docs/layers/hosts.md` § Programs). The accepted
 //! kinds and roles are `translation/accepts.yaml`, compiled in.
 //!
 //! Coverage (`cloudspec-coverage/1`): every object of the input mapped, mapped with loss or
@@ -375,7 +379,19 @@ fn translate_cmd(args: &[String]) -> Result<ExitCode, String> {
 /// check's report is printed and each violation becomes a refused entry of `step` (the
 /// translation that wrote the architecture), by rule name; false then.
 fn checked(file: &str, arch: &Value, step: Option<&mut cover::Step>) -> Result<bool, String> {
-    let report = arch::report(file, arch);
+    checked_bound(file, arch, None, step)
+}
+
+/// [`checked`], against the binding `binding` (its file and document) when one is given, as
+/// `check --binding` checks it: a generator that applies the binding's programs reads only
+/// programs the check admits.
+fn checked_bound(
+    file: &str,
+    arch: &Value,
+    binding: Option<(&str, &Value)>,
+    step: Option<&mut cover::Step>,
+) -> Result<bool, String> {
+    let report = arch::report_against(file, arch, false, None, binding, None);
     if report.valid {
         return Ok(true);
     }
@@ -625,14 +641,14 @@ fn systemd_cmd(args: &[String]) -> Result<ExitCode, String> {
             out.display()
         ));
     }
-    let binding = flag(args, "--binding")
-        .map(|p| yaml::load(Path::new(&p)).map(|(v, _)| v))
-        .transpose()?;
+    let file = binding_file(args)?;
+    let binding = file.as_ref().map(|(_, b)| b.clone());
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
     let cov = coverage_path(args, &out)?;
     let mut steps = Vec::new();
     let (arch, text, _) = architecture(&from, &mut steps)?;
-    let valid = checked(&from, &arch, steps.last_mut())?;
+    let bound = file.as_ref().map(|(f, b)| (f.as_str(), b));
+    let valid = checked_bound(&from, &arch, bound, steps.last_mut())?;
     if !valid || steps.iter().any(|s| s.refused().next().is_some()) {
         if steps.is_empty() {
             remove_coverage(&cov)?;
@@ -644,12 +660,14 @@ fn systemd_cmd(args: &[String]) -> Result<ExitCode, String> {
     }
     // Groups have no runtime meaning: the generator reads the architecture without them.
     let arch = arch::groups::ungrouped(&marked::unmark(&arch));
+    let (arch, given) = arch::apply_programs(&arch, binding.as_ref());
     let (units, mut step) = generate::systemd::generate(
         &arch,
         &yaml::sha256(text.as_bytes()),
         scope.as_deref(),
         binding.as_ref(),
     )?;
+    step.given_by_binding(&given);
     runtime::refuse_unserved(&mut step, "systemd", &arch, binding.as_ref());
     steps.push(step);
     for u in &units {
@@ -665,6 +683,18 @@ fn systemd_cmd(args: &[String]) -> Result<ExitCode, String> {
     } else {
         ExitCode::SUCCESS
     })
+}
+
+/// The `--binding` file, its path and what it holds, when given; it must be a mapping.
+fn binding_file(args: &[String]) -> Result<Option<(String, Value)>, String> {
+    let Some(p) = flag(args, "--binding") else {
+        return Ok(None);
+    };
+    let (v, _) = yaml::load(Path::new(&p))?;
+    if v.as_mapping().is_none() {
+        return Err(format!("{p}: the binding is not a mapping"));
+    }
+    Ok(Some((p, v)))
 }
 
 /// The binding the generator reads: the `--binding` file, where the runtime of each role an agent
