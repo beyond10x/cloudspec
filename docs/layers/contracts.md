@@ -297,6 +297,7 @@ tree whose operations are an ESS domain of that repository; an architecture name
 | `refusals` | the refusal names, optional | `[job_unknown]` |
 | `guarantees` | a map from a setting to its values, weakest first (the order a floor is met in), optional | `{order: [none, fifo]}` |
 | `kpis` | `[{id, event, measure, unit}]`, optional; `event` is an event the document declares (by reference: one of `events` when it lists any; inline: an operation or one of its events) | `{id: job_runner.queue_wait, event: started, measure: duration, unit: s}` |
+| `probes` | a map from a check (`alive`, `ready`, `startup`) to the absolute HTTP path a player answers it on without a caller, optional; a generator writes the probes of a player from it (`ess_runtime`: [ESS systems on Kubernetes](runtimes.md#ess-systems-on-kubernetes)) | `{alive: /livez, ready: /readyz}` |
 
 A guarantee that holds without a choice is a list of one value (`exit_code: [passed_unchanged]`).
 A setting whose value is no member of a list (a duration, a limit) is not a guarantee of the

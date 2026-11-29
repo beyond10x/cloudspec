@@ -1,6 +1,6 @@
 format: cloudspec-architecture/2
 architecture: ess-system
-summary: A hand-written architecture with two workloads of kind ess_system, each run by the runtime the binding gives to its contract need on ess_runtime. The pool runs the domain pool of an example repository at a full revision, with two replicas, a scale rule, a secret by name and its configuration, and provides the hosted contract job_queue on its in port jobs; the ledger runs a whole system; the worker uses the pool's port.
+summary: A hand-written architecture with two workloads of kind ess_system, each run by the runtime the binding gives to its contract need on ess_runtime. The pool runs the domain pool of an example repository at a full revision, with two replicas, a scale rule, two secrets by name (one the trusted caller the runtime checks) and its configuration, and provides the hosted contract job_queue on its in port jobs; the ledger runs a whole system and names its trusted-caller secret; the worker uses the pool's port.
 contracts:
 - {name: job_queue, version: 1, from: job_queue.contract.yaml}
 parts:
@@ -16,7 +16,7 @@ parts:
       domain: pool
     replicas: 2
     scale: {min: 2, max: 6, signal: cloud.requests_per_second}
-    secrets: [pool-db-password]
+    secrets: [pool-db-password, pool-trusted-caller]
     configuration:
     - {name: queue_limit, type: integer, required: false, value: 100}
     - {name: region, type: string, required: true}
@@ -39,6 +39,7 @@ parts:
       system: ledger
     needs:
     - contract: ess_runtime
+    secrets: [ledger-trusted-caller]
   worker:
     kind: service
     in: ci

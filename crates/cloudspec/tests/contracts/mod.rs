@@ -831,6 +831,76 @@ fn a_contract_document_fault_is_named_with_its_field() {
 }
 
 #[test]
+fn the_ess_runtime_contract_states_its_probe_paths_which_need_no_caller() {
+    let text = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contracts/core/ess_runtime.yaml"),
+    )
+    .unwrap();
+    let doc: serde_norway::Value = serde_norway::from_str(&text).unwrap();
+    let probes = doc["probes"].as_mapping().expect("probes");
+    let mut keys: Vec<&str> = probes.keys().map(|k| k.as_str().unwrap()).collect();
+    keys.sort();
+    assert_eq!(keys, ["alive", "ready"]);
+    for (k, v) in probes {
+        let p = v.as_str().unwrap();
+        assert!(p.starts_with('/') && !p.contains(' '), "{k:?}: {p}");
+    }
+    assert!(doc["summary"]
+        .as_str()
+        .unwrap()
+        .contains("without a caller"));
+}
+
+#[test]
+fn a_probe_of_a_contract_document_is_a_check_name_and_an_absolute_path() {
+    let dir = scratch("contract-probes");
+    let base = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contracts/core/ess_runtime.yaml"),
+    )
+    .unwrap();
+    for (name, probes, want) in [
+        (
+            "good",
+            "probes: {alive: /livez, ready: /readyz, startup: /startz}",
+            None,
+        ),
+        (
+            "relative",
+            "probes: {alive: livez, ready: /readyz}",
+            Some("probes.alive"),
+        ),
+        (
+            "unknown",
+            "probes: {alive: /livez, healthy: /h}",
+            Some("probes.healthy"),
+        ),
+        ("not-a-map", "probes: [/livez]", Some("probes")),
+    ] {
+        let body: String = base
+            .lines()
+            .filter(|l| !l.starts_with("probes:"))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        let path = dir.join(format!("{name}.yaml"));
+        std::fs::write(&path, format!("{body}{probes}\n")).unwrap();
+        let (code, reports) = check(&[path.to_str().unwrap()]);
+        let got = violations(&reports[0]);
+        match want {
+            None => {
+                assert_eq!(got, [], "{name}");
+                assert_eq!(code, Some(0), "{name}");
+            }
+            Some(field) => {
+                assert_eq!(got.len(), 1, "{name}: {got:?}");
+                assert_eq!(got[0].0, "contract_form", "{name}");
+                assert!(got[0].1.contains(&format!("{field}: ")), "{name}: {got:?}");
+                assert_eq!(code, Some(1), "{name}");
+            }
+        }
+    }
+}
+
+#[test]
 fn the_reserved_remote_form_is_refused_by_name_and_counts_as_named() {
     let (_, reports) = check(&[&fx("architectures/broken/contract_remote_unsupported.yaml")]);
     let got = violations(&reports[0]);

@@ -177,6 +177,9 @@ new code is written before the specification of what it implements.
   `<case>/<stem>.yaml` with `<stem>.coverage.json`, and the
   `--binding` files of the bundles, `<name>.binding.yaml`: the runtime of role
   `agent-runtime`, an `image_build` provider with its built images, the target's registry),
+  `ess/` (the bindings `directory.binding.yaml` and `artifact.binding.yaml` of
+  `architectures/ess-system.yaml` for `generate kubernetes`, and the made-up system files
+  `pool/` and `ledger/` the first names, relative to it),
   `kubernetes/` (golden manifests, `<case>/` with `<case>.coverage.json` beside; `broken/<case>/`, the
   files that, laid over `refs/` and its coverage, make one
   refusal of the check),

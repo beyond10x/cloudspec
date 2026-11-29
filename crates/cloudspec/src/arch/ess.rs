@@ -57,7 +57,7 @@ pub fn revision(s: &str) -> bool {
 }
 
 /// A contract named `ess_runtime` or `ess_runtime/<major>`.
-fn on_runtime(v: &Value) -> bool {
+pub(crate) fn on_runtime(v: &Value) -> bool {
     str_at(v, &["contract"]).is_some_and(|c| c.split('/').next() == Some(RUNTIME))
 }
 
@@ -174,7 +174,7 @@ fn duration(s: &str) -> bool {
 }
 
 /// Whether `v` is a value of the configuration type `t`.
-fn of_type(t: &str, v: &Value) -> bool {
+pub(crate) fn of_type(t: &str, v: &Value) -> bool {
     match t {
         "string" => v.is_string(),
         "integer" => v.is_i64() || v.is_u64(),

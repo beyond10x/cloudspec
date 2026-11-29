@@ -1,0 +1,14 @@
+binding: ess-directory
+architecture: ess-system
+ess_runtime:
+  pool:
+    image: registry.example/ess-runtime@sha256:00000000000000000000000000000000000000000000000000000000000000e5
+    port: 8080
+    files: {directory: pool}
+    configuration: {region: eu-west}
+    trusted_caller: {header: X-Trusted-Caller, secret: pool-trusted-caller}
+  ledger:
+    image: registry.example/ess-runtime@sha256:00000000000000000000000000000000000000000000000000000000000000e5
+    port: 9090
+    files: {directory: ledger}
+    trusted_caller: {header: X-Trusted-Caller, secret: ledger-trusted-caller, key: caller-token}

@@ -182,7 +182,9 @@ on its own output and prints its report. Network rules are NetworkPolicies, defa
 - `--binding <file>` names, for one deployment, the runtime of a role, the engine of a contract
   need, the images an image build provider built, the target's registry and the resource a
   device kind is scheduled by (`devices: {gpu: {resource: <name>}}`,
-  [Devices](layers/workloads.md#devices)). It changes nothing in the architecture.
+  [Devices](layers/workloads.md#devices)), and the runtime of an ESS system with its system files
+  (`ess_runtime`, [ESS systems on Kubernetes](layers/runtimes.md#ess-systems-on-kubernetes); a
+  directory it names is relative to the binding file). It changes nothing in the architecture.
 - `--image-pull` sets `imagePullPolicy` on every container. Without it, a bundle whose binding
   says `target.images: local` gets `Never`.
 - `--image-tag <unit>=<tag>` (repeatable) names the tag of a locally built image, which a local

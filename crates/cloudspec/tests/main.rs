@@ -20,6 +20,7 @@ mod config;
 mod contracts;
 mod devices;
 mod endpoint_hosts;
+mod ess_kubernetes;
 mod esssystem;
 mod frontends;
 mod gateway;
@@ -519,6 +520,8 @@ fn every_generated_object_carries_its_source() {
         "kubernetes/cluster-api",
         "kubernetes/host-services",
         "kubernetes/web-bundle",
+        "kubernetes/ess-directory",
+        "kubernetes/ess-artifact",
     ] {
         for (name, bytes) in files(&fixtures().join(set)) {
             if !name.ends_with(".yaml") {

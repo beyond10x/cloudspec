@@ -1,0 +1,841 @@
+//! The Kubernetes form of a workload of kind `ess_system` (`story:ess-system-kubernetes-form`,
+//! `docs/layers/runtimes.md` § ESS systems on Kubernetes): the runtime the binding gives the
+//! part's need on `ess_runtime` (`ess_runtime.<part>`) runs the system in one Deployment.
+//!
+//! - `image`: the runtime's image, `<ref>@sha256:<hex>`, resolved as any container image;
+//!   `port`: the TCP port it serves the system's in ports and its probes on. Without either, or
+//!   with an image of no sha256 digest, the part is refused at its need (`ess_runtime_unbound`);
+//!   with no `ess_runtime.<part>` at all, by that alone.
+//! - `files`: the system files, `{directory: <path>}` (relative to the binding file, or
+//!   absolute) packed into ConfigMaps of at most [`files::CONFIGMAP_MAX`] bytes each (keys and
+//!   values; `data` for a UTF-8 file, else `binaryData`), named `<part>-system-<12 hex of the
+//!   digest>-<n>`, immutable, the digest in [`DIGEST_KEY`] on each and on the pod template, and
+//!   mounted as one projected volume; or `{image: <ref>@sha256:<hex>}`, an artifact mounted as an
+//!   image volume. Either is read-only at [`MOUNT`]. Refused: `ess_system_files_unbound` (no
+//!   `files`, neither form, an image of no sha256 digest), `ess_system_files_unreadable` (the
+//!   directory cannot be read, holds no file, or holds an entry that is neither a regular file
+//!   nor a directory, or a name that is not UTF-8), `ess_system_files_too_large` (more than
+//!   [`FILES_MAX`] bytes, or one file over one ConfigMap).
+//! - the part's `configuration`: each entry an environment variable under its name, the
+//!   binding's value (`configuration.<name>`) else the part's; refused: a required entry with
+//!   neither (`ess_configuration_unbound`), a binding value not of the entry's type
+//!   (`ess_configuration_binding_value`), a name that is no variable name or starts with
+//!   `CLOUDSPEC_` (`ess_configuration_env_name`). A binding name of no entry is a loss.
+//! - `trusted_caller: {header, secret, key?}`: the header the runtime accepts a call by and the
+//!   Secret, one of the part's `secrets`, whose key (default [`TOKEN_KEY`]) holds its value,
+//!   referenced by name. Refused: `ess_trusted_caller_unbound` (none, a header that is no HTTP
+//!   field name, a secret or key of another form, a Secret the part does not declare),
+//!   `ess_trusted_caller_value` (any other field: a value is never written into a binding).
+//! - the probes: each check the `ess_runtime` contract states (`probes`) an `httpGet` on the
+//!   port; the paths need no caller.
+//! - the part's other `secrets`: `envFrom` by name. `replicas` as for a service; `scale` a loss.
+//!   A Service on the port when the part has an in port.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde_norway::{Mapping, Value};
+
+use super::{
+    container_image, files, meta, node_place, place, split_image, spread, tolerate, Manifest, Pull,
+    CLUSTER_API,
+};
+use crate::cover::Step;
+use crate::yaml::{at, entries, list, map, n, s, seq, str_at, text};
+
+/// Where the system files are mounted, and the pod volume that holds them.
+pub const MOUNT: &str = "/etc/cloudspec/ess-system";
+pub const VOLUME: &str = "ess-system";
+/// The total of the system files of the directory form at most: 8 MiB.
+pub const FILES_MAX: usize = 8 * 1024 * 1024;
+/// The annotations of an object a client-side apply writes hold at most this many bytes
+/// (`kubectl.kubernetes.io/last-applied-configuration`); a ConfigMap over it is applied
+/// server-side.
+pub const CLIENT_APPLY_MAX: usize = 262_144;
+/// The digest of the system files of the directory form, on each ConfigMap and the pod template.
+pub const DIGEST_KEY: &str = "cloudspec/system-files-digest";
+/// The artifact of the system files, on the pod template.
+const IMAGE_KEY: &str = "cloudspec/system-files-image";
+/// The key of the trusted-caller Secret when the binding names none.
+pub const TOKEN_KEY: &str = "token";
+
+const DIR_VAR: &str = "CLOUDSPEC_ESS_SYSTEM_DIR";
+const DOMAIN_VAR: &str = "CLOUDSPEC_ESS_DOMAIN";
+const SYSTEM_VAR: &str = "CLOUDSPEC_ESS_SYSTEM";
+const PORT_VAR: &str = "CLOUDSPEC_ESS_PORT";
+const HEADER_VAR: &str = "CLOUDSPEC_ESS_TRUSTED_CALLER_HEADER";
+const TOKEN_VAR: &str = "CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN";
+const RESERVED: &str = "CLOUDSPEC_";
+
+/// The system files as the pod reads them.
+enum Files {
+    /// The ConfigMaps (name, `data`, `binaryData`, bytes), the projected volume over them, the
+    /// digest and the coverage of the package.
+    Directory {
+        configmaps: Vec<(String, Mapping, Mapping, usize)>,
+        volume: Value,
+        digest: String,
+        note: String,
+    },
+    /// The artifact, by digest.
+    Artifact { reference: String },
+}
+
+/// The object of the part's need on `ess_runtime`: the first `needs` entry on it, else the
+/// first port of kind need on it.
+fn need_object(p: &Value) -> String {
+    let on = crate::arch::ess::on_runtime;
+    if let Some(i) = seq(p.get("needs")).iter().position(on) {
+        return format!("needs[{i}]");
+    }
+    seq(p.get("ports"))
+        .iter()
+        .position(|x| str_at(x, &["kind"]) == Some("need") && on(x))
+        .map_or("needs".into(), |i| format!("ports[{i}]"))
+}
+
+/// The lowering of one `ess_system` part: its objects into `out`, its coverage into `step`.
+/// Whether a Service was written.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn lower(
+    step: &mut Step,
+    out: &mut Vec<Manifest>,
+    pn: &str,
+    p: &Value,
+    ns: &str,
+    prov: &[(String, String)],
+    pull: &Pull,
+    binding: Option<&Value>,
+    base: Option<&Path>,
+    placement: Option<&Value>,
+    pool: Option<(&str, crate::arch::pools::Chosen, &str)>,
+) -> bool {
+    let pp = format!("parts.{pn}");
+    let need = format!("{pp}.{}", need_object(p));
+    let bp = format!("binding.ess_runtime.{pn}");
+    let Some(b) = binding.and_then(|b| at(b, &["ess_runtime", pn])) else {
+        step.refuse(
+            &need,
+            "ess_runtime_unbound",
+            &format!("ess_system workload {pn}: the binding gives no runtime to its need on ess_runtime ({bp}: image by digest, port, files, trusted_caller); cloudspec names no runtime of its own"),
+        );
+        return false;
+    };
+    let mut ok = true;
+    let image = match str_at(b, &["image"]) {
+        Some(i) if split_image(i).2.is_some_and(|d| d.starts_with("sha256:")) => Some(i),
+        found => {
+            let why = match found {
+                Some(_) => format!("the runtime image it names ({bp}.image) has no sha256 digest"),
+                None => format!("it names no runtime image ({bp}.image)"),
+            };
+            step.refuse(
+                &need,
+                "ess_runtime_unbound",
+                &format!("ess_system workload {pn}: {why}; the runtime is named by digest, <ref>@sha256:<hex>, as a built image is"),
+            );
+            ok = false;
+            None
+        }
+    };
+    let port = at(b, &["port"])
+        .and_then(Value::as_u64)
+        .filter(|x| (1..=65535).contains(x));
+    if port.is_none() {
+        step.refuse(
+            &need,
+            "ess_runtime_unbound",
+            &format!("ess_system workload {pn}: the binding names no port the runtime serves the system and its probes on ({bp}.port, 1 to 65535)"),
+        );
+        ok = false;
+    }
+    let sys = system_files(step, &pp, pn, b, &bp, base);
+    ok &= sys.is_some();
+    let caller = trusted_caller(step, pn, p, b, &bp, ns);
+    ok &= caller.is_some();
+    let config = configuration(step, &pp, pn, p, b, &bp);
+    ok &= config.is_some();
+    let (Some(image), Some(port), Some(sys), Some((header, secret, key)), Some(config), true) =
+        (image, port, sys, caller, config, ok)
+    else {
+        return false;
+    };
+
+    let mut container = Mapping::new();
+    container.insert(s("name"), s(pn));
+    let (image, image_digest) = container_image(step, &pp, pn, image, pull);
+    container.insert(s("image"), s(&image));
+    if let Some(policy) = pull.policy {
+        container.insert(s("imagePullPolicy"), s(policy));
+    }
+    container.insert(s("ports"), list(vec![map([("containerPort", n(port))])]));
+
+    let (which, name) = match (
+        str_at(p, &["package", "domain"]),
+        str_at(p, &["package", "system"]),
+    ) {
+        (Some(d), _) => ("domain", d),
+        (None, sname) => ("system", sname.unwrap_or("")),
+    };
+    let var = |k: &str, v: &str| map([("name", s(k)), ("value", s(v))]);
+    let mut env = vec![
+        var(DIR_VAR, MOUNT),
+        var(
+            if which == "domain" {
+                DOMAIN_VAR
+            } else {
+                SYSTEM_VAR
+            },
+            name,
+        ),
+        var(PORT_VAR, &port.to_string()),
+        var(HEADER_VAR, &header),
+        map([
+            ("name", s(TOKEN_VAR)),
+            (
+                "valueFrom",
+                map([(
+                    "secretKeyRef",
+                    map([("name", s(&secret)), ("key", s(&key))]),
+                )]),
+            ),
+        ]),
+    ];
+    env.extend(config.iter().map(|(k, v)| var(k, v)));
+    container.insert(s("env"), list(env));
+
+    // The part's secrets by name; the trusted-caller Secret only as its one key.
+    let declared = seq(p.get("secrets"));
+    let mut others = Vec::new();
+    for (i, x) in declared
+        .iter()
+        .enumerate()
+        .filter_map(|(i, x)| Some((i, text(x)?)))
+    {
+        if x == secret {
+            step.mapped(
+                &format!("{pp}.secrets[{i}]"),
+                &format!("env[{TOKEN_VAR}].valueFrom.secretKeyRef"),
+                &format!(
+                    "the trusted-caller Secret the binding names ({bp}.trusted_caller), its key {key} alone; no envFrom, so no other key of it reaches the runtime; by name, never a value; {}",
+                    crate::config::required(ns, &secret, Some(&key))
+                ),
+            );
+        } else {
+            others.push(x);
+        }
+    }
+    if !others.is_empty() {
+        container.insert(
+            s("envFrom"),
+            list(
+                others
+                    .iter()
+                    .map(|x| map([("secretRef", map([("name", s(x))]))]))
+                    .collect(),
+            ),
+        );
+        step.mapped(
+            &format!("{pp}.secrets"),
+            "envFrom[].secretRef",
+            "the secrets the runtime gives the system, by name, never a value",
+        );
+    }
+
+    let probes = crate::contracts::packs()
+        .get(crate::arch::ess::RUNTIME)
+        .map(|(_, k)| k.probes.clone())
+        .unwrap_or_default();
+    let mut written = Vec::new();
+    let mut kinds = Vec::new();
+    for (check, probe) in [
+        ("alive", "livenessProbe"),
+        ("ready", "readinessProbe"),
+        ("startup", "startupProbe"),
+    ] {
+        if let Some(path) = probes.get(check) {
+            container.insert(
+                s(probe),
+                map([("httpGet", map([("path", s(path)), ("port", n(port))]))]),
+            );
+            written.push(format!("{probe} GET {path}"));
+            kinds.push(probe);
+        }
+    }
+    let probe_note = if written.is_empty() {
+        "the ess_runtime contract states no probe paths: no probe written".to_owned()
+    } else {
+        format!(
+            "{} on that port, the paths the ess_runtime contract states (probes), which need no caller",
+            written.join(" and ")
+        )
+    };
+    container.insert(
+        s("volumeMounts"),
+        list(vec![map([
+            ("name", s(VOLUME)),
+            ("mountPath", s(MOUNT)),
+            ("readOnly", Value::Bool(true)),
+        ])]),
+    );
+    let to_need = format!("containers[0] (image{})", {
+        kinds.iter().map(|k| format!(", {k}")).collect::<String>()
+    });
+    step.mapped(
+        &need,
+        &to_need,
+        &format!("the runtime of its need on ess_runtime: the image {bp}.image by digest, serving the system on port {port} ({bp}.port); {probe_note}"),
+    );
+    step.mapped(
+        &format!("{bp}.trusted_caller"),
+        &format!("env {HEADER_VAR}, {TOKEN_VAR}"),
+        &format!("the runtime accepts a call only with the header {header} carrying the value of Secret {ns}/{secret} (key {key}), referenced by name, never a value; its probes need no caller"),
+    );
+
+    let mut template_prov = prov.to_vec();
+    if let Some(d) = image_digest {
+        template_prov.push(("cloudspec/image-digest".into(), d));
+    }
+    for k in ["repository", "ref", "path", "domain", "system"] {
+        if let Some(v) = str_at(p, &["package", k]) {
+            template_prov.push((format!("cloudspec/ess-{k}"), v.to_owned()));
+        }
+    }
+    let package = format!(
+        "the package ({} at {}, path {}) is provenance in the pod template's annotations: cloudspec does not fetch it nor check that the files are its own",
+        str_at(p, &["package", "repository"]).unwrap_or(""),
+        str_at(p, &["package", "ref"]).unwrap_or(""),
+        str_at(p, &["package", "path"]).unwrap_or(""),
+    );
+    let mut pod_volumes = Vec::new();
+    match sys {
+        Files::Directory {
+            configmaps,
+            volume,
+            digest,
+            note,
+        } => {
+            template_prov.push((DIGEST_KEY.into(), digest.clone()));
+            pod_volumes.push(volume);
+            let mut cm_prov = prov.to_vec();
+            cm_prov.push((DIGEST_KEY.into(), digest));
+            let names: Vec<String> = configmaps
+                .iter()
+                .map(|(n, ..)| format!("ConfigMap {ns}/{n}"))
+                .collect();
+            for (cm, data, binary, _) in configmaps {
+                let mut doc = Mapping::new();
+                doc.insert(s("apiVersion"), s("v1"));
+                doc.insert(s("kind"), s("ConfigMap"));
+                doc.insert(s("metadata"), meta(&cm, Some(ns), pn, &cm_prov, None));
+                doc.insert(s("immutable"), Value::Bool(true));
+                if !data.is_empty() {
+                    doc.insert(s("data"), Value::Mapping(data));
+                }
+                if !binary.is_empty() {
+                    doc.insert(s("binaryData"), Value::Mapping(binary));
+                }
+                out.push(Manifest {
+                    file: format!("configmap-{ns}-{cm}.yaml"),
+                    doc: Value::Mapping(doc),
+                });
+            }
+            step.loss(
+                &format!("{pp}.package"),
+                Some(&names.join(", ")),
+                &format!("{note}; {package}"),
+            );
+        }
+        Files::Artifact { reference } => {
+            template_prov.push((IMAGE_KEY.into(), reference.clone()));
+            let mut img = Mapping::new();
+            img.insert(s("reference"), s(&reference));
+            if let Some(policy) = pull.policy {
+                img.insert(s("pullPolicy"), s(policy));
+            }
+            pod_volumes.push(map([("name", s(VOLUME)), ("image", Value::Mapping(img))]));
+            step.loss(
+                &format!("{pp}.package"),
+                Some(&format!("volumes.{VOLUME} (image)")),
+                &format!("system files artifact: the image {reference} by digest ({bp}.files.image), mounted read-only as an image volume at {MOUNT}; an image volume needs Kubernetes 1.33 or later with the feature gate ImageVolume on, and a container runtime that mounts images; {package}"),
+            );
+        }
+    }
+
+    let in_ports: Vec<&str> = seq(p.get("ports"))
+        .iter()
+        .filter(|x| str_at(x, &["direction"]) != Some("out"))
+        .map(|x| str_at(x, &["name"]).unwrap_or("?"))
+        .collect();
+    let service = !in_ports.is_empty();
+    if service {
+        step.mapped(
+            &format!("{pp}.ports"),
+            &format!("containerPort {port} and Service {pn}"),
+            &format!(
+                "every in port ({}) is served by the runtime on port {port} ({bp}.port)",
+                in_ports.join(", ")
+            ),
+        );
+    } else {
+        step.mapped(
+            &format!("{pp}.ports"),
+            &format!("containerPort {port}"),
+            "no in port: no Service; the port carries the probes",
+        );
+    }
+    if let Some(sc) = p.get("scale") {
+        let f = |k: &str| at(sc, &[k]).and_then(text).unwrap_or_default();
+        step.loss(
+            &format!("{pp}.scale"),
+            None,
+            &format!("a scale rule (min {}, max {}, signal {}) has no form in plain manifests: no HorizontalPodAutoscaler is written; the Deployment runs replicas", f("min"), f("max"), f("signal")),
+        );
+    }
+    let cluster_api = seq(p.get("needs"))
+        .iter()
+        .position(|x| str_at(x, &["contract"]) == Some(CLUSTER_API));
+    match cluster_api {
+        Some(i) => step.mapped(
+            &format!("{pp}.needs[{i}]"),
+            "automountServiceAccountToken: true",
+            "cluster API token mounted for the declared cluster_api need",
+        ),
+        None => step.mapped(
+            &format!("{pp}.needs"),
+            "automountServiceAccountToken: false",
+            "cluster API token not mounted: the part declares no cluster_api need",
+        ),
+    }
+
+    let selector = map([("app.kubernetes.io/name", s(pn))]);
+    let mut pod = Mapping::new();
+    pod.insert(
+        s("automountServiceAccountToken"),
+        Value::Bool(cluster_api.is_some()),
+    );
+    pod.insert(s("containers"), list(vec![Value::Mapping(container)]));
+    place(&mut pod, placement, pool);
+    node_place(step, &mut pod, &pp, p, placement, pool);
+    spread(step, &mut pod, &pp, p, &selector);
+    tolerate(step, &mut pod, &pp, p);
+    pod.insert(s("volumes"), list(pod_volumes));
+    let template = map([
+        ("metadata", meta("", None, pn, &template_prov, None)),
+        ("spec", Value::Mapping(pod)),
+    ]);
+    let replicas = at(p, &["replicas"]).cloned().unwrap_or(n(1));
+    let what = if which == "domain" {
+        format!("the domain {name}")
+    } else {
+        format!("the whole system {name}")
+    };
+    step.mapped(
+        &pp,
+        &format!("Deployment {ns}/{pn}"),
+        &format!("an ess_system: the runtime the binding gives ({bp}) runs {what} from its system files, its replicas as a service's"),
+    );
+    out.push(Manifest {
+        file: format!("deployment-{ns}-{pn}.yaml"),
+        doc: map([
+            ("apiVersion", s("apps/v1")),
+            ("kind", s("Deployment")),
+            ("metadata", meta(pn, Some(ns), pn, prov, None)),
+            (
+                "spec",
+                map([
+                    ("replicas", replicas),
+                    ("selector", map([("matchLabels", selector.clone())])),
+                    ("template", template),
+                ]),
+            ),
+        ]),
+    });
+    if service {
+        out.push(Manifest {
+            file: format!("service-{ns}-{pn}.yaml"),
+            doc: map([
+                ("apiVersion", s("v1")),
+                ("kind", s("Service")),
+                ("metadata", meta(pn, Some(ns), pn, prov, None)),
+                (
+                    "spec",
+                    map([
+                        ("selector", selector),
+                        (
+                            "ports",
+                            list(vec![map([("port", n(port)), ("targetPort", n(port))])]),
+                        ),
+                    ]),
+                ),
+            ]),
+        });
+    }
+    true
+}
+
+/// The system files the binding names for a part. `None` after a refusal.
+fn system_files(
+    step: &mut Step,
+    pp: &str,
+    pn: &str,
+    b: &Value,
+    bp: &str,
+    base: Option<&Path>,
+) -> Option<Files> {
+    let obj = format!("{pp}.package");
+    let f = b.get("files");
+    let dir = f.and_then(|f| str_at(f, &["directory"]));
+    let image = f.and_then(|f| str_at(f, &["image"]));
+    let one = f.is_some_and(|f| entries(Some(f)).len() == 1);
+    match (dir, image, one) {
+        (Some(d), None, true) => directory(step, &obj, pn, d, bp, base),
+        (None, Some(i), true) if split_image(i).2.is_some_and(|d| d.starts_with("sha256:")) => {
+            Some(Files::Artifact {
+                reference: i.to_owned(),
+            })
+        }
+        (None, Some(_), true) => {
+            step.refuse(
+                &obj,
+                "ess_system_files_unbound",
+                &format!("ess_system workload {pn}: the artifact of its system files ({bp}.files.image) has no sha256 digest; it is named <ref>@sha256:<hex>"),
+            );
+            None
+        }
+        _ => {
+            step.refuse(
+                &obj,
+                "ess_system_files_unbound",
+                &format!("ess_system workload {pn}: the binding names its system files in neither form ({bp}.files: {{directory: <path>}} or {{image: <ref>@sha256:<hex>}})"),
+            );
+            None
+        }
+    }
+}
+
+/// The directory form: the files read, packed into ConfigMaps. `None` after a refusal.
+fn directory(
+    step: &mut Step,
+    obj: &str,
+    pn: &str,
+    written: &str,
+    bp: &str,
+    base: Option<&Path>,
+) -> Option<Files> {
+    let path = if Path::new(written).is_absolute() {
+        PathBuf::from(written)
+    } else {
+        base.unwrap_or(Path::new(".")).join(written)
+    };
+    let mut read = BTreeMap::new();
+    let res = walk(&path, "", &mut read).and_then(|()| {
+        if read.is_empty() {
+            Err("it holds no file".to_owned())
+        } else {
+            Ok(())
+        }
+    });
+    if let Err(why) = res {
+        step.refuse(
+            obj,
+            "ess_system_files_unreadable",
+            &format!("ess_system workload {pn}: the directory of its system files ({bp}.files.directory: {written}, relative to the binding file) is not read: {why}"),
+        );
+        return None;
+    }
+    let total: usize = read.values().map(Vec::len).sum();
+    if total > FILES_MAX {
+        step.refuse(
+            obj,
+            "ess_system_files_too_large",
+            &format!("ess_system workload {pn}: its system files total {total} bytes; the directory form packs at most {FILES_MAX} bytes into ConfigMaps (the artifact form, an image volume, has no such bound)"),
+        );
+        return None;
+    }
+    let mut listing = String::new();
+    for (path, data) in &read {
+        let d = crate::yaml::sha256(data);
+        listing.push_str(&format!("{}  {path}\n", &d["sha256:".len()..]));
+    }
+    let digest = crate::yaml::sha256(listing.as_bytes());
+    let hex = &digest["sha256:".len()..];
+    let prefix = format!("{pn}-system-{}", &hex[..12]);
+    let mut configmaps: Vec<(String, Mapping, Mapping, usize)> = Vec::new();
+    let mut sources: Vec<Vec<Value>> = Vec::new();
+    for (i, (path, data)) in read.iter().enumerate() {
+        let key = files::key(i, path);
+        let (value, utf8) = match std::str::from_utf8(data) {
+            Ok(t) => (t.to_owned(), true),
+            Err(_) => (crate::yaml::base64_encode(data), false),
+        };
+        let cost = key.len() + value.len();
+        if cost > files::CONFIGMAP_MAX {
+            step.refuse(
+                obj,
+                "ess_system_files_too_large",
+                &format!("ess_system workload {pn}: the system file {path} is {} bytes, {cost} with its key; one ConfigMap holds at most {} bytes", data.len(), files::CONFIGMAP_MAX),
+            );
+            return None;
+        }
+        let full = configmaps
+            .last()
+            .is_none_or(|(_, _, _, used)| used + cost > files::CONFIGMAP_MAX);
+        if full {
+            configmaps.push((
+                format!("{prefix}-{}", configmaps.len()),
+                Mapping::new(),
+                Mapping::new(),
+                0,
+            ));
+            sources.push(Vec::new());
+        }
+        let last = configmaps.len() - 1;
+        let cm = &mut configmaps[last];
+        if utf8 {
+            cm.1.insert(s(&key), s(&value));
+        } else {
+            cm.2.insert(s(&key), s(&value));
+        }
+        cm.3 += cost;
+        sources[last].push(map([("key", s(&key)), ("path", s(path))]));
+    }
+    let volume = map([
+        ("name", s(VOLUME)),
+        (
+            "projected",
+            map([(
+                "sources",
+                list(
+                    configmaps
+                        .iter()
+                        .zip(sources)
+                        .map(|((name, ..), items)| {
+                            map([(
+                                "configMap",
+                                map([("name", s(name)), ("items", list(items))]),
+                            )])
+                        })
+                        .collect(),
+                ),
+            )]),
+        ),
+    ]);
+    let over: Vec<String> = configmaps
+        .iter()
+        .filter(|(.., used)| *used > CLIENT_APPLY_MAX)
+        .map(|(name, .., used)| format!("{name} holds {used} bytes"))
+        .collect();
+    let apply = if over.is_empty() {
+        format!("each ConfigMap holds at most {CLIENT_APPLY_MAX} bytes, so a client-side apply takes it")
+    } else {
+        format!(
+            "{}, over the {CLIENT_APPLY_MAX} bytes of the annotation a client-side apply writes: apply it server-side (kubectl apply --server-side)",
+            over.join(", ")
+        )
+    };
+    let note = format!(
+        "system files directory {written} ({} files, {total} bytes, {digest}) in {} ConfigMaps of at most {} bytes each, named {pn}-system-<12 hex of the digest>-<n>, immutable, and mounted read-only as one projected volume at {MOUNT}, the digest in {DIGEST_KEY}; {apply}",
+        read.len(),
+        configmaps.len(),
+        files::CONFIGMAP_MAX
+    );
+    Some(Files::Directory {
+        configmaps,
+        volume,
+        digest,
+        note,
+    })
+}
+
+/// Every regular file below `dir`, by its path relative to the top (`/` between segments).
+fn walk(dir: &Path, rel: &str, out: &mut BTreeMap<String, Vec<u8>>) -> Result<(), String> {
+    let at = if rel.is_empty() { "." } else { rel };
+    let list = std::fs::read_dir(dir).map_err(|e| format!("{at}: {}", e.kind()))?;
+    for e in list {
+        let e = e.map_err(|e| format!("{at}: {}", e.kind()))?;
+        let name = e
+            .file_name()
+            .into_string()
+            .map_err(|_| format!("{at}: a file name that is not UTF-8"))?;
+        let path = if rel.is_empty() {
+            name.clone()
+        } else {
+            format!("{rel}/{name}")
+        };
+        let kind = e.file_type().map_err(|e| format!("{path}: {}", e.kind()))?;
+        if kind.is_dir() {
+            walk(&e.path(), &path, out)?;
+        } else if kind.is_file() {
+            let bytes = std::fs::read(e.path()).map_err(|e| format!("{path}: {}", e.kind()))?;
+            out.insert(path, bytes);
+        } else {
+            return Err(format!(
+                "{path} is neither a regular file nor a directory (a link is not followed)"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// An HTTP field name (RFC 9110 token): letters, digits and ``!#$%&'*+-.^_`|~``.
+fn token(x: &str) -> bool {
+    !x.is_empty()
+        && x.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
+}
+
+/// The trusted caller the binding names: the header, the Secret and its key. `None` after a
+/// refusal. No note names a value: a field other than the three is named by its key alone.
+fn trusted_caller(
+    step: &mut Step,
+    pn: &str,
+    p: &Value,
+    b: &Value,
+    bp: &str,
+    ns: &str,
+) -> Option<(String, String, String)> {
+    let tp = format!("{bp}.trusted_caller");
+    let form = "{header, secret, key?}: the header the runtime accepts a call by and the Secret, one of the part's secrets, whose key holds its value";
+    let unbound = |step: &mut Step, why: String| {
+        step.refuse(
+            &tp,
+            "ess_trusted_caller_unbound",
+            &format!("ess_system workload {pn}: {why}; {tp} is {form}"),
+        );
+        None
+    };
+    let Some(t) = b.get("trusted_caller").filter(|t| t.is_mapping()) else {
+        return unbound(step, "the binding names no trusted caller".into());
+    };
+    let extra: Vec<&str> = entries(Some(t))
+        .into_iter()
+        .map(|(k, _)| k)
+        .filter(|k| !matches!(*k, "header" | "secret" | "key"))
+        .collect();
+    if !extra.is_empty() {
+        step.refuse(
+            &tp,
+            "ess_trusted_caller_value",
+            &format!("ess_system workload {pn}: {tp} holds {}, which it does not take: a binding names the header and the Secret, never a value; the Secret holds the value", extra.join(", ")),
+        );
+        return None;
+    }
+    let Some(header) = str_at(t, &["header"]).filter(|h| token(h)) else {
+        return unbound(step, "the header is missing or no HTTP field name".into());
+    };
+    let Some(secret) = str_at(t, &["secret"]).filter(|x| crate::config::secret_name(x)) else {
+        return unbound(step, "the Secret is missing or no secret name".into());
+    };
+    let key = match t.get("key") {
+        None => TOKEN_KEY,
+        Some(k) => match k.as_str().filter(|k| crate::config::secret_key(k)) {
+            Some(k) => k,
+            None => return unbound(step, "the key is no key of a secret".into()),
+        },
+    };
+    if !seq(p.get("secrets"))
+        .iter()
+        .any(|x| x.as_str() == Some(secret))
+    {
+        return unbound(
+            step,
+            format!("Secret {ns}/{secret} is not one of the part's secrets: the architecture declares every Secret its manifests name"),
+        );
+    }
+    Some((header.to_owned(), secret.to_owned(), key.to_owned()))
+}
+
+/// A configuration value as the text of its variable.
+fn value_text(v: &Value) -> Option<String> {
+    match v {
+        Value::String(t) => Some(t.clone()),
+        Value::Number(x) => Some(x.to_string()),
+        Value::Bool(x) => Some(x.to_string()),
+        _ => None,
+    }
+}
+
+/// The part's configuration as variables, in document order: the binding's value, else the
+/// part's; an entry not required and given neither is not written. `None` after a refusal.
+fn configuration(
+    step: &mut Step,
+    pp: &str,
+    pn: &str,
+    p: &Value,
+    b: &Value,
+    bp: &str,
+) -> Option<Vec<(String, String)>> {
+    let given = b.get("configuration");
+    let list = seq(p.get("configuration"));
+    let mut ok = true;
+    let mut out = Vec::new();
+    let (mut from_part, mut from_binding, mut unset) = (0, 0, 0);
+    for (i, x) in list.iter().enumerate() {
+        let name = str_at(x, &["name"]).unwrap_or("");
+        let t = str_at(x, &["type"]).unwrap_or("");
+        if !crate::config::variable(name) || name.starts_with(RESERVED) {
+            step.refuse(
+                &format!("{pp}.configuration[{i}].name"),
+                "ess_configuration_env_name",
+                &format!("ess_system workload {pn}: the configuration entry {name} is written as an environment variable under its name, and the name is no variable name (a letter or _, then letters, digits and _) or starts with {RESERVED}, which the generator writes itself"),
+            );
+            ok = false;
+            continue;
+        }
+        let bound = given.and_then(|g| g.get(name));
+        let value = match bound {
+            Some(v) => {
+                let text = value_text(v).filter(|_| crate::arch::ess::of_type(t, v));
+                if text.is_none() {
+                    step.refuse(
+                        &format!("{bp}.configuration.{name}"),
+                        "ess_configuration_binding_value",
+                        &format!("ess_system workload {pn}: the binding's value of the configuration entry {name} is not of its type {t}"),
+                    );
+                    ok = false;
+                    continue;
+                }
+                from_binding += 1;
+                text
+            }
+            None => x
+                .get("value")
+                .and_then(value_text)
+                .inspect(|_| from_part += 1),
+        };
+        match value {
+            Some(v) => out.push((name.to_owned(), v)),
+            None if x.get("required").and_then(Value::as_bool) == Some(true) => {
+                step.refuse(
+                    &format!("{pp}.configuration[{i}]"),
+                    "ess_configuration_unbound",
+                    &format!("ess_system workload {pn}: the configuration entry {name} is required and has no value, from the part nor from the binding ({bp}.configuration.{name})"),
+                );
+                ok = false;
+            }
+            None => unset += 1,
+        }
+    }
+    let names: Vec<&str> = list.iter().filter_map(|x| str_at(x, &["name"])).collect();
+    for (k, _) in entries(given) {
+        if !names.contains(&k) {
+            step.loss(
+                &format!("{bp}.configuration.{k}"),
+                None,
+                &format!("names no configuration entry of {pn}: not written"),
+            );
+        }
+    }
+    if !ok {
+        return None;
+    }
+    if !list.is_empty() {
+        step.mapped(
+            &format!("{pp}.configuration"),
+            "env",
+            &format!("each entry as env[].value under its name, in document order: {from_part} from the part, {from_binding} from the binding ({bp}.configuration); {unset} not required and given no value, not written: the runtime's default"),
+        );
+    }
+    Some(out)
+}
