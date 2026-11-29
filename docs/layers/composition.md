@@ -205,3 +205,48 @@ A journey enters over any link: `architectures/l4-media.yaml` holds a call journ
 across an L4 endpoint over UDP to a signalling workload and on to a media workload, both on the
 host network, and a media journey straight to the media workload over its range of UDP ports;
 the check finds the signalling workload of one instance and nothing on the two media instances.
+
+## Telemetry
+
+What each part emits is declared on the part; where each signal goes, on the document or a scope
+([Observability](../observability.md#3-the-architecture-format)).
+
+```yaml
+telemetry:
+  logs: {to: logs, retention_days: 14}
+  metrics: {to: metrics, retention_days: 30}
+  traces: {to: traces, retention_days: 7, sampling: 0.05, keep_errors: true}
+parts:
+  platform: {kind: scope}
+  logs: {kind: log_store, in: platform}
+  metrics: {kind: metric_store, in: platform}
+  traces: {kind: trace_store, external: true}
+  gateway:
+    kind: service
+    logs:
+    - {stream: access, process: main, format: json}
+    traces: {sampling: 0.1, keep_errors: true}
+links:
+- {from: client, to: gateway, carries: http, protocol: http, trace: propagate}
+```
+
+- On a workload of kind `service`, `agent`, `process`, `snippet` or `ess_system`: `logs`, named
+  streams beyond the default one per process (`cloud.observability.LogStream`), each `{stream,
+  process?, format?: text | json}`; `traces`, `{sampling?, keep_errors?}` of the part's
+  `cloud.observability.TraceStream`, the share of traces kept (0 to 1) and whether a trace with
+  an error is kept whatever the share. A frontend emits nothing: both are `unknown_field` there.
+  A metric is an out port of kind `metric` ([Metric ports](workload-ports.md#metric-ports)).
+- On a link, `trace: propagate | none`: whether the trace context travels with the call.
+- `telemetry`, on the document and on a `scope` part, routes each signal (`logs`, `metrics`,
+  `traces`) to one part: `{to, retention_days?}` (1 to 365), and for traces also `sampling?` and
+  `keep_errors?`. Each resolves to a `cloud.observability.TelemetryPolicy`. A part's signal takes
+  the route of the innermost scope above it that routes that signal, else the document's.
+- `cloudspec check` refuses, each by name: a route with no `to` or to no part
+  (`telemetry_route_unknown`); a route to a part that is no store of that signal (`log_store`,
+  `metric_store`, `trace_store`, inside or `external`) and no collector of it, a workload with a
+  need on that store's contract (`telemetry_route_kind`); a workload whose traces are routed with
+  a share of traces kept given nowhere, not on the part, a scope above it nor the document
+  (`trace_sampling_missing`, at `parts.<part>.traces`: there is no safe default share). Another
+  form of `logs`, `traces`, a route or `trace` is `unknown_value`.
+- A signal with no route is kept by the runtime and forwarded nowhere. How a signal reaches its
+  sink is the binding's; the architecture names no protocol.
