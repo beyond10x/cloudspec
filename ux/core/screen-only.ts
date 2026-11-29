@@ -168,6 +168,8 @@ export interface BotOptions {
   maxActions: number;
   maxScrolls: number;
   settleMs: number;
+  /** A selector that exists once a page has hydrated: the user starts after it, on the first page and after each click. */
+  ready?: string;
 }
 
 export async function runScreenOnly(page: Page, card: TaskCard, truth: TaskTruth, o: BotOptions): Promise<ScreenOnlyResult> {
@@ -180,6 +182,7 @@ export async function runScreenOnly(page: Page, card: TaskCard, truth: TaskTruth
   const searched = new Set<string>();
   const hub: Cue[] = o.hubWords.map((w) => ({ word: w, weight: 1 }));
   await page.goto(o.base + card.start);
+  if (o.ready) await page.locator(o.ready).first().waitFor({ state: 'attached' });
   await page.waitForTimeout(o.settleMs);
   const here = () => {
     const u = new URL(page.url());
@@ -268,6 +271,7 @@ export async function runScreenOnly(page: Page, card: TaskCard, truth: TaskTruth
     }
     await target.click();
     await page.waitForLoadState('load');
+    if (o.ready) await page.locator(o.ready).first().waitFor({ state: 'attached' });
     await page.waitForTimeout(o.settleMs);
     actions++;
     steps++;

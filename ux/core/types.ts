@@ -40,6 +40,9 @@ export interface Adapter {
   viewports: { gating: Viewport[]; measured: Viewport[] };
   themes: string[];
   themeAttribute: string;
+  /** A selector that exists once the page has hydrated. A check that reads a page it loaded waits for
+   * it first, so it reads the page as a reader uses it, on a fast machine or a loaded one. */
+  ready: string;
   alwaysVisible: AlwaysVisible[];
   primaryRegion: string;
   scrollContainersAllowed: string;
