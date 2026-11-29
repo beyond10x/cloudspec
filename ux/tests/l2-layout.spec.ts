@@ -2,7 +2,9 @@
 // the gating viewports; the measured-only viewports (round mode) are recorded and never fail.
 //
 // One test per page and theme: the page loads once, every iframe in it is loaded and sized, axe runs
-// once (at the first gating viewport, where it checks the frames too) and the keyboard walk once on each page
+// once (at the first gating viewport, where it checks the frames too; in the first theme every rule of
+// the tags, in the other themes only the rules of colour, since a theme changes colours and not the
+// document) and the keyboard walk once on each page
 // the adapter lists for it (first gating viewport, first theme); then the viewport is resized through the gating (and in
 // a round the measured) sizes and each one is measured and written as its own unit. Gate 1 of this
 // site counts a scroll container inside a frame, and a frame whose document is larger than its box,
@@ -11,9 +13,8 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
 import { adapter } from '../adapter.ts';
-import { CLS_INIT, checkAlwaysVisible, frameOverflows, keyboardWalk, loadFrames, measureOverflow, readShift, readyTime } from '../core/layout.ts';
+import { CLS_INIT, axeBuilder, checkAlwaysVisible, frameOverflows, keyboardWalk, loadFrames, measureOverflow, readShift, readyTime } from '../core/layout.ts';
 import { waiverFor } from '../core/findings.ts';
 import { writeResult, type AxeRule, type Failure, type PageResult } from '../core/results.ts';
 import { pageDrift } from '../core/scenarios.ts';
@@ -26,6 +27,10 @@ test('every sitemap page has a page scenario, and every page scenario is in the 
   const drift = pageDrift(join(UX, adapter.dirs.scenarios), sitemapPaths(SITE_ROOT, adapter.site.sitemap));
   expect(drift, 'run `task ui:scenarios` to add page scenarios; remove stale ones by hand').toEqual({ missing: [], stale: [] });
 });
+
+// The rules a theme can change the answer of: the rules of axe's category cat.color within the tags
+// of the adapter (axe-core 4.14: contrast, and links told apart from text by colour alone).
+const colourRules = ['color-contrast', 'link-in-text-block'];
 
 const viewports = [
   ...adapter.viewports.gating.map((v) => ({ ...v, gating: true })),
@@ -64,7 +69,7 @@ for (const sc of SCENARIOS.filter((s) => s.page)) {
       await loadFrames(page);
       lap("frames");
 
-      let builder = new AxeBuilder({ page }).withTags(adapter.axeTags).options({ resultTypes: ['violations'] });
+      let builder = axeBuilder(page, theme === adapter.themes[0] ? { tags: adapter.axeTags } : { rules: colourRules });
       if (adapter.axeSkipFramesOn.includes(path)) builder = builder.exclude('iframe');
       const axe = await builder.analyze();
       const rules: AxeRule[] = axe.violations.map((v) => ({

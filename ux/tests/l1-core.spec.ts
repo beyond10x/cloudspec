@@ -5,12 +5,12 @@ import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { adapter } from '../adapter.ts';
 import { findingProblems, glob, parseFinding, waiverFor } from '../core/findings.ts';
-import { checkAlwaysVisible, frameOverflows, keyboardWalk, loadFrames, measureOverflow } from '../core/layout.ts';
+import { axeBuilder, checkAlwaysVisible, frameOverflows, keyboardWalk, loadFrames, measureOverflow } from '../core/layout.ts';
 import { compare, update, type Baseline } from '../core/ratchet.ts';
 import { atTruth, runScreenOnly, score, wordMatches } from '../core/screen-only.ts';
 import { resolveFile } from '../core/site.ts';
 import { assetResults, specPattern } from '../core/specs.ts';
-import { gateCounts, type Result } from '../core/results.ts';
+import { gateCounts, toMeasured, type Result } from '../core/results.ts';
 import { changedFiles, scrollContainerPages, scrollContainerLines } from '../core/round.ts';
 import { FINDINGS, REPO, SITE_ROOT, UX } from './env.ts';
 
@@ -134,6 +134,15 @@ test.describe('break-tests: each layout check can fail', () => {
     expect(r.docScroll).toBeGreaterThan(0);
     expect(r.overflow.map((o) => o.against).sort()).toEqual(['parent', 'viewport']);
     expect(r.scrollContainers.map((c) => [c.axis, c.allowed])).toEqual([['x', true]]);
+  });
+
+  test('axe runs only the rules of the tags it is given, or only the rules it is given', async ({ page }) => {
+    // No alt text (image-alt, wcag2a) and text outside every landmark (region, best-practice only).
+    const base = await fixture(page, { '/': '<html lang="en"><head><title>t</title></head><body><p>outside</p><main><img src="data:,"></main></body></html>' });
+    await page.goto(base + '/');
+    const ids = async (b: ReturnType<typeof axeBuilder>) => (await b.analyze()).violations.map((v) => v.id).sort();
+    expect(await ids(axeBuilder(page, { tags: ['wcag2a'] }))).toEqual(['image-alt']);
+    expect(await ids(axeBuilder(page, { rules: ['region'] }))).toEqual(['region']);
   });
 
   test('a box that scrolls on its own, on either axis, is a scroll container that is not allowed', async ({ page }) => {
@@ -375,6 +384,27 @@ test.describe('gate counts', () => {
     const g = gateCounts([page('1440x900', true), page('1280x800', false)]);
     expect(g.gate1.checked).toBe(2);
     expect(g.gate5.checked).toBe(1);
+  });
+
+  test('the ratchet holds the allowed scroll boxes (code, navigation) apart from those gate 1 fails', () => {
+    const page = (viewport: string, allowed: boolean[]) =>
+      ({
+        kind: 'page',
+        scenario: 's',
+        path: '/p',
+        viewport,
+        theme: 'light',
+        gating: true,
+        axeRan: false,
+        failures: [],
+        overflow: { docScroll: 0, overflow: [], frames: [], scrollContainers: allowed.map((a) => ({ allowed: a })) },
+        visible: { top: [], bottom: [] },
+        shift: { afterReady: 0 },
+        axe: { counts: {} },
+      }) as unknown as Result;
+    const m = toMeasured([page('1440x900', [true, true, false]), page('1280x800', [true])]);
+    expect(m.s['layout.scroll_containers']).toBe(1);
+    expect(m.s['layout.scroll_containers_allowed']).toBe(3);
   });
 });
 

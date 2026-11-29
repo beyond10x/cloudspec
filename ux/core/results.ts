@@ -89,6 +89,7 @@ export function toMeasured(results: Result[]): Measured {
       'layout.page_scroll': 0,
       'layout.overflow': 0,
       'layout.scroll_containers': 0,
+      'layout.scroll_containers_allowed': 0,
       'layout.frame_overflow': 0,
       'always_visible.misses': 0,
       'keyboard.misses': 0,
@@ -98,6 +99,9 @@ export function toMeasured(results: Result[]): Measured {
     s['layout.page_scroll'] += r.overflow.docScroll > 0 ? 1 : 0;
     s['layout.overflow'] += r.overflow.overflow.length;
     s['layout.scroll_containers'] += r.overflow.scrollContainers.filter((c) => !c.allowed).length;
+    // The boxes gate 1 allows (code blocks, the navigation columns): no gate, but held by the ratchet so
+    // that a change cannot add scrolling code blocks unseen.
+    s['layout.scroll_containers_allowed'] += r.overflow.scrollContainers.filter((c) => c.allowed).length;
     s['layout.frame_overflow'] += r.overflow.frames.filter(frameOverflows).length;
     s['always_visible.misses'] += [...r.visible.top, ...r.visible.bottom].filter((v) => v.status !== 'ok' && v.status !== 'n/a').length;
     if (r.keyboard)

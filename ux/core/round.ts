@@ -185,7 +185,7 @@ export function writeRound(i: RoundInput): void {
   });
 
   const totals = (key: string) => sum(Object.entries(measured).filter(([s]) => s.startsWith('page-')).map(([, v]) => v[key] ?? 0));
-  const pageKeys = ['layout.page_scroll', 'layout.overflow', 'layout.scroll_containers', 'layout.frame_overflow', 'always_visible.misses', 'keyboard.misses', 'axe.critical', 'axe.serious', 'axe.moderate', 'axe.minor'];
+  const pageKeys = ['layout.page_scroll', 'layout.overflow', 'layout.scroll_containers', 'layout.scroll_containers_allowed', 'layout.frame_overflow', 'always_visible.misses', 'keyboard.misses', 'axe.critical', 'axe.serious', 'axe.moderate', 'axe.minor'];
   const baseTotal = (key: string) =>
     baseline ? sum(Object.entries(baseline.scenarios).filter(([s]) => s.startsWith('page-')).map(([, v]) => v[key]?.value ?? 0)) : null;
   const maxLoad = Math.max(0, ...gating.map((r) => r.shift.load));
@@ -274,7 +274,7 @@ export function writeRound(i: RoundInput): void {
   L.push('Page totals over all pages (sums over the gating viewports × themes). Bar: 0 for every gated count.', '');
   L.push('| key | bar | this round | baseline | last round |', '|---|---|---|---|---|');
   for (const k of pageKeys) {
-    const bar = k === 'axe.moderate' || k === 'axe.minor' ? '–' : '0';
+    const bar = k === 'axe.moderate' || k === 'axe.minor' || k === 'layout.scroll_containers_allowed' ? '–' : '0';
     L.push(`| ${k} | ${bar} | ${totals(k)} | ${baseTotal(k) ?? '–'} | ${prev?.totals?.[k] ?? '–'} |`);
   }
   L.push(`| layout_shift.after_ready (max) | 0 | ${maxReady} | ${baseline ? Math.max(0, ...Object.values(baseline.scenarios).map((v) => v['layout_shift.after_ready']?.value ?? 0)) : '–'} | ${prev?.totals?.['layout_shift.after_ready_max'] ?? '–'} |`);

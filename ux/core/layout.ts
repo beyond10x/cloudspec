@@ -2,6 +2,7 @@
 // frames sized to their content, always-visible elements, keyboard reach, layout shift.
 
 import type { Locator, Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import type { AlwaysVisible, Locate } from './types.ts';
 
 export interface OverflowItem {
@@ -374,4 +375,11 @@ export async function readShift(page: Page, since: number): Promise<{ load: numb
     const r = (x: number) => Math.round(x * 10000) / 10000;
     return { load: r(s.reduce((a, [, v]) => a + v, 0)), afterReady: r(s.filter(([at]) => at > t).reduce((a, [, v]) => a + v, 0)) };
   }, since);
+}
+
+/** An axe run that reports violations only, of the rules of `tags` or only of `rules`. `options()` replaces
+ * every option, the rule selection included, so it comes first. */
+export function axeBuilder(page: Page, only: { tags: string[] } | { rules: string[] }): AxeBuilder {
+  const b = new AxeBuilder({ page }).options({ resultTypes: ['violations'] });
+  return 'tags' in only ? b.withTags(only.tags) : b.withRules(only.rules);
 }

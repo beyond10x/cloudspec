@@ -299,11 +299,12 @@ for (const path of WRAP_PAGES) {
         };
         // An inline code span stays inline: no code block inside a cell.
         for (const b of document.querySelectorAll('.markdown table :is(td, th) :is(pre, [class*="codeBlock"])')) out.push(`a code block in a cell: ${(b.textContent ?? '').slice(0, 30)}`);
-        // Where a word may break: after a run of . _ / : -, between a lower-case letter or digit and an
-        // upper-case letter, and every 8 characters of a run of 16 or more hex digits.
+        // Where a word may break: before an inner dot, after a run of _ / : -, between a lower-case
+        // letter or digit and an upper-case letter, and every 8 characters of a run of 16 or more hex digits.
         const breaks = (w: string) => {
           const at = new Set<number>();
-          for (const m of w.matchAll(/[._/:-]+/g)) at.add(m.index! + m[0].length);
+          for (const m of w.matchAll(/\.+(?=\w)/g)) at.add(m.index!);
+          for (const m of w.matchAll(/[_/:-]+/g)) at.add(m.index! + m[0].length);
           for (const m of w.matchAll(/[a-z0-9](?=[A-Z])/g)) at.add(m.index! + 1);
           for (const m of w.matchAll(/[0-9a-f]{16,}/g)) for (let i = 8; i < m[0].length; i += 8) at.add(m.index! + i);
           return [...at].filter((i) => i > 0 && i < w.length).sort((a, b) => a - b);
@@ -387,11 +388,12 @@ for (const path of EMBEDDING) {
 }
 
 // UXF-015: a flag in code (`-p`, `--coverage`) stays whole on one line, in inline code and in code
-// blocks: a command never wraps right after a dash.
+// blocks: a command never wraps right after a dash. A code block wraps at its spaces instead of
+// scrolling sideways (holding every line on one line would pass the first check too).
 const FLAG_PAGES = ['/cloudspec/docs/getting-started', '/cloudspec/docs/cli', '/cloudspec/docs/layers/kubernetes-manifests', '/cloudspec/docs/layers/hosts'];
 for (const path of FLAG_PAGES) {
   for (const vp of gating) {
-    test(`UXF-015 no flag in code wraps after its dash on ${path} at ${vp.name}`, async ({ browser }) => {
+    test(`UXF-015 no flag in code wraps after its dash and no code block scrolls sideways on ${path} at ${vp.name}`, async ({ browser }) => {
       const page = await open(browser, path, vp.width, vp.height);
       const split = await page.evaluate(() => {
         const out: string[] = [];
@@ -425,6 +427,12 @@ for (const path of FLAG_PAGES) {
         return [...new Set(out)];
       });
       expect(split).toEqual([]);
+      const wide = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('.markdown pre')]
+          .filter((pre) => pre.scrollWidth > pre.clientWidth + 1)
+          .map((pre) => `${pre.scrollWidth} in ${pre.clientWidth}: ${(pre.textContent ?? '').trim().slice(0, 40)}`),
+      );
+      expect(wide, 'code blocks that scroll sideways').toEqual([]);
       await page.context().close();
     });
   }
@@ -489,6 +497,83 @@ for (const path of ONCE_PAGES) {
       return out;
     });
     expect(bad).toEqual([]);
+    await page.context().close();
+  });
+}
+
+// UXF-018: every name in a table cell stays on one line while the table has room for whole names
+// (not only those of the first column), and no cell breaks a name right after an inner dot, where
+// the line would read as the end of a sentence: a dotted name breaks before its dot.
+const NAME_CELL_PAGES = [
+  '/cloudspec/docs/layers/resources',
+  '/cloudspec/docs/layers/workload-ports',
+  '/cloudspec/docs/layers/hosts',
+  '/cloudspec/docs/blocks',
+  '/cloudspec/docs/blocks/2-infrastructure',
+  '/cloudspec/docs/blocks/9-composition',
+];
+for (const path of NAME_CELL_PAGES) {
+  for (const vp of gating) {
+    test(`UXF-018 names in table cells are whole or break before a dot on ${path} at ${vp.name}`, async ({ browser }) => {
+      const page = await open(browser, path, vp.width, vp.height);
+      const bad = await page.evaluate(() => {
+        const out: string[] = [];
+        const lines = (range: Range) => {
+          const mids = [...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.top + r.height / 2).sort((x, y) => x - y);
+          return mids.filter((m, i) => i === 0 || m - mids[i - 1] > 6).length;
+        };
+        for (const wrap of document.querySelectorAll('.markdown .b10x-table-wrap')) {
+          if (wrap.classList.contains('cloudspec-table-tight')) continue;
+          const whole = !wrap.classList.contains('cloudspec-table-names');
+          for (const cell of wrap.querySelectorAll('tbody td')) {
+            if (whole)
+              for (const code of cell.querySelectorAll('code'))
+                if ([...code.getClientRects()].filter((x) => x.width > 0).length > 1) out.push(`split: ${(code.textContent ?? '').slice(0, 40)}`);
+            const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+            const nodes: Text[] = [];
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n as Text);
+            for (let k = 0; k < nodes.length; k++) {
+              const t = nodes[k].textContent ?? '';
+              for (let i = 0; i < t.length; i++) {
+                if (t[i] !== '.') continue;
+                // The character after the dot, in this text node or the next one (a <wbr> splits them).
+                let next: [Text, number] | null = i + 1 < t.length ? [nodes[k], i + 1] : null;
+                if (!next) for (let j = k + 1; j < nodes.length && !next; j++) if ((nodes[j].textContent ?? '').length) next = [nodes[j], 0];
+                if (!next || !/\w/.test((next[0].textContent ?? '')[next[1]])) continue;
+                const range = document.createRange();
+                range.setStart(nodes[k], i);
+                range.setEnd(next[0], next[1] + 1);
+                if (lines(range) > 1) out.push(`after a dot: ${t.slice(Math.max(0, i - 20), i + 1)}`);
+              }
+            }
+          }
+        }
+        return [...new Set(out)];
+      });
+      expect(bad).toEqual([]);
+      await page.context().close();
+    });
+  }
+}
+
+// UXF-020: a format page links the building-block page of its layer in its first screen.
+const BLOCK_LINKS: [string, string][] = [
+  ['/cloudspec/docs/layers/platform', '/cloudspec/docs/blocks/6-platform'],
+  ['/cloudspec/docs/layers/services', '/cloudspec/docs/blocks/8-services'],
+  ['/cloudspec/docs/layers/actors', '/cloudspec/docs/blocks/13-actors'],
+  ['/cloudspec/docs/layers/workloads', '/cloudspec/docs/blocks/5-workloads'],
+  ['/cloudspec/docs/layers/infrastructure', '/cloudspec/docs/blocks/3-scope'],
+];
+for (const [path, target] of BLOCK_LINKS) {
+  test(`UXF-020 ${path} links ${target} in its first screen`, async ({ browser }) => {
+    const page = await open(browser, path, 1440, 900);
+    const found = await page.evaluate((t) => {
+      return [...document.querySelectorAll<HTMLAnchorElement>('.markdown a')].some((a) => {
+        const r = a.getBoundingClientRect();
+        return new URL(a.href).pathname === t && r.top >= 0 && r.bottom <= innerHeight && r.width > 0;
+      });
+    }, target);
+    expect(found, `a link to ${target} in view`).toBe(true);
     await page.context().close();
   });
 }
