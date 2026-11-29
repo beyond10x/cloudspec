@@ -4,3 +4,6 @@
 /website/node_modules/
 /website/.docusaurus/
 /website/generated/
+/ux/node_modules/
+/ux/.out/
+/ux/rounds/*/shots/sheet-*
