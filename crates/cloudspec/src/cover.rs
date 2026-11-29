@@ -7,6 +7,10 @@
 //! that is not refused carries `placement`: `packed_in` with `unit`, the target part whose
 //! workload runs the part, or `kept`, the part written under its own id. No other entry carries
 //! one. The field is additive within `cloudspec-coverage/1` (`docs/layers.md` § Layout).
+//!
+//! An entry of a field the binding gave a part (its `programs`: `parts.<part>.command`,
+//! `parts.<part>.environment_files[<i>]`) carries `source: binding`; no other entry carries one.
+//! The field is additive within `cloudspec-coverage/1` as well.
 
 use std::path::Path;
 
@@ -43,6 +47,9 @@ pub struct Entry {
     pub port: Option<String>,
     #[serde(flatten)]
     pub placement: Option<Placement>,
+    /// `binding`: the field was given by the binding (its `programs`), not by the architecture.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -103,7 +110,54 @@ impl Step {
             note: note.into(),
             port: None,
             placement: None,
+            source: None,
         });
+    }
+
+    /// Name the binding as the source of each field of `bound` (`parts.<part>.<field>`, a
+    /// program the binding gave the part): its entry gains `source: binding`. A field with no
+    /// entry of its own (a generator that names it in its part's entry) gets one, mapped, after
+    /// the part's entry and the fields given before it, unless that entry is refused.
+    pub fn given_by_binding(&mut self, bound: &[String]) {
+        const BINDING: &str = "binding";
+        for o in bound {
+            if let Some(e) = self.entries.iter_mut().find(|e| e.object == *o) {
+                e.source = Some(BINDING.into());
+                continue;
+            }
+            let Some((part, field)) = o.rsplit_once('.') else {
+                continue;
+            };
+            let Some(mut at) = self
+                .entries
+                .iter()
+                .position(|e| e.object == part && e.status != Status::Refused)
+            else {
+                continue;
+            };
+            at += 1;
+            let inside = format!("{part}.");
+            while self.entries.get(at).is_some_and(|e| {
+                e.source.as_deref() == Some(BINDING) && e.object.starts_with(&inside)
+            }) {
+                at += 1;
+            }
+            let program = part.strip_prefix("parts.").unwrap_or(part);
+            self.counts.mapped += 1;
+            self.entries.insert(
+                at,
+                Entry {
+                    object: o.clone(),
+                    status: Status::Mapped,
+                    to: None,
+                    rule: None,
+                    note: format!("given by the binding (programs.{program}.{field})"),
+                    port: None,
+                    placement: None,
+                    source: Some(BINDING.into()),
+                },
+            );
+        }
     }
 
     /// Place the source part of the entry pushed last.

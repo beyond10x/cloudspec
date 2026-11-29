@@ -140,6 +140,7 @@ The composition and above:
 Sources, targets and outputs:
 
 - [Hosts](layers/hosts.md): [Process workloads](layers/hosts.md#process-workloads),
+  [Programs](layers/hosts.md#programs),
   [Host directories](layers/hosts.md#host-directories),
   [Paths of the deploying user](layers/hosts.md#paths-of-the-deploying-user),
   [Socket ports](layers/hosts.md#socket-ports), [Data links](layers/hosts.md#data-links),

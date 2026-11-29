@@ -1,0 +1,6 @@
+binding: minimal-a
+architecture: minimal
+programs:
+  indexer:
+    command: [/usr/bin/true, serve]
+    environment_files: [config/indexer.env]
