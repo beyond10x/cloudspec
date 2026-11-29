@@ -141,6 +141,19 @@ scenarios:
   - scenarios/infrastructure-machine-failed-refuses-scale.yaml
   - scenarios/infrastructure-machine-failed-keeps-scale-down.yaml
   - scenarios/credentials-expire-step-bound-session.yaml
+  - scenarios/credentials-capacity-usable-figures.yaml
+  - scenarios/credentials-record-limit-windows.yaml
+  - scenarios/credentials-record-limit-lifts-limit.yaml
+  - scenarios/credentials-require-login.yaml
+  - scenarios/credentials-require-login-not-active.yaml
+  - scenarios/credentials-complete-login.yaml
+  - scenarios/credentials-complete-login-not-required.yaml
+  - scenarios/credentials-bind-passes-over-login-required.yaml
+  - scenarios/credentials-retire-login-required-member.yaml
+  - scenarios/credentials-request-recorded.yaml
+  - scenarios/credentials-record-request-refused-without-member.yaml
+  - scenarios/credentials-start-request-not-bound.yaml
+  - scenarios/credentials-queue-request-session-ended.yaml
   - scenarios/observability-trace-stream-reads-policy-ratio.yaml
   - scenarios/observability-trace-stream-ratio-above-one.yaml
   - scenarios/observability-alert-rule-before-series.yaml

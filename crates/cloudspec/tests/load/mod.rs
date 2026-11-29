@@ -424,7 +424,9 @@ fn the_kpi_catalogue_holds_the_six_simulate_kpis_in_metaspec_rows() {
         .map(|r| (r["id"].as_str().unwrap(), r["direction"].as_str().unwrap()))
         .collect();
     assert_eq!(ids, SIMULATE_KPIS);
-    // Every other row is a count of `cloudspec check`, status `checked` (`kpis::`).
+    // Every other row is a count of `cloudspec check`, status `checked` (`kpis::`), or a KPI of a
+    // contract, `block` the contract and status `planned`: a runtime that plays the contract
+    // measures it, no command of cloudspec computes it (`kpis::`, `docs/layers/contracts.md`).
     for r in rows {
         let id = r["id"].as_str().unwrap();
         let keys: BTreeSet<&str> = r
@@ -445,7 +447,11 @@ fn the_kpi_catalogue_holds_the_six_simulate_kpis_in_metaspec_rows() {
             .unwrap()
             .map(|e| e.unwrap().path())
             .any(|d| d.join(format!("{block}.yaml")).is_file());
-        assert!(declared, "{id}.block: {block} is no block of blocks/");
+        let contract = super::kpis::contract_document(block).is_some();
+        assert!(
+            declared || contract,
+            "{id}.block: {block} is no block of blocks/ and no contract"
+        );
         assert!(
             r["over"].as_sequence().is_some_and(|o| !o.is_empty()),
             "{id}.over"
@@ -454,6 +460,15 @@ fn the_kpi_catalogue_holds_the_six_simulate_kpis_in_metaspec_rows() {
         assert_eq!(r["gate"].as_bool(), Some(false), "{id}.gate");
         let (status, by) = if SIMULATE_KPIS.iter().any(|(k, _)| *k == id) {
             ("simulated", "simulate")
+        } else if contract {
+            assert!(
+                id.starts_with(&format!("{block}.")),
+                "{id}: a KPI of the contract {block} is named after it"
+            );
+            (
+                "planned",
+                "no command; a runtime of the contract measures it",
+            )
         } else {
             ("checked", "check")
         };
