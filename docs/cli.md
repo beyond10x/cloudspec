@@ -22,7 +22,8 @@ cloudspec check --json [--strict] [--known <file>] [--repositories <dir>] --batc
     [--binding-beside] <architecture-or-contract>...
 cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>
 cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
-cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>
+cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
+cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>
 ```
 
 Build it as [Getting started](getting-started.md) shows; the examples below run it with
@@ -40,6 +41,9 @@ Build it as [Getting started](getting-started.md) shows; the examples below run 
 - **Coverage.** Every translation and generation writes a coverage report (`cloudspec-coverage/1`):
   each object of the input, mapped, mapped with loss, or refused by rule. A refused object stops
   the run with exit 1, and the report is still written and names the rule.
+- **Runtime ports.** A generation also refuses, as `port_not_served`, each runtime port the
+  architecture needs that its target does not serve, naming the port (`port`) and the part and
+  field that need it (`object`, `parts.<part>.<field>`); see [ports](#ports).
 - **Deterministic.** The same input gives the same bytes.
 - **Exit codes.** 0: done, or valid. 1: a refusal or a violation, with the report. 2: a usage
   error (a missing or unknown flag), with the reason on stderr.
@@ -72,7 +76,8 @@ architectures/journeys.yaml: cart [single_point_of_failure] warning: journeys[1]
   `resilience` (on a document with journeys), `load` (with `--load`), `binding` (with
   `--binding`) or `not_run` (without it), `known` and `stale` (with `--known`) and `kpis`, the
   count per rule. Each count is a row of `kpis/catalogue.yaml` with direction `lower`
-  ([KPIs](layers.md#kpis)). A file that cannot be read gives `{file, valid: false, error}`.
+  ([KPIs](layers.md#kpis)). On an architecture, `ports` lists the runtime ports it needs, as
+  [ports](#ports) answers them. A file that cannot be read gives `{file, valid: false, error}`.
 - A value a search may change, written `{value, vary}` (`vary` a list or `{min, max, step}`), is
   checked as its `value`, and each entry of a list against the values of an enum field;
   `simulate` and `generate` read `value` ([The architecture format](layers.md#layout)).
@@ -321,14 +326,51 @@ cargo run -p cloudspec -- render html --from fixtures/render/shop.yaml \
 
 The layout of the page: [Rendering by layer](layers.md#rendering-by-layer).
 
+## ports
+
+```text
+cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
+```
+
+Answers the runtime ports an architecture needs: the capabilities a runtime must serve to
+realize it, derived from the architecture ([Derived runtime ports](layers.md#derived-runtime-ports)).
+The check runs first; on a violation it prints the check's report and exits 1. Without `--json`
+it prints one line per port with the parts and fields that need it:
+
+```console
+cargo run -p cloudspec -- ports architectures/host-daemon.yaml
+```
+
+```text
+exec (N1): build-job.shape
+workloads (N3): pool-daemon.shape, node-daemon.shape
+endpoints (N4): pool-daemon.checks, pool-daemon.ports, node-daemon.ports
+machines (C1): build-node.placement
+network (C9): pool-daemon.links[3].to, pool-daemon.links[4].to, pool-daemon.links[5].to
+```
+
+- `--json` prints one object, `{architecture, ports}`, each port `{port, id, operations,
+  needed_by: [{part, field}]}`, in the order of the port list. A link is needed by its caller,
+  its field `links[<i>].to`; a part on the border by the field `border`.
+- `--binding <file>` checks the architecture against the binding too; a certificate it names for
+  an endpoint needs `certificates` (field `binding.certificates`).
+- `check --json` carries the same list as `ports` on each architecture.
+
+Each generate target serves some of the ports (`kubernetes`, `systemd`, `weft`; the list is
+`crates/cloudspec/format/ports.yaml`) and refuses a needed port it does not serve as
+`port_not_served` in its coverage report. Exit 0 with the answer, 1 on a violation, 2 on a usage
+error.
+
 ## format
 
 ```text
-cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>
+cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>
 ```
 
 Compiles the format table, what the check knows about the architecture format, against the
-compiled building blocks. Contributors run it through `task format` after a change of `blocks/`;
+compiled building blocks, with the runtime ports each construct of the table needs
+(`crates/cloudspec/format/ports.yaml`); a construct that names no port and says no note why is
+refused. Contributors run it through `task format` after a change of `blocks/`;
 a user does not need it.
 
 ## Rules of the check

@@ -1,0 +1,117 @@
+{
+  "architecture": "l4-media",
+  "ports": [
+    {
+      "port": "workloads",
+      "id": "N3",
+      "operations": [
+        "start",
+        "stop",
+        "restart",
+        "pause",
+        "resume",
+        "checkpoint",
+        "observe",
+        "list"
+      ],
+      "needed_by": [
+        {
+          "part": "signalling",
+          "field": "shape"
+        },
+        {
+          "part": "media",
+          "field": "shape"
+        }
+      ]
+    },
+    {
+      "port": "endpoints",
+      "id": "N4",
+      "operations": [
+        "expose",
+        "withdraw",
+        "tunnel",
+        "local_endpoint",
+        "allow_egress"
+      ],
+      "needed_by": [
+        {
+          "part": "signalling",
+          "field": "checks"
+        },
+        {
+          "part": "signalling",
+          "field": "ports"
+        },
+        {
+          "part": "media",
+          "field": "ports"
+        }
+      ]
+    },
+    {
+      "port": "images",
+      "id": "N6",
+      "operations": [
+        "prepare",
+        "release",
+        "observe"
+      ],
+      "needed_by": [
+        {
+          "part": "signalling",
+          "field": "image"
+        },
+        {
+          "part": "media",
+          "field": "image"
+        }
+      ]
+    },
+    {
+      "port": "edge",
+      "id": "C2",
+      "operations": [
+        "publish",
+        "withdraw",
+        "observe"
+      ],
+      "needed_by": [
+        {
+          "part": "signalling-edge",
+          "field": "kind"
+        },
+        {
+          "part": "signalling-edge",
+          "field": "border"
+        },
+        {
+          "part": "media",
+          "field": "border"
+        }
+      ]
+    },
+    {
+      "port": "network",
+      "id": "C9",
+      "operations": [
+        "join",
+        "allow",
+        "revoke",
+        "resolve",
+        "egress_policy"
+      ],
+      "needed_by": [
+        {
+          "part": "signalling-edge",
+          "field": "links[1].to"
+        },
+        {
+          "part": "signalling",
+          "field": "links[2].to"
+        }
+      ]
+    }
+  ]
+}

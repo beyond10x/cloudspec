@@ -1,0 +1,101 @@
+{
+  "architecture": "shop",
+  "ports": [
+    {
+      "port": "workloads",
+      "id": "N3",
+      "operations": [
+        "start",
+        "stop",
+        "restart",
+        "pause",
+        "resume",
+        "checkpoint",
+        "observe",
+        "list"
+      ],
+      "needed_by": [
+        {
+          "part": "api",
+          "field": "shape"
+        },
+        {
+          "part": "worker",
+          "field": "shape"
+        }
+      ]
+    },
+    {
+      "port": "endpoints",
+      "id": "N4",
+      "operations": [
+        "expose",
+        "withdraw",
+        "tunnel",
+        "local_endpoint",
+        "allow_egress"
+      ],
+      "needed_by": [
+        {
+          "part": "api",
+          "field": "checks"
+        },
+        {
+          "part": "api",
+          "field": "ports"
+        }
+      ]
+    },
+    {
+      "port": "images",
+      "id": "N6",
+      "operations": [
+        "prepare",
+        "release",
+        "observe"
+      ],
+      "needed_by": [
+        {
+          "part": "api",
+          "field": "needs"
+        },
+        {
+          "part": "worker",
+          "field": "package"
+        }
+      ]
+    },
+    {
+      "port": "edge",
+      "id": "C2",
+      "operations": [
+        "publish",
+        "withdraw",
+        "observe"
+      ],
+      "needed_by": [
+        {
+          "part": "api",
+          "field": "border"
+        }
+      ]
+    },
+    {
+      "port": "network",
+      "id": "C9",
+      "operations": [
+        "join",
+        "allow",
+        "revoke",
+        "resolve",
+        "egress_policy"
+      ],
+      "needed_by": [
+        {
+          "part": "worker",
+          "field": "links[0].to"
+        }
+      ]
+    }
+  ]
+}
