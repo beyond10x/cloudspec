@@ -8,8 +8,8 @@ metadata:
     app.kubernetes.io/name: search
   annotations:
     cloudspec/part: search
-    cloudspec/source-format: cloudspec-architecture/1
-    cloudspec/source-digest: sha256:56dc69fc4cb7fdd2c10bf842532e584d681eaef2ef5e61a31e682820776de0e7
+    cloudspec/source-format: cloudspec-architecture/2
+    cloudspec/source-digest: sha256:335e778192d5b41d381bef4e599ba5589f1fd63b5decb71c57915578e20de0fc
     cloudspec/source-path: parts.search
 spec:
   replicas: 2
@@ -23,8 +23,8 @@ spec:
         app.kubernetes.io/name: search
       annotations:
         cloudspec/part: search
-        cloudspec/source-format: cloudspec-architecture/1
-        cloudspec/source-digest: sha256:56dc69fc4cb7fdd2c10bf842532e584d681eaef2ef5e61a31e682820776de0e7
+        cloudspec/source-format: cloudspec-architecture/2
+        cloudspec/source-digest: sha256:335e778192d5b41d381bef4e599ba5589f1fd63b5decb71c57915578e20de0fc
         cloudspec/source-path: parts.search
     spec:
       automountServiceAccountToken: false

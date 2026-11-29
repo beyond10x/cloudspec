@@ -1,4 +1,4 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: workstation
 summary: One workstation, one owner, an operator agent acting for the owner, coding agents, a shared build pool.
 source:
@@ -7,13 +7,12 @@ source:
   path: architecture.document
 parts:
   split:
-    block: scope
+    kind: scope
     source:
       format: agenticspec-deployment/1
       digest: sha256:87813ba898809064a75f91416da70f6ed518bfa9631babf81e8553124c0772cf
       path: binding.name
   builds:
-    block: workloads
     kind: service
     in: split
     replicas: 1
@@ -36,7 +35,6 @@ parts:
       digest: sha256:87813ba898809064a75f91416da70f6ed518bfa9631babf81e8553124c0772cf
       path: units.builds
   gateway:
-    block: workloads
     kind: service
     in: split
     replicas: 1
@@ -70,7 +68,7 @@ parts:
       digest: sha256:87813ba898809064a75f91416da70f6ed518bfa9631babf81e8553124c0772cf
       path: units.gateway
   model:
-    block: model
+    kind: model
     external: true
     reach:
       address: models.example:443
@@ -79,7 +77,6 @@ parts:
       digest: sha256:87813ba898809064a75f91416da70f6ed518bfa9631babf81e8553124c0772cf
       path: architecture.document.parts.model
   operator:
-    block: workloads
     kind: agent
     shape: service
     in: split
@@ -124,7 +121,6 @@ parts:
       digest: sha256:87813ba898809064a75f91416da70f6ed518bfa9631babf81e8553124c0772cf
       path: units.operator
   owner:
-    block: actors
     kind: human
     external: true
     reach:
@@ -134,7 +130,6 @@ parts:
       digest: sha256:87813ba898809064a75f91416da70f6ed518bfa9631babf81e8553124c0772cf
       path: architecture.document.parts.owner
   tree:
-    block: resources
     kind: volume
     per: worker
     access: read_write_once
@@ -146,7 +141,6 @@ parts:
       digest: sha256:87813ba898809064a75f91416da70f6ed518bfa9631babf81e8553124c0772cf
       path: architecture.document.parts.tree
   worker:
-    block: workloads
     kind: agent
     shape: service
     in: split
@@ -187,7 +181,6 @@ parts:
       digest: sha256:87813ba898809064a75f91416da70f6ed518bfa9631babf81e8553124c0772cf
       path: units.worker
   core:
-    block: workloads
     kind: service
     in: split
     replicas: 1

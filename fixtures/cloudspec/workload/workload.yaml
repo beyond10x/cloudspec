@@ -1,4 +1,4 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: worker
 summary: One worker with a cache volume, a public port and an admin port bound to loopback, run from an image built on the target.
 source:
@@ -7,13 +7,12 @@ source:
   path: architecture.document
 parts:
   local:
-    block: scope
+    kind: scope
     source:
       format: agenticspec-deployment/1
       digest: sha256:d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3
       path: binding.name
   worker:
-    block: workloads
     kind: service
     in: local
     replicas: 1
@@ -49,7 +48,6 @@ parts:
       digest: sha256:d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3
       path: units.worker
   cache:
-    block: resources
     kind: volume
     per: worker
     access: read_write_once

@@ -1,4 +1,4 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: desk
 summary: One agent document run in each shape (a persistent assistant, a job that runs to its end, a nightly schedule) by the runtime the bundle binds to role agent-runtime, the document carried as its exact bytes.
 source:
@@ -7,13 +7,12 @@ source:
   path: architecture.document
 parts:
   desk:
-    block: scope
+    kind: scope
     source:
       format: agenticspec-deployment/1
       digest: sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5
       path: binding.name
   assistant:
-    block: workloads
     kind: agent
     shape: service
     in: desk
@@ -40,7 +39,6 @@ parts:
       digest: sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5
       path: units.assistant
   digest:
-    block: workloads
     kind: agent
     shape: job
     in: desk
@@ -63,7 +61,6 @@ parts:
       digest: sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5
       path: units.digest
   nightly:
-    block: workloads
     kind: agent
     shape: schedule
     calendar: 0 3 * * *

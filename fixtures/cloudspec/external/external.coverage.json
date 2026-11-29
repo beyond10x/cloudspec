@@ -102,7 +102,7 @@
           "object": "architecture.document.parts.catalog",
           "status": "mapped",
           "to": "parts.catalog",
-          "note": "an external dependency: never deployed, keeps its block",
+          "note": "an external dependency: never deployed, keeps the block of its source as its kind",
           "placement": "kept"
         },
         {
@@ -115,7 +115,7 @@
           "object": "architecture.document.parts.ledger",
           "status": "mapped",
           "to": "parts.ledger",
-          "note": "an external dependency: never deployed, keeps its block",
+          "note": "an external dependency: never deployed, keeps the block of its source as its kind",
           "placement": "kept"
         },
         {

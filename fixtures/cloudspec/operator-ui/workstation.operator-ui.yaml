@@ -1,4 +1,4 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: workstation
 summary: One workstation, one owner, an operator agent acting for the owner, coding agents, a shared build pool.
 source:
@@ -7,13 +7,12 @@ source:
   path: architecture.document
 parts:
   workstation-operator-ui:
-    block: scope
+    kind: scope
     source:
       format: agenticspec-deployment/1
       digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: binding.name
   builds:
-    block: workloads
     kind: service
     in: workstation-operator-ui
     replicas: 1
@@ -36,7 +35,6 @@ parts:
       digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: units.builds
   gateway:
-    block: workloads
     kind: service
     in: workstation-operator-ui
     replicas: 1
@@ -78,7 +76,7 @@ parts:
       digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: units.gateway
   model:
-    block: model
+    kind: model
     external: true
     reach:
       address: models.example:443
@@ -87,7 +85,6 @@ parts:
       digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: architecture.document.parts.model
   operator:
-    block: workloads
     kind: agent
     shape: service
     in: workstation-operator-ui
@@ -123,7 +120,6 @@ parts:
       digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: units.operator
   owner:
-    block: actors
     kind: human
     external: true
     reach:
@@ -133,7 +129,6 @@ parts:
       digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: architecture.document.parts.owner
   tree:
-    block: resources
     kind: volume
     per: worker
     access: read_write_once
@@ -145,7 +140,6 @@ parts:
       digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: architecture.document.parts.tree
   worker:
-    block: workloads
     kind: agent
     shape: service
     in: workstation-operator-ui
@@ -177,7 +171,6 @@ parts:
       digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: units.worker
   core:
-    block: workloads
     kind: service
     in: workstation-operator-ui
     replicas: 1
@@ -210,7 +203,6 @@ parts:
       digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: units.core
   operator-ui:
-    block: workloads
     kind: frontend
     in: workstation-operator-ui
     replicas: 1
@@ -255,7 +247,6 @@ parts:
       digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: units.operator-ui
   control-plane-ui:
-    block: workloads
     kind: frontend
     in: workstation-operator-ui
     replicas: 1
@@ -300,7 +291,6 @@ parts:
       digest: sha256:1c71a176fc3bc8872768b1821991a8e45a426542440d9c3c4f645e460c2954b1
       path: units.control-plane-ui
   console:
-    block: workloads
     kind: frontend
     in: workstation-operator-ui
     replicas: 1

@@ -1,4 +1,4 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: prod
 source:
   format: kubernetes-manifests
@@ -6,13 +6,12 @@ source:
   path: .
 parts:
   default:
-    block: scope
+    kind: scope
     source:
       format: kubernetes-manifests
       digest: sha256:24dc7dcdd1d34e6a2ab6666c36452ac4aebeb79346cfef5c311e275a89f12f42
       path: namespace default
   relay:
-    block: workloads
     kind: service
     in: default
     replicas: 2
@@ -34,7 +33,6 @@ parts:
       digest: sha256:24dc7dcdd1d34e6a2ab6666c36452ac4aebeb79346cfef5c311e275a89f12f42
       path: Deployment default/relay
   cache:
-    block: workloads
     kind: service
     in: default
     replicas: 2
@@ -50,7 +48,6 @@ parts:
       digest: sha256:24dc7dcdd1d34e6a2ab6666c36452ac4aebeb79346cfef5c311e275a89f12f42
       path: Deployment default/cache
   debug:
-    block: workloads
     kind: service
     in: default
     replicas: 1
@@ -63,7 +60,6 @@ parts:
       digest: sha256:24dc7dcdd1d34e6a2ab6666c36452ac4aebeb79346cfef5c311e275a89f12f42
       path: Pod default/debug
   cache-cache:
-    block: resources
     kind: volume
     in: cache
     access: read_write_many

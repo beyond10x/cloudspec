@@ -238,7 +238,7 @@
           "object": "Deployment media/edge: node address edge-node",
           "status": "mapped",
           "to": "parts.edge-node",
-          "note": "callers reach edge at the address of the node that runs it (its pods on the host network serve UDP 30000-30003, UDP 40000, UDP 40001 that no Service fronts): an endpoint of kind node_address on the border, linked to edge"
+          "note": "callers reach edge at the address of the node that runs it (its pods on the host network serve UDP 30000-30003, UDP 40000, UDP 40001 that no Service fronts): an endpoint of visibility node_address on the border, linked to edge"
         },
         {
           "object": "binding: grants.host_network",
