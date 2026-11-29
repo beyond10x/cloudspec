@@ -9,7 +9,8 @@
 //! one. The field is additive within `cloudspec-coverage/1` (`docs/layers.md` § Layout).
 //!
 //! An entry of a field the binding gave a part (its `programs`: `parts.<part>.command`,
-//! `parts.<part>.environment_files[<i>]`) carries `source: binding`; no other entry carries one.
+//! `parts.<part>.environment.<NAME>`, `parts.<part>.environment_files[<i>]`) carries `source:
+//! binding`; no other entry carries one.
 //! The field is additive within `cloudspec-coverage/1` as well.
 
 use std::path::Path;

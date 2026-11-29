@@ -11,10 +11,11 @@ use serde_json::{json, Value};
 
 use super::{fx, scratch};
 
-const NOT_RUN: [&str; 7] = [
+const NOT_RUN: [&str; 8] = [
     "binding_unknown_part",
     "certificate_missing",
     "program_command_empty",
+    "program_environment_name",
     "program_file_relative",
     "program_given_twice",
     "program_part_kind",

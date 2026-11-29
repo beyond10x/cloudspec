@@ -8,3 +8,4 @@ programs:
     environment_files: [/etc/example/pool.env]
   local-models:
     command: [/usr/bin/true, --listen, '127.0.0.1:8402']
+    environment: {MODELS_DIR: /srv/example/models}

@@ -16,18 +16,22 @@
 //!   `sessions[].part`, `certificates`, `grants.host_network`, `image_build.images`,
 //!   `local_images`, `programs`), or a port of `sessions[].port` the part does not declare.
 //!
-//! The program of a part (`programs: {<part>: {command: [<argv>...], environment_files?:
-//! [<path>...]}}`, `docs/layers/hosts.md` § Programs), each entry of a part the architecture has:
+//! The program of a part (`programs: {<part>: {command: [<argv>...], environment?: {<NAME>:
+//! <string>}, environment_files?: [<path>...]}}`, `docs/layers/hosts.md` § Programs), each entry
+//! of a part the architecture has:
 //!
 //! - `program_part_kind`: the part is no process or snippet the runtime deploys (another kind,
 //!   another block, an external part), or a snippet given environment files, which it does not
 //!   read;
 //! - `program_command_empty`: no command, or one that is no non-empty list of words with a
 //!   non-empty first word;
+//! - `program_environment_name`: an `environment` that is no map, a variable name outside the
+//!   POSIX form `[A-Z_][A-Z0-9_]*`, or a value that is no literal string (a secret never goes in
+//!   this map);
 //! - `program_file_relative`: an environment file that is no absolute path, nor one under
 //!   `${home}/` or `${runtime_dir}/` on a process run as `deployer`;
 //! - `program_given_twice`: `command` or `environment_files` given both by the part and by the
-//!   binding.
+//!   binding, or a variable of `environment` the part sets as well.
 //!
 //! Each violation has `subject` the part (the name the binding gives, for
 //! `binding_unknown_part`) and, on a port, `port`.
@@ -42,10 +46,11 @@ use crate::arch::format::block_of;
 use crate::yaml::{entries, seq, str_at, text};
 
 /// The rules that read a binding, sorted, as `not_run` lists them.
-pub const RULES: [&str; 7] = [
+pub const RULES: [&str; 8] = [
     "binding_unknown_part",
     "certificate_missing",
     "program_command_empty",
+    "program_environment_name",
     "program_file_relative",
     "program_given_twice",
     "program_part_kind",
@@ -210,6 +215,8 @@ fn programs(c: &mut Checker, parts: &[(&str, &Value)], binding: &Value) {
                 );
             }
         }
+        let env = prog.get("environment").filter(|e| !e.is_null());
+        environment_names(c, pn, &at, env);
         for field in PROGRAM_FIELDS {
             let given = |v: &Value| v.get(field).is_some_and(|x| !x.is_null());
             if given(prog) && given(p) {
@@ -222,14 +229,74 @@ fn programs(c: &mut Checker, parts: &[(&str, &Value)], binding: &Value) {
                 );
             }
         }
+        for (name, _) in entries(env) {
+            if p.get("environment").and_then(|e| e.get(name)).is_some() {
+                let o = format!("{at}.environment.{name}");
+                c.add(
+                    "program_given_twice",
+                    pn,
+                    &o,
+                    format!("{o}: {pn} sets {name} in the architecture (parts.{pn}.environment.{name}) and the binding gives it too; a variable comes from one of them"),
+                );
+            }
+        }
+    }
+}
+
+/// Whether `name` is a variable name of the POSIX form, `[A-Z_][A-Z0-9_]*`.
+fn posix_name(name: &str) -> bool {
+    name.chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_uppercase() || c == '_')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+}
+
+/// `program_environment_name` on the `environment` of the program of `pn`: a map from a name of
+/// the POSIX form to a literal string, in the binding's order.
+fn environment_names(c: &mut Checker, pn: &str, at: &str, env: Option<&Value>) {
+    let Some(env) = env else {
+        return;
+    };
+    let Some(m) = env.as_mapping() else {
+        let o = format!("{at}.environment");
+        c.add(
+            "program_environment_name",
+            pn,
+            &o,
+            format!("{o}: the environment of {pn} is no map; a binding gives a map from a variable name ([A-Z_][A-Z0-9_]*) to a literal string"),
+        );
+        return;
+    };
+    for (k, v) in m {
+        let name = text(k).unwrap_or_else(|| format!("{k:?}"));
+        let o = format!("{at}.environment.{name}");
+        if !k.as_str().is_some_and(posix_name) {
+            c.add(
+                "program_environment_name",
+                pn,
+                &o,
+                format!("{o}: {name:?} is no variable name of the POSIX form [A-Z_][A-Z0-9_]*"),
+            );
+        } else if !v.is_string() {
+            c.add(
+                "program_environment_name",
+                pn,
+                &o,
+                format!("{o}: the value of {name} is no literal string (quote a number or a bool); a secret never goes in this map, it reaches a process through the secret-store port or an environment file"),
+            );
+        }
     }
 }
 
 /// The architecture with the programs of `binding` applied: each part the binding gives a
 /// program gets its `command` and its `environment_files` (each path as `{path}`), where the part
-/// names none; and the object of each field so given (`parts.<part>.command`,
-/// `parts.<part>.environment_files[<i>]`), for the coverage to name the binding as its source.
-/// The check (`programs`) has refused every program that would change a field the part names.
+/// names none, and each variable of its `environment` the part does not set, after the part's
+/// own; and the object of each field so given (`parts.<part>.command`,
+/// `parts.<part>.environment.<NAME>`, `parts.<part>.environment_files[<i>]`), for the coverage
+/// to name the binding as its source. The check (`programs`) has refused every program that
+/// would change a field or a variable the part names.
 pub fn apply_programs(arch: &Value, binding: Option<&Value>) -> (Value, Vec<String>) {
     let mut out = arch.clone();
     let mut bound = Vec::new();
@@ -261,6 +328,23 @@ pub fn apply_programs(arch: &Value, binding: Option<&Value>) -> (Value, Vec<Stri
                 bound.push(format!("parts.{pn}.environment_files[{i}]"));
             }
             part.insert(key("environment_files"), Value::Sequence(list));
+        }
+        let env = entries(prog.get("environment"));
+        if !env.is_empty() {
+            if !part.contains_key(key("environment")) {
+                part.insert(
+                    key("environment"),
+                    Value::Mapping(serde_norway::Mapping::new()),
+                );
+            }
+            if let Some(Value::Mapping(own)) = part.get_mut(key("environment")) {
+                for (name, v) in env {
+                    if !own.contains_key(key(name)) {
+                        own.insert(key(name), v.clone());
+                        bound.push(format!("parts.{pn}.environment.{name}"));
+                    }
+                }
+            }
         }
     }
     (out, bound)

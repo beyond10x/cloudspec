@@ -156,7 +156,8 @@ work on either side (`vision.md` § 15).
     named after, now its workload, an external part, a volume.
 
   No other entry carries `placement` or `unit`. An entry of a field a binding's `programs` gave
-  a part (`parts.<part>.command`, `parts.<part>.environment_files[<i>]`, `docs/layers/hosts.md`
+  a part (`parts.<part>.command`, `parts.<part>.environment.<NAME>`,
+  `parts.<part>.environment_files[<i>]`, `docs/layers/hosts.md`
   § Programs) carries `source: binding`; no other entry carries `source`. The fields
   `placement`, `unit`, `port` and `source` are additive within
   `cloudspec-coverage/1`: no reader of the format in this repository refuses a field it does not

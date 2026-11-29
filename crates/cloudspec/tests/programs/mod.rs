@@ -1,10 +1,12 @@
-//! The programs of a binding (`programs: {<part>: {command, environment_files?}}`,
+//! The programs of a binding (`programs: {<part>: {command, environment?, environment_files?}}`,
 //! `docs/layers/hosts.md` § Programs): `check --binding` refuses a program for a part the
 //! architecture lacks (`binding_unknown_part`), for a part that is no process or snippet
-//! (`program_part_kind`), an empty command (`program_command_empty`), a relative environment file
-//! (`program_file_relative`) and a field given both in the architecture and in the binding
-//! (`program_given_twice`); `generate weft --binding` and `generate systemd --binding` give each
-//! named part its program, and the coverage names the binding as the source of each field.
+//! (`program_part_kind`), an empty command (`program_command_empty`), a variable name outside the
+//! POSIX form or a value that is no string (`program_environment_name`), a relative environment
+//! file (`program_file_relative`) and a field or a variable given both in the architecture and in
+//! the binding (`program_given_twice`); `generate weft --binding` and `generate systemd
+//! --binding` give each named part its program, and the coverage names the binding as the source
+//! of each field and variable.
 
 use std::path::Path;
 
@@ -69,6 +71,7 @@ fn the_programs_of_the_fixture_binding_pass_the_check() {
     for rule in [
         "program_part_kind",
         "program_command_empty",
+        "program_environment_name",
         "program_file_relative",
         "program_given_twice",
     ] {
@@ -148,6 +151,185 @@ fn a_command_given_in_the_architecture_and_the_binding_is_refused() {
     );
 }
 
+/// The architecture of the host variant with `environment` on the part `pool`, in a scratch
+/// directory beside the contract it names.
+fn host_with_pool_environment(name: &str, environment: &str) -> String {
+    let dir = scratch(name);
+    let text = std::fs::read_to_string(fx(HOST)).unwrap();
+    let from = "  pool:\n    kind: process\n";
+    assert!(text.contains(from));
+    let arch_text = text.replacen(
+        from,
+        &format!("  pool:\n    kind: process\n    environment: {environment}\n"),
+        1,
+    );
+    std::fs::copy(
+        fx("architectures/credential_pool.contract.yaml"),
+        dir.join("credential_pool.contract.yaml"),
+    )
+    .unwrap();
+    write(&dir, "arch.yaml", &arch_text)
+}
+
+#[test]
+fn an_environment_name_outside_the_posix_form_or_a_value_that_is_no_string_is_refused() {
+    let dir = scratch("env-name");
+    let b = write(
+        &dir,
+        "b.yaml",
+        "binding: a\narchitecture: model-gateway-host\nprograms:\n  gateway: {command: [/usr/bin/true], environment: {GATEWAY_LOG: info, _X1: a}}\n  pool: {command: [/usr/bin/true], environment: {log-level: info, 1ST: a, lower: b, POOL_PORT: 8401, POOL_KEY: {secret: pool}}}\n  local-models: {command: [/usr/bin/true], environment: [MODELS_DIR]}\n",
+    );
+    let (code, r) = check(&fx(HOST), Some(&b));
+    assert_eq!(code, Some(1), "{r:#}");
+    assert_eq!(
+        found(&r),
+        pairs(&[
+            ("program_environment_name", "pool"),
+            ("program_environment_name", "pool"),
+            ("program_environment_name", "pool"),
+            ("program_environment_name", "pool"),
+            ("program_environment_name", "pool"),
+            ("program_environment_name", "local-models"),
+        ]),
+        "{r:#}"
+    );
+    assert_eq!(r["kpis"]["program_environment_name"], 6, "{r:#}");
+    let messages: Vec<&str> = r["violations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["message"].as_str().unwrap())
+        .collect();
+    for (i, at) in [
+        "binding.programs.pool.environment.log-level",
+        "binding.programs.pool.environment.1ST",
+        "binding.programs.pool.environment.lower",
+        "binding.programs.pool.environment.POOL_PORT",
+        "binding.programs.pool.environment.POOL_KEY",
+        "binding.programs.local-models.environment",
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert!(
+            messages[i].starts_with(&format!("{at}: ")),
+            "{}",
+            messages[i]
+        );
+    }
+}
+
+#[test]
+fn an_environment_name_the_architecture_sets_is_given_twice() {
+    let arch = host_with_pool_environment("env-twice", "{POOL_LOG: info, POOL_MODE: a}");
+    let dir = scratch("env-twice-binding");
+    let b = write(
+        &dir,
+        "b.yaml",
+        "binding: a\narchitecture: model-gateway-host\nprograms:\n  gateway: {command: [/usr/bin/true]}\n  pool: {command: [/usr/bin/true], environment: {POOL_DIR: /srv/example/pool, POOL_LOG: debug}}\n",
+    );
+    let (code, r) = check(&arch, Some(&b));
+    assert_eq!(code, Some(1), "{r:#}");
+    assert_eq!(
+        found(&r),
+        pairs(&[("program_given_twice", "pool")]),
+        "{r:#}"
+    );
+    let message = r["violations"][0]["message"].as_str().unwrap();
+    assert!(
+        message.starts_with("binding.programs.pool.environment.POOL_LOG: "),
+        "{message}"
+    );
+    assert!(
+        message.contains("parts.pool.environment.POOL_LOG"),
+        "{message}"
+    );
+}
+
+#[test]
+fn the_broken_examples_of_the_environment_refuse_each_name() {
+    let (code, r) = check(
+        &fx("architectures/broken/program_given_twice.yaml"),
+        Some(&fx("architectures/broken/program_given_twice.binding.yaml")),
+    );
+    assert_eq!(code, Some(1), "{r:#}");
+    let at: Vec<&str> = r["violations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["message"].as_str().unwrap().split(": ").next().unwrap())
+        .collect();
+    assert_eq!(
+        at,
+        [
+            "binding.programs.indexer.command",
+            "binding.programs.indexer.environment.INDEXER_LOG",
+        ],
+        "{r:#}"
+    );
+    let (code, r) = check(
+        &fx("architectures/broken/program_environment_name.yaml"),
+        Some(&fx(
+            "architectures/broken/program_environment_name.binding.yaml",
+        )),
+    );
+    assert_eq!(code, Some(1), "{r:#}");
+    assert_eq!(
+        found(&r),
+        pairs(&[("program_environment_name", "indexer")]),
+        "{r:#}"
+    );
+}
+
+#[test]
+fn generate_weft_merges_the_environment_of_the_binding_with_the_parts_own() {
+    let arch = host_with_pool_environment("env-merge", "{POOL_LOG: info}");
+    let dir = scratch("env-merge-binding");
+    let b = write(
+        &dir,
+        "b.yaml",
+        "binding: a\narchitecture: model-gateway-host\nprograms:\n  gateway: {command: [/usr/bin/true]}\n  pool: {command: [/usr/bin/true], environment: {POOL_DIR: /srv/example/pool}}\n  local-models: {command: [/usr/bin/true]}\n",
+    );
+    let out = dir.join("submission.json");
+    let run = cloudspec(&[
+        "generate",
+        "weft",
+        "--from",
+        &arch,
+        "--binding",
+        &b,
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let doc: Value = serde_json::from_slice(&std::fs::read(&out).unwrap()).unwrap();
+    assert_eq!(
+        doc["architecture"]["parts"]["pool"]["environment"],
+        serde_json::json!({"POOL_LOG": "info", "POOL_DIR": "/srv/example/pool"})
+    );
+    let given = weft_entry(&doc, "parts.pool.environment.POOL_DIR");
+    assert_eq!(given["status"], "mapped", "{given:#}");
+    assert_eq!(given["source"], "binding", "{given:#}");
+    let own = weft_entry(&doc, "parts.pool.environment");
+    assert_eq!(own["status"], "mapped", "{own:#}");
+    assert!(own.get("source").is_none(), "{own:#}");
+    let names: Vec<&str> = doc["coverage"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|s| s["entries"].as_array().unwrap())
+        .filter_map(|e| e["object"].as_str())
+        .filter(|o| o.starts_with("parts.pool.environment."))
+        .collect();
+    assert_eq!(names, ["parts.pool.environment.POOL_DIR"]);
+}
+
 #[test]
 fn a_snippet_takes_a_command_and_no_environment_file() {
     let dir = scratch("snippet");
@@ -171,6 +353,18 @@ fn a_snippet_takes_a_command_and_no_environment_file() {
     let (code, r) = check(&arch, Some(&files));
     assert_eq!(code, Some(1));
     assert_eq!(found(&r), pairs(&[("program_part_kind", "hello")]), "{r:#}");
+    let env = write(
+        &dir,
+        "env.yaml",
+        "binding: a\narchitecture: hello\nprograms:\n  hello: {command: [/usr/bin/true], environment: {HELLO_NAME: world}}\n",
+    );
+    let (code, r) = check(&arch, Some(&env));
+    assert_eq!(
+        found(&r),
+        pairs(&[]),
+        "a snippet reads an environment: {r:#}"
+    );
+    assert_eq!(code, Some(0));
 }
 
 /// `generate weft --from <HOST> [--binding <b>]` into a fresh file: the run and the file's bytes,
@@ -237,7 +431,24 @@ fn generate_weft_gives_each_process_the_program_of_the_binding_and_the_golden_su
     }
     let own = weft_entry(&doc, "parts.gateway.environment_files[0]");
     assert!(own.get("source").is_none(), "{own:#}");
-    for part in ["parts.gateway", "parts.pool"] {
+    assert_eq!(
+        parts["local-models"]["environment"],
+        serde_json::json!({"MODELS_DIR": "/srv/example/models"}),
+        "the binding's environment goes in on the part"
+    );
+    let env = weft_entry(&doc, "parts.local-models.environment");
+    assert_eq!(env["status"], "mapped", "{env:#}");
+    let given = weft_entry(&doc, "parts.local-models.environment.MODELS_DIR");
+    assert_eq!(given["status"], "mapped", "{given:#}");
+    assert_eq!(given["source"], "binding", "{given:#}");
+    let counts = &doc["coverage"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["step"] == "generate weft")
+        .unwrap()["counts"];
+    assert_eq!(counts["refused"], 0, "{counts:#}");
+    for part in ["parts.gateway", "parts.pool", "parts.local-models"] {
         assert_eq!(weft_entry(&doc, part)["status"], "mapped", "{part}");
     }
 }
@@ -338,4 +549,18 @@ fn generate_systemd_writes_the_program_of_the_binding_as_exec_start_and_environm
         "parts.gateway.environment_files[0]",
     );
     assert!(own.get("source").is_none(), "{own:#}");
+    let local = unit("local-models.service");
+    assert!(
+        local
+            .lines()
+            .any(|l| l == "Environment=MODELS_DIR=/srv/example/models"),
+        "{local}"
+    );
+    let given = entry(
+        &cov,
+        "generate systemd",
+        "parts.local-models.environment.MODELS_DIR",
+    );
+    assert_eq!(given["status"], "mapped", "{given:#}");
+    assert_eq!(given["source"], "binding", "{given:#}");
 }
