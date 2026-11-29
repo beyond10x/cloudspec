@@ -3,10 +3,9 @@
 
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { test } from '@playwright/test';
 import { adapter } from '../adapter.ts';
 import { loadFrames } from '../core/layout.ts';
-import { SCENARIOS, base, hermetic } from './env.ts';
+import { SCENARIOS, base, test } from './env.ts';
 
 const dir = process.env.UX_ROUND_DIR;
 
@@ -17,7 +16,6 @@ for (const sc of SCENARIOS.filter((s) => s.page)) {
     for (const vp of adapter.viewports.gating) {
       for (const theme of adapter.themes) {
         const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, colorScheme: theme as 'light' | 'dark', reducedMotion: 'reduce' });
-        await hermetic(context);
         const page = await context.newPage();
         await page.goto(base() + sc.page!.path, { waitUntil: 'load' });
         await page.waitForTimeout(adapter.settleMs);
@@ -53,7 +51,6 @@ for (const path of adapter.keyShots) {
       test.skip(!dir, 'UX_ROUND_DIR unset');
       const vp = adapter.viewports.gating[0];
       const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, colorScheme: theme as 'light' | 'dark', reducedMotion: 'reduce' });
-      await hermetic(context);
       const page = await context.newPage();
       await page.goto(base() + path, { waitUntil: 'load' });
       await page.waitForTimeout(adapter.settleMs);

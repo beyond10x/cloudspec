@@ -1,8 +1,10 @@
 // The layout contract's measurements: overflow, scroll containers (in the page and in its frames),
 // frames sized to their content, always-visible elements, keyboard reach, layout shift.
 
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import type { Locator, Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import type { ImpactValue, NodeResult } from 'axe-core';
 import type { AlwaysVisible, Locate } from './types.ts';
 
 export interface OverflowItem {
@@ -260,57 +262,98 @@ export function appliesTo(a: AlwaysVisible, path: string, width: number): boolea
 }
 
 /**
- * Runs in the page, on an element the page's own scroll must reach (reach `page-scroll`). Plain
- * function: Playwright serialises it. `nested-scroll` when the element, a box it lies in or a box it
- * holds scrolls on its own; `pinned-cut` when it lies in a fixed or sticky box whose content does not
- * fit the screen below that box's top offset, so part of it is reached by no scroll.
+ * Runs in the page: for each CSS selector (inside the first match of its scope), the index of the
+ * first match that is visible as Playwright's `isVisible` reads it (a box larger than nothing, not
+ * hidden by `checkVisibility` or `visibility`, `display: contents` visible through a child), or -1.
+ * Plain function: Playwright serialises it.
  */
-function reachInPage(e: Element): VisibleStatus {
-  const scrolls = (v: string) => v === 'auto' || v === 'scroll';
-  const around: Element[] = [];
-  for (let a: Element | null = e; a && a !== document.body && a !== document.documentElement; a = a.parentElement) around.push(a);
-  for (const el of [...around, ...e.querySelectorAll('*')]) {
-    const cs = getComputedStyle(el);
-    if (cs.display === 'none' || cs.visibility === 'hidden') continue;
-    if ((scrolls(cs.overflowY) && el.scrollHeight > el.clientHeight + 1) || (scrolls(cs.overflowX) && el.scrollWidth > el.clientWidth + 1)) return 'nested-scroll';
-  }
-  for (const a of around) {
-    const cs = getComputedStyle(a);
-    if (cs.position !== 'fixed' && cs.position !== 'sticky') continue;
-    const top = cs.position === 'fixed' ? a.getBoundingClientRect().top : parseFloat(cs.top) || 0;
-    if (Math.max(a.getBoundingClientRect().height, a.scrollHeight) > innerHeight - Math.max(0, top) + 0.5) return 'pinned-cut';
-  }
-  return 'ok';
+function firstVisibleInPage(specs: { css: string; scope?: string }[]): number[] {
+  const visible = (e: Element): boolean => {
+    const cs = getComputedStyle(e);
+    if (cs.display === 'contents') {
+      for (const c of e.childNodes) {
+        if (c.nodeType === Node.ELEMENT_NODE && visible(c as Element)) return true;
+        if (c.nodeType === Node.TEXT_NODE) {
+          const range = document.createRange();
+          range.selectNodeContents(c);
+          const r = range.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) return true;
+        }
+      }
+      return false;
+    }
+    if (!e.checkVisibility() || cs.visibility !== 'visible') return false;
+    const r = e.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  return specs.map(({ css, scope }) => {
+    const root = scope ? document.querySelector(scope) : document;
+    if (!root) return -1;
+    const all = [...root.querySelectorAll(css)];
+    return all.findIndex(visible);
+  });
 }
 
+/**
+ * Runs in the page, on the element found for an always-visible item: its box and its status. Plain
+ * function: Playwright serialises it. Reach `in-view`: `clipped` when the box is not whole on the
+ * screen, `covered` when another element is on top at its centre. Reach `page-scroll`:
+ * `nested-scroll` when the element, a box it lies in or a box it holds scrolls on its own;
+ * `pinned-cut` when it lies in a fixed or sticky box whose content does not fit the screen below that
+ * box's top offset, so part of it is reached by no scroll.
+ */
+function visibleStatusInPage(e: Element, arg: { reach: 'in-view' | 'page-scroll'; width: number; height: number }): { status: VisibleStatus; box: { x: number; y: number; width: number; height: number } } {
+  const r = e.getBoundingClientRect();
+  const box = { x: r.x, y: r.y, width: r.width, height: r.height };
+  if (arg.reach === 'page-scroll') {
+    const scrolls = (v: string) => v === 'auto' || v === 'scroll';
+    const around: Element[] = [];
+    for (let a: Element | null = e; a && a !== document.body && a !== document.documentElement; a = a.parentElement) around.push(a);
+    for (const el of [...around, ...e.querySelectorAll('*')]) {
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      if ((scrolls(cs.overflowY) && el.scrollHeight > el.clientHeight + 1) || (scrolls(cs.overflowX) && el.scrollWidth > el.clientWidth + 1)) return { status: 'nested-scroll', box };
+    }
+    for (const a of around) {
+      const cs = getComputedStyle(a);
+      if (cs.position !== 'fixed' && cs.position !== 'sticky') continue;
+      const top = cs.position === 'fixed' ? a.getBoundingClientRect().top : parseFloat(cs.top) || 0;
+      if (Math.max(a.getBoundingClientRect().height, a.scrollHeight) > innerHeight - Math.max(0, top) + 0.5) return { status: 'pinned-cut', box };
+    }
+    return { status: 'ok', box };
+  }
+  if (box.x < -0.5 || box.y < -0.5 || box.x + box.width > arg.width + 0.5 || box.y + box.height > arg.height + 0.5) return { status: 'clipped', box };
+  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return { status: !!hit && (hit === e || e.contains(hit)) ? 'ok' : 'covered', box };
+}
+
+/**
+ * The always-visible items at the page's current size and scroll. Each item's element is the first
+ * visible match of its CSS selector, all found in one call into the page; an item without a CSS
+ * selector, or with no visible match of it, is located as `locate` does (the selector, then the role).
+ */
 export async function checkAlwaysVisible(page: Page, items: AlwaysVisible[], path: string): Promise<VisibleResult[]> {
   const vp = page.viewportSize() ?? { width: 0, height: 0 };
+  const applies = items.filter((a) => appliesTo(a, path, vp.width));
+  const withCss = applies.filter((a) => a.locate.css);
+  const found = await page.evaluate(firstVisibleInPage, withCss.map((a) => ({ css: a.locate.css!, scope: a.locate.scope })));
   const out: VisibleResult[] = [];
   for (const a of items) {
-    if (!appliesTo(a, path, vp.width)) {
+    if (!applies.includes(a)) {
       out.push({ name: a.name, status: 'n/a' });
       continue;
     }
-    const loc = await locate(page, a.locate);
+    const i = withCss.indexOf(a);
+    const loc =
+      i >= 0 && found[i] >= 0
+        ? (a.locate.scope ? page.locator(a.locate.scope).first() : page).locator(a.locate.css!).nth(found[i])
+        : await locate(page, a.locate);
     if (!loc) {
       out.push({ name: a.name, status: 'missing' });
       continue;
     }
-    const box = (await loc.boundingBox()) ?? undefined;
-    if (a.reach === 'page-scroll') {
-      out.push({ name: a.name, status: await loc.evaluate(reachInPage), box });
-      continue;
-    }
-    if (!box || box.x < -0.5 || box.y < -0.5 || box.x + box.width > vp.width + 0.5 || box.y + box.height > vp.height + 0.5) {
-      out.push({ name: a.name, status: 'clipped', box });
-      continue;
-    }
-    const top = await loc.evaluate((e) => {
-      const r = e.getBoundingClientRect();
-      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return !!hit && (hit === e || e.contains(hit));
-    });
-    out.push({ name: a.name, status: top ? 'ok' : 'covered', box });
+    const { status, box } = await loc.evaluate(visibleStatusInPage, { reach: a.reach ?? 'in-view', width: vp.width, height: vp.height });
+    out.push({ name: a.name, status, box });
   }
   return out;
 }
@@ -334,7 +377,11 @@ export async function keyboardWalk(
     await page.goto(url);
     if (ready) await page.locator(ready).first().waitFor({ state: 'attached' });
   };
-  await open();
+  // A page already open at `url` with nothing focused (loaded and only read since) starts the first
+  // walk as it stands; any other page is loaded first.
+  const asLoaded = page.url() === url && (await page.evaluate(() => !document.activeElement || document.activeElement === document.body));
+  if (asLoaded && ready) await page.locator(ready).first().waitFor({ state: 'attached' });
+  if (!asLoaded) await open();
   await page.keyboard.press('Tab');
   const first = await page.evaluate(() => {
     const a = document.activeElement as HTMLElement | null;
@@ -405,9 +452,34 @@ export async function readShift(page: Page, since: number): Promise<{ load: numb
   }, since);
 }
 
-/** An axe run that reports violations only, of the rules of `tags` or only of `rules`. `options()` replaces
- * every option, the rule selection included, so it comes first. */
-export function axeBuilder(page: Page, only: { tags: string[] } | { rules: string[] }): AxeBuilder {
-  const b = new AxeBuilder({ page }).options({ resultTypes: ['violations'] });
-  return 'tags' in only ? b.withTags(only.tags) : b.withRules(only.rules);
+/** One violation of an axe run: the rule, its impact, and the nodes it found (a node in a frame is
+ * targeted through the frame: `['iframe', 'img']`). */
+export interface AxeViolation {
+  id: string;
+  impact: ImpactValue | null;
+  help: string;
+  nodes: { target: NodeResult['target'] }[];
+}
+
+const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+
+/**
+ * axe on the page as it stands, violations only, of the rules of `tags` or only of `rules`. axe checks
+ * every same-origin frame of the page too (it is put into each frame, and the run in the page asks
+ * them), unless `excludeFrames`, which checks the page without its frames. One run in the page and
+ * no blank page to merge partial results in: a run costs one injection per frame and the rules.
+ */
+export async function runAxe(page: Page, only: { tags: string[] } | { rules: string[] }, opts: { excludeFrames?: boolean } = {}): Promise<AxeViolation[]> {
+  const excludeFrames = !!opts.excludeFrames;
+  for (const f of excludeFrames ? [page.mainFrame()] : page.frames()) await f.evaluate(`${AXE_SOURCE}\n;axe.configure({ allowedOrigins: ['<same_origin>'] });`);
+  return page.evaluate(
+    async ({ only, excludeFrames }) => {
+      type Run = (context: unknown, options: unknown) => Promise<{ violations: AxeViolation[] }>;
+      const run = (window as unknown as { axe: { run: Run } }).axe.run;
+      const runOnly = 'tags' in only ? { type: 'tag', values: only.tags } : { type: 'rule', values: only.rules };
+      const r = await run(excludeFrames ? { exclude: [['iframe']] } : document, { runOnly, resultTypes: ['violations'], iframes: !excludeFrames, frameWaitTime: 20_000 });
+      return r.violations.map((v) => ({ id: v.id, impact: v.impact ?? null, help: v.help, nodes: v.nodes.map((n) => ({ target: n.target })) }));
+    },
+    { only, excludeFrames },
+  );
 }

@@ -12,14 +12,13 @@
 
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect } from '@playwright/test';
 import { adapter } from '../adapter.ts';
-import { CLS_INIT, axeBuilder, checkAlwaysVisible, frameOverflows, keyboardWalk, loadFrames, measureOverflow, readShift, readyTime } from '../core/layout.ts';
+import { CLS_INIT, checkAlwaysVisible, frameOverflows, keyboardWalk, loadFrames, measureOverflow, readShift, readyTime, runAxe } from '../core/layout.ts';
 import { waiverFor } from '../core/findings.ts';
 import { writeResult, type AxeRule, type Failure, type PageResult } from '../core/results.ts';
 import { pageDrift } from '../core/scenarios.ts';
 import { sitemapPaths } from '../core/site.ts';
-import { FINDINGS, OUT, ROUND_MODE, SCENARIOS, SITE_ROOT, UX, base, hermetic } from './env.ts';
+import { FINDINGS, OUT, ROUND_MODE, SCENARIOS, SITE_ROOT, UX, base, expect, test } from './env.ts';
 
 const clean = (s: string) => s.replace(/[|,]/g, ' ');
 
@@ -54,7 +53,6 @@ for (const sc of SCENARIOS.filter((s) => s.page)) {
         colorScheme: theme as 'light' | 'dark',
         reducedMotion: 'reduce',
       });
-      await hermetic(context);
       await context.addInitScript(CLS_INIT);
       const page = await context.newPage();
       const url = base() + path;
@@ -69,10 +67,8 @@ for (const sc of SCENARIOS.filter((s) => s.page)) {
       await loadFrames(page);
       lap("frames");
 
-      let builder = axeBuilder(page, theme === adapter.themes[0] ? { tags: adapter.axeTags } : { rules: colourRules });
-      if (adapter.axeSkipFramesOn.includes(path)) builder = builder.exclude('iframe');
-      const axe = await builder.analyze();
-      const rules: AxeRule[] = axe.violations.map((v) => ({
+      const violations = await runAxe(page, theme === adapter.themes[0] ? { tags: adapter.axeTags } : { rules: colourRules }, { excludeFrames: adapter.axeSkipFramesOn.includes(path) });
+      const rules: AxeRule[] = violations.map((v) => ({
         id: v.id,
         impact: v.impact ?? 'unknown',
         nodes: v.nodes.length,

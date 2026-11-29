@@ -249,8 +249,13 @@ path or a field below is a change for metaspec too.
   user, `findings/UXF-nnn.md` one record per problem with its regression asset (a test that failed
   before the fix), `baseline.json` the ratchet, `rounds/R-nn/` the measured rounds (report, key and
   failure shots and reviews; the contact sheets stay out of git). `task check:ui` runs the check
-  on `website/build` within 120 s, each test within 60 s, with no request beyond the local site;
-  `pages.yml` runs it after the build. A value of the ratchet made worse needs a decision id
+  on `website/build` within 120 s, each test within 60 s, with no request beyond the local site
+  (the browser sends every other request to a closed proxy of the global setup); `pages.yml` runs
+  it after the build. Its test step is `ux/test-step.sh` for the task and the workflow alike: 4
+  workers on 4 logical CPUs, 2 cores with their SMT siblings, as the forge's runner has, so a run
+  near 120 s fails here as it fails there; the script's header lists what else differs from the
+  runner. The regression assets of `tests/l2-findings.spec.ts` that read one page share one
+  load of it (`check`). A value of the ratchet made worse needs a decision id
   (`task ui:ratchet -- --update --decision <id>`). `task ui:round` measures a round at every
   viewport (not part of any gate).
 - A drawing on a page of the site is `cloudspec render html --embeddable`: in a frame it drops its

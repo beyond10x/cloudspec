@@ -1,11 +1,10 @@
 // L3 screen-only user: from the home page, visible controls only, toward each task's truth (hard gate 4).
 
-import { test, expect } from '@playwright/test';
 import { adapter } from '../adapter.ts';
 import { waiverFor } from '../core/findings.ts';
 import { writeResult, type Failure } from '../core/results.ts';
 import { runScreenOnly } from '../core/screen-only.ts';
-import { FINDINGS, OUT, SCENARIOS, base, hermetic } from './env.ts';
+import { FINDINGS, OUT, SCENARIOS, base, expect, test } from './env.ts';
 
 const vp = adapter.viewports.gating.find((v) => v.name === adapter.screenOnly.viewport);
 if (!vp) throw new Error(`screen-only viewport ${adapter.screenOnly.viewport} is not a gating viewport`);
@@ -18,7 +17,6 @@ for (const sc of SCENARIOS.filter((s) => s.task)) {
       colorScheme: adapter.screenOnly.theme as 'light' | 'dark',
       reducedMotion: 'reduce',
     });
-    await hermetic(context);
     const page = await context.newPage();
     const result = await runScreenOnly(page, card, truth, {
       base: base(),
