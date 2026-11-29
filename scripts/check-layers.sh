@@ -1,30 +1,56 @@
 #!/bin/sh
-# Fail when an ESS system in layers breaks the layer rule of AGENTS.md:
-#   upward      a block names a block of a higher layer;
-#   cycle       the references inside one layer form a cycle;
-#   unnumbered  a domain file sits outside a numbered layer directory (<N>-<name>/<block>.yaml).
+# Fail when an ESS system in layers, or the contract packs beside it, break the layer rule of
+# AGENTS.md:
+#   upward             an item of a block names a block of a higher layer;
+#   upward-text        a text of a block (a summary, a display name, the cause of an external
+#                      guard) names a block of a higher layer;
+#   upward-shared      a value type of `<system>.shared` (layer 0) names a block above layer 0;
+#   upward-conversion  a conversion of components.yaml lets a value of a higher block stand where
+#                      a lower block declares its type;
+#   undeclared         a name `<system>.<domain>` in the system, its texts or components.yaml whose
+#                      domain the system does not declare;
+#   cycle              the references inside one layer form a cycle;
+#   unnumbered         a domain file sits outside a numbered layer directory (<N>-<name>/<block>.yaml);
+#   contract-upward    a contract document (layer 1) names a block above layer 1, in its text or as
+#                      the domain its operations are commands of;
+#   contract-missing   the stack (row `contracts`) or the pack table of the layers document lists a
+#                      contract that has no document in contracts/<pack>/;
+#   contract-unlisted  a contract document that the stack or the table of its pack does not list.
+# A name of a higher block in a comment is printed as `warning:` and fails nothing.
 #
-# A reference is any name of another domain inside an item of a domain (entity, command, view,
-# event, error, actor, type), read from `ess specify compile` output; prose (naming, summary,
-# external) is not read. A name of `<system>.shared` counts as a reference to the block whose
-# entity it identifies, directly or nested in a shared value type; `shared` itself is the
-# identifier registry and is not checked as a source. Ported from weft's tools/check-layers.sh.
+# A reference is a name `<system>.<domain>` or `<system>.<domain>.<Name>` in any string of an item
+# of a domain (entity, command, view, event, error, actor, type), of a domain's own record, or of a
+# conversion, read from `ess specify compile` output. A name of `<system>.shared` counts as a
+# reference to the block whose entity it identifies, directly or nested in a shared value type;
+# a shared value type itself may name only shared names. A conversion sits in the layer of the
+# type it converts to (a primitive is layer 0). Components and bindings (components.yaml) wire the
+# blocks together and sit above the stack, so they may name any layer; their names must be
+# declared. Scenarios are not read. Ported from weft's tools/check-layers.sh.
 #
 # Every violation fails the check; there is no list of accepted ones. A violation is fixed by
 # refactoring the blocks in the same change (AGENTS.md, rules for the specification).
 #
-# Usage: scripts/check-layers.sh [--graph] [DIR]
-#   DIR      the directory with ess-inputs.yaml (default: blocks)
-#   --graph  print every edge between domains with its count before the result.
+# Usage: scripts/check-layers.sh [--graph] [--contracts DIR] [--stack FILE] [DIR]
+#   DIR          the directory with ess-inputs.yaml (default: blocks)
+#   --contracts  the contract packs, one directory per pack (default: DIR/contracts, else
+#                DIR/../contracts)
+#   --stack      the layers document with the stack and the pack table (default: DIR/layers.md,
+#                else DIR/../docs/layers.md); without it and without contracts the contract pass
+#                is skipped
+#   --graph      print every edge between domains with its count before the result.
 set -eu
 LC_ALL=C
 export LC_ALL
 
 graph=0
 dir=""
+contracts=""
+stack=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --graph) graph=1; shift ;;
+    --contracts) contracts="$2"; shift 2 ;;
+    --stack) stack="$2"; shift 2 ;;
     -*) echo "check-layers: unknown option $1" >&2; exit 2 ;;
     *) dir="$1"; shift ;;
   esac
@@ -34,6 +60,12 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 [ -n "$dir" ] || dir="$root/blocks"
 dir="$(cd "$dir" && pwd)"
 [ -f "$dir/ess-inputs.yaml" ] || { echo "check-layers: $dir/ess-inputs.yaml not found" >&2; exit 2; }
+if [ -z "$contracts" ]; then
+  if [ -d "$dir/contracts" ]; then contracts="$dir/contracts"; else contracts="$dir/../contracts"; fi
+fi
+if [ -z "$stack" ]; then
+  if [ -f "$dir/layers.md" ]; then stack="$dir/layers.md"; else stack="$dir/../docs/layers.md"; fi
+fi
 
 tag="$(printf '%s' "$dir" | cksum | cut -d' ' -f1)"
 work="$root/target/check-layers/$tag"
@@ -43,20 +75,26 @@ ess specify compile --path "$dir" --format json > "$work/ir.json" 2> "$work/comp
   cat "$work/compile.err" >&2
   exit 2
 }
+sys="$(jq -r '.system' "$work/ir.json")"
 
 bad=0
 
-# domain -> layer, from the directory of each domain file in the specification list of
-# ess-inputs.yaml (its scenarios are not domain files)
+# domain -> layer and file -> layer, from the directory of each domain file in the specification
+# list of ess-inputs.yaml (its scenarios are not domain files); components.yaml is above the stack.
 : > "$work/layers.txt"
+: > "$work/files.txt"
 : > "$work/unnumbered.txt"
 awk '/^[a-z]/ { in_spec = ($0 == "specification:") } in_spec && sub(/^  - /, "")' "$dir/ess-inputs.yaml" | while read -r path; do
-  case "$path" in system.yaml|components.yaml) continue ;; esac
+  case "$path" in
+    system.yaml) continue ;;
+    components.yaml) printf '%s top\n' "$path" >> "$work/files.txt"; continue ;;
+  esac
   [ -f "$dir/$path" ] || continue
   domain="$(sed -n 's/^domain: *//p' "$dir/$path" | head -n 1)"
   [ -n "$domain" ] || continue
   if printf '%s\n' "$path" | grep -Eq '^[0-9]+-[a-z0-9-]+/[a-z0-9_-]+\.yaml$'; then
     printf '%s %s\n' "$domain" "${path%%-*}" >> "$work/layers.txt"
+    printf '%s %s\n' "$path" "${path%%-*}" >> "$work/files.txt"
   else
     printf 'unnumbered: %s (domain %s) is not in a numbered layer directory\n' "$path" "$domain" >> "$work/unnumbered.txt"
   fi
@@ -66,7 +104,11 @@ if [ -s "$work/unnumbered.txt" ]; then
   bad=1
 fi
 
-jq -r '
+# One line per edge, `E <from> <to> <item> <kind>`, and per name of an undeclared domain,
+# `U <name> <where>`. kind: typed (any string of an item that is not a text), text (a summary, a
+# display name, an external guard's cause or a conversion's reason only), shared (from a shared
+# value type), conversion.
+jq -r --arg sys "$sys" '
   (.domains | keys) as $doms
   | (.entities | to_entries | map({key: .value.identity.type_ref.name, value: .value.domain})
     | map(select(.key != null)) | from_entries) as $owner
@@ -79,19 +121,52 @@ jq -r '
       | if ($n | length) == ($s | length) then $s else ($n | closure) end;
     def dom: split(".")[0:2] | join(".");
     def shared: endswith(".shared");
-  [ (.entities, .commands, .views, .events, .errors, .actors, .types) // {} | to_entries[] | .value as $it
-    | ($it.domain // ($it.name | dom)) as $from
-    | select($from | shared | not)
-    | [ $it | paths(strings) as $p
-        | select(($p | map(tostring) | any(. == "naming" or . == "summary" or . == "external")) | not)
-        | getpath($p) | scan("[a-z][a-z0-9_]*\\.[a-z_]+\\.[A-Za-z][A-Za-z0-9_]*")
-        | select(dom as $d | $doms | index($d)) ] | unique
-    | (map(select(dom | shared)) | closure | map($owner[.] // empty))
-      + map(select((dom | shared) | not) | dom)
-    | unique[] | select(. != $from and (shared | not))
-    | "\($from) \(.) \($it.name)"
-  ] | unique[]
-' "$work/ir.json" > "$work/edges.txt" || { echo "check-layers: jq failed on the compiled IR" >&2; exit 2; }
+    def declared: dom as $d | $doms | index($d) != null;
+    def names: [scan("(?<![A-Za-z0-9_.])" + $sys + "\\.[a-z][a-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)?")];
+    def istext: map(select(type == "string")) | last | IN("summary", "display", "cause", "because");
+    # every name in a value, each with whether it stands in a text: [{n, text}]
+    def refs: . as $v | [$v | paths(strings) as $p | {n: ($v | getpath($p) | names[]), text: ($p | istext)}]
+      | map(select(.n | declared));
+    # the blocks a list of refs reaches: [{to, text}]
+    def targets: map(. as $r
+        | if ($r.n | dom | shared)
+          then ([$r.n] | closure | map($owner[.] // empty) | .[] | {to: ., text: $r.text})
+          else {to: ($r.n | dom), text: $r.text} end);
+    def edges($from; $item; $kind):
+      group_by(.to)[] | select(.[0].to != $from and (.[0].to | shared | not))
+      | (if $kind != "" then $kind elif all(.text) then "text" else "typed" end) as $k
+      | "E \($from) \(.[0].to) \($item) \($k)";
+  (
+    # items of the domains
+    ( (.entities, .commands, .views, .events, .errors, .actors, .types) // {} | to_entries[] | .value as $it
+      | ($it.domain // ($it.name | dom)) as $from
+      | ($it | refs) as $r
+      | if ($from | shared)
+        then $r | map(select(.n | dom | shared | not)) | targets | edges($from; $it.name; "shared")
+        else $r | targets | edges($from; $it.name; "") end ),
+    # the record of each domain: its summary and display name
+    ( .domains | to_entries[] | .key as $from
+      | .value | del(.types, .entities, .commands, .views, .events, .errors, .actors)
+      | refs | targets | edges($from; "domain/" + $from; "") ),
+    # conversions: in the layer of the type converted to
+    ( (.conversions // []) | to_entries[] | .key as $i | .value as $c
+      | ([$c.to | .. | objects | select(.kind? == "declared") | .name] | first) as $to
+      | (if $to == null then $sys + ".shared"
+         elif ($to | dom | shared) then ($owner[$to] // ($sys + ".shared"))
+         else ($to | dom) end) as $from
+      | ($c | del(.to) | refs) | targets
+      | edges($from; "conversion/\($i)/\($c.from.name // "?")->\($to // $c.to.name // "?")"; "conversion") ),
+    # names of a domain the system does not declare, anywhere in the compiled system
+    ( paths(strings) as $p | getpath($p) | names[] | select(declared | not)
+      | "U \(.) \($p[0:2] | map(tostring) | join(" "))" )
+  )
+' "$work/ir.json" > "$work/refs.raw" || { echo "check-layers: jq failed on the compiled IR" >&2; exit 2; }
+sort -u "$work/refs.raw" > "$work/refs.txt"
+sed -n 's/^E //p' "$work/refs.txt" > "$work/edges.txt"
+if grep -q '^U ' "$work/refs.txt"; then
+  sed -n 's/^U \([^ ]*\) \(.*\)$/undeclared: \1 in \2 names no domain of the system/p' "$work/refs.txt"
+  bad=1
+fi
 
 if [ "$graph" = 1 ]; then
   awk '{print $1" -> "$2}' "$work/edges.txt" | sort | uniq -c | sort -k2,2 -k4,4
@@ -105,7 +180,8 @@ awk -v out="$work/same-layer.txt" '
     from = $1; to = $2
     if (!(from in layer) || !(to in layer)) next
     if (layer[to] + 0 > layer[from] + 0) {
-      printf "upward: %s (layer %s) -> %s (layer %s) via %s\n", from, layer[from], to, layer[to], $3
+      rule = ($4 == "typed") ? "upward" : "upward-" $4
+      printf "%s: %s (layer %s) -> %s (layer %s) via %s\n", rule, from, layer[from], to, layer[to], $3
       bad++
     } else if (layer[to] == layer[from]) {
       print layer[from], from, to, $3 > out
@@ -143,8 +219,121 @@ awk '
   }
 ' "$work/same-layer.txt" || bad=1
 
+# names in comments and in contract documents: `<file> <layer> <line> <name> <comment|text>`, one
+# line per name, read by the awk below. A comment is a line whose first character that is not
+# blank is `#`, or the rest of a line after ` #`.
+scan_names() {
+  # $1 file, $2 its layer, $3 the path printed
+  awk -v sys="$sys" -v layer="$2" -v shown="$3" '
+    function emit(s, kind,    rest, pre, m) {
+      rest = s; pre = ""
+      while (match(rest, sys "\\.[a-z][a-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)?")) {
+        m = substr(rest, RSTART, RLENGTH)
+        if (RSTART == 1 ? pre !~ /[A-Za-z0-9_.]$/ : substr(rest, RSTART - 1, 1) !~ /[A-Za-z0-9_.]/)
+          print shown, layer, FNR, m, kind
+        pre = substr(rest, 1, RSTART + RLENGTH - 1)
+        rest = substr(rest, RSTART + RLENGTH)
+      }
+    }
+    {
+      line = $0; comment = ""
+      if (line ~ /^[ \t]*#/) { comment = line; line = "" }
+      else if (match(line, / #/)) { comment = substr(line, RSTART); line = substr(line, 1, RSTART - 1) }
+      emit(line, "text"); emit(comment, "comment")
+      # the domain an operations reference names: `system: <sys>` with `domain: <d>`
+      if (line ~ "system: *" sys "([^a-z0-9_]|$)") refsys = 1
+      if (match(line, /domain: *[a-z][a-z0-9_]*/)) {
+        d = substr(line, RSTART, RLENGTH); sub(/domain: */, "", d); dom[++nd] = d; dline[nd] = FNR
+      }
+    }
+    END { if (refsys) for (i = 1; i <= nd; i++) print shown, layer, dline[i], sys "." dom[i], "text" }
+  ' "$1"
+}
+
+: > "$work/names.txt"
+while read -r path layer; do
+  scan_names "$dir/$path" "$layer" "$path" | awk '$5 == "comment"' >> "$work/names.txt"
+done < "$work/files.txt"
+
+# the contract pass
+ncontracts=0
+if [ -f "$stack" ] || [ -d "$contracts" ]; then
+  [ -f "$stack" ] || { echo "check-layers: $contracts has contracts and $stack, the stack, is missing" >&2; exit 2; }
+  : > "$work/contract-files.txt"
+  if [ -d "$contracts" ]; then
+    contracts="$(cd "$contracts" && pwd)"
+    shown_root="$(basename "$contracts")"
+    for f in "$contracts"/*/*.yaml; do
+      [ -f "$f" ] || continue
+      pack="$(basename "$(dirname "$f")")"
+      name="$(basename "$f" .yaml)"
+      printf '%s %s\n' "$pack" "$name" >> "$work/contract-files.txt"
+      scan_names "$f" 1 "$shown_root/$pack/$name.yaml" >> "$work/names.txt"
+    done
+  fi
+  ncontracts="$(wc -l < "$work/contract-files.txt" | tr -d ' ')"
+  # `stack <name>` for each contract of the stack row `contracts`, `pack <pack> <name>` for each
+  # of the pack table; the names of the packs themselves are not contracts.
+  awk '
+    function names(cell, kind, pack,    m) {
+      while (match(cell, /`[a-z][a-z0-9_]*`/)) {
+        m = substr(cell, RSTART + 1, RLENGTH - 2)
+        if (kind == "stack") print "stack", m; else print "pack", pack, m
+        cell = substr(cell, RSTART + RLENGTH)
+      }
+    }
+    /^#/ { in_stack = ($0 == "## The stack"); in_docs = ($0 == "### Contract documents and packs") }
+    !/^\|/ { in_packs = 0 }
+    in_docs && /^\| pack \| contracts \|/ { in_packs = 1 }
+    in_stack && /^\|/ { n = split($0, c, "|"); g = c[3]; gsub(/^ +| +$/, "", g); if (g == "contracts") names(c[4], "stack") }
+    in_packs && /^\| `[a-z][a-z0-9_]*` \|/ { n = split($0, c, "|"); p = c[2]; gsub(/[ `]/, "", p); names(c[3], "pack", p) }
+  ' "$stack" > "$work/contract-listed.txt"
+  shown_stack="$(cd "$(dirname "$stack")" && pwd)/$(basename "$stack")"
+  shown_stack="${shown_stack#"$root"/}"
+  if awk -v doc="$shown_stack" -v packs_dir="${shown_root:-contracts}" '
+    FILENAME == ARGV[1] { file[$1 " " $2] = 1; any[$2] = 1; packs[$1] = 1; next }
+    $1 == "stack" { stack[$2] = 1 }
+    $1 == "pack" { table[$2 " " $3] = 1 }
+    END {
+      bad = 0
+      for (k in stack) if (!(k in any) && !(k in packs)) { printf "contract-missing: %s is in the stack row contracts of %s and has no document\n", k, doc; bad++ }
+      for (k in table) if (!(k in file)) { split(k, a, " "); printf "contract-missing: %s is in the table row %s of %s and has no document %s/%s/%s.yaml\n", a[2], a[1], doc, packs_dir, a[1], a[2]; bad++ }
+      for (k in file) {
+        split(k, a, " ")
+        if (!(a[2] in stack)) { printf "contract-unlisted: %s/%s/%s.yaml is not in the stack row contracts of %s\n", packs_dir, a[1], a[2], doc; bad++ }
+        if (!(k in table)) { printf "contract-unlisted: %s/%s/%s.yaml is not in the table row %s of %s\n", packs_dir, a[1], a[2], a[1], doc; bad++ }
+      }
+      exit bad ? 1 : 0
+    }
+  ' "$work/contract-files.txt" "$work/contract-listed.txt" > "$work/contract-list.txt"; then :; else bad=1; fi
+  sort "$work/contract-list.txt"
+fi
+
+# names in comments warn; names in a contract document above layer 1, or of an undeclared domain,
+# fail. The layer of components.yaml is `top`: it may name any layer.
+awk '
+  NR == FNR { layer[$1] = $2; next }
+  {
+    shown = $1; from = $2; line = $3; name = $4; kind = $5
+    split(name, part, "."); d = part[1] "." part[2]
+    if (!(d in layer) && d != part[1] ".shared") {
+      if (kind == "comment") { printf "warning: %s:%s: a comment names %s, a domain the system does not declare\n", shown, line, name; next }
+      printf "undeclared: %s in %s:%s names no domain of the system\n", name, shown, line; bad++; next
+    }
+    to = (d in layer) ? layer[d] : 0
+    if (from == "top" || to + 0 <= from + 0) next
+    if (kind == "comment") { printf "warning: %s:%s (layer %s): a comment names %s (layer %s)\n", shown, line, from, name, to; next }
+    printf "contract-upward: %s (layer 1) names %s (layer %s), line %s\n", shown, name, to, line; bad++
+  }
+  END { exit bad ? 1 : 0 }
+' "$work/layers.txt" "$work/names.txt" > "$work/names-result.txt" || bad=1
+grep -v '^warning:' "$work/names-result.txt" || true
+grep '^warning:' "$work/names-result.txt" || true
+warnings="$(grep -c '^warning:' "$work/names-result.txt" || true)"
+
 if [ "$bad" != 0 ]; then
   echo "layers: the layer rule is broken (see above)"
   exit 1
 fi
-echo "layers: $(wc -l < "$work/edges.txt" | tr -d ' ') edge(s); every reference points to its own or a lower layer and no layer has a cycle"
+summary="$(awk '{ n[$4]++ } END { printf "%d typed, %d text, %d shared, %d conversion", n["typed"], n["text"], n["shared"], n["conversion"] }' "$work/edges.txt")"
+echo "layers: $(wc -l < "$work/edges.txt" | tr -d ' ') edge(s) ($summary) and $ncontracts contract(s); every reference points to its own or a lower layer and no layer has a cycle; $warnings warning(s) in comments"

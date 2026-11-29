@@ -3,7 +3,8 @@ system: fixture
 version: v1
 
 summary: >-
-  A tree in layers that keeps the layer rule: a high block names a low one, never the reverse.
+  A tree in layers that keeps the layer rule: a high block names a low one, never the reverse, in
+  its items, its texts, its conversions and its contracts.
 
 domains:
   - fixture.shared
