@@ -1,7 +1,10 @@
 //! Contract documents and packs (`docs/layers.md` § Contract documents): every pack document is
-//! valid and built in, an architecture names a hosted contract from a sibling file, a part
-//! provides it and another needs it, the check refuses each contract fault by name, and
-//! `generate kubernetes` resolves a need to its providing part by name.
+//! valid and built in, the build contracts of the `ci` pack (`build_pool`, `source_repository`,
+//! `change_review`, `mirror`) and the telemetry stores of the `core` pack (`log_store`,
+//! `metric_store`, `trace_store`) declare their operations, guarantees and KPIs and name no product,
+//! a floor on them is held to their lists, an architecture names a hosted contract from a sibling
+//! file, a part provides it and another needs it, the check refuses each contract fault by name,
+//! and `generate kubernetes` resolves a need to its providing part by name.
 
 use std::path::{Path, PathBuf};
 
@@ -84,14 +87,20 @@ fn every_pack_document_is_valid_and_named_after_its_file() {
         names,
         [
             "ci/artifact_cache",
+            "ci/build_pool",
+            "ci/change_review",
             "ci/compile_cache",
             "ci/job_runner",
+            "ci/mirror",
+            "ci/source_repository",
             "core/artifact_store",
             "core/cluster_api",
             "core/container_registry",
             "core/ess_runtime",
             "core/graph_store",
             "core/key_value_store",
+            "core/log_store",
+            "core/metric_store",
             "core/model_endpoint",
             "core/pubsub",
             "core/queue",
@@ -100,6 +109,7 @@ fn every_pack_document_is_valid_and_named_after_its_file() {
             "core/sip_outbound_proxy",
             "core/sip_registrar",
             "core/stream",
+            "core/trace_store",
         ]
     );
     let files: Vec<String> = docs
@@ -116,6 +126,529 @@ fn every_pack_document_is_valid_and_named_after_its_file() {
         );
     }
     assert_eq!(code, Some(0));
+}
+
+/// An inline operation of a pack document: its name, the events it emits, its refusals.
+type Op = (
+    &'static str,
+    &'static [&'static str],
+    &'static [&'static str],
+);
+/// A guarantee: its setting and its values, weakest first.
+type Guarantee = (&'static str, &'static [&'static str]);
+/// A KPI: `(id, event, measure, unit)`.
+type Kpi = (&'static str, &'static str, &'static str, &'static str);
+
+/// What one document of the `ci` pack declares: its operations in order, guarantees, KPIs and
+/// the words its summary carries.
+struct Declared {
+    contract: &'static str,
+    operations: &'static [Op],
+    guarantees: &'static [Guarantee],
+    kpis: &'static [Kpi],
+    summary_words: &'static [&'static str],
+}
+
+const PUSH_REFUSALS: &[&str] = &[
+    "stale_ref",
+    "not_fast_forward",
+    "ref_protected",
+    "hook_refused",
+    "object_missing",
+    "digest_mismatch",
+];
+
+const CI_CONTRACTS: [Declared; 4] = [
+    Declared {
+        contract: "build_pool",
+        operations: &[
+            (
+                "acquire",
+                &["queued", "admitted"],
+                &["tokens_over_pool", "limit_invalid"],
+            ),
+            ("release", &["released"], &["job_unknown"]),
+            ("extend", &["extended"], &["job_unknown", "ceiling_reached"]),
+            ("status", &[], &[]),
+            ("kill", &["killed"], &[]),
+        ],
+        guarantees: &[
+            ("queue_order", &["none", "fifo"]),
+            ("token_accounting", &["exact"]),
+            ("time_limit", &["enforced"]),
+            ("release_on_exit", &["none", "enforced"]),
+            ("disk_floor", &["none", "admission_held"]),
+            ("status_view", &["snapshot", "live"]),
+        ],
+        kpis: &[
+            ("build_pool.queue_wait", "admitted", "duration", "s"),
+            ("build_pool.queue_depth", "queued", "gauge", "jobs"),
+            ("build_pool.slot_hours", "released", "sum", "slot_h"),
+            ("build_pool.killed_at_limit", "killed", "count", "jobs"),
+            (
+                "build_pool.held_slot_cpu",
+                "released",
+                "ratio",
+                "cpu_s_per_slot_s",
+            ),
+            ("build_pool.disk_holds", "queued", "count", "holds"),
+        ],
+        summary_words: &[
+            "slot",
+            "token",
+            "default time limit",
+            "ceiling",
+            "disk floor",
+            "wait in the queue",
+        ],
+    },
+    Declared {
+        contract: "source_repository",
+        operations: &[
+            ("push", &["pushed"], PUSH_REFUSALS),
+            ("fetch", &[], &["ref_unknown"]),
+            ("list_refs", &[], &[]),
+            ("update_refs", &["refs_updated"], PUSH_REFUSALS),
+            ("protect", &["rule_changed"], &[]),
+        ],
+        guarantees: &[
+            ("objects", &["content_addressed"]),
+            ("ref_update", &["per_ref", "atomic_set"]),
+            ("ref_compare", &["compare_and_set"]),
+            ("protected_refs", &["none", "enforced"]),
+            ("hooks", &["none", "post_receive", "pre_receive"]),
+            ("durability", &["none", "instance", "zone", "region"]),
+        ],
+        kpis: &[
+            (
+                "source_repository.push_latency_p99",
+                "pushed",
+                "latency_p99",
+                "ms",
+            ),
+            ("source_repository.fetch_bytes", "fetch", "sum", "bytes"),
+            (
+                "source_repository.refused_pushes",
+                "push",
+                "count",
+                "refusals",
+            ),
+            (
+                "source_repository.ref_updates",
+                "refs_updated",
+                "count",
+                "updates",
+            ),
+            (
+                "source_repository.hook_time_p99",
+                "push",
+                "latency_p99",
+                "ms",
+            ),
+        ],
+        summary_words: &["object", "digest", "commit", "parents", "ref"],
+    },
+    Declared {
+        contract: "change_review",
+        operations: &[
+            ("open", &["opened"], &["ref_unknown", "target_not_reviewed"]),
+            ("update", &["head_moved"], &[]),
+            ("record_check", &["check_recorded"], &["head_unknown"]),
+            ("require", &["rule_changed"], &[]),
+            (
+                "merge",
+                &["merged"],
+                &[
+                    "required_check_missing",
+                    "check_failed",
+                    "head_moved",
+                    "target_moved",
+                    "conflict",
+                ],
+            ),
+            ("close", &["closed"], &[]),
+        ],
+        guarantees: &[
+            ("merge_gate", &["required_checks_passed"]),
+            ("check_binding", &["head_digest"]),
+            ("target_update", &["compare_and_set"]),
+        ],
+        kpis: &[
+            ("change_review.time_to_merge", "merged", "duration", "s"),
+            (
+                "change_review.check_wait",
+                "check_recorded",
+                "duration",
+                "s",
+            ),
+            ("change_review.refused_merges", "merge", "count", "refusals"),
+            (
+                "change_review.stale_rounds",
+                "head_moved",
+                "count",
+                "rounds",
+            ),
+            ("change_review.open_changes", "opened", "gauge", "changes"),
+        ],
+        summary_words: &["one integration branch", "policy", "configuration"],
+    },
+    Declared {
+        contract: "mirror",
+        operations: &[
+            ("configure", &["configured"], &[]),
+            (
+                "run",
+                &["pushed"],
+                &[
+                    "outside_rejected",
+                    "outside_unreachable",
+                    "credential_refused",
+                ],
+            ),
+            ("status", &[], &[]),
+        ],
+        guarantees: &[
+            ("direction", &["one_way"]),
+            ("on_rejection", &["refused_never_forced"]),
+            ("batch", &["per_ref", "atomic_set"]),
+            ("ref_scope", &["declared_patterns"]),
+        ],
+        kpis: &[
+            ("mirror.lag", "pushed", "age", "s"),
+            ("mirror.runs", "run", "count", "runs"),
+            ("mirror.refusals", "run", "count", "refusals"),
+            ("mirror.bytes", "pushed", "sum", "bytes"),
+            ("mirror.refs_behind", "run", "gauge", "refs"),
+        ],
+        summary_words: &["schedule", "duration", "pushes nothing"],
+    },
+];
+
+/// The strings of a YAML list, empty when absent.
+fn strs(v: &serde_norway::Value) -> Vec<String> {
+    v.as_sequence()
+        .into_iter()
+        .flatten()
+        .map(|x| x.as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn each_build_contract_of_the_ci_pack_declares_its_operations_guarantees_and_kpis() {
+    assert_declared("ci", &CI_CONTRACTS);
+}
+
+/// Each document of `pack` declares exactly what its row of `declared` says: format, name,
+/// version 1, its operations in order with their events and refusals, every refusal once, its
+/// guarantees weakest first, its KPIs, and the words of its summary.
+fn assert_declared(pack: &str, declared: &[Declared]) {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../contracts")
+        .join(pack);
+    for d in declared {
+        let c = d.contract;
+        let doc = super::yaml_file(&root.join(format!("{c}.yaml")));
+        assert_eq!(doc["format"].as_str(), Some("cloudspec-contract/1"), "{c}");
+        assert_eq!(doc["contract"].as_str(), Some(c), "{c}");
+        assert_eq!(doc["version"].as_u64(), Some(1), "{c}");
+        let ops = doc["operations"].as_sequence().unwrap();
+        let got: Vec<(String, Vec<String>, Vec<String>)> = ops
+            .iter()
+            .map(|o| {
+                (
+                    o["name"].as_str().unwrap().to_owned(),
+                    strs(&o["events"]),
+                    strs(&o["refusals"]),
+                )
+            })
+            .collect();
+        let want: Vec<(String, Vec<String>, Vec<String>)> = d
+            .operations
+            .iter()
+            .map(|(n, e, r)| {
+                (
+                    (*n).to_owned(),
+                    e.iter().map(|x| (*x).to_owned()).collect(),
+                    r.iter().map(|x| (*x).to_owned()).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(got, want, "{c}: operations, events, refusals");
+        let mut all: Vec<String> = Vec::new();
+        for (_, _, r) in &want {
+            for x in r {
+                if !all.contains(x) {
+                    all.push(x.clone());
+                }
+            }
+        }
+        assert_eq!(strs(&doc["refusals"]), all, "{c}: every refusal, once");
+        let got: Vec<(String, Vec<String>)> = doc["guarantees"]
+            .as_mapping()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (k.as_str().unwrap().to_owned(), strs(v)))
+            .collect();
+        let want: Vec<(String, Vec<String>)> = d
+            .guarantees
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), v.iter().map(|x| (*x).to_owned()).collect()))
+            .collect();
+        assert_eq!(got, want, "{c}: guarantees, weakest first");
+        let got: Vec<[String; 4]> = doc["kpis"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .map(|k| ["id", "event", "measure", "unit"].map(|f| k[f].as_str().unwrap().to_owned()))
+            .collect();
+        let want: Vec<[String; 4]> = d
+            .kpis
+            .iter()
+            .map(|(i, e, m, u)| [*i, *e, *m, *u].map(str::to_owned))
+            .collect();
+        assert_eq!(got, want, "{c}: KPIs");
+        let summary = doc["summary"].as_str().unwrap();
+        for w in d.summary_words {
+            assert!(
+                summary.contains(w),
+                "{c}: the summary says {w:?}: {summary}"
+            );
+        }
+    }
+}
+
+const DURABILITY: Guarantee = ("durability", &["none", "instance", "zone", "region"]);
+
+/// The telemetry stores of the `core` pack (docs/observability.md § 2): logs, metrics, traces.
+const TELEMETRY_STORES: [Declared; 3] = [
+    Declared {
+        contract: "log_store",
+        operations: &[
+            ("append", &[], &["line_too_large"]),
+            ("read", &[], &["stream_unknown", "offset_expired"]),
+            ("query", &[], &["query_invalid"]),
+            ("expire", &[], &[]),
+        ],
+        guarantees: &[
+            ("order", &["none", "per_stream"]),
+            ("delivery", &["at_most_once", "at_least_once"]),
+            DURABILITY,
+        ],
+        kpis: &[
+            (
+                "log_store.append_latency_p99",
+                "append",
+                "latency_p99",
+                "ms",
+            ),
+            ("log_store.dropped_lines", "append", "count", "lines"),
+            ("log_store.query_latency_p99", "query", "latency_p99", "ms"),
+            ("log_store.bytes_stored", "append", "gauge", "bytes"),
+        ],
+        summary_words: &["line", "stream", "follow", "retention"],
+    },
+    Declared {
+        contract: "metric_store",
+        operations: &[
+            (
+                "write",
+                &[],
+                &[
+                    "sample_out_of_order",
+                    "kind_mismatch",
+                    "series_limit_reached",
+                ],
+            ),
+            ("query", &[], &["query_invalid"]),
+            ("list_series", &[], &[]),
+            ("expire", &[], &[]),
+        ],
+        guarantees: &[
+            ("kinds", &["counter_gauge", "counter_gauge_histogram"]),
+            DURABILITY,
+        ],
+        kpis: &[
+            (
+                "metric_store.write_latency_p99",
+                "write",
+                "latency_p99",
+                "ms",
+            ),
+            ("metric_store.dropped_samples", "write", "count", "samples"),
+            ("metric_store.active_series", "write", "gauge", "series"),
+            (
+                "metric_store.query_latency_p99",
+                "query",
+                "latency_p99",
+                "ms",
+            ),
+        ],
+        summary_words: &[
+            "series",
+            "sample",
+            "counter",
+            "gauge",
+            "histogram",
+            "step",
+            "retention",
+        ],
+    },
+    Declared {
+        contract: "trace_store",
+        operations: &[
+            ("write", &[], &["span_invalid"]),
+            ("get", &[], &["trace_unknown"]),
+            ("query", &[], &["query_invalid"]),
+            ("expire", &[], &[]),
+        ],
+        guarantees: &[("completeness", &["none", "per_trace"]), DURABILITY],
+        kpis: &[
+            (
+                "trace_store.write_latency_p99",
+                "write",
+                "latency_p99",
+                "ms",
+            ),
+            ("trace_store.dropped_spans", "write", "count", "spans"),
+            (
+                "trace_store.query_latency_p99",
+                "query",
+                "latency_p99",
+                "ms",
+            ),
+            ("trace_store.traces_stored", "write", "gauge", "traces"),
+        ],
+        summary_words: &["span", "trace", "part", "delay", "retention"],
+    },
+];
+
+#[test]
+fn each_telemetry_store_of_the_core_pack_declares_its_operations_guarantees_and_kpis() {
+    assert_declared("core", &TELEMETRY_STORES);
+    for d in &TELEMETRY_STORES {
+        let ops: Vec<&str> = d.operations.iter().map(|(n, _, _)| *n).collect();
+        for (id, event, _, _) in d.kpis {
+            assert!(
+                ops.contains(event),
+                "{}: KPI {id} counts {event}, an operation of the document",
+                d.contract
+            );
+        }
+    }
+}
+
+#[test]
+fn each_telemetry_store_is_a_contract_kind_of_the_format_needing_managed_services() {
+    let format: Value = serde_json::from_slice(
+        &std::fs::read(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("format/format.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    for d in &TELEMETRY_STORES {
+        let c = d.contract;
+        assert_eq!(format["kinds"][c], c, "{c}: a kind of its own block");
+        let block = &format["blocks"][c];
+        assert_eq!(
+            block["needs"],
+            serde_json::json!(["managed-services"]),
+            "{c}"
+        );
+        assert_eq!(block["fields"], format["blocks"]["queue"]["fields"], "{c}");
+        assert!(
+            block["note"]
+                .as_str()
+                .unwrap_or_default()
+                .starts_with("contract of layer 1"),
+            "{c}: {block}"
+        );
+    }
+}
+
+/// minimal.yaml with a part of each telemetry store kind beside the service, each with the given
+/// floor, and a need port of the service on each.
+fn with_telemetry_stores(name: &str, floors: [&str; 3]) -> (Option<i32>, Vec<Value>) {
+    let base = std::fs::read_to_string(fx("architectures/minimal.yaml")).unwrap();
+    let mut parts = String::new();
+    let mut ports = String::new();
+    let names = ["logs", "metrics", "traces"];
+    for ((d, floor), part) in TELEMETRY_STORES.iter().zip(floors).zip(names) {
+        let c = d.contract;
+        parts.push_str(&format!(
+            "  {part}:\n    kind: {c}\n    in: shop\n    floor: {{{floor}}}\n"
+        ));
+        ports.push_str(&format!(
+            "    - {{name: {part}, direction: out, kind: need, contract: {c}/1}}\n"
+        ));
+    }
+    let text = base
+        .replacen("    - 8080\n", &format!("    - 8080\n{ports}"), 1)
+        .replacen("  data:\n", &format!("{parts}  data:\n"), 1);
+    let path = scratch(name).join("architecture.yaml");
+    std::fs::write(&path, text).unwrap();
+    check(&[path.to_str().unwrap()])
+}
+
+#[test]
+fn an_architecture_with_a_part_and_a_need_on_each_telemetry_store_passes_the_check() {
+    let (code, reports) = with_telemetry_stores(
+        "telemetry-stores",
+        [
+            "order: per_stream, delivery: at_least_once, durability: zone",
+            "kinds: counter_gauge_histogram, durability: region",
+            "completeness: per_trace, durability: instance",
+        ],
+    );
+    assert_eq!(violations(&reports[0]), []);
+    assert_eq!(reports[0]["valid"], true, "{:#}", reports[0]);
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn a_telemetry_store_floor_outside_its_list_is_refused_by_name() {
+    let (code, reports) = with_telemetry_stores(
+        "telemetry-stores-floor",
+        [
+            "order: per_stream",
+            "kinds: counter_gauge",
+            "completeness: whole_trace",
+        ],
+    );
+    let got = violations(&reports[0]);
+    assert_eq!(code, Some(1));
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0].0, "guarantee_value", "{got:?}");
+    assert!(
+        got[0].1.starts_with("parts.traces.floor.completeness:"),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn a_need_on_the_build_pool_with_a_fifo_floor_passes_and_one_outside_its_list_is_refused() {
+    let base = std::fs::read_to_string(fx("architectures/minimal.yaml")).unwrap();
+    let with = |floor: &str| {
+        let needs = format!(
+            "    needs:\n    - {{contract: build_pool, floor: {{queue_order: {floor}}}}}\n    - {{contract: source_repository, floor: {{ref_update: atomic_set, hooks: pre_receive, durability: region}}}}\n    - {{contract: change_review/1, floor: {{merge_gate: required_checks_passed}}}}\n    - {{contract: mirror, floor: {{batch: atomic_set, on_rejection: refused_never_forced}}}}\n    ports:\n"
+        );
+        let text = base.replacen("    ports:\n", &needs, 1);
+        let path = scratch(&format!("build-pool-{floor}")).join("architecture.yaml");
+        std::fs::write(&path, text).unwrap();
+        check(&[path.to_str().unwrap()])
+    };
+    let (code, reports) = with("fifo");
+    assert_eq!(violations(&reports[0]), []);
+    assert_eq!(code, Some(0));
+    let (code, reports) = with("lifo");
+    let got = violations(&reports[0]);
+    assert_eq!(code, Some(1));
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0].0, "guarantee_value", "{got:?}");
+    assert!(
+        got[0]
+            .1
+            .starts_with("parts.api.needs[0].floor.queue_order:"),
+        "{got:?}"
+    );
 }
 
 #[test]

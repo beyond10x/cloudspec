@@ -130,6 +130,62 @@ the server. Its guarantees declare their values weakest first like every other c
 timeout from the longest to the shortest, a limit from the lowest to the highest), so a contract
 need can set a floor on them.
 
+## Log, metric and trace stores
+
+Logs, metrics and traces are kept in three stores, one contract per signal. A record (one log
+line, one sample, one span) lives in the store and is never a row of a block; a binding picks the
+engine that plays the store, and the contract names none.
+
+| contract | operations | guarantees | KPIs |
+|---|---|---|---|
+| `log_store` (lines by stream: a line belongs to one stream, carries its time and the labels of its stream) | `append` (lines of a stream, each with its time; a stream is known from its first line; refused `line_too_large`); `read` (one stream from a time or an offset with a limit, with `follow` the lines as they arrive; refused `stream_unknown`, `offset_expired`); `query` (the lines of the streams a predicate over labels and text selects, in a time range, at most a limit; refused `query_invalid`); `expire` (lines past retention) | `order` (`none`, `per_stream`: the lines of one stream are read in the order they were appended); `delivery` (`at_most_once`, `at_least_once`); `durability` (`none`, `instance`, `zone`, `region`) | append latency p99; dropped lines; query latency p99; bytes stored |
+| `metric_store` (samples by series: a series is a metric name with its labels and one kind, a sample one value of it at a time) | `write` (samples of series; a series is known from its first sample and keeps its kind; refused `sample_out_of_order`, `kind_mismatch`, `series_limit_reached`); `query` (a series selector, name and labels, over a window with an aggregation and a step: one value per step and group; refused `query_invalid`); `list_series` (by name and labels, each with its kind); `expire` (samples past retention) | `kinds` (`counter_gauge`, `counter_gauge_histogram`: the kinds of series the store keeps; a counter is read as a rate, a gauge as a value, a histogram as quantiles); `durability` as above | write latency p99; dropped samples; active series; query latency p99 |
+| `trace_store` (spans by trace: a span is one step of one call in one part, a trace the spans of one request across the parts it crossed) | `write` (spans, each naming its trace, its parent span and its part; refused `span_invalid`); `get` (every span of one trace by its id; refused `trace_unknown`); `query` (traces by part, time range, error and duration range, at most a limit; refused `query_invalid`); `expire` (spans past retention) | `completeness` (`none`, `per_trace`: a trace is answered whole once its spans arrived within a declared delay); `durability` as above | write latency p99; dropped spans; query latency p99; traces stored |
+
+Each KPI counts an operation of its own document. Retention is a field of the part, as for
+`queue` and `stream`, and the delay of `per_trace` a value the store instance declares, not a
+guarantee. A `stream` is not a log store: it keeps records for consumers by offset, while a log
+store is read by stream and queried by time.
+
+A collector is a part, not a contract: a workload that receives signals from instances and
+forwards them holds a need on each store it writes to. An architecture names the place where each
+signal is kept with a part of kind `log_store`, `metric_store` or `trace_store` and a need on it.
+
+## Build pool
+
+A slot is one unit of a pool's capacity, one job's share of the machine; a token is the claim on
+one slot that a job holds from its admission until its release or its end.
+
+| contract | operations | guarantees | KPIs |
+|---|---|---|---|
+| `build_pool` | `acquire` (a number of tokens and a time limit, none for the pool's default; events `queued`, then `admitted`; refused `tokens_over_pool`, `limit_invalid`); `release` (event `released` with the CPU seconds used while the tokens were held; refused `job_unknown`); `extend` (a limit above the ceiling counts as the ceiling; event `extended`; refused `job_unknown`, `ceiling_reached`); `status` (size, free tokens, the queue in admission order, each admitted job's tokens and deadline, free disk and the floor); `kill` (the pool ends a job at its deadline; event `killed`, the tokens free again, the job's record says it was killed at the limit) | `queue_order` (`none`, `fifo`: no job is admitted ahead of an older one); `token_accounting` (`exact`: the tokens held never exceed the size); `time_limit` (`enforced`: every admitted job has a deadline and ends there); `release_on_exit` (`none`, `enforced`: a job whose client ended without a release gives its tokens back); `disk_floor` (`none`, `admission_held`: below the floor no job is admitted and queued jobs wait); `status_view` (`snapshot`, `live`) | `queue_wait` (s); `queue_depth` (jobs); `slot_hours`; `killed_at_limit`; `held_slot_cpu` (CPU seconds used over token-seconds held); `disk_holds` |
+
+The default time limit, the ceiling and the disk floor are values a pool instance declares, not
+guarantees (§ Contract documents and packs); the wait in the queue does not count against a job's
+limit.
+
+A `job_runner` acquires the tokens a job holds from a `build_pool` and passes them on with the
+job (its `submit` names the tokens); `job_runner` itself is unchanged. The pool holds the KPIs of
+the whole pool (its queue, its slot-hours, the jobs it killed), the runner those of one job.
+
+## Source, review and mirror
+
+| contract | operations | guarantees | KPIs |
+|---|---|---|---|
+| `source_repository` (an object is content addressed by its digest, a commit is an object that names its parents, a ref is a name that points at one commit) | `push` (the objects the receiver lacks and ref updates `{ref, old, new}`; event `pushed`; refused `stale_ref`, `not_fast_forward`, `ref_protected` with the rule, `hook_refused` with the hook and its reason, `object_missing`, `digest_mismatch`); `fetch` (the objects reachable from the asked refs that the client lacks; refused `ref_unknown`); `list_refs` (by a name prefix); `update_refs` (a set of updates, all or none; event `refs_updated`; refusals as for `push`, the first refusing ref named); `protect` (a rule on a ref pattern: no deletion, only fast forwards, updates only through `change_review`; event `rule_changed`); a pre-receive hook sees a push before any ref moves and may refuse it, the post-receive event `pushed` names each ref, `old` and `new` after they moved | `objects` (`content_addressed`); `ref_update` (`per_ref`, `atomic_set`: several refs move all or none); `ref_compare` (`compare_and_set`: no ref moves unless its value is `old`); `protected_refs` (`none`, `enforced`); `hooks` (`none`, `post_receive`, `pre_receive`); `durability` (`none`, `instance`, `zone`, `region`) | push latency p99; bytes fetched; refused pushes; ref updates; hook time p99 |
+| `change_review` | `open` (a source ref and a target ref; event `opened`; refused `ref_unknown`, `target_not_reviewed`: the target has no rule that routes updates through review); `update` (the head moves; event `head_moved`; the check results of an older head stop counting); `record_check` (a check's name, the head it ran on, `pending`, `passed` or `failed`; event `check_recorded`; refused `head_unknown`); `require` (the checks a target ref requires; event `rule_changed`); `merge` (moves the target through `source_repository` `update_refs` with compare and set; event `merged`; refused `required_check_missing` and `check_failed` naming the check, `head_moved`, `target_moved` where the target's rule asks for it, `conflict`); `close` (event `closed`) | `merge_gate` (`required_checks_passed`); `check_binding` (`head_digest`: a result counts only for the head it ran on); `target_update` (`compare_and_set`) | time to merge (from `opened`); check wait (from `head_moved` to the last required result); refused merges by name; stale rounds (checks run again because the head or the target moved); open changes |
+| `mirror` | `configure` (the source repository, the ref patterns, the outside repository by address, the secret it authenticates with by name (layer 6, never a value), and a schedule, an interval, or a trigger, a source event `pushed` or `merged`; event `configured`); `run` (every matching ref that moved since the last run, in one push; event `pushed` with each ref's old and new value on the outside; refused `outside_rejected` naming the ref and the outside's reason, `outside_unreachable`, `credential_refused`); `status` (per ref the source value, the outside value and since when they differ) | `direction` (`one_way`: nothing is read back into the source); `on_rejection` (`refused_never_forced`: a rejected ref stays as it is outside and is reported); `batch` (`per_ref`, `atomic_set`: one run moves all its refs outside or none, where the outside supports it); `ref_scope` (`declared_patterns`) | lag (the age of the oldest source update not yet outside); runs; refusals by name; bytes pushed; refs behind |
+
+`change_review` promises nothing about how many changes integrate at a time. One integration
+branch at a time (changes merged one after another, each tested on the target as it will be) is a
+policy a service instance declares; an architecture states it in the configuration of the part
+that needs the contract, not as a floor.
+
+A `mirror`'s schedule is a duration, not a guarantee, and the time of day it runs at is left to
+the runtime; a daily batch is a schedule of one day. A run with no moved ref pushes nothing. An
+outside service that refuses a ref leaves the copy behind, visible in `mirror.lag` and
+`mirror.refs_behind`, until a person acts.
+
 ## Cluster API
 
 A workload that calls the API of the cluster it runs on holds a need on `cluster_api`: `{contract:
@@ -220,8 +276,8 @@ document per contract, `<contract>.yaml`. The packs are compiled into the CLI (`
 
 | pack | contracts |
 |---|---|
-| `core` | the contracts of this layer: `record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `cluster_api`, `ess_runtime` (a runtime that runs an ESS system, § ESS systems) |
-| `ci` | `job_runner` (one job, a command over a source tree, its exit code passed unchanged), `compile_cache` (compiler outputs by key), `artifact_cache` (build artifacts by digest); a runner farm, a hosted CI service or a local daemon plays them, as a binding |
+| `core` | the contracts of this layer: `record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `cluster_api`, `ess_runtime` (a runtime that runs an ESS system, § ESS systems), `log_store`, `metric_store`, `trace_store` (the stores of logs, metrics and traces, § Log, metric and trace stores) |
+| `ci` | `job_runner` (one job, a command over a source tree, its exit code passed unchanged), `compile_cache` (compiler outputs by key), `artifact_cache` (build artifacts by digest), `build_pool` (shared build slots, § Build pool), `source_repository` (versioned source, refs and hooks), `change_review` (a change, its checks and its merge), `mirror` (a one-way copy of refs to a repository outside; the last three § Source, review and mirror); a runner farm, a hosted CI service or a local daemon plays them, as a binding |
 
 A repository may also host a contract of its own, its API for example, as a document in its own
 tree whose operations are an ESS domain of that repository; an architecture names it in

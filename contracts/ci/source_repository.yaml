@@ -1,0 +1,24 @@
+format: cloudspec-contract/1
+contract: source_repository
+version: 1
+summary: A repository service that holds versioned source. An object is content addressed by its digest; a commit is an object that names its parents; a ref is a name that points at one commit. Clients push and fetch, refs move one at a time or as an atomic set, protected refs refuse what their rules forbid, a pre-receive hook sees a push before any ref moves and may refuse it, and the post-receive event pushed names each ref with its old and new commit after they moved.
+operations:
+- {name: push, summary: "send the objects the receiver lacks and one or more ref updates {ref, old, new}; a refusal names the ref, a protected ref also its rule, a refusing hook its name and reason", refusals: [stale_ref, not_fast_forward, ref_protected, hook_refused, object_missing, digest_mismatch], events: [pushed]}
+- {name: fetch, summary: "the objects reachable from the asked refs that the client does not hold", refusals: [ref_unknown]}
+- {name: list_refs, summary: "the refs and the commits they point at, filtered by a name prefix"}
+- {name: update_refs, summary: "apply a set of ref updates {ref, old, new} all or none; a refusal is one of push's and names the first refusing ref", refusals: [stale_ref, not_fast_forward, ref_protected, hook_refused, object_missing, digest_mismatch], events: [refs_updated]}
+- {name: protect, summary: "set a rule on a ref pattern: no deletion, no update that is not a fast forward, updates only through change_review", events: [rule_changed]}
+refusals: [stale_ref, not_fast_forward, ref_protected, hook_refused, object_missing, digest_mismatch, ref_unknown]
+guarantees:
+  objects: [content_addressed]
+  ref_update: [per_ref, atomic_set]
+  ref_compare: [compare_and_set]
+  protected_refs: [none, enforced]
+  hooks: [none, post_receive, pre_receive]
+  durability: [none, instance, zone, region]
+kpis:
+- {id: source_repository.push_latency_p99, event: pushed, measure: latency_p99, unit: ms}
+- {id: source_repository.fetch_bytes, event: fetch, measure: sum, unit: bytes}
+- {id: source_repository.refused_pushes, event: push, measure: count, unit: refusals}
+- {id: source_repository.ref_updates, event: refs_updated, measure: count, unit: updates}
+- {id: source_repository.hook_time_p99, event: push, measure: latency_p99, unit: ms}

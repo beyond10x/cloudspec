@@ -1,0 +1,18 @@
+format: cloudspec-contract/1
+contract: trace_store
+version: 1
+summary: A store of spans by trace. A span is one step of one call in one part, with its trace, its parent span, its start, its duration and whether it failed; a trace is the spans of one request across the parts it crossed, joined by the store. With completeness per_trace a trace is answered whole once its spans arrived within a declared delay; a span stays until retention ends.
+operations:
+- {name: write, summary: "write spans, each naming its trace, its parent span and its part", refusals: [span_invalid]}
+- {name: get, summary: "every span of one trace by its id", refusals: [trace_unknown]}
+- {name: query, summary: "the traces that match a part, a time range, an error and a duration range, at most a limit", refusals: [query_invalid]}
+- {name: expire, summary: "end spans past retention"}
+refusals: [span_invalid, trace_unknown, query_invalid]
+guarantees:
+  completeness: [none, per_trace]
+  durability: [none, instance, zone, region]
+kpis:
+- {id: trace_store.write_latency_p99, event: write, measure: latency_p99, unit: ms}
+- {id: trace_store.dropped_spans, event: write, measure: count, unit: spans}
+- {id: trace_store.query_latency_p99, event: query, measure: latency_p99, unit: ms}
+- {id: trace_store.traces_stored, event: write, measure: gauge, unit: traces}

@@ -1,0 +1,19 @@
+format: cloudspec-contract/1
+contract: log_store
+version: 1
+summary: A store of log lines by stream. A line belongs to one stream (the output of one process, the events of one instance), carries its time and the labels of its stream, and stays until retention ends. A reader reads one stream from a time or an offset, or with follow takes the lines as they arrive; a query selects streams by a predicate over labels and text in a time range and answers at most its limit of lines.
+operations:
+- {name: append, summary: "append lines to a stream, each with its time; a stream is known from its first line", refusals: [line_too_large]}
+- {name: read, summary: "read one stream from a time or an offset with a limit; with follow, the lines as they arrive until the reader stops", refusals: [stream_unknown, offset_expired]}
+- {name: query, summary: "the lines of the streams a predicate over labels and text selects, in a time range, newest or oldest first, at most a limit", refusals: [query_invalid]}
+- {name: expire, summary: "end lines past retention"}
+refusals: [line_too_large, stream_unknown, offset_expired, query_invalid]
+guarantees:
+  order: [none, per_stream]
+  delivery: [at_most_once, at_least_once]
+  durability: [none, instance, zone, region]
+kpis:
+- {id: log_store.append_latency_p99, event: append, measure: latency_p99, unit: ms}
+- {id: log_store.dropped_lines, event: append, measure: count, unit: lines}
+- {id: log_store.query_latency_p99, event: query, measure: latency_p99, unit: ms}
+- {id: log_store.bytes_stored, event: append, measure: gauge, unit: bytes}

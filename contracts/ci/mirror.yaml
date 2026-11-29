@@ -1,0 +1,20 @@
+format: cloudspec-contract/1
+contract: mirror
+version: 1
+summary: A one-way copy of refs from a source_repository to a repository outside. On a schedule or on a trigger one run pushes every matching ref that moved since the last run, in one push; the mirror reports how far the outside lags, and refuses, never overwrites, when the outside rejects. The schedule is an interval, a duration an instance declares, not a guarantee; the time of day is left to the runtime. A run with no moved ref pushes nothing.
+operations:
+- {name: configure, summary: "the source repository, the ref patterns to copy, the outside repository by address, the secret it authenticates with (by name, never a value) and when it runs: a schedule (an interval) or a trigger (a source event, pushed or merged)", events: [configured]}
+- {name: run, summary: "push every matching ref that moved since the last run, in one push; the event names each ref with its old and new value on the outside; a rejection names the ref and the outside's reason", refusals: [outside_rejected, outside_unreachable, credential_refused], events: [pushed]}
+- {name: status, summary: "per ref, the source value, the outside value and since when they differ"}
+refusals: [outside_rejected, outside_unreachable, credential_refused]
+guarantees:
+  direction: [one_way]
+  on_rejection: [refused_never_forced]
+  batch: [per_ref, atomic_set]
+  ref_scope: [declared_patterns]
+kpis:
+- {id: mirror.lag, event: pushed, measure: age, unit: s}
+- {id: mirror.runs, event: run, measure: count, unit: runs}
+- {id: mirror.refusals, event: run, measure: count, unit: refusals}
+- {id: mirror.bytes, event: pushed, measure: sum, unit: bytes}
+- {id: mirror.refs_behind, event: run, measure: gauge, unit: refs}

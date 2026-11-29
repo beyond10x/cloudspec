@@ -65,7 +65,7 @@ types:
     variants: [System, Custom]
 
   # Line 630: a series' name, e.g. `cpu_seconds`, `http_requests_total`.
-  # OPEN: the naming rule (OpenTelemetry semantic conventions, Prometheus names). Not checked here.
+  # OPEN: the naming rule of metric and span names. Not checked here.
   # weft@6798e7d:ess/5-runtime/observability.yaml:61
   - name: cloud.observability.MetricName
     kind: newtype

@@ -1,0 +1,18 @@
+format: cloudspec-contract/1
+contract: metric_store
+version: 1
+summary: A store of samples by series. A series is a metric name with its labels and one kind, a counter (a total that only grows, read as a rate), a gauge (a value) or a histogram (counts per bucket, read as quantiles); a sample is one value of a series at a time. A query selects series by name and labels over a window and answers one aggregation per step; a sample stays until retention ends.
+operations:
+- {name: write, summary: "write samples of series, each with its time and value; a series is known from its first sample and keeps its kind", refusals: [sample_out_of_order, kind_mismatch, series_limit_reached]}
+- {name: query, summary: "a series selector (name and labels) over a window with an aggregation and a step: one value per step and group", refusals: [query_invalid]}
+- {name: list_series, summary: "the series whose name and labels match, with each one's kind"}
+- {name: expire, summary: "end samples past retention"}
+refusals: [sample_out_of_order, kind_mismatch, series_limit_reached, query_invalid]
+guarantees:
+  kinds: [counter_gauge, counter_gauge_histogram]
+  durability: [none, instance, zone, region]
+kpis:
+- {id: metric_store.write_latency_p99, event: write, measure: latency_p99, unit: ms}
+- {id: metric_store.dropped_samples, event: write, measure: count, unit: samples}
+- {id: metric_store.active_series, event: write, measure: gauge, unit: series}
+- {id: metric_store.query_latency_p99, event: query, measure: latency_p99, unit: ms}
