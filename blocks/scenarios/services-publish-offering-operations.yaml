@@ -1,0 +1,24 @@
+type: ess-scenario/6
+domain: cloud.services
+scenario: services-publish-offering-operations
+summary: The operator publishes a scheduler offering, and the catalog lists it in the category operations.
+arrange:
+  - instance: offering
+    entity: cloud.services.Offering
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.services.PublishOffering
+    actor: cloud.actors.ClusterOperator
+    input:
+      name: scheduler
+      kind: scheduler
+      summary: Scheduled jobs per service instance.
+      engine_id: 00000000-0000-4000-8000-0000000c0305
+    outcome: published-operations
+    events:
+      - event: cloud.services.OfferingPublished
+        payload: {name: scheduler, kind: scheduler, category: operations}
+    capture: {instance: offering, event: cloud.services.OfferingPublished, field: offering_id}
+assert:
+  - view: cloud.services.OfferingCatalog
+    contains: {offering_id: {$instance: offering}, name: scheduler, kind: scheduler, category: operations}

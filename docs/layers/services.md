@@ -5,6 +5,29 @@ gets access to one only through a service binding. The blocks page of this layer
 instances and bindings with their fields and commands. The layer also holds the credential pool
 (§ Credential pool), the build pool (§ Build pool) and the offerings a provider hosts (§ Models).
 
+## Catalog categories
+
+Every offering of the catalog (`cloud.services.Offering`) has a kind (`OfferingKind`), and every
+kind names its category (`OfferingCategory`), so a console or a control plane lists the AI
+offerings apart from the rest:
+
+| category | kinds |
+|---|---|
+| `ai` | `model-endpoint`, `vector`, `knowledge` (a knowledge store, one store per service instance) |
+| `data` | `cache`, `kv`, `sql`, `object-store`, `search` |
+| `messaging` | `queue`, `stream` |
+| `identity` | `sso` |
+| `operations` | `scheduler` |
+
+The map is the attribute `category` on each variant of `OfferingKind`. It is required, so a kind
+without a category is refused when the block is read (`task check:spec`). `PublishOffering` sets
+the offering's `category` from its kind, one outcome per category (`published-ai` to
+`published-operations`); the publisher does not choose it and no other command changes it.
+`OfferingPublished` carries it, and the view `OfferingCatalog` shows it. The field is optional:
+absent on an offering published before it, read as not yet categorised. The scenarios
+`blocks/scenarios/services-publish-offering-*.yaml` read one offering of each category back from
+`OfferingCatalog`.
+
 ## Credential pool
 
 A hosted service reached with many credentials, each with its own quota, sits behind one pool:
