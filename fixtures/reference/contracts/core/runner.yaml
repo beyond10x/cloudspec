@@ -1,0 +1,18 @@
+format: cloudspec-contract/1
+contract: runner
+version: 2
+summary: A runner runs one job at a time; it answers its health paths without a caller and every other call only from a trusted caller.
+operations:
+- {name: start, summary: "start one job", refusals: [busy]}
+refusals: [busy]
+probes: {alive: /healthz, startup: /started}
+trusted_caller:
+  caller:
+    required: [subject]
+    optional: [scope, level]
+    form: >-
+      The caller header holds one JSON object with subject and, when present, scope and level,
+      for example {"subject": "demo.Clerk", "scope": "s-1"}.
+  secret: The secret header holds the shared key of the runner and its gateway.
+  refusal: {status: 401, summary: A call without both headers is refused and changes nothing.}
+  proxy: The gateway in front of the runner strips both headers from each client request and sets them itself.

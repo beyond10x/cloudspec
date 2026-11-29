@@ -1,7 +1,8 @@
 //! `cloudspec reference` on the small system of `fixtures/reference/`: one page per layer and an
 //! index, each block with its entities, lifecycles, commands, events, types, views and kinds, each
-//! contract with its operations, guarantees and KPIs; the pages are the golden bytes; a kind with
-//! no home and a domain outside a numbered directory are refused by name.
+//! contract with its operations, guarantees and KPIs and the probes and trusted caller it states;
+//! the pages are the golden bytes; a kind with no home and a domain outside a numbered directory
+//! are refused by name.
 
 use std::path::{Path, PathBuf};
 
@@ -201,6 +202,66 @@ fn a_contract_lists_its_operations_guarantees_and_kpis() {
     );
 }
 
+/// The Markdown of one contract's entry on a page: from its heading to the next contract's.
+fn entry<'a>(page: &'a str, contract: &str) -> &'a str {
+    let head = format!("\n## `{contract}`\n");
+    let start = page
+        .find(&head)
+        .unwrap_or_else(|| panic!("no entry {contract}"));
+    let rest = &page[start + head.len()..];
+    let end = rest.find("\n## ").map_or(rest.len(), |e| e + 1);
+    &rest[..end]
+}
+
+#[test]
+fn a_contract_shows_its_probes_and_its_trusted_caller_and_one_without_them_nothing_extra() {
+    let contracts = page(&pages("probes"), "1-contracts.md");
+    let runner = entry(&contracts, "runner");
+    assert!(
+        runner.contains(
+            "\n### Probes\n\nA player answers each check on its path without a caller.\n\n\
+             | check | path |\n|---|---|\n\
+             | `alive` | `/healthz` |\n\
+             | `startup` | `/started` |\n"
+        ),
+        "every probe with its path, in the document's order: {runner}"
+    );
+    assert!(
+        runner.contains(
+            "\n### Trusted caller\n\nA player accepts every other call only from a trusted \
+             caller, by this protocol; the binding names the caller header and the secret \
+             header.\n\n| field | what |\n|---|---|\n"
+        ),
+        "{runner}"
+    );
+    assert_eq!(
+        row(runner, "`caller`"),
+        "| `caller` | required `subject`; optional `scope`, `level`. The caller header holds \
+         one JSON object with subject and, when present, scope and level, for example \
+         {\"subject\": \"demo.Clerk\", \"scope\": \"s-1\"}. |"
+    );
+    assert_eq!(
+        row(runner, "`secret`"),
+        "| `secret` | The secret header holds the shared key of the runner and its gateway. |"
+    );
+    assert_eq!(
+        row(runner, "`refusal`"),
+        "| `refusal` | status 401: A call without both headers is refused and changes nothing. |"
+    );
+    assert_eq!(
+        row(runner, "`proxy`"),
+        "| `proxy` | The gateway in front of the runner strips both headers from each client \
+         request and sets them itself. |"
+    );
+    let queue = entry(&contracts, "queue");
+    for absent in ["### Probes", "### Trusted caller", "| check | path |"] {
+        assert!(
+            !queue.contains(absent),
+            "a contract without probes and trusted_caller shows no {absent}: {queue}"
+        );
+    }
+}
+
 #[test]
 fn the_index_links_every_layer_block_and_kind() {
     let index = page(&pages("index"), "index.md");
@@ -211,7 +272,8 @@ fn the_index_links_every_layer_block_and_kind() {
     );
     assert_eq!(
         row(&index, "[1. Contracts blocks](1-contracts.md)"),
-        "| [1. Contracts blocks](1-contracts.md) | [`queue`](1-contracts.md#queue) |"
+        "| [1. Contracts blocks](1-contracts.md) | [`queue`](1-contracts.md#queue), \
+         [`runner`](1-contracts.md#runner) |"
     );
     assert_eq!(
         row(&index, "[2. Pools blocks](2-pools.md)"),
