@@ -281,6 +281,7 @@ actors:
       - cloud.credentials.RecordLimit
       - cloud.credentials.Members
       - cloud.credentials.Sessions
+      - cloud.credentials.PendingSessions
 
   # Sketch line 75 (weft-edge, data plane), design:components 2026-11-26: the gateway in front of
   # public endpoints acting on its own. It holds a request while a sleeping service wakes and ends
@@ -335,4 +336,6 @@ actors:
       display: Control plane
     may:
       - cloud.infrastructure.RecordNodeMachineFailed
+      - cloud.scheduling.RecordScaleRefused
+      - cloud.scheduling.ScaleRequestsOfFailedPools
       - cloud.secrets.DisableDueVersion

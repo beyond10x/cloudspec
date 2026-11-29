@@ -33,16 +33,34 @@ components:
         type: cloud.infrastructure.Placement
         required: true
         summary: The placement whose adapters this control host runs.
+    # story:level-steps (ess/38): a pool whose machine could not be made answers the scale requests
+    # that are open for it. RecordNodeMachineFailed keeps the provider's reason on the pool
+    # (cloud.infrastructure.NodePool machine_failure); the step runs RecordScaleRefused once for
+    # each open request of such a pool, `reason` from the pool. A refused request leaves the view.
+    steps:
+      - form: level
+        view: cloud.scheduling.ScaleRequestsOfFailedPools
+        command: cloud.scheduling.RecordScaleRefused
+        actor: cloud.actors.ControlPlane
+        every: PT5S
 
-# story:infra-machine-failed-placement: wanted, a binding from cloud.infrastructure.NodeMachineFailed
-# to cloud.scheduling.RecordScaleRefused for each scale request of the node's pool that is
-# Requested, `detail` from the event's `reason`, so a pool whose machine could not be made answers
-# the scale request that asked for it.
-# OPEN: not expressible in ess 0.99.14. A binding invokes its command once per event with a mapping
-# that reads the event, its delivery context and selections over a list the event carries
-# (`event.`, `context.`, `selection`), never a stored row; RecordScaleRefused is addressed by
-# `scale_id`, which NodeMachineFailed cannot carry, since layer 2 names no scale request (layer 6).
-# A binding that selects the open rows of an entity by a field of the event, or a level step over
-# the open scale requests of a pool with a gone node (docs/platform-ports.md § ESS gaps, gap 4), is
-# what is missing. Until then a runtime that serves port machines sends RecordScaleRefused itself
-# when `make` is refused.
+  # story:level-steps (ess/38): the credential pool binds its Pending sessions itself, so a caller
+  # opens a session and reads its member, and sends no bind. BindSession moves every Pending
+  # session (bound, or held until the earliest reset), so each row leaves the view.
+  - component: credential-pool
+    summary: The credential pool of a service reached with many credentials; it binds the sessions of its callers.
+    owns:
+      domains:
+        - cloud.credentials
+    steps:
+      - form: level
+        view: cloud.credentials.PendingSessions
+        command: cloud.credentials.BindSession
+        actor: cloud.actors.Instance
+        every: PT1S
+
+# A level step runs its command once for each row its view answers, each input read from the row's
+# field of the same name, in rounds until no view answers a row. The ESS interpreter stops at 64
+# rounds (STEP_ROUNDS) with an unsupported answer that names the views still answering: a command
+# that refuses a row leaves it in the view, so each view above holds only rows its command moves
+# out. docs/layers/runtime-ports.md § Level steps says what a runtime owes for them.

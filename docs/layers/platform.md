@@ -1,7 +1,8 @@
 # 6. Platform
 
 - **6 platform**: placing instances on nodes and scaling (`scheduling`), workload identity,
-  secrets, logs, metrics and alerts, and the limits a workload or an endpoint consumes.
+  secrets, logs, metrics and alerts, and the limits a workload or an endpoint consumes. A scale
+  request a pool cannot answer is refused by a level step (§ Scale refusal).
 
 ## Limits
 
@@ -42,3 +43,25 @@ The coverage entry `parts.<part>.spread` names what was written. The systemd gen
 weft submission refuse a service, an agent and a frontend as before. The architecture check reads
 a required spread as instances in distinct failure domains (§ Journeys and single points of
 failure).
+
+## Scale refusal
+
+A scale request (`cloud.scheduling.ScaleRequest`) asks a node pool for a node or gives an idle one
+back. When the provider cannot make a machine of a pool, the requests open for that pool are
+refused with the provider's reason, by the runtime and with no caller:
+
+- `cloud.infrastructure.RecordNodeMachineFailed {node_id, reason}` (layer 2) moves the node to
+  `Gone` and keeps `reason` on its pool as `NodePool.machine_failure`; `JoinNode` of a node of
+  the pool clears it, since a machine of the pool was made. Layer 2 names no scale request.
+- `cloud.scheduling.ScaleRequestsOfFailedPools` (layer 6) lists every `Requested` scale request
+  whose pool has a `machine_failure`, with `scale_id` and the pool's reason as `reason`.
+- The level step of component `control` runs `cloud.scheduling.RecordScaleRefused {scale_id,
+  reason}` as `cloud.actors.ControlPlane` once per row ([Level steps](runtime-ports.md#level-steps)):
+  the request goes `Refused` with `detail` set to the reason and emits `ScaleRefused {scale_id,
+  detail}`, so it leaves the view.
+- `reason` is `Optional<String>`, because a view field read through a reference is Optional in
+  ESS 0.99.18 even where the view's filter holds it defined; `RecordScaleRefused` without a
+  reason is refused (`ReasonRequired`).
+
+The scenario `infrastructure-machine-failed-refuses-scale` proves it against the interpreted
+model: one `RecordNodeMachineFailed`, and the pool's open request is `Refused` with the reason.

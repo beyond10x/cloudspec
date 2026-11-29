@@ -1,5 +1,5 @@
 format: ess-inputs/2
-requires: ess 0.99.14
+requires: ess 0.99.18
 specification:
   - system.yaml
   - components.yaml
@@ -109,3 +109,7 @@ scenarios:
   - scenarios/credentials-expire-session-not-idle.yaml
   - scenarios/credentials-expire-session-not-bound.yaml
   - scenarios/credentials-bind-again-after-end.yaml
+  - scenarios/credentials-step-binds-opened-session.yaml
+  - scenarios/credentials-step-holds-opened-session.yaml
+  - scenarios/infrastructure-machine-failed-refuses-scale.yaml
+  - scenarios/credentials-expire-step-bound-session.yaml

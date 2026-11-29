@@ -52,7 +52,7 @@ setup step is not accepted as declared (its `expect`, or an accepting outcome wi
 its walks ran (a violation still exits 1).";
 
 pub const DEFAULT_ADDR: &str = "127.0.0.1:7480";
-const ESS_REV: &str = "c0b5f560cb7cae0b04d845f27b06341d3013218e (main, 2026-11-26; tag 0.99.2 cannot parse the current spec)";
+const ESS_REV: &str = "ed2a5f51c483513786326147592726977bd48ff0 (tag 0.99.18, 2026-11-29)";
 
 struct Args {
     command: String,

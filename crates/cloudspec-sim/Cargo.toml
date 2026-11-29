@@ -19,11 +19,11 @@ name = "main"
 path = "tests/main.rs"
 
 [dependencies]
-ess-conformance = { git = "https://github.com/beyond10x/ess", rev = "c0b5f560cb7cae0b04d845f27b06341d3013218e" }
-ess-compiler = { git = "https://github.com/beyond10x/ess", rev = "c0b5f560cb7cae0b04d845f27b06341d3013218e" }
-ess-domain = { git = "https://github.com/beyond10x/ess", rev = "c0b5f560cb7cae0b04d845f27b06341d3013218e" }
-ess-primitives = { git = "https://github.com/beyond10x/ess", rev = "c0b5f560cb7cae0b04d845f27b06341d3013218e" }
-ess-yaml = { git = "https://github.com/beyond10x/ess", rev = "c0b5f560cb7cae0b04d845f27b06341d3013218e" }
+ess-conformance = { git = "https://github.com/beyond10x/ess", rev = "ed2a5f51c483513786326147592726977bd48ff0" }
+ess-compiler = { git = "https://github.com/beyond10x/ess", rev = "ed2a5f51c483513786326147592726977bd48ff0" }
+ess-domain = { git = "https://github.com/beyond10x/ess", rev = "ed2a5f51c483513786326147592726977bd48ff0" }
+ess-primitives = { git = "https://github.com/beyond10x/ess", rev = "ed2a5f51c483513786326147592726977bd48ff0" }
+ess-yaml = { git = "https://github.com/beyond10x/ess", rev = "ed2a5f51c483513786326147592726977bd48ff0" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"

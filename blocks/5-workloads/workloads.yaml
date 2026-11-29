@@ -3201,7 +3201,7 @@ commands:
         when_subject: {predicate: not defined(backoff_until)}
         error: cloud.workloads.StateConflict
       - name: not-yet
-        when_subject: {predicate: backoff_until > now}
+        when_subject: {predicate: {all: [defined(backoff_until), backoff_until > now]}}
         error: cloud.workloads.DeadlineNotReached
       - name: ended
         updates: cloud.workloads.Service
