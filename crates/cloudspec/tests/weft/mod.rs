@@ -1402,16 +1402,26 @@ fn a_contract_need_and_a_contract_part_the_binding_names_a_player_for_map_with_s
         .filter(|e| e["rule"] == "port_not_served")
         .collect();
     assert!(unserved.is_empty(), "{unserved:#?}");
-    for (object, contract, name) in [
-        ("parts.gateway.needs[0]", "credential_pool", "sessions"),
-        ("parts.upstream", "model_endpoint", "upstream"),
+    for (object, contract, name, engine) in [
+        (
+            "parts.gateway.needs[0]",
+            "credential_pool",
+            "sessions",
+            "weft.credential-pool",
+        ),
+        (
+            "parts.upstream",
+            "model_endpoint",
+            "upstream",
+            "weft.model-gateway",
+        ),
     ] {
         let e = entry(&doc, object);
         assert_eq!(e["status"], "mapped", "{e}");
         assert_eq!(e["source"], "binding", "{e}");
         let note = e["note"].as_str().unwrap();
         assert!(note.contains(contract), "{object}: {note}");
-        assert!(note.contains("builtin"), "{object}: {note}");
+        assert!(note.contains(engine), "{object}: {note}");
         assert!(
             note.contains(&format!("needs.{contract}.{name}.engine")),
             "{object}: {note}"
@@ -1419,11 +1429,11 @@ fn a_contract_need_and_a_contract_part_the_binding_names_a_player_for_map_with_s
     }
     assert_eq!(
         doc["architecture"]["parts"]["gateway"]["needs"][0]["engine"],
-        "builtin"
+        "weft.credential-pool"
     );
     assert_eq!(
         doc["architecture"]["parts"]["upstream"]["engine"],
-        "builtin"
+        "weft.model-gateway"
     );
     for e in entries(&doc) {
         assert_eq!(e["status"], "mapped", "{e}");

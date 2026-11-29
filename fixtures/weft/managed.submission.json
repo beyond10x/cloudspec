@@ -22,7 +22,7 @@
         "needs": [
           {
             "contract": "credential_pool/1",
-            "engine": "builtin",
+            "engine": "weft.credential-pool",
             "name": "sessions"
           }
         ],
@@ -43,7 +43,7 @@
         "shape": "daemon"
       },
       "upstream": {
-        "engine": "builtin",
+        "engine": "weft.model-gateway",
         "kind": "model_endpoint"
       },
       "workstation": {
@@ -61,12 +61,12 @@
     "needs": {
       "credential_pool": {
         "sessions": {
-          "engine": "builtin"
+          "engine": "weft.credential-pool"
         }
       },
       "model_endpoint": {
         "upstream": {
-          "engine": "builtin"
+          "engine": "weft.model-gateway"
         }
       }
     }
@@ -117,14 +117,14 @@
             "to": "cloud.workloads.Workload.run_as"
           },
           {
-            "note": "credential_pool name sessions: played by builtin, which the binding names (needs.credential_pool.sessions.engine), a built-in service of the runtime or an engine; the submission writes it on the need as engine",
+            "note": "credential_pool name sessions: played by weft.credential-pool, which the binding names (needs.credential_pool.sessions.engine), a built-in service of the runtime or an engine; the submission writes it on the need as engine",
             "object": "parts.gateway.needs[0]",
             "source": "binding",
             "status": "mapped",
             "to": "parts.gateway.needs[0].engine"
           },
           {
-            "note": "contract part upstream on model_endpoint: played by builtin, which the binding names (needs.model_endpoint.upstream.engine), a built-in service of the runtime or an engine; the submission writes it on the part as engine",
+            "note": "contract part upstream on model_endpoint: played by weft.model-gateway, which the binding names (needs.model_endpoint.upstream.engine), a built-in service of the runtime or an engine; the submission writes it on the part as engine",
             "object": "parts.upstream",
             "source": "binding",
             "status": "mapped",
@@ -132,7 +132,7 @@
           }
         ],
         "source": {
-          "digest": "sha256:0f4b7741327f5d4e728b9893d5a9fe76d2b1331a9f218751e9c1c6fd288efb2d",
+          "digest": "sha256:00c023a90ae354beb0fe4b8aff49b849579b78c2cf877ba58baffd8864ea8282",
           "format": "cloudspec-architecture/2"
         },
         "status": "mapped",
@@ -141,8 +141,8 @@
     ]
   },
   "digests": {
-    "architecture": "sha256:0f4b7741327f5d4e728b9893d5a9fe76d2b1331a9f218751e9c1c6fd288efb2d",
-    "binding": "sha256:6718ccd720ca492f2f07debe1943e5a302f2c991da7bca3eb7746ab77b830a59"
+    "architecture": "sha256:00c023a90ae354beb0fe4b8aff49b849579b78c2cf877ba58baffd8864ea8282",
+    "binding": "sha256:9ac80f28d06bd08b8e532635378508a81a288d2774dbd075022ee4b6e36148fb"
   },
   "format": "cloudspec-weft-submission/1"
 }

@@ -2,6 +2,6 @@ binding: managed-a
 architecture: managed
 needs:
   credential_pool:
-    sessions: {engine: builtin}
+    sessions: {engine: weft.credential-pool}
   model_endpoint:
-    upstream: {engine: builtin}
+    upstream: {engine: weft.model-gateway}
