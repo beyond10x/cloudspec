@@ -347,6 +347,11 @@ types:
   - name: cloud.shared.AlertRuleId
     kind: newtype
     of: Uuid
+  # cloudspec (docs/observability.md § 1): the identifier of the trace stream of a part
+  # (blocks/6-platform/observability.yaml).
+  - name: cloud.shared.TraceStreamId
+    kind: newtype
+    of: Uuid
   # weft@6798e7d:ess/0-foundation/shared.yaml:370
   - name: cloud.shared.NotificationTargetId
     kind: newtype

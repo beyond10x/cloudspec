@@ -164,9 +164,11 @@ actors:
       - cloud.observability.ConfigureTelemetrySink
       - cloud.observability.CreateAlertRule
       - cloud.observability.DeleteAlertRule
+      - cloud.observability.OpenTraceStream
       - cloud.observability.RemoveNotificationTarget
       - cloud.observability.RemoveTelemetryPolicy
       - cloud.observability.RemoveTelemetrySink
+      - cloud.observability.RetireTraceStream
       - cloud.observability.SetTelemetryPolicy
       - cloud.resources.CreateBucket
       - cloud.resources.CreateFilesystem

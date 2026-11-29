@@ -1,0 +1,45 @@
+type: ess-scenario/6
+domain: cloud.observability
+scenario: observability-alert-rule-before-series
+summary: An alert rule selects series by metric name, path and labels, so a rule over a part with no series yet is accepted.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop}
+      state: Open
+  - instance: target
+    entity: cloud.observability.NotificationTarget
+    setup:
+      identity: 00000000-0000-4000-8000-0000000003c1
+      fields: {scope_id: 00000000-0000-4000-8000-0000000000a1, name: on-call, kind: Webhook, address: "https://hooks.example/on-call"}
+      state: Active
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.observability.CreateAlertRule
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      scope_id: {$instance: scope}
+      name: gateway-failures
+      metric: gateway.routed
+      path: shop/prod/gateway
+      labels: {outcome: failed}
+      aggregation: Sum
+      window: 5m
+      comparison: Above
+      threshold: 10.0
+      notification_target_id: {$instance: target}
+    outcome: created
+    events:
+      - event: cloud.observability.AlertRuleCreated
+        payload:
+          scope_id: {$instance: scope}
+          metric: gateway.routed
+          path: shop/prod/gateway
+          notification_target_id: {$instance: target}
+assert:
+  - view: cloud.observability.AlertRules
+    params: {scope_id: {$instance: scope}}
+    contains: {metric: gateway.routed, path: shop/prod/gateway, state: Active}

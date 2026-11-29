@@ -118,3 +118,6 @@ scenarios:
   - scenarios/infrastructure-machine-failed-refuses-scale.yaml
   - scenarios/infrastructure-machine-failed-keeps-scale-down.yaml
   - scenarios/credentials-expire-step-bound-session.yaml
+  - scenarios/observability-trace-stream-reads-policy-ratio.yaml
+  - scenarios/observability-trace-stream-ratio-above-one.yaml
+  - scenarios/observability-alert-rule-before-series.yaml
