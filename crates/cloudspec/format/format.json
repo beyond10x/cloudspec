@@ -700,7 +700,7 @@
             },
             "secret_files": {
               "from": "cloud.workloads.Workload.secret_files",
-              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice",
+              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice, a path outside the admitted paths (cloud.secrets.DeliveryTarget) secret_file_path_not_admitted, a secret that is no DNS label (cloud.secrets.SecretName) secret_name_form, a key that is no file name (cloud.secrets.SecretKey) secret_key_form",
               "needs": [
                 "secret-store"
               ]
@@ -1118,7 +1118,7 @@
             },
             "secret_files": {
               "from": "cloud.workloads.Workload.secret_files",
-              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice",
+              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice, a path outside the admitted paths (cloud.secrets.DeliveryTarget) secret_file_path_not_admitted, a secret that is no DNS label (cloud.secrets.SecretName) secret_name_form, a key that is no file name (cloud.secrets.SecretKey) secret_key_form",
               "needs": [
                 "secret-store"
               ]
@@ -1363,7 +1363,7 @@
             },
             "secret_files": {
               "from": "cloud.workloads.Workload.secret_files",
-              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice",
+              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice, a path outside the admitted paths (cloud.secrets.DeliveryTarget) secret_file_path_not_admitted, a secret that is no DNS label (cloud.secrets.SecretName) secret_name_form, a key that is no file name (cloud.secrets.SecretKey) secret_key_form",
               "needs": [
                 "secret-store"
               ]

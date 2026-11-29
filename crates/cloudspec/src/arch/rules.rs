@@ -47,7 +47,11 @@
 //!   part that is neither a scope nor a group (`story:subsystem-groups`);
 //! - `secret_file_relative`: a `secret_files` path that is not absolute, and
 //!   `secret_file_path_twice`: two secret files of one workload on one path
-//!   (`story:workload-config-env-args`);
+//!   (`story:workload-config-env-args`), and `secret_file_path_not_admitted`: an absolute path
+//!   outside the admitted paths of `cloud.secrets.DeliveryTarget`;
+//! - `secret_name_form`: a secret a workload names (in `secrets`, an `environment` variable or a
+//!   secret file) that is no DNS label, and `secret_key_form`: a `key` that is no file name
+//!   (`story:secrets-refined`);
 //! - `scratch_path_form`: a `scratch` that is no list of `{path, size?, medium?: disk | memory}`
 //!   or an entry with a path that is not absolute, `scratch_path_twice`: two scratch directories
 //!   of one workload on one path, and `scratch_path_overlaps`: a scratch path equal to, inside or
@@ -135,6 +139,7 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
         if let Some(v) = p.get("volumes") {
             volumes(c, pn, &pp, v);
         }
+        secret_refs(c, pn, &pp, p);
         if matches!(str_at(p, &["kind"]), Some("service" | "agent" | "process")) {
             config(c, pn, &pp, p);
         }
@@ -866,6 +871,13 @@ fn config(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
                     f.path
                 ),
             );
+        } else if !crate::config::admitted_path(f.path) {
+            c.add(
+                "secret_file_path_not_admitted",
+                pn,
+                &format!("{fp}.path"),
+                format!("{fp}.path: {} is no admitted path of a secret file: at most 4095 bytes, each segment letters, digits, `.`, `_` and `-` other than `.` and `..`, no empty segment, and neither `/` nor in {} (cloud.secrets.DeliveryTarget)", f.path, crate::config::RESERVED.join(", ")),
+            );
         }
         let path = f.path.trim_end_matches('/');
         if seen.contains(&path) {
@@ -877,6 +889,55 @@ fn config(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             );
         } else {
             seen.push(path);
+        }
+    }
+}
+
+/// The names and keys of the secrets a workload names (`story:secrets-refined`): each entry of
+/// `secrets`, each variable from a secret and each secret file names a DNS label
+/// (`secret_name_form`, `cloud.secrets.SecretName`), and each `key` given is one file name
+/// (`secret_key_form`, `cloud.secrets.SecretKey`). An entry of another form is the other rules'.
+fn secret_refs(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
+    let name_rule = "a DNS label, 1 to 63 lower-case letters, digits and `-`, beginning and ending with a letter or a digit (cloud.secrets.SecretName)";
+    let key_rule = "one file name, 1 to 253 letters, digits, `-`, `_` and `.`, and neither `.` nor `..` (cloud.secrets.SecretKey)";
+    let name = |c: &mut Checker, at: String, s: &str| {
+        if !crate::config::secret_name(s) {
+            c.add(
+                "secret_name_form",
+                pn,
+                &at,
+                format!("{at}: secret {s} is no DNS label; a secret is named by {name_rule}"),
+            );
+        }
+    };
+    for (i, x) in seq(p.get("secrets")).iter().enumerate() {
+        if let Some(s) = text(x) {
+            name(c, format!("{pp}.secrets[{i}]"), &s);
+        }
+    }
+    let key = |c: &mut Checker, at: String, k: &str| {
+        if !crate::config::secret_key(k) {
+            c.add(
+                "secret_key_form",
+                pn,
+                &at,
+                format!("{at}: key {k} is no file name; the key of a secret is {key_rule}"),
+            );
+        }
+    };
+    for (k, v) in entries(p.get("environment")) {
+        if let Some((s, given)) = crate::config::secret_ref(v) {
+            let at = format!("{pp}.environment.{k}");
+            name(c, at.clone(), s);
+            if let Some(g) = given {
+                key(c, at, g);
+            }
+        }
+    }
+    for (i, f) in crate::config::secret_files(p) {
+        name(c, format!("{pp}.secret_files[{i}].secret"), f.secret);
+        if let Some(g) = f.key {
+            key(c, format!("{pp}.secret_files[{i}].key"), g);
         }
     }
 }
