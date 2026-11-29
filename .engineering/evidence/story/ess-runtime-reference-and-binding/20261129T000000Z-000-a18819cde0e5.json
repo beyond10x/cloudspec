@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-29T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:ess-runtime-reference-and-binding",
+  "kind": "story",
+  "revision": 3,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "integ/64 local gate: task check 719 tests passed, check:ui 113.9 s on rerun (main 812f2e8 alone: 93.7 s and 121.5 s at load 8.6), ratchet clean"
+  }
+}
