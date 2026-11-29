@@ -534,19 +534,19 @@ impl Page<'_> {
         }
     }
 
-    /// Fields as `name`: `type`, joined.
+    /// A name and its type as one code span, `name: type`: one element of the page where two
+    /// would double what a reader's browser lays out and a checker reads.
+    fn pair(&self, name: &str, t: &Json) -> String {
+        code(&format!("{name}: {}", self.ty_text(t)))
+    }
+
+    /// Fields as `name: type`, joined.
     fn fields(&self, fields: &Json) -> String {
         fields
             .as_array()
             .into_iter()
             .flatten()
-            .map(|f| {
-                format!(
-                    "{}: {}",
-                    code(f["name"].as_str().unwrap_or_default()),
-                    self.ty(&f["type_ref"])
-                )
-            })
+            .map(|f| self.pair(f["name"].as_str().unwrap_or_default(), &f["type_ref"]))
             .collect::<Vec<_>>()
             .join(", ")
     }
@@ -1000,7 +1000,7 @@ impl Page<'_> {
                     .as_object()
                     .into_iter()
                     .flatten()
-                    .map(|(k, v)| format!("{}: {}", code(k), self.ty(v)))
+                    .map(|(k, v)| self.pair(k, v))
                     .collect();
                 format!(
                     "union on {}: {}",

@@ -56,22 +56,22 @@ A pool of nodes of one processor kind.
 
 | command | name | actors | input | outcomes |
 |---|---|---|---|---|
-| `CreatePool` | Create a pool | Operator | `name`: `string`, `arch`: `pools.Arch`, `zones`: `[string]` | `name-taken`: refused, `pools.NameTaken`; `created`: emits `pools.PoolCreated` |
-| `RetirePool` | Retire a pool | Operator | `pool_id`: `shared.PoolId` | `no-such-pool`: refused, `pools.NotFound`; `retired`: emits `pools.PoolRetired` |
+| `CreatePool` | Create a pool | Operator | `name: string`, `arch: pools.Arch`, `zones: [string]` | `name-taken`: refused, `pools.NameTaken`; `created`: emits `pools.PoolCreated` |
+| `RetirePool` | Retire a pool | Operator | `pool_id: shared.PoolId` | `no-such-pool`: refused, `pools.NotFound`; `retired`: emits `pools.PoolRetired` |
 
 ### Events
 
 | event | fields |
 |---|---|
-| `PoolCreated` | `pool_id`: `shared.PoolId`, `name`: `string` |
-| `PoolRetired` | `pool_id`: `shared.PoolId` |
+| `PoolCreated` | `pool_id: shared.PoolId`, `name: string` |
+| `PoolRetired` | `pool_id: shared.PoolId` |
 
 ### Types
 
 | type | definition |
 |---|---|
 | `pools.Arch` | enum: `Amd64`, `Arm64` |
-| `pools.Lease` | struct: `max_hours`: `integer`, `renew`: `boolean?` |
+| `pools.Lease` | struct: `max_hours: integer`, `renew: boolean?` |
 
 ### Views
 

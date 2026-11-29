@@ -109,13 +109,13 @@ fn a_command_names_its_actors_its_input_and_each_outcome() {
     let pools = page(&pages("command"), "2-pools.md");
     assert_eq!(
         row(&pools, "`CreatePool`"),
-        "| `CreatePool` | Create a pool | Operator | `name`: `string`, `arch`: `pools.Arch`, \
-         `zones`: `[string]` | `name-taken`: refused, `pools.NameTaken`; `created`: emits \
+        "| `CreatePool` | Create a pool | Operator | `name: string`, `arch: pools.Arch`, \
+         `zones: [string]` | `name-taken`: refused, `pools.NameTaken`; `created`: emits \
          `pools.PoolCreated` |"
     );
     assert_eq!(
         row(&pools, "`RetirePool`"),
-        "| `RetirePool` | Retire a pool | Operator | `pool_id`: `shared.PoolId` | \
+        "| `RetirePool` | Retire a pool | Operator | `pool_id: shared.PoolId` | \
          `no-such-pool`: refused, `pools.NotFound`; `retired`: emits `pools.PoolRetired` |"
     );
 }
@@ -125,7 +125,7 @@ fn events_types_and_views_are_listed_and_a_state_type_is_left_to_its_lifecycle()
     let pools = page(&pages("events"), "2-pools.md");
     assert_eq!(
         row(&pools, "`PoolCreated`"),
-        "| `PoolCreated` | `pool_id`: `shared.PoolId`, `name`: `string` |"
+        "| `PoolCreated` | `pool_id: shared.PoolId`, `name: string` |"
     );
     assert_eq!(
         row(&pools, "`pools.Arch`"),
@@ -133,7 +133,7 @@ fn events_types_and_views_are_listed_and_a_state_type_is_left_to_its_lifecycle()
     );
     assert_eq!(
         row(&pools, "`pools.Lease`"),
-        "| `pools.Lease` | struct: `max_hours`: `integer`, `renew`: `boolean?` |"
+        "| `pools.Lease` | struct: `max_hours: integer`, `renew: boolean?` |"
     );
     assert!(!pools.contains("| `pools.Pool.State` |"), "{pools}");
     assert_eq!(row(&pools, "`Pools`"), "| `Pools` | Every pool. |");
