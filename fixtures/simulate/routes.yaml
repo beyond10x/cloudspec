@@ -1,0 +1,43 @@
+format: cloudspec-architecture/2
+architecture: routes
+summary: A user's visit to a web app, the per-route case of cloudspec simulate. The browser loads the page from web-app and calls api; both go on to backend, so the two requests share the backend route. With routes.load.yaml each part answers in a fixed time, so the latency of a route, a part and everything behind it, is the sum of their times, and the backend route serves the sum of both requests' rates.
+parts:
+  site:
+    kind: scope
+  user:
+    kind: human
+    external: true
+  web-app:
+    kind: service
+    in: site
+    replicas: 2
+    image: registry.example/web-app@sha256:4444444444444444444444444444444444444444444444444444444444444441
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  api:
+    kind: service
+    in: site
+    replicas: 2
+    image: registry.example/api@sha256:4444444444444444444444444444444444444444444444444444444444444442
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  backend:
+    kind: service
+    in: site
+    replicas: 2
+    image: registry.example/backend@sha256:4444444444444444444444444444444444444444444444444444444444444443
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+links:
+- {from: user, to: web-app, carries: http, protocol: http}
+- {from: user, to: api, carries: http, protocol: http}
+- {from: web-app, to: backend, carries: http, protocol: http}
+- {from: api, to: backend, carries: http, protocol: http}
+border:
+- web-app
+- api
+journeys:
+- {name: visit, from: user, path: [user->web-app, web-app->backend]}

@@ -20,8 +20,12 @@ use crate::yaml::entries;
 
 pub const FORM: &str = "service_form";
 
-const TIME: &str =
-    "one distribution: {fixed: <ms>}, {exponential: <mean ms>} or {lognormal: {median: <ms>, p99: <ms>}}";
+/// The forms of a time distribution in `unit` (`ms`, `s`).
+pub(super) fn forms(unit: &str) -> String {
+    format!(
+        "one distribution: {{fixed: <{unit}>}}, {{exponential: <mean {unit}>}} or {{lognormal: {{median: <{unit}>, p99: <{unit}>}}}}"
+    )
+}
 
 /// A finite number above 0.
 fn positive(v: &Value) -> Option<f64> {
@@ -63,16 +67,22 @@ pub(super) fn figure(c: &mut Checker, subject: &str, path: &str, v: &Value) {
     }
 }
 
-/// The form of a service time distribution.
+/// The form of a service time distribution, in milliseconds.
 fn time(v: &Value) -> Result<(), String> {
+    distribution(v, "ms", "milliseconds")
+}
+
+/// The form of a time distribution in `unit` (`ms`, `s`; `word` spells it out): one of `fixed`,
+/// `exponential` (its mean) and `lognormal` (`median`, `p99`), each number above 0.
+pub(super) fn distribution(v: &Value, unit: &str, word: &str) -> Result<(), String> {
     let one = entries(Some(v));
     let [(dist, x)] = one.as_slice() else {
-        return Err(TIME.into());
+        return Err(forms(unit));
     };
     match *dist {
         "fixed" | "exponential" => positive(x)
             .map(|_| ())
-            .ok_or(format!("{dist}: a number of milliseconds above 0")),
+            .ok_or(format!("{dist}: a number of {word} above 0")),
         "lognormal" => {
             let keys: Vec<&str> = entries(Some(x)).iter().map(|(k, _)| *k).collect();
             let (median, p99) = (
@@ -83,9 +93,11 @@ fn time(v: &Value) -> Result<(), String> {
                 _ if keys.len() != 2 => Err("lognormal: {median, p99} and nothing else".into()),
                 (Some(m), Some(p)) if p > m => Ok(()),
                 (Some(_), Some(_)) => Err("lognormal: p99 lies above median".into()),
-                _ => Err("lognormal: median and p99, each a number of milliseconds above 0".into()),
+                _ => Err(format!(
+                    "lognormal: median and p99, each a number of {word} above 0"
+                )),
             }
         }
-        _ => Err(TIME.into()),
+        _ => Err(forms(unit)),
     }
 }

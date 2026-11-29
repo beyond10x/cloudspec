@@ -1,0 +1,32 @@
+format: cloudspec-architecture/2
+architecture: sessions
+summary: A call set up through signalling and media that then holds a media channel for its length, the held-sessions case of cloudspec simulate. With sessions.load.yaml (Poisson calls, an exponential hold, a capacity of channels at media) the sessions held at once and the refused share have closed forms.
+parts:
+  site:
+    kind: scope
+  caller:
+    kind: human
+    external: true
+  signalling:
+    kind: service
+    in: site
+    replicas: 2
+    image: registry.example/signalling@sha256:5555555555555555555555555555555555555555555555555555555555555551
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+  media:
+    kind: service
+    in: site
+    replicas: 1
+    image: registry.example/media@sha256:5555555555555555555555555555555555555555555555555555555555555552
+    claims: {cpu_millis: 100, memory_mib: 64}
+    isolation: container
+    ports: [8080]
+links:
+- {from: caller, to: signalling, carries: http, protocol: http}
+- {from: signalling, to: media, carries: http, protocol: http}
+border:
+- signalling
+journeys:
+- {name: call, from: caller, path: [caller->signalling, signalling->media]}

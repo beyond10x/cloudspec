@@ -77,9 +77,48 @@ parts:
     mean rate) or `{steps: [{at_s, rate}...]}`: the journey's rate until the first step, then
     from each step's `at_s` on its own rate, a Poisson stream within each step; the steps start
     above 0, in order, before the end of the run;
-  - `payload` (optional): `request_bytes` and `response_bytes`, whole numbers of at least 1.
+  - `payload` (optional): `request_bytes` and `response_bytes`, whole numbers of at least 1;
+  - `requests` (optional): the separate requests the journey's actor sends, at least one, each
+    `{entry, share?, path?}`: `entry` the part it enters at, over the one link from the journey's
+    `from` to it; `path` the links behind the entry, written as in a journey's path and chaining
+    from the entry (without it the request calls its entry alone); `share` its part of the
+    journey's `rate`, in (0, 1]. The shares of one journey sum to 1; when no request names one,
+    the requests split the rate evenly. A page load at `web-app` and the API calls at `api`, both
+    going on to `backend`, are two requests of one journey: each arrival is one of them, so
+    `backend` gets the journey's rate once;
+  - `session` (optional): the journey is a session kind of request, `{hold_s, holds}`. Each of
+    its requests, once answered, holds one session on each part of `holds` for a time drawn from
+    `hold_s`: seconds, in the forms of a service time (`{fixed: <s>}`, `{exponential: <mean s>}`
+    or `{lognormal: {median: <s>, p99: <s>}}`), each number above 0. `holds` lists parts of the
+    architecture, at least one, each once, and each needs a session capacity in `parts`. A call
+    set up through `signalling` that holds a channel at `media` for minutes is such a journey.
   A journey of the architecture the profile does not name gets no requests.
-- `parts` (optional): the service figures of a part, overriding the part's own and its block's.
+
+```yaml
+journeys:
+  visit:
+    rate: 20
+    shape: poisson
+    requests:
+    - {entry: web-app, share: 0.25, path: [web-app->backend]}
+    - {entry: api, share: 0.75, path: [api->backend]}
+```
+
+```yaml
+journeys:
+  call:
+    rate: 20
+    shape: poisson
+    session: {hold_s: {exponential: 180}, holds: [media]}
+parts:
+  media:
+    sessions: 2000
+```
+
+- `parts` (optional): per part, `service`, the service figures of the part, overriding the
+  part's own and its block's, and `sessions`, the sessions one instance holds at once, a whole
+  number of at least 1; times the part's replicas, its capacity in sessions held at once. At
+  least one of the two.
 - `load` names the profile, `summary` says what it is.
 
 The rules, each with its broken profile `architectures/broken/<rule>.load.yaml`, checked with
@@ -87,15 +126,22 @@ The rules, each with its broken profile `architectures/broken/<rule>.load.yaml`,
 `load`; the message starts with the path in the profile behind `load.`, so it is never read as a
 path of the architecture:
 
-- `load_unknown_field`: a field the profile, `run`, a journey, a step, a payload or a part's
-  override does not declare, named with its path (`load.journeys.browse.burst`);
+- `load_unknown_field`: a field the profile, `run`, a journey, a step, a payload, a request, a
+  session or a part's override does not declare, named with its path
+  (`load.journeys.browse.burst`);
 - `load_unknown_journey`: a journey the architecture does not declare;
-- `load_unknown_part`: an override of a part the architecture does not declare;
+- `load_unknown_part`: an override of a part, the entry of a request or a part a session holds,
+  the architecture does not declare;
 - `load_rate_not_positive`: the rate of a journey or of a step is 0 or below;
 - `load_form`: every other fault of form: a `format` other than `cloudspec-load/1`, a missing or
   malformed `run`, `journeys`, rate, shape, step or payload, a warm-up not shorter than the run,
   steps out of order or past the run, an override on a part of a block that takes no service
-  figures;
+  figures; of `requests`: an empty list, a request with no entry part or one that no one link
+  from the journey's actor reaches, a share outside (0, 1], shares named by some requests only or
+  not summing to 1, a path link that names no one link or does not start where the path is; of a
+  `session`: no mapping, a missing hold time or one of another form or not above 0, an empty
+  `holds`, a part held twice, a held part with no `parts.<part>.sessions`; a `sessions` that is
+  no whole number of at least 1;
 - `service_form`: an override of another form (§ Service figures).
 
 `cloudspec check --json --load` adds the profile's violations to the object of each
@@ -109,7 +155,13 @@ false, error}`; `--load` without a value is a usage error (exit 2).
 each `gate: false` and `status: simulated`: `cloud.throughput_rps` (direction `higher`),
 `cloud.latency_p50_ms`, `cloud.latency_p95_ms`, `cloud.latency_p99_ms`, `cloud.failure_rate` and
 `cloud.saturation` (utilisation), each `lower`. Each is answered over the architecture, per
-journey and per part.
+journey and per part. Per route (§ Simulate, `over: [route]`): `cloud.route_latency_p50_ms`,
+`cloud.route_latency_p95_ms` and `cloud.route_latency_p99_ms` (`lower`), the latency of a part
+and everything behind it, and `cloud.route_rate_rps` (`higher`). Per held part (§ Simulate,
+`over: [part]`): `cloud.sessions_held_mean`, `cloud.sessions_held_p95` and
+`cloud.sessions_held_max`, the sessions the part holds at once (`higher`: under one profile more
+held is more of the offered sessions carried; the mean is the figure to compare with a measured
+count of sessions held at once), and `cloud.sessions_refused_share` (`lower`).
 
 A KPI a contract declares (`kpis` of a contract document, § Contract documents and packs) is a row
 with `block` the contract, `status: planned`, `gate: false`, `reads` the event it is measured from
@@ -155,6 +207,21 @@ the architecture under the profile and prints one answer, one line of JSON on st
   stdout and exits 2.
 - `per_part` holds every part a journey calls, its links' targets and fallbacks; an actor is no
   queue. `per_journey` holds every journey the profile names.
+- `per_route`, only when a journey of the profile lists `requests` (§ Load profiles), holds the
+  same parts, each as an edge in front of it measures it: `cloud.route_latency_p50_ms`,
+  `cloud.route_latency_p95_ms` and `cloud.route_latency_p99_ms`, the time from a request's first
+  call of the part to its answer (the part, its waits and retries and every part after it), and
+  `cloud.route_rate_rps`, the answered requests through the part per second, each request once
+  however often it calls the part. A journey without `requests` is one route along its path.
+  `per_part` stays a part's own time. Without `requests` the answer has no `per_route` and its
+  bytes are those it had before `per_route` existed (`fixtures/simulate/golden/`).
+- `per_session`, only when a journey of the profile declares a `session` (§ Load profiles), holds
+  each part a session holds: `cloud.sessions_held_mean`, the sessions it holds at once over the
+  window, weighted by how long it holds each number; `cloud.sessions_held_p95`, the smallest
+  number it is at or below for 95 % of that time; `cloud.sessions_held_max`, the most it holds
+  for any time in it; and `cloud.sessions_refused_share`, the sessions refused at its capacity
+  over those offered to it by the requests that arrive in the window. Without a `session` the
+  answer has no `per_session` and keeps its bytes (`fixtures/simulate/golden/`).
 - `--detail` adds `detail.per_part`, `{calls, mean_wait_ms, mean_service_ms}` per part, outside
   the answer of the contract; the known-answer test reads it.
 - `--batch <architecture>...` runs many architectures under the one profile and seed, for
@@ -169,7 +236,9 @@ the architecture under the profile and prints one answer, one line of JSON on st
 The model, a seeded discrete-event run:
 
 - Requests of a journey arrive by its rate and shape from the start to the end of the run and
-  walk the journey's links in order; each link is a call of its target.
+  walk the journey's links in order; each link is a call of its target. With `requests`, each
+  arrival is one of them, drawn by its share, and walks the link from the actor to its entry and
+  then its `path`.
 - Each part is one queue, first come first served, with `replicas x concurrency` servers and the
   part's service time (§ Service figures: the default of its block kind, then its own `service`,
   then the profile's, field by field). A part over capacity queues without bound. A server is
@@ -184,6 +253,11 @@ The model, a seeded discrete-event run:
     path;
   - `fail`, or a call that still fails: a `required` link (the default) fails the request; a
     `degraded` or `optional` one ends it as answered, and no part past it is called.
+- A request of a journey with a `session`, once answered, takes one session on each part of
+  `holds` and gives them back after its hold time, drawn on a stream of its own. A part holds at
+  most its capacity, `parts.<part>.sessions` times its replicas; when any held part is at its
+  capacity the session is refused there and holds no part. A refused session leaves the request
+  answered and every other figure as it was: a refusal is no queue and no failure.
 - Failure domains are not simulated; the check judges them (§ Journeys and single points of
   failure).
 - What counts: the requests that arrive between the warm-up and the end of the run, each followed
@@ -212,6 +286,22 @@ Known answers and figures, each a test (`crates/cloudspec/tests/simulate/`):
 - `fixtures/simulate/failures.yaml` with `failures.load.yaml`: of calls that fail half the time,
   a failing link loses half the requests, three attempts an eighth, a fallback and an optional
   link none.
+- `fixtures/simulate/routes.yaml` with `routes.load.yaml` (one journey of 20 requests per second,
+  a quarter page loads at web-app and three quarters API calls at api, both going on to backend;
+  fixed times of 5, 3 and 10 ms, no waiting): the backend route serves the sum of both requests'
+  rates, the journey's rate once, not twice; the route latency of web-app is 15 ms and of api
+  13 ms, the sum of the chain's times, within 1 %. Retried calls count once on a route.
+- `fixtures/simulate/sessions.yaml` with `sessions.load.yaml` (Poisson calls of 20 per second,
+  each holding one session at media for an exponential time of mean 1 s, λ·h = 20 sessions
+  offered at once, a run of 1800 s with a warm-up of 20 s): with a capacity of 100000 the mean
+  held is within 3 % of λ·h and its 95th percentile within one session of the Poisson quantile,
+  28; with a capacity of 20 the refused share is within 0.015 of Erlang B(20, 20), 0.1589, the
+  most held is 20 and the mean held within 3 % of λ·h·(1 - B), 16.82. Over seeds 1 to 20 the mean
+  held at 100000 stayed within -1.9 % and +1.1 %, the refused share within -0.011 and +0.008 and
+  the mean held at 20 within -0.8 % and +0.5 %. Two instances of 10 sessions hold 20.
+- The answers of `journeys`, `mmc` (with `--detail`), `failures` and `mid-size`, seed 1, are byte
+  for byte `fixtures/simulate/golden/<name>.json`, written by `task fixtures`; so is `routes`, a
+  profile with `requests` and no `session`.
 
 Speed, `fixtures/simulate/mid-size.yaml` (30 parts, 3 journeys of 10 links, about 32 requests per
 second) with `mid-size.load.yaml` at the default run, 30 runs of the whole command each (process
