@@ -1,0 +1,28 @@
+type: ess-scenario/6
+domain: cloud.observability
+scenario: observability-trace-stream-ratio-above-one
+summary: A trace stream whose sampling ratio is above 1 is refused, and no stream is opened.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop}
+      state: Open
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.observability.OpenTraceStream
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      scope_id: {$instance: scope}
+      path: shop/prod/gateway
+      sampling_ratio: 1.5
+      keep_error_traces: true
+    outcome: ratio-out-of-bounds
+    error: {name: cloud.observability.InvalidSamplingRatio}
+    no_events: [cloud.observability.TraceStreamOpened]
+assert:
+  - view: cloud.observability.TraceStreams
+    params: {scope_id: {$instance: scope}}
+    excludes: {path: shop/prod/gateway}
