@@ -15,8 +15,10 @@ value, as the cluster's API server keeps it, and is listed as a loss (`<object>:
 key>`); an object given again with the same text is read once, with another text the second is
 refused (`declared_twice`). A field set to null, a probe above all, is absent. A refused object
 is left out: the architecture is written without it when the check passes, the coverage lists
-the refusal, and the run exits 1 (`story:translate-kubernetes-round-3`, N17). The same input
-gives the same bytes. Source and code: `crates/cloudspec/src/translate/kubernetes.rs`.
+the refusal, and the run exits 1 (`story:translate-kubernetes-round-3`, N17). Only a result the
+check refuses as a whole writes no architecture; the run then prints `no architecture written:
+the check refuses the translated architecture as a whole (<path>)` after the refusals. The same
+input gives the same bytes. Source and code: `crates/cloudspec/src/translate/kubernetes.rs`.
 
 | Kubernetes | architecture |
 |---|---|
@@ -50,7 +52,7 @@ gives the same bytes. Source and code: `crates/cloudspec/src/translate/kubernete
 | a `LoadBalancer` Service | an endpoint `{kind: endpoint, visibility: public, protocol, layer: l4, dedicated: true}` named after the Service (`<name>-endpoint` when a workload has the name) on the `border`, linked to each workload it selects; `protocol` `tcp` or `udp` when every port has it, none for both |
 | a pod on the host network serving a port no Service fronts, or naming endpoints in `cloudspec/node-address` | an endpoint `{kind: endpoint, visibility: node_address, protocol, layer: l4}` named `<workload>-node` (or as the annotation names it) on the `border`, linked to the workload |
 | NetworkPolicy | one link `{from, to}` per pair of workloads its rules allow, whatever the number of rules; an `ipBlock` egress as an `egress` entry `<cidr>[:<port>]`; the cluster's resolver is no link |
-| ConfigMap, Secret, ServiceAccount | listed with the workloads that read them; a Secret's values are never read, a ConfigMap mounted as files is a loss |
+| ConfigMap, Secret, ServiceAccount | listed with the workloads that read them; a Secret's values are never read, a Secret name that is no DNS label is written under its label ([Secret names](#secret-names)), a ConfigMap mounted as files is a loss |
 
 Every field of a workload object, a pod and its container the translator does not read is listed
 as a loss by its path. A kind it does not map is `foreign` and refused by name, a custom resource
@@ -68,6 +70,29 @@ served port), and an agent, which comes back as a service of its runtime image w
 variables the generator wrote for it. It also names each part a translation adds, with the
 reason: on `l4-media.yaml`, the endpoint `media-node`, since media serves a UDP range on the host
 network that no Service fronts and the architecture puts media on the border with no endpoint.
+
+## Secret names
+
+A cluster names a Secret by a DNS subdomain: up to 253 characters, with dots. An architecture
+names a secret by a DNS label (`cloud.secrets.SecretName`: 1 to 63 lower-case letters, digits and
+`-`, the check's `secret_name_form`). Each Secret name a workload names (`envFrom`, a
+`secretKeyRef`, a Secret volume) is written per namespace as:
+
+| the name in the manifests | written as |
+|---|---|
+| a DNS label | the name itself |
+| a name with a dot | its label: each `.` becomes `-` |
+| a name still over 63 characters | its label cut to 54 characters, then `-` and the first 8 hex digits of the SHA-256 of the original name |
+| two names of one namespace that give one label (`worker.settings`, `worker-settings`) | refused, each by name (`secret_name_collision`), the note listing both; no reference to either is written |
+| a name whose label is still no DNS label | refused by name (`secret_name_form`); no reference to it is written |
+
+Every reference to the Secret (`secrets`, `environment.<NAME>.secret`, `secret_files[].secret`)
+uses the label; the same name gives the same label every time. The Secret's coverage entry
+(`Secret <namespace>/<name>`, one entry also when the manifests name a Secret they do not hold)
+maps with loss and carries `renamed: {kind: Secret, original, label}`. A reference to a refused
+Secret maps with loss and names the refusal. A Secret no workload reads is written nowhere and
+keeps its name in the coverage. Fixture: `fixtures/kubernetes-in/secrets`, golden
+`fixtures/cloudspec/kubernetes-secrets`.
 
 ## The kinds table
 

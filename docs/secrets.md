@@ -33,6 +33,8 @@ A workload names a secret in three ways:
 Each rule has its broken architecture under `architectures/broken/` and its row in
 [the rules of the check](cli.md#rules-of-the-check). A secret is never a configuration value: an
 `ess_system` that holds one in its configuration is refused (`ess_configuration_secret`).
+`cloudspec translate kubernetes` writes a Secret name of the manifests that is no DNS label under
+a label derived from it ([Secret names](layers/kubernetes-manifests.md#secret-names)).
 
 ### Delivery per target
 

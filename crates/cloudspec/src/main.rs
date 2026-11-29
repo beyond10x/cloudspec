@@ -288,7 +288,8 @@ fn translation_coverage(args: &[String], out: &Path) -> PathBuf {
 
 /// Check a translated architecture, write its coverage, and the architecture unless an object
 /// was refused. `partial`: the translator left each refused object out of the architecture, so
-/// it is written when the check passes; the exit is 1 all the same.
+/// it is written when the check passes; the exit is 1 all the same. A result the check refuses
+/// as a whole writes no architecture, and the run says so on stderr.
 fn write_translation(
     out: &Path,
     cov: &Path,
@@ -300,6 +301,12 @@ fn write_translation(
     let steps = [step];
     cover::write(cov, &steps)?;
     let refused = cover::report_refused(&steps);
+    if !valid {
+        eprintln!(
+            "no architecture written: the check refuses the translated architecture as a whole ({})",
+            out.display()
+        );
+    }
     if refused && !(partial && valid) {
         return Ok(ExitCode::from(1));
     }
