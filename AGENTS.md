@@ -264,7 +264,10 @@ path or a field below is a change for metaspec too.
   holds its cores by an flock on a file per core in a runtime directory (`UX_CPU_LOCKS`, else
   `XDG_RUNTIME_DIR`), and one that finds no 4 free waits outside the step's time. The script's
   header lists what else differs from the runner. The regression assets of `tests/l2-findings.spec.ts` that read one page share one
-  load of it (`check`). A value of the ratchet made worse needs a decision id
+  load of it (`check`). A worker keeps one page per system theme (`Tabs`, `ux/tests/env.ts`), in
+  which L2 and those assets load each page anew; a wait after a resize counts the frames the page
+  draws, not milliseconds, and L2 measures each size in one call into the page. The step prints its
+  ten slowest tests and the time per spec file. A value of the ratchet made worse needs a decision id
   (`task ui:ratchet -- --update --decision <id>`). `task ui:round` measures a round at every
   viewport (not part of any gate).
 - A drawing on a page of the site is `cloudspec render html --embeddable`: in a frame it drops its

@@ -2,7 +2,8 @@
 # The test step of the UI check, as `task check:ui` and the documentation-site workflow run it: the
 # Playwright specs with 4 workers on 4 logical CPUs that no other running UI check holds, the step's
 # wall time (`step check:ui:test`, ../scripts/step-time.sh; the run fails past 120 s,
-# playwright.config.ts), then the ten slowest tests. Runs from any directory. No build of its own.
+# playwright.config.ts), then the ten slowest tests and the time per spec file. Runs from any
+# directory. No build of its own.
 #
 #   test-step.sh                       the step
 #   test-step.sh --cpus [n]            print the first n logical CPUs in core order (default 4),
