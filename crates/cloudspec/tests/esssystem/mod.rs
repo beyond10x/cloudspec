@@ -1,8 +1,9 @@
 //! A workload of kind `ess_system` (`docs/layers.md` § ESS systems): an ESS system, or one domain
 //! of it, in a repository at a full revision, run by the runtime bound to its contract need on
 //! `ess_runtime`. The check accepts `architectures/ess-system.yaml` and refuses each fault of the
-//! package and a missing runtime need by name; `generate kubernetes`, `generate systemd` and
-//! `generate weft` refuse the kind by name and run nothing of it.
+//! package and a missing runtime need by name; `generate systemd` and `generate weft` refuse the
+//! kind by name and run nothing of it, and `generate kubernetes` without a binding refuses the
+//! runtime by name (its form with one: `tests/ess_kubernetes`).
 
 use serde_json::Value;
 
@@ -314,7 +315,7 @@ fn ess_parts(rule: &str) -> Vec<(String, String)> {
 }
 
 #[test]
-fn generate_kubernetes_refuses_the_kind_by_name_and_writes_no_manifest() {
+fn generate_kubernetes_without_a_binding_refuses_the_runtime_by_name_and_writes_no_manifest() {
     let out = scratch("ess-kubernetes").join("out");
     let run = cloudspec(&[
         "generate",
@@ -328,9 +329,19 @@ fn generate_kubernetes_refuses_the_kind_by_name_and_writes_no_manifest() {
     let written = std::fs::read_dir(&out).map(|d| d.count()).unwrap_or(0);
     assert_eq!(written, 0, "no manifest on a refusal");
     let cov = coverage(&beside(&out));
+    // Each part at its need on ess_runtime: a port of kind need, a needs entry.
     assert_eq!(
         refused(&cov, "generate kubernetes"),
-        ess_parts("ess_system_no_kubernetes_form")
+        [
+            (
+                "parts.pool.ports[1]".to_owned(),
+                "ess_runtime_unbound".to_owned()
+            ),
+            (
+                "parts.ledger.needs[0]".to_owned(),
+                "ess_runtime_unbound".to_owned()
+            ),
+        ]
     );
 }
 

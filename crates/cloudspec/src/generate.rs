@@ -76,8 +76,12 @@
 //! `command` and value of its `environment` naming one of them, with it
 //! (`deployer_path_no_kubernetes_form`).
 //! A `workloads` part of kind `ess_system` (an ESS system run by the runtime bound to its need on
-//! `ess_runtime`) is refused by name (`ess_system_no_kubernetes_form`) until a runtime that serves
-//! ESS systems has a Kubernetes form.
+//! `ess_runtime`) is a Deployment of the runtime the binding gives it (`ess_runtime.<part>`): the
+//! image by digest, the system files from a directory in ConfigMaps or from an artifact as an
+//! image volume, its configuration as the environment, the trusted-caller header and Secret by
+//! name, and the probe paths of the `ess_runtime` contract ([`ess`]); without the binding it is
+//! refused by name (`ess_runtime_unbound`). A link to one that serves an in port reaches its
+//! Service.
 //! A workload's `volumes` (host directories) are `hostPath` volumes of type `Directory`,
 //! mounted at their own path for `mount: same`, read-only for `mode: ro`, mapped with loss
 //! (node-local data).
@@ -97,12 +101,14 @@
 //! `dnsPolicy: ClusterFirstWithHostNet` when the binding grants it (`grants.host_network`), and is
 //! refused at admission otherwise (`host_network_ungranted`).
 
+pub mod ess;
 pub mod files;
 pub mod network;
 pub mod systemd;
 pub mod weft;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use serde_norway::{Mapping, Value};
 
@@ -423,6 +429,7 @@ pub fn generate(
     net: &network::Target,
     binding: Option<&Value>,
     files: Option<&Value>,
+    base: Option<&Path>,
 ) -> Result<(Vec<Manifest>, Step), String> {
     if str_at(arch, &["format"]) != Some(FORMAT) {
         return Err(format!("the input is not {FORMAT}"));
@@ -474,6 +481,21 @@ pub fn generate(
                 &format!("binding.roles.{r}"),
                 "",
                 &format!("the runtime of role {r}, for {}", users.join(", ")),
+            );
+        }
+    }
+    for (k, _) in entries(binding.and_then(|b| b.get("ess_runtime"))) {
+        let bp = format!("binding.ess_runtime.{k}");
+        if parts
+            .iter()
+            .any(|(pn, p)| *pn == k && crate::arch::ess::is(p))
+        {
+            step.mapped(&bp, "", &format!("the runtime of the ess_system part {k}"));
+        } else {
+            step.loss(
+                &bp,
+                None,
+                &format!("binds the runtime of {k}, which is no ess_system part of the architecture: nothing written"),
             );
         }
     }
@@ -533,6 +555,8 @@ pub fn generate(
     // The endpoints written as the host of an Ingress rule, each with its rules as coverage
     // names them (`story:endpoint-host`).
     let mut hosted: BTreeMap<&str, String> = BTreeMap::new();
+    // The ess_system parts written with a Service on the runtime's port.
+    let mut ess_served: BTreeSet<&str> = BTreeSet::new();
 
     for (pn, p) in &parts {
         let pp = format!("parts.{pn}");
@@ -609,9 +633,32 @@ pub fn generate(
                 if !at_node.is_empty() {
                     wprov.push((NODE_ADDRESS_KEY.into(), at_node.join(",")));
                 }
-                workload(
-                    &mut step, &mut out, pn, p, ns, &vols, &shared, &wprov, pull, &src, placement, pool,
-                );
+                if crate::arch::ess::is(p) {
+                    // The runtime keeps the system's state: a volume of the part has no claim.
+                    let volumes = vols.iter().map(|(v, _)| *v).chain(shared.iter().map(|v| v.name));
+                    let mut any = false;
+                    for v in volumes {
+                        any = true;
+                        step.refuse(
+                            &format!("parts.{v}"),
+                            "resource_unmapped",
+                            &format!("a volume of the ess_system part {pn}: the runtime keeps the system's state; no claim is written for it in this slice"),
+                        );
+                    }
+                    if !any
+                        && ess::lower(
+                            &mut step, &mut out, pn, p, ns, &wprov, pull, binding, base, placement,
+                            pool,
+                        )
+                    {
+                        ess_served.insert(pn);
+                    }
+                } else {
+                    workload(
+                        &mut step, &mut out, pn, p, ns, &vols, &shared, &wprov, pull, &src,
+                        placement, pool,
+                    );
+                }
                 if str_at(p, &["kind"]) == Some("frontend") {
                     let links = seq(arch.get("links"));
                     ingress(&mut step, &mut out, &parts, links, pn, p, ns, &prov);
@@ -721,19 +768,20 @@ pub fn generate(
             );
             continue;
         }
-        let (reach, note) = if parts.iter().any(|(pn, p)| *pn == to && serves(p)) {
-            (Some(service.as_str()), "reaches the target's served ports")
-        } else if network::between_units(arch, l) {
-            (
-                None,
-                "the target serves no port: no Service; its network rule allows the whole unit",
-            )
-        } else {
-            (
-                None,
-                "the target serves no port: no Service, the link has no Kubernetes form",
-            )
-        };
+        let (reach, note) =
+            if parts.iter().any(|(pn, p)| *pn == to && serves(p)) || ess_served.contains(to) {
+                (Some(service.as_str()), "reaches the target's served ports")
+            } else if network::between_units(arch, l) {
+                (
+                    None,
+                    "the target serves no port: no Service; its network rule allows the whole unit",
+                )
+            } else {
+                (
+                    None,
+                    "the target serves no port: no Service, the link has no Kubernetes form",
+                )
+            };
         // A data link moves a data set; Kubernetes keeps only the reach between the two ends.
         if let Some(d) = str_at(l, &["data"]) {
             let carries = str_at(l, &["carries"]).unwrap_or("");
@@ -773,7 +821,7 @@ pub fn generate(
                 "",
                 "faces outside at the address of the node that runs its workload, no object",
             );
-        } else if parts.iter().any(|(pn, p)| *pn == b && serves(p)) {
+        } else if parts.iter().any(|(pn, p)| *pn == b && serves(p)) || ess_served.contains(b) {
             step.mapped(&format!("border.{b}"), &format!("Service {b}"), "");
         } else {
             step.loss(
@@ -1059,15 +1107,8 @@ fn workload(
             host_settings(step, &pp, p);
             return;
         }
-        Some(crate::arch::ess::KIND) => {
-            step.refuse(
-                &pp,
-                "ess_system_no_kubernetes_form",
-                &format!("ess_system workload {pn} is an ESS system run by the runtime bound to its need on ess_runtime; no runtime that serves ESS systems has a Kubernetes form yet"),
-            );
-            return;
-        }
         _ => {
+            // An ess_system is lowered by `ess::lower`, never here.
             step.refuse(
                 &pp,
                 "workload_kind",
@@ -2765,7 +2806,8 @@ fn ingress(
 /// contract and the need's name (`needs.<contract>.<name>.engine`), else listed as unbound by
 /// name. None writes an object in this slice, and none is refused. A need on `container_registry`
 /// is the workload's image, resolved with it; a need on `cluster_api` is the pod's
-/// `automountServiceAccountToken`, covered with it.
+/// `automountServiceAccountToken`, covered with it; the need of an `ess_system` on `ess_runtime`
+/// is the runtime that runs it, covered by [`ess`].
 fn needs(
     step: &mut Step,
     parts: &[(&str, &Value)],
@@ -2778,7 +2820,9 @@ fn needs(
         let obj = format!("parts.{pn}.needs[{i}]");
         let given = str_at(x, &["contract"]).unwrap_or("");
         let contract = crate::contracts::reference(given).0;
-        if contract == CLUSTER_API {
+        if contract == CLUSTER_API
+            || (contract == crate::arch::ess::RUNTIME && crate::arch::ess::is(p))
+        {
             continue;
         }
         if contract == REGISTRY {

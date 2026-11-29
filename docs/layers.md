@@ -137,7 +137,8 @@ The composition and above:
 - [Layout](layers/layout.md): the files of a pack, the fields of an architecture, the check's
   answer, the coverage report, the manifest check.
 - [10. Runtimes and bindings](layers/runtimes.md):
-  [Bindings in the check](layers/runtimes.md#bindings-in-the-check).
+  [Bindings in the check](layers/runtimes.md#bindings-in-the-check),
+  [ESS systems on Kubernetes](layers/runtimes.md#ess-systems-on-kubernetes).
 - [11. Translation](layers/translation.md):
   [11. Weft submission](layers/translation.md#11-weft-submission), the document `generate weft`
   writes.

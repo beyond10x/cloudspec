@@ -4,11 +4,12 @@
 //! them, or a contract the architecture names in `contracts` (`arch/contracts.rs`).
 //!
 //! A document is `{format, contract, version, summary, operations, refusals?, guarantees?,
-//! kpis?}`. `operations` names an ESS domain of the hosting repository by reference (`{system,
-//! domain, commands?, events?, views?}`), or lists the operations inline (`[{name, summary,
-//! refusals?, events?}]`) while no such domain exists. `guarantees` is a map from a setting to its
-//! values, weakest first; `kpis` a list of `{id, event, measure, unit}`, each `event` an event or
-//! an operation the document declares.
+//! kpis?, probes?}`. `operations` names an ESS domain of the hosting repository by reference
+//! (`{system, domain, commands?, events?, views?}`), or lists the operations inline (`[{name,
+//! summary, refusals?, events?}]`) while no such domain exists. `guarantees` is a map from a
+//! setting to its values, weakest first; `kpis` a list of `{id, event, measure, unit}`, each
+//! `event` an event or an operation the document declares; `probes` a map from a check
+//! ([`PROBES`]) to the absolute HTTP path a player answers it on without a caller.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -23,7 +24,7 @@ mod packs {
     include!(concat!(env!("OUT_DIR"), "/packs.rs"));
 }
 
-const FIELDS: [&str; 8] = [
+const FIELDS: [&str; 9] = [
     "format",
     "contract",
     "version",
@@ -32,7 +33,10 @@ const FIELDS: [&str; 8] = [
     "refusals",
     "guarantees",
     "kpis",
+    "probes",
 ];
+/// The checks a contract's `probes` may name: liveness, readiness, startup.
+pub const PROBES: [&str; 3] = ["alive", "ready", "startup"];
 const REFERENCE: [&str; 5] = ["system", "domain", "commands", "events", "views"];
 const INLINE: [&str; 4] = ["name", "summary", "refusals", "events"];
 const KPI: [&str; 4] = ["id", "event", "measure", "unit"];
@@ -45,6 +49,9 @@ pub struct Contract {
     pub major: u64,
     /// Each setting with its values, weakest first.
     pub guarantees: BTreeMap<String, Vec<String>>,
+    /// Each check of [`PROBES`] the document states, with the path a player answers it on
+    /// without a caller.
+    pub probes: BTreeMap<String, String>,
 }
 
 /// A fault of a contract document: the field, as a path in the document, and why.
@@ -311,12 +318,38 @@ pub fn form(doc: &Value) -> Result<Contract, Vec<Fault>> {
         }
         Some(_) => f.add("kpis", "a list of {id, event, measure, unit}"),
     }
+    let mut probes = BTreeMap::new();
+    match doc.get("probes") {
+        None => {}
+        Some(p @ Value::Mapping(_)) => {
+            for (k, v) in entries(Some(p)) {
+                let at = format!("probes.{k}");
+                if !PROBES.contains(&k) {
+                    f.add(&at, format!("a check, one of {}", PROBES.join(", ")));
+                    continue;
+                }
+                match v.as_str().filter(|x| {
+                    x.starts_with('/') && !x.chars().any(|c| c.is_whitespace() || c == '?')
+                }) {
+                    Some(x) => {
+                        probes.insert(k.to_owned(), x.to_owned());
+                    }
+                    None => f.add(&at, "an absolute path, no white space and no query"),
+                }
+            }
+        }
+        Some(_) => f.add(
+            "probes",
+            "a map from a check (alive, ready, startup) to the path a player answers it on without a caller",
+        ),
+    }
     match (name, version) {
         (Some(n), Some((v, m))) if f.faults.is_empty() => Ok(Contract {
             name: n.to_owned(),
             version: v,
             major: m,
             guarantees,
+            probes,
         }),
         _ => Err(f.faults),
     }

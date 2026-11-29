@@ -93,7 +93,7 @@ const DATABASE: &str = "      DATABASE_URL: {secret: database, key: url}";
 const TLS: &str = "    - {secret: tls, path: /etc/api/tls}";
 const SIGNING: &str =
     "    - {secret: signing, key: private.pem, path: /etc/api/signing/private.pem}";
-const POOL_DB: &str = "    secrets: [pool-db-password]";
+const POOL_DB: &str = "    secrets: [pool-db-password, pool-trusted-caller]";
 
 #[test]
 fn the_check_refuses_a_secret_name_that_is_no_dns_label() {
@@ -165,7 +165,7 @@ fn the_check_refuses_a_secret_name_that_is_no_dns_label() {
             "name-ess",
             ESS,
             POOL_DB,
-            "    secrets: [pool_db_password]",
+            "    secrets: [pool_db_password, pool-trusted-caller]",
             &[("secret_name_form", ess)],
         ),
         (
