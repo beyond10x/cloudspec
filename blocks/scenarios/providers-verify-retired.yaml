@@ -1,0 +1,22 @@
+type: ess-scenario/6
+domain: cloud.providers
+scenario: providers-verify-retired
+summary: A retired provider is not verified again; it stays Retired.
+arrange:
+  - instance: provider
+    entity: cloud.providers.Provider
+    setup:
+      identity: 00000000-0000-4000-8000-0000000c0013
+      fields: {name: example-provider, contributes: [offerings], secret: example-provider-key, reason: replaced}
+      state: Retired
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.providers.VerifyProvider
+    actor: cloud.actors.ControlPlane
+    input: {provider_id: {$instance: provider}}
+    outcome: not-verifiable
+    error: {name: cloud.providers.NotVerifiable}
+    no_events: [cloud.providers.ProviderVerified]
+assert:
+  - view: cloud.providers.Providers
+    contains: {provider_id: {$instance: provider}, state: Retired}

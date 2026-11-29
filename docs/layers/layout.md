@@ -158,7 +158,9 @@ work on either side (`vision.md` § 15).
   No other entry carries `placement` or `unit`. An entry of a field a binding's `programs` gave
   a part (`parts.<part>.command`, `parts.<part>.environment.<NAME>`,
   `parts.<part>.environment_files[<i>]`, `docs/layers/hosts.md`
-  § Programs) carries `source: binding`; no other entry carries `source`. The fields
+  § Programs), and of a contract need or contract part whose player the binding names
+  (`generate weft`, `docs/layers/translation.md` § 11), carries `source: binding`; no other
+  entry carries `source`. The fields
   `placement`, `unit`, `port` and `source` are additive within
   `cloudspec-coverage/1`: no reader of the format in this repository refuses a field it does not
   know (`check kubernetes` and `render` read the report as untyped JSON and check `format`

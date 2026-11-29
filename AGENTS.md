@@ -143,7 +143,8 @@ new code is written before the specification of what it implements.
   `kubernetes/` (golden manifests, `<case>/` with `<case>.coverage.json` beside; `broken/<case>/`, the
   files that, laid over `refs/` and its coverage, make one
   refusal of the check),
-  `weft/` (architectures and golden weft submissions; `every.yaml` reaches each row of the table),
+  `weft/` (architectures and golden weft submissions; `every.yaml` reaches each row of the table;
+  `broken/<rule>.yaml`, refused by `generate weft` for a rule outside the table alone),
   `render/` (architectures, check results and coverage the page is drawn from, and golden page
   models), `systemd/` (golden units: `host-daemon/<scope>/` and `host-pool/<scope>/` with
   `<scope>.coverage.json` beside, the latter

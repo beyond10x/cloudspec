@@ -1,0 +1,22 @@
+type: ess-scenario/6
+domain: cloud.providers
+scenario: providers-retire-retired
+summary: A retired provider is not retired again, and its reason stays.
+arrange:
+  - instance: provider
+    entity: cloud.providers.Provider
+    setup:
+      identity: 00000000-0000-4000-8000-0000000c0032
+      fields: {name: example-provider, contributes: [credentials], secret: example-provider-key, reason: replaced}
+      state: Retired
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.providers.RetireProvider
+    actor: cloud.actors.ClusterOperator
+    input: {provider_id: {$instance: provider}, reason: again}
+    outcome: already-retired
+    error: {name: cloud.providers.AlreadyRetired}
+    no_events: [cloud.providers.ProviderRetired]
+assert:
+  - view: cloud.providers.Providers
+    contains: {provider_id: {$instance: provider}, state: Retired, reason: replaced}

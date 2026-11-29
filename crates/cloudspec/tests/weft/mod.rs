@@ -1382,3 +1382,137 @@ fn a_bundle_and_its_translated_architecture_carry_the_same_architecture() {
         from_arch["digests"]["architecture"]
     );
 }
+
+const MANAGED: &str = "weft/managed.yaml";
+const MANAGED_BINDING: &str = "weft/managed.binding.yaml";
+
+/// weft serves the runtime port `managed-services` (C8): a contract need no part of the
+/// architecture provides and a contract part map, each with `source: binding`, when the binding
+/// names the player (`needs.<contract>.<name>.engine`, a built-in service of the runtime or an
+/// engine), and the submitted architecture carries that player on the need as `engine`. Nothing
+/// is refused as `port_not_served`.
+#[test]
+fn a_contract_need_and_a_contract_part_the_binding_names_a_player_for_map_with_source_binding() {
+    let (run, bytes, doc) = weft(
+        "weft-managed",
+        &["--from", &fx(MANAGED), "--binding", &fx(MANAGED_BINDING)],
+    );
+    let unserved: Vec<&Value> = entries(&doc)
+        .into_iter()
+        .filter(|e| e["rule"] == "port_not_served")
+        .collect();
+    assert!(unserved.is_empty(), "{unserved:#?}");
+    for (object, contract, name, engine) in [
+        (
+            "parts.gateway.needs[0]",
+            "credential_pool",
+            "sessions",
+            "weft.credential-pool",
+        ),
+        (
+            "parts.upstream",
+            "model_endpoint",
+            "upstream",
+            "weft.model-gateway",
+        ),
+    ] {
+        let e = entry(&doc, object);
+        assert_eq!(e["status"], "mapped", "{e}");
+        assert_eq!(e["source"], "binding", "{e}");
+        let note = e["note"].as_str().unwrap();
+        assert!(note.contains(contract), "{object}: {note}");
+        assert!(note.contains(engine), "{object}: {note}");
+        assert!(
+            note.contains(&format!("needs.{contract}.{name}.engine")),
+            "{object}: {note}"
+        );
+    }
+    assert_eq!(
+        doc["architecture"]["parts"]["gateway"]["needs"][0]["engine"],
+        "weft.credential-pool"
+    );
+    assert_eq!(
+        doc["architecture"]["parts"]["upstream"]["engine"],
+        "weft.model-gateway"
+    );
+    for e in entries(&doc) {
+        assert_eq!(e["status"], "mapped", "{e}");
+    }
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_digests(&doc, &bytes, &run);
+    let golden = std::fs::read(fx("weft/managed.submission.json")).unwrap();
+    assert!(
+        bytes == golden,
+        "differs from fixtures/weft/managed.submission.json"
+    );
+}
+
+/// With no binding naming the player of a contract need no part provides, or of a contract
+/// part, `generate weft` refuses each by name, `contract_unbound`, the note naming the contract,
+/// the need and the binding entry that would name its player. `fixtures/weft/broken/
+/// contract_unbound.yaml` is refused for that rule alone.
+#[test]
+fn a_contract_need_no_binding_names_a_player_for_is_refused_contract_unbound() {
+    let (run, _, doc) = weft(
+        "weft-contract-unbound",
+        &["--from", &fx("weft/broken/contract_unbound.yaml")],
+    );
+    let refused: Vec<(String, String)> = entries(&doc)
+        .into_iter()
+        .filter(|e| e["status"] == "refused")
+        .map(|e| {
+            (
+                e["object"].as_str().unwrap().to_owned(),
+                e["rule"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        refused,
+        [
+            (
+                "parts.gateway.needs[0]".to_owned(),
+                "contract_unbound".to_owned()
+            ),
+            ("parts.cache".to_owned(), "contract_unbound".to_owned()),
+        ]
+    );
+    for (object, contract, name) in [
+        ("parts.gateway.needs[0]", "model_endpoint", "upstream"),
+        ("parts.cache", "key_value_store", "cache"),
+    ] {
+        let note = entry(&doc, object)["note"].as_str().unwrap().to_owned();
+        assert!(note.contains(contract), "{object}: {note}");
+        assert!(
+            note.contains(&format!("needs.{contract}.{name}.engine")),
+            "{object}: {note}"
+        );
+    }
+    assert_eq!(run.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("refused: parts.cache [contract_unbound]"),
+        "{stderr}"
+    );
+    assert!(doc["architecture"]["parts"]["cache"]
+        .get("engine")
+        .is_none());
+    // The workstation's gateway needs model_endpoint (route frontier), which its binding does
+    // not bind.
+    let (_, _, ws) = weft(
+        "weft-contract-unbound-workstation",
+        &["--from", &fx(WORKSTATION), "--binding", &fx(BINDING)],
+    );
+    let e = entry(&ws, "parts.gateway.needs[0]");
+    assert_eq!(
+        (e["status"].as_str(), e["rule"].as_str()),
+        (Some("refused"), Some("contract_unbound")),
+        "{e}"
+    );
+    assert!(entries(&ws).iter().all(|e| e["port"] != "managed-services"));
+}

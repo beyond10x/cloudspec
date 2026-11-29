@@ -125,15 +125,66 @@ fn unprovided(
     v: &Value,
     own: &[&String],
 ) -> bool {
-    seq(Some(v)).iter().any(|x| {
-        let Some(c) = str_at(x, &["contract"]) else {
-            return false;
-        };
-        let contract = crate::contracts::reference(c).0;
-        !own.iter().any(|o| o.as_str() == contract)
-            && crate::contracts::providers(parts, links, pn, contract).is_empty()
-            && !parts.iter().any(|(_, p)| block_of(p) == Some(contract))
-    })
+    seq(Some(v))
+        .iter()
+        .any(|x| unprovided_one(parts, links, pn, x, own))
+}
+
+/// [`unprovided`] on one contract need `x`.
+fn unprovided_one(
+    parts: &[(&str, &Value)],
+    links: &[Value],
+    pn: &str,
+    x: &Value,
+    own: &[&String],
+) -> bool {
+    let Some(c) = str_at(x, &["contract"]) else {
+        return false;
+    };
+    let contract = crate::contracts::reference(c).0;
+    !own.iter().any(|o| o.as_str() == contract)
+        && crate::contracts::providers(parts, links, pn, contract).is_empty()
+        && !parts.iter().any(|(_, p)| block_of(p) == Some(contract))
+}
+
+/// The port of a managed service: what a contract part, and a contract need no part provides,
+/// needs of a runtime.
+pub const MANAGED: &str = "managed-services";
+
+/// Whether the contract need `x` of the part `pn` (`p`) needs [`MANAGED`]: its field `needs`
+/// names that port `when: unprovided`, and `x` holds the condition ([`unprovided`] on this one
+/// need: no other part provides its contract, no part of the contract's block is declared, and
+/// the field gives the contract no ports of its own).
+pub fn managed_need(
+    parts: &[(&str, &Value)],
+    links: &[Value],
+    pn: &str,
+    p: &Value,
+    x: &Value,
+) -> bool {
+    let fmt = format::get();
+    let Some(b) = block_of(p).and_then(|b| fmt.blocks.get(b)) else {
+        return false;
+    };
+    let f = str_at(p, &["kind"])
+        .and_then(|k| b.kinds.get(k))
+        .and_then(|k| k.fields.get("needs"))
+        .or_else(|| b.fields.get("needs"));
+    let Some(f) = f else {
+        return false;
+    };
+    let own: Vec<&String> = f.value_needs.keys().collect();
+    f.needs.iter().any(|n| n == MANAGED)
+        && f.when.as_deref() == Some("unprovided")
+        && unprovided_one(parts, links, pn, x, &own)
+}
+
+/// Whether the part `p` is a contract part, a need on a contract of its own: its block needs
+/// [`MANAGED`] (`format/table.yaml`, the contracts of layer 1).
+pub fn managed_part(p: &Value) -> bool {
+    block_of(p)
+        .and_then(|b| format::get().blocks.get(b))
+        .is_some_and(|b| b.needs.iter().any(|n| n == MANAGED))
 }
 
 /// What the conditions of [`format::WHEN`] read about the part or link at hand.

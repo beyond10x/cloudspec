@@ -1,0 +1,23 @@
+format: cloudspec-architecture/2
+architecture: managed
+summary: A model gateway on one host that runs neither its credential pool nor its upstream model endpoint. The gateway is a host process of shape daemon in a scope placed on the host, run as the deploying user and serving a TCP port on loopback; it needs credential_pool, which no part of the architecture provides, and the architecture needs one model endpoint, the contract part upstream. The binding (managed.binding.yaml) names the built-in service of the runtime that plays each, so generate weft maps both with source binding and writes each player on its need (fixtures/weft/managed.submission.json).
+contracts:
+- {name: credential_pool, version: 1, from: credential_pool.contract.yaml}
+parts:
+  workstation:
+    kind: scope
+    placement: {host: workstation}
+  gateway:
+    kind: process
+    shape: daemon
+    in: workstation
+    package: {kind: process}
+    command: [/usr/bin/true, --listen, '127.0.0.1:8400']
+    isolation: none
+    run_as: {user: deployer}
+    ports:
+    - {name: models, tcp: 8400, bind: loopback, protocol: http}
+    needs:
+    - {contract: credential_pool/1, name: sessions}
+  upstream:
+    kind: model_endpoint

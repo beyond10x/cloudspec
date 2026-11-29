@@ -218,6 +218,11 @@ const config: Config = {
     parseFrontMatter: async (params) => {
       const result = await params.defaultParseFrontMatter(params);
       const file = path.relative(repositoryRoot, params.filePath).split(path.sep).join('/');
+      // A building-block page lists its domains in the table of contents, not the same five
+      // sections under each of them: so every domain of a layer stays in view beside the page.
+      if (file.startsWith(`${generated}/blocks/`)) {
+        return {...result, frontMatter: {toc_max_heading_level: 2, ...result.frontMatter}};
+      }
       const page = pages[file];
       if (!page) return result;
       return {

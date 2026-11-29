@@ -3,7 +3,7 @@
 An offering or a service instance also states the guarantees it meets per contract. A workload
 gets access to one only through a service binding. The blocks page of this layer lists offerings,
 instances and bindings with their fields and commands. The layer also holds the credential pool
-(§ Credential pool).
+(§ Credential pool) and the offerings a provider hosts (§ Models).
 
 ## Credential pool
 
@@ -14,23 +14,37 @@ and `cloudspec simulate` once it runs ESS, run the same specification.
 
 | item | what |
 |---|---|
-| `Member` | one credential for one model: `secret`, the secret that holds it, by name (`cloud.secrets.SecretName`, layer 6), never a value; `model`; `live`, the sessions bound to it; `cap`, the most it takes; `remaining`, the tokens left in the window as the provider last reported them, less what sessions ended since spent; `resets_at`, when the window ends |
-| `Session` | a caller's session for one model: `Pending`, `Held` until `held_until`, `Bound` to `member_id` since `used_at`, or `Ended` with `tokens_spent` and `invocations_spent` |
-| `AddMember` | the operator adds a member (`cloud.actors.ClusterOperator`) |
+| `Member` | one credential for one model: `secret`, the secret that holds it, by name (`cloud.secrets.SecretName`, layer 6), never a value; `model`; `live`, the sessions bound to it; `cap`, the most it takes; `remaining`, the tokens left in the window as the provider last reported them, less what sessions ended since spent; `resets_at`, when the window ends; `provider_id`, the provider that contributed it, when one did. `Active`, `Rejected` with `rejected_reason` (`expired`, `revoked`, `unauthorized`, `other`) and `rejected_at`, or `Retired` (terminal) |
+| `Session` | a caller's session for one model: `Pending`, `Held` until `held_until`, `Bound` to `member_id` since `used_at`, or `Ended` with `tokens_spent`, `invocations_spent` and `ended_reason` (`ended`, `expired`, `credential_rejected`) |
+| `AddMember` | the operator adds an `Active` member (`cloud.actors.ClusterOperator`), with `provider_id` when a provider contributes it: refused unless that provider is `Ready` and contributes `credentials` ([Providers](platform.md#providers)) |
+| `RecordCredentialRejected` | a gateway records that the provider refused a member's credential: `Active` to `Rejected`, its bound sessions end (`MemberNotActive` for a member not active) |
+| `ReinstateMember`, `RetireMember` | the operator reinstates a rejected member once its secret was replaced (`MemberNotRejected` otherwise), or retires a member for good (`MemberHasSessions` while a session is bound to it, `MemberRetired` when it is retired already) |
 | `OpenSession`, `BindSession`, `ReleaseSession` | a gateway (`cloud.actors.Instance`) opens a session, binds it, and releases a held session once its hold is over (`HoldNotOver` before) |
 | `EndSession`, `ExpireSession` | a gateway ends a bound session with what it spent, or expires one idle past the pool's limit; either lowers the member's counters in the same command |
 | `CountSession`, `RecordLimit` | a gateway counts a bound session on its member and records the limit and reset its provider reported |
-| `Members`, `Sessions` | the views of both |
+| `Members`, `Sessions` | the views of both, each with its `state` (§ Reading the pool) |
+| `Capacity` | one row per model over its `Active` members (§ Reading the pool) |
 | `PendingSessions` | the Pending sessions only, `session_id` and `model`: the view of the pool's level step |
 
-`BindSession` picks the member with an ordered related head inside the command:
+`BindSession` picks the member with an ordered related head inside the command, among the
+`Active` members only, so a rejected or retired member takes no new session:
 
-- `bound`: `member_id` is the first member of the session's model that has room (`live < cap`)
-  and quota left or a window that has reset (`remaining > 0` or `resets_at <= now`), ordered by
-  `live`, then `remaining` from the most, then `member_id`;
+- `bound`: `member_id` is the first `Active` member of the session's model that has room
+  (`live < cap`) and quota left or a window that has reset (`remaining > 0` or
+  `resets_at <= now`), ordered by `live`, then `remaining` from the most, then `member_id`;
 - `held`: when no member qualifies, the session is held, `held_until` the earliest `resets_at`
-  of a member of its model;
+  of an `Active` member of its model;
+- `held-no-active-member`: when no member of the model is `Active` (all rejected or retired, or
+  none added), the session is held with no `held_until`, never refused;
 - a session that is not pending is refused (`NotPending`).
+
+A member whose credential the provider refused moves in one command,
+`RecordCredentialRejected {member_id, reason, at}`, `rejected`: the member goes `Rejected` with
+`rejected_reason` and `rejected_at`, every session bound to it goes `Ended` with
+`ended_reason: credential_rejected` and nothing spent (`tokens_spent` and `invocations_spent` 0),
+and its `live` goes to 0. `ReinstateMember {member_id}`, `reinstated`, makes it `Active` again
+and clears both fields; `RetireMember {member_id}`, `retired`, makes an `Active` or `Rejected`
+member `Retired`, and a retired member keeps its `rejected_reason`.
 
 The pool binds its Pending sessions itself: the level step of component `credential-pool`
 (`blocks/components.yaml`, [Level steps](runtime-ports.md#level-steps)) runs `BindSession` as
@@ -48,11 +62,11 @@ so a session the step bound has no `used_at`, and `ExpireSession` does not take 
 A bound session ends in one of two ways, each one command:
 
 - `EndSession {session_id, member_id, tokens_spent, invocations_spent}`, `ended`: the session goes
-  `Ended` with what it spent; the member's `live` goes down by one and its `remaining` by
-  `tokens_spent`;
+  `Ended` with what it spent and `ended_reason: ended`; the member's `live` goes down by one and
+  its `remaining` by `tokens_spent`;
 - `ExpireSession {session_id, member_id}`, `expired`: a session whose `used_at` lies more than 30
-  minutes back goes `Ended`; the member's `live` goes down by one, its `remaining` stays;
-  `NotIdle` for a session used within the limit or with no `used_at`;
+  minutes back goes `Ended` with `ended_reason: expired`; the member's `live` goes down by one,
+  its `remaining` stays; `NotIdle` for a session used within the limit or with no `used_at`;
 - a session that is not bound to the named member, pending, held or ended, is refused by both
   (`NotBound`).
 
@@ -63,6 +77,27 @@ its identity, because an ESS outcome writes a computed value only on its subject
 another row takes a literal or an input); so the caller names the member it was bound to. `CountSession` and `RecordLimit` stay: one counts a bound session, the
 other records the limit and reset a provider reports, never a quota a session spent.
 
+### Reading the pool
+
+An operator reads the pool from two views, `Members` (one row per credential) and `Sessions` (one
+row per caller's session), and the sum per model from `Capacity`:
+
+| question | where |
+|---|---|
+| which members work | `Members` rows with `state: Active`, `live < cap`, and `remaining > 0` or `resets_at` passed: the members `BindSession` binds to |
+| which are exhausted, and until when | `Members` rows with `state: Active` and `remaining: 0` (no quota until `resets_at`) or `live` equal to `cap` (full until a session ends) |
+| which credentials the provider refused, and why | `Members` rows with `state: Rejected`: `rejected_reason` (`expired`, `revoked`, `unauthorized`, `other`) and `rejected_at`. Such a member takes no session until the operator replaces its secret and runs `ReinstateMember` |
+| which members are gone | `Members` rows with `state: Retired`; one that was rejected first keeps its `rejected_reason` |
+| how each session ended | `Sessions` rows with `state: Ended`: `ended_reason` `ended` (the caller ended it, with `tokens_spent`), `expired` (idle past 30 minutes) or `credential_rejected` (its member was rejected; nothing spent) |
+| which callers wait | `Sessions` rows with `state: Held`: until `held_until`, the earliest reset of an active member; with no `held_until` when the model has no active member |
+| the capacity of each model | `Capacity`, one row per `model` over its `Active` members: `members_active`, `live`, `cap` and `remaining` summed, `free` (the sum of `cap - live`: the sessions the model still takes) and `next_reset` (the earliest `resets_at` of an active member with `remaining: 0`; absent when none is spent) |
+
+So "which tokens expired" has two answers: a credential the provider refused as expired is a
+`Members` row `state: Rejected, rejected_reason: expired` with `rejected_at`; a session that
+expired idle is a `Sessions` row `state: Ended, ended_reason: expired`. A rejected or retired
+member counts in no row of `Capacity`; a model whose members are all rejected or retired has no
+row there.
+
 The scenarios `blocks/scenarios/credentials-*.yaml` prove each outcome against the interpreted
 model (`task check:spec`). A runtime that cannot choose a row by order does not serve the pool.
 
@@ -72,3 +107,25 @@ domain: credentials}` and the hosted contract `credential_pool`
 § Hosted contracts against their domain). The gateway that uses it holds the members' secrets by
 name and forwards with the one the pool chose (§ Model routes, § Groups that provide a
 contract; `architectures/model-gateway.yaml`).
+
+## Models
+
+An architecture reaches a model through a need on `model_endpoint`, usually the upstream need of a
+model gateway ([Model routes](workload-ports.md#model-routes)). A provider the
+operator activated ([Providers](platform.md#providers)) serves it on one of two paths, by what it
+contributes:
+
+- **An offering behind the gateway** (`offerings`): the provider hosts the model endpoint itself.
+  `PublishProviderOffering {provider_offering_id, provider_id, contract, models}` records a
+  `ProviderOffering` of the contract (`model_endpoint`, the one value of `HostedContract` so far)
+  with the model names the provider serves. A binding maps the gateway's need on that contract to
+  one of the rows of `ProviderOfferings {contract}`; no engine of the cloud runs it and no service
+  instance is provisioned from it.
+- **A credential pool in front of it** (`credentials`): the provider's credentials are members of
+  the pool (§ Credential pool), each `AddMember` naming the provider by `provider_id`; the
+  gateway binds each caller's session to a member and forwards with that member's credential.
+
+Either command refuses a provider never registered (`NoSuchProvider`), one that is not `Ready`
+(`ProviderNotReady`), and one that does not contribute that kind (`NotContributed`). The
+scenarios `blocks/scenarios/services-publish-provider-offering*.yaml` and
+`blocks/scenarios/credentials-add-member-*.yaml` prove each outcome against the interpreted model.

@@ -9,8 +9,9 @@
 //! one. The field is additive within `cloudspec-coverage/1` (`docs/layers.md` § Layout).
 //!
 //! An entry of a field the binding gave a part (its `programs`: `parts.<part>.command`,
-//! `parts.<part>.environment.<NAME>`, `parts.<part>.environment_files[<i>]`) carries `source:
-//! binding`; no other entry carries one.
+//! `parts.<part>.environment.<NAME>`, `parts.<part>.environment_files[<i>]`), and of a contract
+//! need or contract part whose player the binding names (`generate weft`, its
+//! `needs.<contract>.<name>.engine`), carries `source: binding`; no other entry carries one.
 //! The field is additive within `cloudspec-coverage/1` as well.
 
 use std::path::Path;
@@ -172,6 +173,14 @@ impl Step {
     pub fn mapped(&mut self, object: &str, to: &str, note: &str) {
         let to = (!to.is_empty()).then_some(to);
         self.push(object, Status::Mapped, to, None, note);
+    }
+
+    /// Mapped to what the binding names (the player of a contract need), with `source: binding`.
+    pub fn mapped_by_binding(&mut self, object: &str, to: &str, note: &str) {
+        self.mapped(object, to, note);
+        if let Some(e) = self.entries.last_mut() {
+            e.source = Some("binding".into());
+        }
     }
 
     pub fn loss(&mut self, object: &str, to: Option<&str>, note: &str) {

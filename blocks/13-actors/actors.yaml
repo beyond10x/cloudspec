@@ -37,8 +37,15 @@ actors:
       # scope (D1 A): the operator opens and closes scopes.
       - cloud.scope.OpenScope
       - cloud.scope.CloseScope
-      # credentials (story:model-gateway-slice): the operator adds the members of a pool.
+      # credentials (story:model-gateway-slice): the operator adds the members of a pool;
+      # (story:credential-member-state) reinstates a rejected member once its secret was replaced,
+      # retires one, and reads which members work and the capacity of each model.
       - cloud.credentials.AddMember
+      - cloud.credentials.ReinstateMember
+      - cloud.credentials.RetireMember
+      - cloud.credentials.Members
+      - cloud.credentials.Sessions
+      - cloud.credentials.Capacity
       - cloud.infrastructure.CreateCloud
       - cloud.infrastructure.SetCloudPolicy
       - cloud.infrastructure.DeclareZone
@@ -91,6 +98,13 @@ actors:
       - cloud.services.RetireOffering
       - cloud.services.SwapOfferingEngine
       - cloud.services.MoveServiceInstanceEngine
+      # providers (story:providers-register): the operator registers and retires providers, and
+      # publishes the offerings one hosts.
+      - cloud.providers.RegisterProvider
+      - cloud.providers.RetireProvider
+      - cloud.providers.Providers
+      - cloud.services.PublishProviderOffering
+      - cloud.services.ProviderOfferings
 
   # A user, a CI job or a load generator acting in one scope: the union of the moved grants of
   # weft's tenant actors TenantOwner, AccountAdmin, Deployer, Viewer, Billing, Automation
@@ -271,8 +285,10 @@ actors:
       - cloud.services.CheckServiceAccess
       # credentials (story:model-gateway-slice): a model gateway opens and binds the sessions of
       # its callers, ends a session or expires an idle one, counts a bound session and records
-      # the limit its upstream reported.
+      # the limit its upstream reported; (story:credential-member-state) records that the provider
+      # refused a credential, and reads the capacity of each model.
       - cloud.credentials.OpenSession
+      - cloud.credentials.RecordCredentialRejected
       - cloud.credentials.BindSession
       - cloud.credentials.ReleaseSession
       - cloud.credentials.EndSession
@@ -282,6 +298,7 @@ actors:
       - cloud.credentials.Members
       - cloud.credentials.Sessions
       - cloud.credentials.PendingSessions
+      - cloud.credentials.Capacity
 
   # Sketch line 75 (weft-edge, data plane), design:components 2026-11-26: the gateway in front of
   # public endpoints acting on its own. It holds a request while a sleeping service wakes and ends
@@ -339,3 +356,6 @@ actors:
       - cloud.scheduling.RecordScaleRefused
       - cloud.scheduling.ScaleRequestsOfFailedPools
       - cloud.secrets.DisableDueVersion
+      # story:providers-register: the runtime reports whether a provider's credential works.
+      - cloud.providers.VerifyProvider
+      - cloud.providers.RecordProviderFailing

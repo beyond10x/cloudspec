@@ -213,6 +213,12 @@ binding's `command`, the variables of its `environment` in the part's `environme
 fields and variables with `source: binding`. A process with no command from
 either is refused (`weft_process_command`).
 
+A contract part, and a contract need no part provides, is played by the built-in service of the
+runtime or the engine the binding names (`needs: {<contract>: {<name>: {engine: <player>}}}`, a
+contract part by its own name): the submission writes the player on the need or the part as
+`engine`, and the coverage lists it with `source: binding`. With no player named it is refused
+(`contract_unbound`).
+
 ```console
 cargo run -p cloudspec -- generate weft --from architectures/model-gateway-host.yaml \
   --binding fixtures/weft/model-gateway-host.binding.yaml --out submission.json
