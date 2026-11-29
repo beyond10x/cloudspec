@@ -3,18 +3,14 @@
 Status: design, 2026-11-28. cloudspec's port model: the capabilities a runtime needs from the place
 it runs to realize a cloudspec specification, in two layers (node-layer ports N1-N7, cloud-layer
 ports C1-C9), the rules every port follows, and the adapter of each placement. Epic
-`epic:realization` (`.engineering/planning/epic/realization.md`). weft is the runtime that serves
-the adapters (`docs/boundary.md` § Roles); a runtime serves the node layer on a host (§ 2). A
-runtime is whatever serves the ports the compiled cloudspec specification yields.
+`epic:realization` (`.engineering/planning/epic/realization.md`). A runtime is whatever serves the
+ports the compiled cloudspec specification yields; the ports one architecture needs are derived
+from it (§ 4).
 
-Written in weft as `weft:docs/platform-ports.md` (weft's `epic:platform-ports`,
-`weft:.engineering/planning/epic/platform-ports.md`) and moved here with its history. The
-derivation of § 4 reads weft's specification, whose blocks move to cloudspec
-(`docs/boundary.md` § Domains). § 12 (the first build) and § 13 (the stories) are weft's: the code
-of its adapters, in weft's repository; a path there without the `weft:` prefix is a file that
-weft's stories add. Order: the design is made whole now, and the first build is the cheapest, most
-local, least distributed one possible (§ 12; `weft:.engineering/planning/epic/platform-ports.md`
-§ Order).
+The design was written first in another repository (`weft:docs/platform-ports.md`) and moved here
+with its history. § 4 to § 9 cite the specification whose blocks move to cloudspec
+(`docs/boundary.md` § Domains) at the revision below. The order: the design is made whole now,
+and the first build is the cheapest, most local, least distributed one possible (§ 12).
 
 Sources and the revisions read, cited as in `docs/boundary.md`:
 
@@ -29,7 +25,7 @@ Sources and the revisions read, cited as in `docs/boundary.md`:
 1. Terms
 2. The two layers
 3. Rules every port follows
-4. What weft's specification needs from the place it runs
+4. What an architecture needs from the place it runs
 5. Node-layer ports
 6. Cloud-layer ports
 7. Outside the ports
@@ -37,13 +33,12 @@ Sources and the revisions read, cited as in `docs/boundary.md`:
 9. How the specification declares the ports
 10. Runtime gaps
 11. Connectors gaps
-12. The first build (weft)
-13. Stories of weft's epic
+12. The first build
 
 ## 1. Terms
 
 - **Port**: one capability a runtime needs from the place it runs, with its operations, inputs,
-  outputs and named refusals. In weft's code a port is a Rust trait. Not the two ports ESS synthesis
+  outputs and named refusals. In a runtime's code a port is a trait. Not the two ports ESS synthesis
   generates (`storage`, one per entity, and `context`, `weft:docs/implementation.md:45-47`); those stay
   as they are in `weft:product/cloud/crates/weft-impl/src/storage/mod.rs` and
   `weft:product/cloud/crates/weft-impl/src/context/mod.rs`.
@@ -60,24 +55,27 @@ Sources and the revisions read, cited as in `docs/boundary.md`:
 
 ## 2. The two layers
 
-| Layer | Port | Served by | In weft's code in its first build |
+The ports and their operations are `crates/cloudspec/format/ports.yaml` (`cloudspec-ports/1`), the
+list the format table and `cloudspec ports` read; a test holds this table to it.
+
+| Layer | Id | Port | Operations |
 |---|---|---|---|
-| node | N1 `exec` | the runtime | yes, local adapter |
-| node | N2 `node-facts` | the runtime | yes, local adapter |
-| node | N3 `workloads` | the runtime | no |
-| node | N4 `endpoints` | the runtime | no |
-| node | N5 `volumes` | the runtime | no |
-| node | N6 `images` | the runtime | no |
-| node | N7 `devices` | the runtime | no |
-| cloud | C1 `machines` | weft's adapters | yes, local adapter |
-| cloud | C2 `edge` | weft's adapters | no |
-| cloud | C3 `dns` | weft's adapters | no |
-| cloud | C4 `certificates` | weft's adapters | no |
-| cloud | C5 `objects` | weft's adapters | no |
-| cloud | C6 `secret-store` | weft's adapters | no |
-| cloud | C7 `zone-volumes` | weft's adapters | no |
-| cloud | C8 `managed-services` | weft on its own nodes; a vendor adapter as an option | no |
-| cloud | C9 `network` | weft's adapters | no |
+| node | N1 | `exec` | `run` |
+| node | N2 | `node-facts` | `observe`, `usage` |
+| node | N3 | `workloads` | `start`, `stop`, `restart`, `pause`, `resume`, `checkpoint`, `observe`, `list` |
+| node | N4 | `endpoints` | `expose`, `withdraw`, `tunnel`, `local_endpoint`, `allow_egress` |
+| node | N5 | `volumes` | `create`, `attach`, `detach`, `snapshot`, `delete`, `observe` |
+| node | N6 | `images` | `prepare`, `release`, `observe` |
+| node | N7 | `devices` | `list`, `wipe`, `slice`, `observe` |
+| cloud | C1 | `machines` | `make`, `remove`, `observe`, `list` |
+| cloud | C2 | `edge` | `publish`, `withdraw`, `observe` |
+| cloud | C3 | `dns` | `challenge`, `verify`, `upsert`, `remove`, `observe` |
+| cloud | C4 | `certificates` | `issue`, `observe`, `retire` |
+| cloud | C5 | `objects` | `create_bucket`, `delete_bucket`, `is_empty`, `put`, `get`, `list` |
+| cloud | C6 | `secret-store` | `probe`, `put`, `get`, `disable`, `create_key`, `sign`, `public_key` |
+| cloud | C7 | `zone-volumes` | `create`, `attach`, `detach`, `snapshot`, `delete`, `observe`, `attach_to_node`, `detach_from_node`, `create_filesystem`, `delete_filesystem` |
+| cloud | C8 | `managed-services` | `provision`, `change_plan`, `move_engine`, `deprovision`, `backup`, `restore`, `observe` |
+| cloud | C9 | `network` | `join`, `allow`, `revoke`, `resolve`, `egress_policy` |
 
 Node layer: 7 ports. Cloud layer: 9 ports.
 
@@ -87,6 +85,15 @@ Node layer: 7 ports. Cloud layer: 9 ports.
 - Adapters of the cloud layer that reach a vendor API do so through connectors, so the runtime holds no
   vendor credential: a caller of a served connectors host holds only that host's bearer
   (`connectors:crates/connectors-host/src/server.rs:93-101`).
+- The ports an architecture needs are derived from it (§ 4), and each generate target serves the
+  ports below (`targets` of `ports.yaml`); its coverage refuses a needed port it does not serve as
+  `port_not_served` ([Derived runtime ports](layers.md#derived-runtime-ports)).
+
+| Target | Serves |
+|---|---|
+| `kubernetes` | `exec`, `node-facts`, `workloads`, `endpoints`, `volumes`, `images`, `machines`, `edge`, `secret-store`, `zone-volumes`, `managed-services`, `network` |
+| `systemd` | `exec`, `workloads`, `endpoints`, `machines`, `managed-services`, `network` |
+| `weft` | `exec`, `node-facts`, `workloads`, `endpoints`, `machines`, `edge`, `network` |
 
 ## 3. Rules every port follows
 
@@ -98,10 +105,9 @@ Node layer: 7 ports. Cloud layer: 9 ports.
    operation; an automatic retry never mints a new key.
 2. **Observed, not claimed.** An operation answers what it observed after the change, or
    `accepted`; the outcome the runtime records is what `observe` reads from the place, never the request
-   echoed back. Absence stays absence: unknown is never rendered as zero or as success. weft
-   states the same rule for its agent: "The agent reports what it observed, never what it was
-   told" (`weft:docs/domain-sketch.md:477`). An `observe` that cannot reach the place answers
-   `Unknown`, never `Gone`.
+   echoed back. Absence stays absence: unknown is never rendered as zero or as success, and a
+   node agent reports what it observed, never what it was told. An `observe` that cannot reach
+   the place answers `Unknown`, never `Gone`.
 3. **Recorded through the specification.** What a step observed enters the runtime's state only through
    a command of the specification, sent as the actor the specification grants (the Report and
    Record commands of § 4). A port writes no row.
@@ -111,15 +117,23 @@ Node layer: 7 ports. Cloud layer: 9 ports.
    `Invalid { field, reason }` (the input breaks a bound the place states). A refusal of the
    runtime is carried with its code.
 5. **One adapter per port per control host**, chosen from the placement the control host serves
-   (§ 9, S1). In weft, no code outside an adapter names the runtime's SDK or starts a node process
-   (§ 12.5).
+   (§ 9, S1). No code of the runtime outside an adapter names the place's SDK or starts a node
+   process (§ 12.5).
 6. **Default deny.** A capability an adapter cannot prove is refused, never assumed: a missing
    isolation or capability guarantee is a named refusal, never silent degradation; "Isolation,
    secrets and identity default to deny"
    (`weft:AGENTS.md` § Rules for the specification; the same rule in this repository's `AGENTS.md`
    § Rules for the specification).
 
-## 4. What weft's specification needs from the place it runs
+## 4. What an architecture needs from the place it runs
+
+The ports one architecture needs are derived from it: each construct of the format table names
+the ports it needs, and `cloudspec ports` collects them
+([Derived runtime ports](layers.md#derived-runtime-ports)). The rows below are why a construct
+names its port: the commands of the blocks behind it whose effect leaves the runtime's own state.
+The blocks move to cloudspec from the specification cited as `weft:ess/` (`docs/boundary.md`
+§ Domains).
+
 
 `weft:ess/` has 23 domains (`weft:ess/system.yaml:10-33`) and 439 commands:
 
@@ -129,11 +143,11 @@ for f in ess/*/*.yaml; do
 done | paste -sd+ | bc     # 439
 ```
 
-Each domain moves to a cloudspec block, stays in weft's runtime or goes to the multi-tenant example
+Each domain moves to a cloudspec block, stays in the source repository or goes to the multi-tenant example
 as `docs/boundary.md` § Domains says; a row's port holds for the block its command moves into.
 
-The names and comments of all 439 were read, and the commands that may act outside weft's own
-state were read in full. Two patterns occur:
+The names and comments of all 439 were read, and the commands that may act outside the runtime's
+own state were read in full. Two patterns occur:
 
 - **A. Request, then observation.** The command records the wish and emits an event; something
   outside makes it real; a later Report or Record command, by a granted actor, records what was
@@ -142,15 +156,14 @@ state were read in full. Two patterns occur:
   storage unit it was asked to create" (`weft:ess/3-resources/resources.yaml:32`). The port call is made by
   a step between the two.
 - **B. Inside the decision.** An `external:` branch refuses when the place says no. The port call is
-  made by the decider of the context port (`weft:product/cloud/crates/weft-impl/src/context/mod.rs:202-208`,
-  `weft:product/cloud/crates/weft-impl/src/context/decider.rs:1-22`) while the command runs. Example:
+  made by the runtime's decider while the command runs. Example:
   `AddSecretVersion/unavailable`, "the secret's backend does not store the value"
   (`weft:ess/5-runtime/secrets.yaml:551-554`).
 
-The commands whose effect leaves weft's state, by port. "Recorded by" is the command that records
+The commands whose effect leaves the runtime's state, by port. "Recorded by" is the command that records
 the observation (pattern A) or "external" (pattern B).
 
-| Command | Effect outside weft's state | Port | Recorded by |
+| Command | Effect outside the runtime's state | Port | Recorded by |
 |---|---|---|---|
 | `infrastructure.CreateNodePool` `weft:ess/1-infrastructure/infrastructure.yaml:692` (desired size = `min_size`, `:740`), `RequestNodePoolScaleUp` `:811` | the pool needs more machines | C1 `machines.make` | `ProvisionPoolNode` `:989`, then the node's `JoinNode` `:1080` and `RecordNodeObservation` `:1118` |
 | `infrastructure.ProvisionPoolNode` `:989` ("The pool's provider records the machine it made", `:985`) | a machine that holds the join token | C1 `machines.make` | `JoinNode` `:1080` |
@@ -185,7 +198,7 @@ the observation (pattern A) or "external" (pattern B).
 | `pipelines.CreateBuildCache` `weft:ess/6-delivery/pipelines.yaml:1157` ("The controller provisioned the volume (weft.resources) first", `:1156`) | through `resources.CreateVolume` | N5 or C7 | `ReportVolumeProvisioned` |
 | `catalog.ProvisionServiceInstance` `weft:ess/7-services/catalog.yaml:1095`, `ChangeServicePlan` `:1180`, `MoveServiceInstanceEngine` `:1264`, `DeprovisionServiceInstance` `:1362` | a running service instance | C8 `managed-services` | `ReportServiceInstanceReady` `:1309`, `Degraded` `:1334`, `Gone` `:1394` (ControlPlane) |
 | `catalog.BackupServiceInstance` `:1577`, `RestoreServiceInstance` `:1671` | a backup stored, a restore run | C8, C5 | `ReportBackupCompleted` `:1620` .. `ReportRestoreFailed` `:1754` |
-| `catalog.InstallProduct` `:1954`, `UpgradeInstallation` `:2049`, `UninstallProduct` `:2208` | a formation of the product runs | weft's own nodes (N-layer through the scheduler) | `ReportInstallationInstalled` `:2159` .. `Uninstalled` `:2234` |
+| `catalog.InstallProduct` `:1954`, `UpgradeInstallation` `:2049`, `UninstallProduct` `:2208` | a formation of the product runs | the runtime's own nodes (N-layer through the scheduler) | `ReportInstallationInstalled` `:2159` .. `Uninstalled` `:2234` |
 | `infrastructure.CreateCloud` `weft:ess/1-infrastructure/infrastructure.yaml:510` | which adapters serve the cloud | adapter selection (§ 9, S1) | none today |
 | `infrastructure.ScaleControlPlane` `:599` | control host replicas | installation, § 7 | none |
 
@@ -197,7 +210,7 @@ the observation (pattern A) or "external" (pattern B).
   limits (timeout, CPU time, memory, processes, output bytes; the runtime takes no default for any
   of them, `weft:product/cloud/crates/weft-agent/src/confine.rs:41-49`, `:63-70`). Output: exit code,
   stdout, stderr, `truncated` (`:102-111`). States reported in order: `accepted`, `running`,
-  `exited`, `cancelled`, `expired`, `unknown` (`:336-363`), as weft's own enum, not the runtime's
+  `exited`, `cancelled`, `expired`, `unknown` (`:336-363`), as the runtime's own enum, not the place's
   re-exported type (`:23` today).
 - Refusals: `EmptyCommand`, `HostPath`, `Ended { state, refusal }`, `NoExit(after)`
   (`weft:product/cloud/crates/weft-agent/src/confine.rs:113-128`), `Refused { code }` (a refusal
@@ -209,8 +222,8 @@ the observation (pattern A) or "external" (pattern B).
   (`:398-407`).
 - No network: every exec runs under `--unshare-net` unless an aperture is named
   (`weft:product/cloud/crates/weft-agent/src/confine.rs:7-8`).
-- Serves: `node.StartProcess` of a snippet instance on the skeleton path
-  (weft's `story:skeleton-node-run-assignment`), `nodes.OpenExecSession`, command checks of
+- Serves: `node.StartProcess` of a snippet instance on the skeleton path,
+  `nodes.OpenExecSession`, command checks of
   `workloads.RecordCheckResult`, runner jobs (`pipelines.StartRunnerJob` `weft:ess/6-delivery/pipelines.yaml:1013`).
 
 ### N2 `node-facts`: what the node observes about itself
@@ -231,7 +244,7 @@ the observation (pattern A) or "external" (pattern B).
 - Operations: `start(key, spec)`, `stop(key, grace)`, `restart(key)`, `pause(key)`, `resume(key)`,
   `checkpoint(key) -> snapshot ref`, `observe(key)`, `list()`. Key: `(assignment_id, process)`.
   Spec: root filesystem (from N6), `argv`, `env`, mounts (N5), endpoints (N4), limits, isolation
-  level, restart policy `never`. weft decides restarts itself (R9: `node.MarkRestartDue`,
+  level, restart policy `never`. The runtime decides restarts itself (R9: `node.MarkRestartDue`,
   `RestartProcess`, `weft:ess/5-runtime/node.yaml:370-415`), so the port never restarts on its own.
 - Output of `observe`: `{state: starting | running | paused | exited | stopped | unknown,
   last_exit, observed_at}`.
@@ -311,8 +324,8 @@ the observation (pattern A) or "external" (pattern B).
   runtime's daemon; aws:
   the instance description). The join itself is observed through the specification: the node's
   own `JoinNode` and `RecordNodeObservation` make it `Ready` (`weft:ess/1-infrastructure/infrastructure.yaml:246-255`).
-  weft keeps no record that a machine was made; it asks.
-- Steps (weft-controllers, actor ControlPlane):
+  The runtime keeps no record that a machine was made; it asks.
+- Steps (controllers of the runtime, actor ControlPlane):
   - `pool-scale`: an `Active` pool whose `desired_size` exceeds its nodes that are not `Gone` gets
     `ProvisionPoolNode`. The count against a field of another row is not expressible in ESS
     (`weft:ess/1-infrastructure/infrastructure.yaml:987-988`, `weft:docs/ess-gaps.md:18`), so the step counts in code
@@ -330,11 +343,11 @@ the observation (pattern A) or "external" (pattern B).
   `IssueJoinToken`, `DrainNode`, `RemoveNode`, `DeleteNodePool`, `scheduling.RequestScaleUp`, and
   the tenant-cluster pools made by binding `cluster-create-node-pool` (`weft:ess/components.yaml:1917-1937`).
 
-### C2 `edge`: a public address in front of weft-edge
+### C2 `edge`: a public address in front of the runtime's edge
 
 - Operations: `publish(listener {hosts, port}) -> observed public address`, `withdraw(listener)`,
-  `observe(listener)`. Routing to ready backends stays in weft-edge (`weft.edge.RouteBackend`,
-  `weft:ess/5-runtime/edge.yaml:24-33`); the port only gives weft-edge an address the public reaches.
+  `observe(listener)`. Routing to ready backends stays in the runtime's edge (`weft.edge.RouteBackend`,
+  `weft:ess/5-runtime/edge.yaml:24-33`); the port only gives that edge an address the public reaches.
 - Refusals: `PortInUse`, `AddressExhausted`, `NotServed`, `Unavailable`.
 - Idempotency: keyed by listener (host set and port).
 - Serves: `formations.AddEndpoint`, `RemoveEndpoint`, `AddRoute`, `RemoveRoute`; "Data plane:
@@ -367,7 +380,7 @@ the observation (pattern A) or "external" (pattern B).
 
 - Operations: `create_bucket(bucket_id)`, `delete_bucket(bucket_id)` (refused while not empty),
   `is_empty(bucket_id)`, `put(bucket_id, key, bytes)`, `get(bucket_id, key)`, `list(bucket_id,
-  prefix)`. The artifact store is a bucket of weft's own, keyed by digest.
+  prefix)`. The artifact store is a bucket of the runtime's own, keyed by digest.
 - Refusals: `NotEmpty`, `NameTaken`, `NotFound`, `QuotaExceeded`, `NotServed`, `Unavailable`.
 - Idempotency: keyed by `bucket_id` and `(bucket_id, key)`; an artifact `put` of an existing digest
   is a no-op.
@@ -407,11 +420,11 @@ the observation (pattern A) or "external" (pattern B).
   Degraded | Gone`.
 - Refusals: `KindNotServed`, `PlanNotServed`, `QuotaExceeded`, `NotServed`, `Unavailable`.
 - Serves: `ProvisionServiceInstance` .. `ReportRestoreFailed` (`weft:ess/7-services/catalog.yaml:1095-1754`).
-- Default adapter on every placement: weft itself. "weft runs on weft: a service instance is
-  translated into components of a formation owned by the system, on the same nodes, with the same
-  isolation and metering" (`weft:docs/domain-sketch.md:548-550`); the control plane reports "the instance's
+- Default adapter on every placement: the runtime itself. A service instance is translated into
+  components of a formation owned by the system, on the same nodes, with the same isolation and
+  metering (`weft:docs/domain-sketch.md:548-550`); the control plane reports "the instance's
   system formation running" (`weft:ess/7-services/catalog.yaml:1305-1306`). That adapter uses the node layer
-  through the scheduler and is weft's own translator code, not a platform adapter. A vendor adapter
+  through the scheduler and is the runtime's own translator code, not a platform adapter. A vendor adapter
   (a managed database of the cloud vendor) is an option of the `aws` placement only.
 
 ### C9 `network`: the private network of a formation
@@ -431,17 +444,18 @@ the observation (pattern A) or "external" (pattern B).
   `weft:ess/6-delivery/pipelines.yaml:660`), an outside service's token endpoint
   (`identity.ExchangeToken/outside-service-refused`, `weft:ess/5-runtime/identity.yaml:1101-1103`), telemetry
   sinks and notification targets (`weft:ess/5-runtime/observability.yaml:829`, `:1029`). They are the same
-  service wherever weft runs; weft reaches them through connectors, not through a placement adapter.
-- **`external:` branches over weft's own rows.** Many `external:` branches of `weft:ess/` read rows of
+  service wherever the runtime runs; it reaches them through connectors, not through a placement
+  adapter.
+- **`external:` branches over the runtime's own rows.** Many `external:` branches of `weft:ess/` read rows of
   another domain that a guard may not read (for example `weft:ess/3-resources/cluster.yaml:724-727`,
   `weft:ess/4-applications/workloads.yaml:2242-2253`, `weft:ess/5-runtime/scheduling.yaml:1160-1170`). The decider answers them
   from the store; no port.
 - **Cryptographic checks** (signatures of artifacts, attestations, identity documents:
-  `weft:ess/3-resources/artifacts.yaml:226`, `:338`, `weft:ess/5-runtime/secrets.yaml:880`): weft code over bytes it holds;
+  `weft:ess/3-resources/artifacts.yaml:226`, `:338`, `weft:ess/5-runtime/secrets.yaml:880`): code of the runtime over bytes it holds;
   the keys come from C6.
 - **Mutual TLS of the node session** (`weft:ess/5-runtime/nodes.yaml:768-771` and the eight branches like it):
-  weft's node channel, a later story (`weft:docs/implementation.md:22-24`).
-- **How weft itself is installed**: the control host's replicas (`ScaleControlPlane`,
+  the runtime's node channel, a later story (`weft:docs/implementation.md:22-24`).
+- **How the runtime itself is installed**: the control host's replicas (`ScaleControlPlane`,
   `weft:ess/1-infrastructure/infrastructure.yaml:599`), its store, its listener. The lowering of
   `weft:docs/domain-sketch.md:711-718` decides it per placement; `local` is "one process is control plane
   and worker; single-user access" (`:713`), and the control host is one binary
@@ -453,7 +467,7 @@ the observation (pattern A) or "external" (pattern B).
 operator brought, each with the runtime's daemon. `aws`: vendor APIs through connectors.
 `kubernetes`: the runtime's Kubernetes namespace driver for the node layer, the cluster's API
 through connectors.
-weft serves these adapters. "Built" marks the adapters of weft's first build; every other cell is
+A runtime serves these adapters. "Built" marks the adapters of the first build (§ 12); every other cell is
 designed, not built. A fifth placement, `memory`, serves every port in one process: the in-memory
 runtime of `epic:memory-runtime` (`docs/boundary.md` § In-memory runtime).
 
@@ -466,14 +480,14 @@ runtime of `epic:memory-runtime` (`docs/boundary.md` § In-memory runtime).
 | N5 `volumes` | not served (§ 10) | as local | as local | not served |
 | N6 `images` | kind `Snippet` only: the process runs on the root the runtime gives every exec | as local | as local | as local |
 | N7 `devices` | not served | not served | not served | not served |
-| C1 `machines` | a `weft-agent` process on this host beside the runtime's daemon, built (§ 12.3) | not served: the operator brings the host and records it with `ProvisionNode` (`weft:ess/1-infrastructure/infrastructure.yaml:930-932`) | an instance from a launch template per pool ("NodePools to EC2 launch templates", `weft:docs/domain-sketch.md:715`), through connectors | a `weft-agent` pod per node of the pool through the Kubernetes API (connectors provider, `connectors:README.md:270`); the cluster's own autoscaler owns its machines |
-| C2 `edge` | weft-edge on a loopback port | weft-edge on a host's public interface | a load balancer through connectors | a Service of type LoadBalancer or an Ingress |
+| C1 `machines` | a node agent process on this host beside the runtime's daemon, built (§ 12.3) | not served: the operator brings the host and records it with `ProvisionNode` (`weft:ess/1-infrastructure/infrastructure.yaml:930-932`) | an instance from a launch template per pool ("NodePools to EC2 launch templates", `weft:docs/domain-sketch.md:715`), through connectors | a node agent pod per node of the pool through the Kubernetes API (connectors provider, `connectors:README.md:270`); the cluster's own autoscaler owns its machines |
+| C2 `edge` | the runtime's edge on a loopback port | the runtime's edge on a host's public interface | a load balancer through connectors | a Service of type LoadBalancer or an Ingress |
 | C3 `dns` | names under `.localhost` only, proved by their form | the operator's DNS through connectors, or not served | the vendor's DNS through connectors | not served (the cluster's DNS operator) |
-| C4 `certificates` | a CA weft makes in the control host's state directory | ACME | the vendor's certificate service through connectors | a Certificate object of the cluster's issuer |
+| C4 `certificates` | a CA the runtime makes in the control host's state directory | ACME | the vendor's certificate service through connectors | a Certificate object of the cluster's issuer |
 | C5 `objects` | a directory under the control host's state directory | a directory on the control host; nodes fetch over the node channel | the vendor's object store ("buckets to S3", `weft:docs/domain-sketch.md:715`) | an object store through connectors |
 | C6 `secret-store` | `ClusterStore`: an encrypted file in the control host's state directory | `ClusterStore` | `ClusterStore`, or `ExternalVault` = the vendor's secret service | "Secret -> Secret from the backend" (`weft:docs/domain-sketch.md:718`) |
 | C7 `zone-volumes` | the node's N5 (one host is one zone) | not served | "volumes to EBS" (`weft:docs/domain-sketch.md:715`) | "volume -> PVC" (`weft:docs/domain-sketch.md:717`) |
-| C8 `managed-services` | weft on its own nodes | same | same, or the vendor's managed database | same |
+| C8 `managed-services` | the runtime on its own nodes | same | same, or the vendor's managed database | same |
 | C9 `network` | not served (needs N4) | not served (needs N4 and a network between hosts) | the vendor's private network and its security groups | "Link -> NetworkPolicy" (`weft:docs/domain-sketch.md:716`) |
 
 ## 9. How the specification declares the ports
@@ -515,11 +529,11 @@ placement.
 
 ### Spec changes proposed
 
-S1-S5 name weft's `ess/` at `6798e7d`. S1 (a setting of weft's control host) and S2 (grants of
-weft's ControlPlane) stay weft's. S3 (the node of a refused machine), S4 (port names in
+S1-S5 name the source specification `weft:ess/` at `6798e7d`. S1 (a setting of the control host)
+and S2 (grants of the ControlPlane) stay in the source repository. S3 (the node of a refused machine), S4 (port names in
 `external:` texts) and S5 (a step block per port) land in the cloudspec block each named domain
-moves to (`blocks/`, `epic:realization`); a line in a file that stays in weft (`node.yaml`,
-`nodes.yaml`, weft's components; `docs/boundary.md` § Domains) stays weft's.
+moves to (`blocks/`, `epic:realization`); a line in a file that stays in the source repository (`node.yaml`,
+`nodes.yaml`, its components; `docs/boundary.md` § Domains) stays there.
 
 - **S1. The placement a control host serves.**
   - `weft:ess/components.yaml`, component `weft-control`: add
@@ -566,7 +580,7 @@ acknowledged with `tools/check-spec-diff.sh --acknowledge` (`weft:AGENTS.md` § 
 
 ### ESS gaps (for the ESS maintainers; continue `weft:docs/ess-gaps.md` at 26)
 
-Numbered as in weft's list; `docs/boundary.md` § ESS names them E7-E10. cloudspec's blocks need
+Numbered as in `weft:docs/ess-gaps.md`; `docs/boundary.md` § ESS names them E7-E10. cloudspec's blocks need
 the same four.
 
 - **26. A component cannot declare a port.** Wanted: a component key, for example
@@ -592,8 +606,8 @@ the same four.
 
 ## 10. Runtime gaps
 
-What the node-layer ports require of the runtime beyond what § 8 marks built, ordered by weft's
-first need. Each is a requirement on whatever runtime serves the node layer, named by its port.
+What the node-layer ports require of the runtime beyond what § 8 marks built, ordered by first
+need. Each is a requirement on whatever runtime serves the node layer, named by its port.
 
 1. **A long-lived, supervised process from a root filesystem, on the host driver** (N3). First need:
    every instance that does not end within an exec's bounds: any `Service` replica, and the next
@@ -603,8 +617,8 @@ first need. Each is a requirement on whatever runtime serves the node layer, nam
    checks, links.
 3. **A per-instance local endpoint** (N4): a socket the node agent serves inside each exec's network
    namespace, from which the agent learns which instance called (`weft:ess/5-runtime/node.yaml:568-571`).
-4. **A secret value the consumer gives one run at its start** (C6 delivery through N3): weft
-   delivers per-instance values at start (`weft:docs/domain-sketch.md:425`).
+4. **A secret value the consumer gives one run at its start** (C6 delivery through N3): the
+   runtime delivers per-instance values at start (`weft:docs/domain-sketch.md:425`).
 5. **Images from an artifact without a container daemon** (N6): a root filesystem from a
    content-addressed archive, digest observed.
 6. **A read-write volume mounted into an exec or workload** (N5).
@@ -631,152 +645,77 @@ first need. Each is a requirement on whatever runtime serves the node layer, nam
 - Whether the Kubernetes provider writes pods or StatefulSets is unverified: its operations are
   restricted by resource kind (`connectors:README.md:270`).
 
-## 12. The first build (weft)
+## 12. The first build
 
-The cheapest, most local, least distributed build: three ports in code (N1 `exec`, N2
-`node-facts`, C1 `machines`), each with its `local` adapter only. Every other port stays a design.
-The acceptance of weft's epic is met by these three: the control host and the node reach the place only
-through ports; a test holds the boundary; with placement `local` a pool's node is made by the
-machines port and joins on its own (`weft:.engineering/planning/epic/platform-ports.md`, § Acceptance).
+The cheapest, most local, least distributed build of a runtime serves three ports in code, N1
+`exec`, N2 `node-facts` and C1 `machines`, each with its `local` adapter only; every other port
+stays a design. With it the control host and the node reach the place only through ports, a test
+holds that boundary, and with placement `local` a pool's node is made by the machines port and
+joins on its own. This section states what that build requires of the runtime; its stories live in
+the planning store of the runtime that implements it, and the runtime gaps of § 10 go to the
+maintainers of the node layer.
 
-### 12.1 The crate
+### 12.1 The adapters in one place
 
-`product/cloud/crates/weft-platform` (workspace member by `weft:Cargo.toml:3`):
+- One module of the runtime declares the shared refusals (§ 3.4), the node ports `exec` and
+  `node-facts` with their types (a process, a host file, limits, the exit, the states of a run,
+  the node's facts) and the cloud port `machines` with its types (a machine request, a machine
+  state). It depends on no generated code, so it builds before synthesis.
+- Its local adapters are the only code that names the place's SDK or starts a node process.
+- The ports are synchronous; an adapter that talks to an asynchronous place keeps its own
+  executor.
 
-- `src/lib.rs`: the shared refusals (§ 3.4).
-- `src/node.rs`: traits `Exec` and `NodeFacts`, and their types (`Process`, `HostFile`, `Limits`,
-  `Exited`, `ExecState`, `NodeFacts`).
-- `src/cloud.rs`: trait `Machines` and its types (`MachineRequest`, `MachineState`).
-- `src/local/`: the local adapters, the only place that names the runtime's SDK or starts a node
-  process: one module for the runtime (`Exec`, `NodeFacts`) and `machines.rs` (`Machines`).
-- `src/bin/weft-probe.rs`: moved from `weft:product/cloud/crates/weft-agent/src/bin/weft-probe.rs`, the confinement test's
-  probe (`CARGO_BIN_EXE_weft-probe` is only set for the tests of the crate that builds it).
-- `tests/main.rs`: modules `exec` (the confine tests, moved), `machines`, `boundary`.
-- Dependencies: the runtime's SDK crate (moved from `weft:product/cloud/crates/weft-agent/Cargo.toml:29`, same rev),
-  `tokio`, `serde_json`, `libc`. No dependency on `weft-impl` or on generated code, so it builds
-  without `target/generated/`.
+### 12.2 Confinement behind the node-layer ports
 
-The traits are synchronous: `weft-agent` is a blocking program (`weft:product/cloud/crates/weft-agent/src/agent.rs:107-164`), and
-the adapter of the runtime keeps its own current-thread async executor, as `weft:product/cloud/crates/weft-agent/src/agent.rs:208-219` does today.
-
-### 12.2 `confine.rs` behind the node-layer ports
-
-- `weft:product/cloud/crates/weft-agent/src/confine.rs` moves into the runtime's module under
-  `product/cloud/crates/weft-platform/src/local/` unchanged in behaviour; `Confine` implements
-  `Exec`.
-- `weft:product/cloud/crates/weft-agent/src/agent.rs:200-227` (`isolation_facts`, the second direct SDK call) and `weft:product/cloud/crates/weft-agent/src/agent.rs:194-198`
-  (`capacity`) move into the same adapter as `NodeFacts`.
-- `agent::run` takes `&dyn Exec` and `&dyn NodeFacts`; `main.rs` builds the local adapter from
-  the argument that names the runtime's socket. The agent's arguments do not change
-  (`weft:product/cloud/crates/weft-agent/src/agent.rs:56-57`).
-- `weft-agent`'s manifest drops the runtime's SDK crate and depends on `weft-platform`.
-- `story:skeleton-node-run-assignment` (draft) starts its instance process "through `confine`"; after
-  this move it calls the `Exec` port. Its acceptance does not change.
+- The code that confines one process serves `exec`, unchanged in behaviour; the code that reads
+  the node's capacity and isolation facts serves `node-facts`.
+- The node agent takes the two ports, not the place's SDK; its arguments do not change.
+- A process an instance starts on the first path runs through `exec`.
 
 ### 12.3 The local machines adapter
 
-- Configured with the `weft-agent` binary, the control host's URL, a state directory
-  (`<state file>.machines/`), and the supply of the runtime's daemon: `Socket(path)`, a daemon
-  that already serves (the tests: the socket weft's test-setup hook under `weft:tools/test-setup.d/`
-  exports, so no test starts a daemon), or `Start(daemon binary)`, which starts one daemon of the
-  runtime for the host the way the setup hook does (a transient user unit with `Delegate=yes`)
-  when none answers at the socket in the state directory.
-- One daemon per host, shared by the host's nodes.
-- `make(request)`: when `observe(node_id)` answers `Running`, answer it; else start
-  `weft-agent --control <url> --node-id <id> --join-token <token> --report
-  <state dir>/<node id>/report.jsonl` with the runtime's socket (the arguments of `weft:product/cloud/crates/weft-agent/src/agent.rs:56-57`), stdin closed, stderr to
-  `<state dir>/<node id>/agent.log`, with `PR_SET_PDEATHSIG` so it ends with the control host;
-  write its PID to `<state dir>/<node id>/pid`. The token is passed on the command line only, never
-  written to the state directory.
-- `observe(node_id)`: `Running` when the PID lives and `/proc/<pid>/cmdline` holds `--node-id
-  <id>`; `Gone` otherwise.
-- `remove(node_id)`: `SIGTERM`, then `SIGKILL` after 2 s, reap, delete the directory; `Absent`
-  when nothing runs.
-- `weft-testkit`'s `NodeAgent::start_at` (`weft:product/cloud/crates/weft-testkit/src/node_agent.rs:58-83`) starts its agent
-  through this adapter, so the tests that start agents today keep their text.
+- Configured with the node agent's binary, the control host's URL, a state directory, and the
+  supply of the place's daemon: a socket of a daemon that already serves (in tests, the one daemon
+  of the test run, so no test starts one), or a binary from which it starts one daemon for the
+  host when none answers at the socket in its state directory. One daemon per host, shared by the
+  host's nodes.
+- `make(request)`: when `observe(node_id)` answers `Running`, answer that machine; else start the
+  node agent for the node with its join token, stdin closed, its log and its report in the node's
+  directory under the state directory, ending with the control host; write its process ID there.
+  The token is passed on the command line only, never written to the state directory.
+- `observe(node_id)`: `Running` when the process lives and its command line names the node;
+  `Gone` otherwise.
+- `remove(node_id)`: terminate, kill after 2 s, reap, delete the node's directory; `Absent` when
+  nothing runs.
+- The tests that start node agents start them through this adapter and keep their text.
 
 ### 12.4 A pool's node, made and joined
 
-- `weft-bin` takes `--machines local --node-agent <path>` and the runtime's socket; without
-  `--machines` it makes no machine. The steps act only on clouds whose placement is `Local`, read
-  from the view `weft.infrastructure.Clouds`; S1 later replaces that constant with the control
-  host's `--placement`. `Host::tick`
-  (`weft:product/cloud/crates/weft-bin/src/lib.rs:235`) runs the C1 steps after the existing steps, under the
-  same lock.
-- `weft-controllers` adds `src/machines.rs` with the steps `pool-scale`, `pool-machines` and
-  `gone-machines` of § 6 C1, sending through `send` (`weft:product/cloud/crates/weft-controllers/src/lib.rs:82-99`) as
-  ControlPlane; it needs S2's grants.
-- The walking skeleton's tests run the control host without `--machines`, so
-  `story:skeleton-end-to-end` and `story:skeleton-conformance-suite` keep their path: the
-  end-to-end test sends `ProvisionPoolNode` and starts its agent itself (through 12.3); the
-  conformance target starts `weft-bin` without `--machines`, so no scenario makes a machine (one line
-  in that story's context). `skeleton-end-to-end` creates its cloud with placement `Hosts`
-  (`weft:product/cloud/crates/weft-testkit/src/steps.rs:28-36`), which the local adapter does not step.
-- The new test: a control host with `--machines local`, then `CreateCloud
-  {placement: Local, access_mode: SingleUser, control_plane: {replicas: 1}}` (the only combination
-  `CreateCloud` accepts for `Local`, `weft:ess/1-infrastructure/infrastructure.yaml:519-539`), `DeclareZone`,
-  `CreateNodePool {min_size: 1}`; it reads the pool's node `Ready` in `weft.infrastructure.Nodes`,
-  and sends neither `ProvisionPoolNode` nor starts an agent.
+- The control host makes machines only when told to (a flag naming the local machines adapter
+  and the node agent); without it it makes no machine. The steps act only on clouds whose
+  placement the control host serves (S1). The steps `pool-scale`, `pool-machines` and
+  `gone-machines` of § 6 C1 run after the control host's existing steps, under the same lock, as
+  ControlPlane with S2's grants.
+- Tests that start their own agents run the control host without the flag and keep their path.
+- The test of this build: a control host with local machines, a cloud of placement `Local`
+  (single user, one control plane replica), a zone, a pool with `min_size: 1`; it reads the pool's
+  node `Ready` in `Nodes` and sends neither `ProvisionPoolNode` nor starts an agent. A control host
+  without the flag makes no node for the same commands.
 
 ### 12.5 The boundary test
 
-`product/cloud/crates/weft-platform/tests/main.rs`, module `boundary`. It reads files only, no build:
+A test reads the runtime's files, with no build:
 
-- Allowed: `product/cloud/crates/weft-platform/src/local/` and `product/cloud/crates/weft-platform/tests/`.
-- Fails when a `Cargo.toml` under `product/` other than `product/cloud/crates/weft-platform/Cargo.toml`
-  names the runtime's SDK crate.
-- Fails when a `.rs` file under `product/` outside the allowed paths names the runtime's SDK.
-- Fails when a `.rs` file under `product/` outside the allowed paths calls `Command::new` and names
-  `weft-agent`, the runtime's daemon binary, `node_agent_binary` or `WEFT_AGENT`.
-- Each rule has a fixture tree that holds one violation (`tests/fixtures/boundary/fail-*`) on which
-  the check fails, and the repository tree, on which it passes.
-- Not covered and allowed: weft's test-setup hook under `weft:tools/test-setup.d/`, a test-run fixture outside
-  `product/` that starts the one daemon of a test run (the organization's agent rules, § Tests stay fast).
+- It fails when a manifest other than the adapters' names the place's SDK, when a source file
+  outside the adapters and their tests names the SDK, and when such a file starts the node agent
+  or the place's daemon.
+- Each rule has a fixture tree that holds one violation, on which the test fails; it passes on
+  the runtime's tree.
+- The setup step that starts the one daemon of a test run lies outside the checked tree.
 
 ### 12.6 Budget
 
 Every test of the first build is timed before it is added; one over 5 s is named with its time.
-The pool-node test starts one control host and one agent beside the setup hook's daemon; its bound
-is 60 s, and it reads `Ready` within 10 s. No test starts a daemon of the runtime of its own except
-one test of `Start` in `ports-local-machines`, whose time is named in that story's report.
-
-## 13. Stories of weft's epic
-
-`depends_on` names stories of this list; "runtime gap N" names a gap of § 10.
-
-### The first build
-
-| Slug | Title | Acceptance | Scope | Depends on |
-|---|---|---|---|---|
-| `ports-node-exec-facts` | The `weft-platform` crate with the `exec` and `node-facts` ports; `confine` moves behind them | `product/cloud/crates/weft-platform/Cargo.toml` is the one manifest under `product/` that names the runtime's SDK crate, and the moved confine tests and `weft-agent`'s join tests pass in `slot task check`. | `product/cloud/crates/weft-platform/` (new), `weft:product/cloud/crates/weft-agent/` (`Cargo.toml`, `src/agent.rs`, `src/main.rs`, `src/lib.rs`, `src/confine.rs` removed, `src/bin/weft-probe.rs` moved, `tests/main.rs`), `Cargo.lock` | none |
-| `ports-local-machines` | The `machines` port with its local adapter: a node is a `weft-agent` process beside this host's daemon of the runtime | A second `make` for a running node starts no second process and answers the same machine; `observe` answers `Running` while the agent lives and `Gone` after `remove`; `weft-testkit`'s agents start through the adapter and the join tests pass unchanged. | `product/cloud/crates/weft-platform/src/cloud.rs`, `src/local/machines.rs`, `tests/main.rs` module `machines`; `weft:product/cloud/crates/weft-testkit/src/node_agent.rs`, `Cargo.toml` | `ports-node-exec-facts` |
-| `ports-boundary-test` | A test fails when code outside an adapter calls the runtime's SDK or starts a node process | The module `boundary` passes on the repository tree and fails on each of its `fail-*` fixture trees (a manifest, an SDK path, a node start). | `product/cloud/crates/weft-platform/tests/main.rs` module `boundary`, `tests/fixtures/boundary/` | `ports-node-exec-facts`, `ports-local-machines` |
-| `ports-local-pool-node` | With placement local, a pool's node is made by the `machines` port and joins on its own | A control host with `--machines local` reads the node of a pool created with `min_size: 1` `Ready` in `weft.infrastructure.Nodes` within 10 s, the test having sent no `ProvisionPoolNode` and started no agent; a control host without `--machines` makes no node for the same commands. | `weft:ess/9-actors/actors.yaml` and `weft:ess/components.yaml` (S2), `weft:quality/spec-diff-acknowledgements.json`, `product/cloud/crates/weft-controllers/src/machines.rs`, `src/lib.rs`, `tests/main.rs`; `weft:product/cloud/crates/weft-bin/src/main.rs`, `src/lib.rs`; `weft:product/cloud/crates/weft-testkit/src/lib.rs`, `tests/main.rs` module `local_pool` | `ports-local-machines` |
-| `ports-machines-remove` | A node that is gone loses its machine; a machine without a node is removed | After `RemoveNode` of a node the local adapter made, its agent process has ended by the next tick; an agent the adapter started for a node id the store does not hold ends on the next tick. | `product/cloud/crates/weft-controllers/src/machines.rs`, `tests/main.rs` | `ports-local-pool-node` |
-
-### The specification
-
-| Slug | Title | Acceptance | Scope | Depends on |
-|---|---|---|---|---|
-| `ports-spec-placement` | weft-control declares the placement it serves; `CreateCloud` refuses another (S1) | A control host started with `--placement local` answers `CreateCloud {placement: Hosts}` with `placement-not-served` and `CreateCloud {placement: Local, access_mode: SingleUser, replicas 1}` with `created`. | `weft:ess/components.yaml`, `weft:ess/1-infrastructure/infrastructure.yaml`, `weft:quality/spec-diff-acknowledgements.json`, `weft:product/cloud/crates/weft-impl/src/context/decider.rs`, `weft:product/cloud/crates/weft-bin/src/main.rs`, `product/cloud/crates/weft-controllers/src/machines.rs` (the `Local` constant of § 12.4 becomes the served placement) | `ports-local-pool-node` |
-| `ports-spec-machine-failed` | A machine the place refused is recorded and the node goes (S3) | When the local adapter answers `CapacityExhausted`, the step sends `RecordNodeMachineFailed`, the node reads `Gone`, and the pool step provisions no node past `max_size`. | `weft:ess/1-infrastructure/infrastructure.yaml`, `weft:ess/9-actors/actors.yaml`, `weft:ess/components.yaml`, `weft:product/cloud/crates/weft-impl/src/behaviours/`, `product/cloud/crates/weft-controllers/src/machines.rs` | `ports-machines-remove` |
-| `ports-spec-port-names` | Every `external:` branch a port answers names its port, and a check holds it (S4) | `tools/check-ports.sh` passes on the tree and fails on a fixture whose `external:` names a port outside § 2. | the eight `external:` lines of S4, `tools/check-ports.sh`, `weft:tools/check.d/`, a fixture directory | none |
-| `ports-spec-step-block` | `weft:ess/components.yaml` lists every port step with its gap view and recording command (S5) | `tools/check-ports.sh` fails when a step line names a view or command that `weft:ess/` does not declare, and passes on the tree. | `weft:ess/components.yaml`, `weft:ess/9-actors/actors.yaml`, `tools/check-ports.sh` | `ports-spec-port-names` |
-| `ports-ess-gaps` | ESS gaps 26-29 filed with the ESS maintainers | `weft:docs/ess-gaps.md` lists gaps 26-29, each with the id of the story in ESS's planning store. | `weft:docs/ess-gaps.md` | none |
-| the story of the runtime gaps | The runtime gaps of § 10 handed to the maintainers of the runtime weft uses | Each gap of § 10 names a story id in that runtime's planning store or its maintainers' recorded answer. | § 10 of this document | none |
-
-### Designed, not built
-
-| Slug | Title | Acceptance | Scope | Depends on |
-|---|---|---|---|---|
-| `ports-node-workloads-local` | The `workloads` port on the runtime's long-lived workloads | A `Service` instance whose process runs until stopped reads `Running`, and `nodes.Stop` ends it. | `product/cloud/crates/weft-platform/src/node.rs`, the runtime's module in `src/local/`, `weft:product/cloud/crates/weft-agent/` | `ports-node-exec-facts`, runtime gap 1 |
-| `ports-node-endpoints-local` | The `endpoints` port: backends, checks and the local endpoint | An HTTP check of an instance's port passes through the port, and the edge forwards a request to it. | same crates | `ports-node-workloads-local`, runtime gaps 2, 3 |
-| `ports-node-images-local` | The `images` port: artifact bytes to a root filesystem | An `Image` artifact whose bytes do not match its digest is recorded `RecordArtifactRejected`. | same crates | `ports-cloud-objects-local`, runtime gap 5 |
-| `ports-node-volumes-local` | The `volumes` port: node-local volumes | A volume written by one instance is read by the next instance it is attached to. | same crates | `ports-node-workloads-local`, runtime gap 6 |
-| `ports-cloud-objects-local` | The `objects` port: buckets and the artifact store in a directory | `DeleteBucket` of a bucket that holds an object answers `not-empty`; an empty one is deleted. | `product/cloud/crates/weft-platform/src/cloud.rs`, `src/local/` | `ports-spec-step-block` |
-| `ports-cloud-secret-store-local` | The `secret-store` port: `ClusterStore` and signing keys | A value added with `AddSecretVersion` is delivered once at start and appears in no log line. | same | `ports-spec-port-names` |
-| `ports-cloud-edge-local` | The `edge` port: weft-edge on a loopback listener | A request to the listener with a route's host reaches a ready backend. | same, `weft:product/cloud/crates/weft-bin/` | `ports-node-endpoints-local` |
-| `ports-cloud-dns-certificates-local` | `dns` for `.localhost` names and `certificates` from a local CA | `AddEndpoint` of a `.localhost` host is accepted and another host refused `host-not-verified`; the endpoint's certificate is recorded issued. | same | `ports-cloud-edge-local` |
-| `ports-hosts-adapters` | Adapters of the `hosts` placement | A host the operator recorded with `ProvisionNode` joins over the network with its token and runs an instance. | `product/cloud/crates/weft-platform/src/hosts/` | `ports-spec-placement` |
-| `ports-aws-adapters` | Adapters of the `aws` placement through connectors | A pool's node is made as an instance through connectors and joins. | `product/cloud/crates/weft-platform/src/aws/` | `ports-spec-placement`, § 11 |
-| `ports-kubernetes-adapters` | Adapters of the `kubernetes` placement | A pool's node is made as a `weft-agent` pod through connectors, joins, and runs an exec on the namespace driver. | `product/cloud/crates/weft-platform/src/kubernetes/` | `ports-spec-placement`, runtime gap 11, § 11 |
+The pool-node test starts one control host and one agent beside the test run's daemon; its bound
+is 60 s, and it reads `Ready` within 10 s. No test starts a daemon of the place of its own, but one
+test of the adapter that starts a daemon, whose time is named in its report.

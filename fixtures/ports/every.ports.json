@@ -1,0 +1,354 @@
+{
+  "architecture": "every",
+  "ports": [
+    {
+      "port": "exec",
+      "id": "N1",
+      "operations": [
+        "run"
+      ],
+      "needed_by": [
+        {
+          "part": "hello",
+          "field": "kind"
+        },
+        {
+          "part": "hello",
+          "field": "shape"
+        },
+        {
+          "part": "pinned",
+          "field": "kind"
+        },
+        {
+          "part": "pinned",
+          "field": "shape"
+        },
+        {
+          "part": "broken",
+          "field": "kind"
+        },
+        {
+          "part": "helper",
+          "field": "shape"
+        },
+        {
+          "part": "daemon",
+          "field": "checks"
+        },
+        {
+          "part": "refresh",
+          "field": "shape"
+        }
+      ]
+    },
+    {
+      "port": "workloads",
+      "id": "N3",
+      "operations": [
+        "start",
+        "stop",
+        "restart",
+        "pause",
+        "resume",
+        "checkpoint",
+        "observe",
+        "list"
+      ],
+      "needed_by": [
+        {
+          "part": "api",
+          "field": "shape"
+        },
+        {
+          "part": "web",
+          "field": "kind"
+        },
+        {
+          "part": "rules",
+          "field": "kind"
+        },
+        {
+          "part": "daemon",
+          "field": "shape"
+        },
+        {
+          "part": "nightly",
+          "field": "shape"
+        },
+        {
+          "part": "tuned",
+          "field": "shape"
+        },
+        {
+          "part": "moved",
+          "field": "shape"
+        },
+        {
+          "part": "homed",
+          "field": "shape"
+        },
+        {
+          "part": "plain",
+          "field": "shape"
+        },
+        {
+          "part": "named",
+          "field": "shape"
+        },
+        {
+          "part": "raised",
+          "field": "shape"
+        },
+        {
+          "part": "unowned",
+          "field": "shape"
+        },
+        {
+          "part": "boxed",
+          "field": "shape"
+        },
+        {
+          "part": "bare",
+          "field": "shape"
+        },
+        {
+          "part": "keyed",
+          "field": "shape"
+        },
+        {
+          "part": "activated",
+          "field": "shape"
+        }
+      ]
+    },
+    {
+      "port": "endpoints",
+      "id": "N4",
+      "operations": [
+        "expose",
+        "withdraw",
+        "tunnel",
+        "local_endpoint",
+        "allow_egress"
+      ],
+      "needed_by": [
+        {
+          "part": "api",
+          "field": "ports"
+        },
+        {
+          "part": "daemon",
+          "field": "ports"
+        },
+        {
+          "part": "plain",
+          "field": "ports"
+        },
+        {
+          "part": "activated",
+          "field": "ports"
+        }
+      ]
+    },
+    {
+      "port": "volumes",
+      "id": "N5",
+      "operations": [
+        "create",
+        "attach",
+        "detach",
+        "snapshot",
+        "delete",
+        "observe"
+      ],
+      "needed_by": [
+        {
+          "part": "data",
+          "field": "per"
+        }
+      ]
+    },
+    {
+      "port": "images",
+      "id": "N6",
+      "operations": [
+        "prepare",
+        "release",
+        "observe"
+      ],
+      "needed_by": [
+        {
+          "part": "api",
+          "field": "image"
+        },
+        {
+          "part": "web",
+          "field": "package"
+        }
+      ]
+    },
+    {
+      "port": "machines",
+      "id": "C1",
+      "operations": [
+        "make",
+        "remove",
+        "observe",
+        "list"
+      ],
+      "needed_by": [
+        {
+          "part": "leased",
+          "field": "placement"
+        },
+        {
+          "part": "pooled",
+          "field": "placement"
+        }
+      ]
+    },
+    {
+      "port": "edge",
+      "id": "C2",
+      "operations": [
+        "publish",
+        "withdraw",
+        "observe"
+      ],
+      "needed_by": [
+        {
+          "part": "web-entry",
+          "field": "kind"
+        },
+        {
+          "part": "api",
+          "field": "border"
+        },
+        {
+          "part": "payments",
+          "field": "border"
+        }
+      ]
+    },
+    {
+      "port": "dns",
+      "id": "C3",
+      "operations": [
+        "challenge",
+        "verify",
+        "upsert",
+        "remove",
+        "observe"
+      ],
+      "needed_by": [
+        {
+          "part": "web-entry",
+          "field": "layer"
+        }
+      ]
+    },
+    {
+      "port": "certificates",
+      "id": "C4",
+      "operations": [
+        "issue",
+        "observe",
+        "retire"
+      ],
+      "needed_by": [
+        {
+          "part": "web-entry",
+          "field": "layer"
+        }
+      ]
+    },
+    {
+      "port": "secret-store",
+      "id": "C6",
+      "operations": [
+        "probe",
+        "put",
+        "get",
+        "disable",
+        "create_key",
+        "sign",
+        "public_key"
+      ],
+      "needed_by": [
+        {
+          "part": "api",
+          "field": "environment"
+        },
+        {
+          "part": "api",
+          "field": "secret_files"
+        },
+        {
+          "part": "api",
+          "field": "secrets"
+        },
+        {
+          "part": "keyed",
+          "field": "environment"
+        }
+      ]
+    },
+    {
+      "port": "managed-services",
+      "id": "C8",
+      "operations": [
+        "provision",
+        "change_plan",
+        "move_engine",
+        "deprovision",
+        "backup",
+        "restore",
+        "observe"
+      ],
+      "needed_by": [
+        {
+          "part": "rules",
+          "field": "needs"
+        },
+        {
+          "part": "queue",
+          "field": "block"
+        }
+      ]
+    },
+    {
+      "port": "network",
+      "id": "C9",
+      "operations": [
+        "join",
+        "allow",
+        "revoke",
+        "resolve",
+        "egress_policy"
+      ],
+      "needed_by": [
+        {
+          "part": "api",
+          "field": "egress"
+        },
+        {
+          "part": "nightly",
+          "field": "egress"
+        },
+        {
+          "part": "hello",
+          "field": "links[0].to"
+        },
+        {
+          "part": "daemon",
+          "field": "links[1].to"
+        },
+        {
+          "part": "daemon",
+          "field": "links[2].to"
+        }
+      ]
+    }
+  ]
+}

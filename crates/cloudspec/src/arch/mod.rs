@@ -237,6 +237,10 @@ pub struct FileReport {
     /// ([`binding::RULES`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub not_run: Option<Vec<&'static str>>,
+    /// On an architecture: the runtime ports it needs, as `cloudspec ports` answers them
+    /// (`src/runtime.rs`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ports: Option<Vec<crate::runtime::Needed>>,
 }
 
 impl FileReport {
@@ -258,6 +262,7 @@ impl FileReport {
             load: None,
             binding: None,
             not_run: None,
+            ports: None,
         }
     }
 
@@ -686,6 +691,9 @@ pub fn report_against(
     if binding.is_none() && r.error.is_none() && str_at(doc, &["format"]) == Some(DOCUMENT) {
         r.not_run = Some(binding::RULES.to_vec());
     }
+    if r.error.is_none() && str_at(doc, &["format"]) == Some(DOCUMENT) {
+        r.ports = Some(crate::runtime::derive(doc, binding.map(|(_, b)| b)));
+    }
     r
 }
 
@@ -746,6 +754,7 @@ fn report_of(file: &str, doc: &Value, strict: bool, with: With) -> FileReport {
         load: None,
         binding: None,
         not_run: None,
+        ports: None,
     }
 }
 
