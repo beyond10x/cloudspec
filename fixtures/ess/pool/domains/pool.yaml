@@ -1,0 +1,20 @@
+domain: example.pool
+
+summary: >-
+  A queue of jobs: a job is submitted, then taken by a worker.
+
+naming:
+  wire: pool
+  display: Pool
+
+entities:
+  - name: example.pool.Job
+    identity: example.pool.JobId
+    fields:
+      - {name: state, type: Text}
+
+commands:
+  - name: example.pool.SubmitJob
+    summary: Submit a job to the queue.
+  - name: example.pool.TakeJob
+    summary: Take the oldest queued job.

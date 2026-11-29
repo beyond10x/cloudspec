@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ledger-system-d4e8894b0890-0
+  namespace: ci
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: ledger
+  annotations:
+    cloudspec/part: ledger
+    cloudspec/source-format: cloudspec-architecture/2
+    cloudspec/source-digest: sha256:448af840b2905c54a6d90250767f442d8fba3763a14e745e7f725874b5853f37
+    cloudspec/source-path: parts.ledger
+    cloudspec/system-files-digest: sha256:d4e8894b08909993f4b10e28ecce4e41b53da1c7e907e274944265e23d3f0112
+immutable: true
+data:
+  0000-system.yaml: |
+    format: ess/37
+    system: ledger
+    version: v1
+
+    summary: >-
+      Made-up system files of the tests of generate kubernetes: the whole system ledger, which the
+      part ledger of architectures/ess-system.yaml runs.
+
+    domains:
+      - ledger.entries

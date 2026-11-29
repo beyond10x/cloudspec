@@ -118,8 +118,9 @@ new code is written before the specification of what it implements.
   `task check:format` fails when `blocks/`, the table or the ports changed since, so a change of
   `blocks/` runs `task format` in the same change.
   `reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json> --out
-  <dir> [--source-base <url>]` (`src/reference.rs`) writes the building-block reference of the
-  site: one Markdown page per layer directory of `blocks/` and an index, each block with its
+  <dir> [--source-base <url>] [--page-bound <elements>]` (`src/reference.rs`) writes the
+  building-block reference of the site: one Markdown page per layer directory of `blocks/` (more
+  for a layer over the page bound, § Documents) and an index, each block with its
   kinds and their fields (from `format.json`), actors, entities with fields, types, lifecycle
   states and moves, commands with actor and outcomes, events, types and views (from the compiled
   IR), each contract with its kinds, operations, guarantees and KPIs. It refuses, writing
@@ -177,6 +178,9 @@ new code is written before the specification of what it implements.
   `<case>/<stem>.yaml` with `<stem>.coverage.json`, and the
   `--binding` files of the bundles, `<name>.binding.yaml`: the runtime of role
   `agent-runtime`, an `image_build` provider with its built images, the target's registry),
+  `ess/` (the bindings `directory.binding.yaml` and `artifact.binding.yaml` of
+  `architectures/ess-system.yaml` for `generate kubernetes`, and the made-up system files
+  `pool/` and `ledger/` the first names, relative to it),
   `kubernetes/` (golden manifests, `<case>/` with `<case>.coverage.json` beside; `broken/<case>/`, the
   files that, laid over `refs/` and its coverage, make one
   refusal of the check),
@@ -283,7 +287,14 @@ path or a field below is a change for metaspec too.
   with its `.binding.yaml` where one exists, drawn by `cloudspec render html` and embedded).
   `scripts/site.sh` makes both into `website/generated/`, which git ignores: they are made anew
   from the sources on every build, so they cannot go stale and a change of `blocks/` needs no
-  second step. A block or contract changes its page by changing its source. The landing page and
+  second step. A block or contract changes its page by changing its source. No page of the
+  reference holds more than `PAGE_BOUND` elements (`crates/cloudspec/src/reference.rs`, counted as
+  the site renders the Markdown): a larger layer fills `<N>-<layer>.md`, then `<N>-<layer>-2.md`
+  and on, an entry split between its blocks with its headings repeated and each page opening with
+  links to every block of the layer, so a new block adds a page instead of growing one, and the UI
+  check's time per page stays flat. Inside a block's entry its own names are written without its
+  domain, which the entry names at its top, and an entity's fields and moves are each one line of
+  code spans (`name: type`, as a command's input), not a table: one element a field. The landing page and
   `docs/getting-started.md` embed one drawing each (`journeys`, `minimal`) by its URL
   `<baseUrl>architectures/<name>`.
 - `task site` (`slot --timeout 20m task site`) runs `scripts/site.sh`: the generated pages, then

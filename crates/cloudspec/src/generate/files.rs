@@ -317,7 +317,7 @@ pub fn served(
 
 /// The ConfigMap key of the `i`-th file (by path): its index, then the path with `/` as `.` and
 /// any character a key does not take as `_`.
-fn key(i: usize, path: &str) -> String {
+pub(super) fn key(i: usize, path: &str) -> String {
     let tail: String = path
         .chars()
         .map(|c| match c {

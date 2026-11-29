@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pool
+  namespace: ci
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: pool
+  annotations:
+    cloudspec/part: pool
+    cloudspec/source-format: cloudspec-architecture/2
+    cloudspec/source-digest: sha256:448af840b2905c54a6d90250767f442d8fba3763a14e745e7f725874b5853f37
+    cloudspec/source-path: parts.pool
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pool
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: pool
+      annotations:
+        cloudspec/part: pool
+        cloudspec/source-format: cloudspec-architecture/2
+        cloudspec/source-digest: sha256:448af840b2905c54a6d90250767f442d8fba3763a14e745e7f725874b5853f37
+        cloudspec/source-path: parts.pool
+        cloudspec/ess-repository: https://git.example/example/pool.git
+        cloudspec/ess-ref: 4b8d47c0e1f2a3b4c5d6e7f8091a2b3c4d5e6f70
+        cloudspec/ess-path: spec
+        cloudspec/ess-domain: pool
+        cloudspec/system-files-digest: sha256:569f54b78661c720f82858614928d8ab2d1a4d90c00a9300204629fb352bcb08
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: pool
+        image: registry.example/ess-runtime@sha256:00000000000000000000000000000000000000000000000000000000000000e5
+        ports:
+        - containerPort: 8080
+        env:
+        - name: CLOUDSPEC_ESS_SYSTEM_DIR
+          value: /etc/cloudspec/ess-system
+        - name: CLOUDSPEC_ESS_DOMAIN
+          value: pool
+        - name: CLOUDSPEC_ESS_PORT
+          value: '8080'
+        - name: CLOUDSPEC_ESS_TRUSTED_CALLER_HEADER
+          value: X-Trusted-Caller
+        - name: CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: pool-trusted-caller
+              key: token
+        - name: queue_limit
+          value: '100'
+        - name: region
+          value: eu-west
+        - name: drain_after
+          value: 30s
+        - name: verbose
+          value: 'false'
+        envFrom:
+        - secretRef:
+            name: pool-db-password
+        livenessProbe:
+          httpGet:
+            path: /livez
+            port: 8080
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 8080
+        volumeMounts:
+        - name: ess-system
+          mountPath: /etc/cloudspec/ess-system
+          readOnly: true
+      volumes:
+      - name: ess-system
+        projected:
+          sources:
+          - configMap:
+              name: pool-system-569f54b78661-0
+              items:
+              - key: 0000-domains.pool.yaml
+                path: domains/pool.yaml
+              - key: 0001-system.yaml
+                path: system.yaml

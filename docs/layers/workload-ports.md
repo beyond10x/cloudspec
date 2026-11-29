@@ -337,13 +337,14 @@ revision; the runtime loads it from there.
   | `ess_configuration_value` | a `value` that is not of its type |
   | `ess_configuration_secret` | a `type: secret`, or a `value` `{secret: <name>}`: a secret goes through `secrets` |
 
-- No target runs it yet: `generate kubernetes` refuses it (`ess_system_no_kubernetes_form`),
-  `generate systemd` (`ess_system_no_systemd_form`) and `generate weft`
-  (`weft_ess_system_unsupported`), each naming the part.
+- `generate kubernetes` runs it with the runtime the binding gives its need
+  ([ESS systems on Kubernetes](runtimes.md#ess-systems-on-kubernetes)) and refuses it without
+  one (`ess_runtime_unbound`). `generate systemd` (`ess_system_no_systemd_form`) and `generate
+  weft` (`weft_ess_system_unsupported`) refuse it, each naming the part.
 
 `architectures/ess-system.yaml` has two: one runs a domain and provides a hosted contract on its
 command port, which a service uses; one runs a whole system and names its runtime need in
-`needs`.
+`needs`. Each names its trusted-caller Secret among its `secrets`.
 
 `architectures/model-gateway.yaml` runs the credential pool of `blocks/` (§ Credential pool) as a
 domain: `{path: blocks, domain: credentials}`, its repository and revision placeholders a

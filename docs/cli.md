@@ -29,7 +29,7 @@ cloudspec compare --measured <snapshot> --simulated <simulate.json> [--tolerance
 cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
 cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>
 cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json>
-    --out <dir> [--source-base <url>]
+    --out <dir> [--source-base <url>] [--page-bound <elements>]
 ```
 
 Build it as [Getting started](getting-started.md) shows; the examples below run it with
@@ -80,15 +80,17 @@ architectures/journeys.yaml: cart [single_point_of_failure] warning: journeys[1]
 ...
 ```
 
-- `--json` prints a JSON array, one object per file: `file`, `architecture`, `parts` and `links`
-  (counts), `valid`, `violations` (each `{rule, gate, message, subject}`), `warnings`,
+- `--json` prints a JSON array, one object per file: `file`, `format` (the document's own
+  `format` as read, such as `cloudspec-architecture/2`, `cloudspec-contract/1`,
+  `cloudspec-kpi-binding/1` or `cloudspec-measured/1`; null when the file has no `format` string
+  or could not be read), `architecture`, `parts` and `links` (counts), `valid`, `violations` (each `{rule, gate, message, subject}`), `warnings`,
   `resilience` (on a document with journeys), `load` (with `--load`), `binding` (with
   `--binding`) or `not_run` (without it), `known` and `stale` (with `--known`) and `kpis`, the
   count per rule. Each count is a row of `kpis/catalogue.yaml` with direction `lower`
   ([KPIs](layers/evaluation.md#kpis)). On an architecture `kpis` also holds the measured KPIs
   of [KPIs of the check](#kpis-of-the-check), and `kpi_notes` names the workloads a KPI counted 0
   for want of a claim. On an architecture, `ports` lists the runtime ports it needs, as
-  [ports](#ports) answers them. A file that cannot be read gives `{file, valid: false, error}`.
+  [ports](#ports) answers them. A file that cannot be read gives `{file, format, valid: false, error}`.
 - A value a search may change, written `{value, vary}` (`vary` a list or `{min, max, step}`), is
   checked as its `value`, and each entry of a list against the values of an enum field;
   `simulate` and `generate` read `value` ([The architecture format](layers/layout.md)).
@@ -182,7 +184,9 @@ on its own output and prints its report. Network rules are NetworkPolicies, defa
 - `--binding <file>` names, for one deployment, the runtime of a role, the engine of a contract
   need, the images an image build provider built, the target's registry and the resource a
   device kind is scheduled by (`devices: {gpu: {resource: <name>}}`,
-  [Devices](layers/workloads.md#devices)). It changes nothing in the architecture.
+  [Devices](layers/workloads.md#devices)), and the runtime of an ESS system with its system files
+  (`ess_runtime`, [ESS systems on Kubernetes](layers/runtimes.md#ess-systems-on-kubernetes); a
+  directory it names is relative to the binding file). It changes nothing in the architecture.
 - `--image-pull` sets `imagePullPolicy` on every container. Without it, a bundle whose binding
   says `target.images: local` gets `Never`.
 - `--image-tag <unit>=<tag>` (repeatable) names the tag of a locally built image, which a local
@@ -515,12 +519,15 @@ a kind name that two blocks give. Contributors run it through `task format` afte
 
 ```text
 cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json>
-    --out <dir> [--source-base <url>]
+    --out <dir> [--source-base <url>] [--page-bound <elements>]
 ```
 
 Writes the building-block reference of the documentation site (its section Building blocks)
 into `--out`: one Markdown page per layer directory of `--blocks` (`<N>-<layer>.md`) and
-`index.md`. Each block lists the kinds an
+`index.md`. No page holds more than `--page-bound` elements (default 4000, counted as the site
+renders the Markdown): a larger layer fills `<N>-<layer>.md`, then `<N>-<layer>-2.md` and on, an
+entry split between its blocks with its headings repeated, and each of its pages opens with links
+to every block of the layer. Each block lists the kinds an
 architecture names it by, with their fields (from the format table), its actors, its entities with
 fields and types, lifecycle states and moves, its commands with actor and outcomes, its events,
 types and views (from the compiled blocks, `ess specify compile --format json`). Each contract of

@@ -56,3 +56,75 @@ check --json [--strict] --batch --binding-beside <path>...` checks `<dir>/<name>
 binding (and with `not_run`) when it does not. Each entry is the object the single run prints for
 that path with that binding or without one. `--binding` with `--batch`, and `--binding-beside`
 without it, are usage errors (exit 2).
+
+## ESS systems on Kubernetes
+
+A workload of kind `ess_system` ([ESS systems](workload-ports.md#ess-systems)) runs on Kubernetes
+in the runtime the binding gives its need on `ess_runtime`. cloudspec names no runtime of its own:
+`generate kubernetes --binding <file>` reads `ess_runtime.<part>` for each such part
+(`crates/cloudspec/src/generate/ess.rs`):
+
+```yaml
+ess_runtime:
+  pool:
+    image: registry.example/ess-runtime@sha256:<64 hex>   # the runtime, by digest
+    port: 8080                       # serves the system's in ports and the probes
+    files: {directory: pool}         # or {image: <ref>@sha256:<64 hex>}
+    configuration: {region: eu-west} # values of the part's configuration entries
+    trusted_caller: {header: X-Trusted-Caller, secret: pool-trusted-caller, key: token}
+```
+
+It writes one Deployment of the runtime image, resolved as any container image (§ Image by
+digest), with the part's `replicas`, and a Service on `port` when the part has an in port; a link
+to the part reaches that Service. Its pod holds:
+
+- the system files, read-only at `/etc/cloudspec/ess-system`, in one of two forms the coverage
+  entry of `parts.<part>.package` names:
+  - `{directory: <path>}`: a local directory, relative to the binding file (or absolute), read by
+    `generate` and packed into ConfigMaps (`data` for a UTF-8 file, else `binaryData`), in path
+    order, each holding at most 1,000,000 bytes of keys and values, mounted together as one
+    projected volume, each file at its path. A ConfigMap is named `<part>-system-<the first 12
+    hex digits of the digest>-<n>` and is immutable; the digest (the sha256 of the lines
+    `<sha256 hex>  <path>` of the files, in path order) is in `cloudspec/system-files-digest` on
+    each ConfigMap and on the pod template, so new files give new names and roll the Deployment.
+    A ConfigMap over 262,144 bytes is over the annotation a client-side apply writes: the
+    coverage names it, and it is applied with `kubectl apply --server-side`.
+  - `{image: <ref>@sha256:<64 hex>}`: an artifact holding the files at its root, mounted as an
+    image volume by digest. An image volume needs Kubernetes 1.33 or later with the feature gate
+    `ImageVolume` on, and a container runtime that mounts images.
+- the environment: `CLOUDSPEC_ESS_SYSTEM_DIR` (the mount), `CLOUDSPEC_ESS_DOMAIN` or
+  `CLOUDSPEC_ESS_SYSTEM` (what the package names), `CLOUDSPEC_ESS_PORT`,
+  `CLOUDSPEC_ESS_TRUSTED_CALLER_HEADER` (the header), `CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN` (a
+  `secretKeyRef` to the trusted-caller Secret's key, default `token`), then each entry of the
+  part's `configuration` under its name, in document order: the binding's value, else the part's;
+  an entry not required and given neither is not written.
+- the part's other `secrets` as `envFrom` by name. The trusted-caller Secret is one of the part's
+  `secrets` (the architecture declares every Secret its manifests name) and reaches the runtime
+  as its one key only. No value of a Secret is written.
+- a liveness and a readiness probe, `httpGet` on `port` at the paths the `ess_runtime` contract
+  states (`probes` of `contracts/core/ess_runtime.yaml`), which a runtime answers without a
+  caller; every other call it accepts only with the trusted-caller header.
+
+The package (repository, revision, path, domain or system) is provenance in annotations of the
+pod template (`cloudspec/ess-*`): cloudspec fetches no repository and does not check that the
+files are the package's (a loss). `scale` is a loss: no HorizontalPodAutoscaler is written. A
+volume of the part is refused (`resource_unmapped`). An entry of `ess_runtime` for no `ess_system`
+part is a loss.
+
+Refused by name, naming the part:
+
+| rule | when |
+|---|---|
+| `ess_runtime_unbound` | no `ess_runtime.<part>`, no `image` or one with no sha256 digest, or no `port` (at the need) |
+| `ess_system_files_unbound` | no `files`, neither form, or an artifact with no sha256 digest |
+| `ess_system_files_unreadable` | the directory cannot be read, holds no file, or holds an entry that is neither a regular file nor a directory (a link) or a name that is not UTF-8 |
+| `ess_system_files_too_large` | the files total more than 8 MiB (8,388,608 bytes), or one file does not fit one ConfigMap; the size and the bound are named |
+| `ess_configuration_unbound` | a required configuration entry with no value from the part or the binding |
+| `ess_configuration_binding_value` | a binding value not of the entry's type |
+| `ess_configuration_env_name` | an entry name that is no variable name or starts with `CLOUDSPEC_` |
+| `ess_trusted_caller_unbound` | no `trusted_caller`, a header that is no HTTP field name, a secret or key of another form, or a Secret the part does not declare |
+| `ess_trusted_caller_value` | a field of `trusted_caller` other than `header`, `secret` and `key`: a binding names the Secret, never its value (the field is named, not its value) |
+
+The goldens `fixtures/kubernetes/ess-directory` and `fixtures/kubernetes/ess-artifact` are
+`architectures/ess-system.yaml` with `fixtures/ess/directory.binding.yaml` and
+`fixtures/ess/artifact.binding.yaml`.

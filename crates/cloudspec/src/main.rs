@@ -125,7 +125,9 @@
 //! image_build: {provider, images: {<part>: <name>@sha256:<digest>}}, frontend: {lowering: files |
 //! image, root?, args?}, images: {static_server: <ref>@sha256:<digest>}, target: {registry,
 //! images}}` (`frontend` and `images`: a frontend's web bundle served as files by a static-file
-//! server, `src/generate/files.rs`);
+//! server, `src/generate/files.rs`); `ess_runtime: {<part>: {image, port, files: {directory} |
+//! {image}, configuration?, trusted_caller: {header, secret, key?}}}`, the runtime of an
+//! `ess_system` part, a directory relative to the binding file (`src/generate/ess.rs`);
 //! it names the runtime of a role, the engine of a need, the image an `image_build` provider built
 //! for a part, and the target's registry (`<host[:port]/prefix>`) and image store (`registry` or
 //! `local`, over a bundle's `target.images`) for one deployment, and changes nothing in the
@@ -198,7 +200,7 @@ const USAGE: &str = "usage:
       [--seed <n>] [--json]
   cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
   cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>
-  cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json> --out <dir> [--source-base <url>]";
+  cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json> --out <dir> [--source-base <url>] [--page-bound <elements>]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -695,6 +697,11 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
     let files = source
         .get("files")
         .filter(|_| yaml::str_at(&source, &["format"]) == Some(translate::FORMAT));
+    // A directory the binding names (`ess_runtime.<part>.files.directory`) is relative to it.
+    let base = flag(args, "--binding").map(|p| match Path::new(&p).parent() {
+        Some(d) if !d.as_os_str().is_empty() => d.to_owned(),
+        _ => PathBuf::from("."),
+    });
     let (manifests, mut step) = generate::generate(
         &arch,
         &yaml::sha256(text.as_bytes()),
@@ -702,6 +709,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         &net,
         binding.as_ref(),
         files,
+        base.as_deref(),
     )?;
     runtime::refuse_unserved(&mut step, "kubernetes", &arch, binding.as_ref());
     steps.push(step);

@@ -1,0 +1,48 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pool-system-569f54b78661-0
+  namespace: ci
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: pool
+  annotations:
+    cloudspec/part: pool
+    cloudspec/source-format: cloudspec-architecture/2
+    cloudspec/source-digest: sha256:448af840b2905c54a6d90250767f442d8fba3763a14e745e7f725874b5853f37
+    cloudspec/source-path: parts.pool
+    cloudspec/system-files-digest: sha256:569f54b78661c720f82858614928d8ab2d1a4d90c00a9300204629fb352bcb08
+immutable: true
+data:
+  0000-domains.pool.yaml: |
+    domain: example.pool
+
+    summary: >-
+      A queue of jobs: a job is submitted, then taken by a worker.
+
+    naming:
+      wire: pool
+      display: Pool
+
+    entities:
+      - name: example.pool.Job
+        identity: example.pool.JobId
+        fields:
+          - {name: state, type: Text}
+
+    commands:
+      - name: example.pool.SubmitJob
+        summary: Submit a job to the queue.
+      - name: example.pool.TakeJob
+        summary: Take the oldest queued job.
+  0001-system.yaml: |
+    format: ess/37
+    system: example
+    version: v1
+
+    summary: >-
+      Made-up system files of the tests of generate kubernetes: one domain, pool, which the part pool
+      of architectures/ess-system.yaml runs.
+
+    domains:
+      - example.pool

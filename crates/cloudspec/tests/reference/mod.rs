@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 
 use super::{cloudspec, files, fixtures, scratch};
 
+mod bounded;
+
 /// The arguments of a run on the fixture, with the blocks directory and format table given.
 fn args(blocks: &Path, format: &Path, out: &Path) -> Vec<String> {
     let f = |p: &Path| p.to_string_lossy().into_owned();
@@ -86,21 +88,19 @@ fn every_layer_has_a_page_and_every_block_and_contract_an_entry() {
 fn an_entity_lists_its_fields_with_types_its_states_and_its_moves() {
     let pools = page(&pages("entity"), "2-pools.md");
     assert!(pools.contains("\n#### `pools.Pool`\n\nA pool of nodes of one processor kind.\n"));
-    assert_eq!(
-        row(&pools, "`pool_id` (identity)"),
-        "| `pool_id` (identity) | `shared.PoolId` |"
-    );
-    assert!(pools.contains("\n| `arch` | `pools.Arch` |\n"), "{pools}");
-    assert_eq!(row(&pools, "`zones`"), "| `zones` | `[string]` |");
     assert!(
-        pools.contains("\n| `lease` | `pools.Lease?` |\n"),
-        "{pools}"
+        pools.contains(
+            "\n\nFields: `pool_id: shared.PoolId` (identity), `name: string`, `arch: Arch`, \
+             `zones: [string]`, `lease: Lease?`.\n\n"
+        ),
+        "every field with its type, the identity first and marked, a type of the block's own \
+         domain without it: {pools}"
     );
     assert!(row(&pools, "`Active` (initial)").starts_with("| `Active` (initial) |"));
     assert!(row(&pools, "`Retired` (terminal)").starts_with("| `Retired` (terminal) |"));
-    assert_eq!(
-        row(&pools, "`retire`"),
-        "| `retire` | `Active` | `Retired` |"
+    assert!(
+        pools.contains("\n\nMoves: `retire` from `Active` to `Retired`.\n\n"),
+        "{pools}"
     );
 }
 
@@ -109,14 +109,13 @@ fn a_command_names_its_actors_its_input_and_each_outcome() {
     let pools = page(&pages("command"), "2-pools.md");
     assert_eq!(
         row(&pools, "`CreatePool`"),
-        "| `CreatePool` | Create a pool | Operator | `name: string`, `arch: pools.Arch`, \
-         `zones: [string]` | `name-taken`: refused, `pools.NameTaken`; `created`: emits \
-         `pools.PoolCreated` |"
+        "| `CreatePool` | Create a pool | Operator | `name: string`, `arch: Arch`, `zones: [string]` | \
+         `name-taken`: refused, `NameTaken`; `created`: emits `PoolCreated` |"
     );
     assert_eq!(
         row(&pools, "`RetirePool`"),
         "| `RetirePool` | Retire a pool | Operator | `pool_id: shared.PoolId` | \
-         `no-such-pool`: refused, `pools.NotFound`; `retired`: emits `pools.PoolRetired` |"
+         `no-such-pool`: refused, `NotFound`; `retired`: emits `PoolRetired` |"
     );
 }
 
@@ -127,21 +126,16 @@ fn events_types_and_views_are_listed_and_a_state_type_is_left_to_its_lifecycle()
         row(&pools, "`PoolCreated`"),
         "| `PoolCreated` | `pool_id: shared.PoolId`, `name: string` |"
     );
+    assert_eq!(row(&pools, "`Arch`"), "| `Arch` | enum: `Amd64`, `Arm64` |");
     assert_eq!(
-        row(&pools, "`pools.Arch`"),
-        "| `pools.Arch` | enum: `Amd64`, `Arm64` |"
-    );
-    assert_eq!(
-        row(&pools, "`pools.Lease`"),
-        "| `pools.Lease` | struct: `max_hours: integer`, `renew: boolean?` |"
+        row(&pools, "`Lease`"),
+        "| `Lease` | struct: `max_hours: integer`, `renew: boolean?` |"
     );
     assert!(!pools.contains("| `pools.Pool.State` |"), "{pools}");
+    assert!(!pools.contains("| `Pool.State` |"), "{pools}");
     assert_eq!(row(&pools, "`Pools`"), "| `Pools` | Every pool. |");
     let shared = page(&pages("shared"), "0-base.md");
-    assert_eq!(
-        row(&shared, "`shared.PoolId`"),
-        "| `shared.PoolId` | newtype of `uuid` |"
-    );
+    assert_eq!(row(&shared, "`PoolId`"), "| `PoolId` | newtype of `uuid` |");
 }
 
 #[test]

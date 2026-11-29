@@ -2,13 +2,14 @@
 format: aep.planning-md/3
 id: story:reference-pages-bounded
 kind: story
-status: proposed
+status: active
 title: Generated reference pages stay under a size bound so the UI step stays flat as blocks grow
 relations:
 - serves: vision:cloudspec
-revision: 2
+revision: 3
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-29T17:17:37Z", actor: "human:operator", revision: 2}
+- {from: "proposed", to: "active", at: "2026-11-29T19:11:36Z", actor: "human:operator", revision: 3}
 ---
 ## Outcome
 

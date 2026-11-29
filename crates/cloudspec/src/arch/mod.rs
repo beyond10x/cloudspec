@@ -263,6 +263,9 @@ pub struct Violation {
 #[derive(Serialize)]
 pub struct FileReport {
     pub file: String,
+    /// The document's own `format` as read; null when it has no `format` string or the file
+    /// could not be read. Right after `file`, so every key after it keeps its bytes.
+    pub format: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub architecture: Option<String>,
     /// The contract of a `cloudspec-contract/1` document.
@@ -314,9 +317,11 @@ pub struct FileReport {
 }
 
 impl FileReport {
-    fn error(file: &str, error: String) -> Self {
+    /// The error entry of `file`; `format` is the document's own when it was read.
+    fn error(file: &str, format: Option<&str>, error: String) -> Self {
         FileReport {
             file: file.into(),
+            format: format.map(Into::into),
             architecture: None,
             contract: None,
             parts: None,
@@ -821,9 +826,10 @@ pub fn report_against(
 
 fn report_of(file: &str, doc: &Value, strict: bool, with: With) -> FileReport {
     if doc.as_mapping().is_none() {
-        return FileReport::error(file, "the document is not a mapping".into());
+        return FileReport::error(file, None, "the document is not a mapping".into());
     }
-    let (found, resilience) = match str_at(doc, &["format"]) {
+    let format = str_at(doc, &["format"]);
+    let (found, resilience) = match format {
         Some(DOCUMENT) => {
             let base = Path::new(file)
                 .parent()
@@ -838,6 +844,7 @@ fn report_of(file: &str, doc: &Value, strict: bool, with: With) -> FileReport {
         other => {
             return FileReport::error(
                 file,
+                other,
                 format!(
                     "format {other:?} is none of {DOCUMENT}, {}, {} and {}",
                     crate::contracts::FORMAT,
@@ -868,6 +875,7 @@ fn report_of(file: &str, doc: &Value, strict: bool, with: With) -> FileReport {
     let architecture = matches!(str_at(doc, &["format"]), Some(DOCUMENT | RETIRED));
     FileReport {
         file: file.into(),
+        format: format.map(Into::into),
         architecture: str_at(doc, &["architecture"])
             .filter(|_| architecture)
             .map(Into::into),
@@ -928,10 +936,10 @@ fn read_input(path: &str, mapping: bool) -> Result<Value, String> {
     Ok(doc)
 }
 
-/// The report of one file: unreadable or not YAML gives `{file, valid: false, error}`. Against
-/// the load profile `load` and the binding `binding` (each its file and what reading it gave),
-/// when given: one that cannot be read or is not YAML gives the error object too, its error
-/// naming that file.
+/// The report of one file: unreadable or not YAML gives `{file, format: null, valid: false,
+/// error}`. Against the load profile `load` and the binding `binding` (each its file and what
+/// reading it gave), when given: one that cannot be read or is not YAML gives the error object
+/// too, its error naming that file; the document itself is not read then, so `format` is null.
 fn report_file(
     file: &str,
     strict: bool,
@@ -940,7 +948,7 @@ fn report_file(
     repositories: Option<&Path>,
 ) -> FileReport {
     let fail = |e: &String| {
-        let mut r = FileReport::error(file, e.clone());
+        let mut r = FileReport::error(file, None, e.clone());
         r.load = load.map(|(f, _)| f.into());
         r.binding = binding.map(|(f, _)| f.into());
         r
@@ -957,7 +965,7 @@ fn report_file(
     };
     match crate::yaml::load(Path::new(file)) {
         Ok((doc, _)) => report_against(file, &doc, strict, profile, bound, repositories),
-        Err(e) => FileReport::error(file, e),
+        Err(e) => FileReport::error(file, None, e),
     }
 }
 
@@ -1081,7 +1089,7 @@ fn beside(file: &str) -> Option<String> {
 /// `cloudspec check --json [--strict] --batch [--binding-beside] <path>...`: one answer
 /// `{"results": [...]}`, one entry per path in argument order, each entry the object `check
 /// --json <path>` prints for that path alone (an unreadable or unparsable file is its `{file,
-/// valid: false, error}`); with `--binding-beside`, the object `check --json --binding
+/// format: null, valid: false, error}`); with `--binding-beside`, the object `check --json --binding
 /// <name>.binding.yaml <path>` prints when that file lies beside the path, else the one without
 /// a binding. With `--known`, each entry is held to the list (every entry naming its `file`).
 /// Exit 0 when every entry is valid, 1 otherwise; no path, no `--json`, one `--binding`, a

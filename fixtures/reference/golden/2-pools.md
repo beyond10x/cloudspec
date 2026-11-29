@@ -35,29 +35,21 @@ A part of an architecture names this block with `kind:`.
 
 A pool of nodes of one processor kind.
 
-| field | type |
-|---|---|
-| `pool_id` (identity) | `shared.PoolId` |
-| `name` | `string` |
-| `arch` | `pools.Arch` |
-| `zones` | `[string]` |
-| `lease` | `pools.Lease?` |
+Fields: `pool_id: shared.PoolId` (identity), `name: string`, `arch: Arch`, `zones: [string]`, `lease: Lease?`.
 
 | state | what |
 |---|---|
 | `Active` (initial) |  |
 | `Retired` (terminal) |  |
 
-| move | from | to |
-|---|---|---|
-| `retire` | `Active` | `Retired` |
+Moves: `retire` from `Active` to `Retired`.
 
 ### Commands
 
 | command | name | actors | input | outcomes |
 |---|---|---|---|---|
-| `CreatePool` | Create a pool | Operator | `name: string`, `arch: pools.Arch`, `zones: [string]` | `name-taken`: refused, `pools.NameTaken`; `created`: emits `pools.PoolCreated` |
-| `RetirePool` | Retire a pool | Operator | `pool_id: shared.PoolId` | `no-such-pool`: refused, `pools.NotFound`; `retired`: emits `pools.PoolRetired` |
+| `CreatePool` | Create a pool | Operator | `name: string`, `arch: Arch`, `zones: [string]` | `name-taken`: refused, `NameTaken`; `created`: emits `PoolCreated` |
+| `RetirePool` | Retire a pool | Operator | `pool_id: shared.PoolId` | `no-such-pool`: refused, `NotFound`; `retired`: emits `PoolRetired` |
 
 ### Events
 
@@ -70,8 +62,8 @@ A pool of nodes of one processor kind.
 
 | type | definition |
 |---|---|
-| `pools.Arch` | enum: `Amd64`, `Arm64` |
-| `pools.Lease` | struct: `max_hours: integer`, `renew: boolean?` |
+| `Arch` | enum: `Amd64`, `Arm64` |
+| `Lease` | struct: `max_hours: integer`, `renew: boolean?` |
 
 ### Views
 

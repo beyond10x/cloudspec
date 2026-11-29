@@ -1,0 +1,232 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/2",
+        "digest": "sha256:448af840b2905c54a6d90250767f442d8fba3763a14e745e7f725874b5853f37"
+      },
+      "counts": {
+        "mapped": 33,
+        "mapped_with_loss": 4,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "binding.ess_runtime.pool",
+          "status": "mapped",
+          "note": "the runtime of the ess_system part pool"
+        },
+        {
+          "object": "binding.ess_runtime.ledger",
+          "status": "mapped",
+          "note": "the runtime of the ess_system part ledger"
+        },
+        {
+          "object": "parts.ci",
+          "status": "mapped",
+          "to": "Namespace ci",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.pool.provides[0]",
+          "status": "mapped",
+          "note": "provides job_queue/1 on port jobs: served by the objects of part pool; no object of its own"
+        },
+        {
+          "object": "parts.pool.configuration",
+          "status": "mapped",
+          "to": "env",
+          "note": "each entry as env[].value under its name, in document order: 2 from the part, 2 from the binding (binding.ess_runtime.pool.configuration); 0 not required and given no value, not written: the runtime's default"
+        },
+        {
+          "object": "parts.pool.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.pool.secrets[1]",
+          "status": "mapped",
+          "to": "env[CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN].valueFrom.secretKeyRef",
+          "note": "the trusted-caller Secret the binding names (binding.ess_runtime.pool.trusted_caller), its key token alone; no envFrom, so no other key of it reaches the runtime; by name, never a value; the cluster must hold Secret ci/pool-trusted-caller (key token) before the roll"
+        },
+        {
+          "object": "parts.pool.secrets",
+          "status": "mapped",
+          "to": "envFrom[].secretRef",
+          "note": "the secrets the runtime gives the system, by name, never a value"
+        },
+        {
+          "object": "parts.pool.ports[1]",
+          "status": "mapped",
+          "to": "containers[0] (image, livenessProbe, readinessProbe)",
+          "note": "the runtime of its need on ess_runtime: the image binding.ess_runtime.pool.image by digest, serving the system on port 8080 (binding.ess_runtime.pool.port); livenessProbe GET /livez and readinessProbe GET /readyz on that port, the paths the ess_runtime contract states (probes), which need no caller"
+        },
+        {
+          "object": "binding.ess_runtime.pool.trusted_caller",
+          "status": "mapped",
+          "to": "env CLOUDSPEC_ESS_TRUSTED_CALLER_HEADER, CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN",
+          "note": "the runtime accepts a call only with the header X-Trusted-Caller carrying the value of Secret ci/pool-trusted-caller (key token), referenced by name, never a value; its probes need no caller"
+        },
+        {
+          "object": "parts.pool.package",
+          "status": "mapped_with_loss",
+          "to": "volumes.ess-system (image)",
+          "note": "system files artifact: the image registry.example/pool-system@sha256:00000000000000000000000000000000000000000000000000000000000000f1 by digest (binding.ess_runtime.pool.files.image), mounted read-only as an image volume at /etc/cloudspec/ess-system; an image volume needs Kubernetes 1.33 or later with the feature gate ImageVolume on, and a container runtime that mounts images; the package (https://git.example/example/pool.git at 4b8d47c0e1f2a3b4c5d6e7f8091a2b3c4d5e6f70, path spec) is provenance in the pod template's annotations: cloudspec does not fetch it nor check that the files are its own"
+        },
+        {
+          "object": "parts.pool.ports",
+          "status": "mapped",
+          "to": "containerPort 8080 and Service pool",
+          "note": "every in port (jobs) is served by the runtime on port 8080 (binding.ess_runtime.pool.port)"
+        },
+        {
+          "object": "parts.pool.scale",
+          "status": "mapped_with_loss",
+          "note": "a scale rule (min 2, max 6, signal cloud.requests_per_second) has no form in plain manifests: no HorizontalPodAutoscaler is written; the Deployment runs replicas"
+        },
+        {
+          "object": "parts.pool.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.pool",
+          "status": "mapped",
+          "to": "Deployment ci/pool",
+          "note": "an ess_system: the runtime the binding gives (binding.ess_runtime.pool) runs the domain pool from its system files, its replicas as a service's"
+        },
+        {
+          "object": "parts.ledger.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.ledger.secrets[0]",
+          "status": "mapped",
+          "to": "env[CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN].valueFrom.secretKeyRef",
+          "note": "the trusted-caller Secret the binding names (binding.ess_runtime.ledger.trusted_caller), its key caller-token alone; no envFrom, so no other key of it reaches the runtime; by name, never a value; the cluster must hold Secret ci/ledger-trusted-caller (key caller-token) before the roll"
+        },
+        {
+          "object": "parts.ledger.needs[0]",
+          "status": "mapped",
+          "to": "containers[0] (image, livenessProbe, readinessProbe)",
+          "note": "the runtime of its need on ess_runtime: the image binding.ess_runtime.ledger.image by digest, serving the system on port 9090 (binding.ess_runtime.ledger.port); livenessProbe GET /livez and readinessProbe GET /readyz on that port, the paths the ess_runtime contract states (probes), which need no caller"
+        },
+        {
+          "object": "binding.ess_runtime.ledger.trusted_caller",
+          "status": "mapped",
+          "to": "env CLOUDSPEC_ESS_TRUSTED_CALLER_HEADER, CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN",
+          "note": "the runtime accepts a call only with the header X-Trusted-Caller carrying the value of Secret ci/ledger-trusted-caller (key caller-token), referenced by name, never a value; its probes need no caller"
+        },
+        {
+          "object": "parts.ledger.package",
+          "status": "mapped_with_loss",
+          "to": "volumes.ess-system (image)",
+          "note": "system files artifact: the image registry.example/ledger-system@sha256:00000000000000000000000000000000000000000000000000000000000000f2 by digest (binding.ess_runtime.ledger.files.image), mounted read-only as an image volume at /etc/cloudspec/ess-system; an image volume needs Kubernetes 1.33 or later with the feature gate ImageVolume on, and a container runtime that mounts images; the package (https://git.example/example/ledger.git at 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c, path .) is provenance in the pod template's annotations: cloudspec does not fetch it nor check that the files are its own"
+        },
+        {
+          "object": "parts.ledger.ports",
+          "status": "mapped",
+          "to": "containerPort 9090",
+          "note": "no in port: no Service; the port carries the probes"
+        },
+        {
+          "object": "parts.ledger.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.ledger",
+          "status": "mapped",
+          "to": "Deployment ci/ledger",
+          "note": "an ess_system: the runtime the binding gives (binding.ess_runtime.ledger) runs the whole system ledger from its system files, its replicas as a service's"
+        },
+        {
+          "object": "parts.worker",
+          "status": "mapped",
+          "to": "Deployment ci/worker",
+          "note": "a service"
+        },
+        {
+          "object": "parts.worker.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.worker.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.worker.ports",
+          "status": "mapped",
+          "note": "no port served on every address: no containerPort, no Service"
+        },
+        {
+          "object": "parts.worker.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.worker.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.worker.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.worker.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "to": "Service pool",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.ci.network",
+          "status": "mapped",
+          "to": "NetworkPolicy ci/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "links[0].network",
+          "status": "mapped_with_loss",
+          "to": "NetworkPolicy ci/allow-pool ingress[0], NetworkPolicy ci/allow-worker egress[0]",
+          "note": "no served port: the rule allows the whole unit, every port"
+        },
+        {
+          "object": "parts.worker.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy ci/allow-worker egress[1]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
+        }
+      ]
+    }
+  ]
+}

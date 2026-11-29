@@ -1,0 +1,10 @@
+format: ess/37
+system: ledger
+version: v1
+
+summary: >-
+  Made-up system files of the tests of generate kubernetes: the whole system ledger, which the
+  part ledger of architectures/ess-system.yaml runs.
+
+domains:
+  - ledger.entries
