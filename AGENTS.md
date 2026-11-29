@@ -48,7 +48,8 @@ new code is written before the specification of what it implements.
   `scripts/test-vendor.sh` proves it.
 - `Taskfile.yml`: `task check` is the gate. It prints the wall time of each step
   (`scripts/step-time.sh`) and ends with the list of them. `scripts/test-gate-tools.sh`
-  (`task check:gate-tools`) proves `scripts/step-time.sh` and `scripts/check-debuginfo.sh`.
+  (`task check:gate-tools`) proves `scripts/step-time.sh`, `scripts/check-debuginfo.sh` and the
+  CPU sets of `ux/test-step.sh`.
 - `.cargo/config.toml`: the build profile every machine and the forge use (§ Builds and tests).
 - `crates/cloudspec-sim/`: the in-memory explorer, simulator and search over an ESS spec (from
   weft's `tools/sim`, with its history). Root `Cargo.toml` is the workspace of `crates/*`;
@@ -258,8 +259,10 @@ path or a field below is a change for metaspec too.
   (the browser sends every other request to a closed proxy of the global setup); `pages.yml` runs
   it after the build. Its test step is `ux/test-step.sh` for the task and the workflow alike: 4
   workers on 4 logical CPUs, 2 cores with their SMT siblings, as the forge's runner has, so a run
-  near 120 s fails here as it fails there; the script's header lists what else differs from the
-  runner. The regression assets of `tests/l2-findings.spec.ts` that read one page share one
+  near 120 s fails here as it fails there. Two UI checks on one machine never share a core: each
+  holds its cores by an flock on a file per core in a runtime directory (`UX_CPU_LOCKS`, else
+  `XDG_RUNTIME_DIR`), and one that finds no 4 free waits outside the step's time. The script's
+  header lists what else differs from the runner. The regression assets of `tests/l2-findings.spec.ts` that read one page share one
   load of it (`check`). A value of the ratchet made worse needs a decision id
   (`task ui:ratchet -- --update --decision <id>`). `task ui:round` measures a round at every
   viewport (not part of any gate).
