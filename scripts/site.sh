@@ -84,7 +84,7 @@ done
     'lede: "Every hand-written architecture of architectures/ that passes the check, drawn layer by layer by cloudspec render html."' \
     'hide_table_of_contents: true' '---' ''
   printf '# Architectures\n\n'
-  printf 'Each of the %s architectures of [`architectures/`](%sarchitectures) that passes `cloudspec check`, drawn by `cloudspec render html` (with its `<name>.binding.yaml` where one lies beside it) each time the site is built. Each drawing takes the width of the page and shows whole; select a node to follow its edges, and open the drawing alone to zoom and move it. The bands are the layers of the stack. The architectures of `architectures/broken/`, each refused by one rule of the check, are not drawn.\n\n' "$drawn" "$repository"
+  printf 'The %s drawings come from [`architectures/`](%sarchitectures), each with its `<name>.binding.yaml` where one lies beside it, and are drawn again each time the site is built. Each drawing takes the width of the page and shows whole; select a node to follow its edges, and open the drawing alone to zoom and move it. The bands are the layers of the stack. The architectures of `architectures/broken/`, each refused by one rule of the check, are not drawn.\n\n' "$drawn" "$repository"
   printf 'Go to a drawing: %s.\n\n' "$index"
   cat "$page.body"
 } > "$page"

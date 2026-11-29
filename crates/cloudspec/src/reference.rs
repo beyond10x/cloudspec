@@ -455,13 +455,11 @@ fn index(layers: &[Layer], homes: &BTreeMap<String, Vec<Kinds>>, ir: &Json) -> S
     );
     out.push_str("# Building blocks\n\n");
     out.push_str(
-        "One page per layer of the stack: each block of `blocks/` with the kinds a part of an \
-         architecture names it by, its entities with their fields and lifecycles, its commands \
-         with the actors that may run them and their outcomes, its events, types and views; each \
-         contract of `contracts/` (layer 1) with its operations, guarantees and KPIs. `task site` \
-         generates these pages with `cloudspec reference` from the compiled blocks \
-         (`ess specify compile`), the contract documents and \
-         `crates/cloudspec/format/format.json`, so they never disagree with `blocks/`.\n\n",
+        "Each block with the kinds a part of an architecture names it by, its entities with their \
+         fields and lifecycles, its commands with the actors that may run them and their outcomes, its events, types and views; each \
+         contract with its operations, guarantees and KPIs. `task site` writes them with \
+         `cloudspec reference` from the output of `ess specify compile`, the contract documents \
+         and `crates/cloudspec/format/format.json`, so they never disagree with `blocks/`.\n\n",
     );
     let places = places(layers, ir);
     out.push_str("| layer | blocks |\n|---|---|\n");

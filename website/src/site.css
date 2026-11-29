@@ -7,7 +7,18 @@ html .markdown table td { padding: var(--b10x-space-3) var(--b10x-space-2); }
 html .markdown table th { padding: var(--b10x-space-3) var(--b10x-space-2); }
 html .markdown table :is(td, th):first-child { padding-left: 0; }
 html .markdown table :is(td, th):last-child { padding-right: 0; }
+/* A name in the first column stays whole while the table has room; a table too narrow for that
+   (cloudspec-table-names) breaks it between its parts. Chrome breaks at a <wbr> even in nowrap
+   text, so the break points are taken out (display: none) rather than held. */
+html .markdown .b10x-table-wrap:not(.cloudspec-table-names, .cloudspec-table-tight) table td:first-child code { white-space: nowrap; }
+html .markdown .b10x-table-wrap:not(.cloudspec-table-names, .cloudspec-table-tight) table td:first-child code wbr { display: none; }
 html .markdown .b10x-table-wrap.cloudspec-table-tight :is(td, th, td code, th code) { overflow-wrap: anywhere; }
+
+/* A flag in inline code stays on one line, so a command wraps at its spaces (rehype-code-flags.ts).
+   Code blocks keep their lines as written and scroll sideways when a line is longer than the column:
+   a code block is the one box beside the page that may scroll. */
+html .markdown code .cloudspec-flag { white-space: nowrap; }
+html .theme-code-block pre[class*='language-'] > code { white-space: pre; overflow-wrap: normal; }
 
 /* The title, lede and source of a docs page stand on the page, not in a box of their own. */
 html .b10x-doc-header {

@@ -1,7 +1,5 @@
 # 4. Resources
 
-- **4 resources**: volumes, snapshots, filesystems, buckets, artifacts by digest.
-
 ## Volumes of a workload
 
 A `resources` part of kind `volume` (`cloud.resources.Volume`) names the workload that mounts it

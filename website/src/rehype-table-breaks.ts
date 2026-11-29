@@ -4,6 +4,7 @@
 // - after a run of `.`, `_`, `/`, `:` or `-` (`cloud.workloads.CheckKind`, `binding_unknown_part.yaml`);
 // - between a lower-case letter or digit and an upper-case letter (`ReleaseClaim|Bindings`);
 // - every 8 characters of a run of 16 or more hex digits (a digest or a revision).
+// A flag kept whole by src/rehype-code-flags.ts (<span class="cloudspec-flag">) gets none.
 
 interface Node {
   type: string;
@@ -47,6 +48,7 @@ function walk(node: Node, inCell: boolean): void {
   const children: Node[] = [];
   for (const child of node.children) {
     if (child.type === 'text' && cell && child.value) children.push(...split(child.value));
+    else if (Array.isArray(child.properties?.className) && child.properties.className.includes('cloudspec-flag')) children.push(child);
     else {
       walk(child, cell);
       children.push(child);

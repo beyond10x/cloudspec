@@ -1,7 +1,7 @@
 # 6. Platform
 
-- **6 platform**: placing instances on nodes and scaling (`scheduling`), workload identity,
-  secrets, logs, metrics and alerts, and the limits a workload or an endpoint consumes.
+`scheduling` places instances on nodes and scales them; logs, metrics and alerts belong here too,
+and an endpoint consumes limits as well.
 
 ## Limits
 

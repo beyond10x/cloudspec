@@ -3,6 +3,7 @@ import type * as Preset from '@docusaurus/preset-classic';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {withProductSite} from '@beyond10x/docs-system/product-site';
+import rehypeCodeFlags from './src/rehype-code-flags';
 import rehypeTableBreaks from './src/rehype-table-breaks';
 
 // The documentation pages are README.md, docs/*.md and docs/layers/*.md, read in place from the
@@ -117,12 +118,12 @@ const pages: Record<string, Page> = {
   'docs/layers/evaluation.md': {
     slug: '/layers/evaluation',
     title: '12. Evaluation',
-    lede: 'Layer 12: KPIs and experiments; the load profile, the service figures and simulate.',
+    lede: "Layer 12: KPI measurements and experiments, and how an architecture's figures predict its load.",
   },
   'docs/layers/actors.md': {
     slug: '/layers/actors',
     title: '13. Actors',
-    lede: "Layer 13: cloudspec's actor set.",
+    lede: 'Layer 13: who may run each command and read each view of the blocks.',
   },
   'docs/layers/hosts.md': {
     slug: '/layers/hosts',
@@ -223,8 +224,9 @@ const config: Config = {
           routeBasePath: 'docs',
           // The layer pages of the building blocks keep their number in their id (5-workloads).
           numberPrefixParser: false,
-          // A name in a table cell breaks only between its parts (src/rehype-table-breaks.ts).
-          rehypePlugins: [rehypeTableBreaks],
+          // A flag in inline code stays whole (src/rehype-code-flags.ts); a name in a table cell
+          // breaks only between its parts (src/rehype-table-breaks.ts).
+          rehypePlugins: [rehypeCodeFlags, rehypeTableBreaks],
           // A generated page has no file of its own to edit; its sources are named on it.
           editUrl: ({docPath}) =>
             docPath.startsWith(`${generated}/`) ? undefined : `${repository}/tree/main/${docPath}`,

@@ -260,10 +260,12 @@ path or a field below is a change for metaspec too.
 - Nothing on a docs page scrolls sideways. `website/src/rehype-table-breaks.ts` puts a break point
   into each name in a table cell (after `.`, `_`, `/`, `:`, `-`, at a case change, in a long hex
   run), `website/src/theme/MDXComponents.tsx` keeps such a code span inline, and
-  `website/src/site.css` lets no cell break inside a word; a table still wider than its column
-  (`website/src/table-fit.ts` marks it) breaks its words anywhere. `site.css` also pads table cells
-  and the page header on the site's spacing scale (`--b10x-space-*`) and keeps the docs sidebar
-  fixed beside the page.
+  `website/src/site.css` lets no cell break inside a word. `website/src/table-fit.ts` fits a table
+  in three steps: the names of its first column whole, then broken at their parts, then every word
+  broken anywhere. `website/src/rehype-code-flags.ts` keeps a flag of inline code (`--coverage`)
+  whole; a code block keeps its lines and is the one box that may scroll sideways. `site.css` also
+  pads table cells and the page header on the site's spacing scale (`--b10x-space-*`) and keeps the
+  docs sidebar fixed beside the page.
 - A claim about existing code cites `file:line` or a command's output. An unknown is written as
   unknown.
 - Documents state the product in its own words. They quote no person and no session, and carry no

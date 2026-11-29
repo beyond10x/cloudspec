@@ -1,7 +1,5 @@
 # 12. Evaluation
 
-- **12 evaluation**: KPI measurements and experiments.
-
 ## Load profiles and service figures
 
 The load model of `cloudspec simulate` (§ Simulate) reads two inputs beside the architecture:

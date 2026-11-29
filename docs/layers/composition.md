@@ -1,12 +1,11 @@
 # 9. Composition, groups and journeys
 
-- **9 composition**: the architecture as data; the block behind the composed documents of
-  `architectures/` (§ Layout). A part whose block is a contract is a contract need. It owns the
-  records that tie lower blocks to its parts: the routes of its border and the workload that
-  realizes a component in a revision and environment. Below it, a block names a formation,
-  environment or component by its workload-identity path (`cloud.shared.WorkloadIdentity`),
-  never by a record of the composition. A group (§ Groups) gathers parts of the document with no
-  runtime meaning.
+The composition is the block behind the composed documents of `architectures/` (§ Layout). A part
+whose block is a contract is a contract need. It owns the records that tie lower blocks to its
+parts: the routes of its border and the workload that realizes a component in a revision and
+environment. Below it, a block names a formation, environment or component by its
+workload-identity path (`cloud.shared.WorkloadIdentity`), never by a record of the composition. A
+group (§ Groups) gathers parts of the document with no runtime meaning.
 
 ## Groups
 
