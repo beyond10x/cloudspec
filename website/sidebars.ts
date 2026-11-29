@@ -120,7 +120,7 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Design notes',
       collapsed: true,
-      items: ['docs/vision', 'docs/boundary', 'docs/platform-ports'],
+      items: ['docs/vision', 'docs/boundary', 'docs/platform-ports', 'docs/observability'],
     },
   ],
 };

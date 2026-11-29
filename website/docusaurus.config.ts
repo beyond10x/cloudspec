@@ -196,6 +196,11 @@ const pages: Record<string, Page> = {
     title: 'Platform ports',
     lede: 'The capabilities a runtime needs from the place it runs, in a node layer and a cloud layer.',
   },
+  'docs/observability.md': {
+    slug: '/observability',
+    title: 'Observability',
+    lede: 'Logs, metrics and traces as declared signals of an architecture: their stores, their port and how the simulator, the KPIs and the generators read them.',
+  },
 };
 
 const config: Config = {
@@ -297,6 +302,7 @@ const config: Config = {
             {label: 'Vision', to: '/docs/vision'},
             {label: 'Boundary', to: '/docs/boundary'},
             {label: 'Platform ports', to: '/docs/platform-ports'},
+            {label: 'Observability', to: '/docs/observability'},
           ],
         },
         {
