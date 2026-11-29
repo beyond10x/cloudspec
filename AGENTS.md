@@ -265,7 +265,9 @@ path or a field below is a change for metaspec too.
   entry in both. A broken link or anchor fails the build: link a file the site does not publish
   by its GitHub URL. `docs/getting-started.md`, `docs/cli.md`, `docs/examples.md` and `docs/secrets.md` are for
   users; a change to a command, a flag or an example updates its page in the same change, and the
-  rule table of `docs/cli.md` lists every rule of the check (a test compares it with the CLI's).
+  rule table of `docs/cli.md` lists every rule of the check (a test compares it with the CLI's),
+  each row starting with its anchor `<a id="rule-<rule>"></a>`, and the paragraph above it links
+  each rule family (the first word of a rule's name) at its first rule; a new family adds its link.
   `docs/layers.md` with `docs/layers/*.md`, `vision.md`, `boundary.md`, `platform-ports.md` and
   `observability.md` are the format reference and design notes. A format page stays under about 400 lines and holds
   one topic; a new section goes on the page of its layer or topic, and into the § Pages list of

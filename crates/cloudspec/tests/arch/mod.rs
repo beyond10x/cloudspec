@@ -423,18 +423,9 @@ fn the_minimal_example_is_valid_with_a_count_of_0_for_every_rule() {
 /// linking its broken example.
 #[test]
 fn the_command_page_lists_every_rule_of_the_check() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/cli.md");
-    let page = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("docs/cli.md: {e}"));
-    let section = page
-        .split("\n## Rules of the check\n")
-        .nth(1)
-        .expect("docs/cli.md has a section Rules of the check");
-    let section = section.split("\n## ").next().unwrap();
-    let rows: Vec<&str> = section.lines().filter(|l| l.starts_with("| `")).collect();
-    let named: Vec<&str> = rows
-        .iter()
-        .map(|l| l["| `".len()..].split('`').next().unwrap())
-        .collect();
+    let section = rules_section();
+    let rows = rule_rows(&section);
+    let named: Vec<&str> = rows.iter().map(|l| rule_of_row(l)).collect();
     assert_eq!(
         named, RULES,
         "docs/cli.md: one row per rule, in the order of RULES"
@@ -447,6 +438,79 @@ fn the_command_page_lists_every_rule_of_the_check() {
         };
         assert!(row.contains(&example), "{rule}: the row links {example}");
     }
+}
+
+/// Every row of the rule table on the command page starts with its stable anchor `rule-<rule>`,
+/// and the section's contents link each rule family (the first word of a rule's name) at the
+/// anchor of its first rule, in the order of [`RULES`]: a reader reaches a rule's row by one link,
+/// however many rules the table holds.
+#[test]
+fn each_rule_row_has_its_anchor_and_each_family_a_contents_link() {
+    let section = rules_section();
+    let rows = rule_rows(&section);
+    assert_eq!(rows.len(), RULES.len(), "docs/cli.md: one row per rule");
+    for (row, rule) in rows.iter().zip(RULES) {
+        let anchored = format!("| <a id=\"rule-{rule}\"></a>`{rule}` |");
+        assert!(
+            row.starts_with(&anchored),
+            "{rule}: the row starts with {anchored}"
+        );
+    }
+    let mut want: Vec<String> = Vec::new();
+    let mut last = "";
+    for rule in RULES {
+        let family = rule.split('_').next().unwrap();
+        if family != last {
+            want.push(format!("[`{family}`](#rule-{rule})"));
+            last = family;
+        }
+    }
+    let lead = "By family, the first word of a rule's name:";
+    let contents: String = section
+        .split("\n\n")
+        .find(|p| p.starts_with(lead))
+        .unwrap_or_else(|| panic!("docs/cli.md § Rules of the check: a paragraph {lead}"))
+        .replace('\n', " ");
+    let linked: Vec<String> = contents
+        .split("[`")
+        .skip(1)
+        .map(|s| format!("[`{}", &s[..=s.find(')').expect("a link ends with )")]))
+        .collect();
+    assert_eq!(
+        linked, want,
+        "docs/cli.md: the contents link each family at its first rule"
+    );
+}
+
+/// The section Rules of the check of `docs/cli.md`, up to the next section.
+fn rules_section() -> String {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/cli.md");
+    let page = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("docs/cli.md: {e}"));
+    let section = page
+        .split("\n## Rules of the check\n")
+        .nth(1)
+        .expect("docs/cli.md has a section Rules of the check");
+    section.split("\n## ").next().unwrap().to_string()
+}
+
+/// The rows of the rule table: each starts with the rule's name in code, after its anchor or not.
+fn rule_rows(section: &str) -> Vec<&str> {
+    section
+        .lines()
+        .filter(|l| l.starts_with("| `") || l.starts_with("| <a id="))
+        .collect()
+}
+
+/// The rule a row names: its first code span, after the anchor if it has one.
+fn rule_of_row(row: &str) -> &str {
+    let cell = row.strip_prefix("| ").unwrap();
+    let cell = match cell.strip_prefix("<a id=") {
+        Some(rest) => &rest[rest.find("</a>").map_or(0, |i| i + "</a>".len())..],
+        None => cell,
+    };
+    cell.strip_prefix('`')
+        .and_then(|c| c.split('`').next())
+        .unwrap_or("")
 }
 
 #[test]

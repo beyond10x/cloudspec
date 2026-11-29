@@ -10,9 +10,10 @@
 # its headings, slugged as GitHub and Docusaurus (github-slugger) slug them: the text of the
 # heading without its markup, lowercased, every character that is not a letter, digit, space, - or
 # _ dropped, each space a hyphen; a repeated slug gets -1, -2. An explicit id {#id} at the end of a
-# heading is its id. An anchor on another file (a line of source, #L3) is not checked.
+# heading is its id. The id of an HTML anchor <a id="..."> (double quotes) in a paragraph or a
+# table row is an anchor too. An anchor on another file (a line of source, #L3) is not checked.
 # Not links: text in fenced code blocks, in inline code, in an HTML comment inside one paragraph
-# and in YAML front matter. Not read: setext headings, HTML anchors and indented code blocks. A
+# and in YAML front matter. Not read: setext headings, other HTML ids and indented code blocks. A
 # link with a scheme (https:, mailto:) and an autolink <https://...> are counted and never
 # fetched; --list-external prints each of them.
 #
@@ -297,7 +298,21 @@ function fenceclose(line,   t) {
   return substr(t, RLENGTH + 1) ~ /^[ \t]*$/
 }
 
+# Every id of an HTML anchor <a id="..."> in the paragraph, outside inline code and comments, is an
+# anchor of the file.
+function htmlids(f, p,   q, t, v) {
+  q = nocomment(nocode(p))
+  while (match(q, /<a[ \t\n][^>]*id="[^"]*"/)) {
+    t = substr(q, RSTART, RLENGTH)
+    q = substr(q, RSTART + RLENGTH)
+    match(t, /id="[^"]*"$/)
+    v = substr(t, RSTART + 4, RLENGTH - 5)
+    if (v != "") anchor[f SUBSEP v] = 1
+  }
+}
+
 function flush(f, report) {
+  if (para != "") htmlids(f, para)
   if (para != "" && report) scanpara(f, para, pstart)
   para = ""
 }

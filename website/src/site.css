@@ -13,6 +13,9 @@ html .markdown table :is(td, th):last-child { padding-right: 0; }
 html .markdown .b10x-table-wrap:not(.cloudspec-table-names, .cloudspec-table-tight) table td code { white-space: nowrap; }
 html .markdown .b10x-table-wrap:not(.cloudspec-table-names, .cloudspec-table-tight) table td code wbr { display: none; }
 html .markdown .b10x-table-wrap.cloudspec-table-tight :is(td, th, td code, th code) { overflow-wrap: anywhere; }
+/* A row a link names by the anchor in its first cell (the rule table of docs/cli.md, #rule-<rule>)
+   opens below the navbar with the cell's top padding in view, as a heading does. */
+html .markdown table td > a[id]:not([href]) { scroll-margin-top: calc(var(--ifm-navbar-height) + var(--b10x-space-3) + 0.5rem); }
 
 /* A flag in code, inline or in a block, stays on one line, so a command wraps at its spaces and a
    code block wraps its long lines instead of scrolling sideways (code-flags.ts). */
