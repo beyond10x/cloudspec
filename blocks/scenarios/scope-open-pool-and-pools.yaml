@@ -9,6 +9,7 @@ timeline:
     actor: cloud.actors.ClusterOperator
     input:
       name: shop
+      platform: false
       placement: {pool: general, pools: [general, arm]}
     outcome: placement-form
     error: {name: cloud.scope.PlacementForm}

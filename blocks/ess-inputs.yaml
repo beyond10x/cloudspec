@@ -156,3 +156,10 @@ scenarios:
   - scenarios/secrets-platform-move-by-client.yaml
   - scenarios/secrets-platform-operator-create-version-grant.yaml
   - scenarios/secrets-platform-revoke-by-client.yaml
+  - scenarios/secrets-platform-create-in-scope-named-platform.yaml
+  - scenarios/secrets-platform-marked-scope-create-grant.yaml
+  - scenarios/secrets-platform-grant-scope-named-platform.yaml
+  - scenarios/secrets-platform-grant-in-unmarked-scope.yaml
+  - scenarios/scope-open-platform.yaml
+  - scenarios/scope-open-second-platform.yaml
+  - scenarios/scope-open-platform-by-client.yaml

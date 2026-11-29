@@ -7,7 +7,7 @@ arrange:
     entity: cloud.scope.Scope
     setup:
       identity: 00000000-0000-4000-8000-0000000000a1
-      fields: {name: shop}
+      fields: {name: shop, platform: false}
       state: Open
   - instance: filesystem
     entity: cloud.resources.Filesystem
