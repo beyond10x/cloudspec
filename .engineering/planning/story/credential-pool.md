@@ -6,7 +6,7 @@ status: draft
 title: A service reached with many credentials is one instance with a credential pool
 relations:
 - serves: vision:cloudspec
-revision: 6
+revision: 7
 ---
 ## Outcome
 
@@ -37,14 +37,14 @@ the pool as a managed service.
 
 ## One logic for production and simulation (owner, 2026-11-29)
 
-- The specification names no image, binary, engine or repository: it states what the pool does,
-  never which program does it.
-- The pool's selection is declared once, as I/O-free logic behind three entry points:
-  `request(session, model)` returns a member or hold; `response(member, tokens, limit)`;
-  `tick(now)`. Time and any random seed come from the host; the logic sees member references, never
-  credentials.
-- The pool's ESS scenarios hold that logic. A runtime that offers the pool as a managed service
-  runs it in production; `cloudspec simulate` runs the same logic with simulated sessions, clock and
-  a provider with quota windows (story:simulate-credential-pool), so there is no second
-  implementation to drift.
-- Which engine a runtime uses for the logic is the runtime's choice, outside this repository.
+- The specification names no image, binary, engine or repository.
+- The selection is ESS, inside the bind command (ess/27): `sets:` picks the member with
+  `{related: {entity: Seat, where: …, order_by: [live, remaining desc, seat_id], first: seat_id}}`,
+  one Seat per (member, model) with a stored `live` counter; a session is Pending, Held or Bound; a
+  `held` branch sets `held_until` from the earliest reset. A level step (ess/38, ess 0.99.18) binds
+  Pending sessions from a view that holds only Pending rows. A validating draft from the ESS
+  maintainers is the starting point.
+- The ESS interpreter runs it in `cloudspec simulate` with simulated sessions, clock and a provider
+  with quota windows (story:simulate-credential-pool). A runtime that offers the pool runs the same
+  specification in production; one that cannot run the row choice (an ordered related head) does
+  not serve the pool's port, and the check says so by name.
