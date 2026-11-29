@@ -4,12 +4,17 @@
 //! them, or a contract the architecture names in `contracts` (`arch/contracts.rs`).
 //!
 //! A document is `{format, contract, version, summary, operations, refusals?, guarantees?,
-//! kpis?, probes?}`. `operations` names an ESS domain of the hosting repository by reference
+//! kpis?, probes?, trusted_caller?}`. `operations` names an ESS domain of the hosting repository by reference
 //! (`{system, domain, commands?, events?, views?}`), or lists the operations inline (`[{name,
 //! summary, refusals?, events?}]`) while no such domain exists. `guarantees` is a map from a
 //! setting to its values, weakest first; `kpis` a list of `{id, event, measure, unit}`, each
 //! `event` an event or an operation the document declares; `probes` a map from a check
-//! ([`PROBES`]) to the absolute HTTP path a player answers it on without a caller.
+//! ([`PROBES`]) to the absolute HTTP path a player answers it on without a caller;
+//! `trusted_caller` the protocol a player accepts every other call by, `{caller: {required,
+//! optional?, form}, secret, refusal: {status, summary}, proxy}`: the members of the one JSON
+//! object the caller header holds (each named once) and its form, what the secret header holds,
+//! the answer to a call without both (a 4xx status) and what the proxy in front of the player
+//! does with both headers. The header names are the binding's.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -24,7 +29,7 @@ mod packs {
     include!(concat!(env!("OUT_DIR"), "/packs.rs"));
 }
 
-const FIELDS: [&str; 9] = [
+const FIELDS: [&str; 10] = [
     "format",
     "contract",
     "version",
@@ -34,7 +39,11 @@ const FIELDS: [&str; 9] = [
     "guarantees",
     "kpis",
     "probes",
+    "trusted_caller",
 ];
+const TRUSTED_CALLER: [&str; 4] = ["caller", "secret", "refusal", "proxy"];
+const CALLER: [&str; 3] = ["required", "optional", "form"];
+const REFUSAL: [&str; 2] = ["status", "summary"];
 /// The checks a contract's `probes` may name: liveness, readiness, startup.
 pub const PROBES: [&str; 3] = ["alive", "ready", "startup"];
 const REFERENCE: [&str; 5] = ["system", "domain", "commands", "events", "views"];
@@ -153,6 +162,89 @@ impl Form {
                 self.add(&field, format!("a field {what} does not declare"));
             }
         }
+    }
+
+    /// A field that is a sentence, required.
+    fn sentence(&mut self, field: &str, v: Option<&Value>) {
+        if !v
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty())
+        {
+            self.add(field, "required, a sentence");
+        }
+    }
+
+    /// The trusted-caller protocol: `{caller: {required, optional?, form}, secret, refusal:
+    /// {status, summary}, proxy}`.
+    fn trusted_caller(&mut self, v: Option<&Value>) {
+        let Some(v) = v else { return };
+        if v.as_mapping().is_none() {
+            self.add(
+                "trusted_caller",
+                "{caller: {required, optional?, form}, secret, refusal: {status, summary}, proxy}: the caller header's members and form, what the secret header holds, the refusal of a call without both, and what the proxy in front does",
+            );
+            return;
+        }
+        self.keys(
+            "trusted_caller",
+            v,
+            &TRUSTED_CALLER,
+            "the trusted-caller form",
+        );
+        match v.get("caller") {
+            Some(c @ Value::Mapping(_)) => {
+                self.keys("trusted_caller.caller", c, &CALLER, "the caller form");
+                let at = "trusted_caller.caller.required";
+                let required = self.names(at, c.get("required"), snake, "snake-case member name");
+                if c.get("required")
+                    .is_none_or(|r| r.as_sequence().is_some_and(Vec::is_empty))
+                {
+                    self.add(at, "required, a non-empty list of member names");
+                }
+                let optional = self.names(
+                    "trusted_caller.caller.optional",
+                    c.get("optional"),
+                    snake,
+                    "snake-case member name",
+                );
+                let mut seen = BTreeSet::new();
+                for m in required.iter().chain(&optional) {
+                    if !seen.insert(m) {
+                        self.add(
+                            "trusted_caller.caller.optional",
+                            format!("{m} is named before: a member is named once"),
+                        );
+                    }
+                }
+                self.sentence("trusted_caller.caller.form", c.get("form"));
+            }
+            _ => self.add(
+                "trusted_caller.caller",
+                "required, {required, optional?, form}: the members of the caller header's object and its form",
+            ),
+        }
+        self.sentence("trusted_caller.secret", v.get("secret"));
+        match v.get("refusal") {
+            Some(r @ Value::Mapping(_)) => {
+                self.keys("trusted_caller.refusal", r, &REFUSAL, "the refusal form");
+                if !r
+                    .get("status")
+                    .and_then(Value::as_u64)
+                    .is_some_and(|s| (400..500).contains(&s))
+                {
+                    self.add(
+                        "trusted_caller.refusal.status",
+                        "required, an HTTP status of a refused request (400 to 499)",
+                    );
+                }
+                self.sentence("trusted_caller.refusal.summary", r.get("summary"));
+            }
+            _ => self.add(
+                "trusted_caller.refusal",
+                "required, {status, summary}: the answer to a call without a valid caller and the secret",
+            ),
+        }
+        self.sentence("trusted_caller.proxy", v.get("proxy"));
     }
 
     /// The operations; the names a KPI's `event` may take (`None`: any name).
@@ -343,6 +435,7 @@ pub fn form(doc: &Value) -> Result<Contract, Vec<Fault>> {
             "a map from a check (alive, ready, startup) to the path a player answers it on without a caller",
         ),
     }
+    f.trusted_caller(doc.get("trusted_caller"));
     match (name, version) {
         (Some(n), Some((v, m))) if f.faults.is_empty() => Ok(Contract {
             name: n.to_owned(),

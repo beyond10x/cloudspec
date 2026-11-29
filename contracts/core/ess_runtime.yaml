@@ -12,3 +12,16 @@ kpis:
 - {id: ess_runtime.command_latency_p99, event: command, measure: latency_p99, unit: ms}
 - {id: ess_runtime.view_latency_p99, event: view, measure: latency_p99, unit: ms}
 probes: {alive: /livez, ready: /readyz}
+trusted_caller:
+  caller:
+    required: [actor]
+    optional: [caller]
+    form: >-
+      The caller header holds one JSON object, UTF-8 text. actor is a qualified actor the system
+      declares; caller, when present, is an object keyed by attribute names that actor declares,
+      each value of the attribute's declared type. The object has no other member, and a member
+      written twice at any depth is refused, as is a text that is not UTF-8 JSON or a value that
+      is not an object. Example: {"actor": "pool.Operator", "caller": {"site": "s-17", "level": 2}}
+  secret: The secret header holds the shared secret the runtime and the proxy in front of it both hold.
+  refusal: {status: 403, summary: A call without a valid caller header and the right shared secret is refused and writes nothing.}
+  proxy: The proxy in front of the runtime strips both headers from every client request and sets them itself; the runtime takes them from that proxy alone.

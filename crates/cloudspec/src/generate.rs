@@ -78,7 +78,7 @@
 //! A `workloads` part of kind `ess_system` (an ESS system run by the runtime bound to its need on
 //! `ess_runtime`) is a Deployment of the runtime the binding gives it (`ess_runtime.<part>`): the
 //! image by digest, the system files from a directory in ConfigMaps or from an artifact as an
-//! image volume, its configuration as the environment, the trusted-caller header and Secret by
+//! image volume, its configuration as the environment, the trusted-caller headers and Secret by
 //! name, and the probe paths of the `ess_runtime` contract ([`ess`]); without the binding it is
 //! refused by name (`ess_runtime_unbound`). A link to one that serves an in port reaches its
 //! Service.

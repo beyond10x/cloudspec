@@ -45,8 +45,10 @@ spec:
           value: pool
         - name: CLOUDSPEC_ESS_PORT
           value: '8080'
-        - name: CLOUDSPEC_ESS_TRUSTED_CALLER_HEADER
-          value: X-Trusted-Caller
+        - name: CLOUDSPEC_ESS_CALLER_HEADER
+          value: X-Example-Caller
+        - name: CLOUDSPEC_ESS_SECRET_HEADER
+          value: X-Example-Secret
         - name: CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN
           valueFrom:
             secretKeyRef:

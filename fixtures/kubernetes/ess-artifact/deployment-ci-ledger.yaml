@@ -45,8 +45,10 @@ spec:
           value: ledger
         - name: CLOUDSPEC_ESS_PORT
           value: '9090'
-        - name: CLOUDSPEC_ESS_TRUSTED_CALLER_HEADER
-          value: X-Trusted-Caller
+        - name: CLOUDSPEC_ESS_CALLER_HEADER
+          value: X-Ledger-Caller
+        - name: CLOUDSPEC_ESS_SECRET_HEADER
+          value: X-Ledger-Secret
         - name: CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN
           valueFrom:
             secretKeyRef:

@@ -3,7 +3,7 @@
 //! Deployment of the runtime image by digest, the system files from a directory (packed into
 //! ConfigMaps of at most 1,000,000 bytes, named by their digest) or from an artifact by digest
 //! (an image volume), the part's configuration as its environment, its secrets by name, the
-//! trusted-caller header and Secret the binding names, and the probe paths the `ess_runtime`
+//! trusted-caller headers and Secret the binding names, and the probe paths the `ess_runtime`
 //! contract states. Without the binding, or with a part of it missing, it refuses by name.
 
 use std::path::{Path, PathBuf};
@@ -153,7 +153,8 @@ fn the_runtime_runs_by_digest_with_its_environment_secrets_and_the_contract_prob
             ("CLOUDSPEC_ESS_SYSTEM_DIR", "/etc/cloudspec/ess-system"),
             ("CLOUDSPEC_ESS_DOMAIN", "pool"),
             ("CLOUDSPEC_ESS_PORT", "8080"),
-            ("CLOUDSPEC_ESS_TRUSTED_CALLER_HEADER", "X-Trusted-Caller"),
+            ("CLOUDSPEC_ESS_CALLER_HEADER", "X-Example-Caller"),
+            ("CLOUDSPEC_ESS_SECRET_HEADER", "X-Example-Secret"),
             (
                 "CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN",
                 "secret pool-trusted-caller key token"
@@ -193,6 +194,12 @@ fn the_runtime_runs_by_digest_with_its_environment_secrets_and_the_contract_prob
         "CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN".into(),
         "secret ledger-trusted-caller key caller-token".into()
     )));
+    for (k, v) in [
+        ("CLOUDSPEC_ESS_CALLER_HEADER", "X-Ledger-Caller"),
+        ("CLOUDSPEC_ESS_SECRET_HEADER", "X-Ledger-Secret"),
+    ] {
+        assert!(le.contains(&(k.into(), v.into())), "{k}: {le:?}");
+    }
     assert_eq!(
         container(&l)["livenessProbe"]["httpGet"]["port"],
         Y::from(9090u64)
@@ -578,7 +585,7 @@ fn the_trusted_caller_comes_from_the_binding_by_name_and_never_as_a_value() {
     // No trusted caller at all is refused.
     let b = binding_variant(
         &dir,
-        "    trusted_caller: {header: X-Trusted-Caller, secret: pool-trusted-caller}\n",
+        "    trusted_caller: {caller_header: X-Example-Caller, secret_header: X-Example-Secret, secret: pool-trusted-caller}\n",
         "",
     );
     let (_, out) = run(&fx(ARCH), &b, "none-out");
@@ -603,6 +610,152 @@ fn the_trusted_caller_comes_from_the_binding_by_name_and_never_as_a_value() {
             "--declared",
             &fx(ARCH),
         ]);
+    }
+}
+
+/// The refusal of the pool's trusted caller under the binding `b`: its rule and note.
+fn caller_refusal(b: &str, name: &str) -> (String, String) {
+    let (r, out) = run(&fx(ARCH), b, name);
+    assert_eq!(r.status.code(), Some(1), "{name}");
+    assert_eq!(
+        std::fs::read_dir(&out).map(|d| d.count()).unwrap_or(0),
+        0,
+        "{name}: nothing written"
+    );
+    let cov = coverage(&beside(&out));
+    let got = refused(&cov);
+    assert_eq!(got.len(), 1, "{name}: {got:?}");
+    assert_eq!(
+        got[0].0, "binding.ess_runtime.pool.trusted_caller",
+        "{name}"
+    );
+    let note = entry(&cov, G, "binding.ess_runtime.pool.trusted_caller")["note"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    (got[0].1.clone(), note)
+}
+
+#[test]
+fn the_caller_and_the_secret_go_by_two_headers_and_the_secret_by_reference() {
+    let (r, out) = run(&fx(ARCH), &fx(DIRECTORY), "two-headers");
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    for part in ["pool", "ledger"] {
+        let d = yaml(&out.join(format!("deployment-ci-{part}.yaml")));
+        let c = container(&d);
+        let names: Vec<String> = env(c).into_iter().map(|(k, _)| k).collect();
+        for k in [
+            "CLOUDSPEC_ESS_CALLER_HEADER",
+            "CLOUDSPEC_ESS_SECRET_HEADER",
+            "CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN",
+        ] {
+            assert_eq!(
+                names.iter().filter(|n| *n == k).count(),
+                1,
+                "{part}: {k} once: {names:?}"
+            );
+        }
+        assert!(
+            !names
+                .iter()
+                .any(|n| n == "CLOUDSPEC_ESS_TRUSTED_CALLER_HEADER"),
+            "{part}: the one-header variable is gone: {names:?}"
+        );
+        // The secret is a reference, never a value.
+        let token = c["env"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .find(|e| e["name"].as_str() == Some("CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN"))
+            .unwrap();
+        assert!(token.get("value").is_none(), "{part}: {token:?}");
+        assert!(token["valueFrom"]["secretKeyRef"].is_mapping(), "{part}");
+    }
+    // The coverage names both headers and says that these manifests hold no proxy: what fronts
+    // the runtime strips client-sent copies of both and sets them.
+    let cov = coverage(&beside(&out));
+    let e = entry(&cov, G, "binding.ess_runtime.pool.trusted_caller");
+    let to = e["to"].as_str().unwrap();
+    for k in [
+        "CLOUDSPEC_ESS_CALLER_HEADER",
+        "CLOUDSPEC_ESS_SECRET_HEADER",
+        "CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN",
+    ] {
+        assert!(to.contains(k), "{to}");
+    }
+    let note = e["note"].as_str().unwrap();
+    for want in [
+        "X-Example-Caller",
+        "X-Example-Secret",
+        "JSON object",
+        "actor",
+        "no proxy",
+        "strip",
+        "client",
+        "set",
+        "403",
+    ] {
+        assert!(note.contains(want), "{want:?}: {note}");
+    }
+}
+
+#[test]
+fn the_earlier_one_header_field_is_refused_by_name_with_the_new_fields() {
+    let dir = scratch("old-header");
+    let b = binding_variant(
+        &dir,
+        "{caller_header: X-Example-Caller, secret_header: X-Example-Secret, secret: pool-trusted-caller}",
+        "{header: X-Example-Secret, secret: pool-trusted-caller}",
+    );
+    let (rule, note) = caller_refusal(&b, "old-header-out");
+    assert_eq!(rule, "ess_trusted_caller_unbound");
+    for want in ["header", "caller_header", "secret_header"] {
+        assert!(note.contains(want), "{want}: {note}");
+    }
+    // Beside the new fields too.
+    let b = binding_variant(
+        &dir,
+        "secret_header: X-Example-Secret,",
+        "secret_header: X-Example-Secret, header: X-Example-Secret,",
+    );
+    let (rule, _) = caller_refusal(&b, "old-header-beside-out");
+    assert_eq!(rule, "ess_trusted_caller_unbound");
+}
+
+#[test]
+fn both_headers_are_http_field_names_and_differ() {
+    let dir = scratch("header-names");
+    for (case, from, to) in [
+        ("no-caller-header", "caller_header: X-Example-Caller, ", ""),
+        ("no-secret-header", "secret_header: X-Example-Secret, ", ""),
+        (
+            "caller-not-a-field-name",
+            "caller_header: X-Example-Caller",
+            "caller_header: X Example Caller",
+        ),
+        (
+            "secret-not-a-field-name",
+            "secret_header: X-Example-Secret",
+            "secret_header: \"X-Example:Secret\"",
+        ),
+        (
+            "same",
+            "secret_header: X-Example-Secret",
+            "secret_header: X-Example-Caller",
+        ),
+        (
+            "same-but-case",
+            "secret_header: X-Example-Secret",
+            "secret_header: x-example-caller",
+        ),
+    ] {
+        let b = binding_variant(&dir, from, to);
+        let (rule, note) = caller_refusal(&b, &format!("{case}-out"));
+        assert_eq!(rule, "ess_trusted_caller_unbound", "{case}: {note}");
+        assert!(
+            note.contains("caller_header") && note.contains("secret_header"),
+            "{case}: {note}"
+        );
     }
 }
 
