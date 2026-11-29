@@ -6,7 +6,10 @@ html.embedded {
   --embed-space-3: 14.4px;
   --embed-space-4: 20px;
 }
+/* Followed, the page paints the canvas of its host (its --plane is the host's): in the dark theme a
+   transparent frame would show the browser's own dark canvas, a box of another colour. */
 html.embedded, html.embedded body { overflow: hidden; background: transparent; }
+html.embedded.followed { background: var(--plane); }
 html.embedded header.top { display: block; max-width: none; padding: 0 0 var(--embed-space-3); }
 html.embedded header.top .title h1, html.embedded header.top .summary, html.embedded.followed header.top .segmented { display: none; }
 html.embedded .facts { margin: 0; }

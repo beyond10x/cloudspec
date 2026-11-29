@@ -71,7 +71,7 @@ fn every_layer_has_a_page_and_every_block_and_contract_an_entry() {
     );
     let pools = page(&out, "2-pools.md");
     assert!(pools.contains("\nslug: \"/blocks/2-pools\"\n"), "{pools}");
-    assert!(pools.contains("\n# 2. Pools\n"), "{pools}");
+    assert!(pools.contains("\n# 2. Pools blocks\n"), "{pools}");
     assert!(pools.contains("\n## Pools\n"), "{pools}");
     assert!(pools.contains("Node pools: machines of one processor kind that a scope may lease."));
     assert!(pools.contains(
@@ -212,16 +212,16 @@ fn the_index_links_every_layer_block_and_kind() {
     let index = page(&pages("index"), "index.md");
     assert!(index.contains("\nslug: \"/blocks\"\n"), "{index}");
     assert_eq!(
-        row(&index, "[0. Base](0-base.md)"),
-        "| [0. Base](0-base.md) | [Shared](0-base.md#shared) |"
+        row(&index, "[0. Base blocks](0-base.md)"),
+        "| [0. Base blocks](0-base.md) | [Shared](0-base.md#shared) |"
     );
     assert_eq!(
-        row(&index, "[1. Contracts](1-contracts.md)"),
-        "| [1. Contracts](1-contracts.md) | [`queue`](1-contracts.md#queue) |"
+        row(&index, "[1. Contracts blocks](1-contracts.md)"),
+        "| [1. Contracts blocks](1-contracts.md) | [`queue`](1-contracts.md#queue) |"
     );
     assert_eq!(
-        row(&index, "[2. Pools](2-pools.md)"),
-        "| [2. Pools](2-pools.md) | [Pools](2-pools.md#pools) |"
+        row(&index, "[2. Pools blocks](2-pools.md)"),
+        "| [2. Pools blocks](2-pools.md) | [Pools](2-pools.md#pools) |"
     );
     assert_eq!(
         row(&index, "`node_pool`"),

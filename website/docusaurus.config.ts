@@ -3,6 +3,7 @@ import type * as Preset from '@docusaurus/preset-classic';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {withProductSite} from '@beyond10x/docs-system/product-site';
+import rehypeTableBreaks from './src/rehype-table-breaks';
 
 // The documentation pages are README.md, docs/*.md and docs/layers/*.md, read in place from the
 // repository root.
@@ -222,6 +223,8 @@ const config: Config = {
           routeBasePath: 'docs',
           // The layer pages of the building blocks keep their number in their id (5-workloads).
           numberPrefixParser: false,
+          // A name in a table cell breaks only between its parts (src/rehype-table-breaks.ts).
+          rehypePlugins: [rehypeTableBreaks],
           // A generated page has no file of its own to edit; its sources are named on it.
           editUrl: ({docPath}) =>
             docPath.startsWith(`${generated}/`) ? undefined : `${repository}/tree/main/${docPath}`,
@@ -287,9 +290,10 @@ const site = withProductSite(config, {mark: 'C'});
 // <baseUrl>architectures/.
 export default {
   ...site,
-  // Sizes each embedded drawing to its page (src/drawing-frames.ts); fits tables to their column
-  // and keeps the docs sidebar in view (src/site.css).
-  clientModules: [...(site.clientModules ?? []), './src/drawing-frames.ts', './src/site.css'],
+  // Sizes each embedded drawing to its page (src/drawing-frames.ts), marks a table that only fits
+  // by breaking its words (src/table-fit.ts), and lays out tables, page headers and the docs
+  // sidebar (src/site.css).
+  clientModules: [...(site.clientModules ?? []), './src/drawing-frames.ts', './src/table-fit.ts', './src/site.css'],
   staticDirectories: [
     ...(site.staticDirectories ?? []).map((directory) =>
       directory && path.isAbsolute(directory) ? path.relative(siteDir, directory) : directory,

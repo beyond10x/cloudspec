@@ -1,6 +1,23 @@
-/* The tables of a docs page fit their column: a long word or identifier wraps inside its cell, so no
-   table scrolls in a box of its own. */
-.markdown table :is(td, th), .markdown table :is(td, th) code { overflow-wrap: anywhere; }
+/* The tables of a docs page fit their column and no table scrolls in a box of its own. A cell breaks
+   between words, and a name only between its parts (the <wbr> of rehype-table-breaks.ts). Cells are
+   padded on the site's spacing scale, the outer ones flush with the column. A table that is still
+   wider than its column (table-fit.ts marks it) lets its words break anywhere: the last resort. */
+html .markdown table :is(td, th), html .markdown table :is(td, th) code { overflow-wrap: normal; word-break: normal; }
+html .markdown table td { padding: var(--b10x-space-3) var(--b10x-space-2); }
+html .markdown table th { padding: var(--b10x-space-3) var(--b10x-space-2); }
+html .markdown table :is(td, th):first-child { padding-left: 0; }
+html .markdown table :is(td, th):last-child { padding-right: 0; }
+html .markdown .b10x-table-wrap.cloudspec-table-tight :is(td, th, td code, th code) { overflow-wrap: anywhere; }
+
+/* The title, lede and source of a docs page stand on the page, not in a box of their own. */
+html .b10x-doc-header {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+  margin: 0 0 var(--b10x-space-6);
+}
 
 /* At desktop sizes the docs sidebar stays whole beside the page: it is fixed to the viewport, and the
    footer of a docs page starts right of it, so the footer never pushes it out of view. */

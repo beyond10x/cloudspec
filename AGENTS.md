@@ -256,6 +256,14 @@ path or a field below is a change for metaspec too.
   inner panes and its own heading, follows the theme of the site and sends its height, and
   `website/src/drawing-frames.ts` sizes the frame to it, so the frame is the column wide and the
   drawing high and only the page scrolls. A new embed uses that page with `scrolling="no"`.
+  Framed, the drawing also takes the canvas, surfaces, lines, text and fonts of the site.
+- Nothing on a docs page scrolls sideways. `website/src/rehype-table-breaks.ts` puts a break point
+  into each name in a table cell (after `.`, `_`, `/`, `:`, `-`, at a case change, in a long hex
+  run), `website/src/theme/MDXComponents.tsx` keeps such a code span inline, and
+  `website/src/site.css` lets no cell break inside a word; a table still wider than its column
+  (`website/src/table-fit.ts` marks it) breaks its words anywhere. `site.css` also pads table cells
+  and the page header on the site's spacing scale (`--b10x-space-*`) and keeps the docs sidebar
+  fixed beside the page.
 - A claim about existing code cites `file:line` or a command's output. An unknown is written as
   unknown.
 - Documents state the product in its own words. They quote no person and no session, and carry no

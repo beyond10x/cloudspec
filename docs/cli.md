@@ -322,7 +322,8 @@ transports a binding picks for session ports (`--binding`) and the coverage repo
 that no link leaves from as `use_unresolved` itself. `--model` also writes the page model as
 JSON. `--embeddable` makes a page for a frame of another page: shown in a frame, it drops its
 inner scroll panes (the graph fits the width, every table shows all its rows), hides the heading
-and summary its host already shows, follows the theme of a host of the same origin, and posts its
+and summary its host already shows, follows the theme, canvas, surfaces, text and fonts of a host
+of the same origin (its --b10x-color-* and --b10x-font-* tokens), and posts its
 height to the host (a message `{type: "cloudspec-drawing-height", height}`), so the host sizes
 the frame to the drawing and only the host page scrolls. Opened alone, the page is unchanged.
 

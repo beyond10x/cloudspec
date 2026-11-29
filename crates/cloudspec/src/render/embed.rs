@@ -3,8 +3,8 @@
 //!
 //! Framed, the page drops its inner scroll panes (the graph's view, the tables' boxes), fits the
 //! graph to its width, hides the heading and summary its host already shows, pads its cards on
-//! the spacing scale of the documentation site, follows the theme of its host when the host is
-//! of the same origin, and posts its height to the host
+//! the spacing scale of the documentation site, follows the theme, canvas, surfaces, text and fonts
+//! of its host when the host is of the same origin, and posts its height to the host
 //! (`{type: "cloudspec-drawing-height", height}`), so the host sizes the frame to the page and
 //! nothing scrolls but the host. Opened alone, the page is unchanged.
 

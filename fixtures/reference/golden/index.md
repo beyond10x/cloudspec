@@ -12,10 +12,10 @@ One page per layer of the stack: each block of `blocks/` with the kinds a part o
 
 | layer | blocks |
 |---|---|
-| [0. Base](0-base.md) | [Shared](0-base.md#shared) |
-| [1. Contracts](1-contracts.md) | [`queue`](1-contracts.md#queue) |
-| [2. Pools](2-pools.md) | [Pools](2-pools.md#pools) |
-| [13. Actors](13-actors.md) | [Actors](13-actors.md#actors) |
+| [0. Base blocks](0-base.md) | [Shared](0-base.md#shared) |
+| [1. Contracts blocks](1-contracts.md) | [`queue`](1-contracts.md#queue) |
+| [2. Pools blocks](2-pools.md) | [Pools](2-pools.md#pools) |
+| [13. Actors blocks](13-actors.md) | [Actors](13-actors.md#actors) |
 
 ## Kinds
 
