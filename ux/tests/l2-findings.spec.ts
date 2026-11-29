@@ -1,0 +1,704 @@
+// Regression assets of findings that the generic L2 contract does not measure, or measures only in
+// part (ui-iteration-loop § 5). One test per finding and size; each failed before its fix.
+//
+// One page load serves every check of a page: the checks of one page and site theme (`check`, and
+// `checkThemes` for one that reads every system theme) run in one worker, in order (a describe of
+// mode default), on one page per system theme, loaded once at the first size its checks name. Before
+// each check the page is resized to the check's size if it differs (as L2 measures its second size)
+// and scrolled to the top. A check leaves the page as it found it. A failed check ends its worker, and
+// the next check of the page loads it again.
+
+import type { Browser, Page } from '@playwright/test';
+import { adapter } from '../adapter.ts';
+import { checkAlwaysVisible, frameOverflows, loadFrames, measureOverflow } from '../core/layout.ts';
+import { base, expect, test } from './env.ts';
+
+const GALLERY = '/cloudspec/docs/architectures';
+const EMBEDDING = [GALLERY, '/cloudspec/', '/cloudspec/docs/getting-started'];
+
+async function open(browser: Browser, path: string, width: number, height: number, theme = 'light', siteTheme?: string): Promise<Page> {
+  const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme as 'light' | 'dark', reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  // The site takes a chosen theme from its query, as from its own toggle (Docusaurus docusaurus-theme).
+  const query = siteTheme ? `?docusaurus-theme=${siteTheme}` : '';
+  const resp = await page.goto(base() + path + query, { waitUntil: 'load' });
+  expect(resp?.status(), `${path} is served`).toBe(200);
+  await page.waitForTimeout(adapter.settleMs);
+  await loadFrames(page);
+  return page;
+}
+
+const gating = adapter.viewports.gating;
+
+/** Where a check reads: the page, the size of the screen, the system's theme and the theme chosen on the site. */
+interface At {
+  path: string;
+  width: number;
+  height: number;
+  theme?: string;
+  siteTheme?: string;
+}
+
+/** The page of the group in a system theme, at the size of the check and at its top. */
+type PageIn = (theme: string) => Promise<Page>;
+
+interface PageGroup {
+  path: string;
+  siteTheme?: string;
+  checks: { title: string; width: number; height: number; run: (pageIn: PageIn) => Promise<void> }[];
+}
+
+const groups = new Map<string, PageGroup>();
+
+function addCheck(title: string, at: At, run: (pageIn: PageIn) => Promise<void>): void {
+  const key = `${at.path}|${at.siteTheme ?? ''}`;
+  let g = groups.get(key);
+  if (!g) {
+    g = { path: at.path, siteTheme: at.siteTheme, checks: [] };
+    groups.set(key, g);
+  }
+  g.checks.push({ title, width: at.width, height: at.height, run });
+}
+
+/** A test that reads the page at `at` (system theme light unless named), on the page its group loaded once. */
+function check(title: string, at: At, body: (page: Page) => Promise<void>): void {
+  addCheck(title, at, async (pageIn) => body(await pageIn(at.theme ?? 'light')));
+}
+
+/** A test that reads the page at `at` in every system theme the adapter names, each page loaded once for its group. */
+function checkThemes(title: string, at: At, body: (pageIn: PageIn) => Promise<void>): void {
+  addCheck(title, at, body);
+}
+
+/** The pages the checks of one group share in this worker, one per system theme. */
+let held: { key: string; pages: Map<string, Page> } | null = null;
+
+async function release(): Promise<void> {
+  for (const page of held?.pages.values() ?? []) await page.context().close();
+  held = null;
+}
+
+async function sharedPage(browser: Browser, key: string, g: PageGroup, theme: string, width: number, height: number): Promise<Page> {
+  if (held?.key !== key) {
+    await release();
+    held = { key, pages: new Map() };
+  }
+  let page = held.pages.get(theme);
+  if (!page) {
+    page = await open(browser, g.path, width, height, theme, g.siteTheme);
+    held.pages.set(theme, page);
+    return page;
+  }
+  const size = page.viewportSize();
+  if (size?.width !== width || size?.height !== height) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(150);
+    await loadFrames(page, 100);
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  return page;
+}
+
+/** The tests of every check, one describe per page group, the checks of each size together in the order of the gating sizes. */
+function registerChecks(): void {
+  const rank = (w: number, h: number) => {
+    const i = gating.findIndex((v) => v.width === w && v.height === h);
+    return i < 0 ? gating.length : i;
+  };
+  for (const [key, g] of groups) {
+    test.describe(g.path + (g.siteTheme ? ` (site theme ${g.siteTheme})` : ''), () => {
+      test.describe.configure({ mode: 'default' });
+      test.afterAll(release);
+      const ordered = g.checks.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c.width, a.c.height) - rank(b.c.width, b.c.height) || a.i - b.i);
+      for (const { c } of ordered) test(c.title, async ({ browser }) => c.run((theme) => sharedPage(browser, key, g, theme, c.width, c.height)));
+    });
+  }
+}
+
+// UXF-001: nothing on a page that embeds drawings scrolls on its own: no pane in the page or in a
+// drawing (graph view, table boxes), and no frame with a document larger than itself.
+for (const path of EMBEDDING) {
+  for (const vp of gating) {
+    check(`UXF-001 nothing scrolls on its own on ${path} at ${vp.name}`, { path, width: vp.width, height: vp.height }, async (page) => {
+      const r = await measureOverflow(page, adapter.scrollContainersAllowed);
+      expect(r.frames.length, 'the page embeds a drawing').toBeGreaterThan(0);
+      expect(r.scrollContainers.filter((c) => !c.allowed).map((c) => `${c.axis} ${c.in} ${c.desc}`), 'scroll containers').toEqual([]);
+      expect(r.frames.filter(frameOverflows).map((f) => `${f.src} ${f.width}x${f.height} holds ${f.docWidth}x${f.docHeight}`), 'frames that scroll or cut off').toEqual([]);
+    });
+  }
+}
+
+// UXF-002: every drawing of the gallery takes the full width of the text column and its full height:
+// the frame is as wide as the column, as high as its document, and the graph fits inside it.
+for (const vp of gating) {
+  check(`UXF-002 every drawing takes the column's width and its own height at ${vp.name}`, { path: GALLERY, width: vp.width, height: vp.height }, async (page) => {
+    const bad = await page.evaluate(() => {
+      const out: string[] = [];
+      const frames = [...document.querySelectorAll('iframe')];
+      if (frames.length === 0) out.push('no frame');
+      for (const f of frames) {
+        const col = f.closest('.markdown') ?? f.parentElement!;
+        const cr = col.getBoundingClientRect();
+        const cs = getComputedStyle(col);
+        const inner = cr.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        const r = f.getBoundingClientRect();
+        const src = f.getAttribute('src');
+        if (Math.abs(r.width - inner) > 1) out.push(`${src}: ${Math.round(r.width)} wide in a column of ${Math.round(inner)}`);
+        const d = f.contentDocument!;
+        // The height of what the document holds: its body with its margins (scrollHeight is never
+        // less than the frame, so a frame taller than its drawing would pass).
+        const bs = getComputedStyle(d.body);
+        const h = Math.ceil(d.body.getBoundingClientRect().height + parseFloat(bs.marginTop) + parseFloat(bs.marginBottom));
+        if (Math.abs(r.height - h) > 2) out.push(`${src}: ${Math.round(r.height)} high for a drawing of ${h}`);
+        const svg = d.querySelector('svg.graph');
+        if (svg && svg.getBoundingClientRect().right > d.documentElement.clientWidth + 1)
+          out.push(`${src}: graph ends at ${Math.round(svg.getBoundingClientRect().right)} in ${d.documentElement.clientWidth}`);
+      }
+      return out;
+    });
+    expect(bad).toEqual([]);
+  });
+}
+
+// UXF-003: one spacing scale, no card in a card. The frame draws no box of its own, a drawing's cards
+// line up with the text column, and inside each card the heading, the body and the table start at
+// one inner padding, every padding a step of the site's own scale (the --b10x-space-* tokens).
+for (const vp of gating) {
+  check(`UXF-003 drawings sit on the page's spacing scale at ${vp.name}`, { path: GALLERY, width: vp.width, height: vp.height }, async (page) => {
+    const bad = await page.evaluate(() => {
+      const out: string[] = [];
+      const probe = document.createElement('div');
+      document.body.append(probe);
+      const scale = [0];
+      for (let i = 1; i <= 7; i++) {
+        probe.style.padding = `var(--b10x-space-${i})`;
+        scale.push(parseFloat(getComputedStyle(probe).paddingTop));
+      }
+      probe.remove();
+      if (scale.some((v) => !(v >= 0))) out.push(`no spacing scale on the site: ${scale}`);
+      const onScale = (v: number) => scale.some((s) => Math.abs(s - v) < 0.2);
+      for (const f of document.querySelectorAll('iframe')) {
+        const src = f.getAttribute('src');
+        const fs = getComputedStyle(f);
+        for (const side of ['Top', 'Right', 'Bottom', 'Left'] as const) {
+          const b = parseFloat(fs.getPropertyValue(`border-${side.toLowerCase()}-width`));
+          const p = parseFloat(fs.getPropertyValue(`padding-${side.toLowerCase()}`));
+          if (b !== 0 || p !== 0) out.push(`${src}: frame border ${b} padding ${p} on ${side}`);
+        }
+        if (fs.boxShadow !== 'none') out.push(`${src}: frame shadow ${fs.boxShadow}`);
+        const d = f.contentDocument!;
+        const w = d.documentElement.clientWidth;
+        const cards = [...d.querySelectorAll('.card')].filter((c) => (c as HTMLElement).offsetParent !== null);
+        for (const c of cards) {
+          const r = c.getBoundingClientRect();
+          if (Math.abs(r.left) > 1 || Math.abs(r.right - w) > 1) out.push(`${src}: a card spans ${Math.round(r.left)}..${Math.round(r.right)} of 0..${w}`);
+          const head = c.querySelector(':scope > .card-head h2');
+          const pads: Record<string, number> = {};
+          if (head) pads.head = head.getBoundingClientRect().left - r.left;
+          const body = c.querySelector(':scope > .card-body');
+          if (body) pads.body = parseFloat(getComputedStyle(body).paddingLeft);
+          const cell = c.querySelector(':scope > .table-wrap table tr > :first-child');
+          if (cell) {
+            const range = d.createRange();
+            range.selectNodeContents(cell);
+            pads.table = range.getBoundingClientRect().left - r.left;
+          }
+          const values = Object.values(pads).map((v) => Math.round(v));
+          if (new Set(values).size > 1) out.push(`${src}: inner paddings differ in a card: ${JSON.stringify(pads)}`);
+          for (const el of [c.querySelector(':scope > .card-head'), body, c.querySelector(':scope > .table-wrap')]) {
+            if (!el) continue;
+            const s = getComputedStyle(el);
+            for (const p of [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft]) {
+              const v = parseFloat(p);
+              if (!onScale(v)) out.push(`${src}: padding ${v} of ${el.className} is off the scale`);
+            }
+          }
+        }
+      }
+      return [...new Set(out)];
+    });
+    expect(bad).toEqual([]);
+  });
+}
+
+// UXF-004: a drawing follows the theme the reader chose on the site, not the system's, and shows no
+// theme switch of its own.
+for (const [system, chosen] of [['light', 'dark'], ['dark', 'light']] as const) {
+  check(`UXF-004 a drawing follows the site's ${chosen} theme on a ${system} system`, { path: GALLERY, width: 1440, height: 900, theme: system, siteTheme: chosen }, async (page) => {
+    expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe(chosen);
+    const frames = await page.evaluate(() =>
+      [...document.querySelectorAll('iframe')].map((f) => {
+        const d = f.contentDocument!;
+        const sw = d.querySelector('.segmented');
+        return {
+          src: f.getAttribute('src'),
+          scheme: getComputedStyle(d.documentElement).colorScheme,
+          switch: !!sw && (sw as HTMLElement).offsetParent !== null,
+        };
+      }),
+    );
+    expect(frames.length).toBeGreaterThan(0);
+    expect(frames.filter((f) => f.scheme !== chosen || f.switch)).toEqual([]);
+  });
+}
+
+// UXF-005: a drawing on the gallery does not repeat the heading and summary written above it.
+check('UXF-005 a drawing does not repeat the heading and summary above it', { path: GALLERY, width: 1440, height: 900 }, async (page) => {
+  const shown = await page.evaluate(() =>
+    [...document.querySelectorAll('iframe')].flatMap((f) => {
+      const d = f.contentDocument!;
+      return [...d.querySelectorAll('header.top h1, header.top .summary')]
+        .filter((e) => (e as HTMLElement).offsetParent !== null)
+        .map((e) => `${f.getAttribute('src')}: ${e.tagName.toLowerCase()}`);
+    }),
+  );
+  expect(shown).toEqual([]);
+});
+
+// UXF-006: the gallery links every drawing from its first screen, so a reader reaches one far down in
+// one action instead of scrolling past the drawings above it.
+for (const vp of gating) {
+  check(`UXF-006 the first screen of the gallery links every drawing at ${vp.name}`, { path: GALLERY, width: vp.width, height: vp.height }, async (page) => {
+    const missing = await page.evaluate(() => {
+      const ids = [...document.querySelectorAll('.markdown h2[id]')].map((h) => h.id);
+      const inView = (a: Element) => {
+        const r = a.getBoundingClientRect();
+        return r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight;
+      };
+      const linked = new Set([...document.querySelectorAll('main a[href*="#"]')].filter(inView).map((a) => a.getAttribute('href')!.split('#')[1]));
+      return ids.length === 0 ? ['no drawing'] : ids.filter((id) => !linked.has(id));
+    });
+    expect(missing).toEqual([]);
+  });
+}
+
+// UXF-007: no table of a docs page scrolls sideways: every table fits its column, long identifiers
+// wrap inside their cells.
+const TABLE_PAGES = ['/cloudspec/docs/blocks/1-contracts', '/cloudspec/docs/blocks/5-workloads', '/cloudspec/docs/blocks/11-translation', '/cloudspec/docs/cli'];
+for (const path of TABLE_PAGES) {
+  for (const vp of gating) {
+    check(`UXF-007 no table scrolls sideways on ${path} at ${vp.name}`, { path, width: vp.width, height: vp.height }, async (page) => {
+      const r = await measureOverflow(page, adapter.scrollContainersAllowed);
+      expect(r.scrollContainers.filter((c) => !c.allowed).map((c) => `${c.axis} ${c.desc} ${c.scroll} in ${c.client}`)).toEqual([]);
+      expect(r.overflow).toEqual([]);
+    });
+  }
+}
+
+// UXF-008: at the bottom of a page, where the footer shows, the docs sidebar is not cut off: since
+// UXF-011 it is reachable without a nested scroll (the adapter's reach page-scroll), in view when it
+// fits the screen and in the page above otherwise.
+const SIDEBAR_PAGES = ['/cloudspec/docs/cli', '/cloudspec/docs/architectures', '/cloudspec/docs/blocks/6-platform', '/cloudspec/docs/layers/workloads'];
+for (const path of SIDEBAR_PAGES) {
+  for (const vp of gating) {
+    check(`UXF-008 the sidebar is reachable at the bottom of ${path} at ${vp.name}`, { path, width: vp.width, height: vp.height }, async (page) => {
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForTimeout(100);
+      const sidebar = adapter.alwaysVisible.find((a) => a.name === 'sidebar')!;
+      const [v] = await checkAlwaysVisible(page, [sidebar], path);
+      expect(`${v.status} ${JSON.stringify(v.box)}`).toMatch(/^ok /);
+      const footer = await page.locator('footer').first().boundingBox();
+      expect(footer, 'the footer is in view at the bottom').not.toBeNull();
+    });
+  }
+}
+
+// UXF-009: no two pages carry one label in the docs sidebar or the page: a building-block page and the format page
+// of its layer are told apart by their names.
+for (const path of ['/cloudspec/docs/blocks', '/cloudspec/docs/blocks/6-platform', '/cloudspec/docs/blocks/5-workloads']) {
+  check(`UXF-009 no two pages share a label in the sidebar and the page on ${path}`, { path, width: 1440, height: 900 }, async (page) => {
+    const shared = await page.evaluate(() => {
+      const by = new Map<string, Set<string>>();
+      for (const a of document.querySelectorAll('nav[aria-label="Docs sidebar"] a.menu__link[href], .markdown a[href]')) {
+        // A category without a page of its own links "#"; it names no page.
+        if (a.getAttribute('href') === '#') continue;
+        const label = (a.textContent ?? '').trim();
+        const href = new URL((a as HTMLAnchorElement).href).pathname;
+        if (!by.has(label)) by.set(label, new Set());
+        by.get(label)!.add(href);
+      }
+      return [...by].filter(([, hrefs]) => hrefs.size > 1).map(([label, hrefs]) => `${label}: ${[...hrefs].join(', ')}`);
+    });
+    expect(shared).toEqual([]);
+  });
+}
+
+// UXF-010: a docs page opens with its title and lede on the page, not in a box of their own, and its
+// first paragraph does not say the lede again.
+const HEADER_PAGES = ['/cloudspec/docs/blocks/6-platform', '/cloudspec/docs/layers/workloads', '/cloudspec/docs/cli'];
+for (const path of HEADER_PAGES) {
+  for (const vp of gating) {
+    check(`UXF-010 the page header draws no box and the lede is said once on ${path} at ${vp.name}`, { path, width: vp.width, height: vp.height }, async (page) => {
+      const bad = await page.evaluate(() => {
+        const out: string[] = [];
+        const h = document.querySelector('.b10x-doc-header');
+        if (!h) return ['no page header'];
+        const s = getComputedStyle(h);
+        for (const side of ['top', 'right', 'bottom', 'left']) {
+          if (parseFloat(s.getPropertyValue(`border-${side}-width`)) !== 0) out.push(`border ${side}`);
+          if (parseFloat(s.getPropertyValue(`padding-${side}`)) !== 0) out.push(`padding ${side} ${s.getPropertyValue(`padding-${side}`)}`);
+        }
+        if (s.boxShadow !== 'none') out.push(`shadow ${s.boxShadow}`);
+        if (s.backgroundImage !== 'none') out.push('background image');
+        const words = (t: string) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2));
+        const lede = words(h.querySelector('.b10x-doc-header__lede')?.textContent ?? '');
+        const first = document.querySelector('.theme-doc-markdown > p');
+        if (first && lede.size) {
+          const p = words(first.textContent ?? '');
+          const shared = [...lede].filter((w) => p.has(w)).length / lede.size;
+          if (shared >= 0.5) out.push(`the first paragraph repeats ${Math.round(shared * 100)} % of the lede's words`);
+        }
+        return out;
+      });
+      expect(bad).toEqual([]);
+    });
+  }
+}
+
+// UXF-012: a table cell breaks its text only between words, and a name only between its parts (after
+// `.`, `_`, `/`, `:` or `-`, at a lower-to-upper case change, inside a long hex run): no word and no
+// part of a name is split inside.
+const WRAP_PAGES = ['/cloudspec/docs/blocks', '/cloudspec/docs/blocks/5-workloads', '/cloudspec/docs/layers/resources', '/cloudspec/docs/layers/workload-ports', '/cloudspec/docs/layers/protocols', '/cloudspec/docs/blocks/0-protocols'];
+for (const path of WRAP_PAGES) {
+  for (const vp of gating) {
+    check(`UXF-012 no table cell splits a word on ${path} at ${vp.name}`, { path, width: vp.width, height: vp.height }, async (page) => {
+      const split = await page.evaluate(() => {
+        const out: string[] = [];
+        // Lines of a range: its rects grouped by their middle (code and text of one line differ by a few px).
+        const lines = (range: Range) => {
+          const mids = [...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.top + r.height / 2).sort((x, y) => x - y);
+          return mids.filter((m, i) => i === 0 || m - mids[i - 1] > 6).length;
+        };
+        // An inline code span stays inline: no code block inside a cell.
+        for (const b of document.querySelectorAll('.markdown table :is(td, th) :is(pre, [class*="codeBlock"])')) out.push(`a code block in a cell: ${(b.textContent ?? '').slice(0, 30)}`);
+        // Where a word may break: before an inner dot, after a run of _ / : -, between a lower-case
+        // letter or digit and an upper-case letter, and every 8 characters of a run of 16 or more hex digits.
+        const breaks = (w: string) => {
+          const at = new Set<number>();
+          for (const m of w.matchAll(/\.+(?=\w)/g)) at.add(m.index!);
+          for (const m of w.matchAll(/[_/:-]+/g)) at.add(m.index! + m[0].length);
+          for (const m of w.matchAll(/[a-z0-9](?=[A-Z])/g)) at.add(m.index! + 1);
+          for (const m of w.matchAll(/[0-9a-f]{16,}/g)) for (let i = 8; i < m[0].length; i += 8) at.add(m.index! + i);
+          return [...at].filter((i) => i > 0 && i < w.length).sort((a, b) => a - b);
+        };
+        for (const cell of document.querySelectorAll(".markdown table td, .markdown table th")) {
+          // The text of the cell across its nodes, and where each character lies.
+          const nodes: { node: Text; from: number }[] = [];
+          let text = "";
+          const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            nodes.push({ node: n as Text, from: text.length });
+            text += n.textContent ?? "";
+          }
+          const at = (i: number, end: boolean): [Text, number] => {
+            for (let k = nodes.length - 1; k >= 0; k--) {
+              const { node, from } = nodes[k];
+              if (end ? from < i : from <= i) return [node, i - from];
+            }
+            return [nodes[0].node, 0];
+          };
+          for (const m of text.matchAll(/\S+/g)) {
+            const cuts = [0, ...breaks(m[0]), m[0].length];
+            for (let c = 0; c + 1 < cuts.length; c++) {
+              const range = document.createRange();
+              range.setStart(...at(m.index! + cuts[c], false));
+              range.setEnd(...at(m.index! + cuts[c + 1], true));
+              if (lines(range) > 1) out.push(`"${m[0].slice(cuts[c], cuts[c + 1])}" in "${m[0]}"`);
+            }
+          }
+        }
+        return [...new Set(out)];
+      });
+      expect(split).toEqual([]);
+    });
+  }
+}
+
+// UXF-014: a framed drawing paints the canvas of the page that holds it and takes its surface, text
+// and font, in both themes: no box of another colour inside the page.
+for (const path of EMBEDDING) {
+  for (const theme of ['light', 'dark'] as const) {
+    check(`UXF-014 a drawing takes the page's colours and font on ${path} in the ${theme} theme`, { path, width: 1440, height: 900, theme, siteTheme: theme }, async (page) => {
+      const bad = await page.evaluate(() => {
+        const out: string[] = [];
+        const paint = (d: Document) => {
+          for (const el of [d.body, d.documentElement]) {
+            const c = getComputedStyle(el).backgroundColor;
+            if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c;
+          }
+          return 'none';
+        };
+        const token = (name: string) => {
+          const probe = document.createElement('div');
+          probe.style.backgroundColor = `var(${name})`;
+          document.body.append(probe);
+          const c = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          return c;
+        };
+        const canvas = paint(document);
+        const surface = token('--b10x-color-surface');
+        const font = getComputedStyle(document.body).fontFamily;
+        const frames = [...document.querySelectorAll('iframe')];
+        if (frames.length === 0) out.push('no frame');
+        for (const f of frames) {
+          const d = f.contentDocument!;
+          const src = f.getAttribute('src');
+          if (paint(d) !== canvas) out.push(`${src}: canvas ${paint(d)} on a page of ${canvas}`);
+          for (const card of d.querySelectorAll('.card'))
+            if (getComputedStyle(card).backgroundColor !== surface) out.push(`${src}: card ${getComputedStyle(card).backgroundColor}, the page's surface ${surface}`);
+          if (getComputedStyle(d.body).fontFamily !== font) out.push(`${src}: font ${getComputedStyle(d.body).fontFamily}`);
+        }
+        return out;
+      });
+      expect([...new Set(bad)]).toEqual([]);
+    });
+  }
+}
+
+// UXF-015: a flag in code (`-p`, `--coverage`) stays whole on one line, in inline code and in code
+// blocks: a command never wraps right after a dash. A code block wraps at its spaces instead of
+// scrolling sideways (holding every line on one line would pass the first check too).
+const FLAG_PAGES = ['/cloudspec/docs/getting-started', '/cloudspec/docs/cli', '/cloudspec/docs/layers/kubernetes-manifests', '/cloudspec/docs/layers/hosts'];
+for (const path of FLAG_PAGES) {
+  for (const vp of gating) {
+    check(`UXF-015 no flag in code wraps after its dash and no code block scrolls sideways on ${path} at ${vp.name}`, { path, width: vp.width, height: vp.height }, async (page) => {
+      const split = await page.evaluate(() => {
+        const out: string[] = [];
+        const lines = (range: Range) => {
+          const mids = [...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.top + r.height / 2).sort((x, y) => x - y);
+          return mids.filter((m, i) => i === 0 || m - mids[i - 1] > 6).length;
+        };
+        for (const code of document.querySelectorAll('.markdown code')) {
+          // The text of the code across its nodes, and where each character lies.
+          const nodes: { node: Text; from: number }[] = [];
+          let text = '';
+          const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            nodes.push({ node: n as Text, from: text.length });
+            text += n.textContent ?? '';
+          }
+          const at = (i: number, end: boolean): [Text, number] => {
+            for (let k = nodes.length - 1; k >= 0; k--) {
+              const { node, from } = nodes[k];
+              if (end ? from < i : from <= i) return [node, i - from];
+            }
+            return [nodes[0].node, 0];
+          };
+          for (const m of text.matchAll(/(?<=^|[\s[(])--?[A-Za-z][\w-]*/g)) {
+            const range = document.createRange();
+            range.setStart(...at(m.index!, false));
+            range.setEnd(...at(m.index! + m[0].length, true));
+            if (lines(range) > 1) out.push(`"${m[0]}" in "${text.trim().slice(0, 50)}"`);
+          }
+        }
+        return [...new Set(out)];
+      });
+      expect(split).toEqual([]);
+      const wide = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('.markdown pre')]
+          .filter((pre) => pre.scrollWidth > pre.clientWidth + 1)
+          .map((pre) => `${pre.scrollWidth} in ${pre.clientWidth}: ${(pre.textContent ?? '').trim().slice(0, 40)}`),
+      );
+      expect(wide, 'code blocks that scroll sideways').toEqual([]);
+    });
+  }
+}
+
+// UXF-017: a name in the first column of a table stays on one line when the table has room for it;
+// only a table marked as too narrow for whole names (table-fit.ts) breaks them at their parts.
+const NAME_PAGES = ['/cloudspec/docs/blocks/0-protocols', '/cloudspec/docs/blocks/2-infrastructure', '/cloudspec/docs/layers/resources'];
+for (const path of NAME_PAGES) {
+  for (const vp of gating) {
+    check(`UXF-017 the names of a table's first column are whole on ${path} at ${vp.name}`, { path, width: vp.width, height: vp.height }, async (page) => {
+      const split = await page.evaluate(() => {
+        const out: string[] = [];
+        for (const wrap of document.querySelectorAll('.markdown .b10x-table-wrap')) {
+          if (wrap.classList.contains('cloudspec-table-names') || wrap.classList.contains('cloudspec-table-tight')) continue;
+          for (const cell of wrap.querySelectorAll('tbody tr > td:first-child')) {
+            for (const code of cell.querySelectorAll('code')) {
+              const r = [...code.getClientRects()].filter((x) => x.width > 0);
+              if (r.length > 1) out.push((code.textContent ?? '').slice(0, 40));
+            }
+          }
+        }
+        return out;
+      });
+      expect(split).toEqual([]);
+    });
+  }
+}
+
+// UXF-016: a page says its summary once, in the lede: the first paragraph or list item of its body
+// shares less than half of the lede's words, and the body holds more than that one block.
+const ONCE_PAGES = [
+  '/cloudspec/docs/layers/actors',
+  '/cloudspec/docs/layers/evaluation',
+  '/cloudspec/docs/layers/resources',
+  '/cloudspec/docs/layers/platform',
+  '/cloudspec/docs/layers/services',
+  '/cloudspec/docs/layers/composition',
+  '/cloudspec/docs/architectures',
+  '/cloudspec/docs/blocks',
+];
+for (const path of ONCE_PAGES) {
+  check(`UXF-016 the lede is said once on ${path}`, { path, width: 1440, height: 900 }, async (page) => {
+    const bad = await page.evaluate(() => {
+      const out: string[] = [];
+      const words = (t: string) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2));
+      const lede = words(document.querySelector('.b10x-doc-header__lede')?.textContent ?? '');
+      const body = [...document.querySelectorAll('.theme-doc-markdown > :is(p, ul, ol, table, h2, div, iframe)')];
+      const first = body.find((e) => e.matches('p, ul, ol'));
+      if (!lede.size) out.push('no lede');
+      if (first && lede.size) {
+        const block = first.matches('p') ? first : (first.querySelector('li') ?? first);
+        const p = words(block.textContent ?? '');
+        const shared = [...lede].filter((w) => p.has(w)).length / lede.size;
+        if (shared >= 0.5) out.push(`the first ${block.tagName.toLowerCase()} repeats ${Math.round(shared * 100)} % of the lede's words`);
+      }
+      const text = body.map((e) => e.textContent ?? '').join(' ').trim();
+      if (text.split(/\s+/).length < 30) out.push(`the body holds ${text.split(/\s+/).length} words`);
+      return out;
+    });
+    expect(bad).toEqual([]);
+  });
+}
+
+// UXF-018: every name in a table cell stays on one line while the table has room for whole names
+// (not only those of the first column), and no cell breaks a name right after an inner dot, where
+// the line would read as the end of a sentence: a dotted name breaks before its dot.
+const NAME_CELL_PAGES = [
+  '/cloudspec/docs/layers/resources',
+  '/cloudspec/docs/layers/workload-ports',
+  '/cloudspec/docs/layers/hosts',
+  '/cloudspec/docs/blocks',
+  '/cloudspec/docs/blocks/2-infrastructure',
+  '/cloudspec/docs/blocks/9-composition',
+];
+for (const path of NAME_CELL_PAGES) {
+  for (const vp of gating) {
+    check(`UXF-018 names in table cells are whole or break before a dot on ${path} at ${vp.name}`, { path, width: vp.width, height: vp.height }, async (page) => {
+      const bad = await page.evaluate(() => {
+        const out: string[] = [];
+        const lines = (range: Range) => {
+          const mids = [...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.top + r.height / 2).sort((x, y) => x - y);
+          return mids.filter((m, i) => i === 0 || m - mids[i - 1] > 6).length;
+        };
+        for (const wrap of document.querySelectorAll('.markdown .b10x-table-wrap')) {
+          if (wrap.classList.contains('cloudspec-table-tight')) continue;
+          const whole = !wrap.classList.contains('cloudspec-table-names');
+          for (const cell of wrap.querySelectorAll('tbody td')) {
+            if (whole)
+              for (const code of cell.querySelectorAll('code'))
+                if ([...code.getClientRects()].filter((x) => x.width > 0).length > 1) out.push(`split: ${(code.textContent ?? '').slice(0, 40)}`);
+            const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+            const nodes: Text[] = [];
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n as Text);
+            for (let k = 0; k < nodes.length; k++) {
+              const t = nodes[k].textContent ?? '';
+              for (let i = 0; i < t.length; i++) {
+                if (t[i] !== '.') continue;
+                // The character after the dot, in this text node or the next one (a <wbr> splits them).
+                let next: [Text, number] | null = i + 1 < t.length ? [nodes[k], i + 1] : null;
+                if (!next) for (let j = k + 1; j < nodes.length && !next; j++) if ((nodes[j].textContent ?? '').length) next = [nodes[j], 0];
+                if (!next || !/\w/.test((next[0].textContent ?? '')[next[1]])) continue;
+                const range = document.createRange();
+                range.setStart(nodes[k], i);
+                range.setEnd(next[0], next[1] + 1);
+                if (lines(range) > 1) out.push(`after a dot: ${t.slice(Math.max(0, i - 20), i + 1)}`);
+              }
+            }
+          }
+        }
+        return [...new Set(out)];
+      });
+      expect(bad).toEqual([]);
+    });
+  }
+}
+
+// UXF-020: a format page links the building-block page of its layer in its first screen.
+const BLOCK_LINKS: [string, string][] = [
+  ['/cloudspec/docs/layers/platform', '/cloudspec/docs/blocks/6-platform'],
+  ['/cloudspec/docs/layers/services', '/cloudspec/docs/blocks/8-services'],
+  ['/cloudspec/docs/layers/actors', '/cloudspec/docs/blocks/13-actors'],
+  ['/cloudspec/docs/layers/workloads', '/cloudspec/docs/blocks/5-workloads'],
+  ['/cloudspec/docs/layers/infrastructure', '/cloudspec/docs/blocks/3-scope'],
+];
+for (const [path, target] of BLOCK_LINKS) {
+  check(`UXF-020 ${path} links ${target} in its first screen`, { path, width: 1440, height: 900 }, async (page) => {
+    const found = await page.evaluate((t) => {
+      return [...document.querySelectorAll<HTMLAnchorElement>('.markdown a')].some((a) => {
+        const r = a.getBoundingClientRect();
+        return new URL(a.href).pathname === t && r.top >= 0 && r.bottom <= innerHeight && r.width > 0;
+      });
+    }, target);
+    expect(found, `a link to ${target} in view`).toBe(true);
+  });
+}
+
+// UXF-011: only the page scrolls. Neither navigation column, the docs sidebar nor the table of
+// contents, is a scroll container of its own, nor lies in one: no element of the column or around it
+// scrolls on its own. A column pinned to the screen (fixed or sticky) fits below the navbar, so a
+// pinned column never hides links that only its own scroll would reach. Measured in both themes at the
+// size (the page as loaded, or resized to it), and again after the screen grew so that every column
+// fits and shrank back to its size. The pages: the four whose table of contents scrolled, and
+// Commands, whose sidebar is the longest. L2 holds every page to gate 1 and to the reach of the
+// sidebar.
+const COLUMN_PAGES = [
+  '/cloudspec/docs/blocks/1-contracts',
+  '/cloudspec/docs/blocks/6-platform',
+  '/cloudspec/docs/boundary',
+  '/cloudspec/docs/platform-ports',
+  '/cloudspec/docs/cli',
+];
+const COLUMNS = { sidebar: 'nav[aria-label="Docs sidebar"]', 'table of contents': '.theme-doc-toc-desktop' };
+
+function columnProblems(columns: Record<string, string>): { out: string[]; seen: string[] } {
+  const out: string[] = [];
+  const seen: string[] = [];
+  const scrolls = (v: string) => v === 'auto' || v === 'scroll';
+  const navbar = document.querySelector<HTMLElement>('.navbar')?.offsetHeight ?? 0;
+  for (const [name, css] of Object.entries(columns)) {
+    const column = document.querySelector<HTMLElement>(css);
+    if (!column || column.clientHeight === 0) continue;
+    seen.push(name);
+    const around: HTMLElement[] = [];
+    for (let a: HTMLElement | null = column; a && a !== document.body; a = a.parentElement) around.push(a);
+    for (const el of [...around, ...column.querySelectorAll<HTMLElement>('*')]) {
+      const cs = getComputedStyle(el);
+      if (scrolls(cs.overflowY) && el.scrollHeight > el.clientHeight + 1)
+        out.push(`${name}: ${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 2).join('.')} scrolls ${el.scrollHeight} in ${el.clientHeight}`);
+    }
+    const pinned = around.find((a) => ['fixed', 'sticky'].includes(getComputedStyle(a).position));
+    if (pinned) {
+      const links = [...column.querySelectorAll('a')].map((a) => a.getBoundingClientRect()).filter((r) => r.height > 0);
+      const height = links.length ? Math.max(...links.map((r) => r.bottom)) - Math.min(...links.map((r) => r.top)) : 0;
+      if (height > innerHeight - navbar + 0.5) out.push(`${name}: pinned (${getComputedStyle(pinned).position}) with links ${Math.round(height)} high below a navbar of ${navbar} on a screen ${innerHeight} high`);
+    }
+  }
+  return { out, seen };
+}
+
+for (const path of COLUMN_PAGES) {
+  for (const vp of gating) {
+    checkThemes(`UXF-011 neither navigation column scrolls on its own on ${path} at ${vp.name}`, { path, width: vp.width, height: vp.height }, async (pageIn) => {
+      const problems: string[] = [];
+      for (const theme of adapter.themes) {
+        const page = await pageIn(theme);
+        const loaded = await page.evaluate(columnProblems, COLUMNS);
+        expect(loaded.seen, `the sidebar is on ${path}`).toContain('sidebar');
+        problems.push(...loaded.out.map((p) => `${theme} at its size: ${p}`));
+        await page.setViewportSize({ width: vp.width, height: 4000 });
+        await page.waitForTimeout(150);
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await page.waitForTimeout(150);
+        const resized = await page.evaluate(columnProblems, COLUMNS);
+        problems.push(...resized.out.map((p) => `${theme} after a resize: ${p}`));
+      }
+      expect(problems).toEqual([]);
+    });
+  }
+}
+
+registerChecks();

@@ -1,0 +1,58 @@
+/* The tables of a docs page fit their column and no table scrolls in a box of its own. A cell breaks
+   between words, and a name only between its parts (the <wbr> of rehype-table-breaks.ts). Cells are
+   padded on the site's spacing scale, the outer ones flush with the column. A table that is still
+   wider than its column (table-fit.ts marks it) lets its words break anywhere: the last resort. */
+html .markdown table :is(td, th), html .markdown table :is(td, th) code { overflow-wrap: normal; word-break: normal; }
+html .markdown table td { padding: var(--b10x-space-3) var(--b10x-space-2); }
+html .markdown table th { padding: var(--b10x-space-3) var(--b10x-space-2); }
+html .markdown table :is(td, th):first-child { padding-left: 0; }
+html .markdown table :is(td, th):last-child { padding-right: 0; }
+/* A name in a table cell stays whole while the table has room; a table too narrow for that
+   (cloudspec-table-names) breaks it between its parts. The browser breaks at a <wbr> even in nowrap
+   text, so the break points are taken out (display: none) rather than held. */
+html .markdown .b10x-table-wrap:not(.cloudspec-table-names, .cloudspec-table-tight) table td code { white-space: nowrap; }
+html .markdown .b10x-table-wrap:not(.cloudspec-table-names, .cloudspec-table-tight) table td code wbr { display: none; }
+html .markdown .b10x-table-wrap.cloudspec-table-tight :is(td, th, td code, th code) { overflow-wrap: anywhere; }
+
+/* A flag in code, inline or in a block, stays on one line, so a command wraps at its spaces and a
+   code block wraps its long lines instead of scrolling sideways (code-flags.ts). */
+html .markdown code .cloudspec-flag { white-space: nowrap; }
+
+/* The title, lede and source of a docs page stand on the page, not in a box of their own. */
+html .b10x-doc-header {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+  margin: 0 0 var(--b10x-space-6);
+}
+
+/* Only the page scrolls: neither navigation column of a docs page, the sidebar and the table of
+   contents, scrolls its own links. A column lies in the page at its full height and scrolls with it;
+   one that fits the screen below the navbar (column-fit.ts marks it data-cloudspec-fits) stays in
+   view: the sidebar fixed to the viewport, with the footer of the page right of it, and the table of
+   contents sticky. */
+@media (min-width: 997px) {
+  html.docs-wrapper .theme-doc-sidebar-container { clip-path: none; }
+  html.docs-wrapper .theme-doc-sidebar-container > [class*='sidebarViewport_'] {
+    position: static;
+    height: auto;
+    max-height: none;
+  }
+  html.docs-wrapper .theme-doc-sidebar-container [class*='sidebarViewport_'] > [class*='sidebar_'] { height: auto; }
+  html.docs-wrapper .theme-doc-sidebar-container nav.menu { overflow: visible; }
+  html.docs-wrapper .theme-doc-sidebar-container[data-cloudspec-fits] > [class*='sidebarViewport_'] {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    width: var(--doc-sidebar-width);
+  }
+  html.docs-wrapper .theme-doc-sidebar-container[data-cloudspec-fits] [class*='sidebarViewport_'] > [class*='sidebar_'] { height: 100%; }
+  html.docs-wrapper:has(.theme-doc-sidebar-container[data-cloudspec-fits]) .theme-layout-footer { margin-left: var(--doc-sidebar-width); }
+  html .theme-doc-toc-desktop:not([data-cloudspec-fits]) {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+}

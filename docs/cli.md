@@ -16,6 +16,7 @@ cloudspec generate systemd --from <bundle-or-architecture> --out <dir> [--scope 
 cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--coverage <file>]
 cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
+    [--embeddable]
 cloudspec check [--json] [--strict] [--load <profile>] [--binding <file>] [--known <file>]
     [--repositories <dir>] <architecture-or-contract>...
 cloudspec check --json [--strict] [--known <file>] [--repositories <dir>] --batch
@@ -334,6 +335,7 @@ The model and its figures: [Load profiles and service figures](layers/evaluation
 ```text
 cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
+    [--embeddable]
 ```
 
 Draws an architecture as one self-contained HTML page that loads nothing from the network: one
@@ -342,7 +344,12 @@ labelled with what they carry. Given, it adds the refusals of a check result (`-
 transports a binding picks for session ports (`--binding`) and the coverage report
 (`--coverage`), totalled per layer. Without `--check` the page marks each required `use` port
 that no link leaves from as `use_unresolved` itself. `--model` also writes the page model as
-JSON.
+JSON. `--embeddable` makes a page for a frame of another page: shown in a frame, it drops its
+inner scroll panes (the graph fits the width, every table shows all its rows), hides the heading
+and summary its host already shows, follows the theme, canvas, surfaces, text and fonts of a host
+of the same origin (its --b10x-color-* and --b10x-font-* tokens), and posts its
+height to the host (a message `{type: "cloudspec-drawing-height", height}`), so the host sizes
+the frame to the drawing and only the host page scrolls. Opened alone, the page is unchanged.
 
 ```console
 cargo run -p cloudspec -- render html --from fixtures/render/shop.yaml \

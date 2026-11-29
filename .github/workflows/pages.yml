@@ -2,6 +2,8 @@
 # from docs/ and README.md, the building-block reference generated from blocks/ and contracts/,
 # and every architecture of architectures/ drawn. It runs on a pull request that changes a source
 # of the site (answer site of scripts/ci-paths.sh). A broken link or anchor fails the build.
+# Then the UI check of the built site runs as task check:ui does (ux/: layout, always-visible
+# parts, axe, the keyboard and the screen-only user, within 120 s, and the ratchet).
 # Nothing is deployed: publishing the site is not set up.
 name: Documentation site
 
@@ -83,17 +85,23 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: website/package-lock.json
+          cache-dependency-path: |
+            website/package-lock.json
+            ux/package-lock.json
 
-      - name: Build the site (scripts/site.sh, as task site)
+      - name: Build the site and refuse one that holds a machine path (scripts/site.sh, as task site)
         if: steps.paths.outputs.site == 'true'
         run: sh scripts/site.sh
 
-      - name: Refuse a site that holds a machine path
+      - name: The UI check of the site (as task check:ui, ux/)
         if: steps.paths.outputs.site == 'true'
+        working-directory: ux
         run: |
           set -eu
-          test -f website/build/index.html
-          test -f website/build/docs/blocks.html
-          test -f website/build/docs/architectures.html
-          if grep -rIl -e '/home/' -e '/Users/' website/build; then echo "website/build holds a machine path"; exit 1; fi
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npx tsc --noEmit
+          node cli.ts findings
+          mkdir -p ../target
+          sh test-step.sh
+          node cli.ts ratchet

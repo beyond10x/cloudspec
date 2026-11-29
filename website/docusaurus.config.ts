@@ -3,6 +3,9 @@ import type * as Preset from '@docusaurus/preset-classic';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {withProductSite} from '@beyond10x/docs-system/product-site';
+import rehypeCodeFlags from './src/rehype-code-flags';
+import remarkBlockLinks from './src/remark-block-links';
+import rehypeTableBreaks from './src/rehype-table-breaks';
 
 // The documentation pages are README.md, docs/*.md and docs/layers/*.md, read in place from the
 // repository root.
@@ -18,6 +21,25 @@ const sourceBase = `${repository}/blob/main/`;
 // The pages scripts/site.sh generates (the gallery of architectures and the building-block
 // reference), a path of the repository root like the pages above; ignored by git.
 const generated = 'website/generated';
+
+// The building-block pages of each format page of a layer (src/remark-block-links.ts).
+const blockPages: Record<string, [string, string][]> = {
+  'docs/layers/protocols.md': [['0. Protocols blocks', '/docs/blocks/0-protocols']],
+  'docs/layers/contracts.md': [['1. Contracts blocks', '/docs/blocks/1-contracts']],
+  'docs/layers/infrastructure.md': [
+    ['2. Infrastructure blocks', '/docs/blocks/2-infrastructure'],
+    ['3. Scope blocks', '/docs/blocks/3-scope'],
+  ],
+  'docs/layers/resources.md': [['4. Resources blocks', '/docs/blocks/4-resources']],
+  'docs/layers/workloads.md': [['5. Workloads blocks', '/docs/blocks/5-workloads']],
+  'docs/layers/workload-ports.md': [['5. Workloads blocks', '/docs/blocks/5-workloads']],
+  'docs/layers/platform.md': [['6. Platform blocks', '/docs/blocks/6-platform']],
+  'docs/layers/edge.md': [['7. Edge blocks', '/docs/blocks/7-edge']],
+  'docs/layers/services.md': [['8. Services blocks', '/docs/blocks/8-services']],
+  'docs/layers/composition.md': [['9. Composition blocks', '/docs/blocks/9-composition']],
+  'docs/layers/translation.md': [['11. Translation blocks', '/docs/blocks/11-translation']],
+  'docs/layers/actors.md': [['13. Actors blocks', '/docs/blocks/13-actors']],
+};
 
 interface Page {
   slug: string;
@@ -116,12 +138,12 @@ const pages: Record<string, Page> = {
   'docs/layers/evaluation.md': {
     slug: '/layers/evaluation',
     title: '12. Evaluation',
-    lede: 'Layer 12: KPIs and experiments; the load profile, the service figures and simulate.',
+    lede: "Layer 12: KPI measurements and experiments, and how an architecture's figures predict its load.",
   },
   'docs/layers/actors.md': {
     slug: '/layers/actors',
     title: '13. Actors',
-    lede: "Layer 13: cloudspec's actor set.",
+    lede: 'Layer 13: who may run each command and read each view of the blocks.',
   },
   'docs/layers/hosts.md': {
     slug: '/layers/hosts',
@@ -146,6 +168,7 @@ const pages: Record<string, Page> = {
   'docs/secrets.md': {
     slug: '/secrets',
     title: 'Secrets',
+    sidebar_label: 'Secrets in an architecture',
     lede: 'How an architecture names a secret, how each target delivers it, and the life of a secret from its backend to its deletion.',
   },
   'docs/cli.md': {
@@ -227,6 +250,11 @@ const config: Config = {
           routeBasePath: 'docs',
           // The layer pages of the building blocks keep their number in their id (5-workloads).
           numberPrefixParser: false,
+          // A flag in inline code stays whole (src/rehype-code-flags.ts); a name in a table cell
+          // breaks only between its parts (src/rehype-table-breaks.ts).
+          rehypePlugins: [rehypeCodeFlags, rehypeTableBreaks],
+          // A format page of a layer opens with a link to its building-block page.
+          remarkPlugins: [[remarkBlockLinks, {pages: blockPages}]],
           // A generated page has no file of its own to edit; its sources are named on it.
           editUrl: ({docPath}) =>
             docPath.startsWith(`${generated}/`) ? undefined : `${repository}/tree/main/${docPath}`,
@@ -292,6 +320,16 @@ const site = withProductSite(config, {mark: 'C'});
 // <baseUrl>architectures/.
 export default {
   ...site,
+  // Sizes each embedded drawing to its page (src/drawing-frames.ts), marks a table that only fits
+  // by breaking its words (src/table-fit.ts), marks each navigation column that fits the screen
+  // (src/column-fit.ts), and lays out tables, page headers and the navigation columns (src/site.css).
+  clientModules: [
+    ...(site.clientModules ?? []),
+    './src/drawing-frames.ts',
+    './src/table-fit.ts',
+    './src/column-fit.ts',
+    './src/site.css',
+  ],
   staticDirectories: [
     ...(site.staticDirectories ?? []).map((directory) =>
       directory && path.isAbsolute(directory) ? path.relative(siteDir, directory) : directory,

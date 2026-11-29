@@ -28,6 +28,10 @@ expect false true website/docusaurus.config.ts
 expect false true website/sidebars.ts
 expect false true website/package-lock.json
 expect false true website/src/pages/index.tsx
+expect false true ux/tests/l2-layout.spec.ts
+expect false true ux/package-lock.json
+expect false true ux/findings/UXF-001.md
+expect false true ux/baseline.json website/src/site.css
 expect true false crates/cloudspec-sim/src/report.rs
 expect true false docs/renames/2026-11-28-layers.json
 expect true false Cargo.toml

@@ -13,6 +13,7 @@
 //! cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--coverage <file>]
 //! cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
 //!     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
+//!     [--embeddable]
 //! cloudspec check [--json] [--strict] [--load <profile>] [--binding <file>] [--known <file>]
 //!     [--repositories <dir>] <architecture-or-contract>...
 //! cloudspec check --json [--strict] [--known <file>] [--repositories <dir>] --batch
@@ -46,7 +47,9 @@
 //! layer, the scopes and groups as regions in the workload band, the parts, ports and links, the
 //! refusals of a check result, a binding's session transports and the coverage report. Given a bundle, it translates it in memory and lists that
 //! translation's coverage unless `--coverage` names a file. `--model` also writes the page model
-//! (`agenticspec-render-model/1`) as JSON.
+//! (`agenticspec-render-model/1`) as JSON. `--embeddable` adds the embed mode of
+//! `src/render/embed.rs`: shown in a frame, the page drops its inner scroll panes, follows the
+//! theme of its host and posts its height.
 //!
 //! The architecture is written in the `cloudspec-architecture/2` document form of
 //! `docs/layers.md` § Layout, since `blocks/` does not exist yet. Constructs used:
@@ -170,6 +173,7 @@ const USAGE: &str = "usage:
   cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--coverage <file>]
   cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
       [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
+      [--embeddable]
   cloudspec check [--json] [--strict] [--load <profile>] [--binding <file>] [--known <file>]
       [--repositories <dir>] <architecture-or-contract>...
   cloudspec check --json [--strict] [--known <file>] [--repositories <dir>] --batch
@@ -260,7 +264,11 @@ fn render_cmd(args: &[String]) -> Result<ExitCode, String> {
         text.push('\n');
         std::fs::write(&m, text).map_err(|e| format!("{m}: {e}"))?;
     }
-    std::fs::write(&out, render::render(&page)).map_err(|e| format!("{}: {e}", out.display()))?;
+    let mut html = render::render(&page);
+    if args.iter().any(|a| a == "--embeddable") {
+        html = render::embed::embeddable(&html)?;
+    }
+    std::fs::write(&out, html).map_err(|e| format!("{}: {e}", out.display()))?;
     Ok(ExitCode::SUCCESS)
 }
 
