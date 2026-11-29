@@ -1,5 +1,5 @@
 {
-  "about": "cloudspec documentation site (website/) ratchet, ui-iteration-loop § 6. Lower is better. Page scenarios: sums over the gating viewports 1440x900 and 1280x800 × light and dark; layout.scroll_containers counts the elements that scroll on their own other than code blocks and the navigation columns, in the page and its frames; layout.scroll_containers_allowed counts those code blocks and navigation columns; layout.frame_overflow the frames whose document is larger than their box; layout_shift.after_ready is the max of the shifts after load and fonts. Task scenarios: the screen-only user at 1440x900 light. Update with `task ui:ratchet -- --update [--decision <id>]`.",
+  "about": "cloudspec documentation site (website/) ratchet, ui-iteration-loop § 6. Lower is better. Page scenarios: sums over the gating viewports 1440x900 and 1280x800 × light and dark; layout.scroll_containers counts the elements that scroll on their own other than code blocks, in the page and its frames; layout.scroll_containers_allowed counts those code blocks; layout.frame_overflow the frames whose document is larger than their box; layout_shift.after_ready is the max of the shifts after load and fonts. Task scenarios: the screen-only user at 1440x900 light. Update with `task ui:ratchet -- --update [--decision <id>]`.",
   "scenarios": {
     "page-docs": {
       "always_visible.misses": {
@@ -43,7 +43,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -93,7 +93,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -143,7 +143,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -193,7 +193,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -243,7 +243,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 8,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -293,7 +293,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -343,7 +343,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -393,7 +393,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -443,7 +443,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -493,7 +493,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -543,7 +543,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -593,7 +593,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 8,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -643,7 +643,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -693,7 +693,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -743,7 +743,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -793,7 +793,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 6,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -843,7 +843,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -893,7 +893,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -943,7 +943,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -993,7 +993,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1043,7 +1043,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1093,7 +1093,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1143,7 +1143,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1193,7 +1193,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1243,7 +1243,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1293,7 +1293,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1343,7 +1343,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1393,7 +1393,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1443,7 +1443,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1493,7 +1493,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1543,7 +1543,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1593,7 +1593,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1643,7 +1643,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1693,7 +1693,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1743,7 +1743,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1793,7 +1793,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1843,7 +1843,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1893,7 +1893,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1943,7 +1943,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -1993,7 +1993,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 8,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -2043,7 +2043,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {
@@ -2093,7 +2093,7 @@
         "tolerance": 0
       },
       "layout.scroll_containers_allowed": {
-        "value": 4,
+        "value": 0,
         "tolerance": 0
       },
       "layout_shift.after_ready": {

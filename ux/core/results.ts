@@ -99,7 +99,7 @@ export function toMeasured(results: Result[]): Measured {
     s['layout.page_scroll'] += r.overflow.docScroll > 0 ? 1 : 0;
     s['layout.overflow'] += r.overflow.overflow.length;
     s['layout.scroll_containers'] += r.overflow.scrollContainers.filter((c) => !c.allowed).length;
-    // The boxes gate 1 allows (code blocks, the navigation columns): no gate, but held by the ratchet so
+    // The boxes gate 1 allows (code blocks): no gate, but held by the ratchet so
     // that a change cannot add scrolling code blocks unseen.
     s['layout.scroll_containers_allowed'] += r.overflow.scrollContainers.filter((c) => c.allowed).length;
     s['layout.frame_overflow'] += r.overflow.frames.filter(frameOverflows).length;

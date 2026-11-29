@@ -259,7 +259,7 @@ export function writeRound(i: RoundInput): void {
   L.push(`Cards: anchors ${anchors.map((a) => `\`${a}\``).join(', ')}; rotating \`${rotatingCard}\`. The screen-only user ran all ${taskCards.length} task cards.`, '');
   L.push(`## Hard gates (gating viewports ${adapter.viewports.gating.map((v) => v.name).join(", ")} × ${adapter.themes.join(", ")})`, "");
   L.push('| gate | checked | pass | fail | waived (open finding) |', '|---|---|---|---|---|');
-  const gname: Record<string, string> = { gate1: '1 no overflow, nothing scrolls but the page, code and the navigation columns, frames sized to content', gate2: '2 always visible', gate4: '4 screen-only user', gate5: '5 accessibility (axe, keyboard)' };
+  const gname: Record<string, string> = { gate1: '1 no overflow, nothing scrolls but the page and code, frames sized to content', gate2: '2 always visible', gate4: '4 screen-only user', gate5: '5 accessibility (axe, keyboard)' };
   for (const g of ['gate1', 'gate2', 'gate4', 'gate5']) {
     const c = gates[g] ?? { checked: 0, pass: 0, fail: 0, waived: 0 };
     L.push(`| ${gname[g]} | ${c.checked} | ${c.pass} | ${c.fail} | ${c.waived} |`);

@@ -18,7 +18,7 @@ const SITE = resolve(UX, adapter.site.buildDir);
 const BASELINE = join(UX, adapter.dirs.baseline);
 const TOLERANCES: Record<string, Tolerance> = { counts: 0, steps: '5%', layout_shift: 0.01 };
 const ABOUT =
-  'cloudspec documentation site (website/) ratchet, ui-iteration-loop § 6. Lower is better. Page scenarios: sums over the gating viewports 1440x900 and 1280x800 × light and dark; layout.scroll_containers counts the elements that scroll on their own other than code blocks and the navigation columns, in the page and its frames; layout.scroll_containers_allowed counts those code blocks and navigation columns; layout.frame_overflow the frames whose document is larger than their box; layout_shift.after_ready is the max of the shifts after load and fonts. Task scenarios: the screen-only user at 1440x900 light. Update with `task ui:ratchet -- --update [--decision <id>]`.';
+  'cloudspec documentation site (website/) ratchet, ui-iteration-loop § 6. Lower is better. Page scenarios: sums over the gating viewports 1440x900 and 1280x800 × light and dark; layout.scroll_containers counts the elements that scroll on their own other than code blocks, in the page and its frames; layout.scroll_containers_allowed counts those code blocks; layout.frame_overflow the frames whose document is larger than their box; layout_shift.after_ready is the max of the shifts after load and fonts. Task scenarios: the screen-only user at 1440x900 light. Update with `task ui:ratchet -- --update [--decision <id>]`.';
 
 const args = process.argv.slice(2);
 const cmd = args[0];

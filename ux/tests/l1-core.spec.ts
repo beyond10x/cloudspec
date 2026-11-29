@@ -264,6 +264,33 @@ test.describe('break-tests: each layout check can fail', () => {
     expect(clipped.find((v) => v.name === 'theme toggle')?.status).toBe('clipped');
   });
 
+  test('reach page-scroll: a column below the screen passes; one that scrolls on its own, lies in such a box or is pinned and cut fails', async ({ page }) => {
+    const links = '<a href="/a">a</a>'.repeat(40).replace(/<\/a>/g, '</a><br>');
+    const column = (style: string, inner = '') => `<div style="${style}"><nav aria-label="Docs sidebar" style="${inner}">${links}</nav></div>`;
+    const base = await fixture(page, {
+      '/flow': shell(column('')),
+      '/own': shell(column('', 'height:200px;overflow-y:auto')),
+      '/inside': shell(column('height:200px;overflow:auto')),
+      '/pinned-cut': shell(column('position:fixed;top:0;left:0;width:200px;overflow:visible')),
+      '/pinned-fits': shell(column('position:sticky;top:40px')).replace(links, '<a href="/a">a</a>'),
+    });
+    await page.setViewportSize({ width: 1100, height: 400 });
+    const sidebar = adapter.alwaysVisible.find((a) => a.name === 'sidebar')!;
+    expect(sidebar.reach).toBe('page-scroll');
+    const status = async (p: string) => {
+      await page.goto(base + p);
+      return (await checkAlwaysVisible(page, [sidebar], '/cloudspec/docs/x'))[0].status;
+    };
+    expect(await status('/flow')).toBe('ok');
+    expect(await status('/own')).toBe('nested-scroll');
+    expect(await status('/inside')).toBe('nested-scroll');
+    expect(await status('/pinned-cut')).toBe('pinned-cut');
+    expect(await status('/pinned-fits')).toBe('ok');
+    // The same column held to the screen instead: below the fold it is clipped.
+    await page.goto(base + '/flow');
+    expect((await checkAlwaysVisible(page, [{ ...sidebar, reach: 'in-view' }], '/cloudspec/docs/x'))[0].status).toBe('clipped');
+  });
+
   test('keyboard: a missing skip link and an unreachable target fail', async ({ page }) => {
     const base = await fixture(page, {
       '/': shell('<p>x</p>'),
@@ -386,7 +413,7 @@ test.describe('gate counts', () => {
     expect(g.gate5.checked).toBe(1);
   });
 
-  test('the ratchet holds the allowed scroll boxes (code, navigation) apart from those gate 1 fails', () => {
+  test('the ratchet holds the allowed scroll boxes (code) apart from those gate 1 fails', () => {
     const page = (viewport: string, allowed: boolean[]) =>
       ({
         kind: 'page',

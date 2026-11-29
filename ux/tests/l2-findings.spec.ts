@@ -208,11 +208,13 @@ for (const path of TABLE_PAGES) {
   }
 }
 
-// UXF-008: the docs sidebar stays whole in view at the bottom of a page, where the footer shows.
+// UXF-008: at the bottom of a page, where the footer shows, the docs sidebar is not cut off: since
+// UXF-011 it is reachable without a nested scroll (the adapter's reach page-scroll), in view when it
+// fits the screen and in the page above otherwise.
 const SIDEBAR_PAGES = ['/cloudspec/docs/cli', '/cloudspec/docs/architectures', '/cloudspec/docs/blocks/6-platform', '/cloudspec/docs/layers/workloads'];
 for (const path of SIDEBAR_PAGES) {
   for (const vp of gating) {
-    test(`UXF-008 the sidebar is whole in view at the bottom of ${path} at ${vp.name}`, async ({ browser }) => {
+    test(`UXF-008 the sidebar is reachable at the bottom of ${path} at ${vp.name}`, async ({ browser }) => {
       const page = await open(browser, path, vp.width, vp.height);
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await page.waitForTimeout(100);
@@ -576,4 +578,68 @@ for (const [path, target] of BLOCK_LINKS) {
     expect(found, `a link to ${target} in view`).toBe(true);
     await page.context().close();
   });
+}
+
+// UXF-011: only the page scrolls. Neither navigation column, the docs sidebar nor the table of
+// contents, is a scroll container of its own, nor lies in one: no element of the column or around it
+// scrolls on its own. A column pinned to the screen (fixed or sticky) fits below the navbar, so a
+// pinned column never hides links that only its own scroll would reach. Measured on load, and again
+// after the screen grew so that every column fits and shrank back to its size. The pages: the four
+// whose table of contents scrolled, and Commands, whose sidebar is the longest. L2 holds every page
+// to gate 1 and to the reach of the sidebar.
+const COLUMN_PAGES = [
+  '/cloudspec/docs/blocks/1-contracts',
+  '/cloudspec/docs/blocks/6-platform',
+  '/cloudspec/docs/boundary',
+  '/cloudspec/docs/platform-ports',
+  '/cloudspec/docs/cli',
+];
+const COLUMNS = { sidebar: 'nav[aria-label="Docs sidebar"]', 'table of contents': '.theme-doc-toc-desktop' };
+
+function columnProblems(columns: Record<string, string>): { out: string[]; seen: string[] } {
+  const out: string[] = [];
+  const seen: string[] = [];
+  const scrolls = (v: string) => v === 'auto' || v === 'scroll';
+  const navbar = document.querySelector<HTMLElement>('.navbar')?.offsetHeight ?? 0;
+  for (const [name, css] of Object.entries(columns)) {
+    const column = document.querySelector<HTMLElement>(css);
+    if (!column || column.clientHeight === 0) continue;
+    seen.push(name);
+    const around: HTMLElement[] = [];
+    for (let a: HTMLElement | null = column; a && a !== document.body; a = a.parentElement) around.push(a);
+    for (const el of [...around, ...column.querySelectorAll<HTMLElement>('*')]) {
+      const cs = getComputedStyle(el);
+      if (scrolls(cs.overflowY) && el.scrollHeight > el.clientHeight + 1)
+        out.push(`${name}: ${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 2).join('.')} scrolls ${el.scrollHeight} in ${el.clientHeight}`);
+    }
+    const pinned = around.find((a) => ['fixed', 'sticky'].includes(getComputedStyle(a).position));
+    if (pinned) {
+      const links = [...column.querySelectorAll('a')].map((a) => a.getBoundingClientRect()).filter((r) => r.height > 0);
+      const height = links.length ? Math.max(...links.map((r) => r.bottom)) - Math.min(...links.map((r) => r.top)) : 0;
+      if (height > innerHeight - navbar + 0.5) out.push(`${name}: pinned (${getComputedStyle(pinned).position}) with links ${Math.round(height)} high below a navbar of ${navbar} on a screen ${innerHeight} high`);
+    }
+  }
+  return { out, seen };
+}
+
+for (const path of COLUMN_PAGES) {
+  for (const vp of gating) {
+    test(`UXF-011 neither navigation column scrolls on its own on ${path} at ${vp.name}`, async ({ browser }) => {
+      const problems: string[] = [];
+      for (const theme of adapter.themes) {
+        const page = await open(browser, path, vp.width, vp.height, theme);
+        const loaded = await page.evaluate(columnProblems, COLUMNS);
+        expect(loaded.seen, `the sidebar is on ${path}`).toContain('sidebar');
+        problems.push(...loaded.out.map((p) => `${theme} on load: ${p}`));
+        await page.setViewportSize({ width: vp.width, height: 4000 });
+        await page.waitForTimeout(150);
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await page.waitForTimeout(150);
+        const resized = await page.evaluate(columnProblems, COLUMNS);
+        problems.push(...resized.out.map((p) => `${theme} after a resize: ${p}`));
+        await page.context().close();
+      }
+      expect(problems).toEqual([]);
+    });
+  }
 }

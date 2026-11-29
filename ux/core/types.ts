@@ -20,6 +20,13 @@ export interface AlwaysVisible {
   locate: Locate;
   minWidth?: number;
   pathPrefix?: string;
+  /**
+   * `in-view` (the default): the element lies whole on the screen and nothing covers it.
+   * `page-scroll`: the element may lie partly or wholly off the screen, as long as the page's own
+   * scroll reaches it: nothing it lies in or holds scrolls on its own, and when it is pinned to the
+   * screen (fixed or sticky) it fits there.
+   */
+  reach?: 'in-view' | 'page-scroll';
 }
 
 export interface Adapter {

@@ -55,7 +55,7 @@ export interface OverflowResult {
  * the always-visible check. One failure per block container.
  *
  * Scroll containers are found on both axes, in the page and in every same-origin frame; `allowed`
- * marks the ones the adapter permits (code blocks, the navigation columns). Each iframe reports the
+ * marks the ones the adapter permits (code blocks, say). Each iframe reports the
  * size of its document beside its own box: a document larger than its frame scrolls or is cut off.
  */
 function overflowInPage(allowed: string): OverflowResult {
@@ -245,7 +245,7 @@ export async function locate(page: Page, l: Locate): Promise<Locator | null> {
   return null;
 }
 
-export type VisibleStatus = 'ok' | 'missing' | 'clipped' | 'covered' | 'n/a';
+export type VisibleStatus = 'ok' | 'missing' | 'clipped' | 'covered' | 'nested-scroll' | 'pinned-cut' | 'n/a';
 
 export interface VisibleResult {
   name: string;
@@ -257,6 +257,30 @@ export function appliesTo(a: AlwaysVisible, path: string, width: number): boolea
   if (a.minWidth !== undefined && width < a.minWidth) return false;
   if (a.pathPrefix !== undefined && !path.startsWith(a.pathPrefix)) return false;
   return true;
+}
+
+/**
+ * Runs in the page, on an element the page's own scroll must reach (reach `page-scroll`). Plain
+ * function: Playwright serialises it. `nested-scroll` when the element, a box it lies in or a box it
+ * holds scrolls on its own; `pinned-cut` when it lies in a fixed or sticky box whose content does not
+ * fit the screen below that box's top offset, so part of it is reached by no scroll.
+ */
+function reachInPage(e: Element): VisibleStatus {
+  const scrolls = (v: string) => v === 'auto' || v === 'scroll';
+  const around: Element[] = [];
+  for (let a: Element | null = e; a && a !== document.body && a !== document.documentElement; a = a.parentElement) around.push(a);
+  for (const el of [...around, ...e.querySelectorAll('*')]) {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    if ((scrolls(cs.overflowY) && el.scrollHeight > el.clientHeight + 1) || (scrolls(cs.overflowX) && el.scrollWidth > el.clientWidth + 1)) return 'nested-scroll';
+  }
+  for (const a of around) {
+    const cs = getComputedStyle(a);
+    if (cs.position !== 'fixed' && cs.position !== 'sticky') continue;
+    const top = cs.position === 'fixed' ? a.getBoundingClientRect().top : parseFloat(cs.top) || 0;
+    if (Math.max(a.getBoundingClientRect().height, a.scrollHeight) > innerHeight - Math.max(0, top) + 0.5) return 'pinned-cut';
+  }
+  return 'ok';
 }
 
 export async function checkAlwaysVisible(page: Page, items: AlwaysVisible[], path: string): Promise<VisibleResult[]> {
@@ -273,6 +297,10 @@ export async function checkAlwaysVisible(page: Page, items: AlwaysVisible[], pat
       continue;
     }
     const box = (await loc.boundingBox()) ?? undefined;
+    if (a.reach === 'page-scroll') {
+      out.push({ name: a.name, status: await loc.evaluate(reachInPage), box });
+      continue;
+    }
     if (!box || box.x < -0.5 || box.y < -0.5 || box.x + box.width > vp.width + 0.5 || box.y + box.height > vp.height + 0.5) {
       out.push({ name: a.name, status: 'clipped', box });
       continue;

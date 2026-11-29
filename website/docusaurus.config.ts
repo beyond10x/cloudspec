@@ -321,9 +321,15 @@ const site = withProductSite(config, {mark: 'C'});
 export default {
   ...site,
   // Sizes each embedded drawing to its page (src/drawing-frames.ts), marks a table that only fits
-  // by breaking its words (src/table-fit.ts), and lays out tables, page headers and the docs
-  // sidebar (src/site.css).
-  clientModules: [...(site.clientModules ?? []), './src/drawing-frames.ts', './src/table-fit.ts', './src/site.css'],
+  // by breaking its words (src/table-fit.ts), marks each navigation column that fits the screen
+  // (src/column-fit.ts), and lays out tables, page headers and the navigation columns (src/site.css).
+  clientModules: [
+    ...(site.clientModules ?? []),
+    './src/drawing-frames.ts',
+    './src/table-fit.ts',
+    './src/column-fit.ts',
+    './src/site.css',
+  ],
   staticDirectories: [
     ...(site.staticDirectories ?? []).map((directory) =>
       directory && path.isAbsolute(directory) ? path.relative(siteDir, directory) : directory,

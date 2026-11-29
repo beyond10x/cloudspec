@@ -27,13 +27,16 @@ export const adapter: Adapter = {
     { name: 'navbar', locate: { role: 'navigation', name: 'Main', css: 'nav[aria-label="Main"]' } },
     // Below 997 px the toggle sits in the collapsed navbar menu, as Docusaurus lays it out.
     { name: 'theme toggle', locate: { role: 'button', name: /dark and light mode/i, css: 'button[aria-label*="dark and light mode"]' }, minWidth: 997 },
-    { name: 'sidebar', locate: { role: 'navigation', name: 'Docs sidebar', css: 'nav[aria-label="Docs sidebar"]' }, minWidth: 997, pathPrefix: '/cloudspec/docs' },
+    // The sidebar is reachable without a nested scroll, not always in view: only the page scrolls
+    // (the site owner: "too many nesting scrollboxes, just remove the nesting"), so a sidebar
+    // longer than the screen lies in the page and scrolls with it (UXF-011). One that fits stays
+    // in view beside the page.
+    { name: 'sidebar', locate: { role: 'navigation', name: 'Docs sidebar', css: 'nav[aria-label="Docs sidebar"]' }, minWidth: 997, pathPrefix: '/cloudspec/docs', reach: 'page-scroll' },
   ],
   primaryRegion: 'main',
   // Gate 1 of this site: nothing scrolls on its own but the page and code blocks. The two
-  // navigation columns (the docs sidebar and the table of contents) stay in view beside the
-  // page and scroll their own links; they hold no content of the page.
-  scrollContainersAllowed: 'pre, .theme-code-block, [class*="codeBlock"], nav.menu, .theme-doc-toc-desktop',
+  // navigation columns (the docs sidebar and the table of contents) scroll with the page (UXF-011).
+  scrollContainersAllowed: 'pre, .theme-code-block, [class*="codeBlock"]',
   guidanceCue: null,
   protectedFocus: null,
   axeTags: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'],

@@ -243,9 +243,9 @@ path or a field below is a change for metaspec too.
   publishing waits for the owner.
 - The UI of the site is checked by `ux/` (TypeScript and Playwright, the UI iteration loop):
   `adapter.ts` names what the site must keep (viewports, themes, the parts always in view, the
-  boxes that may scroll: code blocks and the two navigation columns), `scenarios/` one page
-  scenario per sitemap page (`task ui:scenarios`) and the task cards of the screen-only user,
-  `findings/UXF-nnn.md` one record per problem with its regression asset (a test that failed
+  sidebar reachable without a nested scroll, the boxes that may scroll: code blocks), `scenarios/`
+  one page scenario per sitemap page (`task ui:scenarios`) and the task cards of the screen-only
+  user, `findings/UXF-nnn.md` one record per problem with its regression asset (a test that failed
   before the fix), `baseline.json` the ratchet, `rounds/R-nn/` the measured rounds (report, key and
   failure shots and reviews; the contact sheets stay out of git). `task check:ui` runs the check
   on `website/build` within 120 s, each test within 60 s, with no request beyond the local site;
@@ -265,7 +265,10 @@ path or a field below is a change for metaspec too.
   `website/src/rehype-code-flags.ts` (inline code) and `website/src/theme/CodeBlock/Line/Token`
   (code blocks) keep a flag (`--coverage`) whole, so a command wraps at its spaces and a code block
   does not scroll sideways. `site.css` also pads table cells and the page header on the site's
-  spacing scale (`--b10x-space-*`) and keeps the docs sidebar fixed beside the page.
+  spacing scale (`--b10x-space-*`). Only the page scrolls: neither navigation column (the docs
+  sidebar, the table of contents) scrolls its own links. `website/src/column-fit.ts` marks a column
+  that fits the screen, and `site.css` keeps that one in view (the sidebar fixed, the table of
+  contents sticky); a longer one lies in the page.
 - A claim about existing code cites `file:line` or a command's output. An unknown is written as
   unknown.
 - Documents state the product in its own words. They quote no person and no session, and carry no
