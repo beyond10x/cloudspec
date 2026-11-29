@@ -1,13 +1,12 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: minimal
 summary: minimal.yaml with one rule broken, it names a contract of the system cloud of this repository (contract_domain_missing.contract.yaml) whose domain cloud.gateway the system does not have.
 contracts:
 - {name: edge_gateway, version: 1, from: "contract_domain_missing.contract.yaml"}
 parts:
   shop:
-    block: scope
+    kind: scope
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -19,7 +18,6 @@ parts:
     ports:
     - 8080
   data:
-    block: resources
     kind: volume
     per: api
     access: read_write_once
@@ -27,7 +25,6 @@ parts:
     sharing: exclusive
     mount: /data
   customer:
-    block: actors
     kind: human
     external: true
 links:

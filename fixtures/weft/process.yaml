@@ -1,15 +1,14 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: process
 summary: Host processes with every field weft takes of one, each run as the deploying user with no privileged prestart step, as weft takes a host process today. poold, on the nodes of a leased pool, has its command, the host user it runs as, an environment of a text, a number and a Boolean, a prestart step, its stop (a grace of 10 s, the whole group killed), its restart and a host directory at its own path. sweeper runs on a named host once per node of that pool and names the node by ${instance}. agentd runs on that host as its deploying user, with ${home} and ${runtime_dir} in its command, environment and host directory, and pushes a tree to poold over ssh. poold serves ssh on TCP 2222, declares an egress to crates.io:443 and is on the border; agentd serves a unix socket and a FIFO under the deploying user's directories, names the tree link as its egress and is reached by sweeper on its socket. agentd also has limits, a priority, a stop that signals its own process and kills its whole group two hours later (grace 2h, kill mixed), a required and an optional environment file (the optional one under ${home}), a reload by HUP and an exec ready check, and the two scopes hold a parity of one fact. generate weft maps each, the lease and the data link with loss (fixtures/weft/process.submission.json).
 parts:
   node:
-    block: scope
+    kind: scope
     placement: {pool: build, lease: {max_hours: 8}}
   workstation:
-    block: scope
+    kind: scope
     placement: {host: workstation}
   poold:
-    block: workloads
     kind: process
     shape: daemon
     in: node
@@ -32,7 +31,6 @@ parts:
     egress:
     - {name: 'crates.io:443'}
   sweeper:
-    block: workloads
     kind: process
     shape: daemon
     in: workstation
@@ -43,7 +41,6 @@ parts:
     environment:
       POOLD_NODE: node-${instance}
   agentd:
-    block: workloads
     kind: process
     shape: daemon
     in: workstation

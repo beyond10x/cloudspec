@@ -1,13 +1,12 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: minimal
 summary: minimal.yaml with one rule broken, a provides on major 2 of a contract whose need and document are major 1.
 contracts:
 - {name: job_queue, from: ../job_queue.contract.yaml}
 parts:
   shop:
-    block: scope
+    kind: scope
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -22,7 +21,6 @@ parts:
     provides:
     - {contract: job_queue/2, port: jobs}
   worker:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -31,7 +29,6 @@ parts:
     needs:
     - contract: job_queue/1
   data:
-    block: resources
     kind: volume
     per: api
     access: read_write_once
@@ -39,7 +36,6 @@ parts:
     sharing: exclusive
     mount: /data
   customer:
-    block: actors
     kind: human
     external: true
 links:

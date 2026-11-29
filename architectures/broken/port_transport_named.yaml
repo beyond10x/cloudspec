@@ -1,11 +1,10 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: minimal
 summary: minimal.yaml with one rule broken, a session port of the service that names its transport; the binding picks the transport, never the workload.
 parts:
   shop:
-    block: scope
+    kind: scope
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -18,7 +17,6 @@ parts:
     - 8080
     - {name: call, direction: in, kind: session, contract: media_session/1, transport: sip}
   data:
-    block: resources
     kind: volume
     per: api
     access: read_write_once
@@ -26,7 +24,6 @@ parts:
     sharing: exclusive
     mount: /data
   customer:
-    block: actors
     kind: human
     external: true
 links:

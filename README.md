@@ -77,7 +77,7 @@ cargo run -p cloudspec -- generate kubernetes \
 kubectl apply -f manifests
 ```
 
-`translate` writes a `cloudspec-architecture/1` document and its coverage report
+`translate` writes a `cloudspec-architecture/2` document and its coverage report
 (`control-plane-server.coverage.json`). `generate` accepts the bundle or that document, writes one
 file per object into the directory and its coverage report beside it (`manifests.coverage.json`;
 `--coverage <file>` names another path), so `kubectl apply -f manifests` applies the whole
@@ -147,7 +147,7 @@ The check also runs alone:
 cargo run -p cloudspec -- check kubernetes --dir manifests --declared control-plane-server.yaml
 ```
 
-The architecture check reads `cloudspec-architecture/1` documents; `--json` prints one object
+The architecture check reads `cloudspec-architecture/2` documents; `--json` prints one object
 per file. `--batch` checks many documents in one run and prints one answer, `{"results": [...]}`,
 one entry per path in argument order, each the object a run on that path alone prints (a file
 that cannot be read is an entry with its error); it exits 1 when an entry is not valid and 2,
