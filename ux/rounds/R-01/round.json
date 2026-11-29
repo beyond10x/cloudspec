@@ -1,0 +1,1731 @@
+{
+  "id": "R-01",
+  "commit": "00cddb2",
+  "date": "2026-11-29",
+  "adapter": "cloudspec documentation site",
+  "cards": {
+    "anchors": [
+      "task-journeys-drawing",
+      "task-rule-part-block"
+    ],
+    "rotating": "task-secret-fields",
+    "all_tasks_run": [
+      "task-journeys-drawing",
+      "task-rule-part-block",
+      "task-secret-fields"
+    ]
+  },
+  "gates": {
+    "gate1": {
+      "checked": 168,
+      "pass": 100,
+      "fail": 68,
+      "waived": 0
+    },
+    "gate2": {
+      "checked": 168,
+      "pass": 4,
+      "fail": 164,
+      "waived": 0
+    },
+    "gate5": {
+      "checked": 168,
+      "pass": 168,
+      "fail": 0,
+      "waived": 0
+    },
+    "gate4": {
+      "checked": 3,
+      "pass": 2,
+      "fail": 1,
+      "waived": 0
+    },
+    "gate3": "n/a: a docs site has no completion control",
+    "gate6": "n/a: no guidance cue, no L0"
+  },
+  "units": {
+    "expected": 420,
+    "missing": []
+  },
+  "playwright": {
+    "passed": 73,
+    "failed": 98,
+    "flaky": 0,
+    "skipped": 0
+  },
+  "ratchet": null,
+  "totals": {
+    "layout.page_scroll": 0,
+    "layout.overflow": 0,
+    "layout.scroll_containers": 106,
+    "layout.frame_overflow": 86,
+    "always_visible.misses": 164,
+    "keyboard.misses": 0,
+    "axe.critical": 0,
+    "axe.serious": 0,
+    "axe.moderate": 18,
+    "axe.minor": 2,
+    "layout_shift.after_ready_max": 0,
+    "layout_shift.load_max": 0
+  },
+  "measured": {
+    "page-docs-architectures": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 78,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-0-protocols": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-1-contracts": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 6,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-11-translation": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-13-actors": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-2-infrastructure": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 14,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 2,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-3-scope": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-4-resources": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 10,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 2,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-5-workloads": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 12,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 2,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-6-platform": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 20,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 2,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-7-edge": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-8-services": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks-9-composition": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-blocks": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-boundary": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 6,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 2
+    },
+    "page-docs-cli": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-examples": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-getting-started": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 4,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 4,
+      "axe.minor": 0
+    },
+    "page-docs-layers-actors": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-composition": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-contracts": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-edge": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-evaluation": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-hosts": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-infrastructure": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-kubernetes-manifests": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-layout": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-platform": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 2,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-protocols": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-rendering": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-resources": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-runtime-ports": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-runtimes": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-services": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-translation": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-workload-ports": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers-workloads": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 4,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-layers": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs-platform-ports": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 8,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 2,
+      "axe.minor": 0
+    },
+    "page-docs-vision": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-docs": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 0,
+      "always_visible.misses": 4,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 0,
+      "axe.minor": 0
+    },
+    "page-home": {
+      "layout.page_scroll": 0,
+      "layout.overflow": 0,
+      "layout.scroll_containers": 0,
+      "layout.frame_overflow": 4,
+      "always_visible.misses": 0,
+      "keyboard.misses": 0,
+      "layout_shift.after_ready": 0,
+      "axe.critical": 0,
+      "axe.serious": 0,
+      "axe.moderate": 4,
+      "axe.minor": 0
+    },
+    "task-journeys-drawing": {
+      "screen_only.actions": 20,
+      "screen_only.looks": 10,
+      "screen_only.steps": 21,
+      "screen_only.unreached": 1
+    },
+    "task-rule-part-block": {
+      "screen_only.actions": 11,
+      "screen_only.looks": 3,
+      "screen_only.steps": 12,
+      "screen_only.unreached": 0
+    },
+    "task-secret-fields": {
+      "screen_only.actions": 5,
+      "screen_only.looks": 9,
+      "screen_only.steps": 6,
+      "screen_only.unreached": 0
+    }
+  },
+  "measured_only": [
+    {
+      "viewport": "1024x768",
+      "checked": 84,
+      "page_scroll": 0,
+      "overflow": 0,
+      "always_visible_misses": 82,
+      "axe_serious_critical": 0,
+      "scroll_containers": 226
+    },
+    {
+      "viewport": "768x1024",
+      "checked": 84,
+      "page_scroll": 0,
+      "overflow": 0,
+      "always_visible_misses": 168,
+      "axe_serious_critical": 0,
+      "scroll_containers": 136
+    },
+    {
+      "viewport": "390x844",
+      "checked": 84,
+      "page_scroll": 0,
+      "overflow": 0,
+      "always_visible_misses": 168,
+      "axe_serious_critical": 0,
+      "scroll_containers": 534
+    }
+  ],
+  "scroll_containers_gating": 284,
+  "scroll_container_pages": [
+    {
+      "path": "/cloudspec/docs/blocks/6-platform",
+      "count": 28,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/blocks/2-infrastructure",
+      "count": 18,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/blocks/5-workloads",
+      "count": 16,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/platform-ports",
+      "count": 16,
+      "widest": "1806 in 694 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/blocks/1-contracts",
+      "count": 14,
+      "widest": "2236 in 694 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/blocks/4-resources",
+      "count": 14,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/boundary",
+      "count": 12,
+      "widest": "1772 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/blocks/11-translation",
+      "count": 8,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/blocks/7-edge",
+      "count": 8,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/blocks/8-services",
+      "count": 8,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/blocks/9-composition",
+      "count": 8,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/cli",
+      "count": 8,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/workload-ports",
+      "count": 8,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/workloads",
+      "count": 8,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/platform",
+      "count": 6,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/architectures",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/blocks",
+      "count": 4,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/blocks/0-protocols",
+      "count": 4,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/blocks/13-actors",
+      "count": 4,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/blocks/3-scope",
+      "count": 4,
+      "widest": "2074 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/examples",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/getting-started",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/actors",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/composition",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/contracts",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/edge",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/evaluation",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/hosts",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/infrastructure",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/kubernetes-manifests",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/layout",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/protocols",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/rendering",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/resources",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/runtime-ports",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/runtimes",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/services",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/layers/translation",
+      "count": 4,
+      "widest": "1673 in 726 (y) at 1280x800",
+      "last": null
+    },
+    {
+      "path": "/cloudspec/docs/vision",
+      "count": 4,
+      "widest": "1772 in 726 (y) at 1280x800",
+      "last": null
+    }
+  ],
+  "failure_kinds": [
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/cluster-api",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/ess-system",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/groups-host",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/groups",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/host-daemon",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/host-pool",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/host-services",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/hosted-contract",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/journeys",
+      "count": 8,
+      "waived_by": [],
+      "pages": 2
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/l4-media",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/minimal",
+      "count": 8,
+      "waived_by": [],
+      "pages": 2
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/node-address",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/node-pools",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/refs",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/registry",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/scope-pools",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/workload-config-host",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/workload-config",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/workload-scratch-host",
+      "count": 2,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 frame-overflow:/cloudspec/architectures/workload-scratch",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate2 sidebar:clipped@bottom",
+      "count": 164,
+      "waived_by": [],
+      "pages": 41
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"KPIeventmeasureunitkey_value_store.get_l\"",
+      "count": 2,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"KPIeventmeasureunitmodel_endpoint.first_\"",
+      "count": 2,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"KPIeventmeasureunitsip_registrar.registr\"",
+      "count": 2,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesCompleteTr\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"fieldkindsdeclared bywhatarchnode_poolNo\"",
+      "count": 2,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesCordonNode\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesDefineReso\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAddTopolog\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesRecordAtte\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"fieldkindsdeclared bywhataccessvolumenot\"",
+      "count": 2,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesCreateBuck\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesBindClaimB\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"fieldkindsdeclared bywhatargsagent, serv\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAcquireBox\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesCreateExch\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAcquireCon\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAddNotific\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAbandonGan\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAddSecretV\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAddEndpoin\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesBackupServ\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAddCompone\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"layerblockentitiesfrom weftrows of § Dom\"",
+      "count": 2,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"#layerdomaindecisionto cloudspecstays in\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"rulerefused whenexampleactivation_forma \"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"spreadpod spec{over: node, required: tru\"",
+      "count": 2,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"fieldwhatexamplepackage.repositorythe re\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"targetenvironment: textenvironment: secr\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"CommandEffect outside the runtime's stat\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate1 scroll-x:div.b10x-table-wrap \"PortlocalhostsawskubernetesN1 execthe ru\"",
+      "count": 4,
+      "waived_by": [],
+      "pages": 1
+    },
+    {
+      "kind": "gate4 not at /cloudspec/docs/architectures after 20 actions",
+      "count": 1,
+      "waived_by": [],
+      "pages": 1
+    }
+  ],
+  "worst": [
+    {
+      "scenario": "page-docs-architectures",
+      "path": "/cloudspec/docs/architectures",
+      "viewport": "1280x800",
+      "theme": "dark",
+      "failures": [
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/cluster-api",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/ess-system",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/groups-host",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/groups",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/host-daemon",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/host-pool",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/host-services",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/hosted-contract",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/journeys",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/l4-media",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/minimal",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/node-address",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/node-pools",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/refs",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/registry",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/scope-pools",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/workload-config-host",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/workload-config",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/workload-scratch-host",
+        "gate1|/cloudspec/docs/architectures|1280x800|dark|frame-overflow:/cloudspec/architectures/workload-scratch",
+        "gate2|/cloudspec/docs/architectures|1280x800|dark|sidebar:clipped@bottom"
+      ],
+      "shot": "shots/fail-page-docs-architectures-1280x800-dark.jpg"
+    },
+    {
+      "scenario": "page-docs-architectures",
+      "path": "/cloudspec/docs/architectures",
+      "viewport": "1280x800",
+      "theme": "light",
+      "failures": [
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/cluster-api",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/ess-system",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/groups-host",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/groups",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/host-daemon",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/host-pool",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/host-services",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/hosted-contract",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/journeys",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/l4-media",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/minimal",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/node-address",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/node-pools",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/refs",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/registry",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/scope-pools",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/workload-config-host",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/workload-config",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/workload-scratch-host",
+        "gate1|/cloudspec/docs/architectures|1280x800|light|frame-overflow:/cloudspec/architectures/workload-scratch",
+        "gate2|/cloudspec/docs/architectures|1280x800|light|sidebar:clipped@bottom"
+      ],
+      "shot": "shots/fail-page-docs-architectures-1280x800-light.jpg"
+    },
+    {
+      "scenario": "page-docs-architectures",
+      "path": "/cloudspec/docs/architectures",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "failures": [
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/cluster-api",
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/ess-system",
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/groups-host",
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/groups",
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/host-daemon",
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/host-pool",
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/host-services",
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/hosted-contract",
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/journeys",
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/l4-media",
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/minimal",
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/node-address",
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/node-pools",
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/refs",
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/registry",
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/scope-pools",
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/workload-config-host",
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/workload-config",
+        "gate1|/cloudspec/docs/architectures|1440x900|dark|frame-overflow:/cloudspec/architectures/workload-scratch",
+        "gate2|/cloudspec/docs/architectures|1440x900|dark|sidebar:clipped@bottom"
+      ],
+      "shot": "shots/fail-page-docs-architectures-1440x900-dark.jpg"
+    },
+    {
+      "scenario": "page-docs-architectures",
+      "path": "/cloudspec/docs/architectures",
+      "viewport": "1440x900",
+      "theme": "light",
+      "failures": [
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/cluster-api",
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/ess-system",
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/groups-host",
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/groups",
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/host-daemon",
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/host-pool",
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/host-services",
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/hosted-contract",
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/journeys",
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/l4-media",
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/minimal",
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/node-address",
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/node-pools",
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/refs",
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/registry",
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/scope-pools",
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/workload-config-host",
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/workload-config",
+        "gate1|/cloudspec/docs/architectures|1440x900|light|frame-overflow:/cloudspec/architectures/workload-scratch",
+        "gate2|/cloudspec/docs/architectures|1440x900|light|sidebar:clipped@bottom"
+      ],
+      "shot": "shots/fail-page-docs-architectures-1440x900-light.jpg"
+    },
+    {
+      "scenario": "page-docs-blocks-6-platform",
+      "path": "/cloudspec/docs/blocks/6-platform",
+      "viewport": "1280x800",
+      "theme": "dark",
+      "failures": [
+        "gate1|/cloudspec/docs/blocks/6-platform|1280x800|dark|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesCreateExch\"",
+        "gate1|/cloudspec/docs/blocks/6-platform|1280x800|dark|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAcquireCon\"",
+        "gate1|/cloudspec/docs/blocks/6-platform|1280x800|dark|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAddNotific\"",
+        "gate1|/cloudspec/docs/blocks/6-platform|1280x800|dark|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAbandonGan\"",
+        "gate1|/cloudspec/docs/blocks/6-platform|1280x800|dark|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAddSecretV\"",
+        "gate2|/cloudspec/docs/blocks/6-platform|1280x800|dark|sidebar:clipped@bottom"
+      ],
+      "shot": "shots/fail-page-docs-blocks-6-platform-1280x800-dark.jpg"
+    },
+    {
+      "scenario": "page-docs-blocks-6-platform",
+      "path": "/cloudspec/docs/blocks/6-platform",
+      "viewport": "1280x800",
+      "theme": "light",
+      "failures": [
+        "gate1|/cloudspec/docs/blocks/6-platform|1280x800|light|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesCreateExch\"",
+        "gate1|/cloudspec/docs/blocks/6-platform|1280x800|light|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAcquireCon\"",
+        "gate1|/cloudspec/docs/blocks/6-platform|1280x800|light|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAddNotific\"",
+        "gate1|/cloudspec/docs/blocks/6-platform|1280x800|light|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAbandonGan\"",
+        "gate1|/cloudspec/docs/blocks/6-platform|1280x800|light|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAddSecretV\"",
+        "gate2|/cloudspec/docs/blocks/6-platform|1280x800|light|sidebar:clipped@bottom"
+      ],
+      "shot": "shots/fail-page-docs-blocks-6-platform-1280x800-light.jpg"
+    },
+    {
+      "scenario": "page-docs-blocks-6-platform",
+      "path": "/cloudspec/docs/blocks/6-platform",
+      "viewport": "1440x900",
+      "theme": "dark",
+      "failures": [
+        "gate1|/cloudspec/docs/blocks/6-platform|1440x900|dark|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesCreateExch\"",
+        "gate1|/cloudspec/docs/blocks/6-platform|1440x900|dark|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAcquireCon\"",
+        "gate1|/cloudspec/docs/blocks/6-platform|1440x900|dark|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAddNotific\"",
+        "gate1|/cloudspec/docs/blocks/6-platform|1440x900|dark|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAbandonGan\"",
+        "gate1|/cloudspec/docs/blocks/6-platform|1440x900|dark|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAddSecretV\"",
+        "gate2|/cloudspec/docs/blocks/6-platform|1440x900|dark|sidebar:clipped@bottom"
+      ],
+      "shot": "shots/fail-page-docs-blocks-6-platform-1440x900-dark.jpg"
+    },
+    {
+      "scenario": "page-docs-blocks-6-platform",
+      "path": "/cloudspec/docs/blocks/6-platform",
+      "viewport": "1440x900",
+      "theme": "light",
+      "failures": [
+        "gate1|/cloudspec/docs/blocks/6-platform|1440x900|light|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesCreateExch\"",
+        "gate1|/cloudspec/docs/blocks/6-platform|1440x900|light|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAcquireCon\"",
+        "gate1|/cloudspec/docs/blocks/6-platform|1440x900|light|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAddNotific\"",
+        "gate1|/cloudspec/docs/blocks/6-platform|1440x900|light|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAbandonGan\"",
+        "gate1|/cloudspec/docs/blocks/6-platform|1440x900|light|scroll-x:div.b10x-table-wrap \"commandnameactorsinputoutcomesAddSecretV\"",
+        "gate2|/cloudspec/docs/blocks/6-platform|1440x900|light|sidebar:clipped@bottom"
+      ],
+      "shot": "shots/fail-page-docs-blocks-6-platform-1440x900-light.jpg"
+    }
+  ],
+  "screen_only": [
+    {
+      "scenario": "task-journeys-drawing",
+      "reached": false,
+      "actions": 20,
+      "looks": 10,
+      "steps": 21,
+      "trace": [
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "click link \"Architectures\"",
+          "glance": 2
+        },
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/layers",
+          "action": "click link \"Format\" (hub)",
+          "glance": 3
+        },
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "click link \"Architectures\"",
+          "glance": 2
+        },
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/architectures",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/cli",
+          "action": "click link \"Commands\" (hub)",
+          "glance": 3
+        }
+      ],
+      "reason": "not at /cloudspec/docs/architectures after 20 actions"
+    },
+    {
+      "scenario": "task-rule-part-block",
+      "reached": true,
+      "actions": 11,
+      "looks": 3,
+      "steps": 12,
+      "trace": [
+        {
+          "url": "/cloudspec/docs/cli",
+          "action": "click link \"Commands\"",
+          "glance": 1
+        },
+        {
+          "url": "/cloudspec/docs/cli#rules-of-the-check",
+          "action": "click link \"Rules of the check\"",
+          "glance": 1
+        },
+        {
+          "url": "/cloudspec/docs/cli#rules-of-the-check",
+          "action": "click link \"Direct link to Rules of the check\"",
+          "glance": 1
+        },
+        {
+          "url": "/cloudspec/docs/cli#rules-of-the-check",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/cli#rules-of-the-check",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/cli#rules-of-the-check",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/cli#rules-of-the-check",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/cli#rules-of-the-check",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/cli#rules-of-the-check",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/cli#rules-of-the-check",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/cli#rules-of-the-check",
+          "action": "PageDown",
+          "glance": 0
+        }
+      ]
+    },
+    {
+      "scenario": "task-secret-fields",
+      "reached": true,
+      "actions": 5,
+      "looks": 9,
+      "steps": 6,
+      "trace": [
+        {
+          "url": "/cloudspec/docs/blocks",
+          "action": "click link \"Building blocks\"",
+          "glance": 2
+        },
+        {
+          "url": "/cloudspec/docs/layers/platform",
+          "action": "click link \"6. Platform\"",
+          "glance": 2
+        },
+        {
+          "url": "/cloudspec/docs/blocks",
+          "action": "click link \"Building blocks\"",
+          "glance": 2
+        },
+        {
+          "url": "/cloudspec/docs/blocks",
+          "action": "PageDown",
+          "glance": 0
+        },
+        {
+          "url": "/cloudspec/docs/blocks/6-platform#secrets",
+          "action": "click link \"Secrets\"",
+          "glance": 3
+        }
+      ]
+    }
+  ],
+  "regression_assets": {
+    "passed": 24,
+    "failed": 13,
+    "failing": [
+      "l2-findings.spec.ts::UXF-001 nothing scrolls on its own on /cloudspec/docs/architectures at 1440x900",
+      "l2-findings.spec.ts::UXF-001 nothing scrolls on its own on /cloudspec/docs/architectures at 1280x800",
+      "l2-findings.spec.ts::UXF-001 nothing scrolls on its own on /cloudspec/ at 1440x900",
+      "l2-findings.spec.ts::UXF-001 nothing scrolls on its own on /cloudspec/ at 1280x800",
+      "l2-findings.spec.ts::UXF-001 nothing scrolls on its own on /cloudspec/docs/getting-started at 1440x900",
+      "l2-findings.spec.ts::UXF-001 nothing scrolls on its own on /cloudspec/docs/getting-started at 1280x800",
+      "l2-findings.spec.ts::UXF-002 every drawing takes the column's width and its own height at 1440x900",
+      "l2-findings.spec.ts::UXF-002 every drawing takes the column's width and its own height at 1280x800",
+      "l2-findings.spec.ts::UXF-003 drawings sit on the page's spacing scale at 1440x900",
+      "l2-findings.spec.ts::UXF-003 drawings sit on the page's spacing scale at 1280x800",
+      "l2-findings.spec.ts::UXF-004 a drawing follows the site's dark theme on a light system",
+      "l2-findings.spec.ts::UXF-004 a drawing follows the site's light theme on a dark system",
+      "l2-findings.spec.ts::UXF-005 a drawing does not repeat the heading and summary above it"
+    ],
+    "findings_tests": [
+      {
+        "title": "UXF-001 nothing scrolls on its own on /cloudspec/docs/architectures at 1440x900",
+        "ok": false
+      },
+      {
+        "title": "UXF-001 nothing scrolls on its own on /cloudspec/docs/architectures at 1280x800",
+        "ok": false
+      },
+      {
+        "title": "UXF-001 nothing scrolls on its own on /cloudspec/ at 1440x900",
+        "ok": false
+      },
+      {
+        "title": "UXF-001 nothing scrolls on its own on /cloudspec/ at 1280x800",
+        "ok": false
+      },
+      {
+        "title": "UXF-001 nothing scrolls on its own on /cloudspec/docs/getting-started at 1440x900",
+        "ok": false
+      },
+      {
+        "title": "UXF-001 nothing scrolls on its own on /cloudspec/docs/getting-started at 1280x800",
+        "ok": false
+      },
+      {
+        "title": "UXF-002 every drawing takes the column's width and its own height at 1440x900",
+        "ok": false
+      },
+      {
+        "title": "UXF-002 every drawing takes the column's width and its own height at 1280x800",
+        "ok": false
+      },
+      {
+        "title": "UXF-003 drawings sit on the page's spacing scale at 1440x900",
+        "ok": false
+      },
+      {
+        "title": "UXF-003 drawings sit on the page's spacing scale at 1280x800",
+        "ok": false
+      },
+      {
+        "title": "UXF-004 a drawing follows the site's dark theme on a light system",
+        "ok": false
+      },
+      {
+        "title": "UXF-004 a drawing follows the site's light theme on a dark system",
+        "ok": false
+      },
+      {
+        "title": "UXF-005 a drawing does not repeat the heading and summary above it",
+        "ok": false
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "UXF-001",
+      "severity": "S1",
+      "status": "open",
+      "title": "Boxes scroll inside the page: drawing frames and the graph and table panes inside them"
+    },
+    {
+      "id": "UXF-002",
+      "severity": "S1",
+      "status": "open",
+      "title": "An embedded drawing is neither the full width of the column nor its full height"
+    },
+    {
+      "id": "UXF-003",
+      "severity": "S1",
+      "status": "open",
+      "title": "Paddings: a drawing is a card inside a framed card, its tables sit flush on the card edge, off one scale"
+    },
+    {
+      "id": "UXF-004",
+      "severity": "S2",
+      "status": "open",
+      "title": "An embedded drawing ignores the theme chosen on the site and shows a theme switch of its own"
+    },
+    {
+      "id": "UXF-005",
+      "severity": "S3",
+      "status": "open",
+      "title": "Each embedded drawing repeats the heading and the summary written above it"
+    }
+  ],
+  "missing_inputs": [
+    "L6 trial sessions and their rrweb recordings: none recorded in this round",
+    "questionnaire scores: no sessions, none",
+    "L4 keyed replay and L5 discoverability probe: operator-only, not run",
+    "review-heuristics.md and review-report.md: the two review agents run after this command (§ 8)",
+    "search: no task used search (no visible search box, or a strong link was in view first)"
+  ]
+}
