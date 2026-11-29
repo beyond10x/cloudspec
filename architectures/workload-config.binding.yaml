@@ -1,0 +1,5 @@
+binding: workload-config-a
+architecture: workload-config
+programs:
+  api:
+    environment: {REGION: example-region}

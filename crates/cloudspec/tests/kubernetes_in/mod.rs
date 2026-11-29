@@ -705,6 +705,28 @@ fn parts(a: &Value) -> BTreeMap<String, (String, Option<String>)> {
         .collect()
 }
 
+/// The architecture as `generate kubernetes` reads it with the binding at `binding`: each
+/// variable of `programs.<part>.environment` added to the part's own `environment`.
+fn with_bound_environment(arch: &mut Value, binding: &Path) {
+    let b: Value = serde_norway::from_slice(&std::fs::read(binding).unwrap()).unwrap();
+    let Some(programs) = b.get("programs").and_then(Value::as_mapping) else {
+        return;
+    };
+    for (pn, prog) in programs {
+        let Some(env) = prog.get("environment").and_then(Value::as_mapping) else {
+            continue;
+        };
+        let part = &mut arch["parts"][pn.as_str().unwrap()];
+        if !part.get("environment").is_some_and(Value::is_mapping) {
+            part["environment"] = Value::Mapping(serde_norway::Mapping::new());
+        }
+        let own = part["environment"].as_mapping_mut().unwrap();
+        for (k, v) in env {
+            own.insert(k.clone(), v.clone());
+        }
+    }
+}
+
 #[test]
 fn generate_then_translate_gives_back_the_parts_links_spread_limits_and_workload_config() {
     let mut names = Vec::new();
@@ -749,7 +771,10 @@ fn generate_then_translate_gives_back_the_parts_links_spread_limits_and_workload
         }
         accepted.push(name.as_str());
         let (back, _) = translated(&out, &format!("round-{name}-back"));
-        let orig: Value = serde_norway::from_slice(&std::fs::read(&from).unwrap()).unwrap();
+        let mut orig: Value = serde_norway::from_slice(&std::fs::read(&from).unwrap()).unwrap();
+        if binding.is_file() {
+            with_bound_environment(&mut orig, &binding);
+        }
         let lost = |path: &str| LOST.iter().any(|(a, p, _)| a == name && *p == path);
         let mut mark = |path: &str| {
             used.insert((name.clone(), path.to_owned()));

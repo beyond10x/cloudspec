@@ -106,8 +106,10 @@ architectures/journeys.yaml: cart [single_point_of_failure] warning: journeys[1]
   `not_run`, and the text form prints a line `not run without --binding`.
 - A binding's `programs` gives a process or a snippet the program the architecture leaves out:
   `programs: {<part>: {command: [<argv>...], environment?: {<NAME>: <string>},
-  environment_files?: [<absolute path>...]}}`. `generate weft` and `generate systemd` apply it;
-  the fields are in [Programs](layers/hosts.md#programs).
+  environment_files?: [<absolute path>...]}}`, and a service or an agent its `environment`
+  alone. `generate weft`, `generate systemd` and `generate kubernetes` apply it; the fields are
+  in [Programs](layers/hosts.md#programs), which target reads each in
+  [Programs per target](layers/runtimes.md#programs-per-target).
 - `--known <file>` holds each report to a list of violations a consumer accepts for now, a YAML
   or JSON list of `{rule, subject, reason, file?}`. A finding an entry names moves from
   `violations` or `warnings` to `known`, with the entry's reason, and does not fail the run. An
@@ -186,7 +188,12 @@ on its own output and prints its report. Network rules are NetworkPolicies, defa
   device kind is scheduled by (`devices: {gpu: {resource: <name>}}`,
   [Devices](layers/workloads.md#devices)), and the runtime of an ESS system with its system files
   (`ess_runtime`, [ESS systems on Kubernetes](layers/runtimes.md#ess-systems-on-kubernetes); a
-  directory it names is relative to the binding file). It changes nothing in the architecture.
+  directory it names is relative to the binding file). Its `programs` gives a service or an
+  agent the variables that differ per install: each variable of `programs.<part>.environment` is
+  an `env[].value` after the variables the architecture sets, in name order, listed in the
+  coverage with `source: binding` ([Programs](layers/hosts.md#programs)). The check runs against
+  the binding first; a `command` or `environment_files` for a service or an agent is refused
+  (`program_part_kind`).
 - `--image-pull` sets `imagePullPolicy` on every container. Without it, a bundle whose binding
   says `target.images: local` gets `Never`.
 - `--image-tag <unit>=<tag>` (repeatable) names the tag of a locally built image, which a local
@@ -642,11 +649,11 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 | <a id="rule-port_name_duplicate"></a>`port_name_duplicate` | two ports of one workload have one name | [port_name_duplicate.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/port_name_duplicate.yaml) |
 | <a id="rule-port_published_twice"></a>`port_published_twice` | two ports of one workload are published on one number | [port_published_twice.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/port_published_twice.yaml) |
 | <a id="rule-port_transport_named"></a>`port_transport_named` | a session port names its transport, which the binding picks, never the workload | [port_transport_named.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/port_transport_named.yaml) |
-| <a id="rule-program_command_empty"></a>`program_command_empty` | with `--binding`: a program of the binding has no command, or one that is no non-empty list of words | [program_command_empty.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/program_command_empty.yaml) |
+| <a id="rule-program_command_empty"></a>`program_command_empty` | with `--binding`: a program of the binding for a process or a snippet has no command, or one that is no non-empty list of words | [program_command_empty.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/program_command_empty.yaml) |
 | <a id="rule-program_environment_name"></a>`program_environment_name` | with `--binding`: a program of the binding gives an `environment` that is no map, a variable name outside the POSIX form `[A-Z_][A-Z0-9_]*`, or a value that is no literal string | [program_environment_name.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/program_environment_name.yaml) |
 | <a id="rule-program_file_relative"></a>`program_file_relative` | with `--binding`: a program of the binding names an environment file by a relative path | [program_file_relative.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/program_file_relative.yaml) |
 | <a id="rule-program_given_twice"></a>`program_given_twice` | with `--binding`: a part names its `command` or `environment_files`, or sets a variable of `environment`, and the binding's program gives it too | [program_given_twice.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/program_given_twice.yaml) |
-| <a id="rule-program_part_kind"></a>`program_part_kind` | with `--binding`: the binding gives a program to a part that is no process or snippet, or environment files to a snippet | [program_part_kind.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/program_part_kind.yaml) |
+| <a id="rule-program_part_kind"></a>`program_part_kind` | with `--binding`: the binding gives a program to a part that is no process, snippet, service or agent, environment files to a snippet, or a `command` or `environment_files` to a service or an agent, which takes `environment` alone | [program_part_kind.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/program_part_kind.yaml) |
 | <a id="rule-public_channel_off_edge"></a>`public_channel_off_edge` | a `public_channel` port is on a service that is not on the border | [public_channel_off_edge.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/public_channel_off_edge.yaml) |
 | <a id="rule-route_upstream_unknown"></a>`route_upstream_unknown` | a route of a model gateway names an upstream that is no out need on `model_endpoint` of its part | [route_upstream_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/route_upstream_unknown.yaml) |
 | <a id="rule-run_as_missing"></a>`run_as_missing` | a process under isolation `none` names no host user to run as | [run_as_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/run_as_missing.yaml) |

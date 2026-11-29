@@ -35,7 +35,7 @@ cargo run -p cloudspec -- check architectures/node-pools.yaml
 | [`cluster-api.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/cluster-api.yaml) | a controller with a need on the cluster API, whose pod mounts the service account token, beside a worker without one |
 | [`registry.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/registry.yaml) | images that are no addresses: a need on a container registry with a digest, and a build context an image build provider builds |
 | [`refs.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/refs.yaml) | one workload that declares one secret and one egress destination by name, the declared input of the manifest check |
-| [`workload-config.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/workload-config.yaml) | a service and an agent with each form of environment, arguments and secret files; a secret is named, never given a value |
+| [`workload-config.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/workload-config.yaml) | a service and an agent with each form of environment, arguments and secret files; a secret is named, never given a value; its binding gives the service one more variable, `REGION`, per install ([Programs](layers/hosts.md#programs)) |
 | [`workload-scratch.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/workload-scratch.yaml) | a service, an agent and a frontend, each with a writable scratch directory and no claim behind it |
 
 ## Hosts and systemd

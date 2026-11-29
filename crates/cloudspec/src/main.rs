@@ -143,9 +143,10 @@
 //! --binding` (`src/arch/binding.rs`, `docs/layers.md` § 5 Bindings in the check). `programs:
 //! {<part>: {command: [<argv>...], environment?: {<NAME>: <string>}, environment_files?:
 //! [<path>...]}}` gives a process or a
-//! snippet the program the architecture names none for; `check --binding` holds it to its rules,
-//! and `generate weft` and `generate systemd` check against the binding first and apply it to
-//! the parts (`arch::apply_programs`, `docs/layers/hosts.md` § Programs). The accepted
+//! snippet the program the architecture names none for, and a service or an agent its
+//! `environment` alone; `check --binding` holds it to its rules, and `generate weft`, `generate
+//! systemd` and `generate kubernetes` check against the binding first and apply it to the parts
+//! (`arch::apply_programs`, `docs/layers/hosts.md` § Programs). The accepted
 //! kinds and roles are `translation/accepts.yaml`, compiled in.
 //!
 //! Coverage (`cloudspec-coverage/1`): every object of the input mapped, mapped with loss or
@@ -662,7 +663,9 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
     let cov = coverage_path(args, &out)?;
     let mut steps = Vec::new();
     let (arch, text, _) = architecture(&from, &mut steps)?;
-    let valid = checked(&from, &arch, steps.last_mut())?;
+    let file = binding_file(args)?;
+    let bound = file.as_ref().map(|(f, b)| (f.as_str(), b));
+    let valid = checked_bound(&from, &arch, bound, steps.last_mut())?;
     if !valid || steps.iter().any(|s| s.refused().next().is_some()) {
         if steps.is_empty() {
             remove_coverage(&cov)?;
@@ -683,9 +686,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
     }
     let source = yaml::load(Path::new(&from))?.0;
     let net = generate::network::target(&source)?;
-    let file = flag(args, "--binding")
-        .map(|p| yaml::load(Path::new(&p)).map(|(v, _)| v))
-        .transpose()?;
+    let file = file.map(|(_, b)| b);
     let images = target_fact(file.as_ref(), &source, "images")?;
     let registry = target_fact(file.as_ref(), &source, "registry")?;
     let pull = pull(
@@ -703,6 +704,8 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         Some(d) if !d.as_os_str().is_empty() => d.to_owned(),
         _ => PathBuf::from("."),
     });
+    // The programs of the binding on the parts: a service or an agent takes its environment.
+    let (arch, given) = arch::apply_programs(&arch, binding.as_ref());
     let (manifests, mut step) = generate::generate(
         &arch,
         &yaml::sha256(text.as_bytes()),
@@ -712,6 +715,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         files,
         base.as_deref(),
     )?;
+    step.given_by_binding(&given);
     runtime::refuse_unserved(&mut step, "kubernetes", &arch, binding.as_ref());
     steps.push(step);
     write_coverage(&cov, &steps)?;

@@ -71,9 +71,15 @@ programs:
     environment: {MODELS_DIR: /srv/example/models}
 ```
 
+A workload of kind `service` or `agent` takes `environment` alone from `programs`: the values
+that differ per install (an address, a region, a flag) without a second architecture, as
+`{api: {environment: {REGION: example-region}}}`. A `command` or `environment_files` for one is
+refused (`program_part_kind`, naming the field). Which generator reads which field:
+[Programs per target](runtimes.md#programs-per-target).
+
 A secret never goes in `environment`: the binding is a plain file, and its values reach the
-submission and the unit file as written. A secret reaches a process through the secret-store port
-(a variable `{secret, key?}` of the part,
+submission, the unit file and the manifest as written. A secret reaches a process through the
+secret-store port (a variable `{secret, key?}` of the part,
 [Environment, arguments and secret files](workloads.md#environment-arguments-and-secret-files))
 or an environment file.
 
