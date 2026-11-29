@@ -1,6 +1,7 @@
-# Components and bindings of the cloud blocks. No component is declared yet: weft's components
-# are weft's processes and stay in weft (docs/boundary.md § Domains). Which of weft's bindings are
-# behaviour of a moved block is decided per binding in epic:building-blocks.
+# Components and bindings of the cloud blocks. weft's components are weft's processes and stay in
+# weft (docs/boundary.md § Domains); the one component here is the control host a runtime of the
+# blocks runs. Which of weft's bindings are behaviour of a moved block is decided per binding in
+# epic:building-blocks.
 #
 # The conversions below are weft's (weft@6798e7d:ess/components.yaml:64-79): a stamped instant is
 # stored as a plain one. No conversion runs the other way, so only a stamped value reaches a
@@ -17,3 +18,31 @@ conversions:
     because: >-
       As above, for a row field that is empty until the control plane first stamps it
       (identity.TrustDomain.rotation_ends_at, workloads.Schedule.last_fired_at).
+
+# story:infra-machine-failed-placement: the control host serves one placement and runs the adapters
+# of that placement only (docs/platform-ports.md § 9, S1); CreateCloud refuses a cloud of another
+# (`placement-not-served`, answered from this setting, since a guard reads no component setting).
+components:
+  - component: control
+    summary: The control host of a runtime of the blocks; it records the clouds and their nodes.
+    owns:
+      domains:
+        - cloud.infrastructure
+    settings:
+      - name: placement
+        type: cloud.infrastructure.Placement
+        required: true
+        summary: The placement whose adapters this control host runs.
+
+# story:infra-machine-failed-placement: wanted, a binding from cloud.infrastructure.NodeMachineFailed
+# to cloud.scheduling.RecordScaleRefused for each scale request of the node's pool that is
+# Requested, `detail` from the event's `reason`, so a pool whose machine could not be made answers
+# the scale request that asked for it.
+# OPEN: not expressible in ess 0.99.14. A binding invokes its command once per event with a mapping
+# that reads the event, its delivery context and selections over a list the event carries
+# (`event.`, `context.`, `selection`), never a stored row; RecordScaleRefused is addressed by
+# `scale_id`, which NodeMachineFailed cannot carry, since layer 2 names no scale request (layer 6).
+# A binding that selects the open rows of an entity by a field of the event, or a level step over
+# the open scale requests of a pool with a gone node (docs/platform-ports.md § ESS gaps, gap 4), is
+# what is missing. Until then a runtime that serves port machines sends RecordScaleRefused itself
+# when `make` is refused.

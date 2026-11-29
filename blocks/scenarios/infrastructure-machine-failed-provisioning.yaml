@@ -1,0 +1,45 @@
+type: ess-scenario/6
+domain: cloud.infrastructure
+scenario: infrastructure-provisioning-node-whose-machine-failed-is-gone
+summary: A provisioning node whose machine the provider could not make goes, and the failure is published with its reason.
+arrange:
+  - instance: cloud
+    entity: cloud.infrastructure.Cloud
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000c1
+      fields: {name: main, placement: Aws, policy: {minimum_isolation: None}}
+      state: Active
+  - instance: zone
+    entity: cloud.infrastructure.Zone
+    setup:
+      identity: zone-a
+      fields: {cloud_id: 00000000-0000-4000-8000-0000000000c1}
+      state: Declared
+  - instance: node
+    entity: cloud.infrastructure.Node
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000d1
+      fields:
+        cloud_id: 00000000-0000-4000-8000-0000000000c1
+        name: build-1
+        zone: zone-a
+        role: Worker
+        join_token_expires_at: 2026-11-29T10:00:00Z
+        join_token_used: false
+      state: Provisioning
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.infrastructure.RecordNodeMachineFailed
+    actor: cloud.actors.ControlPlane
+    input:
+      node_id: {$instance: node}
+      reason: capacity exhausted
+    outcome: machine-failed
+    events:
+      - event: cloud.infrastructure.NodeMachineFailed
+        payload:
+          node_id: {$instance: node}
+          reason: capacity exhausted
+assert:
+  - view: cloud.infrastructure.Nodes
+    contains: {node_id: {$instance: node}, state: Gone}
