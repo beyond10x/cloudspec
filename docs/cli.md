@@ -80,15 +80,17 @@ architectures/journeys.yaml: cart [single_point_of_failure] warning: journeys[1]
 ...
 ```
 
-- `--json` prints a JSON array, one object per file: `file`, `architecture`, `parts` and `links`
-  (counts), `valid`, `violations` (each `{rule, gate, message, subject}`), `warnings`,
+- `--json` prints a JSON array, one object per file: `file`, `format` (the document's own
+  `format` as read, such as `cloudspec-architecture/2`, `cloudspec-contract/1`,
+  `cloudspec-kpi-binding/1` or `cloudspec-measured/1`; null when the file has no `format` string
+  or could not be read), `architecture`, `parts` and `links` (counts), `valid`, `violations` (each `{rule, gate, message, subject}`), `warnings`,
   `resilience` (on a document with journeys), `load` (with `--load`), `binding` (with
   `--binding`) or `not_run` (without it), `known` and `stale` (with `--known`) and `kpis`, the
   count per rule. Each count is a row of `kpis/catalogue.yaml` with direction `lower`
   ([KPIs](layers/evaluation.md#kpis)). On an architecture `kpis` also holds the measured KPIs
   of [KPIs of the check](#kpis-of-the-check), and `kpi_notes` names the workloads a KPI counted 0
   for want of a claim. On an architecture, `ports` lists the runtime ports it needs, as
-  [ports](#ports) answers them. A file that cannot be read gives `{file, valid: false, error}`.
+  [ports](#ports) answers them. A file that cannot be read gives `{file, format, valid: false, error}`.
 - A value a search may change, written `{value, vary}` (`vary` a list or `{min, max, step}`), is
   checked as its `value`, and each entry of a list against the values of an enum field;
   `simulate` and `generate` read `value` ([The architecture format](layers/layout.md)).
