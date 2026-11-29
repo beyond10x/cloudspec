@@ -1851,12 +1851,13 @@
       ]
     },
     "systemd": {
-      "summary": "generate systemd, the units of one scope on its host: the machine of a pool and the reach between hosts are the host's, and the engine of a contract need is the binding's",
+      "summary": "generate systemd, the units of one scope on its host: the machine of a pool and the reach between hosts are the host's, the engine of a contract need is the binding's, and secret values come from the host's credential store",
       "serves": [
         "exec",
         "workloads",
         "endpoints",
         "machines",
+        "secret-store",
         "managed-services",
         "network"
       ]

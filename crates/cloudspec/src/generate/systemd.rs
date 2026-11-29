@@ -29,9 +29,18 @@
 //! `environment` is one `Environment=` line per text variable. A variable from a secret is refused
 //! (`environment_secret_no_systemd_form`): systemd hands a credential (`LoadCredential=`) to a
 //! process as a file under `$CREDENTIALS_DIRECTORY`, never as a variable, and an `Environment=`
-//! line would hold the value. A `secret_files` entry is refused too
-//! (`secret_file_no_systemd_form`): a credential lands under `$CREDENTIALS_DIRECTORY`, not at the
-//! path the architecture names, and the architecture names no file on the host to load it from.
+//! line would hold the value.
+//!
+//! Secrets (`story:secrets-refined`, `docs/secrets.md`): systemd serves the port `secret-store`
+//! by the host's credential store under the runtime directory, `%t/credstore/<secret>/<key>`
+//! (`/run/credstore` for a system unit, `$XDG_RUNTIME_DIR/credstore` for a user unit), which the
+//! runtime serving the port fills; no value is written into a unit. A `secret_files` entry with
+//! `key` is `LoadCredential=<secret>_<key>:%t/credstore/<secret>/<key>` and
+//! `BindReadOnlyPaths=%d/<secret>_<key>:<path>`; one without `key` (a directory of every key) is
+//! refused (`secret_file_no_systemd_form`), since a credential directory loads every key as
+//! `<secret>_<key>`. A secret of `secrets` is `LoadCredential=<secret>:%t/credstore/<secret>`, each
+//! key a file `$CREDENTIALS_DIRECTORY/<secret>_<key>` (a loss: files, not variables), unless a
+//! secret file of the part names it.
 //!
 //! A `scratch` entry of a process (`story:workload-scratch-directories`) is `RuntimeDirectory=`
 //! in memory (at `/run/<rel>` in a system unit, `${runtime_dir}/<rel>` in a user unit) and
@@ -60,9 +69,9 @@
 //!
 //! Refused by name: a workload of kind `service` (`container_no_systemd_form`), `agent`
 //! (`agent_no_systemd_form`), `frontend` (`frontend_no_systemd_form`) or `ess_system`
-//! (`ess_system_no_systemd_form`), a secret
-//! (`secret_no_systemd_form`), a variable from a secret (`environment_secret_no_systemd_form`), a
-//! secret file (`secret_file_no_systemd_form`), a scratch directory with no such path
+//! (`ess_system_no_systemd_form`), a variable from a secret
+//! (`environment_secret_no_systemd_form`), a secret file without `key`
+//! (`secret_file_no_systemd_form`), a scratch directory with no such path
 //! (`scratch_no_systemd_form`), a `resources` part (`resource_no_systemd_form`),
 //! another block (`block_no_systemd_form`), a process with an isolation other than `none`
 //! (`isolation_no_systemd_form`), without `run_as` (`run_as_unset`), without `command`
@@ -1208,7 +1217,7 @@ fn process(
             Some(crate::config::Var::Secret { secret, key }) => step.refuse(
                 &format!("{pp}.environment.{k}"),
                 "environment_secret_no_systemd_form",
-                &format!("{k} from secret {secret}, key {key}: systemd hands a credential (LoadCredential=) to a process as a file under $CREDENTIALS_DIRECTORY, never as a variable, and an Environment= line would put the value in the unit file"),
+                &format!("{k} from secret {secret}, key {key}: systemd hands a credential (LoadCredential=) to a process as a file under $CREDENTIALS_DIRECTORY, never as a variable, and an Environment= line would put the value in the unit file; give the program the key as a secret file (secret_files with key) instead"),
             ),
             None => {}
         }
@@ -1533,22 +1542,68 @@ fn process(
             &format!("systemd has no readiness probe: {what} is not run; the unit is active once the process has started"),
         );
     }
+    // story:secrets-refined: the port secret-store is the host's credential store under the
+    // runtime directory (%t); a missing file fails the start, as the source is an absolute path.
+    let store = if deployer {
+        "$XDG_RUNTIME_DIR/credstore"
+    } else {
+        "/run/credstore"
+    };
+    let mut loads: Vec<String> = Vec::new();
+    let mut load = |line: String| {
+        if !loads.contains(&line) {
+            loads.push(line);
+        }
+    };
+    let mut binds: Vec<String> = Vec::new();
+    let files = crate::config::secret_files(p);
+    for (i, f) in &files {
+        let o = format!("{pp}.secret_files[{i}]");
+        let Some(k) = f.key else {
+            step.refuse(
+                &o,
+                "secret_file_no_systemd_form",
+                &format!("secret {} at {} without key, every key of the secret as a file of the directory {}: LoadCredential= of a directory loads every key as a credential named {}_<key> under $CREDENTIALS_DIRECTORY, so no directory of the keys under their own names can be bound at the path; name one key per secret file", f.secret, f.path, f.path, f.secret),
+            );
+            continue;
+        };
+        let id = format!("{}_{k}", f.secret);
+        let l = format!("LoadCredential={id}:%t/credstore/{}/{k}", f.secret);
+        let b = format!("BindReadOnlyPaths=%d/{id}:{}", path(f.path));
+        let ns = if deployer {
+            "; in a user unit BindReadOnlyPaths= needs unprivileged user namespaces"
+        } else {
+            ""
+        };
+        step.mapped(
+            &o,
+            &format!("{l}, {b}"),
+            &format!("secret {}, key {k}: the runtime serving secret-store holds the value at {store}/{}/{k} before the start; systemd copies it into the unit's credentials as $CREDENTIALS_DIRECTORY/{id}, readable by {who} only, and binds it read-only at {}; a missing value fails the start, and no value is written into the unit{ns}", f.secret, f.secret, f.path),
+        );
+        load(l);
+        binds.push(b);
+    }
     for x in seq(p.get("secrets")) {
         let s = text(x).unwrap_or_default();
-        step.refuse(
-            &format!("{pp}.secrets.{s}"),
-            "secret_no_systemd_form",
-            &format!("secret {s}: no secret store is bound to a systemd unit, and the architecture names no credential file on the host"),
+        let o = format!("{pp}.secrets.{s}");
+        if let Some((i, _)) = files.iter().find(|(_, f)| f.secret == s && f.key.is_some()) {
+            step.mapped(
+                &o,
+                &format!("secret_files[{i}]"),
+                &format!("secret {s} is also a secret file of {pn}: it reaches the process as that file alone, with no credential of every key"),
+            );
+            continue;
+        }
+        let l = format!("LoadCredential={s}:%t/credstore/{s}");
+        step.loss(
+            &o,
+            Some(&l),
+            &format!("secret {s}: the runtime serving secret-store holds every key of it as a file of {store}/{s}/ before the start; systemd loads each into the unit's credentials as $CREDENTIALS_DIRECTORY/{s}_<key>, readable by {who} only, and writes no value into the unit; loss: the keys reach the process as files, not as environment variables"),
         );
+        load(l);
     }
-    for (i, f) in crate::config::secret_files(p) {
-        let key = f.key.map(|k| format!(", key {k}")).unwrap_or_default();
-        step.refuse(
-            &format!("{pp}.secret_files[{i}]"),
-            "secret_file_no_systemd_form",
-            &format!("secret {}{key} at {}: LoadCredential= places a credential under $CREDENTIALS_DIRECTORY, not at a path the unit names, and the architecture names no credential file on the host to load it from", f.secret, f.path),
-        );
-    }
+    service.extend(loads);
+    service.extend(binds);
     for x in seq(p.get("egress")) {
         let d = dest(x).unwrap_or_default();
         step.loss(

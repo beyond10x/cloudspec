@@ -11,7 +11,7 @@
       "counts": {
         "mapped": 7,
         "mapped_with_loss": 0,
-        "refused": 7
+        "refused": 5
       },
       "entries": [
         {
@@ -51,13 +51,13 @@
           "object": "parts.poold.environment.POOLD_TOKEN",
           "status": "refused",
           "rule": "environment_secret_no_systemd_form",
-          "note": "POOLD_TOKEN from secret pool-token, key POOLD_TOKEN: systemd hands a credential (LoadCredential=) to a process as a file under $CREDENTIALS_DIRECTORY, never as a variable, and an Environment= line would put the value in the unit file"
+          "note": "POOLD_TOKEN from secret pool-token, key POOLD_TOKEN: systemd hands a credential (LoadCredential=) to a process as a file under $CREDENTIALS_DIRECTORY, never as a variable, and an Environment= line would put the value in the unit file; give the program the key as a secret file (secret_files with key) instead"
         },
         {
           "object": "parts.poold.environment.POOLD_SIGNING",
           "status": "refused",
           "rule": "environment_secret_no_systemd_form",
-          "note": "POOLD_SIGNING from secret pool-signing, key private: systemd hands a credential (LoadCredential=) to a process as a file under $CREDENTIALS_DIRECTORY, never as a variable, and an Environment= line would put the value in the unit file"
+          "note": "POOLD_SIGNING from secret pool-signing, key private: systemd hands a credential (LoadCredential=) to a process as a file under $CREDENTIALS_DIRECTORY, never as a variable, and an Environment= line would put the value in the unit file; give the program the key as a secret file (secret_files with key) instead"
         },
         {
           "object": "parts.poold.environment",
@@ -69,7 +69,7 @@
           "object": "parts.poold.secret_files[0]",
           "status": "refused",
           "rule": "secret_file_no_systemd_form",
-          "note": "secret pool-token at /etc/poold/token: LoadCredential= places a credential under $CREDENTIALS_DIRECTORY, not at a path the unit names, and the architecture names no credential file on the host to load it from"
+          "note": "secret pool-token at /etc/poold/token without key, every key of the secret as a file of the directory /etc/poold/token: LoadCredential= of a directory loads every key as a credential named pool-token_<key> under $CREDENTIALS_DIRECTORY, so no directory of the keys under their own names can be bound at the path; name one key per secret file"
         },
         {
           "object": "parts.api",
@@ -83,20 +83,6 @@
           "rule": "port_not_served",
           "note": "part api field image needs the runtime port images (N6), which generate systemd does not serve",
           "port": "images"
-        },
-        {
-          "object": "parts.poold.environment",
-          "status": "refused",
-          "rule": "port_not_served",
-          "note": "part poold field environment needs the runtime port secret-store (C6), which generate systemd does not serve",
-          "port": "secret-store"
-        },
-        {
-          "object": "parts.poold.secret_files",
-          "status": "refused",
-          "rule": "port_not_served",
-          "note": "part poold field secret_files needs the runtime port secret-store (C6), which generate systemd does not serve",
-          "port": "secret-store"
         }
       ]
     }

@@ -315,7 +315,8 @@ parts:
     command: [d]
     isolation: none
     run_as: {user: deployer}
-    secrets: [token]
+    secret_files:
+    - {secret: token, path: /etc/d/token}
   sandboxed:
     block: workloads
     kind: process
@@ -354,7 +355,7 @@ fn parts_without_a_systemd_form_are_refused_by_name_and_the_other_units_are_writ
     );
     let cov = coverage(&beside(&out));
     let want: Vec<(String, String)> = [
-        ("parts.d.secrets.token", "secret_no_systemd_form"),
+        ("parts.d.secret_files[0]", "secret_file_no_systemd_form"),
         ("parts.sandboxed.isolation", "isolation_no_systemd_form"),
         ("parts.nobody.run_as", "run_as_unset"),
         ("parts.api", "container_no_systemd_form"),
@@ -362,7 +363,6 @@ fn parts_without_a_systemd_form_are_refused_by_name_and_the_other_units_are_writ
         // The runtime ports systemd does not serve (story:runtime-ports).
         ("parts.data.per", "port_not_served"),
         ("parts.api.image", "port_not_served"),
-        ("parts.d.secrets", "port_not_served"),
     ]
     .iter()
     .map(|(o, r)| (o.to_string(), r.to_string()))
@@ -766,6 +766,7 @@ fn systemd_analyze_verify_accepts_the_units_when_it_is_installed() {
         settings,
         fixtures().join("systemd/host-pool/workstation"),
         fixtures().join("systemd/host-pool/build-node"),
+        fixtures().join("systemd/host-secrets/build-node"),
     ];
     for (i, src) in sources.iter().enumerate() {
         for (rel, bytes) in tree(src) {

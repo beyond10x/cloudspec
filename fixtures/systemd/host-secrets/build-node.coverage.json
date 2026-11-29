@@ -1,0 +1,105 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate systemd",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/1",
+        "digest": "sha256:54873e1288e60e23da7dad967c77462ce14b47c9206c201d3a26428af1e6ee92"
+      },
+      "counts": {
+        "mapped": 14,
+        "mapped_with_loss": 1,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "parts.build-node",
+          "status": "mapped",
+          "note": "the scope whose units are written"
+        },
+        {
+          "object": "parts.poold",
+          "status": "mapped",
+          "to": "system/poold.service",
+          "note": "a system unit run as user poold; ExecStart= from command; poold is looked up on systemd's fixed search path, not a user's PATH"
+        },
+        {
+          "object": "parts.poold.isolation",
+          "status": "mapped",
+          "note": "none: no sandbox directive; the process has the rights of user poold"
+        },
+        {
+          "object": "parts.poold.run_as",
+          "status": "mapped",
+          "to": "system/poold.service",
+          "note": "User=poold: a system unit (/etc/systemd/system)"
+        },
+        {
+          "object": "parts.poold.upgrade",
+          "status": "mapped",
+          "note": "not declared, restart: a new version starts with systemctl restart"
+        },
+        {
+          "object": "parts.poold.restart",
+          "status": "mapped",
+          "to": "Restart=on-failure",
+          "note": "not declared: systemd starts the process again when it fails"
+        },
+        {
+          "object": "parts.poold.environment",
+          "status": "mapped",
+          "to": "Environment=",
+          "note": "one Environment= line per variable, in document order (1)"
+        },
+        {
+          "object": "parts.poold.secret_files[0]",
+          "status": "mapped",
+          "to": "LoadCredential=pool-token_token:%t/credstore/pool-token/token, BindReadOnlyPaths=%d/pool-token_token:/etc/poold/token",
+          "note": "secret pool-token, key token: the runtime serving secret-store holds the value at /run/credstore/pool-token/token before the start; systemd copies it into the unit's credentials as $CREDENTIALS_DIRECTORY/pool-token_token, readable by user poold only, and binds it read-only at /etc/poold/token; a missing value fails the start, and no value is written into the unit"
+        },
+        {
+          "object": "parts.poold.secrets.pool-db-password",
+          "status": "mapped_with_loss",
+          "to": "LoadCredential=pool-db-password:%t/credstore/pool-db-password",
+          "note": "secret pool-db-password: the runtime serving secret-store holds every key of it as a file of /run/credstore/pool-db-password/ before the start; systemd loads each into the unit's credentials as $CREDENTIALS_DIRECTORY/pool-db-password_<key>, readable by user poold only, and writes no value into the unit; loss: the keys reach the process as files, not as environment variables"
+        },
+        {
+          "object": "parts.agentd",
+          "status": "mapped",
+          "to": "user/agentd.service",
+          "note": "a user unit run as the deploying user; ExecStart= from command; agentd is looked up on systemd's fixed search path, not a user's PATH"
+        },
+        {
+          "object": "parts.agentd.isolation",
+          "status": "mapped",
+          "note": "none: no sandbox directive; the process has the rights of the deploying user"
+        },
+        {
+          "object": "parts.agentd.run_as",
+          "status": "mapped",
+          "to": "user/agentd.service",
+          "note": "deployer: a user unit, installed in the deploying user's systemd --user (~/.config/systemd/user)"
+        },
+        {
+          "object": "parts.agentd.upgrade",
+          "status": "mapped",
+          "note": "not declared, restart: a new version starts with systemctl restart"
+        },
+        {
+          "object": "parts.agentd.restart",
+          "status": "mapped",
+          "to": "Restart=on-failure",
+          "note": "not declared: systemd starts the process again when it fails"
+        },
+        {
+          "object": "parts.agentd.secret_files[0]",
+          "status": "mapped",
+          "to": "LoadCredential=model-api-key_token:%t/credstore/model-api-key/token, BindReadOnlyPaths=%d/model-api-key_token:/run/secrets/model-token",
+          "note": "secret model-api-key, key token: the runtime serving secret-store holds the value at $XDG_RUNTIME_DIR/credstore/model-api-key/token before the start; systemd copies it into the unit's credentials as $CREDENTIALS_DIRECTORY/model-api-key_token, readable by the deploying user only, and binds it read-only at /run/secrets/model-token; a missing value fails the start, and no value is written into the unit; in a user unit BindReadOnlyPaths= needs unprivileged user namespaces"
+        }
+      ]
+    }
+  ]
+}

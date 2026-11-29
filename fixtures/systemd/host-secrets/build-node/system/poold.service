@@ -1,0 +1,16 @@
+[Unit]
+Description=poold (architecture host-secrets, scope build-node)
+X-Cloudspec-Source=cloudspec-architecture/1 sha256:54873e1288e60e23da7dad967c77462ce14b47c9206c201d3a26428af1e6ee92 parts.poold
+
+[Service]
+Type=exec
+ExecStart=poold serve
+Restart=on-failure
+User=poold
+Environment=POOLD_LOG=info
+LoadCredential=pool-token_token:%t/credstore/pool-token/token
+LoadCredential=pool-db-password:%t/credstore/pool-db-password
+BindReadOnlyPaths=%d/pool-token_token:/etc/poold/token
+
+[Install]
+WantedBy=multi-user.target

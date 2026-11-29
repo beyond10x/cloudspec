@@ -92,7 +92,7 @@ Node layer: 7 ports. Cloud layer: 9 ports.
 | Target | Serves |
 |---|---|
 | `kubernetes` | `exec`, `node-facts`, `workloads`, `endpoints`, `volumes`, `images`, `machines`, `edge`, `secret-store`, `zone-volumes`, `managed-services`, `network` |
-| `systemd` | `exec`, `workloads`, `endpoints`, `machines`, `managed-services`, `network` |
+| `systemd` | `exec`, `workloads`, `endpoints`, `machines`, `secret-store`, `managed-services`, `network` |
 | `weft` | `exec`, `node-facts`, `workloads`, `endpoints`, `machines`, `edge`, `network` |
 
 ## 3. Rules every port follows
