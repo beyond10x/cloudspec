@@ -1,7 +1,8 @@
 #!/bin/sh
 # Run scripts/check-names.sh on this repository, which must pass, then prove both sides on a git
 # tree under target/test-names: a file under .engineering/evidence/ that holds the name passes; a
-# line elsewhere that holds it (in any case) fails, and so does a path that holds it.
+# line elsewhere that holds it (in any case) fails, and so does a path that holds it; a name that
+# only the index holds (a path removed or a line rewritten in the working tree) passes.
 set -eu
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -44,4 +45,17 @@ grep -q '^path: docs/' "$tree.out" || {
   cat "$tree.out" >&2
   exit 1
 }
-echo "test-names: the evidence exemption, a named line and a named path each answered as expected"
+
+# the working tree is checked, not the index: a named path added to the index and then removed
+# from the working tree, and a named line added to the index and then rewritten, both pass
+git -C "$tree" add -A
+rm "$tree/docs/$(printf '%s' "$name" | tr 'A-Z' 'a-z').md"
+printf 'served by %s\n' "$name" > "$tree/docs/notes.md"
+git -C "$tree" add docs/notes.md
+printf 'a runtime serves the node layer\n' > "$tree/docs/notes.md"
+sh "$check" "$tree" > "$tree.out" 2>&1 || {
+  echo "test-names: a name only the index holds failed; the working tree is what is checked:" >&2
+  cat "$tree.out" >&2
+  exit 1
+}
+echo "test-names: the evidence exemption, a named line, a named path and a name only the index holds each answered as expected"

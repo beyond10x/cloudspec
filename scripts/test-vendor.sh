@@ -6,8 +6,10 @@
 # once an output file is missing, once an unlisted file is added, and once a changed file has its
 # digest rewritten into the lock. A copy with `--exclude` must leave the excluded files out of the
 # output and the lock, record the excludes in the lock, and pass `--check` without repeating them.
-# A copy with `--ref HEAD` must name the commit in its lock and pass `--check`, and `--check` must
-# fail once one of its files is changed and the digest rewritten into the lock.
+# A copy with `--ref HEAD`, in a scratch repository whose one commit holds blocks/ of the working
+# tree, must name the commit in its lock, have the sources of the `--worktree` copy and pass
+# `--check`, and `--check` must fail once one of its files is changed and the digest rewritten into
+# the lock.
 set -eu
 LC_ALL=C
 export LC_ALL
@@ -171,12 +173,37 @@ else
 fi
 
 # commit mode: --ref takes blocks/ at a commit, the lock names it, and --check compares a fresh run
-# from that commit with the whole lock
+# from that commit with the whole lock. The commit is not this repository's HEAD, which may lack
+# what the working tree changed: it is the one commit of a scratch repository that holds blocks/
+# and scripts/vendor.sh of the working tree, made without the host's git configuration.
+repo="$root/target/test-vendor/repo"
+mkdir -p "$repo/scripts"
+cp -R "$root/blocks" "$repo/blocks"
+cp "$vendor" "$repo/scripts/vendor.sh"
+sgit() {
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+    GIT_AUTHOR_NAME=fixture GIT_AUTHOR_EMAIL=fixture@example.invalid \
+    GIT_COMMITTER_NAME=fixture GIT_COMMITTER_EMAIL=fixture@example.invalid \
+    GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z \
+    git -C "$repo" -c core.hooksPath=/dev/null -c init.defaultBranch=main "$@"
+}
+sgit init -q
+sgit add -A
+sgit update-ref refs/heads/main "$(sgit commit-tree -m tree-under-test "$(sgit write-tree)")"
+vendor="$repo/scripts/vendor.sh"
 cm="$root/target/test-vendor/commit"
-head="$(git -C "$root" rev-parse HEAD)"
+head="$(sgit rev-parse HEAD)"
 sh "$vendor" --ref HEAD demo "$cm"
 grep -qx "commit $head" "$cm/cloud.lock" || { echo "test-vendor: the --ref HEAD lock does not say commit $head" >&2; failed=1; }
 sh "$vendor" --check "$cm"
+# the --ref copy is of the tree under test too: its sources are those of the --worktree copy
+sed -n 's/^source //p' "$out/cloud.lock" > "$log/sources-worktree.txt"
+sed -n 's/^source //p' "$cm/cloud.lock" > "$log/sources-commit.txt"
+cmp -s "$log/sources-worktree.txt" "$log/sources-commit.txt" || {
+  echo "test-vendor: the --ref copy was not taken from the tree under test; its sources differ:" >&2
+  diff "$log/sources-worktree.txt" "$log/sources-commit.txt" >&2 || true
+  failed=1
+}
 cmt="$(sed -n 's/^output [0-9a-f]* //p' "$cm/cloud.lock" | grep -m 1 'shared\.yaml$')"
 cp "$cm/$cmt" "$log/saved-commit.yaml"
 cp "$cm/cloud.lock" "$log/saved-commit.lock"
