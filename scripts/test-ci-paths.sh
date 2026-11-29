@@ -35,6 +35,7 @@ expect true false .github/workflows/gate.yml
 expect true false scripts/ci-paths.sh
 expect true false blocks/ess-inputs.yaml
 expect true false README.md.orig
+expect true false scripts/fixtures/links/valid/tree/docs/a.md
 expect true false architectures/minimal.yaml
 expect true true docs/vision.md crates/cloudspec-sim/src/page.html
 expect true true website/docusaurus.config.ts crates/cloudspec/src/main.rs
