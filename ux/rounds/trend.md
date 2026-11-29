@@ -5,3 +5,4 @@ One row per round, written by `task ui:round`. Gate columns: failing units (unwa
 | round | commit | date | gate1 | gate2 | gate4 | gate5 | axe serious+critical | overflow | screen-only actions | looks | unreached |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | R-01 | 00cddb2 | 2026-11-29 | 68 | 164 | 1 | 0 | 0 | 0 | 36 | 22 | 1 |
+| R-02 | de0c10b | 2026-11-29 | 0 | 0 | 0 | 0 | 0 | 0 | 14 | 14 | 0 |
