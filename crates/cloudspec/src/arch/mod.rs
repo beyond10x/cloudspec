@@ -14,7 +14,8 @@
 //!   cycle (`groups.rs`);
 //! - the rules on a group's `provides` (`group_via_unknown`, `group_via_contract`), in
 //!   `groups.rs`, and on the routes of a model gateway (`route_upstream_unknown`), in
-//!   `routes.rs`;
+//!   `routes.rs`, and on the devices a workload asks of its node (`device_kind_unknown`,
+//!   `device_count_invalid`), in `devices.rs`;
 //! - `border_without_part`: a name on the border is no part;
 //! - `link_declared_twice`: two links with the same `from`, `to`, `carries`, `protocol`, `data`,
 //!   `from_port` and `to_port`;
@@ -74,6 +75,7 @@
 
 mod binding;
 mod contracts;
+pub mod devices;
 pub mod ess;
 pub mod format;
 pub mod groups;
@@ -106,7 +108,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 84] = [
+pub const RULES: [&str; 86] = [
     "format_retired",
     "part_block_removed",
     "unknown_block",
@@ -157,6 +159,8 @@ pub const RULES: [&str; 84] = [
     "public_channel_off_edge",
     "contract_not_accepted",
     "route_upstream_unknown",
+    "device_kind_unknown",
+    "device_count_invalid",
     "ess_package_form",
     "ess_package_ref_form",
     "ess_package_path_form",
@@ -593,6 +597,7 @@ fn check_document(
         contracts::part(&mut c, &named, pn, p);
         ports::part(&mut c, pn, p);
         routes::part(&mut c, pn, p);
+        devices::part(&mut c, pn, p);
         groups::provides(&mut c, &named, pn, p, &parts);
         for k in ["in", "per"] {
             if let Some(v) = p.get(k) {

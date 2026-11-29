@@ -95,7 +95,7 @@ Workloads:
   [Published ports](layers/workloads.md#published-ports),
   [Environment, arguments and secret files](layers/workloads.md#environment-arguments-and-secret-files),
   [Service shapes](layers/workloads.md#service-shapes),
-  [Scratch directories](layers/workloads.md#scratch-directories).
+  [Scratch directories](layers/workloads.md#scratch-directories), [Devices](layers/workloads.md#devices).
 - [5. Workload ports](layers/workload-ports.md): [In-kinds](layers/workload-ports.md#in-kinds),
   [Out-kinds](layers/workload-ports.md#out-kinds),
   [Links and bindings](layers/workload-ports.md#links-and-bindings),
@@ -140,7 +140,7 @@ The composition and above:
 Sources, targets and outputs:
 
 - [Hosts](layers/hosts.md): [Process workloads](layers/hosts.md#process-workloads),
-  [Programs](layers/hosts.md#programs),
+  [Programs](layers/hosts.md#programs), [A local model runtime](layers/hosts.md#a-local-model-runtime),
   [Host directories](layers/hosts.md#host-directories),
   [Paths of the deploying user](layers/hosts.md#paths-of-the-deploying-user),
   [Socket ports](layers/hosts.md#socket-ports), [Data links](layers/hosts.md#data-links),

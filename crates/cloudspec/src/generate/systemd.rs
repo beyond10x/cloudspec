@@ -78,7 +78,10 @@
 //! (`command_missing`), of another shape (`shape_no_systemd_form`), or whose unit name systemd
 //! does not accept (`unit_name_invalid`), `restart` policy `always` on a job
 //! (`restart_no_systemd_form`), socket activation on a process with `per`
-//! (`socket_per_instance_no_systemd_form`). Mapped with loss: data links and links between scopes
+//! (`socket_per_instance_no_systemd_form`), and a required device of a process by the port it
+//! needs (`port_not_served`, port `devices`): a unit reserves no device of its host and wipes
+//! none between holders; an optional device is mapped with loss (the process runs without it).
+//! Mapped with loss: data links and links between scopes
 //! (no network rule is written), egress, contract needs, the border and `parity`.
 //!
 //! A binding's `systemd: {<unit>: {<section>: {<key>: <value>}}}` passes settings the
@@ -1403,6 +1406,17 @@ fn process(
             None,
             &format!("claims are a reservation ({}): systemd reserves nothing, and a ceiling would cap all the work the process runs as its children; no directive (a ceiling is limits)", what.join(", ")),
         );
+    }
+    // An optional device: the process runs without it; a required one is refused by the port it
+    // needs (`port_not_served`, `crate::runtime::refuse_unserved`).
+    for (i, d) in crate::arch::devices::of(p) {
+        if d.optional {
+            step.loss(
+                &format!("{pp}.devices[{i}]"),
+                None,
+                &format!("an optional {} device ({}): systemd serves no devices, so no line reserves one or wipes it between holders; the process reaches the host's devices itself and runs without one", d.kind, d.count),
+            );
+        }
     }
     let mut limits = Vec::new();
     if let Some(c) = at(p, &["limits", "cpu_millis"]).and_then(Value::as_u64) {

@@ -1,0 +1,420 @@
+//! Devices and the local model runtime (`docs/layers/workloads.md` § Devices, `docs/layers/hosts.md`
+//! § A local model runtime): a service or a process may ask for devices of its node,
+//! `devices: [{kind: gpu | accelerator, count: <n>, memory?: <size>, optional?: false}]`
+//! (`cloud.inventory.Device`); the format table names the need `devices`; the check refuses an
+//! unknown kind (`device_kind_unknown`) and a count below 1 (`device_count_invalid`);
+//! `generate kubernetes` writes a device as a resource limit named by the binding
+//! (`devices.<kind>.resource`, `device_resource_unbound` without one), `generate systemd` refuses
+//! it by the port it does not serve (`port_not_served`, port `devices`) and `generate weft` passes
+//! it through. `architectures/model-gateway-host.yaml` runs a local model runtime `local-models`
+//! beside the hosted provider, each an upstream need of the gateway with its routes.
+
+use serde_json::Value;
+
+use super::{beside, cloudspec, coverage, entry, fx, scratch};
+
+const MINIMAL: &str = "architectures/minimal.yaml";
+const HOST: &str = "architectures/model-gateway-host.yaml";
+const PROGRAMS: &str = "weft/model-gateway-host.binding.yaml";
+const CONTRACT: &str = "credential_pool.contract.yaml";
+const API_PORTS: &str = "    ports:\n    - 8080\n";
+
+/// `cloudspec check --json` on one file: the exit code and its one report.
+fn check(file: &str) -> (Option<i32>, Value) {
+    let run = cloudspec(&["check", "--json", file]);
+    let out: Value = serde_json::from_slice(&run.stdout).unwrap_or_else(|e| {
+        panic!(
+            "{e}: {}{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        )
+    });
+    (run.status.code(), out[0].clone())
+}
+
+/// Each violation of a report as `(rule, path)`, the path read off the front of its message.
+fn violations(r: &Value) -> Vec<(String, String)> {
+    r["violations"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{r:#}"))
+        .iter()
+        .map(|v| {
+            let m = v["message"].as_str().unwrap();
+            (
+                v["rule"].as_str().unwrap().to_owned(),
+                m.split(": ").next().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// `minimal.yaml` with `devices` (the YAML of its value, indented under the field) on the service
+/// `api`, in the scratch directory of `name`.
+fn with_devices(name: &str, devices: &str) -> String {
+    let text = std::fs::read_to_string(fx(MINIMAL)).unwrap();
+    assert!(text.contains(API_PORTS));
+    let to = format!("    devices:\n{devices}{API_PORTS}");
+    let path = scratch(name).join("arch.yaml");
+    std::fs::write(&path, text.replacen(API_PORTS, &to, 1)).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+fn yaml(path: &str) -> serde_norway::Value {
+    serde_norway::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn the_format_table_names_the_need_devices_on_a_service_and_a_process() {
+    let format: Value = serde_json::from_slice(
+        &std::fs::read(fx("../crates/cloudspec/format/format.json")).unwrap(),
+    )
+    .unwrap();
+    for kind in ["service", "process"] {
+        let d = &format["blocks"]["workloads"]["kinds"][kind]["fields"]["devices"];
+        assert_eq!(d["needs"], serde_json::json!(["devices"]), "{kind}: {d:#}");
+        assert_eq!(d["from"], "cloud.inventory.Device", "{kind}: {d:#}");
+        assert!(d["note"].is_string(), "{kind}: {d:#}");
+    }
+}
+
+#[test]
+fn a_device_of_a_known_kind_and_a_count_of_at_least_one_passes_the_check() {
+    let file = with_devices(
+        "devices-ok",
+        "    - {kind: gpu, count: 2, memory: 16Gi}\n    - {kind: accelerator, count: 1, optional: true}\n",
+    );
+    let (code, r) = check(&file);
+    assert_eq!(violations(&r), Vec::<(String, String)>::new(), "{r:#}");
+    assert_eq!(code, Some(0), "{r:#}");
+    for rule in ["device_kind_unknown", "device_count_invalid"] {
+        assert_eq!(r["kpis"][rule], 0, "{rule}: {r:#}");
+    }
+}
+
+#[test]
+fn an_unknown_kind_and_a_count_below_one_are_refused_by_name() {
+    let cases: [(&str, &str, &str, &str); 9] = [
+        (
+            "kind",
+            "    - {kind: fpga, count: 1}\n",
+            "device_kind_unknown",
+            "parts.api.devices[0].kind",
+        ),
+        (
+            "no-kind",
+            "    - {count: 1}\n",
+            "device_kind_unknown",
+            "parts.api.devices[0].kind",
+        ),
+        (
+            "zero",
+            "    - {kind: gpu, count: 0}\n",
+            "device_count_invalid",
+            "parts.api.devices[0].count",
+        ),
+        (
+            "negative",
+            "    - {kind: gpu, count: -1}\n",
+            "device_count_invalid",
+            "parts.api.devices[0].count",
+        ),
+        (
+            "no-count",
+            "    - {kind: gpu}\n",
+            "device_count_invalid",
+            "parts.api.devices[0].count",
+        ),
+        (
+            "text-count",
+            "    - {kind: gpu, count: two}\n",
+            "device_count_invalid",
+            "parts.api.devices[0].count",
+        ),
+        (
+            "field",
+            "    - {kind: gpu, count: 1, vendor: any}\n",
+            "unknown_value",
+            "parts.api.devices[0]",
+        ),
+        (
+            "memory",
+            "    - {kind: gpu, count: 1, memory: lots}\n",
+            "unknown_value",
+            "parts.api.devices[0].memory",
+        ),
+        (
+            "list",
+            "      kind: gpu\n",
+            "unknown_value",
+            "parts.api.devices",
+        ),
+    ];
+    for (name, devices, rule, at) in cases {
+        let file = with_devices(&format!("devices-{name}"), devices);
+        let (code, r) = check(&file);
+        assert_eq!(
+            violations(&r),
+            [(rule.to_owned(), at.to_owned())],
+            "{name}: {r:#}"
+        );
+        assert_eq!(code, Some(1), "{name}");
+        assert_eq!(r["violations"][0]["subject"], "api", "{name}");
+    }
+}
+
+#[test]
+fn the_host_variant_runs_a_local_model_runtime_beside_the_hosted_provider() {
+    let (code, r) = check(&fx(HOST));
+    assert_eq!(violations(&r), Vec::<(String, String)>::new(), "{r:#}");
+    assert_eq!(code, Some(0), "{r:#}");
+    let doc = yaml(&fx(HOST));
+    let local = &doc["parts"]["local-models"];
+    assert_eq!(local["kind"].as_str(), Some("process"));
+    assert_eq!(local["shape"].as_str(), Some("daemon"));
+    assert_eq!(local["in"].as_str(), Some("llm"));
+    assert!(
+        local.get("command").is_none(),
+        "the binding gives the program"
+    );
+    let device = &local["devices"][0];
+    assert_eq!(device["kind"].as_str(), Some("gpu"));
+    assert_eq!(device["count"].as_u64(), Some(1));
+    assert_eq!(device["optional"].as_bool(), Some(true));
+    let port = local["provides"][0]["port"].as_str().unwrap();
+    assert_eq!(
+        local["provides"][0]["contract"].as_str(),
+        Some("model_endpoint/1")
+    );
+    assert!(
+        local["ports"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .any(|p| p["name"].as_str() == Some(port) && p["tcp"].as_u64().is_some()),
+        "{local:?}"
+    );
+    // The gateway has two upstream needs on model_endpoint: the hosted provider and the local
+    // runtime, each linked, and routes to both.
+    let gateway = &doc["parts"]["gateway"];
+    let needs: Vec<&str> = gateway["ports"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .filter(|p| {
+            p["direction"].as_str() == Some("out")
+                && p["kind"].as_str() == Some("need")
+                && p["contract"].as_str() == Some("model_endpoint/1")
+        })
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(needs, ["hosted", "local"]);
+    let link = doc["links"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .find(|l| l["from_port"].as_str() == Some("local"))
+        .unwrap();
+    assert_eq!(link["from"].as_str(), Some("gateway"));
+    assert_eq!(link["to"].as_str(), Some("local-models"));
+    assert_eq!(link["to_port"].as_str(), Some(port));
+    let upstreams: Vec<&str> = gateway["routes"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .map(|r| r["upstream"].as_str().unwrap())
+        .collect();
+    assert!(upstreams.contains(&"hosted"), "{upstreams:?}");
+    assert!(upstreams.contains(&"local"), "{upstreams:?}");
+    // No program or product is named.
+    for (n, p) in doc["parts"].as_mapping().unwrap() {
+        for k in ["image", "command", "args"] {
+            assert!(p.get(k).is_none(), "{n:?} names a program in {k}");
+        }
+    }
+}
+
+#[test]
+fn cloudspec_ports_on_the_host_variant_lists_devices_for_the_local_model_runtime() {
+    let run = cloudspec(&["ports", "--json", &fx(HOST)]);
+    assert_eq!(run.status.code(), Some(0), "{run:?}");
+    let answer: Value = serde_json::from_slice(&run.stdout).unwrap();
+    let devices = answer["ports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["port"] == "devices")
+        .unwrap_or_else(|| panic!("no devices: {answer:#}"));
+    assert_eq!(devices["id"], "N7");
+    assert_eq!(
+        devices["needed_by"],
+        serde_json::json!([{"part": "local-models", "field": "devices"}])
+    );
+}
+
+/// `generate kubernetes` of `arch`, with `binding` when given: the exit code, the output directory
+/// and the coverage report.
+fn kubernetes(name: &str, arch: &str, binding: Option<&str>) -> (Option<i32>, String, Value) {
+    let dir = scratch(name);
+    let out = dir.join("out");
+    let mut args = vec!["generate", "kubernetes", "--from", arch];
+    let b;
+    if let Some(text) = binding {
+        b = dir.join("binding.yaml");
+        std::fs::write(&b, text).unwrap();
+        args.extend(["--binding", b.to_str().unwrap()]);
+    }
+    args.extend(["--out", out.to_str().unwrap()]);
+    let run = cloudspec(&args);
+    let cov = coverage(&beside(&out));
+    (run.status.code(), out.to_string_lossy().into_owned(), cov)
+}
+
+#[test]
+fn generate_kubernetes_writes_a_device_as_the_resource_limit_the_binding_names() {
+    let arch = with_devices(
+        "devices-kubernetes",
+        "    - {kind: gpu, count: 2, memory: 16Gi, optional: true}\n",
+    );
+    let binding =
+        "binding: a\narchitecture: minimal\ndevices:\n  gpu: {resource: example.com/gpu}\n";
+    let (code, out, cov) = kubernetes("devices-kubernetes-out", &arch, Some(binding));
+    assert_eq!(code, Some(0), "{cov:#}");
+    // A volume per instance makes the service a StatefulSet.
+    let set = yaml(&format!("{out}/statefulset-shop-api.yaml"));
+    let limits = &set["spec"]["template"]["spec"]["containers"][0]["resources"]["limits"];
+    assert_eq!(limits["example.com/gpu"].as_str(), Some("2"), "{limits:?}");
+    assert_eq!(limits["cpu"].as_str(), Some("100m"), "{limits:?}");
+    let g = "generate kubernetes";
+    let e = entry(&cov, g, "parts.api.devices[0]");
+    assert_eq!(e["status"], "mapped", "{e:#}");
+    assert_eq!(e["to"], "resources.limits.example.com/gpu", "{e:#}");
+    for member in ["memory", "optional"] {
+        let e = entry(&cov, g, &format!("parts.api.devices[0].{member}"));
+        assert_eq!(e["status"], "mapped_with_loss", "{member}: {e:#}");
+    }
+    assert_eq!(entry(&cov, g, "binding.devices.gpu")["status"], "mapped");
+}
+
+#[test]
+fn generate_kubernetes_refuses_a_device_whose_kind_the_binding_names_no_resource_for() {
+    let arch = with_devices("devices-unbound", "    - {kind: accelerator, count: 1}\n");
+    let binding =
+        "binding: a\narchitecture: minimal\ndevices:\n  gpu: {resource: example.com/gpu}\n";
+    for (name, b) in [("bound-other", Some(binding)), ("no-binding", None)] {
+        let (code, _, cov) = kubernetes(&format!("devices-unbound-{name}"), &arch, b);
+        assert_eq!(code, Some(1), "{name}: {cov:#}");
+        let e = entry(&cov, "generate kubernetes", "parts.api.devices[0]");
+        assert_eq!(e["status"], "refused", "{name}: {e:#}");
+        assert_eq!(e["rule"], "device_resource_unbound", "{name}: {e:#}");
+        assert!(
+            e["note"]
+                .as_str()
+                .unwrap()
+                .contains("devices.accelerator.resource"),
+            "{name}: {e:#}"
+        );
+    }
+}
+
+/// A scratch copy of the host variant beside its contract document and the fixture binding.
+/// A scratch copy of the host variant with each `(from, to)` replaced once, beside its contract
+/// document.
+fn host_copy(name: &str, edits: &[(&str, &str)]) -> String {
+    let dir = scratch(name);
+    std::fs::copy(fx(&format!("architectures/{CONTRACT}")), dir.join(CONTRACT)).unwrap();
+    let mut text = std::fs::read_to_string(fx(HOST)).unwrap();
+    for (from, to) in edits {
+        assert!(text.contains(from), "{name}: {from}");
+        text = text.replacen(from, to, 1);
+    }
+    let path = dir.join("arch.yaml");
+    std::fs::write(&path, text).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+/// `generate systemd --binding <programs> --scope workstation` of `arch`: the exit code, the
+/// output directory and the coverage report.
+fn systemd(name: &str, arch: &str) -> (Option<i32>, std::path::PathBuf, Value) {
+    let out = scratch(name).join("out");
+    let programs = fx(PROGRAMS);
+    let run = cloudspec(&[
+        "generate",
+        "systemd",
+        "--from",
+        arch,
+        "--binding",
+        &programs,
+        "--scope",
+        "workstation",
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    let cov = coverage(&beside(&out));
+    (run.status.code(), out, cov)
+}
+
+#[test]
+fn generate_systemd_maps_an_optional_device_with_loss_and_refuses_a_required_one_by_its_port() {
+    let (code, out, cov) = systemd("devices-systemd-optional", &fx(HOST));
+    let s = "generate systemd";
+    assert_eq!(code, Some(0), "{cov:#}");
+    let e = entry(&cov, s, "parts.local-models.devices[0]");
+    assert_eq!(e["status"], "mapped_with_loss", "{e:#}");
+    assert!(
+        std::fs::read_to_string(out.join("user/local-models.service")).is_ok(),
+        "the unit is written"
+    );
+
+    let required = host_copy(
+        "devices-systemd-required",
+        &[(
+            "{kind: gpu, count: 1, optional: true}",
+            "{kind: gpu, count: 1}",
+        )],
+    );
+    let (code, out, cov) = systemd("devices-systemd-required-out", &required);
+    assert_eq!(code, Some(1), "{cov:#}");
+    let e = entry(&cov, s, "parts.local-models.devices");
+    assert_eq!(e["status"], "refused", "{e:#}");
+    assert_eq!(e["rule"], "port_not_served", "{e:#}");
+    assert_eq!(e["port"], "devices", "{e:#}");
+    assert!(
+        std::fs::read_to_string(out.join("user/local-models.service")).is_ok(),
+        "the unit is written beside the refusal"
+    );
+}
+
+#[test]
+fn generate_weft_passes_a_device_through() {
+    let out = scratch("devices-weft").join("host.submission.json");
+    cloudspec(&[
+        "generate",
+        "weft",
+        "--from",
+        &fx(HOST),
+        "--binding",
+        &fx(PROGRAMS),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    let doc: Value = serde_json::from_slice(&std::fs::read(&out).unwrap()).unwrap();
+    assert_eq!(
+        doc["architecture"]["parts"]["local-models"]["devices"],
+        serde_json::json!([{"kind": "gpu", "count": 1, "optional": true}])
+    );
+    let e = entry(
+        &doc["coverage"],
+        "generate weft",
+        "parts.local-models.devices[0]",
+    );
+    assert_eq!(e["status"], "mapped", "{e:#}");
+    assert_eq!(e["to"], "cloud.inventory.Device", "{e:#}");
+    assert_eq!(
+        entry(
+            &doc["coverage"],
+            "generate weft",
+            "parts.local-models.command"
+        )["source"],
+        "binding"
+    );
+}
