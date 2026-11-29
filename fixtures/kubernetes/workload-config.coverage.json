@@ -9,7 +9,7 @@
         "digest": "sha256:3af01dbfb63b24696e18cd95d34f50e64b69dbaa89451d7a79648f075cbeef2e"
       },
       "counts": {
-        "mapped": 32,
+        "mapped": 33,
         "mapped_with_loss": 1,
         "refused": 0
       },
@@ -76,7 +76,13 @@
           "object": "parts.api.environment",
           "status": "mapped",
           "to": "env",
-          "note": "each text variable as env[].value, in document order (3)"
+          "note": "each text variable as env[].value, in document order (4)"
+        },
+        {
+          "object": "parts.api.environment.REGION",
+          "status": "mapped",
+          "note": "given by the binding (programs.api.environment.REGION)",
+          "source": "binding"
         },
         {
           "object": "parts.api.secret_files[0]",

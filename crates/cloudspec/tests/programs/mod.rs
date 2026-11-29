@@ -8,7 +8,7 @@
 //! --binding` give each named part its program, and the coverage names the binding as the source
 //! of each field and variable.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -561,6 +561,294 @@ fn generate_systemd_writes_the_program_of_the_binding_as_exec_start_and_environm
         "generate systemd",
         "parts.local-models.environment.MODELS_DIR",
     );
+    assert_eq!(given["status"], "mapped", "{given:#}");
+    assert_eq!(given["source"], "binding", "{given:#}");
+}
+
+/// A service and an agent with environment, arguments and secret files, rendered to Kubernetes.
+const CONFIG: &str = "architectures/workload-config.yaml";
+/// A process and a service on one build node, rendered to systemd.
+const CONFIG_HOST: &str = "architectures/workload-config-host.yaml";
+
+/// `generate kubernetes --from <arch> --binding <b>` into a fresh directory: the run and the
+/// output directory.
+fn kubernetes(name: &str, arch: &str, binding: &str) -> (std::process::Output, PathBuf) {
+    let out = scratch(name).join("out");
+    let run = cloudspec(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        arch,
+        "--binding",
+        binding,
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    (run, out)
+}
+
+/// The `env` of the first container of the pod template of a written manifest: each name with
+/// its `value`, or `secret <name>/<key>` for a `secretKeyRef`.
+fn container_env(out: &Path, file: &str) -> Vec<(String, String)> {
+    let doc: serde_norway::Value =
+        serde_norway::from_slice(&std::fs::read(out.join(file)).unwrap()).unwrap();
+    let spec = &doc["spec"]["template"]["spec"];
+    spec["containers"][0]["env"]
+        .as_sequence()
+        .unwrap_or_else(|| panic!("{file}: no env"))
+        .iter()
+        .map(|e| {
+            let name = e["name"].as_str().unwrap().to_owned();
+            let value = match e["value"].as_str() {
+                Some(v) => v.to_owned(),
+                None => {
+                    let r = &e["valueFrom"]["secretKeyRef"];
+                    format!(
+                        "secret {}/{}",
+                        r["name"].as_str().unwrap(),
+                        r["key"].as_str().unwrap()
+                    )
+                }
+            };
+            (name, value)
+        })
+        .collect()
+}
+
+#[test]
+fn a_service_or_an_agent_takes_an_environment_alone_from_the_binding() {
+    let dir = scratch("workload-env");
+    let ok = write(
+        &dir,
+        "ok.yaml",
+        "binding: a\narchitecture: workload-config\nprograms:\n  api: {environment: {REGION: example-region}}\n  assistant: {environment: {TEAM: shop}}\n",
+    );
+    let (code, r) = check(&fx(CONFIG), Some(&ok));
+    assert_eq!(found(&r), pairs(&[]), "{r:#}");
+    assert_eq!(code, Some(0), "{r:#}");
+    let faults = write(
+        &dir,
+        "faults.yaml",
+        "binding: a\narchitecture: workload-config\nprograms:\n  api: {command: [/usr/bin/true], environment_files: [/etc/example/api.env], environment: {REGION: example-region}}\n  assistant: {environment: {LOG_LEVEL: debug, region: a, WORKERS: 2}}\n",
+    );
+    let (code, r) = check(&fx(CONFIG), Some(&faults));
+    assert_eq!(code, Some(1), "{r:#}");
+    assert_eq!(
+        found(&r),
+        pairs(&[
+            ("program_part_kind", "api"),
+            ("program_part_kind", "api"),
+            ("program_environment_name", "assistant"),
+            ("program_environment_name", "assistant"),
+            ("program_given_twice", "assistant"),
+        ]),
+        "{r:#}"
+    );
+    let at: Vec<&str> = r["violations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["message"].as_str().unwrap().split(": ").next().unwrap())
+        .collect();
+    assert_eq!(
+        at,
+        [
+            "binding.programs.api.command",
+            "binding.programs.api.environment_files",
+            "binding.programs.assistant.environment.region",
+            "binding.programs.assistant.environment.WORKERS",
+            "binding.programs.assistant.environment.LOG_LEVEL",
+        ],
+        "{r:#}"
+    );
+    assert_eq!(r["kpis"]["program_command_empty"], 0, "{r:#}");
+}
+
+#[test]
+fn generate_kubernetes_writes_the_environment_of_the_binding_after_the_architectures_in_name_order()
+{
+    let dir = scratch("kubernetes-env-binding");
+    let b = write(
+        &dir,
+        "b.yaml",
+        "binding: a\narchitecture: workload-config\nprograms:\n  api: {environment: {ZONE: example-zone, REGION: example-region}}\n  assistant: {environment: {TEAM: shop}}\n",
+    );
+    let (run, out) = kubernetes("kubernetes-env", &fx(CONFIG), &b);
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(
+        container_env(&out, "deployment-shop-api.yaml"),
+        pairs(&[
+            ("ALLOWED_HOSTS", "api.shop.svc,localhost"),
+            ("PORT", "8080"),
+            ("DEBUG", "false"),
+            ("API_TOKEN", "secret api-token/API_TOKEN"),
+            ("DATABASE_URL", "secret database/url"),
+            ("REGION", "example-region"),
+            ("ZONE", "example-zone"),
+        ])
+    );
+    let job: Vec<String> = container_env(&out, "job-shop-assistant.yaml")
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
+    assert_eq!(
+        job,
+        [
+            "CLOUDSPEC_AGENT_DOCUMENT",
+            "CLOUDSPEC_AGENT_DIGEST",
+            "LOG_LEVEL",
+            "MODEL_KEY",
+            "TEAM"
+        ]
+    );
+    let cov = coverage(&beside(&out));
+    for object in [
+        "parts.api.environment.REGION",
+        "parts.api.environment.ZONE",
+        "parts.assistant.environment.TEAM",
+    ] {
+        let e = entry(&cov, "generate kubernetes", object);
+        assert_eq!(e["status"], "mapped", "{object}: {e:#}");
+        assert_eq!(e["source"], "binding", "{object}: {e:#}");
+    }
+    let given: Vec<&str> = cov["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|s| s["entries"].as_array().unwrap())
+        .filter(|e| e["source"] == "binding")
+        .filter_map(|e| e["object"].as_str())
+        .collect();
+    assert_eq!(
+        given,
+        [
+            "parts.api.environment.REGION",
+            "parts.api.environment.ZONE",
+            "parts.assistant.environment.TEAM",
+        ]
+    );
+}
+
+#[test]
+fn generate_kubernetes_refuses_a_program_the_check_refuses_and_writes_no_manifest() {
+    let dir = scratch("kubernetes-refused-binding");
+    for (name, program, rule) in [
+        (
+            "command",
+            "api: {command: [/usr/bin/true]}",
+            "program_part_kind",
+        ),
+        (
+            "twice",
+            "api: {environment: {PORT: '9090'}}",
+            "program_given_twice",
+        ),
+        (
+            "name",
+            "api: {environment: {region: a}}",
+            "program_environment_name",
+        ),
+    ] {
+        let b = write(
+            &dir,
+            &format!("{name}.yaml"),
+            &format!("binding: a\narchitecture: workload-config\nprograms:\n  {program}\n"),
+        );
+        let (run, out) = kubernetes(&format!("kubernetes-refused-{name}"), &fx(CONFIG), &b);
+        assert_eq!(run.status.code(), Some(1), "{name}");
+        let written = std::fs::read_dir(&out)
+            .map(|d| d.count())
+            .unwrap_or_default();
+        assert_eq!(written, 0, "{name}: no manifest is written");
+        let report: Value = serde_json::from_slice(&run.stdout)
+            .unwrap_or_else(|e| panic!("{name}: {e}: {}", String::from_utf8_lossy(&run.stdout)));
+        assert_eq!(
+            report[0]["violations"][0]["rule"], rule,
+            "{name}: {report:#}"
+        );
+    }
+}
+
+#[test]
+fn systemd_refuses_the_service_the_binding_gives_an_environment_and_weft_carries_it() {
+    let dir = scratch("other-targets");
+    let host = write(
+        &dir,
+        "host.yaml",
+        "binding: a\narchitecture: workload-config-host\nprograms:\n  api: {environment: {REGION: example-region}}\n",
+    );
+    let out = dir.join("units");
+    let run = cloudspec(&[
+        "generate",
+        "systemd",
+        "--from",
+        &fx(CONFIG_HOST),
+        "--binding",
+        &host,
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(
+        run.status.code(),
+        Some(1),
+        "the secret forms and the service are refused: {}{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert!(out.join("user/poold.service").is_file(), "the process unit");
+    let cov = coverage(&beside(&out));
+    let api = entry(&cov, "generate systemd", "parts.api");
+    assert_eq!(api["status"], "refused", "{api:#}");
+    assert_eq!(api["rule"], "container_no_systemd_form", "{api:#}");
+    let mapped: Vec<&str> = cov["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|s| s["entries"].as_array().unwrap())
+        .filter(|e| e["status"] != "refused")
+        .filter_map(|e| e["object"].as_str())
+        .filter(|o| o.starts_with("parts.api"))
+        .collect();
+    assert_eq!(
+        mapped,
+        Vec::<&str>::new(),
+        "the variable is inside the refused service"
+    );
+
+    let b = write(
+        &dir,
+        "config.yaml",
+        "binding: a\narchitecture: workload-config\nprograms:\n  api: {environment: {REGION: example-region}}\n",
+    );
+    let sub = dir.join("submission.json");
+    let run = cloudspec(&[
+        "generate",
+        "weft",
+        "--from",
+        &fx(CONFIG),
+        "--binding",
+        &b,
+        "--out",
+        sub.to_str().unwrap(),
+    ]);
+    assert_eq!(
+        run.status.code(),
+        Some(1),
+        "the service is refused as without the binding: {}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let doc: Value = serde_json::from_slice(&std::fs::read(&sub).unwrap()).unwrap();
+    assert_eq!(
+        doc["architecture"]["parts"]["api"]["environment"]["REGION"],
+        "example-region"
+    );
+    let given = weft_entry(&doc, "parts.api.environment.REGION");
     assert_eq!(given["status"], "mapped", "{given:#}");
     assert_eq!(given["source"], "binding", "{given:#}");
 }
