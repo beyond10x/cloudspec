@@ -313,6 +313,13 @@ actors:
       - cloud.credentials.ExpireSession
       - cloud.credentials.CountSession
       - cloud.credentials.RecordLimit
+      # (story:credential-pool-kpis) records a member whose login is required and its renewal,
+      # and queues, starts and records each request of a session.
+      - cloud.credentials.RequireLogin
+      - cloud.credentials.CompleteLogin
+      - cloud.credentials.QueueRequest
+      - cloud.credentials.StartRequest
+      - cloud.credentials.RecordRequest
       - cloud.credentials.Members
       - cloud.credentials.Sessions
       - cloud.credentials.PendingSessions
