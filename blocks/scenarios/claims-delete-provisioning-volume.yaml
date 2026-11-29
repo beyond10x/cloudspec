@@ -1,0 +1,36 @@
+type: ess-scenario/6
+domain: cloud.claims
+scenario: claims-delete-provisioning-volume
+summary: A volume still Provisioning is deleted, which cancels it, so a volume whose provisioner never reports does not stay Provisioning.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop, platform: false}
+      state: Open
+  - instance: volume
+    entity: cloud.resources.Volume
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000d1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        size_bytes: 1073741824
+        zone: zone-a
+      state: Provisioning
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.claims.DeleteVolume
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      volume_id: {$instance: volume}
+      scope_id: {$instance: scope}
+    outcome: cancelled
+    events:
+      - event: cloud.resources.VolumeDeleted
+        payload: {volume_id: {$instance: volume}}
+assert:
+  - view: cloud.resources.Volumes
+    params: {scope_id: {$instance: scope}}
+    contains: {volume_id: {$instance: volume}, state: Deleted}

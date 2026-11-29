@@ -1,0 +1,54 @@
+type: ess-scenario/6
+domain: cloud.claims
+scenario: claims-delete-bound-filesystem
+summary: A filesystem an Active binding holds is in use and is not deleted, whatever the state of the binding's claim.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop, platform: false}
+      state: Open
+  - instance: filesystem
+    entity: cloud.resources.Filesystem
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000d1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        size_bytes: 1073741824
+        zone: zone-a
+      state: Available
+  - instance: claim
+    entity: cloud.claims.Claim
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000e1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        holder: {kind: instance, value: {instance_id: 00000000-0000-4000-8000-0000000000b1}}
+        class_name: filesystem
+        amount: 1
+        sharing: SharedReadWrite
+        filesystem_id: 00000000-0000-4000-8000-0000000000d1
+        egress_allow: []
+      state: Released
+  - instance: binding
+    entity: cloud.claims.Binding
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000c1
+      fields:
+        claim_id: 00000000-0000-4000-8000-0000000000e1
+        zone: zone-a
+        device_ids: []
+        filesystem_id: 00000000-0000-4000-8000-0000000000d1
+      state: Active
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.claims.DeleteFilesystem
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      filesystem_id: {$instance: filesystem}
+      scope_id: {$instance: scope}
+    outcome: held-by-a-binding
+    error: {name: cloud.claims.UnitInUse}
+    no_events: [cloud.resources.FilesystemDeleted]

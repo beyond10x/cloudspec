@@ -1,0 +1,30 @@
+type: ess-scenario/6
+domain: cloud.claims
+scenario: claims-delete-bucket-count-unknown
+summary: An Available bucket with no reported object count, one stored before the count, is not deleted until its provisioner reports one.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop, platform: false}
+      state: Open
+  - instance: bucket
+    entity: cloud.resources.Bucket
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000d1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        name: shop-assets
+      state: Available
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.claims.DeleteBucket
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      bucket_id: {$instance: bucket}
+      scope_id: {$instance: scope}
+    outcome: count-unknown
+    error: {name: cloud.claims.BucketCountUnknown}
+    no_events: [cloud.resources.BucketDeleted]
