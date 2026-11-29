@@ -182,6 +182,230 @@ fn a_profile_refuses_each_fault_of_its_form_by_rule() {
     }
 }
 
+const ROUTES: &str = "simulate/routes.yaml";
+const ROUTES_LOAD: &str = "simulate/routes.load.yaml";
+const PAGE: &str = "{entry: web-app, share: 0.25, path: [web-app->backend]}";
+const CALLS: &str = "{entry: api, share: 0.75, path: [api->backend]}";
+
+#[test]
+fn the_requests_of_a_journey_refuse_a_missing_entry_a_share_outside_0_1_and_shares_off_1() {
+    let (code, r) = check_load(&fx(ROUTES_LOAD), &fx(ROUTES));
+    assert_eq!(code, Some(0), "{r:#}");
+    let cases: [Case; 14] = [
+        (
+            "no-shares",
+            &[(", share: 0.25", ""), (", share: 0.75", "")],
+            None,
+        ),
+        (
+            "entry-alone",
+            &[(CALLS, "{entry: api}"), (", share: 0.25", "")],
+            None,
+        ),
+        (
+            "one-request",
+            &[
+                ("    - {entry: api, share: 0.75, path: [api->backend]}\n", ""),
+                ("share: 0.25", "share: 1"),
+            ],
+            None,
+        ),
+        (
+            "no-entry",
+            &[(PAGE, "{share: 0.25, path: [web-app->backend]}")],
+            Some("load_form"),
+        ),
+        (
+            "entry-unknown",
+            &[(PAGE, "{entry: web-ap, share: 0.25}")],
+            Some("load_unknown_part"),
+        ),
+        (
+            "entry-not-from-actor",
+            &[(PAGE, "{entry: backend, share: 0.25}")],
+            Some("load_form"),
+        ),
+        ("share-zero", &[("share: 0.25", "share: 0")], Some("load_form")),
+        (
+            "share-above-one",
+            &[("share: 0.25", "share: 1.25")],
+            Some("load_form"),
+        ),
+        (
+            "shares-off-one",
+            &[("share: 0.25", "share: 0.5")],
+            Some("load_form"),
+        ),
+        (
+            "shares-mixed",
+            &[(", share: 0.25", "")],
+            Some("load_form"),
+        ),
+        (
+            "path-unknown-link",
+            &[("[api->backend]", "[api->web-app]")],
+            Some("load_form"),
+        ),
+        (
+            "path-not-chained",
+            &[("[api->backend]", "[web-app->backend]")],
+            Some("load_form"),
+        ),
+        (
+            "request-field",
+            &[("share: 0.25,", "share: 0.25, weight: 3,")],
+            Some("load_unknown_field"),
+        ),
+        (
+            "requests-empty",
+            &[(
+                "requests:\n    - {entry: web-app, share: 0.25, path: [web-app->backend]}\n    - {entry: api, share: 0.75, path: [api->backend]}\n",
+                "requests: []\n",
+            )],
+            Some("load_form"),
+        ),
+    ];
+    for (case, pairs, want) in cases {
+        let profile = edited(ROUTES_LOAD, case, "routes.load.yaml", pairs);
+        let (code, r) = check_load(&profile, &fx(ROUTES));
+        let got = refused(&r);
+        match want {
+            None => {
+                assert_eq!(code, Some(0), "{case}: {r:#}");
+                assert!(got.is_empty(), "{case}: {got:?}");
+            }
+            Some(rule) => {
+                assert_eq!(code, Some(1), "{case}: {r:#}");
+                assert!(
+                    !got.is_empty() && got.iter().all(|(r, _)| r == rule),
+                    "{case}: want {rule} alone, got {got:?}"
+                );
+                assert!(
+                    got.iter()
+                        .all(|(_, m)| m.starts_with("load.journeys.visit.requests")),
+                    "{case}: the path of the request in the profile: {got:?}"
+                );
+            }
+        }
+    }
+}
+
+const SESSIONS: &str = "simulate/sessions.yaml";
+const SESSIONS_LOAD: &str = "simulate/sessions.load.yaml";
+const HOLD: &str = "{exponential: 1}";
+
+#[test]
+fn a_session_refuses_a_held_part_without_capacity_and_a_hold_not_positive_by_rule() {
+    let (code, r) = check_load(&fx(SESSIONS_LOAD), &fx(SESSIONS));
+    assert_eq!(code, Some(0), "{r:#}");
+    let cases: [Case; 18] = [
+        ("hold-fixed", &[(HOLD, "{fixed: 180}")], None),
+        (
+            "hold-lognormal",
+            &[(HOLD, "{lognormal: {median: 60, p99: 600}}")],
+            None,
+        ),
+        (
+            "capacity-alone",
+            &[(
+                "    service: {time_ms: {fixed: 1}, concurrency: 64, error_rate: 0}\n    sessions: 20\n",
+                "    sessions: 20\n",
+            )],
+            None,
+        ),
+        (
+            "capacity-without-session",
+            &[("\n    session: {hold_s: {exponential: 1}, holds: [media]}", "")],
+            None,
+        ),
+        (
+            "no-capacity",
+            &[("\n    sessions: 20", "")],
+            Some("load_form"),
+        ),
+        (
+            "capacity-zero",
+            &[("sessions: 20", "sessions: 0")],
+            Some("load_form"),
+        ),
+        (
+            "capacity-fraction",
+            &[("sessions: 20", "sessions: 2.5")],
+            Some("load_form"),
+        ),
+        (
+            "capacity-unknown-part",
+            &[("parts:\n", "parts:\n  medai:\n    sessions: 5\n")],
+            Some("load_unknown_part"),
+        ),
+        ("hold-zero", &[(HOLD, "{exponential: 0}")], Some("load_form")),
+        ("hold-negative", &[(HOLD, "{fixed: -1}")], Some("load_form")),
+        (
+            "hold-missing",
+            &[("hold_s: {exponential: 1}, ", "")],
+            Some("load_form"),
+        ),
+        ("hold-shape", &[(HOLD, "{uniform: 1}")], Some("load_form")),
+        (
+            "holds-empty",
+            &[("holds: [media]", "holds: []")],
+            Some("load_form"),
+        ),
+        (
+            "holds-twice",
+            &[("holds: [media]", "holds: [media, media]")],
+            Some("load_form"),
+        ),
+        (
+            "holds-unknown",
+            &[("holds: [media]", "holds: [medai]")],
+            Some("load_unknown_part"),
+        ),
+        (
+            "session-field",
+            &[("holds: [media]}", "holds: [media], ring_s: 5}")],
+            Some("load_unknown_field"),
+        ),
+        (
+            "session-form",
+            &[(
+                "session: {hold_s: {exponential: 1}, holds: [media]}",
+                "session: yes",
+            )],
+            Some("load_form"),
+        ),
+        (
+            "part-field",
+            &[("sessions: 20", "sessions: 20\n    channels: 20")],
+            Some("load_unknown_field"),
+        ),
+    ];
+    for (case, pairs, want) in cases {
+        let profile = edited(SESSIONS_LOAD, case, "sessions.load.yaml", pairs);
+        let (code, r) = check_load(&profile, &fx(SESSIONS));
+        let got = refused(&r);
+        match want {
+            None => {
+                assert_eq!(code, Some(0), "{case}: {r:#}");
+                assert!(got.is_empty(), "{case}: {got:?}");
+            }
+            Some(rule) => {
+                assert_eq!(code, Some(1), "{case}: {r:#}");
+                assert!(
+                    !got.is_empty() && got.iter().all(|(r, _)| r == rule),
+                    "{case}: want {rule} alone, got {got:?}"
+                );
+                assert!(
+                    got.iter()
+                        .all(|(_, m)| m.starts_with("load.journeys.call.session")
+                            || m.starts_with("load.parts.")),
+                    "{case}: the path of the session or the part in the profile: {got:?}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn an_unreadable_profile_gives_an_error_object_for_each_architecture() {
     let dir = scratch("load-unreadable");
@@ -385,18 +609,27 @@ fn every_figure_of_the_block_service_table_is_complete_and_of_its_form() {
     }
 }
 
-/// The six KPIs `cloudspec simulate` computes, with their direction.
-const SIMULATE_KPIS: [(&str, &str); 6] = [
+/// The KPIs `cloudspec simulate` computes, with their direction: the six overall, per journey and
+/// per part, then the four per route, then the four per held part.
+const SIMULATE_KPIS: [(&str, &str); 14] = [
     ("cloud.throughput_rps", "higher"),
     ("cloud.latency_p50_ms", "lower"),
     ("cloud.latency_p95_ms", "lower"),
     ("cloud.latency_p99_ms", "lower"),
     ("cloud.failure_rate", "lower"),
     ("cloud.saturation", "lower"),
+    ("cloud.route_latency_p50_ms", "lower"),
+    ("cloud.route_latency_p95_ms", "lower"),
+    ("cloud.route_latency_p99_ms", "lower"),
+    ("cloud.route_rate_rps", "higher"),
+    ("cloud.sessions_held_mean", "higher"),
+    ("cloud.sessions_held_p95", "higher"),
+    ("cloud.sessions_held_max", "higher"),
+    ("cloud.sessions_refused_share", "lower"),
 ];
 
 #[test]
-fn the_kpi_catalogue_holds_the_six_simulate_kpis_in_metaspec_rows() {
+fn the_kpi_catalogue_holds_the_simulate_kpis_in_metaspec_rows() {
     let doc = yaml_file(&root().join("kpis/catalogue.yaml"));
     assert_eq!(doc["format"].as_str(), Some("cloudspec-kpis/1"));
     let rows = doc["kpis"].as_sequence().unwrap();
@@ -424,6 +657,23 @@ fn the_kpi_catalogue_holds_the_six_simulate_kpis_in_metaspec_rows() {
         .map(|r| (r["id"].as_str().unwrap(), r["direction"].as_str().unwrap()))
         .collect();
     assert_eq!(ids, SIMULATE_KPIS);
+    for r in &simulated {
+        let id = r["id"].as_str().unwrap();
+        let over: Vec<&str> = r["over"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .filter_map(serde_norway::Value::as_str)
+            .collect();
+        let want: &[&str] = if id.starts_with("cloud.route_") {
+            &["route"]
+        } else if id.starts_with("cloud.sessions_") {
+            &["part"]
+        } else {
+            &["architecture", "journey", "part"]
+        };
+        assert_eq!(over, want, "{id}.over");
+    }
     // Every other row is a count of `cloudspec check`, status `checked` (`kpis::`), or a KPI of a
     // contract, `block` the contract and status `planned`: a runtime that plays the contract
     // measures it, no command of cloudspec computes it (`kpis::`, `docs/layers/contracts.md`).

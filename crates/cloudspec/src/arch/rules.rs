@@ -73,7 +73,11 @@
 //! - `node_address_without_host_network`: a `node_address` endpoint (callers reach the
 //!   workload it leads to at the address of the node that runs it) with a link to a part that is
 //!   no workload on the host network (`network: host`), or with no link from it at all
-//!   (`story:node-address-endpoint`).
+//!   (`story:node-address-endpoint`);
+//! - `endpoint_host_form`: an endpoint `host` that is no DNS name, and
+//!   `endpoint_host_path_twice`: two endpoints of layer l7 on one host (the `host`, else the part
+//!   name) and one path (the route `path` of a part its links reach, else `/`)
+//!   (`story:endpoint-host`).
 
 use serde_norway::Value;
 
@@ -267,6 +271,101 @@ pub(super) fn node_addresses(c: &mut Checker, doc: &Value, parts: &[(&str, &Valu
                     &format!("links[{i}]"),
                     format!("links[{i}]: {pn} is reached at a node's address, and {t} does not run on its node's network (network: host): no node address reaches it"),
                 );
+            }
+        }
+    }
+}
+
+/// The host of an endpoint (`story:endpoint-host`): its `host`, else its part name. `None` when
+/// the part is no endpoint or its `host` is no text.
+pub fn endpoint_host<'a>(pn: &'a str, p: &'a Value) -> Option<&'a str> {
+    if block_of(p) != Some("endpoints") {
+        return None;
+    }
+    match p.get("host") {
+        None => Some(pn),
+        Some(h) => h.as_str(),
+    }
+}
+
+/// Whether an endpoint is a listener of an application protocol (`layer: l7`, the default) that
+/// is not reached at a node's address: the endpoints a host and path route to.
+pub fn routed(p: &Value) -> bool {
+    block_of(p) == Some("endpoints")
+        && !node_address(p)
+        && str_at(p, &["layer"]).unwrap_or("l7") == "l7"
+}
+
+/// The paths an endpoint routes: the route `path` of each part its links reach, `/` for a part
+/// without one, and `/` for an endpoint no link leaves.
+fn endpoint_paths<'a>(links: &'a [Value], parts: &[(&str, &'a Value)], pn: &str) -> Vec<&'a str> {
+    let mut paths: Vec<&str> = links
+        .iter()
+        .filter(|l| str_at(l, &["from"]) == Some(pn))
+        .filter_map(|l| str_at(l, &["to"]))
+        .map(|t| {
+            parts
+                .iter()
+                .find(|(n, _)| *n == t)
+                .and_then(|(_, x)| x.get("route"))
+                .and_then(|r| str_at(r, &["path"]))
+                .unwrap_or("/")
+        })
+        .collect();
+    if paths.is_empty() {
+        paths.push("/");
+    }
+    paths.sort_unstable();
+    paths.dedup();
+    paths
+}
+
+/// `endpoint_host_form`: an endpoint `host` that is no DNS name (`cloud.edge.Host`); and
+/// `endpoint_host_path_twice`: two endpoints of layer l7 on one host (its `host`, else its part
+/// name) and one path (`story:endpoint-host`). The later endpoint is the subject.
+pub(super) fn endpoint_hosts(c: &mut Checker, doc: &Value, parts: &[(&str, &Value)]) {
+    let links = seq(doc.get("links"));
+    let mut taken: Vec<(&str, &str, &str)> = Vec::new();
+    for (pn, p) in parts
+        .iter()
+        .filter(|(_, p)| block_of(p) == Some("endpoints"))
+    {
+        let pp = format!("parts.{pn}");
+        if let Some(h) = p.get("host") {
+            if !h.as_str().is_some_and(crate::config::dns_name) {
+                c.add(
+                    "endpoint_host_form",
+                    pn,
+                    &format!("{pp}.host"),
+                    format!(
+                        "{pp}.host: {} is no DNS name: labels of 1 to 63 lower-case letters, digits and `-`, each beginning and ending with a letter or a digit, joined by dots, 253 characters at most, with no dot at the end (cloud.edge.Host)",
+                        text(h).unwrap_or_default()
+                    ),
+                );
+                continue;
+            }
+        }
+        let (Some(host), true) = (endpoint_host(pn, p), routed(p)) else {
+            continue;
+        };
+        for path in endpoint_paths(links, parts, pn) {
+            match taken.iter().find(|(h, x, _)| *h == host && *x == path) {
+                Some((_, _, other)) => {
+                    let at = if p.get("host").is_some() {
+                        format!("{pp}.host")
+                    } else {
+                        pp.clone()
+                    };
+                    c.add(
+                        "endpoint_host_path_twice",
+                        pn,
+                        &at,
+                        format!(
+                            "{at}: endpoints {other} and {pn} are both on host {host}, path {path}: a host and path route to one place (an endpoint with no host is on its part name)"
+                        ),
+                    );
+                }
+                None => taken.push((host, path, pn)),
             }
         }
     }

@@ -1,0 +1,44 @@
+type: ess-scenario/6
+domain: cloud.architecture
+scenario: architecture-create-group-at-top
+summary: A group with no parent is created at the top of the formation, and the formation's groups list it without one.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop, platform: false}
+      state: Open
+  - instance: formation
+    entity: cloud.architecture.Formation
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000f1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        name: shop
+        internal_domain: shop.internal
+        quota_slice: []
+        zones: []
+        parity: []
+        journeys: []
+      state: Active
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.architecture.CreateGroup
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      formation_id: {$instance: formation}
+      scope_id: {$instance: scope}
+      name: storefront
+      summary: What a customer browses
+    outcome: created
+    events:
+      - event: cloud.architecture.GroupCreated
+        payload:
+          formation_id: {$instance: formation}
+          name: storefront
+assert:
+  - view: cloud.architecture.FormationGroups
+    params: {formation_id: {$instance: formation}}
+    contains: {name: storefront, summary: What a customer browses, parent: null}

@@ -530,6 +530,9 @@ pub fn generate(
     let mut out = Vec::new();
     // The dedicated endpoints written, each with its Service as coverage names it.
     let mut balancers: BTreeMap<&str, String> = BTreeMap::new();
+    // The endpoints written as the host of an Ingress rule, each with its rules as coverage
+    // names them (`story:endpoint-host`).
+    let mut hosted: BTreeMap<&str, String> = BTreeMap::new();
 
     for (pn, p) in &parts {
         let pp = format!("parts.{pn}");
@@ -610,7 +613,8 @@ pub fn generate(
                     &mut step, &mut out, pn, p, ns, &vols, &shared, &wprov, pull, &src, placement, pool,
                 );
                 if str_at(p, &["kind"]) == Some("frontend") {
-                    ingress(&mut step, &mut out, &parts, pn, p, ns, &prov);
+                    let links = seq(arch.get("links"));
+                    ingress(&mut step, &mut out, &parts, links, pn, p, ns, &prov);
                 }
             }
             Some("resources") => {
@@ -647,6 +651,21 @@ pub fn generate(
                     balancers.insert(pn, to);
                 }
             }
+            Some("endpoints") if !fronted(&parts, seq(arch.get("links")), pn).is_empty() => {
+                let rules = fronted(&parts, seq(arch.get("links")), pn).join(", ");
+                let host = crate::arch::endpoint_host(pn, p).unwrap_or(pn);
+                step.mapped(
+                    &pp,
+                    &rules,
+                    &format!("a public endpoint before a frontend: the host {host} of its Ingress rule"),
+                );
+                hosted.insert(pn, rules);
+                step.loss(
+                    &format!("{pp}.layer"),
+                    None,
+                    &format!("a public endpoint of layer l7 needs the runtime ports dns (C3) and certificates (C4): the record that points {host} at the cluster's ingress and the certificate of {host} are the target's; the Ingress rule names the host and carries no TLS"),
+                );
+            }
             _ => step.refuse(
                 &pp,
                 "block_unmapped",
@@ -663,6 +682,14 @@ pub fn generate(
         let plain = l.get("data").is_none();
         if let (Some(lb), true) = (balancers.get(to), plain) {
             step.mapped(&obj, lb, "reaches the endpoint's own load balancer");
+            continue;
+        }
+        if let (Some(rules), true) = (hosted.get(to), plain) {
+            step.mapped(
+                &obj,
+                rules,
+                "reaches the endpoint: the host of the Ingress rule of the frontend behind it",
+            );
             continue;
         }
         let node_address = |n: &str| {
@@ -730,6 +757,12 @@ pub fn generate(
                 &format!("border.{b}"),
                 lb,
                 "faces outside through its own load balancer",
+            );
+        } else if let Some(rules) = hosted.get(b) {
+            step.mapped(
+                &format!("border.{b}"),
+                rules,
+                "faces outside on the host of the Ingress rule of the frontend behind it",
             );
         } else if parts
             .iter()
@@ -2525,14 +2558,98 @@ fn need_image(
     Some((through_registry(step, &obj, to, &n.name, d, r), None))
 }
 
+/// Whether a frontend has an Ingress: a route with an integer `port` not bound to loopback.
+fn has_ingress(p: &Value) -> bool {
+    block_of(p) == Some("workloads")
+        && str_at(p, &["kind"]) == Some("frontend")
+        && p.get("route").is_some_and(|r| {
+            at(r, &["port"]).and_then(Value::as_u64).is_some()
+                && str_at(r, &["bind"]) != Some("loopback")
+        })
+}
+
+/// Whether an endpoint is one a frontend's Ingress rule names by its host
+/// (`story:endpoint-host`): public, of layer l7, not dedicated.
+fn ingress_endpoint(p: &Value) -> bool {
+    crate::arch::routed(p)
+        && !crate::arch::dedicated(p)
+        && str_at(p, &["visibility"]) == Some("public")
+}
+
+/// The endpoints before a frontend, in the order of the parts, each with its host (its `host`,
+/// else its part name): one rule of the frontend's Ingress each.
+fn hosts_before<'a>(
+    parts: &[(&'a str, &'a Value)],
+    links: &[Value],
+    frontend: &str,
+) -> Vec<(&'a str, &'a str)> {
+    parts
+        .iter()
+        .filter(|(_, x)| ingress_endpoint(x))
+        .filter(|(en, _)| {
+            links
+                .iter()
+                .any(|l| str_at(l, &["from"]) == Some(en) && str_at(l, &["to"]) == Some(frontend))
+        })
+        .filter_map(|(en, x)| Some((*en, crate::arch::endpoint_host(en, x)?)))
+        .collect()
+}
+
+/// Whether `generate kubernetes` writes the endpoint `part` of `arch` as the host of an Ingress
+/// rule (`story:endpoint-host`); `crate::runtime::refuse_unserved` lists its `dns` and
+/// `certificates` with loss instead of refusing them.
+pub fn ingress_hosted(arch: &Value, part: &str) -> bool {
+    let arch = crate::marked::unmark(arch);
+    let parts = entries(arch.get("parts"));
+    !fronted(&parts, seq(arch.get("links")), part).is_empty()
+}
+
+/// The Ingress rules an endpoint is the host of, as coverage names them
+/// (`Ingress <ns>/<frontend> spec.rules[<i>].host`): one per frontend its links reach. Empty
+/// unless the endpoint is public, of layer l7 and not dedicated, and every part its links reach
+/// is a frontend with an Ingress.
+fn fronted(parts: &[(&str, &Value)], links: &[Value], ep: &str) -> Vec<String> {
+    let Some((_, p)) = parts.iter().find(|(n, _)| *n == ep) else {
+        return Vec::new();
+    };
+    if !ingress_endpoint(p) {
+        return Vec::new();
+    }
+    let targets: Vec<&str> = links
+        .iter()
+        .filter(|l| str_at(l, &["from"]) == Some(ep))
+        .filter_map(|l| str_at(l, &["to"]))
+        .collect();
+    let mut rules = Vec::new();
+    for t in targets {
+        let Some((_, f)) = parts.iter().find(|(n, x)| *n == t && has_ingress(x)) else {
+            return Vec::new();
+        };
+        let ns = str_at(f, &["in"]).unwrap_or("");
+        let i = hosts_before(parts, links, t)
+            .iter()
+            .position(|(en, _)| *en == ep)
+            .unwrap_or(0);
+        let rule = format!("Ingress {ns}/{t} spec.rules[{i}].host");
+        if !rules.contains(&rule) {
+            rules.push(rule);
+        }
+    }
+    rules
+}
+
 /// The Ingress of a frontend whose route is served on every address: each `forward` path to the
 /// Service of the unit it names on its port, then `/` to the frontend's own Service on its route
 /// port. A forward to a part that serves no such port on every address is refused
-/// (`forward_unserved`). Kubernetes routes by path prefix, the longest first.
+/// (`forward_unserved`). Kubernetes routes by path prefix, the longest first. With no endpoint
+/// before it the Ingress has one rule with no host; else one rule per endpoint, on its host (its
+/// `host`, else its part name), each with the same paths (`story:endpoint-host`).
+#[allow(clippy::too_many_arguments)]
 fn ingress(
     step: &mut Step,
     out: &mut Vec<Manifest>,
     parts: &[(&str, &Value)],
+    links: &[Value],
     pn: &str,
     p: &Value,
     ns: &str,
@@ -2621,19 +2738,23 @@ fn ingress(
         &format!("{name} spec.rules[0].http.paths[{}]", paths.len() - 1),
         "the frontend's route: / to its own Service on the route port",
     );
+    let http = map([("paths", list(paths))]);
+    let hosts = hosts_before(parts, links, pn);
+    let rules = if hosts.is_empty() {
+        vec![map([("http", http)])]
+    } else {
+        hosts
+            .iter()
+            .map(|(_, h)| map([("host", s(h)), ("http", http.clone())]))
+            .collect()
+    };
     out.push(Manifest {
         file: format!("ingress-{ns}-{pn}.yaml"),
         doc: map([
             ("apiVersion", s("networking.k8s.io/v1")),
             ("kind", s("Ingress")),
             ("metadata", meta(pn, Some(ns), pn, prov, None)),
-            (
-                "spec",
-                map([(
-                    "rules",
-                    list(vec![map([("http", map([("paths", list(paths))]))])]),
-                )]),
-            ),
+            ("spec", map([("rules", list(rules))])),
         ]),
     });
 }

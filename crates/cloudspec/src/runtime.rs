@@ -370,7 +370,10 @@ fn optional_devices(arch: &Value, part: &str) -> bool {
 /// `step` by name (`port_not_served`) at `parts.<part>.<field>` (a link at its own path), for the
 /// parts the step already lists (`parts.<part>`, or a link `links[<i>]`): a target that writes
 /// one scope refuses the ports of that scope only. A part whose devices are all optional is not
-/// refused for them: it runs without them, and the generator lists each with loss.
+/// refused for them: it runs without them, and the generator lists each with loss. Nor is an
+/// endpoint `generate kubernetes` writes as the host of an Ingress rule refused for `dns` and
+/// `certificates`: the record that points the host at the cluster's ingress and the host's
+/// certificate are the target's, and the generator lists both with loss (`story:endpoint-host`).
 pub fn refuse_unserved(
     step: &mut crate::cover::Step,
     target: &str,
@@ -412,6 +415,12 @@ pub fn refuse_unserved(
                 continue;
             }
             if b.field == "devices" && optional_devices(arch, &b.part) {
+                continue;
+            }
+            if target == "kubernetes"
+                && matches!(n.port.as_str(), "dns" | "certificates")
+                && crate::generate::ingress_hosted(arch, &b.part)
+            {
                 continue;
             }
             refusals.push((n.port.clone(), n.id.clone(), object, b.clone()));

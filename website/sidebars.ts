@@ -58,6 +58,7 @@ const sidebars: SidebarsConfig = {
           'runtimes',
           'translation',
           'evaluation',
+          'measured',
           'actors',
         ]),
         group('Sources, targets and outputs', [

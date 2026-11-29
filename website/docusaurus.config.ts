@@ -140,6 +140,11 @@ const pages: Record<string, Page> = {
     title: '12. Evaluation',
     lede: "Layer 12: KPI measurements and experiments, and how an architecture's figures predict its load.",
   },
+  'docs/layers/measured.md': {
+    slug: '/layers/measured',
+    title: 'Measured KPIs',
+    lede: 'Bind each KPI to the query that measures it, keep a dated snapshot of what the queries answered, and compare it with simulate within a tolerance per KPI.',
+  },
   'docs/layers/actors.md': {
     slug: '/layers/actors',
     title: '13. Actors',

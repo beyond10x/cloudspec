@@ -1,0 +1,36 @@
+type: ess-scenario/6
+domain: cloud.claims
+scenario: claims-delete-provisioning-filesystem
+summary: A filesystem still Provisioning is deleted, which cancels it, so a filesystem whose provisioner never reports does not stay Provisioning.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop, platform: false}
+      state: Open
+  - instance: filesystem
+    entity: cloud.resources.Filesystem
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000d1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        size_bytes: 1073741824
+        zone: zone-a
+      state: Provisioning
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.claims.DeleteFilesystem
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      filesystem_id: {$instance: filesystem}
+      scope_id: {$instance: scope}
+    outcome: cancelled
+    events:
+      - event: cloud.resources.FilesystemDeleted
+        payload: {filesystem_id: {$instance: filesystem}}
+assert:
+  - view: cloud.resources.Filesystems
+    params: {scope_id: {$instance: scope}}
+    contains: {filesystem_id: {$instance: filesystem}, state: Deleted}

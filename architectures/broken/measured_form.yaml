@@ -1,0 +1,14 @@
+format: cloudspec-measured/1
+architecture: minimal
+environment: staging
+binding: minimal.kpi-binding.yaml
+load: minimal.load.yaml
+summary: A measured snapshot of minimal.yaml with one rule broken, a window that ends before it starts and a figure that is neither measured nor not_measured.
+read_at: '2026-11-21T08:15:00Z'
+window:
+  start: '2026-11-20T18:00:00Z'
+  end: '2026-11-20T17:00:00Z'
+parts:
+  api:
+    figures:
+      cloud.throughput_rps: {value: 12.5, unit: requests_per_second}

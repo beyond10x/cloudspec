@@ -1,0 +1,258 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/2",
+        "digest": "sha256:53421f176032fecd5e0666ab359c65862e2f198b1707d2ec53c9f715076c68d0"
+      },
+      "counts": {
+        "mapped": 36,
+        "mapped_with_loss": 6,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "parts.shop",
+          "status": "mapped",
+          "to": "Namespace shop",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.web.package",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "the web_bundle package by digest sha256:0000000000000000000000000000000000000000000000000000000000000041: the image the image_build provider builds built from it (build kind static), named by the binding; no build runs"
+        },
+        {
+          "object": "parts.web",
+          "status": "mapped_with_loss",
+          "to": "Deployment shop/web",
+          "note": "lowering image: a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress"
+        },
+        {
+          "object": "parts.web.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.web.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.web.ports",
+          "status": "mapped",
+          "to": "containerPort and Service web",
+          "note": ""
+        },
+        {
+          "object": "parts.web.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.web.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.web.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.web.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.web.route",
+          "status": "mapped",
+          "to": "Ingress shop/web spec.rules[0].http.paths[0]",
+          "note": "the frontend's route: / to its own Service on the route port"
+        },
+        {
+          "object": "parts.admin.package",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "the web_bundle package by digest sha256:0000000000000000000000000000000000000000000000000000000000000042: the image the image_build provider builds built from it (build kind static), named by the binding; no build runs"
+        },
+        {
+          "object": "parts.admin",
+          "status": "mapped_with_loss",
+          "to": "Deployment shop/admin",
+          "note": "lowering image: a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress"
+        },
+        {
+          "object": "parts.admin.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.admin.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.admin.ports",
+          "status": "mapped",
+          "to": "containerPort and Service admin",
+          "note": ""
+        },
+        {
+          "object": "parts.admin.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.admin.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.admin.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.admin.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.admin.route",
+          "status": "mapped",
+          "to": "Ingress shop/admin spec.rules[0].http.paths[0]",
+          "note": "the frontend's route: / to its own Service on the route port"
+        },
+        {
+          "object": "parts.customer",
+          "status": "mapped_with_loss",
+          "note": "an actor outside the cluster has no Kubernetes form"
+        },
+        {
+          "object": "parts.operator",
+          "status": "mapped_with_loss",
+          "note": "an actor outside the cluster has no Kubernetes form"
+        },
+        {
+          "object": "parts.www",
+          "status": "mapped",
+          "to": "Ingress shop/web spec.rules[0].host",
+          "note": "a public endpoint before a frontend: the host shop.example.test of its Ingress rule"
+        },
+        {
+          "object": "parts.www.layer",
+          "status": "mapped_with_loss",
+          "note": "a public endpoint of layer l7 needs the runtime ports dns (C3) and certificates (C4): the record that points shop.example.test at the cluster's ingress and the certificate of shop.example.test are the target's; the Ingress rule names the host and carries no TLS"
+        },
+        {
+          "object": "parts.backoffice",
+          "status": "mapped",
+          "to": "Ingress shop/admin spec.rules[0].host",
+          "note": "a public endpoint before a frontend: the host backoffice of its Ingress rule"
+        },
+        {
+          "object": "parts.backoffice.layer",
+          "status": "mapped_with_loss",
+          "note": "a public endpoint of layer l7 needs the runtime ports dns (C3) and certificates (C4): the record that points backoffice at the cluster's ingress and the certificate of backoffice are the target's; the Ingress rule names the host and carries no TLS"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "to": "Ingress shop/web spec.rules[0].host",
+          "note": "reaches the endpoint: the host of the Ingress rule of the frontend behind it"
+        },
+        {
+          "object": "links[1]",
+          "status": "mapped",
+          "to": "Service web",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[2]",
+          "status": "mapped",
+          "to": "Ingress shop/admin spec.rules[0].host",
+          "note": "reaches the endpoint: the host of the Ingress rule of the frontend behind it"
+        },
+        {
+          "object": "links[3]",
+          "status": "mapped",
+          "to": "Service admin",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "border.www",
+          "status": "mapped",
+          "to": "Ingress shop/web spec.rules[0].host",
+          "note": "faces outside on the host of the Ingress rule of the frontend behind it"
+        },
+        {
+          "object": "border.backoffice",
+          "status": "mapped",
+          "to": "Ingress shop/admin spec.rules[0].host",
+          "note": "faces outside on the host of the Ingress rule of the frontend behind it"
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.shop.network",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.admin.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-admin ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "parts.web.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-web ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "links[0].network",
+          "status": "mapped",
+          "note": "neither end is a unit: no network rule"
+        },
+        {
+          "object": "links[1].network",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-web ingress[0]",
+          "note": "from outside the cluster: allowed by the target's declared ingress"
+        },
+        {
+          "object": "links[2].network",
+          "status": "mapped",
+          "note": "neither end is a unit: no network rule"
+        },
+        {
+          "object": "links[3].network",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-admin ingress[0]",
+          "note": "from outside the cluster: allowed by the target's declared ingress"
+        }
+      ]
+    }
+  ]
+}

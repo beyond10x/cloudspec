@@ -16,7 +16,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-pub(crate) const RULES: [&str; 95] = [
+pub(crate) const RULES: [&str; 101] = [
     "activation_form",
     "binding_unknown_part",
     "border_without_part",
@@ -35,6 +35,8 @@ pub(crate) const RULES: [&str; 95] = [
     "deployer_path_without_deployer",
     "device_count_invalid",
     "device_kind_unknown",
+    "endpoint_host_form",
+    "endpoint_host_path_twice",
     "ess_configuration_form",
     "ess_configuration_name_twice",
     "ess_configuration_secret",
@@ -54,12 +56,16 @@ pub(crate) const RULES: [&str; 95] = [
     "image_digest_missing",
     "instance_without_per",
     "journey_broken",
+    "kpi_binding_form",
+    "kpi_unit_mismatch",
+    "kpi_unknown",
     "link_declared_twice",
     "load_form",
     "load_rate_not_positive",
     "load_unknown_field",
     "load_unknown_journey",
     "load_unknown_part",
+    "measured_form",
     "metric_from_unknown",
     "metric_measure_unknown",
     "node_address_without_host_network",

@@ -1,0 +1,73 @@
+format: cloudspec-architecture/2
+architecture: endpoint-host
+summary: Two frontends of one scope, each behind a public endpoint; one endpoint names its host, the other is served on its part name, the default.
+parts:
+  shop:
+    kind: scope
+  web:
+    kind: frontend
+    in: shop
+    replicas: 2
+    package:
+      kind: web_bundle
+      digest: sha256:0000000000000000000000000000000000000000000000000000000000000041
+      archive: web.tar
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    route:
+      port: 8080
+      bind: all
+      name: ui
+      protocol: ui
+      path: /
+  admin:
+    kind: frontend
+    in: shop
+    replicas: 1
+    package:
+      kind: web_bundle
+      digest: sha256:0000000000000000000000000000000000000000000000000000000000000042
+      archive: admin.tar
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    route:
+      port: 8080
+      bind: all
+      name: ui
+      protocol: ui
+      path: /
+  customer:
+    kind: human
+    external: true
+  operator:
+    kind: human
+    external: true
+  www:
+    kind: endpoint
+    visibility: public
+    protocol: https
+    host: shop.example.test
+  backoffice:
+    kind: endpoint
+    visibility: public
+    protocol: https
+links:
+- from: customer
+  to: www
+  carries: https
+- from: www
+  to: web
+  carries: ui
+- from: operator
+  to: backoffice
+  carries: https
+- from: backoffice
+  to: admin
+  carries: ui
+border:
+- www
+- backoffice

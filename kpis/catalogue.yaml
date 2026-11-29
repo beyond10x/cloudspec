@@ -72,6 +72,102 @@ kpis:
     reads: []
     status: simulated
 
+  - id: cloud.route_latency_p50_ms
+    block: architecture
+    measures: latency
+    over: [route]
+    unit: milliseconds
+    summary: Median latency of a route, a part and everything behind it, as an edge in front of the part measures it.
+    how: Answered only when a journey of the load profile lists requests. Over the answered requests that arrive after the warm-up and reach the part, take the 50th percentile of the time from the request's first call of the part to its answer, queueing, retries and every part after it included.
+    direction: lower
+    gate: false
+    reads: []
+    status: simulated
+
+  - id: cloud.route_latency_p95_ms
+    block: architecture
+    measures: latency
+    over: [route]
+    unit: milliseconds
+    summary: 95th percentile of the latency of a route, a part and everything behind it.
+    how: As cloud.route_latency_p50_ms, the 95th percentile.
+    direction: lower
+    gate: false
+    reads: []
+    status: simulated
+
+  - id: cloud.route_latency_p99_ms
+    block: architecture
+    measures: latency
+    over: [route]
+    unit: milliseconds
+    summary: 99th percentile of the latency of a route, a part and everything behind it.
+    how: As cloud.route_latency_p50_ms, the 99th percentile.
+    direction: lower
+    gate: false
+    reads: []
+    status: simulated
+
+  - id: cloud.route_rate_rps
+    block: architecture
+    measures: throughput
+    over: [route]
+    unit: requests_per_second
+    summary: Requests answered per second through a route, each request once however often it calls the part.
+    how: Answered only when a journey of the load profile lists requests. Count the answered requests that arrive after the warm-up and reach the part, by any request of any journey, and divide by the run length less the warm-up.
+    direction: higher
+    gate: false
+    reads: []
+    status: simulated
+
+  - id: cloud.sessions_held_mean
+    block: architecture
+    measures: utilisation
+    over: [part]
+    unit: sessions
+    summary: Sessions a part holds at once, the mean over time; the figure to compare with a measured count of sessions held at once.
+    how: Answered only when a journey of the load profile declares a session, per part a session holds. Take the number of sessions the part holds at each instant between the warm-up and the end of the run, weighted by how long it holds that many, and divide by the run length less the warm-up. Under one profile more held means more of the offered sessions carried, so higher is better.
+    direction: higher
+    gate: false
+    reads: []
+    status: simulated
+
+  - id: cloud.sessions_held_p95
+    block: architecture
+    measures: utilisation
+    over: [part]
+    unit: sessions
+    summary: 95th percentile over time of the sessions a part holds at once.
+    how: As cloud.sessions_held_mean, the smallest number of sessions held that the part is at or below for at least 95 % of the time between the warm-up and the end of the run.
+    direction: higher
+    gate: false
+    reads: []
+    status: simulated
+
+  - id: cloud.sessions_held_max
+    block: architecture
+    measures: utilisation
+    over: [part]
+    unit: sessions
+    summary: Most sessions a part holds at once; at most its capacity.
+    how: As cloud.sessions_held_mean, the largest number of sessions the part holds for any time between the warm-up and the end of the run.
+    direction: higher
+    gate: false
+    reads: []
+    status: simulated
+
+  - id: cloud.sessions_refused_share
+    block: architecture
+    measures: failure
+    over: [part]
+    unit: ratio
+    summary: Share of the sessions offered to a part that found every session of it held.
+    how: Answered only when a journey of the load profile declares a session, per part a session holds. Over the answered requests of such a journey that arrive after the warm-up, divide the sessions refused because the part held its capacity (parts.<part>.sessions times its replicas) by the sessions offered to it. A refused session holds no part; the request stays answered.
+    direction: lower
+    gate: false
+    reads: []
+    status: simulated
+
   - {id: credential_pool.bound_sessions, block: credential_pool, measures: throughput, over: [part, model], unit: sessions, summary: "Sessions the pool moved: opened, bound, held, released, ended or expired.", how: "Count SessionMoved over the window, per part that plays the pool and per model of the session.", direction: higher, gate: false, reads: [cloud.credentials.SessionMoved], status: planned}
   - {id: credential_pool.limits_recorded, block: credential_pool, measures: throughput, over: [part, member], unit: records, summary: "Changes of a member: a limit reported, a session counted, a state changed.", how: "Count MemberChanged over the window, per part and per member.", direction: lower, gate: false, reads: [cloud.credentials.MemberChanged], status: planned}
   - {id: credential_pool.requests, block: credential_pool, measures: throughput, over: [part, model, member, minute], unit: requests, summary: "Requests the pool recorded, whatever their outcome.", how: "Count RequestRecorded per minute (the last 15 minutes of the pool's page) and per member over the last 5 minutes; a recorded request with no member counts per part and model only.", direction: higher, gate: false, reads: [cloud.credentials.RequestRecorded], status: planned}
@@ -186,6 +282,8 @@ kpis:
   - {id: load_unknown_journey, block: architecture, measures: findings, over: [architecture], unit: count, summary: "Findings of the rule load_unknown_journey of cloudspec check in one architecture.", how: "The entry load_unknown_journey of kpis in the answer of cloudspec check --json: its violations and warnings, counted.", direction: lower, gate: false, reads: [], status: checked}
   - {id: load_unknown_part, block: architecture, measures: findings, over: [architecture], unit: count, summary: "Findings of the rule load_unknown_part of cloudspec check in one architecture.", how: "The entry load_unknown_part of kpis in the answer of cloudspec check --json: its violations and warnings, counted.", direction: lower, gate: false, reads: [], status: checked}
   - {id: node_address_without_host_network, block: architecture, measures: findings, over: [architecture], unit: count, summary: "Findings of the rule node_address_without_host_network of cloudspec check in one architecture.", how: "The entry node_address_without_host_network of kpis in the answer of cloudspec check --json: its violations and warnings, counted.", direction: lower, gate: false, reads: [], status: checked}
+  - {id: endpoint_host_form, block: architecture, measures: findings, over: [architecture], unit: count, summary: "Findings of the rule endpoint_host_form of cloudspec check in one architecture.", how: "The entry endpoint_host_form of kpis in the answer of cloudspec check --json: its violations and warnings, counted.", direction: lower, gate: false, reads: [], status: checked}
+  - {id: endpoint_host_path_twice, block: architecture, measures: findings, over: [architecture], unit: count, summary: "Findings of the rule endpoint_host_path_twice of cloudspec check in one architecture.", how: "The entry endpoint_host_path_twice of kpis in the answer of cloudspec check --json: its violations and warnings, counted.", direction: lower, gate: false, reads: [], status: checked}
   - {id: node_arch_unmet, block: architecture, measures: findings, over: [architecture], unit: count, summary: "Findings of the rule node_arch_unmet of cloudspec check in one architecture.", how: "The entry node_arch_unmet of kpis in the answer of cloudspec check --json: its violations and warnings, counted.", direction: lower, gate: false, reads: [], status: checked}
   - {id: node_pool_form, block: architecture, measures: findings, over: [architecture], unit: count, summary: "Findings of the rule node_pool_form of cloudspec check in one architecture.", how: "The entry node_pool_form of kpis in the answer of cloudspec check --json: its violations and warnings, counted.", direction: lower, gate: false, reads: [], status: checked}
   - {id: node_pool_outside_scope, block: architecture, measures: findings, over: [architecture], unit: count, summary: "Findings of the rule node_pool_outside_scope of cloudspec check in one architecture.", how: "The entry node_pool_outside_scope of kpis in the answer of cloudspec check --json: its violations and warnings, counted.", direction: lower, gate: false, reads: [], status: checked}
@@ -203,6 +301,10 @@ kpis:
   - {id: program_environment_name, block: architecture, measures: findings, over: [architecture], unit: count, summary: "Findings of the rule program_environment_name of cloudspec check in one architecture.", how: "The entry program_environment_name of kpis in the answer of cloudspec check --json: its violations and warnings, counted.", direction: lower, gate: false, reads: [], status: checked}
   - {id: program_file_relative, block: architecture, measures: findings, over: [architecture], unit: count, summary: "Findings of the rule program_file_relative of cloudspec check in one architecture.", how: "The entry program_file_relative of kpis in the answer of cloudspec check --json: its violations and warnings, counted.", direction: lower, gate: false, reads: [], status: checked}
   - {id: program_given_twice, block: architecture, measures: findings, over: [architecture], unit: count, summary: "Findings of the rule program_given_twice of cloudspec check in one architecture.", how: "The entry program_given_twice of kpis in the answer of cloudspec check --json: its violations and warnings, counted.", direction: lower, gate: false, reads: [], status: checked}
+  - {id: kpi_binding_form, block: architecture, measures: findings, over: [architecture], unit: count, summary: "Findings of the rule kpi_binding_form of cloudspec check in a KPI binding of one architecture.", how: "The entry kpi_binding_form of kpis in the answer of cloudspec check --json: its violations, counted.", direction: lower, gate: false, reads: [], status: checked}
+  - {id: kpi_unknown, block: architecture, measures: findings, over: [architecture], unit: count, summary: "Findings of the rule kpi_unknown of cloudspec check in a KPI binding or a measured snapshot of one architecture.", how: "The entry kpi_unknown of kpis in the answer of cloudspec check --json: its violations, counted.", direction: lower, gate: false, reads: [], status: checked}
+  - {id: kpi_unit_mismatch, block: architecture, measures: findings, over: [architecture], unit: count, summary: "Findings of the rule kpi_unit_mismatch of cloudspec check in a measured snapshot of one architecture.", how: "The entry kpi_unit_mismatch of kpis in the answer of cloudspec check --json: its violations, counted.", direction: lower, gate: false, reads: [], status: checked}
+  - {id: measured_form, block: architecture, measures: findings, over: [architecture], unit: count, summary: "Findings of the rule measured_form of cloudspec check in a measured snapshot of one architecture.", how: "The entry measured_form of kpis in the answer of cloudspec check --json: its violations, counted.", direction: lower, gate: false, reads: [], status: checked}
   - {id: program_part_kind, block: architecture, measures: findings, over: [architecture], unit: count, summary: "Findings of the rule program_part_kind of cloudspec check in one architecture.", how: "The entry program_part_kind of kpis in the answer of cloudspec check --json: its violations and warnings, counted.", direction: lower, gate: false, reads: [], status: checked}
   - {id: public_channel_off_edge, block: architecture, measures: findings, over: [architecture], unit: count, summary: "Findings of the rule public_channel_off_edge of cloudspec check in one architecture.", how: "The entry public_channel_off_edge of kpis in the answer of cloudspec check --json: its violations and warnings, counted.", direction: lower, gate: false, reads: [], status: checked}
   - {id: run_as_missing, block: architecture, measures: findings, over: [architecture], unit: count, summary: "Findings of the rule run_as_missing of cloudspec check in one architecture.", how: "The entry run_as_missing of kpis in the answer of cloudspec check --json: its violations and warnings, counted.", direction: lower, gate: false, reads: [], status: checked}

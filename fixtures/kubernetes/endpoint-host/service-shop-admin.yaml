@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: admin
+  namespace: shop
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: admin
+  annotations:
+    cloudspec/part: admin
+    cloudspec/source-format: cloudspec-architecture/2
+    cloudspec/source-digest: sha256:53421f176032fecd5e0666ab359c65862e2f198b1707d2ec53c9f715076c68d0
+    cloudspec/source-path: parts.admin
+spec:
+  selector:
+    app.kubernetes.io/name: admin
+  ports:
+  - name: ui
+    port: 8080
+    targetPort: 8080

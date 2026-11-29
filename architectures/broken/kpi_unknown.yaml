@@ -1,0 +1,8 @@
+format: cloudspec-kpi-binding/1
+architecture: minimal
+summary: A KPI binding of minimal.yaml with one rule broken, a query bound to a KPI id kpis/catalogue.yaml does not have.
+parts:
+  api:
+    cloud.latency_p90_ms:
+      query: 'quantile(0.9, rate(request_seconds{part="api"}[5m])) * 1000'
+      language: example-ql

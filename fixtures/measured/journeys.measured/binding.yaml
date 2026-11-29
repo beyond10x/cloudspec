@@ -1,0 +1,45 @@
+format: cloudspec-kpi-binding/1
+architecture: journeys
+summary: The queries that measure the KPIs of the shop of architectures/journeys.yaml. The query text is made up; its language is a label.
+environments:
+  staging: {url_variable: STAGING_QUERY_URL}
+  production: {url_variable: PRODUCTION_QUERY_URL}
+overall:
+  cloud.throughput_rps:
+    query: 'sum(rate(requests{edge="gateway"}[5m]))'
+    language: example-ql
+    reason: Every request the edge answered without failure.
+  cloud.latency_p99_ms:
+    query: 'quantile(0.99, rate(request_seconds{edge="gateway"}[5m])) * 1000'
+    language: example-ql
+    reason: The tail of the edge's answer time, in milliseconds.
+journeys:
+  browse:
+    cloud.throughput_rps:
+      query: 'sum(rate(requests{journey="browse"}[5m]))'
+      language: example-ql
+      reason: The requests the browse journey answered.
+    cloud.latency_p50_ms:
+      query: 'quantile(0.5, rate(request_seconds{journey="browse"}[5m])) * 1000'
+      language: example-ql
+  checkout:
+    cloud.latency_p99_ms:
+      query: 'quantile(0.99, rate(request_seconds{journey="checkout"}[5m])) * 1000'
+      language: example-ql
+    cloud.failure_rate:
+      query: 'sum(rate(failures{journey="checkout"}[5m])) / sum(rate(requests{journey="checkout"}[5m]))'
+      language: example-ql
+parts:
+  search:
+    cloud.saturation:
+      query: 'avg(busy_servers{part="search"}) / avg(servers{part="search"})'
+      language: example-ql
+    requested_cpu:
+      query: 'sum(requested_cpu_millicores{part="search"})'
+      language: example-ql
+      reason: The claims of every instance, as the check counts them.
+routes:
+  search:
+    cloud.latency_p99_ms:
+      query: 'quantile(0.99, rate(request_seconds{route="/search"}[5m])) * 1000'
+      language: example-ql

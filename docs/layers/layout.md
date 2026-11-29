@@ -93,8 +93,10 @@ work on either side (`vision.md` § 15).
   (`single_point_of_failure`) is valid with warnings of that rule alone and refused for it alone
   with `--strict`. A rule of the load profile has a broken profile here instead,
   `<rule_id>.load.yaml`, checked with `architectures/journeys.yaml` and refused for that rule
-  alone beside what that architecture counts by itself. A rule that reads a binding has its
-  binding beside its file, `<rule_id>.binding.yaml`: the architecture is valid without
+  alone beside what that architecture counts by itself. A rule of a KPI binding or a measured
+  snapshot (`kpi_binding_form`, `measured_form`, `kpi_unknown`, `kpi_unit_mismatch`) has such a
+  document here instead, refused for that rule alone ([Measured KPIs](measured.md)). A rule that
+  reads a binding has its binding beside its file, `<rule_id>.binding.yaml`: the architecture is valid without
   `--binding` and refused for that rule alone with it (§ 5 Bindings in the check). A rule that reads a
   clone (`contract_clone_missing`, `contract_revision_missing`) is checked with `--repositories`
   and the clones a test builds from `fixtures/repositories/` (§ Hosted contracts against their

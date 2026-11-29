@@ -7,6 +7,7 @@ prints this usage and exits 2:
 cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
 cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
     [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools]
+    [--fail-on <rule>]...
 cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
     [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
     [--coverage <file>]
@@ -23,6 +24,8 @@ cloudspec check --json [--strict] [--known <file>] [--repositories <dir>] --batc
     [--binding-beside] <architecture-or-contract>...
 cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>
 cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
+cloudspec compare --measured <snapshot> --simulated <simulate.json> [--tolerance <file>]
+    [--seed <n>] [--json]
 cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
 cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>
 cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json>
@@ -49,7 +52,8 @@ Build it as [Getting started](getting-started.md) shows; the examples below run 
   field that need it (`object`, `parts.<part>.<field>`); see [ports](#ports).
 - **Deterministic.** The same input gives the same bytes.
 - **Exit codes.** 0: done, or valid. 1: a refusal or a violation, with the report. 2: a usage
-  error (a missing or unknown flag), with the reason on stderr.
+  error (a missing or unknown flag), with the reason on stderr. `translate kubernetes` also exits
+  3 on a refusal its `--fail-on` names ([its table](#translate-kubernetes)).
 
 ## check
 
@@ -60,8 +64,10 @@ cloudspec check --json [--strict] [--known <file>] [--repositories <dir>] --batc
     [--binding-beside] <architecture-or-contract>...
 ```
 
-The architecture check reads `cloudspec-architecture/2` documents and contract documents
-(`cloudspec-contract/1`) and refuses each violation by the name of its rule. Without `--json` it
+The architecture check reads `cloudspec-architecture/2` documents, contract documents
+(`cloudspec-contract/1`), KPI bindings (`cloudspec-kpi-binding/1`) and measured snapshots
+(`cloudspec-measured/1`, [Measured KPIs](layers/measured.md)), and refuses each violation by
+the name of its rule. Without `--json` it
 prints one line per file, then one line per violation and per warning:
 
 ```console
@@ -304,6 +310,7 @@ From agenticspec 033f7f9 a bundle carries three more forms:
 ```text
 cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
     [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools]
+    [--fail-on <rule>]...
 ```
 
 Reads a directory of rendered manifests and writes an architecture named after the directory,
@@ -314,9 +321,9 @@ dot, over 63 characters) is written under a label derived from it, listed in the
 is no RFC 1123 label is written as a part named by the same derived label, and two workloads of
 one such name are refused ([Part names](layers/kubernetes-manifests.md#part-names)). A kind the kinds table
 does not list, such as a custom resource, is refused by name and left out: the architecture is
-written without it when the check passes, and the run exits 1. A result the check refuses as a
-whole writes no architecture, removes the one an earlier run left at `--out`, and the run says
-both.
+written without it when the check passes, and the run exits 1 (exit codes below). A result the
+check refuses as a whole writes no architecture, removes the one an earlier run left at `--out`,
+and the run says both.
 
 - `--namespace <name>` sets the scope of objects that name none.
 - `--node-group-label <key>` (repeatable) names a provider's node label whose value is a node
@@ -325,8 +332,23 @@ both.
 - `--pools <architecture>` reads the node pools of that architecture and selects each by its
   label value. A value no pool declares is a loss.
 - `--strict-pools` (with `--pools`) refuses a value no pool declares (`pool_undeclared`), naming
-  the workload, the label and the value, so a typo in a selector exits 1
-  ([Node pools](layers/kubernetes-manifests.md#node-pools)).
+  the workload, the label and the value, so a typo in a selector exits 3
+  ([Node pools](layers/kubernetes-manifests.md#node-pools)). It implies
+  `--fail-on pool_undeclared`.
+- `--fail-on <rule>` (repeatable) makes a refusal by that rule exit 3, so a gate fails on the
+  refusals it is strict about without reading the coverage, while the refusals every run has
+  (`foreign`, say) still exit 1. The rule is one translate kubernetes refuses with: one of its
+  own (`declared_twice`, `foreign`, `object_form`, `part_name_collision`, `part_name_form`,
+  `part_name_taken`, `pool_undeclared`, `secret_name_collision`, `secret_name_form`) or a rule of
+  the check ([Rules of the check](#rules-of-the-check)). Any other is a usage error before
+  the run, and the message lists the rules it can emit.
+
+| exit | when |
+|---|---|
+| 0 | every object mapped, or mapped with loss; the architecture and the coverage are written |
+| 1 | a refusal by a rule `--fail-on` does not name; the coverage is written, and the architecture too unless the check refuses it as a whole |
+| 2 | a usage error, such as a missing flag or a `--fail-on` rule translate never refuses with; nothing is written |
+| 3 | a refusal by a rule `--fail-on` names (or `pool_undeclared` under `--strict-pools`); it wins over 1, after the same writes |
 
 ```console
 cargo run -p cloudspec -- translate kubernetes --from fixtures/kubernetes-in/shop --out shop.yaml
@@ -347,7 +369,14 @@ part). Each part is a queue with replicas times concurrency servers; each reques
 journey's links, and a failed call follows the link's `on_failure`. It prints one line of JSON,
 `{"kpis", "per_part", "per_journey"}`, with throughput, latency percentiles (50, 95, 99), failure
 rate and saturation, each with its direction in `kpis/catalogue.yaml`. The same seed gives the
-same bytes. A value written `{value, vary}` is run at its `value`.
+same bytes. A value written `{value, vary}` is run at its `value`. When a journey of the profile
+lists the separate `requests` its actor sends (a page load and its API calls), the answer adds
+`per_route`: per part, the latency of the part and everything behind it, as an edge in front of
+it measures, and the requests per second through it. When a journey declares a `session` (a call
+that holds a media part for its length), each of its answered requests holds one session on each
+part it names for its hold time, up to the part's capacity in sessions held at once; the answer
+adds `per_session`: per held part, the sessions held at once (mean, 95th percentile and most) and
+the share of sessions refused at capacity.
 
 - `--json` is the only form and may be left out.
 - `--detail` adds the mean wait and service time per part.
@@ -363,6 +392,45 @@ cargo run -p cloudspec -- simulate --load architectures/journeys.load.yaml --see
 ```
 
 The model and its figures: [Load profiles and service figures](layers/evaluation.md#load-profiles-and-service-figures).
+
+## compare
+
+```text
+cloudspec compare --measured <snapshot> --simulated <simulate.json> [--tolerance <file>]
+    [--seed <n>] [--json]
+```
+
+Compares a measured snapshot (`cloudspec-measured/1`) with the answer of `simulate`, KPI by KPI.
+It runs no query. The snapshot is checked first. Each figure is compared with what the answer
+reports for the same KPI: `overall` with `kpis`, a journey with `per_journey`, a part with
+`per_part`, a route with `per_route`. One line per figure gives the measured and simulated value,
+their difference (simulated less measured) and `within` or `outside` its tolerance. A figure not
+measured, or one the answer does not report, is listed as `not comparable`, with its reason. It
+never counts as within. The last line counts each verdict:
+
+```console
+cargo run -p cloudspec -- compare \
+  --measured fixtures/measured/journeys.measured/2026-11-20T1700Z.yaml \
+  --simulated fixtures/measured/journeys.simulated.json
+```
+
+```text
+overall cloud.throughput_rps: measured 47.9, simulated 44.964815, difference -2.935185, within (relative 0.25)
+journeys.checkout cloud.latency_p99_ms: measured 900, simulated 454.020187, difference -445.979813, outside (relative 0.25)
+journeys.browse cloud.saturation: not comparable, not measured: no series counts the busy servers of one journey
+...
+compare: 6 within, 1 outside, 3 not comparable
+```
+
+- `--tolerance <file>` (`cloudspec-tolerance/1`) gives a tolerance per KPI and a default. Without
+  it every KPI has the default `{relative: 0.25}`.
+- `--seed <n>` records the seed the answer was simulated with. The answer does not carry it.
+- `--json` prints the `cloudspec-compare/1` document instead of the lines.
+
+Exit 0 when no comparable figure is outside its tolerance, 1 when one is. Exit 2, with nothing on
+stdout, on a usage error: a snapshot the check refuses, an answer that is an `{"error"}` or lacks
+`kpis`, `per_part` or `per_journey`, or a tolerance for a KPI the catalogue lacks. The formats:
+[Measured KPIs](layers/measured.md).
 
 ## render html
 
@@ -466,7 +534,8 @@ One row per rule of `cloudspec check`. Each example is the minimal valid archite
 one rule broken; a rule of the load profile has a broken profile instead, checked with
 `architectures/journeys.yaml`. A rule that reads a binding is broken by the
 `<rule>.binding.yaml` beside its example and refused only with `--binding`; a rule that reads a
-clone is checked with `--repositories`.
+clone is checked with `--repositories`. A rule of a KPI binding or a measured snapshot has such a
+document as its example, checked alone ([Measured KPIs](layers/measured.md)).
 
 | rule | refused when | example |
 |---|---|---|
@@ -488,6 +557,8 @@ clone is checked with `--repositories`.
 | `deployer_path_without_deployer` | a path relative to the deploying user (`${home}`, `${runtime_dir}`) is used by a workload that does not run as that user | [deployer_path_without_deployer.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/deployer_path_without_deployer.yaml) |
 | `device_count_invalid` | a device of a workload has no count, or one that is no whole number of at least 1 | [device_count_invalid.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/device_count_invalid.yaml) |
 | `device_kind_unknown` | a device of a workload has no kind, or one other than `gpu` or `accelerator` | [device_kind_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/device_kind_unknown.yaml) |
+| `endpoint_host_form` | an endpoint names a `host` that is no DNS name, such as one with an upper-case letter, an underscore or a dot at the end | [endpoint_host_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/endpoint_host_form.yaml) |
+| `endpoint_host_path_twice` | two endpoints of layer l7 are on one host and one path; an endpoint with no `host` is on its part name | [endpoint_host_path_twice.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/endpoint_host_path_twice.yaml) |
 | `ess_configuration_form` | an entry of an `ess_system` workload's configuration has another form, such as no type | [ess_configuration_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_configuration_form.yaml) |
 | `ess_configuration_name_twice` | an `ess_system` workload's configuration names one entry twice | [ess_configuration_name_twice.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_configuration_name_twice.yaml) |
 | `ess_configuration_secret` | an `ess_system` workload's configuration holds a secret as a value; secrets go through `secrets` | [ess_configuration_secret.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_configuration_secret.yaml) |
@@ -507,12 +578,16 @@ clone is checked with `--repositories`.
 | `image_digest_missing` | a workload image is named by tag alone, without its sha256 digest | [image_digest_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/image_digest_missing.yaml) |
 | `instance_without_per` | a process names `${instance}` in its command but declares no `per` | [instance_without_per.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/instance_without_per.yaml) |
 | `journey_broken` | the links of a journey do not chain | [journey_broken.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/journey_broken.yaml) |
+| `kpi_binding_form` | a KPI binding has another form, such as a query with no language label | [kpi_binding_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/kpi_binding_form.yaml) |
+| `kpi_unit_mismatch` | a measured figure has a unit other than its KPI's in the catalogue | [kpi_unit_mismatch.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/kpi_unit_mismatch.yaml) |
+| `kpi_unknown` | a KPI binding or snapshot names a KPI the catalogue lacks | [kpi_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/kpi_unknown.yaml) |
 | `link_declared_twice` | the same link is declared twice | [link_declared_twice.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/link_declared_twice.yaml) |
 | `load_form` | a load profile has another form, such as a warm-up as long as the run | [load_form.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_form.load.yaml) |
 | `load_rate_not_positive` | a journey or a step of a load profile has a rate of 0 or below | [load_rate_not_positive.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_rate_not_positive.load.yaml) |
 | `load_unknown_field` | a journey's load has a field the format does not declare | [load_unknown_field.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_unknown_field.load.yaml) |
 | `load_unknown_journey` | a load profile names a journey the architecture does not declare | [load_unknown_journey.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_unknown_journey.load.yaml) |
 | `load_unknown_part` | a load profile overrides a part the architecture does not declare | [load_unknown_part.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_unknown_part.load.yaml) |
+| `measured_form` | a measured snapshot has another form, such as a window that ends before it starts | [measured_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/measured_form.yaml) |
 | `metric_from_unknown` | a metric port reads `from` a domain on a part that is no `ess_system`, in another form, or naming a view, field or event the domain lacks | [metric_from_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/metric_from_unknown.yaml) |
 | `metric_measure_unknown` | a metric port is measured other than `counter`, `gauge` or `histogram` | [metric_measure_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/metric_measure_unknown.yaml) |
 | `node_address_without_host_network` | an endpoint of visibility `node_address` stands before a workload on its pod's own network, which no node address reaches | [node_address_without_host_network.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_address_without_host_network.yaml) |

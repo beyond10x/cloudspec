@@ -1,0 +1,43 @@
+format: cloudspec-architecture/2
+architecture: minimal
+summary: minimal.yaml with one rule broken, a public endpoint before the api names a host that is no DNS name (an upper-case letter and an underscore).
+parts:
+  shop:
+    kind: scope
+  api:
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+  data:
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  customer:
+    kind: human
+    external: true
+  edge:
+    kind: endpoint
+    visibility: public
+    protocol: https
+    host: Shop_Front.example.test
+links:
+- from: customer
+  to: edge
+  carries: https
+- from: edge
+  to: api
+  carries: http
+  protocol: http
+border:
+- edge
+- api

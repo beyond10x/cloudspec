@@ -80,7 +80,10 @@
 //! `subject` is the part, the link written `from->to:carries`, the name on the border, or the
 //! contract. Fields are checked one level deep: a part's or a link's own fields, not the members
 //! of their values. A `cloudspec-contract/1` document given to `cloudspec check` is checked for
-//! its form alone (`contract_form`).
+//! its form alone (`contract_form`). A `cloudspec-kpi-binding/1` or `cloudspec-measured/1`
+//! document is checked for its form (`kpi_binding_form`, `measured_form`), its KPI ids against
+//! `kpis/catalogue.yaml` (`kpi_unknown`) and a snapshot's units against the catalogue's
+//! (`kpi_unit_mismatch`), in `src/kpi/`.
 //!
 //! `kpis` counts the findings per rule; on an architecture it also holds the measured KPIs,
 //! `requested_cpu`, `requested_memory` and `spread_headroom` (`measured.rs`).
@@ -108,9 +111,9 @@ pub use binding::apply_programs;
 pub use journeys::link_named;
 pub use load::{DEFAULT_LENGTH_S, DEFAULT_WARM_UP_S};
 pub use rules::{
-    dedicated, deployer_prefix, deployer_word, deployer_words, instance_words, instances, node,
-    node_address, parities, published_port, scope_of, socket, spread, udp_port, udp_range,
-    INSTANCE, L4_ADDRESS,
+    dedicated, deployer_prefix, deployer_word, deployer_words, endpoint_host, instance_words,
+    instances, node, node_address, parities, published_port, routed, scope_of, socket, spread,
+    udp_port, udp_range, INSTANCE, L4_ADDRESS,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -123,7 +126,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 95] = [
+pub const RULES: [&str; 101] = [
     "format_retired",
     "part_block_removed",
     "part_name_form",
@@ -167,6 +170,8 @@ pub const RULES: [&str; 95] = [
     "node_arch_unmet",
     "node_taint_unmet",
     "node_address_without_host_network",
+    "endpoint_host_form",
+    "endpoint_host_path_twice",
     "port_kind_direction",
     "port_name_duplicate",
     "port_transport_named",
@@ -219,6 +224,10 @@ pub const RULES: [&str; 95] = [
     "program_environment_name",
     "program_file_relative",
     "program_given_twice",
+    "kpi_binding_form",
+    "measured_form",
+    "kpi_unknown",
+    "kpi_unit_mismatch",
 ];
 
 /// The form of a part name (`part_name_form`, `story:part-name-form`).
@@ -750,6 +759,7 @@ fn check_document(
         }
     }
     rules::node_addresses(&mut c, doc, &parts);
+    rules::endpoint_hosts(&mut c, doc, &parts);
     ports::resolve(&mut c, doc, &parts);
     rules::parity(&mut c, name, doc, &parts);
     telemetry::document(&mut c, name, doc, &parts);
@@ -823,12 +833,16 @@ fn report_of(file: &str, doc: &Value, strict: bool, with: With) -> FileReport {
         }
         Some(RETIRED) => (vec![retired(doc)], None),
         Some(crate::contracts::FORMAT) => (contract_document(doc), None),
+        Some(crate::kpi::BINDING) => (crate::kpi::binding(doc), None),
+        Some(crate::kpi::MEASURED) => (crate::kpi::measured(doc), None),
         other => {
             return FileReport::error(
                 file,
                 format!(
-                    "format {other:?} is neither {DOCUMENT} nor {}",
-                    crate::contracts::FORMAT
+                    "format {other:?} is none of {DOCUMENT}, {}, {} and {}",
+                    crate::contracts::FORMAT,
+                    crate::kpi::BINDING,
+                    crate::kpi::MEASURED
                 ),
             );
         }

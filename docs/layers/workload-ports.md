@@ -238,7 +238,9 @@ provider and the built image digest in the binding, the generator writes a Deplo
 (the package's kind, digest and archive and the provider in annotations of its pod template), a
 Service on the route port, and an Ingress (`networking.k8s.io/v1`, no annotations, no class): one
 `Prefix` path per forward to the Service of its unit on its port, then `/` to the frontend's own
-Service. A forward to a part that serves no such port on every address is refused
+Service, in one rule with no host, or in one rule per public endpoint before the frontend on the
+endpoint's host ([An endpoint's host](edge.md#an-endpoints-host)). A forward to a part that serves
+no such port on every address is refused
 (`forward_unserved`). Without the provider and the digest the frontend is refused,
 `image_build_unprovided`. An Ingress needs an ingress controller on the target; which one is the
 target's.

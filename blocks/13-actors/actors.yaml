@@ -426,3 +426,7 @@ actors:
       - cloud.secrets.RevokePlatformGrant
       - cloud.credentials.UngrantedDeliveries
       - cloud.credentials.RetiredGrants
+      # story:groups-and-storage-gaps: a cluster-wide bucket is on no node, so the control plane
+      # provisions it and reports it provisioned and the objects it holds.
+      - cloud.resources.ReportBucketProvisioned
+      - cloud.resources.ReportBucketObjects

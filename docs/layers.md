@@ -120,6 +120,7 @@ Reaching the parts:
   [Ports below HTTP](layers/edge.md#ports-below-http),
   [Endpoints below HTTP](layers/edge.md#endpoints-below-http),
   [Endpoints at a node's address](layers/edge.md#endpoints-at-a-nodes-address),
+  [An endpoint's host](layers/edge.md#an-endpoints-host),
   [Host network](layers/edge.md#host-network).
 - [8. Services](layers/services.md): managed services by name;
   [Credential pool](layers/services.md#credential-pool),
@@ -145,6 +146,9 @@ The composition and above:
   [Service figures](layers/evaluation.md#service-figures),
   [Load profiles](layers/evaluation.md#load-profiles), [KPIs](layers/evaluation.md#kpis),
   [Simulate](layers/evaluation.md#simulate).
+- [Measured KPIs](layers/measured.md): the KPI binding, the measured snapshot, the tolerance file
+  and the answer of `compare`; [Where the files lie](layers/measured.md#where-the-files-lie),
+  [The window](layers/measured.md#the-window), [Figures](layers/measured.md#figures).
 - [13. Actors](layers/actors.md): cloudspec's actor set.
 
 Sources, targets and outputs:
