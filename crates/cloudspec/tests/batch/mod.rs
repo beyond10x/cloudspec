@@ -177,6 +177,66 @@ fn an_entry_is_the_same_whatever_its_position_or_the_batch_size() {
     }
 }
 
+/// Every entry names the document's own `format` as read, right after `file`, so the keys after
+/// it keep their bytes; null when the file has none (no mapping, no string) or could not be read.
+/// A batch entry carries the same key as the single run of its path.
+#[test]
+fn every_entry_names_the_format_of_its_document_or_null() {
+    let dir = scratch("batch-format");
+    let other = dir.join("other.yaml");
+    std::fs::write(&other, "format: cloudspec-unknown/9\n").unwrap();
+    let list = dir.join("list.yaml");
+    std::fs::write(&list, "- format: cloudspec-architecture/2\n").unwrap();
+    let number = dir.join("number.yaml");
+    std::fs::write(&number, "format: 2\n").unwrap();
+    let path = |p: &std::path::Path| p.to_string_lossy().into_owned();
+    let cases: [(String, Value); 9] = [
+        (
+            fx("architectures/minimal.yaml"),
+            "cloudspec-architecture/2".into(),
+        ),
+        (
+            fx("architectures/job_queue.contract.yaml"),
+            "cloudspec-contract/1".into(),
+        ),
+        (
+            fx("measured/journeys.measured/binding.yaml"),
+            "cloudspec-kpi-binding/1".into(),
+        ),
+        (
+            fx("measured/journeys.measured/2026-11-20T1700Z.yaml"),
+            "cloudspec-measured/1".into(),
+        ),
+        (path(&dir.join("absent.yaml")), Value::Null),
+        (path(&other), "cloudspec-unknown/9".into()),
+        (path(&list), Value::Null),
+        (path(&number), Value::Null),
+        (
+            fx("architectures/broken/unknown_link_parts.yaml"),
+            "cloudspec-architecture/2".into(),
+        ),
+    ];
+    let refs: Vec<&str> = cases.iter().map(|(p, _)| p.as_str()).collect();
+    let (_, entries) = batch(&refs);
+    assert_eq!(entries.len(), cases.len(), "{entries:#?}");
+    for ((p, want), entry) in cases.iter().zip(&entries) {
+        let (_, one) = single(p);
+        let v: Value = serde_json::from_str(&one).unwrap();
+        let lines: Vec<&str> = one.lines().collect();
+        assert!(
+            lines[1].starts_with("  \"file\": ") && lines[2].starts_with("  \"format\": "),
+            "{p}: format is the key after file: {one}"
+        );
+        assert_eq!(&v["format"], want, "{p}: {one}");
+        let b: Value = serde_json::from_str(entry).unwrap();
+        assert_eq!(&b["format"], want, "{p} in the batch: {entry}");
+        assert_eq!(
+            entry, &one,
+            "{p}: the batch entry differs from its single run"
+        );
+    }
+}
+
 #[test]
 fn a_batch_without_paths_or_with_an_unknown_flag_exits_2_with_no_answer() {
     let valid = fx("architectures/minimal.yaml");

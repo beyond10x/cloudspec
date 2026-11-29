@@ -721,8 +721,9 @@ fn a_file_that_is_not_yaml_gives_an_error_object() {
     assert_eq!(code, Some(1));
     for (r, f) in reports.iter().zip(&files) {
         let keys: Vec<&str> = r.as_object().unwrap().keys().map(String::as_str).collect();
-        assert_eq!(keys, ["error", "file", "valid"], "{r:#}");
+        assert_eq!(keys, ["error", "file", "format", "valid"], "{r:#}");
         assert_eq!(r["file"], f.as_str());
+        assert_eq!(r["format"], Value::Null, "{r:#}");
         assert_eq!(r["valid"], false);
     }
 }

@@ -109,7 +109,8 @@ work on either side (`vision.md` § 15).
   (§ Contract documents and packs), compiled into the CLI.
 - The checker: `cloudspec check --json [--strict] [--load <profile>] [--binding <file>]
   [--known <file>] [--repositories <dir>] <architecture>...` prints a
-  JSON array, one object per file: `file`, `architecture`, `parts`, `links`, `valid`, `violations` (each `{rule,
+  JSON array, one object per file: `file`, `format` (the document's own `format` string as read; null
+  when it has none or could not be read), `architecture`, `parts`, `links`, `valid`, `violations` (each `{rule,
   gate, message, subject}`; `subject` is a part name, or a link written `from->to:carries`; a
   rule on a workload port adds `port`, the port's name, § 5 Workload ports),
   `warnings` (the findings that do not gate, `gate: false`; violations with `--strict`),
@@ -122,7 +123,7 @@ work on either side (`vision.md` § 15).
   `spread_headroom` (§ KPIs), with `kpi_notes` naming a workload a KPI counted 0 for want of a
   claim. On an architecture, `ports`: the runtime ports it needs, as `cloudspec ports` answers them (§ Derived
   runtime ports). An
-  unreadable file gives `{file, valid: false, error}`. Exit 0 when valid, 1
+  unreadable file gives `{file, format, valid: false, error}`. Exit 0 when valid, 1
   when a gate counts a violation. Reference: `orgspec check --json`. `parts` and `links` are
   counts. The rules are in `crates/cloudspec/src/arch/mod.rs`; one broken architecture per rule
   is under `architectures/broken/`, and `architectures/minimal.yaml` is the valid example they
@@ -133,7 +134,7 @@ work on either side (`vision.md` § 15).
   for byte, the object `cloudspec check --json [--strict] <path>` prints for that path alone (the
   single answer's element `/0`; with `--binding-beside`, the run with `--binding
   <name>.binding.yaml` when that file lies beside the path), whatever the entry's position or the batch size. A file that
-  cannot be read or parsed is its entry `{file, valid: false, error}` with the error text of the
+  cannot be read or parsed is its entry `{file, format, valid: false, error}` with the error text of the
   single run, and the other entries are still answered. Exit 0 when every entry is valid, 1 when
   one is not (a violation or an error entry), both with the answer. No path, no `--json` or an
   unknown flag exits 2 with nothing on stdout and the reason on stderr. A search scores its
