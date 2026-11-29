@@ -80,7 +80,7 @@ A workload of kind `service` or `agent` declares the environment and the argumen
 program, and any workload of kind `service`, `agent` or `process` the secrets it reads as files
 (`cloud.workloads.Workload.environment`, `.args`, `.secret_files`; `cloud.workloads.EnvironmentValue`,
 `cloud.workloads.SecretFile`). A process takes `environment` in the same spelling; its arguments
-are its `command`. A secret is named, never given a value.
+are its `command`. A secret is named, never given a value; its life and its delivery are in [Secrets](../secrets.md).
 `architectures/workload-config.yaml` uses each form.
 
 | field | what | example |
@@ -110,7 +110,7 @@ the scope's namespace). `fixtures/agenticspec/served-names/` has one.
 | target | `environment`: text | `environment`: secret | `args` | `secret_files` |
 |---|---|---|---|---|
 | Kubernetes | `env[].value`, in document order, after the variables the generator writes itself (an agent's document path and digest) | `env[].valueFrom.secretKeyRef` with the name and the key | `args` of the container | a `secret` volume mounted read-only at `path`; with `key`, `items: [{key, path: <key>}]` and `subPath: <key>`, so that one key is the file `path` |
-| systemd (process) | one `Environment=` line per variable | refused, `environment_secret_no_systemd_form` | (no field: a process's arguments are its `command`) | refused, `secret_file_no_systemd_form` |
+| systemd (process) | one `Environment=` line per variable | refused, `environment_secret_no_systemd_form` | (no field: a process's arguments are its `command`) | with `key`, `LoadCredential=` from the host's credential store and `BindReadOnlyPaths=` at `path`; without `key`, refused, `secret_file_no_systemd_form` ([Secrets](../secrets.md#delivery-per-target)) |
 | weft | `Process.environment`, the text variables (a number or a Boolean as its text) | refused, `weft_secret_unsupported` (on a process, the part too) | `Process.command` after the program | refused, `weft_secret_unsupported` |
 
 - Kubernetes: no Secret object and no value is written. The coverage lists each secret reference
@@ -124,11 +124,11 @@ the scope's namespace). `fixtures/agenticspec/served-names/` has one.
   `envFrom`, so its keys never reach the process as environment variables. The coverage lists
   such an entry of `secrets` as mapped to its secret volume and says why.
 - systemd: a service or an agent is refused as a whole (`container_no_systemd_form`,
-  `agent_no_systemd_form`), its environment and arguments with it. On a process the secret forms
-  are refused rather than mapped through `LoadCredential=`: systemd hands a credential to a
-  process as a file under `$CREDENTIALS_DIRECTORY`, never as a variable, and never at a path the
-  unit names; an `Environment=` line would hold the value in the unit file; and the architecture
-  names no file on the host a credential would be loaded from.
+  `agent_no_systemd_form`), its environment and arguments with it. On a process a variable from a
+  secret and a secret file without `key` are refused: systemd hands a
+  credential to a process as a file under `$CREDENTIALS_DIRECTORY`, never as a variable, and an
+  `Environment=` line would hold the value in the unit file. A secret file with `key` and a secret
+  of `secrets` are delivered as credentials; [Secrets](../secrets.md) has the forms.
 - weft: the text variables and the arguments map (§ 11); a service or an agent is refused by its
   kind as before. A secret form is refused by name with the note "weft does not run this yet":
   weft declares no form for a secret at start. A process with a variable from a secret is refused

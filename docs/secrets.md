@@ -1,0 +1,106 @@
+# Secrets
+
+A secret is a named value a workload reads at run time: a password, a token, a private key. An
+architecture names a secret and never holds its value. The values live in a backend that the
+layer-6 block `secrets` (`blocks/6-platform/secrets.yaml`, domain `cloud.secrets`) declares. A
+generate target delivers each value to the process that may read it, and writes no value into
+the files it generates.
+
+This page covers two things: how an architecture uses a secret, and the life of a secret in the
+block. The field reference is in
+[Environment, arguments and secret files](layers/workloads.md#environment-arguments-and-secret-files).
+
+## In an architecture
+
+A workload names a secret in three ways:
+
+| field | what the program gets | example |
+|---|---|---|
+| `secrets` | every key of the secret, in the target's own form | `secrets: [pool-db-password]` |
+| `environment` | one key as an environment variable | `API_TOKEN: {secret: api-token}` |
+| `secret_files` | one key as a file (`key`), or every key as files of a directory | `{secret: tls, key: tls.crt, path: /etc/api/tls.crt}` |
+
+`cloudspec check` holds these references to the block's rules:
+
+| rule | refuses | broken example |
+|---|---|---|
+| `secret_name_form` | a secret name that is no DNS label: anything other than 1 to 63 lower-case letters, digits and `-`, or a name with `-` at either end | `secret: TLS_CERT` |
+| `secret_key_form` | a key that is no single file name: anything other than 1 to 253 letters, digits, `-`, `_` and `.`, or the key `.` or `..` | `key: ../tls.key` |
+| `secret_file_path_not_admitted` | a secret file path outside the admitted paths: an empty, `.` or `..` segment, a character other than letters, digits, `.`, `_` and `-`, the path `/`, or a path in `/proc`, `/sys`, `/dev` or `/run/credentials` | `path: /proc/api/tls` |
+| `secret_file_relative` | a relative secret file path | `path: tls` |
+| `secret_file_path_twice` | two secret files of one workload on one path | |
+
+Each rule has its broken architecture under `architectures/broken/` and its row in
+[the rules of the check](cli.md#rules-of-the-check). A secret is never a configuration value: an
+`ess_system` that holds one in its configuration is refused (`ess_configuration_secret`).
+
+### Delivery per target
+
+| target | `secrets` | `environment` from a secret | `secret_files` with `key` | `secret_files` without `key` |
+|---|---|---|---|---|
+| Kubernetes | `envFrom` `secretRef` (none when a secret file of the part names the same secret) | `env[].valueFrom.secretKeyRef` | a `secret` volume, `items` and `subPath`, read-only | a `secret` volume at `path`, read-only |
+| systemd | `LoadCredential=<secret>:%t/credstore/<secret>`, each key a file `$CREDENTIALS_DIRECTORY/<secret>_<key>` (a loss: files, not variables) | refused, `environment_secret_no_systemd_form` | `LoadCredential=<secret>_<key>:%t/credstore/<secret>/<key>` and `BindReadOnlyPaths=%d/<secret>_<key>:<path>` | refused, `secret_file_no_systemd_form` |
+| weft | refused, `weft_secret_unsupported` | refused, `weft_secret_unsupported` | refused, `weft_secret_unsupported` | refused, `weft_secret_unsupported` |
+
+Kubernetes writes no Secret object. The coverage names each Secret, and each key of it, that the
+cluster must hold before the roll.
+
+On systemd the port `secret-store` is served by the host's credential store. A runtime that
+serves the port fills the store before the unit starts. A system unit reads the store at
+`/run/credstore` and a user unit at `$XDG_RUNTIME_DIR/credstore`. Each key is one file,
+`<secret>/<key>`. `LoadCredential=` with an absolute path fails the start when the file is
+missing, so a unit never runs without its secret. No unit carries `SetCredential=`, and no value
+is written into a unit.
+
+systemd gives a credential to a process as a file under `$CREDENTIALS_DIRECTORY`, never as a
+variable. For that reason a variable from a secret stays refused: give the program the key as a
+secret file instead. A directory of every key has no form either, because a loaded credential
+directory becomes one file per key, named `<secret>_<key>`, not a directory at `path`.
+
+The one gap: `BindReadOnlyPaths=` from `%d` passes `systemd-analyze verify`, but has not been run
+on a live host. A user unit needs user namespaces for it.
+
+`architectures/host-secrets.yaml` is the example: a system daemon and a user daemon that read
+secrets. Its units are in `fixtures/systemd/host-secrets/build-node/`.
+
+## The life of a secret
+
+The block declares each step as a command, each with a scenario for every outcome
+(`blocks/scenarios/secrets-*.yaml`).
+
+| step | command | actor | rule |
+|---|---|---|---|
+| register a backend | `RegisterSecretBackend` | cluster operator | the cluster's store or an external vault. The vault's `address` is a locator only: the runtime that serves `secret-store` reaches the vault with credentials of its own, outside the specification |
+| create | `CreateSecret` | client | a DNS label, unique among the active secrets of its scope. The backend is named and active: there is no default backend |
+| write a value | `AddSecretVersion` | client | 1 to 65536 bytes of text. A binary value is written as base64 by its writer and decoded by its reader. A version never changes; the value is never returned |
+| grant | `GrantSecret` | client | one workload identity, one version or `latest`, as a file at an admitted path or as a variable with a variable name |
+| revoke | `RevokeSecretGrant` | client | an instance that starts after it gets nothing. A running instance keeps the value until it stops |
+| rotate | `AddSecretVersion`, then `SetVersionDeadline` on the old version | client | a grant that follows `latest` delivers the new value to every instance that starts after it. A running instance is not restarted |
+| deadline | `DisableDueVersion` | control plane | once a version's deadline has passed, the version is disabled |
+| disable | `DisableSecretVersion` | client | delivery of that version stops at once. A disabled version is never enabled again |
+| destroy a value | `DestroySecretVersion` | client | the version must be disabled first; the backend removes the value |
+| move | `MoveSecret` | client | to another active backend. The next version is written there. Old versions stay in their own backend until they are destroyed: values are never copied between backends |
+| delete | `DeleteSecret` | client | only when no active grant names the secret. The backend destroys every version's value, and the name is free again |
+| retire a backend | `RetireSecretBackend` | cluster operator | only when no active secret names it and none of its versions is left to destroy. A retired backend takes no new or moved secret |
+
+`latest` means the newest version. When the newest version is disabled, a grant that follows
+`latest` is refused. It is not served an older value.
+
+A compromised value is answered without deleting the secret:
+
+1. Write the new value (`AddSecretVersion`).
+2. Disable the compromised version (`DisableSecretVersion`).
+3. Destroy it (`DestroySecretVersion`).
+4. Restart the instances that hold the old value.
+
+## Open for the owner
+
+Three choices change the architecture. The block keeps each one as `OPEN (owner)`, with the
+options and a recommendation:
+
+- Backends: A, per cluster, registered by the operator (recommended until a scope needs its own
+  vault); B, a scope may bring its own vault.
+- Grants: A, each grant written by a client; B, derived from the secrets a revision's architecture
+  names when it applies (recommended).
+- Keys: A, one secret per key, `<secret>-<key>`; B, a version's value is a map of keys and a grant
+  names one key (recommended: a certificate and its private key rotate together).

@@ -15,7 +15,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 74] = [
+const RULES: [&str; 77] = [
     "activation_form",
     "binding_unknown_part",
     "border_without_part",
@@ -73,8 +73,11 @@ const RULES: [&str; 74] = [
     "scratch_path_form",
     "scratch_path_overlaps",
     "scratch_path_twice",
+    "secret_file_path_not_admitted",
     "secret_file_path_twice",
     "secret_file_relative",
+    "secret_key_form",
+    "secret_name_form",
     "service_form",
     "session_without_channel",
     "single_point_of_failure",

@@ -138,6 +138,7 @@ workloads, a template unit and settings passed through).
 | process, `run_as: {user: <name>}` | `system/<part>.service` with `User=<name>` |
 | `command` | `ExecStart=`, each word quoted for systemd (a placeholder of the deploying user as its specifier, every other `%` and `$` doubled; a word with a blank, a quote or a backslash in double quotes); a bare program name is looked up on systemd's fixed search path |
 | `environment` | one `Environment=` line per text variable, in document order; a variable from a secret is refused (`environment_secret_no_systemd_form`) |
+| `secrets`, `secret_files` with `key` | `LoadCredential=` from the host's credential store, `%t/credstore/<secret>[/<key>]`; a secret file also `BindReadOnlyPaths=%d/<secret>_<key>:<path>`; no value in the unit ([Secrets](../secrets.md#delivery-per-target)) |
 | shape `daemon` or `service` (or none) | `Type=exec`, `WantedBy=default.target` (user) or `multi-user.target` (system) |
 | shape `job` | `Type=oneshot`, no `[Install]`: started on demand |
 | workload of kind `snippet` (shape `job` or none) | `user/<part>.service`, `Type=oneshot`, `ExecStart=` and `Environment=` as for a process, no `[Install]`: run as the deploying user (a snippet names no user) |
@@ -163,8 +164,8 @@ workloads, a template unit and settings passed through).
 
 Refused by name: a workload of kind `service` (`container_no_systemd_form`: a container image, and
 the format gives a service no command), `agent` (`agent_no_systemd_form`), `frontend`
-(`frontend_no_systemd_form`) and `ess_system` (`ess_system_no_systemd_form`, § ESS systems); a secret (`secret_no_systemd_form`), a variable from a secret
-(`environment_secret_no_systemd_form`) and a secret file (`secret_file_no_systemd_form`), § Environment,
+(`frontend_no_systemd_form`) and `ess_system` (`ess_system_no_systemd_form`, § ESS systems); a variable from a secret
+(`environment_secret_no_systemd_form`) and a secret file without `key` (`secret_file_no_systemd_form`), § Environment,
 arguments and secret files; a scratch directory with no such path (`scratch_no_systemd_form`), §
 Scratch directories; a `resources` part (`resource_no_systemd_form`) and any other block (`block_no_systemd_form`); a process with an
 isolation other than `none` (`isolation_no_systemd_form`), without `run_as` (`run_as_unset`: a

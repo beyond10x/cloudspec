@@ -143,6 +143,11 @@ const pages: Record<string, Page> = {
     title: 'Derived runtime ports',
     lede: 'The ports a runtime must serve for an architecture, derived from the format table, and the ports each generate target serves.',
   },
+  'docs/secrets.md': {
+    slug: '/secrets',
+    title: 'Secrets',
+    lede: 'How an architecture names a secret, how each target delivers it, and the life of a secret from its backend to its deletion.',
+  },
   'docs/cli.md': {
     slug: '/cli',
     title: 'Commands',

@@ -507,7 +507,7 @@ fn a_generate_target_refuses_each_needed_port_it_does_not_serve() {
             .map(|s| s.as_str().unwrap().to_owned())
             .collect()
     };
-    assert!(!serves("systemd").contains(&"secret-store".to_owned()));
+    assert!(!serves("systemd").contains(&"images".to_owned()));
     let out = scratch("systemd").join("out");
     let run = cloudspec(&[
         "generate",
@@ -539,11 +539,7 @@ fn a_generate_target_refuses_each_needed_port_it_does_not_serve() {
         })
         .collect();
     assert!(
-        refused.contains(&("secret-store".into(), "parts.poold.environment".into())),
-        "{refused:?}"
-    );
-    assert!(
-        refused.contains(&("secret-store".into(), "parts.poold.secret_files".into())),
+        refused.contains(&("images".into(), "parts.api.image".into())),
         "{refused:?}"
     );
     for (port, _) in &refused {
