@@ -2,13 +2,15 @@
 format: aep.planning-md/3
 id: story:rule-rows-by-anchor
 kind: story
-status: proposed
+status: implemented
 title: Every rule row of the CLI reference is reached by its anchor
 relations:
 - serves: vision:cloudspec
-revision: 2
+revision: 4
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-29T15:27:37Z", actor: "human:operator", revision: 2}
+- {from: "proposed", to: "active", at: "2026-11-29T16:06:13Z", actor: "human:operator", revision: 3}
+- {from: "active", to: "implemented", at: "2026-11-29T16:06:13Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Outcome
 

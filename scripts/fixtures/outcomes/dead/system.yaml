@@ -1,0 +1,12 @@
+format: ess/37
+system: fixture
+version: v1
+
+summary: >-
+  Two commands that each declare an outcome no request reaches: the subject's own row absent
+  (exists false), which the unknown_instance outcome always answers first, once after it and once
+  ahead of it in the list.
+
+domains:
+  - fixture.shared
+  - fixture.things

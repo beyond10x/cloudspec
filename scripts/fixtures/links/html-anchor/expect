@@ -1,0 +1,7 @@
+status 1
+has docs/a.md:10: missing anchor: #in-code
+has docs/a.md:12: missing anchor: b.md#fenced
+has 5 relative links in 2 files, 2 broken
+lacks #row-one
+lacks #row-two
+lacks b.md#row-three
