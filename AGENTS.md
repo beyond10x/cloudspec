@@ -132,6 +132,7 @@ new code is written before the specification of what it implements.
   without `*.binding.yaml`, `*.contract.yaml` and `*.load.yaml`. A
   test fails when a rule has no broken file or a hand-written architecture lies under
   `fixtures/cloudspec/`. Layout and fields: `docs/layers.md` § Layout.
+- `ux/`: the UI check of the documentation site (§ Documents).
 - `fixtures/`: `agenticspec/` (input bundles with `SHA256SUMS`; a bundle copied from agenticspec
   has a `SOURCE` file with the repository and commit), `kubernetes-in/` (rendered manifests
   `translate kubernetes` reads, `<case>/`, written by hand, synthetic and neutral), `cloudspec/`
@@ -240,6 +241,21 @@ path or a field below is a change for metaspec too.
   a pull request that changes a source of the site (answer `site` of `scripts/ci-paths.sh`).
   Deployment is not set up: no workflow publishes the site and GitHub Pages is not enabled;
   publishing waits for the owner.
+- The UI of the site is checked by `ux/` (TypeScript and Playwright, the UI iteration loop):
+  `adapter.ts` names what the site must keep (viewports, themes, the parts always in view, the
+  boxes that may scroll: code blocks and the two navigation columns), `scenarios/` one page
+  scenario per sitemap page (`task ui:scenarios`) and the task cards of the screen-only user,
+  `findings/UXF-nnn.md` one record per problem with its regression asset (a test that failed
+  before the fix), `baseline.json` the ratchet, `rounds/R-nn/` the measured rounds (report, key and
+  failure shots and reviews; the contact sheets stay out of git). `task check:ui` runs the check
+  on `website/build` within 120 s, each test within 60 s, with no request beyond the local site;
+  `pages.yml` runs it after the build. A value of the ratchet made worse needs a decision id
+  (`task ui:ratchet -- --update --decision <id>`). `task ui:round` measures a round at every
+  viewport (not part of any gate).
+- A drawing on a page of the site is `cloudspec render html --embeddable`: in a frame it drops its
+  inner panes and its own heading, follows the theme of the site and sends its height, and
+  `website/src/drawing-frames.ts` sizes the frame to it, so the frame is the column wide and the
+  drawing high and only the page scrolls. A new embed uses that page with `scrolling="no"`.
 - A claim about existing code cites `file:line` or a command's output. An unknown is written as
   unknown.
 - Documents state the product in its own words. They quote no person and no session, and carry no
@@ -303,10 +319,10 @@ any other author.
   names both times, measured the same way.
 - `scripts/ci-paths.sh` is the one path list of the CI: `gate` (`.github/workflows/gate.yml`
   runs `task check` unless every changed file is planning, prose or a docs-site source:
-  `.engineering/`, `*.md` outside `scripts/`, `website/`) and `site`
+  `.engineering/`, `*.md` outside `scripts/`, `website/`, `ux/`) and `site`
   (`.github/workflows/pages.yml` builds the site when a changed file is `docs/*.md`,
-  `docs/layers/*.md`, `README.md`, `website/`, `pages.yml` or `scripts/site.sh`, or a source of
-  what the site generates: `blocks/`, `contracts/`, `architectures/` but `broken/`,
+  `docs/layers/*.md`, `README.md`, `website/`, `ux/`, `pages.yml` or `scripts/site.sh`, or a
+  source of what the site generates: `blocks/`, `contracts/`, `architectures/` but `broken/`,
   `crates/cloudspec/format/format.json`, `crates/cloudspec/src/reference.rs` or
   `crates/cloudspec/src/render/`).
   `scripts/test-ci-paths.sh` (`task check:ci-paths`) holds a case for each side of both; a new

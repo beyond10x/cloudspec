@@ -287,6 +287,9 @@ const site = withProductSite(config, {mark: 'C'});
 // <baseUrl>architectures/.
 export default {
   ...site,
+  // Sizes each embedded drawing to its page (src/drawing-frames.ts); fits tables to their column
+  // and keeps the docs sidebar in view (src/site.css).
+  clientModules: [...(site.clientModules ?? []), './src/drawing-frames.ts', './src/site.css'],
   staticDirectories: [
     ...(site.staticDirectories ?? []).map((directory) =>
       directory && path.isAbsolute(directory) ? path.relative(siteDir, directory) : directory,

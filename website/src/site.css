@@ -1,0 +1,18 @@
+/* The tables of a docs page fit their column: a long word or identifier wraps inside its cell, so no
+   table scrolls in a box of its own. */
+.markdown table :is(td, th), .markdown table :is(td, th) code { overflow-wrap: anywhere; }
+
+/* At desktop sizes the docs sidebar stays whole beside the page: it is fixed to the viewport, and the
+   footer of a docs page starts right of it, so the footer never pushes it out of view. */
+@media (min-width: 997px) {
+  html.docs-wrapper .theme-doc-sidebar-container { clip-path: none; }
+  html.docs-wrapper .theme-doc-sidebar-container > [class*='sidebarViewport_'] {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    width: var(--doc-sidebar-width);
+    height: auto;
+    max-height: none;
+  }
+  html.docs-wrapper .theme-layout-footer { margin-left: var(--doc-sidebar-width); }
+}

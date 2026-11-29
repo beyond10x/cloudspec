@@ -41,17 +41,13 @@ export default function Home(): ReactNode {
             number={landing.sections.length + 1}
             eyebrow="Drawn"
             title="An architecture, layer by layer."
-            lede={`architectures/${DRAWN}.yaml as render html draws it: a band per layer, the parts with their ports and the links between them. Drag to move it, zoom with its buttons, select a node to follow its edges.`}>
+            lede={`architectures/${DRAWN}.yaml as render html draws it: a band per layer, the parts with their ports and the links between them. Select a node to follow its edges.`}>
             <iframe
               src={drawn}
               title={`architectures/${DRAWN}.yaml, drawn by cloudspec render html`}
               loading="lazy"
-              style={{
-                width: '100%',
-                height: 720,
-                border: '1px solid rgba(127, 127, 127, 0.35)',
-                borderRadius: 8,
-              }}
+              scrolling="no"
+              style={{display: 'block', width: '100%', height: 640, border: 0}}
             />
             <p>
               <Link to="/docs/architectures">Every architecture, drawn</Link>

@@ -1,0 +1,28 @@
+/* The framed page: the steps of the documentation site's spacing scale (its --b10x-space-1..4 at a
+   16 px root), no page margins, no pane of its own, no footer (the host names the source). */
+html.embedded {
+  --embed-space-1: 5.6px;
+  --embed-space-2: 10.4px;
+  --embed-space-3: 14.4px;
+  --embed-space-4: 20px;
+}
+html.embedded, html.embedded body { overflow: hidden; background: transparent; }
+html.embedded header.top { display: block; max-width: none; padding: 0 0 var(--embed-space-3); }
+html.embedded header.top .title h1, html.embedded header.top .summary, html.embedded.followed header.top .segmented { display: none; }
+html.embedded .facts { margin: 0; }
+html.embedded main { max-width: none; padding: 0; }
+html.embedded footer { display: none; }
+html.embedded .top-grid { grid-template-columns: minmax(0, 1fr); gap: var(--embed-space-4); }
+html.embedded .side { position: static; gap: var(--embed-space-4); }
+html.embedded .section-gap { margin-top: var(--embed-space-4); }
+html.embedded .card-head { padding: var(--embed-space-3) var(--embed-space-4) 0; gap: var(--embed-space-4); }
+html.embedded .card-body { padding: var(--embed-space-2) var(--embed-space-4) var(--embed-space-4); }
+html.embedded .card-body.filter-row { padding-bottom: 0; }
+html.embedded .graph-view { max-height: none; overflow: hidden; }
+html.embedded .graph-tools { display: none !important; }
+html.embedded .table-wrap, html.embedded .table-wrap.scroll-y { max-height: none; overflow: visible; padding: var(--embed-space-1) var(--embed-space-4) var(--embed-space-2); margin: 0; }
+html.embedded .table-wrap.scroll-y thead th { position: static; }
+html.embedded table.data th, html.embedded table.data td { padding: var(--embed-space-2); white-space: normal; overflow-wrap: anywhere; }
+html.embedded table.mini th, html.embedded table.mini td { padding: var(--embed-space-1) var(--embed-space-2); }
+html.embedded table.data th:first-child, html.embedded table.data td:first-child { padding-left: 0; }
+html.embedded table.data th:last-child, html.embedded table.data td:last-child { padding-right: 0; }
