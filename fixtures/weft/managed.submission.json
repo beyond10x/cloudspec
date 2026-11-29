@@ -1,0 +1,148 @@
+{
+  "architecture": {
+    "architecture": "managed",
+    "contracts": [
+      {
+        "from": "credential_pool.contract.yaml",
+        "name": "credential_pool",
+        "version": 1
+      }
+    ],
+    "format": "cloudspec-architecture/2",
+    "parts": {
+      "gateway": {
+        "command": [
+          "/usr/bin/true",
+          "--listen",
+          "127.0.0.1:8400"
+        ],
+        "in": "workstation",
+        "isolation": "none",
+        "kind": "process",
+        "needs": [
+          {
+            "contract": "credential_pool/1",
+            "engine": "builtin",
+            "name": "sessions"
+          }
+        ],
+        "package": {
+          "kind": "process"
+        },
+        "ports": [
+          {
+            "bind": "loopback",
+            "name": "models",
+            "protocol": "http",
+            "tcp": 8400
+          }
+        ],
+        "run_as": {
+          "user": "deployer"
+        },
+        "shape": "daemon"
+      },
+      "upstream": {
+        "engine": "builtin",
+        "kind": "model_endpoint"
+      },
+      "workstation": {
+        "kind": "scope",
+        "placement": {
+          "host": "workstation"
+        }
+      }
+    },
+    "summary": "A model gateway on one host that runs neither its credential pool nor its upstream model endpoint. The gateway is a host process of shape daemon in a scope placed on the host, run as the deploying user and serving a TCP port on loopback; it needs credential_pool, which no part of the architecture provides, and the architecture needs one model endpoint, the contract part upstream. The binding (managed.binding.yaml) names the built-in service of the runtime that plays each, so generate weft maps both with source binding and writes each player on its need (fixtures/weft/managed.submission.json)."
+  },
+  "binding": {
+    "architecture": "managed",
+    "binding": "managed-a",
+    "needs": {
+      "credential_pool": {
+        "sessions": {
+          "engine": "builtin"
+        }
+      },
+      "model_endpoint": {
+        "upstream": {
+          "engine": "builtin"
+        }
+      }
+    }
+  },
+  "coverage": {
+    "format": "cloudspec-coverage/1",
+    "steps": [
+      {
+        "counts": {
+          "mapped": 8,
+          "mapped_with_loss": 0,
+          "refused": 0
+        },
+        "entries": [
+          {
+            "note": "a scope: the containment of its parts, nothing runs of it (workstation)",
+            "object": "parts.workstation",
+            "status": "mapped"
+          },
+          {
+            "note": "a scope placed on a named host or on the nodes of a pool (workstation on host workstation)",
+            "object": "parts.workstation.placement",
+            "status": "mapped",
+            "to": "cloud.workloads.DaemonSettings.node_selector weft.placement/host or weft.placement/pool"
+          },
+          {
+            "note": "a program run on its scope's host (gateway, workload kind process, shape daemon)",
+            "object": "parts.gateway",
+            "status": "mapped",
+            "to": "cloud.workloads.Workload package_kind Process, shape Daemon, isolation None"
+          },
+          {
+            "note": "a TCP port a host process serves, with its bind (loopback or all) and protocol (models, tcp 8400, bind loopback, protocol http)",
+            "object": "parts.gateway.ports[0]",
+            "status": "mapped",
+            "to": "cloud.workloads.Workload.ports: a ServedPort weft observes on the node"
+          },
+          {
+            "note": "the argv of a host process (3 words)",
+            "object": "parts.gateway.command",
+            "status": "mapped",
+            "to": "cloud.workloads.Process.command"
+          },
+          {
+            "note": "the host user a host process runs as: the deployer (gateway as deployer)",
+            "object": "parts.gateway.run_as",
+            "status": "mapped",
+            "to": "cloud.workloads.Workload.run_as"
+          },
+          {
+            "note": "credential_pool name sessions: played by builtin, which the binding names (needs.credential_pool.sessions.engine), a built-in service of the runtime or an engine; the submission writes it on the need as engine",
+            "object": "parts.gateway.needs[0]",
+            "source": "binding",
+            "status": "mapped",
+            "to": "parts.gateway.needs[0].engine"
+          },
+          {
+            "note": "contract part upstream on model_endpoint: played by builtin, which the binding names (needs.model_endpoint.upstream.engine), a built-in service of the runtime or an engine; the submission writes it on the part as engine",
+            "object": "parts.upstream",
+            "source": "binding",
+            "status": "mapped",
+            "to": "parts.upstream.engine"
+          }
+        ],
+        "source": {
+          "digest": "sha256:0f4b7741327f5d4e728b9893d5a9fe76d2b1331a9f218751e9c1c6fd288efb2d",
+          "format": "cloudspec-architecture/2"
+        },
+        "status": "mapped",
+        "step": "generate weft"
+      }
+    ]
+  },
+  "digests": {
+    "architecture": "sha256:0f4b7741327f5d4e728b9893d5a9fe76d2b1331a9f218751e9c1c6fd288efb2d",
+    "binding": "sha256:6718ccd720ca492f2f07debe1943e5a302f2c991da7bca3eb7746ab77b830a59"
+  },
+  "format": "cloudspec-weft-submission/1"
+}

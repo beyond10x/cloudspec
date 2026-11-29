@@ -44,10 +44,14 @@ hand for an architecture; they are derived from it, construct by construct.
   `ports.yaml`): a target serves a port when its generator gives the constructs that need it a
   form, mapped or mapped with loss, the work left to the place the target runs or to the binding
   where its coverage says so (a cluster makes the nodes of a pool; the binding names the engine
-  of a contract need). Its coverage refuses each needed port it does not serve as
-  `port_not_served`, an entry with the port in `port` and the object `parts.<part>.<field>` (a
-  link at `links[<i>].to`) that needs it; a target that writes one scope refuses for that scope's
-  parts and links only.
+  of a contract need). All three serve `managed-services`: `generate weft` maps a contract part,
+  and a contract need no part provides, to the player the binding names
+  (`needs.<contract>.<name>.engine`, a built-in service of the runtime or an engine; `source:
+  binding`), and refuses one no binding names a player for as `contract_unbound`
+  ([11. Weft submission](translation.md#11-weft-submission)). A target's coverage refuses each
+  needed port it does not serve as `port_not_served`, an entry with the port in `port` and the
+  object `parts.<part>.<field>` (a link at `links[<i>].to`) that needs it; a target that writes
+  one scope refuses for that scope's parts and links only.
 
 ## Level steps
 
