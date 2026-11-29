@@ -1,5 +1,10 @@
 //! `cloudspec reference`: the building-block reference of the documentation site, one Markdown
-//! page per layer and an index, generated so that it never disagrees with `blocks/`.
+//! page per layer and an index, generated so that it never disagrees with `blocks/`. No page holds
+//! more than [`PAGE_BOUND`] elements (as the site renders its Markdown, [`elements`]): a layer
+//! that would is written as several pages, its entries packed in order, an entry larger than one
+//! page split between its blocks (a table between its rows), each later page repeating the
+//! headings it continues. The first page keeps the layer's file and route; page `k` is
+//! `<N>-<layer>-<k>.md`.
 //!
 //! The inputs are the compiled blocks (`ess specify compile --format json`), the blocks directory
 //! itself (the layer of a domain is the number of the directory its file lies in,
@@ -20,7 +25,13 @@ use std::process::ExitCode;
 use serde_json::Value as Json;
 use serde_norway::Value as Yaml;
 
-const USAGE: &str = "usage: cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json> --out <dir> [--source-base <url>]";
+const USAGE: &str = "usage: cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json> --out <dir> [--source-base <url>] [--page-bound <elements>]";
+
+/// The most elements one page of the reference holds, as [`elements`] counts them. The time the UI
+/// check of the site takes for a page grows with its elements (axe reads each node, and the layout
+/// checks walk them), so a page that kept growing with `blocks/` made the check slower with each
+/// block; bounded, a new block adds a page instead.
+pub const PAGE_BOUND: usize = 4000;
 
 /// One page: a layer by its number, the name of its directory and what it holds.
 struct Layer {
@@ -61,6 +72,12 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
         need("--out")?,
     );
     let base = crate::flag(args, "--source-base");
+    let bound = match crate::flag(args, "--page-bound") {
+        Some(b) => b
+            .parse::<usize>()
+            .map_err(|_| format!("{USAGE} (--page-bound takes a number of elements, not {b})"))?,
+        None => PAGE_BOUND,
+    };
     let ir = crate::read_json(&ir_path)?;
     let format = crate::read_json(&format_path)?;
     let mut refusals = Vec::new();
@@ -111,24 +128,421 @@ pub fn cmd(args: &[String]) -> Result<ExitCode, String> {
     }
     let out = Path::new(&out);
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let actors = actors(&ir);
     let page = Page {
         ir: &ir,
         system: &system,
         base: base.as_deref(),
-        actors: actors(&ir),
+        actors: &actors,
+        own: None,
     };
     let write = |name: &str, text: String| {
         let path = out.join(name);
         std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))
     };
-    write("index.md", index(&layers, &homes, &ir))?;
-    for (i, layer) in layers.iter().enumerate() {
-        write(
-            &format!("{}.md", layer.dir),
-            page.layer(layer, i + 1, &homes),
-        )?;
+    let sheets: Vec<Vec<Sheet>> = layers
+        .iter()
+        .map(|layer| page.sheets(layer, &homes, bound))
+        .collect();
+    write("index.md", index(&layers, &sheets, &homes))?;
+    let mut position = 0;
+    for (layer, sheets) in layers.iter().zip(&sheets) {
+        for (k, sheet) in sheets.iter().enumerate() {
+            position += 1;
+            let text = page.render(layer, sheet, position, (k + 1, sheets.len()));
+            write(&sheet.file, text)?;
+        }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// One page of a layer: its file and route, its title, the entries it holds and its Markdown blocks
+/// (the title heading first).
+struct Sheet {
+    /// `5-workloads.md`, `5-workloads-2.md`.
+    file: String,
+    title: String,
+    held: Vec<Held>,
+    blocks: Vec<String>,
+}
+
+/// An entry as a page holds it: its home (`<domain>` or `contract:<name>`), its label in links (a
+/// contract in code), the anchor of its heading, and which part of it the page holds when it
+/// spans pages (`(k, n)`).
+struct Held {
+    home: String,
+    label: String,
+    anchor: String,
+    part: Option<(usize, usize)>,
+}
+
+/// A contract or a block of a layer, rendered: its home, label, anchor and Markdown.
+struct Entry {
+    home: String,
+    label: String,
+    anchor: String,
+    text: String,
+}
+
+/// A page being packed: its blocks, its elements, and the entries it holds by index.
+struct Packed {
+    blocks: Vec<String>,
+    weight: usize,
+    held: Vec<usize>,
+}
+
+impl Packed {
+    /// A page that holds only its head: the blocks every page of the layer starts with.
+    fn new(head: &[String]) -> Self {
+        Packed {
+            weight: head.iter().map(|b| elements(b)).sum(),
+            blocks: head.to_vec(),
+            held: Vec::new(),
+        }
+    }
+
+    fn add(&mut self, entry: usize, block: String, weight: usize) {
+        if self.held.last() != Some(&entry) {
+            self.held.push(entry);
+        }
+        self.blocks.push(block);
+        self.weight += weight;
+    }
+}
+
+/// The blocks of a rendered entry: its headings, paragraphs and tables, without the blank lines
+/// between them.
+fn blocks(text: &str) -> Vec<String> {
+    text.split("\n\n")
+        .map(|b| b.trim_matches('\n'))
+        .filter(|b| !b.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The paragraph that opens page `k` of a layer of `n` pages: a link to every entry of the layer,
+/// on the page that holds its heading (`homes`, its file and page index), in the layer's order.
+fn guide(entries: &[Entry], homes: &[(&str, usize)], n: usize, k: usize) -> String {
+    let links: Vec<String> = entries
+        .iter()
+        .zip(homes)
+        .map(|(e, &(file, page))| match page == k {
+            true => format!("[{}](#{})", e.label, e.anchor),
+            false => format!("[{}]({file}#{})", e.label, e.anchor),
+        })
+        .collect();
+    format!("The {n} pages of this layer hold {}.", links.join(", "))
+}
+
+/// The level of a heading block (`## x` is 2), or none for another block.
+fn level(block: &str) -> Option<usize> {
+    let n = block.chars().take_while(|c| *c == '#').count();
+    (n > 0 && block[n..].starts_with(' ')).then_some(n)
+}
+
+/// The entries of a layer packed in order into pages of at most `bound` elements, each page filled
+/// before the next starts, so a layer takes as few pages as its size needs. An entry that does not
+/// fit on the rest of a page is split between its blocks, a heading kept with the block after it
+/// and a table split between its rows, and each later page repeats the headings it continues (the
+/// entry's, its section's, its entity's). Each page starts with the blocks of `head`, which count
+/// against its bound.
+fn pack(entries: &[Entry], bound: usize, head: &[String]) -> Vec<Packed> {
+    let mut pages = vec![Packed::new(head)];
+    for (i, entry) in entries.iter().enumerate() {
+        let parts = blocks(&entry.text);
+        let weights: Vec<usize> = parts.iter().map(|b| elements(b)).collect();
+        let total: usize = weights.iter().sum();
+        let page = pages.last_mut().unwrap();
+        if page.weight + total <= bound {
+            for (b, w) in parts.into_iter().zip(weights) {
+                page.add(i, b, w);
+            }
+            continue;
+        }
+        split(&mut pages, i, &parts, bound, head);
+    }
+    pages
+}
+
+/// An entry larger than a page, split over pages from the last one on ([`pack`]).
+fn split(pages: &mut Vec<Packed>, entry: usize, parts: &[String], bound: usize, head: &[String]) {
+    // The open headings, outermost first, as (level, block).
+    let mut open: Vec<(usize, String)> = Vec::new();
+    let mut groups: Vec<Vec<String>> = Vec::new();
+    let mut heads: Vec<String> = Vec::new();
+    for b in parts {
+        heads.push(b.clone());
+        if level(b).is_none() {
+            groups.push(std::mem::take(&mut heads));
+        }
+    }
+    if !heads.is_empty() {
+        groups.push(heads);
+    }
+    // A new page that continues the entry, with the headings it continues.
+    let turn = |pages: &mut Vec<Packed>, repeat: &[(usize, String)]| {
+        let mut page = Packed::new(head);
+        for (_, h) in repeat {
+            page.add(entry, h.clone(), elements(h));
+        }
+        pages.push(page);
+    };
+    // A page holds more of the entry than the headings it repeats.
+    let fresh = |page: &Packed, repeat: usize| page.blocks.len() <= head.len() + repeat;
+    for group in groups {
+        let first = level(&group[0]);
+        let outer: Vec<(usize, String)> = open
+            .iter()
+            .filter(|(l, _)| first.is_none_or(|f| *l < f))
+            .cloned()
+            .collect();
+        let mut inner = outer.clone();
+        for h in group.iter().filter(|b| level(b).is_some()) {
+            let l = level(h).unwrap_or(0);
+            inner.retain(|(x, _)| *x < l);
+            inner.push((l, h.clone()));
+        }
+        let weight: usize = group.iter().map(|b| elements(b)).sum();
+        let last = group.last().unwrap();
+        // What of the group must stand on one page: all of it, or for a table its headings, its
+        // header and its first row, the rest of its rows going on on the pages after.
+        let least = match last.lines().collect::<Vec<_>>().as_slice() {
+            [head, rule, first, _, ..] if last.starts_with('|') => {
+                let heads: usize = group[..group.len() - 1].iter().map(|b| elements(b)).sum();
+                heads + elements(&format!("{head}\n{rule}\n{first}"))
+            }
+            _ => weight,
+        };
+        if pages.last().unwrap().weight + least > bound
+            && !fresh(pages.last().unwrap(), outer.len())
+        {
+            turn(pages, &outer);
+        }
+        if pages.last().unwrap().weight + weight <= bound || !last.starts_with('|') {
+            for b in &group {
+                pages.last_mut().unwrap().add(entry, b.clone(), elements(b));
+            }
+        } else {
+            // A table longer than the rest of the page: its rows go on, under its header, on the
+            // pages after it.
+            for b in &group[..group.len() - 1] {
+                pages.last_mut().unwrap().add(entry, b.clone(), elements(b));
+            }
+            let lines: Vec<&str> = last.lines().collect();
+            let head = format!("{}\n{}", lines[0], lines.get(1).unwrap_or(&""));
+            let base = elements(&head);
+            let mut rows: Vec<&str> = Vec::new();
+            let mut weight = base;
+            for row in &lines[2..] {
+                let w = elements(&format!("{head}\n{row}")) - base;
+                if pages.last().unwrap().weight + weight + w > bound && !rows.is_empty() {
+                    let table = format!("{head}\n{}", rows.join("\n"));
+                    pages.last_mut().unwrap().add(entry, table, weight);
+                    turn(pages, &inner);
+                    rows.clear();
+                    weight = base;
+                }
+                rows.push(row);
+                weight += w;
+            }
+            let table = format!("{head}\n{}", rows.join("\n"));
+            pages.last_mut().unwrap().add(entry, table, weight);
+        }
+        open = inner;
+    }
+}
+
+/// The elements the site renders for a page's Markdown: a heading with its anchor link (2), a
+/// paragraph (1), a table with its wrapper, head, body and the hidden note the docs theme puts
+/// beside it (5), each row (1) and each cell (1); inside a heading, a paragraph or a cell each code
+/// span (1) and each link (1), and in a cell each break point the site puts into a name (a `<wbr>`,
+/// `website/src/rehype-table-breaks.ts`). Front matter counts nothing.
+pub fn elements(markdown: &str) -> usize {
+    let body = markdown
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.split_once("\n---\n"))
+        .map_or(markdown, |(_, body)| body);
+    let mut n = 0;
+    for block in body.split("\n\n").map(str::trim).filter(|b| !b.is_empty()) {
+        if let Some(heading) = block.strip_prefix('#') {
+            n += 2 + inline(heading.trim_start_matches('#').trim(), false);
+        } else if block.starts_with('|') {
+            n += 5;
+            for (i, line) in block.lines().enumerate() {
+                if i == 1 {
+                    continue;
+                }
+                n += 1;
+                for cell in cells(line) {
+                    n += 1 + inline(&cell, true);
+                }
+            }
+        } else {
+            n += 1 + inline(block, false);
+        }
+    }
+    n
+}
+
+/// The cells of a table row; `\|` is a `|` inside a cell.
+fn cells(line: &str) -> Vec<String> {
+    let inner = line.trim().trim_start_matches('|');
+    let inner = inner.strip_suffix('|').unwrap_or(inner);
+    let mut out = vec![String::new()];
+    let mut chars = inner.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if chars.peek() == Some(&'|') => {
+                if let Some(cell) = out.last_mut() {
+                    cell.push_str("\\|");
+                }
+                chars.next();
+            }
+            '|' => out.push(String::new()),
+            _ => {
+                if let Some(cell) = out.last_mut() {
+                    cell.push(c);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The elements inside one heading, paragraph or cell: its code spans and links and, in a cell,
+/// the break points of its text.
+fn inline(text: &str, cell: bool) -> usize {
+    let chars: Vec<char> = text.chars().collect();
+    let mut n = 0;
+    let mut plain = String::new();
+    let flush = |plain: &mut String, n: &mut usize| {
+        if cell {
+            let s = plain
+                .replace("\\|", "|")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">");
+            *n += s.split_whitespace().map(breaks).sum::<usize>();
+        }
+        plain.clear();
+    };
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            '`' => {
+                let run = chars[i..].iter().take_while(|c| **c == '`').count();
+                let start = i + run;
+                let mut j = start;
+                let mut end = None;
+                while j < chars.len() {
+                    if chars[j] == '`' {
+                        let k = chars[j..].iter().take_while(|c| **c == '`').count();
+                        if k == run {
+                            end = Some(j);
+                            break;
+                        }
+                        j += k;
+                    } else {
+                        j += 1;
+                    }
+                }
+                let Some(end) = end else {
+                    plain.extend(&chars[i..start]);
+                    i = start;
+                    continue;
+                };
+                flush(&mut plain, &mut n);
+                let code: String = chars[start..end].iter().collect();
+                let code = if run > 1 {
+                    code.trim().to_owned()
+                } else {
+                    code
+                };
+                n += 1;
+                if cell {
+                    n += code
+                        .replace("\\|", "|")
+                        .split_whitespace()
+                        .map(breaks)
+                        .sum::<usize>();
+                }
+                i = end + run;
+            }
+            '[' => {
+                let rest: String = chars[i..].iter().collect();
+                let link = rest
+                    .find("](")
+                    .and_then(|m| rest[m..].find(')').map(|e| (m, m + e)));
+                match link {
+                    Some((mid, close)) => {
+                        flush(&mut plain, &mut n);
+                        n += 1 + inline(&rest[1..mid], cell);
+                        i += rest[..=close].chars().count();
+                    }
+                    None => {
+                        plain.push('[');
+                        i += 1;
+                    }
+                }
+            }
+            c => {
+                plain.push(c);
+                i += 1;
+            }
+        }
+    }
+    flush(&mut plain, &mut n);
+    n
+}
+
+/// The break points the site puts into a word of a table cell: before an inner run of dots, after
+/// a run of `_`, `/`, `:` or `-`, between a lower-case letter or digit and an upper-case letter,
+/// and every 8 characters of a run of 16 or more hex digits (`breakPoints` of
+/// `website/src/rehype-table-breaks.ts`).
+fn breaks(word: &str) -> usize {
+    let c: Vec<char> = word.chars().collect();
+    let word_char = |x: char| x.is_ascii_alphanumeric() || x == '_';
+    let mut at = std::collections::BTreeSet::new();
+    let mut i = 0;
+    while i < c.len() {
+        if c[i] == '.' {
+            let s = i;
+            while i < c.len() && c[i] == '.' {
+                i += 1;
+            }
+            if i < c.len() && word_char(c[i]) {
+                at.insert(s);
+            }
+        } else if matches!(c[i], '_' | '/' | ':' | '-') {
+            while i < c.len() && matches!(c[i], '_' | '/' | ':' | '-') {
+                i += 1;
+            }
+            at.insert(i);
+        } else {
+            i += 1;
+        }
+    }
+    for k in 1..c.len() {
+        if (c[k - 1].is_ascii_lowercase() || c[k - 1].is_ascii_digit()) && c[k].is_ascii_uppercase()
+        {
+            at.insert(k);
+        }
+    }
+    let hex = |x: char| x.is_ascii_digit() || ('a'..='f').contains(&x);
+    let mut k = 0;
+    while k < c.len() {
+        if hex(c[k]) {
+            let s = k;
+            while k < c.len() && hex(c[k]) {
+                k += 1;
+            }
+            for off in (8..k - s).step_by(8).filter(|_| k - s >= 16) {
+                at.insert(s + off);
+            }
+        } else {
+            k += 1;
+        }
+    }
+    at.into_iter().filter(|&p| p > 0 && p < c.len()).count()
 }
 
 /// The numbered directories of the blocks directory, in layer order, each with its domains.
@@ -419,38 +833,27 @@ fn heading(ir: &Json, domain: &str) -> (String, String) {
     (h, a)
 }
 
-/// The page and anchor of each block's entry, by home (`<domain>` or `contract:<name>`).
-fn places(layers: &[Layer], ir: &Json) -> BTreeMap<String, (String, String, u32)> {
+/// The link to each block's entry, on the page that holds its heading, and its layer, by home
+/// (`<domain>` or `contract:<name>`).
+fn places(layers: &[Layer], sheets: &[Vec<Sheet>]) -> BTreeMap<String, (String, u32)> {
     let mut out = BTreeMap::new();
-    for layer in layers {
-        let page = format!("{}.md", layer.dir);
-        for c in &layer.contracts {
-            out.insert(
-                format!("contract:{}", c.name),
-                (
-                    page.clone(),
-                    format!("[`{}`]({page}#{})", c.name, anchor(&c.name)),
-                    layer.number,
-                ),
-            );
-        }
-        for (domain, _) in &layer.domains {
-            let (h, a) = heading(ir, domain);
-            out.insert(
-                domain.clone(),
-                (page.clone(), format!("[{h}]({page}#{a})"), layer.number),
-            );
+    for (layer, sheets) in layers.iter().zip(sheets) {
+        for s in sheets {
+            for h in s.held.iter().filter(|h| h.part.is_none_or(|(i, _)| i == 1)) {
+                let link = format!("[{}]({}#{})", h.label, s.file, h.anchor);
+                out.insert(h.home.clone(), (link, layer.number));
+            }
         }
     }
     out
 }
 
-fn index(layers: &[Layer], homes: &BTreeMap<String, Vec<Kinds>>, ir: &Json) -> String {
+fn index(layers: &[Layer], sheets: &[Vec<Sheet>], homes: &BTreeMap<String, Vec<Kinds>>) -> String {
     let mut out = front(
         "Building blocks",
         "/blocks",
         0,
-        "Every block of blocks/ and every contract of contracts/, one page per layer, generated from the compiled blocks.",
+        "Every block of blocks/ and every contract of contracts/, one page per layer and more for a large one, generated from the compiled blocks.",
         None,
     );
     out.push_str("# Building blocks\n\n");
@@ -461,24 +864,22 @@ fn index(layers: &[Layer], homes: &BTreeMap<String, Vec<Kinds>>, ir: &Json) -> S
          `cloudspec reference` from the output of `ess specify compile`, the contract documents \
          and `crates/cloudspec/format/format.json`, so they never disagree with `blocks/`.\n\n",
     );
-    let places = places(layers, ir);
+    let places = places(layers, sheets);
     out.push_str("| layer | blocks |\n|---|---|\n");
-    for layer in layers {
-        let page = format!("{}.md", layer.dir);
+    for (layer, sheets) in layers.iter().zip(sheets) {
         let mut items: Vec<&str> = Vec::new();
         for c in &layer.contracts {
-            items.push(&places[&format!("contract:{}", c.name)].1);
+            items.push(&places[&format!("contract:{}", c.name)].0);
         }
         for (domain, _) in &layer.domains {
-            items.push(&places[domain].1);
+            items.push(&places[domain].0);
         }
-        // The link names the page by its title, apart from the format page of the layer.
-        let _ = writeln!(
-            out,
-            "| [{} blocks]({page}) | {} |",
-            title(layer),
-            items.join(", ")
-        );
+        // Each link names its page by its title, apart from the format page of the layer.
+        let pages: Vec<String> = sheets
+            .iter()
+            .map(|s| format!("[{}]({})", s.title, s.file))
+            .collect();
+        let _ = writeln!(out, "| {} | {} |", pages.join(", "), items.join(", "));
     }
     out.push_str("\n## Kinds\n\nThe block of each kind a part of an architecture names.\n\n");
     out.push_str("| kind | block |\n|---|---|\n");
@@ -492,22 +893,41 @@ fn index(layers: &[Layer], homes: &BTreeMap<String, Vec<Kinds>>, ir: &Json) -> S
     }
     kinds.sort();
     for (kind, home) in kinds {
-        let (_, link, number) = &places[home];
+        let (link, number) = &places[home];
         let _ = writeln!(out, "| {} | {link}, layer {number} |", code(kind));
     }
     out
 }
 
+#[derive(Clone, Copy)]
 struct Page<'a> {
     ir: &'a Json,
     system: &'a str,
     base: Option<&'a str>,
-    actors: BTreeMap<String, Vec<String>>,
+    actors: &'a BTreeMap<String, Vec<String>>,
+    /// The domain of the block whose entry is being written, which its heading names.
+    own: Option<&'a str>,
 }
 
 impl Page<'_> {
-    /// A name without the system's prefix: `cloud.scope.Scope` is `scope.Scope`.
+    /// A name without the system's prefix, and inside the entry of its own block without the
+    /// block's domain either: `cloud.scope.Scope` is `scope.Scope`, and `Scope` in the entry of
+    /// `cloud.scope`. The entry names its domain above its tables, so repeating it before each
+    /// name of the block only adds text and a break point (an element) to each cell.
     fn short<'n>(&self, name: &'n str) -> &'n str {
+        if let Some(own) = self
+            .own
+            .and_then(|d| name.strip_prefix(d))
+            .and_then(|n| n.strip_prefix('.'))
+        {
+            return own;
+        }
+        self.named(name)
+    }
+
+    /// A name without the system's prefix only: `cloud.scope.Scope` is `scope.Scope`. Headings
+    /// keep it, so their anchors do not change.
+    fn named<'n>(&self, name: &'n str) -> &'n str {
         name.strip_prefix(self.system)
             .and_then(|n| n.strip_prefix('.'))
             .unwrap_or(name)
@@ -558,14 +978,125 @@ impl Page<'_> {
         }
     }
 
-    fn layer(
+    /// The entries of a layer, its contracts first, then its blocks in file order, each rendered.
+    fn entries(&self, layer: &Layer, homes: &BTreeMap<String, Vec<Kinds>>) -> Vec<Entry> {
+        let mut out = Vec::new();
+        for c in &layer.contracts {
+            let mut text = String::new();
+            self.contract(&mut text, c, homes.get(&format!("contract:{}", c.name)));
+            out.push(Entry {
+                home: format!("contract:{}", c.name),
+                label: format!("`{}`", c.name),
+                anchor: anchor(&c.name),
+                text,
+            });
+        }
+        for (domain, file) in &layer.domains {
+            let mut text = String::new();
+            let own = Page {
+                own: Some(domain),
+                ..*self
+            };
+            own.block(&mut text, domain, file, homes.get(domain));
+            let (h, a) = heading(self.ir, domain);
+            out.push(Entry {
+                home: domain.clone(),
+                label: h.clone(),
+                anchor: a,
+                text,
+            });
+        }
+        out
+    }
+
+    /// The pages of a layer, each of at most `bound` elements ([`pack`]): the first keeps the
+    /// layer's file and title, page `k` is `<dir>-<k>.md`, titled `<title>, part <k>`. Each page
+    /// of a layer with more than one starts with a paragraph that links every entry of the layer
+    /// on the page that holds its heading ([`guide`]), so a reader on any page goes to any block
+    /// in one click; its elements count against the bound.
+    fn sheets(
         &self,
         layer: &Layer,
-        position: usize,
         homes: &BTreeMap<String, Vec<Kinds>>,
-    ) -> String {
+        bound: usize,
+    ) -> Vec<Sheet> {
         // The page is told apart from the format page of its layer, which carries the layer's name.
         let t = format!("{} blocks", title(layer));
+        let heading = format!("# {t}");
+        let entries = self.entries(layer, homes);
+        let mut packed = pack(&entries, bound, std::slice::from_ref(&heading));
+        if packed.len() > 1 {
+            // The links of the guide count the same elements whatever page they name.
+            let any = vec![("", 0); entries.len()];
+            let head = [heading.clone(), guide(&entries, &any, packed.len(), 0)];
+            packed = pack(&entries, bound, &head);
+        }
+        let n = packed.len();
+        let files: Vec<String> = (0..n)
+            .map(|k| match k {
+                0 => format!("{}.md", layer.dir),
+                _ => format!("{}-{}.md", layer.dir, k + 1),
+            })
+            .collect();
+        // How many pages each entry spans, and the page that holds its heading (its first).
+        let mut spans = vec![0usize; entries.len()];
+        let mut first = vec![0usize; entries.len()];
+        for (k, p) in packed.iter().enumerate() {
+            for &i in &p.held {
+                if spans[i] == 0 {
+                    first[i] = k;
+                }
+                spans[i] += 1;
+            }
+        }
+        let homes: Vec<(&str, usize)> = first.iter().map(|&k| (files[k].as_str(), k)).collect();
+        let mut seen = vec![0usize; entries.len()];
+        packed
+            .into_iter()
+            .enumerate()
+            .map(|(k, p)| {
+                let title = match k {
+                    0 => t.clone(),
+                    _ => format!("{t}, part {}", k + 1),
+                };
+                let held = p
+                    .held
+                    .iter()
+                    .map(|&i| {
+                        seen[i] += 1;
+                        let e = &entries[i];
+                        Held {
+                            home: e.home.clone(),
+                            label: e.label.clone(),
+                            anchor: e.anchor.clone(),
+                            part: (spans[i] > 1).then_some((seen[i], spans[i])),
+                        }
+                    })
+                    .collect();
+                let mut blocks = p.blocks;
+                blocks[0] = format!("# {title}");
+                if n > 1 {
+                    blocks[1] = guide(&entries, &homes, n, k);
+                }
+                Sheet {
+                    file: files[k].clone(),
+                    title,
+                    held,
+                    blocks,
+                }
+            })
+            .collect()
+    }
+
+    /// The Markdown of one page of a layer: its front matter, then its blocks. The lede of a later
+    /// page says which part of the layer it is.
+    fn render(
+        &self,
+        layer: &Layer,
+        sheet: &Sheet,
+        position: usize,
+        part: (usize, usize),
+    ) -> String {
         let source = if layer.domains.is_empty() {
             "contracts".to_owned()
         } else {
@@ -582,23 +1113,28 @@ impl Page<'_> {
             _ => "The blocks",
         };
         // The lede says once what the page holds and where it comes from; no paragraph repeats it.
-        let mut out = front(
-            &t,
-            &format!("/blocks/{}", layer.dir),
-            position,
-            &format!(
+        let (k, n) = part;
+        let lede = if k == 1 {
+            format!(
                 "{what} of layer {}, generated from {shown} by cloudspec reference; the layer and \
                  what it may depend on are in the stack of the architecture format.",
                 layer.number
-            ),
-            Some((&shown, url)),
-        );
-        let _ = writeln!(out, "# {t}\n");
-        for c in &layer.contracts {
-            self.contract(&mut out, c, homes.get(&format!("contract:{}", c.name)));
-        }
-        for (domain, file) in &layer.domains {
-            self.block(&mut out, domain, file, homes.get(domain));
+            )
+        } else {
+            format!(
+                "Part {k} of {n} of the reference of layer {}, generated from {shown} by \
+                 cloudspec reference.",
+                layer.number
+            )
+        };
+        let slug = match k {
+            1 => format!("/blocks/{}", layer.dir),
+            _ => format!("/blocks/{}-{k}", layer.dir),
+        };
+        let mut out = front(&sheet.title, &slug, position, &lede, Some((&shown, url)));
+        for b in &sheet.blocks {
+            out.push_str(b);
+            out.push_str("\n\n");
         }
         out
     }
@@ -888,29 +1424,23 @@ impl Page<'_> {
     }
 
     fn entity(&self, out: &mut String, name: &str, e: &Json) {
-        let _ = writeln!(out, "#### {}\n", code(self.short(name)));
+        let _ = writeln!(out, "#### {}\n", code(self.named(name)));
         if let Some(s) = e["naming"]["summary"].as_str() {
             let _ = writeln!(out, "{}\n", text(s));
         }
-        out.push_str("| field | type |\n|---|---|\n");
+        // The fields as `name: type`, one code span each, as a command's input and an event's fields
+        // are written: one element a field, where a table row of two cells takes about eight.
         let id = &e["identity"];
+        let mut fields: Vec<String> = Vec::new();
         if let Some(n) = id["name"].as_str() {
-            let _ = writeln!(
-                out,
-                "| {} (identity) | {} |",
-                code(n),
-                self.ty(&id["type_ref"])
-            );
+            fields.push(format!("{} (identity)", self.pair(n, &id["type_ref"])));
         }
         for f in e["fields"].as_array().into_iter().flatten() {
-            let _ = writeln!(
-                out,
-                "| {} | {} |",
-                code(f["name"].as_str().unwrap_or_default()),
-                self.ty(&f["type_ref"])
-            );
+            fields.push(self.pair(f["name"].as_str().unwrap_or_default(), &f["type_ref"]));
         }
-        out.push('\n');
+        if !fields.is_empty() {
+            let _ = writeln!(out, "Fields: {}.\n", fields.join(", "));
+        }
         let relations: Vec<String> = e["relations"]
             .as_array()
             .into_iter()
@@ -961,23 +1491,24 @@ impl Page<'_> {
             .flatten()
             .collect::<Vec<_>>();
         if !moves.is_empty() {
-            out.push_str("| move | from | to |\n|---|---|---|\n");
-            for m in moves {
-                let from: Vec<&str> = m["from"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Json::as_str)
-                    .collect();
-                let _ = writeln!(
-                    out,
-                    "| {} | {} | {} |",
-                    code(m["name"].as_str().unwrap_or_default()),
-                    codes(&from),
-                    code(m["to"].as_str().unwrap_or_default())
-                );
-            }
-            out.push('\n');
+            let moves: Vec<String> = moves
+                .into_iter()
+                .map(|m| {
+                    let from: Vec<&str> = m["from"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Json::as_str)
+                        .collect();
+                    format!(
+                        "{} from {} to {}",
+                        code(m["name"].as_str().unwrap_or_default()),
+                        codes(&from),
+                        code(m["to"].as_str().unwrap_or_default())
+                    )
+                })
+                .collect();
+            let _ = writeln!(out, "Moves: {}.\n", moves.join("; "));
         }
     }
 

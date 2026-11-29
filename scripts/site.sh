@@ -3,7 +3,8 @@
 # .github/workflows/pages.yml do: first make the pages and files the site does not read in place,
 # then build it with Docusaurus. A broken link or anchor fails the build.
 #
-#   website/generated/blocks/      the building-block reference, one page per layer and an index:
+#   website/generated/blocks/      the building-block reference, one page per layer (a layer over
+#                                  PAGE_BOUND elements takes more) and an index:
 #                                  cloudspec reference over the compiled blocks/ (ess specify
 #                                  compile), contracts/ and crates/cloudspec/format/format.json
 #   website/generated/static/architectures/<name>.html

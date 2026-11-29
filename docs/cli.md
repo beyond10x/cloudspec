@@ -29,7 +29,7 @@ cloudspec compare --measured <snapshot> --simulated <simulate.json> [--tolerance
 cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
 cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>
 cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json>
-    --out <dir> [--source-base <url>]
+    --out <dir> [--source-base <url>] [--page-bound <elements>]
 ```
 
 Build it as [Getting started](getting-started.md) shows; the examples below run it with
@@ -519,12 +519,15 @@ a kind name that two blocks give. Contributors run it through `task format` afte
 
 ```text
 cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json>
-    --out <dir> [--source-base <url>]
+    --out <dir> [--source-base <url>] [--page-bound <elements>]
 ```
 
 Writes the building-block reference of the documentation site (its section Building blocks)
 into `--out`: one Markdown page per layer directory of `--blocks` (`<N>-<layer>.md`) and
-`index.md`. Each block lists the kinds an
+`index.md`. No page holds more than `--page-bound` elements (default 4000, counted as the site
+renders the Markdown): a larger layer fills `<N>-<layer>.md`, then `<N>-<layer>-2.md` and on, an
+entry split between its blocks with its headings repeated, and each of its pages opens with links
+to every block of the layer. Each block lists the kinds an
 architecture names it by, with their fields (from the format table), its actors, its entities with
 fields and types, lifecycle states and moves, its commands with actor and outcomes, its events,
 types and views (from the compiled blocks, `ess specify compile --format json`). Each contract of
