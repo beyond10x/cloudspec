@@ -58,8 +58,8 @@
 //! - `service_form`: a part's `service` figures of another form, in `service.rs`;
 //! - with `--binding <file>`, the rules that read a binding (`binding_unknown_part`,
 //!   `certificate_missing`, `session_without_channel`, and on its `programs`
-//!   `program_part_kind`, `program_command_empty`, `program_file_relative`,
-//!   `program_given_twice`), in `binding.rs`; without it they do not
+//!   `program_part_kind`, `program_command_empty`, `program_environment_name`,
+//!   `program_file_relative`, `program_given_twice`), in `binding.rs`; without it they do not
 //!   run and the report lists them in `not_run`;
 //! - with `--known <file>`, a list of accepted violations each report is held to: a listed
 //!   finding is `known`, a listed entry no longer found `stale` (`known.rs`);
@@ -108,7 +108,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 86] = [
+pub const RULES: [&str; 87] = [
     "format_retired",
     "part_block_removed",
     "unknown_block",
@@ -193,6 +193,7 @@ pub const RULES: [&str; 86] = [
     "certificate_missing",
     "program_part_kind",
     "program_command_empty",
+    "program_environment_name",
     "program_file_relative",
     "program_given_twice",
 ];

@@ -4,8 +4,9 @@
 //! weft runs a cloudspec specification itself: the architecture and the binding go in as JSON,
 //! and each digest is the sha256 of the canonical JSON of its member ([`canonical`]: keys sorted,
 //! no white space). weft reads the parts alone, so the architecture goes in with the binding's
-//! `programs` applied (`arch::apply_programs`): each named part carries the `command` and
-//! `environment_files` the binding gives it, which the check admitted first (`check --binding`),
+//! `programs` applied (`arch::apply_programs`): each named part carries the `command`, the
+//! variables of `environment` and the `environment_files` the binding gives it, which the check
+//! admitted first (`check --binding`),
 //! and the coverage names each such field with source `binding`; the binding goes in as read. The coverage says which parts weft runs today, by the table of
 //! [`runs`]: a workload of kind `snippet` (one bounded command) maps; a host process maps with
 //! its command, `run_as` deployer (the one host user weft takes today), each prestart

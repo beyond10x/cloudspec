@@ -123,7 +123,8 @@
 //! listed as unmodelled (`docs/layers.md` § systemd units). `sessions: [{part, port, transport,
 //! codecs?}]` and `certificates: {<endpoint>: entry-point | <certificate>}` are read by `check
 //! --binding` (`src/arch/binding.rs`, `docs/layers.md` § 5 Bindings in the check). `programs:
-//! {<part>: {command: [<argv>...], environment_files?: [<path>...]}}` gives a process or a
+//! {<part>: {command: [<argv>...], environment?: {<NAME>: <string>}, environment_files?:
+//! [<path>...]}}` gives a process or a
 //! snippet the program the architecture names none for; `check --binding` holds it to its rules,
 //! and `generate weft` and `generate systemd` check against the binding first and apply it to
 //! the parts (`arch::apply_programs`, `docs/layers/hosts.md` § Programs). The accepted

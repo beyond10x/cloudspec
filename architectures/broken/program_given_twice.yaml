@@ -1,6 +1,6 @@
 format: cloudspec-architecture/2
 architecture: minimal
-summary: minimal.yaml with one rule broken and a host process that names its program, its binding (program_given_twice.binding.yaml) gives the process a command as well. Valid without --binding.
+summary: minimal.yaml with one rule broken and a host process that names its program, its binding (program_given_twice.binding.yaml) gives the process a command and the variable INDEXER_LOG as well. Valid without --binding.
 parts:
   shop:
     kind: scope
@@ -20,6 +20,7 @@ parts:
     shape: daemon
     in: shop
     command: [/usr/bin/true, serve]
+    environment: {INDEXER_LOG: info}
     isolation: none
     run_as: {user: indexer}
     upgrade: restart

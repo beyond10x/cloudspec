@@ -15,7 +15,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 86] = [
+const RULES: [&str; 87] = [
     "activation_form",
     "binding_unknown_part",
     "border_without_part",
@@ -73,6 +73,7 @@ const RULES: [&str; 86] = [
     "port_published_twice",
     "port_transport_named",
     "program_command_empty",
+    "program_environment_name",
     "program_file_relative",
     "program_given_twice",
     "program_part_kind",
@@ -130,10 +131,11 @@ const WARNINGS: [&str; 1] = ["single_point_of_failure"];
 
 /// The rules that read a binding (`--binding`), sorted: their broken architecture is valid
 /// without it and refused with `broken/<rule>.binding.yaml`.
-const BINDING_RULES: [&str; 7] = [
+const BINDING_RULES: [&str; 8] = [
     "binding_unknown_part",
     "certificate_missing",
     "program_command_empty",
+    "program_environment_name",
     "program_file_relative",
     "program_given_twice",
     "program_part_kind",
