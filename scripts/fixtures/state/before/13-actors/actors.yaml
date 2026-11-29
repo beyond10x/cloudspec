@@ -1,0 +1,18 @@
+domain: demo.actors
+
+summary: >-
+  The operator, who runs the pools.
+
+naming:
+  wire: demo
+  display: Actors
+
+actors:
+  - name: demo.actors.Operator
+    naming:
+      wire: operator
+      display: Operator
+    may:
+      - demo.pools.CreatePool
+      - demo.pools.RetirePool
+      - demo.pools.Pools

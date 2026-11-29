@@ -1,0 +1,13 @@
+format: ess/37
+system: demo
+version: v1
+
+summary: >-
+  A small system in layers, the earlier revision of the tests of scripts/check-state.sh: shared
+  identifiers, a block of node pools with a lifecycle, commands and events, and the actor that
+  runs them. after-ok/ and after-broken/ each replace its pools block.
+
+domains:
+  - demo.shared
+  - demo.pools
+  - demo.actors

@@ -106,11 +106,12 @@ account), has scope `Platform`. It lives in the platform's scope, where only the
 acts. The platform's scope is marked by its field `platform` (`cloud.scope.Scope.platform`), not by
 its name: the cluster operator sets it when it opens the scope (`OpenScope` with `platform: true`),
 it never changes, and `OpenScope` refuses a second one while one is open (`platform-taken`,
-`cloud.scope.PlatformScopeTaken`). Only the cluster operator opens scopes, so a client cannot mark
-one. The operator creates a Platform secret, adds and rotates its versions, grants it and revokes
-its grants. `CreateSecret` refuses scope `Platform` in every scope that is not marked
-(`not-platform-scope`), so a client cannot create one in its own scope, whatever its scope is
-named, and every other command answers a client of another scope as if the secret did not exist.
+`cloud.scope.PlatformScopeTaken`). A scope opened before the field existed has none and is not
+marked. Only the cluster operator opens scopes, so a client cannot mark one. The operator creates
+a Platform secret, adds and rotates its versions, grants it and revokes its grants.
+`CreateSecret` refuses scope `Platform` in every scope that is not marked (`not-platform-scope`),
+so a client cannot create one in its own scope, whatever its scope is named, and every other
+command answers a client of another scope as if the secret did not exist.
 A grant of it reaches only a part of the platform: a defined workload of the platform's scope that
 holds the workload identity (`grantee-not-platform-part`). The identity's text decides nothing,
 so a workload of a scope named `platform` that is not marked is refused. The workload is defined
