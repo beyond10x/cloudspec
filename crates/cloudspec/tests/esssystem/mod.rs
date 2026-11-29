@@ -112,13 +112,15 @@ fn the_format_knows_the_kind_and_where_blocks_declare_its_package() {
         fields,
         [
             "configuration",
+            "logs",
             "needs",
             "package",
             "ports",
             "provides",
             "replicas",
             "scale",
-            "secrets"
+            "secrets",
+            "traces"
         ]
     );
     // The fields a service has, cited where the service cites them.

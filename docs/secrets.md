@@ -33,6 +33,8 @@ A workload names a secret in three ways:
 Each rule has its broken architecture under `architectures/broken/` and its row in
 [the rules of the check](cli.md#rules-of-the-check). A secret is never a configuration value: an
 `ess_system` that holds one in its configuration is refused (`ess_configuration_secret`).
+`cloudspec translate kubernetes` writes a Secret name of the manifests that is no DNS label under
+a label derived from it ([Secret names](layers/kubernetes-manifests.md#secret-names)).
 
 ### Delivery per target
 
@@ -40,7 +42,7 @@ Each rule has its broken architecture under `architectures/broken/` and its row 
 |---|---|---|---|---|
 | Kubernetes | `envFrom` `secretRef` (none when a secret file of the part names the same secret) | `env[].valueFrom.secretKeyRef` | a `secret` volume, `items` and `subPath`, read-only | a `secret` volume at `path`, read-only |
 | systemd | `LoadCredential=<secret>:%t/credstore/<secret>`, each key a file `$CREDENTIALS_DIRECTORY/<secret>_<key>` (a loss: files, not variables) | refused, `environment_secret_no_systemd_form` | `LoadCredential=<secret>_<key>:%t/credstore/<secret>/<key>` and `BindReadOnlyPaths=%d/<secret>_<key>:<path>` | refused, `secret_file_no_systemd_form` |
-| weft | refused, `weft_secret_unsupported` | refused, `weft_secret_unsupported` | refused, `weft_secret_unsupported` | refused, `weft_secret_unsupported` |
+| weft | refused, `weft_secret_keys_unsupported` | on a process, a grant of the secret to the part, the variable its target (with `key`, mapped with loss); on a service or an agent refused, `weft_secret_variable_unsupported` | refused, `weft_secret_file_unsupported` | refused, `weft_secret_file_unsupported` |
 
 Kubernetes writes no Secret object. The coverage names each Secret, and each key of it, that the
 cluster must hold before the roll.
@@ -62,6 +64,19 @@ on a live host. A user unit needs user namespaces for it.
 
 `architectures/host-secrets.yaml` is the example: a system daemon and a user daemon that read
 secrets. Its units are in `fixtures/systemd/host-secrets/build-node/`.
+
+On weft the port `secret-store` is served by the runtime's own secret store. The operator enters
+a value under the secret's name, and the runtime delivers it to the parts it is granted to; no
+value is written into the submission. Each variable of a host process from a secret becomes one
+grant on its part in the submission, `{secret, mode: EnvVar, target, pin: Latest}`: the secret
+by its name, the variable as the target, the latest version. The variable leaves the part's
+`environment`. When the process starts, the runtime writes the value into a file of its own,
+mode 0600, read after every environment file of the part, and removes the file when the process
+ends ([Programs](layers/hosts.md#programs)). weft's secret holds one value, so a variable that
+names a `key` maps with loss: the grant delivers the whole value. A secret file and an entry of
+`secrets` have no form on weft, and a process that has either is refused as a whole.
+`fixtures/weft/model-gateway-host-secrets.yaml` is the example: the credential of each member of
+the pool reaches the gateway as a variable from a secret.
 
 ## The life of a secret
 
@@ -87,14 +102,20 @@ The block declares each step as a command, each with a scenario for every outcom
 `latest` is refused. It is not served an older value.
 
 A secret of the platform itself, such as a provider's token (a model credential, a cloud machine
-account), has scope `Platform`. It lives in the platform's scope, the open scope named `platform`,
-where only the cluster operator acts. The operator creates it, adds and rotates its versions,
-grants it and revokes its grants. `CreateSecret` refuses scope `Platform` in every other scope
-(`not-platform-scope`), so a client cannot create one in its own scope, and every other command
-answers a client of another scope as if the secret did not exist. A grant of it reaches only a
-part of the platform: a workload identity whose first segment, the scope's, is `platform`
-(`grantee-not-platform-part`). The member of a credential pool names such a secret
-(`cloud.credentials.Member.secret`).
+account), has scope `Platform`. It lives in the platform's scope, where only the cluster operator
+acts. The platform's scope is marked by its field `platform` (`cloud.scope.Scope.platform`), not by
+its name: the cluster operator sets it when it opens the scope (`OpenScope` with `platform: true`),
+it never changes, and `OpenScope` refuses a second one while one is open (`platform-taken`,
+`cloud.scope.PlatformScopeTaken`). Only the cluster operator opens scopes, so a client cannot mark
+one. The operator creates a Platform secret, adds and rotates its versions, grants it and revokes
+its grants. `CreateSecret` refuses scope `Platform` in every scope that is not marked
+(`not-platform-scope`), so a client cannot create one in its own scope, whatever its scope is
+named, and every other command answers a client of another scope as if the secret did not exist.
+A grant of it reaches only a part of the platform: a defined workload of the platform's scope that
+holds the workload identity (`grantee-not-platform-part`). The identity's text decides nothing,
+so a workload of a scope named `platform` that is not marked is refused. The workload is defined
+before the grant. A provider's `secret` (`cloud.providers.Provider.secret`) and the member of a
+credential pool (`cloud.credentials.Member.secret`) name such a secret.
 
 A compromised value is answered without deleting the secret:
 

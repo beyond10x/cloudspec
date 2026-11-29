@@ -1,0 +1,37 @@
+type: ess-scenario/6
+domain: cloud.builds
+scenario: builds-extend-before-start
+summary: A running job whose start is not recorded yet extends its limit; it holds the new limit and still has no deadline, which its start will give it.
+arrange:
+  - instance: pool
+    entity: cloud.builds.Pool
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0300001
+      fields: {size: 4, free: 3, default_limit: 600, ceiling: 1800, disk_free: 50000, disk_floor: 10000}
+      state: Active
+  - instance: job
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0300101
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0300001, tokens: 1, limit: 600, ceiling: 1800, queued_at: 2026-11-29T08:59:00Z, recheck: false, due_check: false}
+      state: Running
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.builds.Extend
+    actor: cloud.actors.Instance
+    input: {job_id: {$instance: job}, limit: 900}
+    outcome: extended
+    events:
+      - event: cloud.builds.JobExtended
+        payload: {job_id: {$instance: job}}
+  - at: 2026-11-29T09:01:00Z
+    command: cloud.builds.RecordStart
+    actor: cloud.actors.Instance
+    input: {job_id: {$instance: job}, started_at: 2026-11-29T09:01:00Z}
+    outcome: started
+    events:
+      - event: cloud.builds.JobStarted
+        payload: {job_id: {$instance: job}}
+assert:
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: job}, state: Running, limit: 900, started_at: 2026-11-29T09:01:00Z, deadline: 2026-11-29T09:16:00Z}

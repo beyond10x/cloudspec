@@ -1,0 +1,35 @@
+format: cloudspec-architecture/2
+architecture: minimal
+summary: minimal.yaml with one rule broken, the service scales by the signal cloud.queue_depth, which is no metric it emits, neither a default series nor one of its metric ports.
+parts:
+  shop:
+    kind: scope
+  api:
+    kind: service
+    in: shop
+    replicas: 1
+    scale: {min: 1, max: 3, signal: cloud.queue_depth}
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+  data:
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  customer:
+    kind: human
+    external: true
+links:
+- from: customer
+  to: api
+  carries: http
+  protocol: http
+border:
+- api

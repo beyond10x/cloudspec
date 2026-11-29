@@ -1,0 +1,19 @@
+type: ess-scenario/6
+domain: cloud.scope
+scenario: scope-open-second-platform
+summary: A second scope marked as the platform's is refused while the platform's scope is open, whatever its name, and no scope is opened.
+arrange:
+  - instance: ops
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a9
+      fields: {name: ops, platform: true}
+      state: Open
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.scope.OpenScope
+    actor: cloud.actors.ClusterOperator
+    input: {name: platform, platform: true}
+    outcome: platform-taken
+    error: {name: cloud.scope.PlatformScopeTaken}
+    no_events: [cloud.scope.ScopeOpened]

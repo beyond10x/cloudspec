@@ -1,0 +1,16 @@
+type: ess-scenario/6
+domain: cloud.builds
+scenario: builds-open-pool
+summary: The operator opens a build pool; every token of it is free, and its limits and disk floor are as opened.
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.builds.OpenPool
+    actor: cloud.actors.ClusterOperator
+    input: {pool_id: 00000000-0000-4000-8000-0000b0010001, size: 8, default_limit: 600, ceiling: 1800, disk_free: 50000, disk_floor: 10000}
+    outcome: opened
+    events:
+      - event: cloud.builds.PoolChanged
+        payload: {pool_id: 00000000-0000-4000-8000-0000b0010001}
+assert:
+  - view: cloud.builds.Pools
+    contains: {pool_id: 00000000-0000-4000-8000-0000b0010001, state: Active, size: 8, free: 8, default_limit: 600, ceiling: 1800, disk_free: 50000, disk_floor: 10000}

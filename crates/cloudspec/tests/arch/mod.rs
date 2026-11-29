@@ -15,7 +15,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 87] = [
+const RULES: [&str; 93] = [
     "activation_form",
     "binding_unknown_part",
     "border_without_part",
@@ -59,6 +59,8 @@ const RULES: [&str; 87] = [
     "load_unknown_field",
     "load_unknown_journey",
     "load_unknown_part",
+    "metric_from_unknown",
+    "metric_measure_unknown",
     "node_address_without_host_network",
     "node_arch_unmet",
     "node_pool_form",
@@ -80,6 +82,7 @@ const RULES: [&str; 87] = [
     "public_channel_off_edge",
     "route_upstream_unknown",
     "run_as_missing",
+    "scale_signal_unknown",
     "scratch_path_form",
     "scratch_path_overlaps",
     "scratch_path_twice",
@@ -93,6 +96,9 @@ const RULES: [&str; 87] = [
     "single_point_of_failure",
     "socket_cross_scope",
     "spread_single_instance",
+    "telemetry_route_kind",
+    "telemetry_route_unknown",
+    "trace_sampling_missing",
     "unknown_block",
     "unknown_container",
     "unknown_contract",

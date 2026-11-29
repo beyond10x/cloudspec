@@ -1,0 +1,25 @@
+type: ess-scenario/6
+domain: cloud.builds
+scenario: builds-acquire-default-limit
+summary: A job that names no time limit takes the pool's default limit; with room and disk it is admitted at once by the level step.
+arrange:
+  - instance: pool
+    entity: cloud.builds.Pool
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0190001
+      fields: {size: 4, free: 4, default_limit: 600, ceiling: 1800, disk_free: 50000, disk_floor: 10000}
+      state: Active
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.builds.Acquire
+    actor: cloud.actors.Instance
+    input: {job_id: 00000000-0000-4000-8000-0000b0190101, pool_id: {$instance: pool}, tokens: 2, queued_at: 2026-11-29T09:00:00Z}
+    outcome: queued-default-limit
+    events:
+      - event: cloud.builds.JobQueued
+        payload: {job_id: 00000000-0000-4000-8000-0000b0190101, pool_id: {$instance: pool}}
+assert:
+  - view: cloud.builds.Jobs
+    contains: {job_id: 00000000-0000-4000-8000-0000b0190101, state: Running, tokens: 2, limit: 600, queued_at: 2026-11-29T09:00:00Z}
+  - view: cloud.builds.Pools
+    contains: {pool_id: {$instance: pool}, free: 2}

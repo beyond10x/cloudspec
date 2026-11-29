@@ -173,10 +173,105 @@ pub fn resolve(repositories: &Path, from: &str) -> Result<(String, Tree), Refusa
 /// The working tree of the git repository holding the document at `file`, when there is one.
 pub fn work_tree(file: &Path) -> Option<Tree> {
     let dir = file.parent().filter(|p| !p.as_os_str().is_empty())?;
+    work_tree_of(dir)
+}
+
+/// The working tree of the git repository holding the directory `dir`, when there is one.
+fn work_tree_of(dir: &Path) -> Option<Tree> {
     let root = git(dir, &["rev-parse", "--show-toplevel"]).map(line)?;
     Some(Tree::Work {
         root: PathBuf::from(root),
     })
+}
+
+/// The views, each with its fields, and the events of the domain of an ESS package.
+pub struct Domain {
+    /// The domain and the file it was read from, as a message names them.
+    pub label: String,
+    pub views: BTreeMap<String, Vec<String>>,
+    pub events: Vec<String>,
+}
+
+/// The domain an ESS package names (`path`, and `domain` or `system`), read from the working tree
+/// of the git repository holding the directory `base`: the specification `<path>/ess-inputs.yaml`,
+/// its system file and the file of `<system>.<domain>`, or with `system` every domain file of
+/// that system. Names are kept without the qualifier `<system>.<domain>.`; of a whole system also
+/// as `<domain>.<name>`. None when there is no such tree, specification, system or domain: the
+/// package names a repository the check does not read, and nothing is judged.
+pub fn ess_domain(
+    base: &Path,
+    path: &str,
+    domain: Option<&str>,
+    system: Option<&str>,
+) -> Option<Domain> {
+    let inside = !path.starts_with('/') && !path.split('/').any(|s| s == "..");
+    if !inside {
+        return None;
+    }
+    let tree = work_tree_of(base)?;
+    let dir = path.trim_matches('/');
+    let dir = if dir == "." { "" } else { dir };
+    let inputs = join(dir, "ess-inputs.yaml");
+    let doc = read(&tree, &inputs).as_deref().and_then(yaml)?;
+    let files: Vec<(String, Value)> = seq(doc.get("specification"))
+        .iter()
+        .filter_map(Value::as_str)
+        .filter_map(|f| {
+            let name = join(dir, f);
+            let v = read(&tree, &name).as_deref().and_then(yaml)?;
+            Some((name, v))
+        })
+        .collect();
+    let name = files.iter().find_map(|(_, v)| str_at(v, &["system"]))?;
+    if system.is_some_and(|s| s != name) {
+        return None;
+    }
+    let wanted = domain.map(|d| format!("{name}.{d}"));
+    let mut out = Domain {
+        label: String::new(),
+        views: BTreeMap::new(),
+        events: Vec::new(),
+    };
+    let mut read_from = Vec::new();
+    for (file, v) in &files {
+        let Some(q) = str_at(v, &["domain"]) else {
+            continue;
+        };
+        if wanted.as_deref().is_some_and(|w| w != q) || !q.starts_with(&format!("{name}.")) {
+            continue;
+        }
+        let short = &q[name.len() + 1..];
+        let keys = |n: &str| {
+            let mut k = vec![n.to_owned()];
+            if wanted.is_none() {
+                k.push(format!("{short}.{n}"));
+            }
+            k
+        };
+        for n in declared(v, q, "events") {
+            out.events.extend(keys(&n));
+        }
+        let prefix = format!("{q}.");
+        for x in seq(v.get("views")) {
+            let Some(n) = str_at(x, &["name"]) else {
+                continue;
+            };
+            let n = n.strip_prefix(&prefix).unwrap_or(n);
+            let fields: Vec<String> = seq(x.get("fields"))
+                .iter()
+                .filter_map(|f| str_at(f, &["name"]).map(str::to_owned))
+                .collect();
+            for k in keys(n) {
+                out.views.insert(k, fields.clone());
+            }
+        }
+        read_from.push(format!("{q} ({file})"));
+    }
+    if read_from.is_empty() {
+        return None;
+    }
+    out.label = format!("the domain {}", read_from.join(", "));
+    Some(out)
 }
 
 /// Reads and listings of trees, so a batch reads each once.

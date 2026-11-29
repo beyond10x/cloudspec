@@ -290,9 +290,12 @@ cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--c
 
 Reads a directory of rendered manifests and writes an architecture named after the directory,
 with its coverage report. A Helm chart is rendered first (`helm template`); cloudspec never
-renders one. A Secret is read by name, never its values. A kind the kinds table does not list,
-such as a custom resource, is refused by name and left out: the architecture is written without
-it when the check passes, and the run exits 1.
+renders one. A Secret is read by name, never its values; a Secret name that is no DNS label (a
+dot, over 63 characters) is written under a label derived from it, listed in the coverage as
+`renamed` ([Secret names](layers/kubernetes-manifests.md#secret-names)). A kind the kinds table
+does not list, such as a custom resource, is refused by name and left out: the architecture is
+written without it when the check passes, and the run exits 1. A result the check refuses as a
+whole writes no architecture, and the run says so.
 
 - `--namespace <name>` sets the scope of objects that name none.
 - `--node-group-label <key>` (repeatable) names a provider's node label whose value is a node
@@ -485,6 +488,8 @@ clone is checked with `--repositories`.
 | `load_unknown_field` | a journey's load has a field the format does not declare | [load_unknown_field.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_unknown_field.load.yaml) |
 | `load_unknown_journey` | a load profile names a journey the architecture does not declare | [load_unknown_journey.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_unknown_journey.load.yaml) |
 | `load_unknown_part` | a load profile overrides a part the architecture does not declare | [load_unknown_part.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_unknown_part.load.yaml) |
+| `metric_from_unknown` | a metric port reads `from` a domain on a part that is no `ess_system`, in another form, or naming a view, field or event the domain lacks | [metric_from_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/metric_from_unknown.yaml) |
+| `metric_measure_unknown` | a metric port is measured other than `counter`, `gauge` or `histogram` | [metric_measure_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/metric_measure_unknown.yaml) |
 | `node_address_without_host_network` | an endpoint of visibility `node_address` stands before a workload on its pod's own network, which no node address reaches | [node_address_without_host_network.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_address_without_host_network.yaml) |
 | `node_arch_unmet` | a workload requires a CPU architecture its node pool does not have | [node_arch_unmet.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_arch_unmet.yaml) |
 | `node_pool_form` | a node pool has another form, such as an autoscaled pool that names no instance family | [node_pool_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_pool_form.yaml) |
@@ -506,6 +511,7 @@ clone is checked with `--repositories`.
 | `public_channel_off_edge` | a `public_channel` port is on a service that is not on the border | [public_channel_off_edge.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/public_channel_off_edge.yaml) |
 | `route_upstream_unknown` | a route of a model gateway names an upstream that is no out need on `model_endpoint` of its part | [route_upstream_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/route_upstream_unknown.yaml) |
 | `run_as_missing` | a process under isolation `none` names no host user to run as | [run_as_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/run_as_missing.yaml) |
+| `scale_signal_unknown` | a `scale.signal` names no metric the part emits, neither a default series nor one of its metric ports | [scale_signal_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/scale_signal_unknown.yaml) |
 | `scratch_path_form` | a scratch directory is given by a relative path | [scratch_path_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/scratch_path_form.yaml) |
 | `scratch_path_overlaps` | a scratch directory lies inside the mount of a volume of the same workload | [scratch_path_overlaps.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/scratch_path_overlaps.yaml) |
 | `scratch_path_twice` | two scratch directories are on one path | [scratch_path_twice.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/scratch_path_twice.yaml) |
@@ -519,6 +525,9 @@ clone is checked with `--repositories`.
 | `single_point_of_failure` | a part whose failure fails a journey; a warning, a violation with `--strict` | [single_point_of_failure.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/single_point_of_failure.yaml) |
 | `socket_cross_scope` | a link reaches a unix socket port from outside the socket's scope | [socket_cross_scope.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/socket_cross_scope.yaml) |
 | `spread_single_instance` | a workload of one instance requires a spread | [spread_single_instance.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/spread_single_instance.yaml) |
+| `telemetry_route_kind` | a route of `telemetry` goes to a part that is no store of that signal and no collector of it | [telemetry_route_kind.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/telemetry_route_kind.yaml) |
+| `telemetry_route_unknown` | a route of `telemetry`, on the document or a scope, names no part | [telemetry_route_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/telemetry_route_unknown.yaml) |
+| `trace_sampling_missing` | traces are routed for a workload and no share of traces kept is given, on the part, a scope above it or the document | [trace_sampling_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/trace_sampling_missing.yaml) |
 | `unknown_block` | a part's kind is no kind of the format, so it has no block | [unknown_block.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_block.yaml) |
 | `unknown_container` | an `in` or a `per` names a part that is not declared | [unknown_container.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_container.yaml) |
 | `unknown_contract` | a need or a `provides` names a contract that is neither in a pack nor named by the architecture | [unknown_contract.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_contract.yaml) |

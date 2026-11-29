@@ -16,12 +16,14 @@ designs that path and names what exists today, with `file:line`.
 - **Metric metadata.** `MetricSeries` has a name and labels (:272-275) but no kind and no unit;
   the naming rule of `MetricName` is open (:68-72). A series belongs to one instance or node, so
   an alert rule over it ends with its instance (:317-319).
-- **Format.** `crates/cloudspec/format/table.yaml` gives a part no field for logs, metrics or
-  traces. What a part can say today: `checks` (`ready`, `alive`, `startup`; :77, :115, :156, :184),
-  `scale` with a signal (:84, :196; `architectures/ess-system.yaml:18` names
-  `cloud.requests_per_second`), and an out port of kind `metric`, a series by qualified id with its
-  unit ([Workload ports](layers/workload-ports.md#out-kinds), accepted at
-  `crates/cloudspec/src/arch/ports.rs:40`, used in `fixtures/render/shop.yaml:38`).
+- **Format.** `crates/cloudspec/format/table.yaml` declares the fields of § 3: `logs` and
+  `traces` on the emitting kinds (:98-99), the metric port fields (`metric_port`, :41), `trace` on
+  a link (:36) and `telemetry` on a scope (:52) and the document (:319); the check's rules on them
+  are `crates/cloudspec/src/arch/telemetry.rs`. Beside them a part says `checks` (`ready`,
+  `alive`, `startup`; :84, :124, :167, :197) and `scale` with a signal (:91, :209;
+  `architectures/ess-system.yaml:18` names `cloud.requests_per_second`); an out port of kind
+  `metric` is accepted at `crates/cloudspec/src/arch/ports.rs:40` and used in
+  `fixtures/render/shop.yaml:38`.
 - **Ports.** `crates/cloudspec/format/ports.yaml` has `observe` on `node-facts` (:15),
   `workloads` (:21), `volumes`, `images`, `devices`, `machines`, `edge`, `dns`, `certificates`,
   `zone-volumes` and `managed-services`; `node-facts` also names a later `usage` (:14-15). No port
@@ -162,9 +164,12 @@ telemetry:
   sink of a policy says (:403). Retention with no route is unknown (:122-124). Traces routed with
   no ratio anywhere are refused (`trace_sampling_missing`): there is no safe default ratio.
 
-The check refuses, each by name with a broken architecture: a route to a part that is no store of
-that signal and no collector; a `measure` or `unit` outside its form; a `from` naming no view,
-field or event of the system's domain; a `scale.signal` naming no metric the part emits.
+The check refuses, each by name with a broken architecture: a route to no part
+(`telemetry_route_unknown`) or to a part that is no store of that signal and no collector
+(`telemetry_route_kind`); a `measure` outside its form (`metric_measure_unknown`; a `unit` that is
+no text is `unknown_value`); a `from` naming no view, field or event of the system's domain
+(`metric_from_unknown`); traces routed with no ratio (`trace_sampling_missing`); a `scale.signal`
+naming no metric the part emits (`scale_signal_unknown`).
 
 ### The telemetry plan
 

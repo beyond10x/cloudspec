@@ -52,7 +52,49 @@ supports; `epic:protocols` adds them.
 | `need` | a contract of layer 1 | the contract need of § Contract needs, unchanged: contract, engines required and refused, floor. A need is an out port of this kind, not a second construct beside it; the "mode" a managed service is needed in is its floor | 1, 9, 10 |
 | `secret` | a secret by name | a secret of layer 6 (`secrets`) delivered by the runtime; the port holds the name, never a value | 6 |
 | `usage` | the usage contract of a metering workload, with the metered items (name and unit) | metered items sent to a metering workload, which provides that contract on an in port; resolved like `use` | 5, 9 |
-| `metric` | a series by qualified id (`cloud.<name>`), with its unit | a series emitted to observability (layer 6); a scale setting (layer 9) may name one as its signal | 6, 9 |
+| `metric` | a series by qualified id (`cloud.<name>`), with its measure, unit and labels (§ Metric ports) | a series emitted to observability (layer 6); a scale setting (layer 9) may name one as its signal | 6, 9 |
+
+## Metric ports
+
+An out port of kind `metric` is one series the part emits; `contract` is the series' qualified
+name. Besides the fields of every port it takes these (`metric_port` of the format table, each
+optional):
+
+| field | what | example |
+|---|---|---|
+| `measure` | how the series is aggregated (`cloud.observability.MetricKind`): `counter` read as a rate, `gauge` as a value, `histogram` as quantiles | `counter` |
+| `unit` | the unit of its samples, a text (`cloud.observability.MetricSeries.unit`) | `requests` |
+| `labels` | the names of its labels, a list of texts (`MetricSeries.labels`) | `[model, upstream, outcome]` |
+| `from` | on an `ess_system` only: read from its domain instead of pushed, `{view, field?, by?}` (a gauge of a field per row of the view, grouped by fields of it, or the count of its rows) or `{event}` (a counter of the event) | `{view: Members, field: live, by: [member_id, model]}` |
+
+```yaml
+pool:
+  kind: ess_system
+  package: {repository: https://git.example/example/specification.git, ref: <40 hex>, path: blocks, domain: credentials}
+  ports:
+  - {name: member_live, direction: out, kind: metric, contract: credentials.member_live,
+     measure: gauge, unit: sessions, from: {view: Members, field: live, by: [member_id, model]}}
+  - {name: moved, direction: out, kind: metric, contract: credentials.sessions_moved,
+     measure: counter, unit: sessions, from: {event: SessionMoved}}
+```
+
+- `cloudspec check` refuses a `measure` outside the three (`metric_measure_unknown`), and a
+  `from` on a part that is no `ess_system`, of another form, or naming a view, a field of it or an
+  event the system's domain lacks (`metric_from_unknown`), each naming the part, the port and the
+  field's path. A `unit` that is no text and `labels` that are no list of texts are
+  `unknown_value`; `measure`, `unit`, `labels` and `from` on a port of another kind are
+  `unknown_field` (`unit` on a `usage` port names its metered items).
+- The domain of `from` is read from the working tree of the git repository holding the
+  architecture, at the package's `path`: its `ess-inputs.yaml`, the system file and the file of
+  the domain (`crates/cloudspec/src/arch/remote.rs`, `ess_domain`). When no specification there
+  declares the domain, the package names a repository the check does not read, and the names are
+  not judged.
+- A `scale.signal` names a metric the part emits (`scale_signal_unknown` otherwise): the
+  `contract` of one of its metric ports, or a default series of every workload, `cloud.requests`,
+  `cloud.request_duration`, `cloud.busy`, `cloud.capacity` and `cloud.requests_per_second` (the
+  rate of `cloud.requests`), and `cloud.check_passing` on a part with `checks`
+  ([Observability](../observability.md#defaults-that-need-no-writing)).
+- A frontend takes no metric port (`port_kind_direction`, § Frontends).
 
 ## Links and bindings
 

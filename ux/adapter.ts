@@ -2,6 +2,9 @@
 
 import type { Adapter } from './core/types.ts';
 
+// Docusaurus sets it when the page has hydrated.
+const READY = 'html[data-has-hydrated="true"]';
+
 export const adapter: Adapter = {
   name: 'cloudspec documentation site',
   site: {
@@ -23,6 +26,9 @@ export const adapter: Adapter = {
   },
   themes: ['light', 'dark'],
   themeAttribute: 'data-theme',
+  // Docusaurus sets it when the page has hydrated; until then a sidebar category without a page of its
+  // own links its first page instead of "#" (UXF-024).
+  ready: READY,
   alwaysVisible: [
     { name: 'navbar', locate: { role: 'navigation', name: 'Main', css: 'nav[aria-label="Main"]' } },
     // Below 997 px the toggle sits in the collapsed navbar menu, as Docusaurus lays it out.
@@ -47,7 +53,7 @@ export const adapter: Adapter = {
     skipLink: /skip to (main )?content/i,
     mustReach: ['theme toggle', 'navbar'],
     maxTabs: 40,
-    ready: 'html[data-has-hydrated="true"]',
+    ready: READY,
     // The walk runs on one page of each layout: the landing page, a page of text, the gallery of
     // drawings and a generated reference page. Every docs page shares the navbar and skip link.
     pages: ['/cloudspec/', '/cloudspec/docs/getting-started', '/cloudspec/docs/architectures', '/cloudspec/docs/blocks/5-workloads'],

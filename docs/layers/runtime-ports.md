@@ -48,7 +48,11 @@ hand for an architecture; they are derived from it, construct by construct.
   and a contract need no part provides, to the player the binding names
   (`needs.<contract>.<name>.engine`, a built-in service of the runtime or an engine; `source:
   binding`), and refuses one no binding names a player for as `contract_unbound`
-  ([11. Weft submission](translation.md#11-weft-submission)). A target's coverage refuses each
+  ([11. Weft submission](translation.md#11-weft-submission)). All three serve `secret-store`:
+  `generate weft` maps a variable of a host process from a secret to a grant of the secret to
+  its part, which the runtime delivers at each start through a file of its own, mode 0600, and
+  refuses every other secret form by name
+  ([Secrets](../secrets.md#delivery-per-target)). A target's coverage refuses each
   needed port it does not serve as `port_not_served`, an entry with the port in `port` and the
   object `parts.<part>.<field>` (a link at `links[<i>].to`) that needs it; a target that writes
   one scope refuses for that scope's parts and links only.
@@ -65,22 +69,40 @@ same name; `every` is the polling period a runtime may use.
 |---|---|---|---|---|
 | `control` | `cloud.scheduling.ScaleRequestsOfFailedPools` | `cloud.scheduling.RecordScaleRefused` | `cloud.actors.ControlPlane` | `PT5S` |
 | `credential-pool` | `cloud.credentials.PendingSessions` | `cloud.credentials.BindSession` | `cloud.actors.Instance` | `PT1S` |
+| `build-pool` | `cloud.builds.QueuedJobs` | `cloud.builds.AdmitJob` | `cloud.actors.Instance` | `PT1S` |
+| `build-pool` | `cloud.builds.RecheckJobs` | `cloud.builds.RequeueJob` | `cloud.actors.Instance` | `PT1S` |
+| `build-pool` | `cloud.builds.DueJobs` | `cloud.builds.KillJob` | `cloud.actors.Instance` | `PT1S` |
 
 - **Scale refusal** ([6. Platform](platform.md#scale-refusal)): a scale-up open for a pool
   whose machine the provider could not make is refused with the provider's reason.
 - **Credential pool** ([8. Services](services.md#credential-pool)): a Pending session is bound to
   an active member, or held until the earliest reset of one (with no reset to wait for when the
   model has no active member), with no bind call.
+- **Build pool** ([8. Services](services.md#build-pool)): a queued job is admitted in arrival order
+  or moved to Waiting, a waiting job marked for a recheck goes back to the queue, and a running job
+  marked by the periodic step is killed once its deadline has passed, or unmarked.
+
+A component may also declare a time step, `{form: time, command, actor, every}`: the command runs
+once every period, with no input. `build-pool` has one, `cloud.builds.MarkDue` as
+`cloud.actors.Instance` every `PT10S`, which marks the running jobs with a deadline for the kill
+step (it marks them all, since a set effect's filter does not read `now` in ess 0.99.18). The
+interpreter runs a time step once for each whole period of the scenario's clock, the runner's wall
+clock, that has passed since the scenario's first command; a scenario runs in less than a period,
+so it sends the command itself where it needs it. The record below names level steps only; a
+runtime that does not run the time step has no line for it in `cloudspec-step-refusal/1` yet.
 
 The ESS interpreter runs the steps after each command a scenario sends, in rounds: each round
 runs every level step once per row its view answers, and the rounds end at the first round in
 which no view answers a row. A command that refuses a row leaves the row in its view, so the
 interpreter stops after 64 rounds (`STEP_ROUNDS`) with an unsupported answer that names the bound
 and the views, never a silent stop. Each view above therefore holds only rows its command moves
-out: a refused scale request is `Refused`, a Pending session is `Bound` or `Held`. The scenarios
-`infrastructure-machine-failed-refuses-scale`, `infrastructure-machine-failed-keeps-scale-down`,
-`credentials-step-*` and `credentials-bind-again-after-end` (`task check:spec`) send no refusal
-and no bind; the steps answer. A step's events are not claimed in the scenario step that started
+out: a refused scale request is `Refused`, a Pending session is `Bound` or `Held`, a queued job
+`Running` or `Waiting`, a marked waiting job `Queued` and a marked running job `Killed` or
+unmarked. The scenarios `infrastructure-machine-failed-refuses-scale`,
+`infrastructure-machine-failed-keeps-scale-down`, `credentials-step-*`,
+`credentials-bind-again-after-end` and the `builds-*` scenarios of admission, release, resize,
+disk and kill (`task check:spec`) send no refusal, bind, admission, requeue or kill; the steps
+answer. A step's events are not claimed in the scenario step that started
 it: the scenarios read the outcome through the views.
 
 A runtime that serves `blocks/` runs each step or writes the record below for it. The ESS

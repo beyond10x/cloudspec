@@ -1,0 +1,26 @@
+type: ess-scenario/6
+domain: cloud.scope
+scenario: scope-open-platform
+summary: The operator opens the platform's scope under a name of its choice once the scope that was the platform's is closed, and the scope is marked as the platform's.
+arrange:
+  - instance: old
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a8
+      fields: {name: ops-old, platform: true}
+      state: Closed
+  - instance: ops
+    entity: cloud.scope.Scope
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.scope.OpenScope
+    actor: cloud.actors.ClusterOperator
+    input: {name: ops, platform: true}
+    outcome: opened
+    events:
+      - event: cloud.scope.ScopeOpened
+        payload: {name: ops}
+    capture: {instance: ops, event: cloud.scope.ScopeOpened, field: scope_id}
+assert:
+  - view: cloud.scope.Scopes
+    contains: {scope_id: {$instance: ops}, name: ops, platform: true, state: Open}

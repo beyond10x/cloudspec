@@ -56,6 +56,10 @@
 //!   `single_point_of_failure` with each part's blast radius, in `journeys.rs`. A finding is a
 //!   warning (`gate: false`, in `warnings`), a violation with `--strict`;
 //! - `service_form`: a part's `service` figures of another form, in `service.rs`;
+//! - the rules on what a part emits and where each signal goes (`telemetry_route_unknown`,
+//!   `telemetry_route_kind`, `metric_measure_unknown`, `metric_from_unknown`,
+//!   `trace_sampling_missing`, `scale_signal_unknown`, and `unknown_value` for another form of
+//!   `logs`, `traces`, a route or a link's `trace`), in `telemetry.rs`;
 //! - with `--binding <file>`, the rules that read a binding (`binding_unknown_part`,
 //!   `certificate_missing`, `session_without_channel`, and on its `programs`
 //!   `program_part_kind`, `program_command_empty`, `program_environment_name`,
@@ -88,6 +92,7 @@ mod remote;
 mod routes;
 mod rules;
 mod service;
+mod telemetry;
 
 pub use binding::apply_programs;
 pub use journeys::link_named;
@@ -108,7 +113,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 87] = [
+pub const RULES: [&str; 93] = [
     "format_retired",
     "part_block_removed",
     "unknown_block",
@@ -159,6 +164,12 @@ pub const RULES: [&str; 87] = [
     "public_channel_off_edge",
     "contract_not_accepted",
     "route_upstream_unknown",
+    "metric_measure_unknown",
+    "metric_from_unknown",
+    "trace_sampling_missing",
+    "scale_signal_unknown",
+    "telemetry_route_unknown",
+    "telemetry_route_kind",
     "device_kind_unknown",
     "device_count_invalid",
     "ess_package_form",
@@ -599,6 +610,7 @@ fn check_document(
         ports::part(&mut c, pn, p);
         routes::part(&mut c, pn, p);
         devices::part(&mut c, pn, p);
+        telemetry::part(&mut c, pn, p, base);
         groups::provides(&mut c, &named, pn, p, &parts);
         for k in ["in", "per"] {
             if let Some(v) = p.get(k) {
@@ -669,6 +681,7 @@ fn check_document(
         }
         rules::link(&mut c, &lp, &subject, l, &parts);
         journeys::link(&mut c, &lp, &subject, l, &names);
+        telemetry::link(&mut c, &lp, &subject, l);
         let key: Vec<String> = [
             "from",
             "to",
@@ -705,6 +718,7 @@ fn check_document(
     rules::node_addresses(&mut c, doc, &parts);
     ports::resolve(&mut c, doc, &parts);
     rules::parity(&mut c, name, doc, &parts);
+    telemetry::document(&mut c, name, doc, &parts);
     let resilience = doc.get("journeys").map(|_| {
         let valid = journeys::check(&mut c, name, doc, &parts);
         journeys::judge(&mut c, &valid, &parts)

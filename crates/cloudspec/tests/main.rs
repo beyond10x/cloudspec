@@ -51,6 +51,7 @@ mod simulate;
 mod spread;
 mod step_refusal;
 mod systemd;
+mod telemetry;
 mod unitfiles;
 mod volumes;
 mod weft;

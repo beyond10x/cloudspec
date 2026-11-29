@@ -9,5 +9,6 @@ timeline:
     actor: cloud.actors.ClusterOperator
     input:
       name: shop
+      platform: false
       placement: {pools: [general, arm]}
     outcome: opened

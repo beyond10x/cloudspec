@@ -25,6 +25,7 @@ for (const sc of SCENARIOS.filter((s) => s.task)) {
       maxActions: adapter.screenOnly.maxActions,
       maxScrolls: adapter.screenOnly.maxScrolls,
       settleMs: adapter.settleMs,
+      ready: adapter.ready,
     });
     await context.close();
     const failures: Failure[] = [];

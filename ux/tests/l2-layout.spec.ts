@@ -58,6 +58,7 @@ for (const sc of SCENARIOS.filter((s) => s.page)) {
       const url = base() + path;
       const resp = await page.goto(url, { waitUntil: 'load' });
       expect(resp?.status(), `${path} is served`).toBe(200);
+      await page.locator(adapter.ready).waitFor({ state: 'attached' });
       const ready = await readyTime(page);
       await page.waitForTimeout(adapter.settleMs);
       const themeApplied = (await page.evaluate((a) => document.documentElement.getAttribute(a), adapter.themeAttribute)) === theme;

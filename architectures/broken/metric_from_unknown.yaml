@@ -1,0 +1,46 @@
+format: cloudspec-architecture/2
+architecture: minimal
+summary: minimal.yaml with one rule broken, an ESS system beside the service, the domain credentials of the specification in blocks/, reads a gauge from the field spent of its view Members, which has no such field.
+parts:
+  shop:
+    kind: scope
+  api:
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+  pool:
+    kind: ess_system
+    in: shop
+    package:
+      repository: https://git.example/example/specification.git
+      ref: 0123456789abcdef0123456789abcdef01234567
+      path: blocks
+      domain: credentials
+    replicas: 1
+    ports:
+    - {name: runtime, direction: out, kind: need, contract: ess_runtime/1}
+    - {name: member_spent, direction: out, kind: metric, contract: credentials.member_spent, measure: gauge, unit: tokens, from: {view: Members, field: spent, by: [member_id]}}
+  data:
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  customer:
+    kind: human
+    external: true
+links:
+- from: customer
+  to: api
+  carries: http
+  protocol: http
+border:
+- api

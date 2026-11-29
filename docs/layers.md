@@ -37,7 +37,7 @@ plays a contract on a placement. A part that uses a contract holds a **contract 
 | 5 | workloads | `workloads` (with the kinds `agent` and `ess_system` and the workload ports), `claims` | 0-5 | `epic:building-blocks`, `story:agent-workload-kind`, `story:workload-ports`, `story:ess-system-workload` |
 | 6 | platform | `scheduling`, `identity`, `secrets`, `providers` (activated at run time with a secret; what they contribute lies above), `observability`, `limits` | 0-6 | `epic:building-blocks` |
 | 7 | edge | `edge` (endpoints, entry-point certificates) | 0-7 | `epic:building-blocks`; certificate port C4: `epic:realization` |
-| 8 | services | `services` (engines, offerings, offerings a provider hosts, service instances, service bindings, backups, restores), `credentials` (the credential pool: members by secret name, sessions bound by an ordered pick) | 0-8 | `epic:building-blocks`, `epic:service-contracts` |
+| 8 | services | `services` (engines, offerings, offerings a provider hosts, service instances, service bindings, backups, restores), `credentials` (the credential pool: members by secret name, sessions bound by an ordered pick), `builds` (the build pool: tokens as a counter, jobs admitted first in, first out, killed at their deadline) | 0-8 | `epic:building-blocks`, `epic:service-contracts` |
 | 9 | composition | `architecture` (architecture, revision, environment, component, link, config, scale setting, route, component workload, group) | 0-9 | `epic:simulation-and-search` (format and check), `epic:translation` (constructs) |
 | 10 | runtimes | `runtime`, `binding` (role or contract to runtime or service, admission) | 0-10 | `epic:runtimes` |
 | 11 | translation | `deployments` (translator, source, translation, coverage entry, plan, release, drift) | 0-11 | `epic:translation`, `epic:ingestion` |
@@ -102,7 +102,7 @@ Workloads:
   [Service shapes](layers/workloads.md#service-shapes),
   [Scratch directories](layers/workloads.md#scratch-directories), [Devices](layers/workloads.md#devices).
 - [5. Workload ports](layers/workload-ports.md): [In-kinds](layers/workload-ports.md#in-kinds),
-  [Out-kinds](layers/workload-ports.md#out-kinds),
+  [Out-kinds](layers/workload-ports.md#out-kinds), [Metric ports](layers/workload-ports.md#metric-ports),
   [Links and bindings](layers/workload-ports.md#links-and-bindings),
   [Ports of an agenticspec unit](layers/workload-ports.md#ports-of-an-agenticspec-unit),
   [Rules, each refused by name](layers/workload-ports.md#rules-each-refused-by-name),
@@ -123,13 +123,15 @@ Reaching the parts:
   [Host network](layers/edge.md#host-network).
 - [8. Services](layers/services.md): managed services by name;
   [Credential pool](layers/services.md#credential-pool),
-  [Reading the pool](layers/services.md#reading-the-pool), [Models](layers/services.md#models).
+  [Reading the pool](layers/services.md#reading-the-pool), [Build pool](layers/services.md#build-pool),
+  [Models](layers/services.md#models).
 
 The composition and above:
 
 - [9. Composition, groups and journeys](layers/composition.md): [Groups](layers/composition.md#groups),
   [Groups that provide a contract](layers/composition.md#groups-that-provide-a-contract),
-  [Journeys and single points of failure](layers/composition.md#journeys-and-single-points-of-failure).
+  [Journeys and single points of failure](layers/composition.md#journeys-and-single-points-of-failure),
+  [Telemetry](layers/composition.md#telemetry).
 - [Layout](layers/layout.md): the files of a pack, the fields of an architecture, the check's
   answer, the coverage report, the manifest check.
 - [10. Runtimes and bindings](layers/runtimes.md):

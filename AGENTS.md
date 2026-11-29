@@ -116,7 +116,9 @@ new code is written before the specification of what it implements.
   the blocks), `status`, in a list `kpis`; metaspec reads it through its manifest's `kpis.path`.
   The `cloud.*` rows are `status: simulated`: `cloudspec simulate` computes them. One row per
   rule of the check, its name as `id`, is `status: checked`: the counts of `check --json`. A test
-  fails when a KPI either command reports has no row with a direction (`tests/kpis/`).
+  fails when a KPI either command reports has no row with a direction (`tests/kpis/`). A KPI of a
+  contract is a row with `block` the contract and `status: planned` (a runtime that plays the
+  contract measures it); a contract with one row has a row for each of its KPIs, `reads` its event.
 - `architectures/` (`cloudspec-architecture/2`): the hand-written architectures, composed
   documents (`parts`, each naming its `kind` alone, its block worked out from the kind; `links`,
   `border`, containment by `in` or `per`), one per file, `architectures/<name>.yaml`
@@ -147,7 +149,9 @@ new code is written before the specification of what it implements.
   files that, laid over `refs/` and its coverage, make one
   refusal of the check),
   `weft/` (architectures and golden weft submissions; `every.yaml` reaches each row of the table;
-  `broken/<rule>.yaml`, refused by `generate weft` for a rule outside the table alone),
+  `model-gateway-host-secrets.yaml` is `architectures/model-gateway-host.yaml` with secret
+  variables, a test compares the two; `broken/<rule>.yaml`, refused by `generate weft` for a rule
+  outside the table alone, or by the check it runs first, writing nothing),
   `render/` (architectures, check results and coverage the page is drawn from, and golden page
   models), `systemd/` (golden units: `host-daemon/<scope>/` and `host-pool/<scope>/` with
   `<scope>.coverage.json` beside, the latter
@@ -256,10 +260,11 @@ path or a field below is a change for metaspec too.
   before the fix), `baseline.json` the ratchet, `rounds/R-nn/` the measured rounds (report, key and
   failure shots and reviews; the contact sheets stay out of git). `task check:ui` runs the check
   on `website/build` within 120 s, each test within 60 s, with no request beyond the local site
-  (the browser sends every other request to a closed proxy of the global setup); `pages.yml` runs
-  it after the build. Its test step is `ux/test-step.sh` for the task and the workflow alike: 4
-  workers on 4 logical CPUs, 2 cores with their SMT siblings, as the forge's runner has, so a run
-  near 120 s fails here as it fails there. Two UI checks on one machine never share a core: each
+  (the browser sends every other request to a closed proxy of the global setup); every page it
+  loads is read once it has hydrated (`adapter.ready`); `pages.yml` runs it after the build. Its
+  test step is `ux/test-step.sh` for the task and the workflow alike: 4 workers on 4 logical CPUs, 2
+  cores with their SMT siblings, as the forge's runner has, so a run near 120 s fails here as it
+  fails there. Two UI checks on one machine never share a core: each
   holds its cores by an flock on a file per core in a runtime directory (`UX_CPU_LOCKS`, else
   `XDG_RUNTIME_DIR`), and one that finds no 4 free waits outside the step's time. The script's
   header lists what else differs from the runner. The regression assets of `tests/l2-findings.spec.ts` that read one page share one
@@ -276,6 +281,8 @@ path or a field below is a change for metaspec too.
   in a long hex run), `website/src/theme/MDXComponents.tsx` keeps such a code span inline, and
   `website/src/site.css` lets no cell break inside a word. `website/src/table-fit.ts` fits a table
   in three steps: its names whole, then broken at their parts, then every word broken anywhere.
+  It and `website/src/drawing-frames.ts` change the layout through `website/src/keep-hash.ts`, which
+  keeps the element the address's hash names where it was on the screen.
   `website/src/rehype-code-flags.ts` (inline code) and `website/src/theme/CodeBlock/Line/Token`
   (code blocks) keep a flag (`--coverage`) whole, so a command wraps at its spaces and a code block
   does not scroll sideways. `site.css` also pads table cells and the page header on the site's

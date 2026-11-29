@@ -1,0 +1,35 @@
+type: ess-scenario/6
+domain: cloud.builds
+scenario: builds-extend-unknown-job
+summary: A job the pool does not hold, or one that is not running (here one still waiting), cannot extend its limit; each refusal is named and the limit stays.
+arrange:
+  - instance: pool
+    entity: cloud.builds.Pool
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0100001
+      fields: {size: 2, free: 0, default_limit: 600, ceiling: 1800, disk_free: 50000, disk_floor: 10000}
+      state: Active
+  - instance: job
+    entity: cloud.builds.Job
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0100101
+      fields: {pool_id: 00000000-0000-4000-8000-0000b0100001, tokens: 1, limit: 600, queued_at: 2026-11-29T08:55:00Z, ceiling: 1800, recheck: false, due_check: false}
+      state: Waiting
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.builds.Extend
+    actor: cloud.actors.Instance
+    input: {job_id: {$instance: job}, limit: 900}
+    outcome: not-running
+    error: {name: cloud.builds.JobUnknown}
+    no_events: [cloud.builds.JobExtended]
+  - at: 2026-11-29T09:00:01Z
+    command: cloud.builds.Extend
+    actor: cloud.actors.Instance
+    input: {job_id: 00000000-0000-4000-8000-0000b0100199, limit: 900}
+    outcome: job-unknown
+    error: {name: cloud.builds.JobUnknown}
+    no_events: [cloud.builds.JobExtended]
+assert:
+  - view: cloud.builds.Jobs
+    contains: {job_id: {$instance: job}, state: Waiting, limit: 600}

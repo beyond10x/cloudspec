@@ -1,0 +1,22 @@
+type: ess-scenario/6
+domain: cloud.builds
+scenario: builds-acquire-limit-invalid
+summary: A job that names a time limit of zero is refused by name; no job is queued.
+arrange:
+  - instance: pool
+    entity: cloud.builds.Pool
+    setup:
+      identity: 00000000-0000-4000-8000-0000b0210001
+      fields: {size: 4, free: 4, default_limit: 600, ceiling: 1800, disk_free: 50000, disk_floor: 10000}
+      state: Active
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.builds.Acquire
+    actor: cloud.actors.Instance
+    input: {job_id: 00000000-0000-4000-8000-0000b0210101, pool_id: {$instance: pool}, tokens: 1, limit: 0, queued_at: 2026-11-29T09:00:00Z}
+    outcome: limit-invalid
+    error: {name: cloud.builds.LimitInvalid}
+    no_events: [cloud.builds.JobQueued]
+assert:
+  - view: cloud.builds.Jobs
+    excludes: {job_id: 00000000-0000-4000-8000-0000b0210101}

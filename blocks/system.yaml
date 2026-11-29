@@ -27,6 +27,7 @@ domains:
   - cloud.edge
   - cloud.services
   - cloud.credentials
+  - cloud.builds
   - cloud.architecture
   - cloud.deployments
   - cloud.actors
