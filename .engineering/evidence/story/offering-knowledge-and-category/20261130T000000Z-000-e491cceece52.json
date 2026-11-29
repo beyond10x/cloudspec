@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-30T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:offering-knowledge-and-category",
+  "kind": "story",
+  "revision": 3,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "integ/67 local gate: check:spec 271 scenarios, task check 723 tests passed, check:ui 119.3 s at load 11, ratchet clean"
+  }
+}

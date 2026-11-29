@@ -53,7 +53,13 @@ export async function serve(root: string, basePath: string): Promise<{ url: stri
       res.end(isFile(nf) ? readFileSync(nf) : 'not found');
       return;
     }
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
+    // The build does not change while it is served, so the browser keeps every file but a page for
+    // the run, as a static host keeps the hashed assets: a page loaded again takes its scripts, styles
+    // and fonts from the cache (and their compiled code) instead of fetching and compiling them anew.
+    const type = TYPES[extname(file)] ?? 'application/octet-stream';
+    const headers: Record<string, string> = { 'content-type': type };
+    if (extname(file) !== '.html') headers['cache-control'] = 'public, max-age=31536000, immutable';
+    res.writeHead(200, headers);
     res.end(readFileSync(file));
   });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));

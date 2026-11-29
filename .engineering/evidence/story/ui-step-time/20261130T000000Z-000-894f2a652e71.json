@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-30T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:ui-step-time",
+  "kind": "story",
+  "revision": 3,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "unit/ui-phases 038a671: served build cached for the run and keyboard walk on one load; paired runs on one host base 105.2/88.3/87.9/98.8 s vs change 97.9/82.6/80.3/93.3 s (6.5 s less); axe colour-contrast is 113 s of the 245 s summed L2 time; integ/67 step 119.3 s at load 11"
+  }
+}

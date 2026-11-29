@@ -31,6 +31,14 @@ test.describe('core', () => {
     expect(resolveFile(SITE_ROOT, '/cloudspec/', '/cloudspec/../../etc/passwd')).toBeNull();
   });
 
+  test('the served site lets the browser keep every file but a page for the run', async () => {
+    const cache = async (p: string) => (await fetch(base() + p)).headers.get('cache-control');
+    expect(await cache(adapter.site.home)).toBeNull();
+    expect(await cache(adapter.site.basePath + 'docs/cli')).toBeNull();
+    expect(await cache(adapter.site.basePath + 'no-such-page')).toBeNull();
+    expect(await cache(adapter.site.basePath + adapter.site.sitemap)).toBe('public, max-age=31536000, immutable');
+  });
+
   test('cue words match inflections, not longer words', () => {
     expect(wordMatches('syscalls', 'syscall')).toBe(true);
     expect(wordMatches('clipboard', 'cli')).toBe(false);
@@ -328,9 +336,15 @@ test.describe('break-tests: each layout check can fail', () => {
     const targets = adapter.alwaysVisible.filter((a) => adapter.keyboard.mustReach.includes(a.name)).map((a) => ({ name: a.name, locate: a.locate }));
     const ok = await keyboardWalk(page, base + '/', adapter.keyboard.skipLink, targets, 10);
     expect(ok).toEqual({ skipLinkFirst: true, skipMovesFocus: true, reached: { navbar: true, 'theme toggle': true } });
-    // A page already open there with nothing focused is walked as it stands; one with focus moved is loaded again.
+    // A page already open there with nothing focused is walked as it stands, without loading it again;
+    // one with focus moved is loaded again.
     await page.goto(base + '/');
+    let loads = 0;
+    const count = () => void loads++;
+    page.on('load', count);
     expect(await keyboardWalk(page, base + '/', adapter.keyboard.skipLink, targets, 10)).toEqual(ok);
+    page.off('load', count);
+    expect(loads, 'page loads of a walk on the page as loaded').toBe(0);
     await page.goto(base + '/');
     await page.locator('button').focus();
     expect(await keyboardWalk(page, base + '/', adapter.keyboard.skipLink, targets, 10)).toEqual(ok);
