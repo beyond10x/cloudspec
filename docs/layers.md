@@ -138,6 +138,7 @@ The composition and above:
   answer, the coverage report, the manifest check.
 - [10. Runtimes and bindings](layers/runtimes.md):
   [Bindings in the check](layers/runtimes.md#bindings-in-the-check),
+  [Programs per target](layers/runtimes.md#programs-per-target),
   [ESS systems on Kubernetes](layers/runtimes.md#ess-systems-on-kubernetes).
 - [11. Translation](layers/translation.md):
   [11. Weft submission](layers/translation.md#11-weft-submission), the document `generate weft`

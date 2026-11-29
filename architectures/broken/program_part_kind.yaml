@@ -1,6 +1,6 @@
 format: cloudspec-architecture/2
 architecture: minimal
-summary: minimal.yaml with one rule broken and a host process that names no program, its binding (program_part_kind.binding.yaml) gives a program to the service api, which runs an image. Valid without --binding.
+summary: minimal.yaml with one rule broken and a host process that names no program, its binding (program_part_kind.binding.yaml) gives the service api a command; a service runs an image and takes its environment alone from a binding. Valid without --binding.
 parts:
   shop:
     kind: scope

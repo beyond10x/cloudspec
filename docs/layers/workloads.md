@@ -101,6 +101,14 @@ program, and any workload of kind `service`, `agent` or `process` the secrets it
 are its `command`. A secret is named, never given a value; its life and its delivery are in [Secrets](../secrets.md).
 `architectures/workload-config.yaml` uses each form.
 
+A value that differs per install (an address, a region, a flag) comes from the deployment
+binding instead: `programs.<part>.environment` gives a service or an agent text variables beside
+its own, read by `generate kubernetes` and `generate weft`; `generate systemd` refuses the service
+or agent with them ([Programs](hosts.md#programs),
+[Programs per target](runtimes.md#programs-per-target)). A variable the architecture sets as well
+is refused (`program_given_twice`). `architectures/workload-config.binding.yaml` gives the service
+`REGION`.
+
 | field | what | example |
 |---|---|---|
 | `environment` | `{<NAME>: <text> \| {secret: <name>, key?: <key>}}`: a variable name is a letter or `_`, then letters, digits and `_`; a text is a string, a number or a bool; a secret's `key` defaults to the variable name | `{PORT: "8080", API_TOKEN: {secret: api-token}, DATABASE_URL: {secret: database, key: url}}` |
@@ -127,7 +135,7 @@ the scope's namespace). `fixtures/agenticspec/served-names/` has one.
 
 | target | `environment`: text | `environment`: secret | `args` | `secret_files` |
 |---|---|---|---|---|
-| Kubernetes | `env[].value`, in document order, after the variables the generator writes itself (an agent's document path and digest) | `env[].valueFrom.secretKeyRef` with the name and the key | `args` of the container | a `secret` volume mounted read-only at `path`; with `key`, `items: [{key, path: <key>}]` and `subPath: <key>`, so that one key is the file `path` |
+| Kubernetes | `env[].value`, in document order, after the variables the generator writes itself (an agent's document path and digest); then each variable of the binding's `programs.<part>.environment`, in name order | `env[].valueFrom.secretKeyRef` with the name and the key | `args` of the container | a `secret` volume mounted read-only at `path`; with `key`, `items: [{key, path: <key>}]` and `subPath: <key>`, so that one key is the file `path` |
 | systemd (process) | one `Environment=` line per variable | refused, `environment_secret_no_systemd_form` | (no field: a process's arguments are its `command`) | with `key`, `LoadCredential=` from the host's credential store and `BindReadOnlyPaths=` at `path`; without `key`, refused, `secret_file_no_systemd_form` ([Secrets](../secrets.md#delivery-per-target)) |
 | weft | `Process.environment`, the text variables (a number or a Boolean as its text) | on a process, a grant of the secret to the part, the variable its target, delivered at each start ([Secrets](../secrets.md#delivery-per-target)); on a service or an agent refused, `weft_secret_variable_unsupported` | `Process.command` after the program | refused, `weft_secret_file_unsupported` (on a process, the part too) |
 

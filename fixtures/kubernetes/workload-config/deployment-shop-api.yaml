@@ -60,6 +60,8 @@ spec:
             secretKeyRef:
               name: database
               key: url
+        - name: REGION
+          value: example-region
         volumeMounts:
         - name: secret-file-0
           mountPath: /etc/api/tls

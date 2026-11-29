@@ -20,13 +20,14 @@
 //!
 //! The program of a part (`programs: {<part>: {command: [<argv>...], environment?: {<NAME>:
 //! <string>}, environment_files?: [<path>...]}}`, `docs/layers/hosts.md` § Programs), each entry
-//! of a part the architecture has:
+//! of a part the architecture has; a service or an agent takes `environment` alone:
 //!
-//! - `program_part_kind`: the part is no process or snippet the runtime deploys (another kind,
-//!   another block, an external part), or a snippet given environment files, which it does not
-//!   read;
-//! - `program_command_empty`: no command, or one that is no non-empty list of words with a
-//!   non-empty first word;
+//! - `program_part_kind`: the part is no process, snippet, service or agent the runtime deploys
+//!   (another kind, another block, an external part), a snippet given environment files, which it
+//!   does not read, or a service or an agent given a `command` or `environment_files`, each
+//!   field named;
+//! - `program_command_empty`: on a process or a snippet, no command, or one that is no non-empty
+//!   list of words with a non-empty first word;
 //! - `program_environment_name`: an `environment` that is no map, a variable name outside the
 //!   POSIX form `[A-Z_][A-Z0-9_]*`, or a value that is no literal string (a secret never goes in
 //!   this map);
@@ -159,10 +160,10 @@ fn programs(c: &mut Checker, parts: &[(&str, &Value)], binding: &Value) {
         let at = format!("binding.programs.{pn}");
         let kind = str_at(p, &["kind"]);
         let external = p.get("external").and_then(Value::as_bool) == Some(true);
-        let deployed = block_of(p) == Some("workloads")
-            && matches!(kind, Some("process" | "snippet"))
-            && !external;
-        if !deployed {
+        let workload = block_of(p) == Some("workloads") && !external;
+        let deployed = workload && matches!(kind, Some("process" | "snippet"));
+        let container = workload && matches!(kind, Some("service" | "agent"));
+        if !deployed && !container {
             let what = if external {
                 "an external part, never deployed".to_owned()
             } else {
@@ -172,8 +173,26 @@ fn programs(c: &mut Checker, parts: &[(&str, &Value)], binding: &Value) {
                 "program_part_kind",
                 pn,
                 &at,
-                format!("{at}: {pn} is {what}; a binding gives a program to a process or a snippet only"),
+                format!("{at}: {pn} is {what}; a binding gives a program to a process or a snippet, and an environment to a service or an agent, only"),
             );
+            continue;
+        }
+        if container {
+            let kind = kind.unwrap_or_default();
+            for field in PROGRAM_FIELDS {
+                if prog.get(field).is_some_and(|x| !x.is_null()) {
+                    let o = format!("{at}.{field}");
+                    c.add(
+                        "program_part_kind",
+                        pn,
+                        &o,
+                        format!("{o}: {pn} is a {kind}, which runs in a container and takes no {field} from a binding; a binding gives a service or an agent its environment alone"),
+                    );
+                }
+            }
+            let env = prog.get("environment").filter(|e| !e.is_null());
+            environment_names(c, pn, &at, env);
+            environment_twice(c, pn, &at, p, env);
             continue;
         }
         let snippet = kind == Some("snippet");
@@ -231,16 +250,22 @@ fn programs(c: &mut Checker, parts: &[(&str, &Value)], binding: &Value) {
                 );
             }
         }
-        for (name, _) in entries(env) {
-            if p.get("environment").and_then(|e| e.get(name)).is_some() {
-                let o = format!("{at}.environment.{name}");
-                c.add(
-                    "program_given_twice",
-                    pn,
-                    &o,
-                    format!("{o}: {pn} sets {name} in the architecture (parts.{pn}.environment.{name}) and the binding gives it too; a variable comes from one of them"),
-                );
-            }
+        environment_twice(c, pn, &at, p, env);
+    }
+}
+
+/// `program_given_twice` on each variable of the binding's `environment` of `pn` that the part
+/// `p` sets as well, in the binding's order.
+fn environment_twice(c: &mut Checker, pn: &str, at: &str, p: &Value, env: Option<&Value>) {
+    for (name, _) in entries(env) {
+        if p.get("environment").and_then(|e| e.get(name)).is_some() {
+            let o = format!("{at}.environment.{name}");
+            c.add(
+                "program_given_twice",
+                pn,
+                &o,
+                format!("{o}: {pn} sets {name} in the architecture (parts.{pn}.environment.{name}) and the binding gives it too; a variable comes from one of them"),
+            );
         }
     }
 }
@@ -295,7 +320,7 @@ fn environment_names(c: &mut Checker, pn: &str, at: &str, env: Option<&Value>) {
 /// The architecture with the programs of `binding` applied: each part the binding gives a
 /// program gets its `command` and its `environment_files` (each path as `{path}`), where the part
 /// names none, and each variable of its `environment` the part does not set, after the part's
-/// own; and the object of each field so given (`parts.<part>.command`,
+/// own, in name order; and the object of each field so given (`parts.<part>.command`,
 /// `parts.<part>.environment.<NAME>`, `parts.<part>.environment_files[<i>]`), for the coverage
 /// to name the binding as its source. The check (`programs`) has refused every program that
 /// would change a field or a variable the part names.
@@ -331,7 +356,8 @@ pub fn apply_programs(arch: &Value, binding: Option<&Value>) -> (Value, Vec<Stri
             }
             part.insert(key("environment_files"), Value::Sequence(list));
         }
-        let env = entries(prog.get("environment"));
+        let mut env = entries(prog.get("environment"));
+        env.sort_by(|a, b| a.0.cmp(b.0));
         if !env.is_empty() {
             if !part.contains_key(key("environment")) {
                 part.insert(

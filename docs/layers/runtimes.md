@@ -25,7 +25,7 @@ The binding fields these rules read:
 | `sessions` | the transport of each session port: `[{part, port, transport, codecs?}]`; `transport` a name or a list joined by `+`; `codecs` the codecs the bound runtime or edge serves on it | `{part: agent, port: call, transport: [sip, rtp], codecs: [pcmu]}` |
 | `certificates` | the entry-point certificate of each public endpoint: `{<endpoint part>: <certificate>}`, `entry-point` or a certificate name; `entry-point`: the edge issues one for the endpoint; for one deployment, beside the endpoint's own `certificate` in the architecture (§ Endpoints below HTTP), which an architecture names once for every deployment | `{edge: entry-point}` |
 | `grants.host_network`, `image_build.images`, `local_images` | the parts they name (§ Hosts, § Image build, § 5 Frontends) | |
-| `programs` | the program of each process or snippet the architecture names none for: `{<part>: {command, environment?, environment_files?}}` (`docs/layers/hosts.md` § Programs) | `{pool: {command: [/usr/bin/true]}}` |
+| `programs` | the program of each process or snippet the architecture names none for, and the variables of a service or an agent that differ per install: `{<part>: {command, environment?, environment_files?}}`; a service or an agent takes `environment` alone (`docs/layers/hosts.md` § Programs, § Programs per target below) | `{pool: {command: [/usr/bin/true]}, api: {environment: {REGION: example-region}}}` |
 
 A session port of the architecture may name `controls` (the control commands it handles) and
 `codecs` (the codecs it accepts). The transports a binding may pick, with the session blocks of
@@ -43,8 +43,8 @@ layer 0 each carries and its control commands (§ 0 Media sessions):
 | `session_without_channel` | a required in `session` port of a deployed workload with no `sessions` entry, an entry with no transport or with one not in the table, a transport that does not carry the port's session block (a contract of the table's `carries` column), lacks a control command of `controls`, or serves none of the port's `codecs` (no common entry with the entry's `codecs`). A session port on a service contract (not a session block) names no session block yet, so every transport carries it | the part, the port, the contract, the transport and each thing it lacks |
 | `certificate_missing` | a required in `public_channel` port of a deployed workload reached by a public endpoint (a link to the part from a part of `kind: endpoint` with `visibility: public`, with no `to_port` or the port's name) whose own `certificate` and whose `certificates` entry in the binding are both missing or empty. An endpoint of `layer: l4` forwards packets and terminates no TLS, so it needs none | the part, the port and the endpoint |
 | `binding_unknown_part` | a part the binding names that the architecture lacks (`sessions[].part`, a key of `certificates`, `image_build.images`, `local_images`, `programs` or `ess_runtime`, an entry of `grants.host_network`), and a `sessions[].port` the part declares no contract port of | the part as the binding names it; the port on a session entry |
-| `program_part_kind` | a program for a part that is no process or snippet, or for an external part; environment files for a snippet | the part and its kind |
-| `program_command_empty` | a program with no command, or one that is no non-empty list of words with a non-empty first word | the part |
+| `program_part_kind` | a program for a part that is no process, snippet, service or agent, or for an external part; environment files for a snippet; a `command` or `environment_files` for a service or an agent, which takes `environment` alone | the part and its kind; the field on a snippet, a service or an agent |
+| `program_command_empty` | a program of a process or a snippet with no command, or one that is no non-empty list of words with a non-empty first word | the part |
 | `program_file_relative` | an environment file of a program that is no absolute path, nor one under `${home}/` or `${runtime_dir}/` of a process run as `deployer` | the part and the path |
 | `program_environment_name` | an `environment` of a program that is no map, a variable name outside the POSIX form `[A-Z_][A-Z0-9_]*`, or a value that is no literal string | the part and the name |
 | `program_given_twice` | a `command` or `environment_files` the part names and the binding's program gives too, or a variable of `environment` the part sets as well | the part and the field or the variable |
@@ -56,6 +56,21 @@ check --json [--strict] --batch --binding-beside <path>...` checks `<dir>/<name>
 binding (and with `not_run`) when it does not. Each entry is the object the single run prints for
 that path with that binding or without one. `--binding` with `--batch`, and `--binding-beside`
 without it, are usage errors (exit 2).
+
+### Programs per target
+
+Each generator that takes `--binding` checks against it first and then applies its `programs`
+to the parts. Which target reads which field:
+
+| target | `command` | `environment` | `environment_files` |
+|---|---|---|---|
+| `generate kubernetes` | none: a process is refused (`process_no_kubernetes_form`), a snippet too (`workload_kind`) | a service or an agent: `env[].value`, after the variables the architecture sets, in name order; the coverage names each with `source: binding` | none: a process is refused (`environment_files_no_kubernetes_form`) |
+| `generate systemd` | a process or a snippet: `ExecStart=` | a process or a snippet: one `Environment=` line per variable after the part's own, in name order; a service or an agent is refused with its variables (`container_no_systemd_form`, `agent_no_systemd_form`) | a process: one `EnvironmentFile=` each |
+| `generate weft` | a process or a snippet: `Process.command` | every part named: on the part's `environment` after its own, in name order, each with `source: binding`; a service or an agent is refused as without the binding (`weft_service_unsupported`, `weft_kind_unsupported`) | a process: on the part's `environment_files` |
+
+`architectures/workload-config.binding.yaml` gives the service of
+`architectures/workload-config.yaml` one variable; the golden `fixtures/kubernetes/workload-config/`
+shows it after the service's own.
 
 ## ESS systems on Kubernetes
 

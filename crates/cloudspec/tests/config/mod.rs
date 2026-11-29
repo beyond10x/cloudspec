@@ -4,7 +4,8 @@
 //! and lists each Secret and key the cluster must hold, systemd writes a text variable and refuses
 //! each secret form by name, and weft grants a variable of a host process from a secret and
 //! refuses each other form by name. The architectures are
-//! `architectures/workload-config.yaml` and `architectures/workload-config-host.yaml`, their
+//! `architectures/workload-config.yaml` (Kubernetes golden with its binding
+//! `architectures/workload-config.binding.yaml`) and `architectures/workload-config-host.yaml`, their
 //! goldens `fixtures/kubernetes/workload-config/` and `fixtures/systemd/workload-config/`.
 
 use std::collections::BTreeMap;
@@ -18,6 +19,8 @@ use super::{
 };
 
 const CONFIG: &str = "architectures/workload-config.yaml";
+/// The binding of `CONFIG`: one variable of the service from the binding (`programs`).
+const CONFIG_BINDING: &str = "architectures/workload-config.binding.yaml";
 const HOST: &str = "architectures/workload-config-host.yaml";
 const S: &str = "generate systemd";
 const W: &str = "generate weft";
@@ -471,6 +474,8 @@ fn the_workload_config_architectures_give_their_golden_files_twice_alike() {
             "kubernetes",
             "--from",
             &fx(CONFIG),
+            "--binding",
+            &fx(CONFIG_BINDING),
             "--out",
             out.to_str().unwrap(),
         ]);
