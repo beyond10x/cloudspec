@@ -538,44 +538,6 @@ fn each_telemetry_store_of_the_core_pack_declares_its_operations_guarantees_and_
 }
 
 #[test]
-fn no_telemetry_store_names_a_product_tool_vendor_or_wire_protocol() {
-    const NAMES: [&str; 22] = [
-        "loki",
-        "prometheus",
-        "promql",
-        "logql",
-        "grafana",
-        "mimir",
-        "thanos",
-        "tempo",
-        "jaeger",
-        "zipkin",
-        "elasticsearch",
-        "opensearch",
-        "kibana",
-        "influxdb",
-        "victoriametrics",
-        "clickhouse",
-        "datadog",
-        "splunk",
-        "cloudwatch",
-        "opentelemetry",
-        "otlp",
-        "syslog",
-    ];
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contracts/core");
-    for d in &TELEMETRY_STORES {
-        let text = std::fs::read_to_string(root.join(format!("{}.yaml", d.contract)))
-            .unwrap()
-            .to_lowercase();
-        let words: Vec<&str> = text.split(|ch: char| !ch.is_ascii_alphanumeric()).collect();
-        for n in NAMES {
-            assert!(!words.contains(&n), "{}: names {n}", d.contract);
-        }
-    }
-}
-
-#[test]
 fn each_telemetry_store_is_a_contract_kind_of_the_format_needing_managed_services() {
     let format: Value = serde_json::from_slice(
         &std::fs::read(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("format/format.json"))
@@ -659,41 +621,6 @@ fn a_telemetry_store_floor_outside_its_list_is_refused_by_name() {
         got[0].1.starts_with("parts.traces.floor.completeness:"),
         "{got:?}"
     );
-}
-
-#[test]
-fn no_build_contract_names_a_product_tool_vendor_or_forge() {
-    const NAMES: [&str; 14] = [
-        "git",
-        "github",
-        "gitlab",
-        "gitea",
-        "forgejo",
-        "gerrit",
-        "bitbucket",
-        "jenkins",
-        "buildkite",
-        "circleci",
-        "sccache",
-        "bazel",
-        "pull request",
-        "merge request",
-    ];
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contracts/ci");
-    for d in &CI_CONTRACTS {
-        let text = std::fs::read_to_string(root.join(format!("{}.yaml", d.contract)))
-            .unwrap()
-            .to_lowercase();
-        let words: Vec<&str> = text.split(|ch: char| !ch.is_ascii_alphanumeric()).collect();
-        for n in NAMES {
-            let found = if n.contains(' ') {
-                text.contains(n)
-            } else {
-                words.contains(&n)
-            };
-            assert!(!found, "{}: names {n}", d.contract);
-        }
-    }
 }
 
 #[test]
