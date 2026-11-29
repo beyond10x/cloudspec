@@ -98,6 +98,13 @@ actors:
       - cloud.services.RetireOffering
       - cloud.services.SwapOfferingEngine
       - cloud.services.MoveServiceInstanceEngine
+      # providers (story:providers-register): the operator registers and retires providers, and
+      # publishes the offerings one hosts.
+      - cloud.providers.RegisterProvider
+      - cloud.providers.RetireProvider
+      - cloud.providers.Providers
+      - cloud.services.PublishProviderOffering
+      - cloud.services.ProviderOfferings
 
   # A user, a CI job or a load generator acting in one scope: the union of the moved grants of
   # weft's tenant actors TenantOwner, AccountAdmin, Deployer, Viewer, Billing, Automation
@@ -349,3 +356,6 @@ actors:
       - cloud.scheduling.RecordScaleRefused
       - cloud.scheduling.ScaleRequestsOfFailedPools
       - cloud.secrets.DisableDueVersion
+      # story:providers-register: the runtime reports whether a provider's credential works.
+      - cloud.providers.VerifyProvider
+      - cloud.providers.RecordProviderFailing

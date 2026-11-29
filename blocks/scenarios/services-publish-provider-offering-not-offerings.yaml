@@ -1,0 +1,27 @@
+type: ess-scenario/6
+domain: cloud.services
+scenario: services-publish-provider-offering-not-offerings
+summary: A ready provider that contributes credentials but not offerings publishes no offering.
+arrange:
+  - instance: provider
+    entity: cloud.providers.Provider
+    setup:
+      identity: 00000000-0000-4000-8000-0000000c0231
+      fields: {name: example-provider, contributes: [credentials], secret: example-provider-key}
+      state: Ready
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.services.PublishProviderOffering
+    actor: cloud.actors.ClusterOperator
+    input:
+      provider_offering_id: 00000000-0000-4000-8000-0000000c0232
+      provider_id: {$instance: provider}
+      contract: model_endpoint
+      models: [chat]
+    outcome: provider-not-offerings
+    error: {name: cloud.providers.NotContributed}
+    no_events: [cloud.services.ProviderOfferingPublished]
+assert:
+  - view: cloud.services.ProviderOfferings
+    params: {contract: model_endpoint}
+    excludes: {provider_offering_id: 00000000-0000-4000-8000-0000000c0232}

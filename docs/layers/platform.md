@@ -2,7 +2,8 @@
 
 `scheduling` places instances on nodes and scales them; logs, metrics and alerts belong here too,
 and an endpoint consumes limits as well. A scale request a pool cannot answer is refused by a level
-step (§ Scale refusal).
+step (§ Scale refusal). The providers an operator activates at run time sit here, beside the
+secrets they authenticate with (§ Providers).
 
 ## Limits
 
@@ -71,3 +72,45 @@ model: one `RecordNodeMachineFailed`, and the pool's open scale-up is `Refused` 
 The scenario `infrastructure-machine-failed-keeps-scale-down` proves the other side: after the
 same failure an open scale-down of an idle node of that pool stays `Requested` and is not in the
 view.
+
+## Providers
+
+A provider is a source of machines, hosted offerings or credentials that an operator activates at
+run time, never one written into the specification: the domain `cloud.providers`
+(`blocks/6-platform/providers.yaml`). No provider or product is named in `blocks/`; the operator
+gives each one a name of its own.
+
+| item | what |
+|---|---|
+| `Provider` | `provider_id`; `name`; `contributes`, a non-empty list of `machines`, `offerings`, `credentials`; `secret`, the secret it authenticates with, by name (`cloud.secrets.SecretName`), never a value; `reason`, why it is `Failing` or `Retired` |
+| `RegisterProvider` | the operator (`cloud.actors.ClusterOperator`) registers it `Registered`; `NoContribution` when `contributes` is empty |
+| `VerifyProvider` | the runtime (`cloud.actors.ControlPlane`) reports that the credential works: `Registered` or `Failing` to `Ready`, the reason cleared; `NotVerifiable` from `Ready` or `Retired` |
+| `RecordProviderFailing` | the runtime reports that the credential stopped working: `Ready` to `Failing` with `reason`; `NotReady` from another state |
+| `RetireProvider` | the operator retires it with `reason`; `AlreadyRetired` when it is |
+| `Providers` | the view of every provider with its state |
+
+Each of the three move commands refuses a provider never registered (`NoSuchProvider`).
+
+An operator activates a provider in three steps:
+
+1. Store the provider's key as a secret (`cloud.secrets`), so only its name travels.
+2. `RegisterProvider {provider_id, name, contributes, secret}`, naming what the provider
+   contributes and that secret.
+3. The runtime tries the key against the provider and sends `VerifyProvider`; the provider is
+   `Ready`. A key that stops working later makes it `Failing` until it is verified again.
+
+Only a `Ready` provider contributes, and only what it names: a pool member or an offering that
+names a provider is refused unless the provider is `Ready` (`ProviderNotReady`) and contributes
+that kind (`NotContributed`), or when it was never registered (`NoSuchProvider`). What it
+contributes lies above this layer and names the provider by `cloud.shared.ProviderId`:
+credentials as members of the credential pool, hosted model endpoints as offerings of
+`model_endpoint` ([Models](services.md#models)). `machines` is declared and contributes nothing
+yet; the node pools and placements of a provider of machines are planned, not specified.
+
+Retiring a provider moves nothing above this layer: its pool members and its offerings stay until
+a command of their own layer reads the retired provider (open; the layer rule keeps
+`RetireProvider` from naming them). The pool's `RetireMember` retires one member; nothing runs it
+for the members of a retired provider yet.
+
+The scenarios `blocks/scenarios/providers-*.yaml` prove each outcome against the interpreted
+model (`task check:spec`).

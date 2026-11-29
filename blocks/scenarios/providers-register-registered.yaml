@@ -1,0 +1,20 @@
+type: ess-scenario/6
+domain: cloud.providers
+scenario: providers-register-registered
+summary: An operator registers a provider with what it contributes and the secret it authenticates with, by name; it is Registered until the runtime verifies it.
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.providers.RegisterProvider
+    actor: cloud.actors.ClusterOperator
+    input:
+      provider_id: 00000000-0000-4000-8000-0000000c0001
+      name: example-provider
+      contributes: [offerings, credentials]
+      secret: example-provider-key
+    outcome: registered
+    events:
+      - event: cloud.providers.ProviderRegistered
+        payload: {provider_id: 00000000-0000-4000-8000-0000000c0001}
+assert:
+  - view: cloud.providers.Providers
+    contains: {provider_id: 00000000-0000-4000-8000-0000000c0001, name: example-provider, secret: example-provider-key, state: Registered}

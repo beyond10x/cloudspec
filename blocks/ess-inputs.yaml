@@ -15,6 +15,7 @@ specification:
   - 6-platform/scheduling.yaml
   - 6-platform/identity.yaml
   - 6-platform/secrets.yaml
+  - 6-platform/providers.yaml
   - 6-platform/observability.yaml
   - 6-platform/limits.yaml
   - 7-edge/edge.yaml
@@ -109,6 +110,27 @@ scenarios:
   - scenarios/credentials-expire-session-not-idle.yaml
   - scenarios/credentials-expire-session-not-bound.yaml
   - scenarios/credentials-bind-again-after-end.yaml
+  - scenarios/credentials-add-member-no-such-provider.yaml
+  - scenarios/credentials-add-member-of-ready-provider.yaml
+  - scenarios/credentials-add-member-provider-not-credentials.yaml
+  - scenarios/credentials-add-member-provider-not-ready.yaml
+  - scenarios/credentials-add-member-without-provider.yaml
+  - scenarios/providers-failing-no-such-provider.yaml
+  - scenarios/providers-failing-not-ready.yaml
+  - scenarios/providers-failing-ready.yaml
+  - scenarios/providers-register-no-contribution.yaml
+  - scenarios/providers-register-registered.yaml
+  - scenarios/providers-retire-no-such-provider.yaml
+  - scenarios/providers-retire-ready.yaml
+  - scenarios/providers-retire-retired.yaml
+  - scenarios/providers-verify-failing.yaml
+  - scenarios/providers-verify-no-such-provider.yaml
+  - scenarios/providers-verify-registered.yaml
+  - scenarios/providers-verify-retired.yaml
+  - scenarios/services-publish-provider-offering-no-such-provider.yaml
+  - scenarios/services-publish-provider-offering-not-offerings.yaml
+  - scenarios/services-publish-provider-offering-not-ready.yaml
+  - scenarios/services-publish-provider-offering.yaml
   - scenarios/workloads-define-identity-held.yaml
   - scenarios/workloads-define-identity-held-in-other-scope.yaml
   - scenarios/workloads-retire-then-define.yaml

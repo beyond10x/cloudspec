@@ -1,0 +1,25 @@
+type: ess-scenario/6
+domain: cloud.providers
+scenario: providers-verify-failing
+summary: A failing provider whose credential works again is Ready again, and its reason is cleared.
+arrange:
+  - instance: provider
+    entity: cloud.providers.Provider
+    setup:
+      identity: 00000000-0000-4000-8000-0000000c0012
+      fields: {name: example-provider, contributes: [credentials], secret: example-provider-key, reason: key refused}
+      state: Failing
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.providers.VerifyProvider
+    actor: cloud.actors.ControlPlane
+    input: {provider_id: {$instance: provider}}
+    outcome: verified
+    events:
+      - event: cloud.providers.ProviderVerified
+        payload: {provider_id: {$instance: provider}}
+assert:
+  - view: cloud.providers.Providers
+    contains: {provider_id: {$instance: provider}, state: Ready}
+  - view: cloud.providers.Providers
+    excludes: {provider_id: {$instance: provider}, reason: key refused}

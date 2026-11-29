@@ -1,0 +1,22 @@
+type: ess-scenario/6
+domain: cloud.providers
+scenario: providers-failing-not-ready
+summary: A provider that is not Ready (here, registered and never verified) is not marked failing.
+arrange:
+  - instance: provider
+    entity: cloud.providers.Provider
+    setup:
+      identity: 00000000-0000-4000-8000-0000000c0022
+      fields: {name: example-provider, contributes: [offerings], secret: example-provider-key}
+      state: Registered
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.providers.RecordProviderFailing
+    actor: cloud.actors.ControlPlane
+    input: {provider_id: {$instance: provider}, reason: key refused}
+    outcome: not-ready
+    error: {name: cloud.providers.NotReady}
+    no_events: [cloud.providers.ProviderFailing]
+assert:
+  - view: cloud.providers.Providers
+    contains: {provider_id: {$instance: provider}, state: Registered}

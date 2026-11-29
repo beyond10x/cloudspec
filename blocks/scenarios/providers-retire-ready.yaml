@@ -1,0 +1,23 @@
+type: ess-scenario/6
+domain: cloud.providers
+scenario: providers-retire-ready
+summary: An operator retires a ready provider with a reason; it is Retired and contributes nothing new.
+arrange:
+  - instance: provider
+    entity: cloud.providers.Provider
+    setup:
+      identity: 00000000-0000-4000-8000-0000000c0031
+      fields: {name: example-provider, contributes: [credentials], secret: example-provider-key}
+      state: Ready
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.providers.RetireProvider
+    actor: cloud.actors.ClusterOperator
+    input: {provider_id: {$instance: provider}, reason: replaced}
+    outcome: retired
+    events:
+      - event: cloud.providers.ProviderRetired
+        payload: {provider_id: {$instance: provider}, reason: replaced}
+assert:
+  - view: cloud.providers.Providers
+    contains: {provider_id: {$instance: provider}, state: Retired, reason: replaced}

@@ -1,0 +1,23 @@
+type: ess-scenario/6
+domain: cloud.providers
+scenario: providers-failing-ready
+summary: The runtime records that a ready provider's credential fails, with the reason, and the provider is Failing.
+arrange:
+  - instance: provider
+    entity: cloud.providers.Provider
+    setup:
+      identity: 00000000-0000-4000-8000-0000000c0021
+      fields: {name: example-provider, contributes: [offerings], secret: example-provider-key}
+      state: Ready
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.providers.RecordProviderFailing
+    actor: cloud.actors.ControlPlane
+    input: {provider_id: {$instance: provider}, reason: key refused}
+    outcome: failing
+    events:
+      - event: cloud.providers.ProviderFailing
+        payload: {provider_id: {$instance: provider}, reason: key refused}
+assert:
+  - view: cloud.providers.Providers
+    contains: {provider_id: {$instance: provider}, state: Failing, reason: key refused}
