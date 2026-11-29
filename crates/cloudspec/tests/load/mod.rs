@@ -415,11 +415,16 @@ fn the_kpi_catalogue_holds_the_six_simulate_kpis_in_metaspec_rows() {
     ]
     .into_iter()
     .collect();
-    let ids: Vec<(&str, &str)> = rows
+    let simulated: Vec<&serde_norway::Value> = rows
+        .iter()
+        .filter(|r| r["status"].as_str() == Some("simulated"))
+        .collect();
+    let ids: Vec<(&str, &str)> = simulated
         .iter()
         .map(|r| (r["id"].as_str().unwrap(), r["direction"].as_str().unwrap()))
         .collect();
     assert_eq!(ids, SIMULATE_KPIS);
+    // Every other row is a count of `cloudspec check`, status `checked` (`kpis::`).
     for r in rows {
         let id = r["id"].as_str().unwrap();
         let keys: BTreeSet<&str> = r
@@ -447,10 +452,15 @@ fn the_kpi_catalogue_holds_the_six_simulate_kpis_in_metaspec_rows() {
         );
         assert!(r["reads"].is_sequence(), "{id}.reads");
         assert_eq!(r["gate"].as_bool(), Some(false), "{id}.gate");
+        let (status, by) = if SIMULATE_KPIS.iter().any(|(k, _)| *k == id) {
+            ("simulated", "simulate")
+        } else {
+            ("checked", "check")
+        };
         assert_eq!(
             r["status"].as_str(),
-            Some("simulated"),
-            "{id}: computed by cloudspec simulate"
+            Some(status),
+            "{id}: computed by cloudspec {by}"
         );
     }
 }

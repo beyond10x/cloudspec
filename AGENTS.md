@@ -77,9 +77,11 @@ new code is written before the specification of what it implements.
   single run of that path prints (a test compares them), exit 1 when an entry is an error
   object, 2 and no answer on a usage error. Like `check --batch`, metaspec's manifest declares
   its `limit`; the CLI sets none. What it knows
-  about the format is `crates/cloudspec/format/table.yaml`, compiled against `blocks/` into
-  `format/format.json` by `task format`; `task check:format` fails when `blocks/` or the table
-  changed since, so a change of `blocks/` runs `task format` in the same change.
+  about the format is `crates/cloudspec/format/table.yaml`, compiled with the runtime ports of
+  `format/ports.yaml` against `blocks/` into `format/format.json` by `task format`; every construct
+  of the table names the ports it needs or a note why (`docs/layers.md` § Derived runtime ports);
+  `task check:format` fails when `blocks/`, the table or the ports changed since, so a change of
+  `blocks/` runs `task format` in the same change.
 - `translation/accepts.yaml` (`cloudspec-accepts/1`): the accepted workload kinds, shapes and
   roles, and per inbound translator the source kinds it maps with the refusal name of each one it
   does not (`story:accepted-kinds-and-roles`). It is compiled into the CLI; a translator decides
@@ -95,7 +97,9 @@ new code is written before the specification of what it implements.
 - `kpis/catalogue.yaml` (`cloudspec-kpis/1`): one row per KPI with `id`, `block`, `measures` (the
   measure kind), `over`, `unit`, `summary`, `how`, `direction`, `gate` (bool), `reads` (events of
   the blocks), `status`, in a list `kpis`; metaspec reads it through its manifest's `kpis.path`.
-  The `cloud.*` rows are `status: simulated`: `cloudspec simulate` computes them.
+  The `cloud.*` rows are `status: simulated`: `cloudspec simulate` computes them. One row per
+  rule of the check, its name as `id`, is `status: checked`: the counts of `check --json`. A test
+  fails when a KPI either command reports has no row with a direction (`tests/kpis/`).
 - `architectures/` (`cloudspec-architecture/2`): the hand-written architectures, composed
   documents (`parts`, each naming its `kind` alone, its block worked out from the kind; `links`,
   `border`, containment by `in` or `per`), one per file, `architectures/<name>.yaml`
@@ -127,6 +131,7 @@ new code is written before the specification of what it implements.
   models), `systemd/` (golden units: `host-daemon/<scope>/` and `host-pool/<scope>/` with
   `<scope>.coverage.json` beside, the latter
   with `architectures/host-pool.binding.yaml`, one directory per scope, and `snippet/`),
+  `ports/` (golden `cloudspec ports --json` answers, `<case>.ports.json`),
   `simulate/` (architectures with `<name>.load.yaml` beside: `mmc` the M/M/c known answer,
   `failures` the `on_failure` cases, `mid-size` the 30-part speed measurement). `repositories/hosting/`: the tree of a
   hosting repository (an ESS system and contract documents) that a test turns into a git

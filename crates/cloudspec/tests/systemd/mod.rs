@@ -352,6 +352,10 @@ fn parts_without_a_systemd_form_are_refused_by_name_and_the_other_units_are_writ
         ("parts.nobody.run_as", "run_as_unset"),
         ("parts.api", "container_no_systemd_form"),
         ("parts.data", "resource_no_systemd_form"),
+        // The runtime ports systemd does not serve (story:runtime-ports).
+        ("parts.data.per", "port_not_served"),
+        ("parts.api.image", "port_not_served"),
+        ("parts.d.secrets", "port_not_served"),
     ]
     .iter()
     .map(|(o, r)| (o.to_string(), r.to_string()))

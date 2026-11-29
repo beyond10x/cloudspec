@@ -333,10 +333,18 @@ fn two_blocks_giving_the_same_kind_name_fail_the_table() {
     let dir = scratch("table");
     let ir = dir.join("ir.json");
     std::fs::write(&ir, r#"{"domains": {}, "entities": {}, "types": {}}"#).unwrap();
+    let ports = dir.join("ports.yaml");
+    std::fs::write(
+        &ports,
+        "format: cloudspec-ports/1\nshared_refusals: []\nports: []\ntargets: {}\n",
+    )
+    .unwrap();
     let table = |blocks: &str| {
         format!(
             "format: cloudspec-format-table/1\ndocument: [format, parts]\npart: [kind, in]\n\
-             external: [variant]\nlink: {{}}\nblocks:\n{blocks}"
+             external: [variant]\nlink: {{}}\n\
+             document_needs: {{format: {{ports_note: none}}, parts: {{ports_note: none}}}}\n\
+             part_needs: {{kind: {{ports_note: none}}, in: {{ports_note: none}}}}\nblocks:\n{blocks}"
         )
     };
     let run = |name: &str, blocks: &str| {
@@ -349,6 +357,8 @@ fn two_blocks_giving_the_same_kind_name_fail_the_table() {
             ir.to_str().unwrap(),
             "--table",
             path.to_str().unwrap(),
+            "--ports",
+            ports.to_str().unwrap(),
             "--out",
             out.to_str().unwrap(),
         ]);
@@ -356,7 +366,7 @@ fn two_blocks_giving_the_same_kind_name_fail_the_table() {
     };
     let (ok, out) = run(
         "unique",
-        "  workloads: {kinds: {service: {}, agent: {}}}\n  scope: {}\n",
+        "  workloads: {ports_note: none, kinds: {service: {ports_note: none}, agent: {ports_note: none}}}\n  scope: {ports_note: none}\n",
     );
     assert!(
         ok.status.success(),

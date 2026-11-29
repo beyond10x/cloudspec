@@ -38,6 +38,9 @@ pub struct Entry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rule: Option<String>,
     pub note: String,
+    /// `port_not_served`: the runtime port the object needs and the target does not serve.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub port: Option<String>,
     #[serde(flatten)]
     pub placement: Option<Placement>,
 }
@@ -98,6 +101,7 @@ impl Step {
             to: to.map(Into::into),
             rule: rule.map(Into::into),
             note: note.into(),
+            port: None,
             placement: None,
         });
     }
@@ -121,6 +125,15 @@ impl Step {
 
     pub fn refuse(&mut self, object: &str, rule: &str, note: &str) {
         self.push(object, Status::Refused, None, Some(rule), note);
+    }
+
+    /// `port_not_served`: the object needs the runtime port `port`, which the target does not
+    /// serve.
+    pub fn refuse_port(&mut self, object: &str, port: &str, note: &str) {
+        self.refuse(object, "port_not_served", note);
+        if let Some(e) = self.entries.last_mut() {
+            e.port = Some(port.into());
+        }
     }
 
     /// Turn the mapped entry at `index` into one mapped with loss, its note `note`; any other

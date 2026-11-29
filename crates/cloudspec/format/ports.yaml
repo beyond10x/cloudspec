@@ -1,0 +1,110 @@
+format: cloudspec-ports/1
+summary: The runtime ports, the capabilities a runtime needs from the place it runs to realize an architecture, in two layers (node ports N1-N7, cloud ports C1-C9), each with its operations and its own refusals; the refusals every port shares; and the ports each generate target serves. Each construct of format/table.yaml names the ports it needs; task format compiles both into format.json, and cloudspec ports derives the set one architecture needs.
+shared_refusals: [Unavailable, NotServed, Invalid]
+ports:
+- port: exec
+  id: N1
+  layer: node
+  summary: one confined process that runs to its end, with no network unless an aperture is named
+  operations: [run]
+  refusals: [EmptyCommand, HostPath, Ended, NoExit, Refused]
+- port: node-facts
+  id: N2
+  layer: node
+  summary: what a node observes about itself, its capacity and the isolation it can give, and later the usage of an instance
+  operations: [observe, usage]
+  refusals: []
+- port: workloads
+  id: N3
+  layer: node
+  summary: the long-lived processes of an instance; the port never restarts a process on its own
+  operations: [start, stop, restart, pause, resume, checkpoint, observe, list]
+  refusals: [IsolationNotServed, ImageNotReady]
+- port: endpoints
+  id: N4
+  layer: node
+  summary: traffic into, out of and beside an instance, exposed on loopback or on the node
+  operations: [expose, withdraw, tunnel, local_endpoint, allow_egress]
+  refusals: [ExposureRefused, PortInUse, UnknownInstance, EgressNotAllowed]
+- port: volumes
+  id: N5
+  layer: node
+  summary: node-local storage mounted into an instance
+  operations: [create, attach, detach, snapshot, delete, observe]
+  refusals: [InUse, NoSpace]
+- port: images
+  id: N6
+  layer: node
+  summary: an artifact by digest prepared as a root filesystem, the digest checked on the node
+  operations: [prepare, release, observe]
+  refusals: [DigestMismatch, KindNotServed, NotFound]
+- port: devices
+  id: N7
+  layer: node
+  summary: accelerators on a node, wiped between holders
+  operations: [list, wipe, slice, observe]
+  refusals: [DeviceBusy]
+- port: machines
+  id: C1
+  layer: cloud
+  summary: a node for a node pool, made, removed and observed
+  operations: [make, remove, observe, list]
+  refusals: [MachineTypeNotServed, ImageNotServed, ZoneNotServed, CapacityExhausted]
+- port: edge
+  id: C2
+  layer: cloud
+  summary: a public address in front of the runtime's own edge; routing to ready backends stays in the runtime
+  operations: [publish, withdraw, observe]
+  refusals: [PortInUse, AddressExhausted]
+- port: dns
+  id: C3
+  layer: cloud
+  summary: names and the proof of control of a host
+  operations: [challenge, verify, upsert, remove, observe]
+  refusals: [NotProved, ZoneNotServed]
+- port: certificates
+  id: C4
+  layer: cloud
+  summary: TLS certificates for public hosts; the end of validity is the issuer's
+  operations: [issue, observe, retire]
+  refusals: [HostNotProved, IssuerRefused]
+- port: objects
+  id: C5
+  layer: cloud
+  summary: buckets and the artifact store, a bucket keyed by digest
+  operations: [create_bucket, delete_bucket, is_empty, put, get, list]
+  refusals: [NotEmpty, NameTaken, NotFound, QuotaExceeded]
+- port: secret-store
+  id: C6
+  layer: cloud
+  summary: secret values written once and never returned but for a delivery, and signing keys
+  operations: [probe, put, get, disable, create_key, sign, public_key]
+  refusals: [BackendUnavailable, ValueDisabled]
+- port: zone-volumes
+  id: C7
+  layer: cloud
+  summary: storage that outlives a node, attached to a node, and shared filesystems
+  operations: [create, attach, detach, snapshot, delete, observe, attach_to_node, detach_from_node, create_filesystem, delete_filesystem]
+  refusals: [ZoneMismatch, InUse]
+- port: managed-services
+  id: C8
+  layer: cloud
+  summary: offerings of a catalog that serve a contract, provisioned, changed, backed up and restored
+  operations: [provision, change_plan, move_engine, deprovision, backup, restore, observe]
+  refusals: [KindNotServed, PlanNotServed, QuotaExceeded]
+- port: network
+  id: C9
+  layer: cloud
+  summary: the private network of the parts of an architecture; parts without a link cannot reach each other
+  operations: [join, allow, revoke, resolve, egress_policy]
+  refusals: [LinkDenied, EgressNotAllowed]
+targets:
+  kubernetes:
+    summary: "generate kubernetes, manifests a cluster applies: the cluster makes the nodes of a pool, and the engine of a contract need is the binding's"
+    serves: [exec, node-facts, workloads, endpoints, volumes, images, machines, edge, secret-store, zone-volumes, managed-services, network]
+  systemd:
+    summary: "generate systemd, the units of one scope on its host: the machine of a pool and the reach between hosts are the host's, and the engine of a contract need is the binding's"
+    serves: [exec, workloads, endpoints, machines, managed-services, network]
+  weft:
+    summary: "generate weft, the submission a weft runtime runs: host processes and snippets on its nodes, placed by node facts, with their links, egress and border"
+    serves: [exec, node-facts, workloads, endpoints, machines, edge, network]

@@ -19,7 +19,8 @@
 //!     [--binding-beside] <architecture-or-contract>...
 //! cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>
 //! cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
-//! cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>
+//! cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
+//! cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>
 //! ```
 //!
 //! `check` (without `kubernetes`) is the architecture check (`src/arch/`). `translate`, `generate`
@@ -137,7 +138,9 @@ mod config;
 mod contracts;
 mod cover;
 mod generate;
+mod marked;
 mod render;
+mod runtime;
 mod simulate;
 mod translate;
 mod yaml;
@@ -167,7 +170,8 @@ const USAGE: &str = "usage:
       [--binding-beside] <architecture-or-contract>...
   cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>
   cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
-  cloudspec format --ir <blocks-ir.json> --table <table.yaml> --out <format.json>";
+  cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
+  cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -203,6 +207,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         ["check", "kubernetes"] => check_cmd(rest),
         ["check", ..] => arch::cmd(&args[1..]),
         ["format", ..] => arch::format::cmd(&args[1..]),
+        ["ports", ..] => runtime::cmd(&args[1..]),
         ["render", "html"] => render_cmd(rest),
         ["simulate", ..] => simulate::cmd(&args[1..]),
         _ => Err(USAGE.into()),
@@ -346,6 +351,7 @@ fn label_values(file: &str) -> Result<Vec<(String, String)>, String> {
             why.join("; ")
         ));
     }
+    let doc = marked::unmark(&doc);
     Ok(yaml::entries(doc.get("parts"))
         .into_iter()
         .filter(|(_, p)| arch::pools::is_pool(p))
@@ -556,7 +562,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         return Ok(ExitCode::from(1));
     }
     // Groups have no runtime meaning: the generator reads the architecture without them.
-    let arch = arch::groups::ungrouped(&arch);
+    let arch = arch::groups::ungrouped(&marked::unmark(&arch));
     for u in tags.keys() {
         if arch::format::block_of(&arch["parts"][u.as_str()]) != Some("workloads") {
             return Err(format!(
@@ -581,7 +587,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
     let files = source
         .get("files")
         .filter(|_| yaml::str_at(&source, &["format"]) == Some(translate::FORMAT));
-    let (manifests, step) = generate::generate(
+    let (manifests, mut step) = generate::generate(
         &arch,
         &yaml::sha256(text.as_bytes()),
         &pull,
@@ -589,6 +595,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         binding.as_ref(),
         files,
     )?;
+    runtime::refuse_unserved(&mut step, "kubernetes", &arch, binding.as_ref());
     steps.push(step);
     write_coverage(&cov, &steps)?;
     if cover::report_refused(&steps) {
@@ -633,13 +640,14 @@ fn systemd_cmd(args: &[String]) -> Result<ExitCode, String> {
         return Ok(ExitCode::from(1));
     }
     // Groups have no runtime meaning: the generator reads the architecture without them.
-    let arch = arch::groups::ungrouped(&arch);
-    let (units, step) = generate::systemd::generate(
+    let arch = arch::groups::ungrouped(&marked::unmark(&arch));
+    let (units, mut step) = generate::systemd::generate(
         &arch,
         &yaml::sha256(text.as_bytes()),
         scope.as_deref(),
         binding.as_ref(),
     )?;
+    runtime::refuse_unserved(&mut step, "systemd", &arch, binding.as_ref());
     steps.push(step);
     for u in &units {
         let path = out.join(&u.file);
@@ -720,7 +728,7 @@ fn check_cmd(args: &[String]) -> Result<ExitCode, String> {
     let declared = need(args, "--declared")?;
     let cov = coverage_path(args, &dir)?;
     let (arch, _, _) = architecture(&declared, &mut Vec::new())?;
-    let arch = arch::groups::ungrouped(&arch);
+    let arch = arch::groups::ungrouped(&marked::unmark(&arch));
     print_check(&check::check_dir(&dir, &cov, &arch)?)
 }
 

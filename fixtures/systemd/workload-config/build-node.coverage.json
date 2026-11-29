@@ -11,7 +11,7 @@
       "counts": {
         "mapped": 7,
         "mapped_with_loss": 0,
-        "refused": 4
+        "refused": 7
       },
       "entries": [
         {
@@ -76,6 +76,27 @@
           "status": "refused",
           "rule": "container_no_systemd_form",
           "note": "service workload api runs a container image; a systemd unit runs a host program, and the format gives a service no command"
+        },
+        {
+          "object": "parts.api.image",
+          "status": "refused",
+          "rule": "port_not_served",
+          "note": "part api field image needs the runtime port images (N6), which generate systemd does not serve",
+          "port": "images"
+        },
+        {
+          "object": "parts.poold.environment",
+          "status": "refused",
+          "rule": "port_not_served",
+          "note": "part poold field environment needs the runtime port secret-store (C6), which generate systemd does not serve",
+          "port": "secret-store"
+        },
+        {
+          "object": "parts.poold.secret_files",
+          "status": "refused",
+          "rule": "port_not_served",
+          "note": "part poold field secret_files needs the runtime port secret-store (C6), which generate systemd does not serve",
+          "port": "secret-store"
         }
       ]
     }

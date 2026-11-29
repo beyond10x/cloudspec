@@ -1144,7 +1144,9 @@ pub fn submission(
         .unwrap_or(serde_json::Value::Null);
     let da = yaml::sha256(canonical(&a).as_bytes());
     let db = yaml::sha256(canonical(&b).as_bytes());
-    steps.push(coverage(arch, &da)?);
+    let mut step = coverage(arch, &da)?;
+    crate::runtime::refuse_unserved(&mut step, "weft", arch, binding);
+    steps.push(step);
     let mut digests = serde_json::Map::new();
     digests.insert("architecture".into(), da.into());
     digests.insert("binding".into(), db.into());
@@ -1171,7 +1173,7 @@ pub fn run(args: &[String]) -> Result<ExitCode, String> {
         return Ok(ExitCode::from(1));
     }
     // Groups have no runtime meaning: weft receives the architecture without them.
-    let arch = crate::arch::groups::ungrouped(&arch);
+    let arch = crate::arch::groups::ungrouped(&crate::marked::unmark(&arch));
     let source = yaml::load(Path::new(&from))?.0;
     let file = crate::flag(args, "--binding")
         .map(|p| yaml::load(Path::new(&p)).map(|(v, _)| v))
