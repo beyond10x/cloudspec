@@ -1,7 +1,7 @@
 # Rendered Kubernetes manifests
 
 `cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
-[--namespace <name>] [--node-group-label <key>]... [--pools <architecture>]` reads a directory of
+[--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools]` reads a directory of
 rendered manifests, a
 Helm chart rendered with its values before (`helm template`, never by cloudspec or a test), and
 writes a `cloudspec-architecture/2` document named
@@ -17,7 +17,9 @@ refused (`declared_twice`). A field set to null, a probe above all, is absent. A
 is left out: the architecture is written without it when the check passes, the coverage lists
 the refusal, and the run exits 1 (`story:translate-kubernetes-round-3`, N17). Only a result the
 check refuses as a whole writes no architecture; the run then prints `no architecture written:
-the check refuses the translated architecture as a whole (<path>)` after the refusals. The same
+the check refuses the translated architecture as a whole (<path>)` after the refusals, and
+removes an architecture an earlier run left at that path (`removed the architecture an earlier
+run left at <path>`), so no reader takes it for the answer. The same
 input gives the same bytes. Source and code: `crates/cloudspec/src/translate/kubernetes.rs`.
 
 | Kubernetes | architecture |
@@ -39,7 +41,7 @@ input gives the same bytes. Source and code: `crates/cloudspec/src/translate/kub
 | a Secret volume | `secret_files`: the whole Secret at the mount, or one key (`items` and `subPath`) as the file |
 | a `hostPath` volume | `volumes` (host directories) |
 | an `emptyDir` volume | `scratch`: `{path, size?, medium?}`, `sizeLimit` as `size`, `medium: Memory` as `memory`; read-only or a `subPath` is a loss |
-| `nodeSelector`, the one term of a required node affinity | `node.arch` from `kubernetes.io/arch`, `node.pool` from `cloudspec/pool` (the label `generate kubernetes` writes) or from a label named with `--node-group-label <key>` (a provider's node group); with `--pools <architecture>` the value names the `node_pool` part of that architecture whose `label_value` (else its name) it is, and a value no pool there declares is a loss naming the value; another node label (a provider's node group), a preferred affinity or a term of several choices is a loss |
+| `nodeSelector`, the one term of a required node affinity | `node.arch` from `kubernetes.io/arch`; `node.pool` from a pool label, a label named with `--node-group-label <key>` (a provider's node group) or `cloudspec/pool` (the label `generate kubernetes` writes), as [Node pools](#node-pools) says; another node label, a preferred affinity or a term of several choices is a loss |
 | `tolerations` | `tolerations`: `{key, value?, effect?}`, `Exists` without a value; no key, or `tolerationSeconds`, is a loss |
 | `hostNetwork: true` | `network: host`; the grant the binding needs (`grants.host_network`) is listed once in the coverage as `binding: grants.host_network`, with loss: no binding is written |
 | a StatefulSet's claim templates | `resources` volumes `per` the workload, with `access`, `size`, `sharing` and `mount` |
@@ -70,6 +72,27 @@ served port), and an agent, which comes back as a service of its runtime image w
 variables the generator wrote for it. It also names each part a translation adds, with the
 reason: on `l4-media.yaml`, the endpoint `media-node`, since media serves a UDP range on the host
 network that no Service fronts and the architecture puts media on the border with no endpoint.
+
+## Node pools
+
+A pool label is each label named with `--node-group-label <key>`, which may be given more than
+once, in the order given, and then `cloudspec/pool` unless it was named. A workload's
+`nodeSelector` and the one term of its required node affinity may name several of them. Without
+`--pools` a value of a pool label is the pool's name. With `--pools <architecture>` it names the
+`node_pool` part of that architecture whose `label_value` (else its name) it is:
+
+| the value of a pool label | written as |
+|---|---|
+| declared by a pool, of the first pool label (in the order above) whose value a pool declares | `node.pool`: that pool |
+| declared by a pool, of a later pool label | a loss naming both pools: the first is kept |
+| declared by no pool | a loss naming the value; no pool is written for it |
+| declared by no pool, with `--strict-pools` | refused (`pool_undeclared`), the note naming the workload, the label and the value; the workload is written without that pool |
+
+`--strict-pools` needs `--pools` (else a usage error, exit 2). A refusal leaves the rest of the
+translation written and exits 1, so a typo in a selector no longer passes as a loss. Fixture:
+`fixtures/kubernetes-in/pools` with the pools `fixtures/kubernetes-in/pools.pools.yaml`, golden
+`fixtures/cloudspec/kubernetes-pools` and, with `--strict-pools`,
+`fixtures/cloudspec/kubernetes-pools-strict`.
 
 ## Secret names
 

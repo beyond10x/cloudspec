@@ -35,7 +35,10 @@
 //!   `nodeSelector` and the one term of a required node affinity on `kubernetes.io/arch` as
 //!   `node.arch` and on `cloudspec/pool` (the label `generate kubernetes` writes) as `node.pool`,
 //!   with `--pools` the pool whose `label_value` the value is (`story:pool-label-value`, a value
-//!   no pool declares a loss naming it), any other node label (a provider's node group) a loss; its tolerations as `tolerations`;
+//!   no pool declares a loss naming it, refused as `pool_undeclared` under `--strict-pools`), the
+//!   pool of the first `--node-group-label` in the order given whose value a pool declares
+//!   (`story:translate-strict-pools`), any other node label (a provider's node group) a loss; its
+//!   tolerations as `tolerations`;
 //!   `hostNetwork: true` as `network: host`, the binding grant it needs listed once in the
 //!   coverage (`binding: grants.host_network`, with loss: no binding is written);
 //!   `automountServiceAccountToken: true` (on the pod, else on its ServiceAccount) as a need on
@@ -101,11 +104,13 @@ const POOL_LABEL: &str = "cloudspec/pool";
 
 /// What the command line adds to a run: the namespace of an object that names none (`default`
 /// when not given), the node labels whose value is a pool (`--node-group-label`), and the node
-/// pools of `--pools <architecture>` as (label value, pool name) (`story:pool-label-value`).
+/// pools of `--pools <architecture>` as (label value, pool name) (`story:pool-label-value`), and
+/// whether a value no pool declares is refused (`--strict-pools`, `story:translate-strict-pools`).
 pub struct Options {
     pub namespace: String,
     pub node_group_labels: Vec<String>,
     pub pools: Option<Vec<(String, String)>>,
+    pub strict_pools: bool,
 }
 
 impl Default for Options {
@@ -114,6 +119,7 @@ impl Default for Options {
             namespace: "default".into(),
             node_group_labels: Vec::new(),
             pools: None,
+            strict_pools: false,
         }
     }
 }
@@ -441,6 +447,8 @@ struct Tr<'a> {
     groups: Vec<String>,
     /// The node pools of `--pools`, as (label value, pool name).
     pools: Option<Vec<(String, String)>>,
+    /// A pool label value no pool of `--pools` declares is refused (`--strict-pools`).
+    strict_pools: bool,
     /// The namespace of the objects that name none.
     namespace: String,
     /// What each Secret a workload names is written as, by namespace and name.
@@ -460,6 +468,7 @@ pub fn translate(
         digest,
         groups: opts.node_group_labels.clone(),
         pools: opts.pools.clone(),
+        strict_pools: opts.strict_pools,
         namespace: opts.namespace.clone(),
         step: Step::new(STEP, FORMAT, digest),
         taken: BTreeMap::new(),
@@ -1118,19 +1127,24 @@ impl<'a> Tr<'a> {
     }
 
     /// The node requirement: `nodeSelector` and the one term of a required node affinity on
-    /// `kubernetes.io/arch` (`node.arch`) and on the pool label `generate kubernetes` writes
-    /// (`node.pool`). Any other node label, a preferred affinity or a term of several choices is
-    /// a loss: a provider's node-group label is not read yet.
+    /// `kubernetes.io/arch` (`node.arch`) and on a pool label (`node.pool`): each label named
+    /// with `--node-group-label`, in the order given, then the label `generate kubernetes` writes
+    /// unless it was named. The workload is in the pool of the first pool label whose value a
+    /// pool declares (`story:translate-strict-pools`); a value no pool of `--pools` declares is a
+    /// loss, refused (`pool_undeclared`) under `--strict-pools`. Any other node label, a
+    /// preferred affinity or a term of several choices is a loss.
     fn node(&mut self, w: &mut Workload, pod: &Value, id: &str, pp: &str) {
-        let mut got: Vec<(&str, String, String)> = Vec::new();
+        let mut got: Vec<(&str, String, String, String)> = Vec::new();
         let groups = self.groups.clone();
         let pool_key = |k: &str| k == POOL_LABEL || groups.iter().any(|g| g == k);
+        // The place of a pool label in the order of the pool labels.
+        let rank = |k: &str| groups.iter().position(|g| g == k).unwrap_or(groups.len());
         let other_label = "a node label that is neither the processor (kubernetes.io/arch), the pool label cloudspec/pool generate kubernetes writes, nor a node-group label named with --node-group-label <key>: not read";
         for (k, v) in entries(pod.get("nodeSelector")) {
             let obj = format!("{id}: nodeSelector.{k}");
             match (k, text(v)) {
-                (ARCH_LABEL, Some(a)) => got.push(("arch", a, obj)),
-                (k, Some(p)) if pool_key(k) => got.push(("pool", p, obj)),
+                (ARCH_LABEL, Some(a)) => got.push(("arch", a, obj, ARCH_LABEL.into())),
+                (k, Some(p)) if pool_key(k) => got.push(("pool", p, obj, k.into())),
                 _ => self.step.loss(&obj, None, other_label),
             }
         }
@@ -1170,8 +1184,8 @@ impl<'a> Tr<'a> {
                         _ => None,
                     };
                     match (str_at(e, &["key"]), one) {
-                        (Some(ARCH_LABEL), Some(a)) => got.push(("arch", a, obj)),
-                        (Some(k), Some(p)) if pool_key(k) => got.push(("pool", p, obj)),
+                        (Some(ARCH_LABEL), Some(a)) => got.push(("arch", a, obj, ARCH_LABEL.into())),
+                        (Some(k), Some(p)) if pool_key(k) => got.push(("pool", p, obj, k.into())),
                         (Some(k), None) if k == ARCH_LABEL || pool_key(k) => self.step.loss(
                             &obj,
                             None,
@@ -1182,8 +1196,10 @@ impl<'a> Tr<'a> {
                 }
             }
         }
+        // The pool labels in their order; the entries of one label keep the order they were read.
+        got.sort_by_key(|(field, _, _, label)| if *field == "pool" { rank(label) } else { 0 });
         let mut node = Mapping::new();
-        for (field, value, obj) in got {
+        for (field, value, obj, label) in got {
             let mut via = None;
             let value = match (field, &self.pools) {
                 ("pool", Some(pools)) => match pools.iter().find(|(l, _)| *l == value) {
@@ -1193,14 +1209,25 @@ impl<'a> Tr<'a> {
                     }
                     None => {
                         let names: Vec<&str> = pools.iter().map(|(_, n)| n.as_str()).collect();
-                        self.step.loss(
-                            &obj,
-                            None,
-                            &format!(
-                                "pool label value {value}: no node pool of --pools declares it (label_value, else its name; pools: {}), so no pool is written",
-                                names.join(", ")
-                            ),
-                        );
+                        let names = names.join(", ");
+                        if self.strict_pools {
+                            self.step.refuse(
+                                &obj,
+                                "pool_undeclared",
+                                &format!(
+                                    "workload {} selects nodes by label {label} value {value}: no node pool of --pools declares the value (label_value, else its name; pools: {names}); refused under --strict-pools, so no pool is written for it",
+                                    w.part
+                                ),
+                            );
+                        } else {
+                            self.step.loss(
+                                &obj,
+                                None,
+                                &format!(
+                                    "pool label value {value}: no node pool of --pools declares it (label_value, else its name; pools: {names}), so no pool is written"
+                                ),
+                            );
+                        }
                         continue;
                     }
                 },
@@ -1221,10 +1248,15 @@ impl<'a> Tr<'a> {
                 }
                 Some(have) => {
                     let have = have.to_owned();
+                    let first = if field == "pool" {
+                        "the first is kept, by the order of the pool labels (each --node-group-label <key> as given, then cloudspec/pool)"
+                    } else {
+                        "the first is kept"
+                    };
                     self.step.loss(
                         &obj,
                         None,
-                        &format!("{field} {value} beside {field} {have}: the first is kept"),
+                        &format!("{field} {value} beside {field} {have}: {first}"),
                     );
                 }
                 None => {

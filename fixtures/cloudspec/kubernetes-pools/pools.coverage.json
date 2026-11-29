@@ -1,0 +1,202 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "kubernetes-manifests",
+        "digest": "sha256:71fcd613ea3527748f0c89933c42c49851b5707ac6076e5c9525e3375db30067"
+      },
+      "counts": {
+        "mapped": 30,
+        "mapped_with_loss": 3,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "translation/kubernetes-kinds.yaml",
+          "status": "mapped",
+          "note": "the kinds table sha256:2e91d596010c1be2ab4e714b1ea3d2e54c529368e924805ef6facc9ca4d0c5d0, read once for this run: 21 rows"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: policy/v1 PodDisruptionBudget",
+          "status": "mapped",
+          "note": "ignored: how many pods of a workload a voluntary disruption (a drain, an upgrade) may take at once; the architecture has no disruption budget (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: storage.k8s.io/v1 StorageClass",
+          "status": "mapped",
+          "note": "ignored: a class of the cluster's storage, a fact of the target; a claim's class is not kept either (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: apiextensions.k8s.io/v1 CustomResourceDefinition",
+          "status": "mapped",
+          "note": "ignored: defines a kind of the cluster's API; it runs nothing (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 Role",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 RoleBinding",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 ClusterRole",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "translation/kubernetes-kinds.yaml: rbac.authorization.k8s.io/v1 ClusterRoleBinding",
+          "status": "mapped",
+          "note": "ignored: permissions on the cluster's API; the architecture says only whether a workload calls the API (a need on cluster_api) (0 in the input)"
+        },
+        {
+          "object": "Namespace shop",
+          "status": "mapped",
+          "to": "parts.shop",
+          "note": "a namespace: one scope"
+        },
+        {
+          "object": "Namespace batch",
+          "status": "mapped",
+          "to": "parts.batch",
+          "note": "a namespace: one scope"
+        },
+        {
+          "object": "Deployment shop/api",
+          "status": "mapped",
+          "to": "parts.api",
+          "note": "Deployment: a service of 2 replicas"
+        },
+        {
+          "object": "Deployment shop/api: containers[0].image",
+          "status": "mapped",
+          "to": "parts.api.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "Deployment shop/api: nodeSelector.pool.example/group",
+          "status": "mapped",
+          "to": "parts.api.node.pool",
+          "note": "the pods run only on the nodes of pool general: the node label carries its label value general (--pools)"
+        },
+        {
+          "object": "Deployment shop/api: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "Deployment shop/worker",
+          "status": "mapped",
+          "to": "parts.worker",
+          "note": "Deployment: a service of 1 replicas"
+        },
+        {
+          "object": "Deployment shop/worker: containers[0].image",
+          "status": "mapped",
+          "to": "parts.worker.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "Deployment shop/worker: nodeSelector.node.example/tier",
+          "status": "mapped",
+          "to": "parts.worker.node.pool",
+          "note": "the pods run only on the nodes of pool fast: the node label carries its label value fast (--pools)"
+        },
+        {
+          "object": "Deployment shop/worker: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "Deployment shop/indexer",
+          "status": "mapped",
+          "to": "parts.indexer",
+          "note": "Deployment: a service of 1 replicas"
+        },
+        {
+          "object": "Deployment shop/indexer: containers[0].image",
+          "status": "mapped",
+          "to": "parts.indexer.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "Deployment shop/indexer: nodeSelector.pool.example/group",
+          "status": "mapped",
+          "to": "parts.indexer.node.pool",
+          "note": "the pods run only on the nodes of pool general: the node label carries its label value general (--pools)"
+        },
+        {
+          "object": "Deployment shop/indexer: nodeSelector.node.example/tier",
+          "status": "mapped_with_loss",
+          "note": "pool fast beside pool general: the first is kept, by the order of the pool labels (each --node-group-label <key> as given, then cloudspec/pool)"
+        },
+        {
+          "object": "Deployment shop/indexer: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "Deployment batch/typo",
+          "status": "mapped",
+          "to": "parts.typo",
+          "note": "Deployment: a service of 1 replicas"
+        },
+        {
+          "object": "Deployment batch/typo: containers[0].image",
+          "status": "mapped",
+          "to": "parts.typo.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "Deployment batch/typo: nodeSelector.pool.example/group",
+          "status": "mapped_with_loss",
+          "note": "pool label value genral: no node pool of --pools declares it (label_value, else its name; pools: general, fast, batch), so no pool is written"
+        },
+        {
+          "object": "Deployment batch/typo: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "Deployment batch/mixed",
+          "status": "mapped",
+          "to": "parts.mixed",
+          "note": "Deployment: a service of 1 replicas"
+        },
+        {
+          "object": "Deployment batch/mixed: containers[0].image",
+          "status": "mapped",
+          "to": "parts.mixed.image",
+          "note": "the image by its digest"
+        },
+        {
+          "object": "Deployment batch/mixed: nodeSelector.pool.example/group",
+          "status": "mapped",
+          "to": "parts.mixed.node.pool",
+          "note": "the pods run only on the nodes of pool batch: the node label carries its label value batch-nodes (--pools)"
+        },
+        {
+          "object": "Deployment batch/mixed: affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0]",
+          "status": "mapped_with_loss",
+          "note": "pool label value slow: no node pool of --pools declares it (label_value, else its name; pools: general, fast, batch), so no pool is written"
+        },
+        {
+          "object": "Deployment batch/mixed: automountServiceAccountToken",
+          "status": "mapped",
+          "note": "the pod mounts no cluster API token: no need on cluster_api"
+        },
+        {
+          "object": "Namespace shop",
+          "status": "mapped",
+          "to": "parts.shop.placement.pools",
+          "note": "every workload of the namespace runs on a pool its node affinity names: the scope allows those pools, general, fast, in the order its workloads first name them, the first its default; each workload keeps its node.pool"
+        }
+      ]
+    }
+  ]
+}

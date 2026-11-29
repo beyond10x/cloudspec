@@ -6,7 +6,7 @@ prints this usage and exits 2:
 ```text
 cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
 cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
-    [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>]
+    [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools]
 cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
     [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
     [--coverage <file>]
@@ -285,7 +285,7 @@ From agenticspec 033f7f9 a bundle carries three more forms:
 
 ```text
 cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
-    [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>]
+    [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools]
 ```
 
 Reads a directory of rendered manifests and writes an architecture named after the directory,
@@ -295,13 +295,18 @@ dot, over 63 characters) is written under a label derived from it, listed in the
 `renamed` ([Secret names](layers/kubernetes-manifests.md#secret-names)). A kind the kinds table
 does not list, such as a custom resource, is refused by name and left out: the architecture is
 written without it when the check passes, and the run exits 1. A result the check refuses as a
-whole writes no architecture, and the run says so.
+whole writes no architecture, removes the one an earlier run left at `--out`, and the run says
+both.
 
 - `--namespace <name>` sets the scope of objects that name none.
 - `--node-group-label <key>` (repeatable) names a provider's node label whose value is a node
-  pool.
+  pool. When a workload's selector names several of them, the first in the order given whose
+  value a pool declares decides its pool.
 - `--pools <architecture>` reads the node pools of that architecture and selects each by its
-  label value.
+  label value. A value no pool declares is a loss.
+- `--strict-pools` (with `--pools`) refuses a value no pool declares (`pool_undeclared`), naming
+  the workload, the label and the value, so a typo in a selector exits 1
+  ([Node pools](layers/kubernetes-manifests.md#node-pools)).
 
 ```console
 cargo run -p cloudspec -- translate kubernetes --from fixtures/kubernetes-in/shop --out shop.yaml

@@ -17,6 +17,7 @@ mod kinds;
 mod readback;
 mod round3;
 mod secret_names;
+mod strict_pools;
 
 /// The rendered-manifest inputs with a golden translation: the input directory under
 /// `fixtures/`, the golden directory under `fixtures/` and the stem of the architecture in it.

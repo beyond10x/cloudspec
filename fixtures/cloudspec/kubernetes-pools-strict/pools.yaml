@@ -1,0 +1,78 @@
+format: cloudspec-architecture/2
+architecture: pools
+source:
+  format: kubernetes-manifests
+  digest: sha256:71fcd613ea3527748f0c89933c42c49851b5707ac6076e5c9525e3375db30067
+  path: .
+parts:
+  shop:
+    kind: scope
+    placement:
+      pools:
+      - general
+      - fast
+    source:
+      format: kubernetes-manifests
+      digest: sha256:71fcd613ea3527748f0c89933c42c49851b5707ac6076e5c9525e3375db30067
+      path: Namespace shop
+  batch:
+    kind: scope
+    source:
+      format: kubernetes-manifests
+      digest: sha256:71fcd613ea3527748f0c89933c42c49851b5707ac6076e5c9525e3375db30067
+      path: Namespace batch
+  api:
+    kind: service
+    in: shop
+    replicas: 2
+    image: registry.example/api@sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
+    node:
+      pool: general
+    source:
+      format: kubernetes-manifests
+      digest: sha256:71fcd613ea3527748f0c89933c42c49851b5707ac6076e5c9525e3375db30067
+      path: Deployment shop/api
+  worker:
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/worker@sha256:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2
+    node:
+      pool: fast
+    source:
+      format: kubernetes-manifests
+      digest: sha256:71fcd613ea3527748f0c89933c42c49851b5707ac6076e5c9525e3375db30067
+      path: Deployment shop/worker
+  indexer:
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/indexer@sha256:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3
+    node:
+      pool: general
+    source:
+      format: kubernetes-manifests
+      digest: sha256:71fcd613ea3527748f0c89933c42c49851b5707ac6076e5c9525e3375db30067
+      path: Deployment shop/indexer
+  typo:
+    kind: service
+    in: batch
+    replicas: 1
+    image: registry.example/typo@sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+    source:
+      format: kubernetes-manifests
+      digest: sha256:71fcd613ea3527748f0c89933c42c49851b5707ac6076e5c9525e3375db30067
+      path: Deployment batch/typo
+  mixed:
+    kind: service
+    in: batch
+    replicas: 1
+    image: registry.example/mixed@sha256:e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5
+    node:
+      pool: batch
+    source:
+      format: kubernetes-manifests
+      digest: sha256:71fcd613ea3527748f0c89933c42c49851b5707ac6076e5c9525e3375db30067
+      path: Deployment batch/mixed
+links: []
+border: []

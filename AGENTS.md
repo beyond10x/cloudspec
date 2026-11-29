@@ -138,7 +138,8 @@ new code is written before the specification of what it implements.
 - `ux/`: the UI check of the documentation site (§ Documents).
 - `fixtures/`: `agenticspec/` (input bundles with `SHA256SUMS`; a bundle copied from agenticspec
   has a `SOURCE` file with the repository and commit), `kubernetes-in/` (rendered manifests
-  `translate kubernetes` reads, `<case>/`, written by hand, synthetic and neutral), `cloudspec/`
+  `translate kubernetes` reads, `<case>/`, written by hand, synthetic and neutral, and the
+  architecture of node pools `--pools` reads for a case beside it as `<case>.pools.yaml`), `cloudspec/`
   (the architectures `translate agenticspec` and `translate kubernetes` wrote,
   `<case>/<stem>.yaml` with `<stem>.coverage.json`, and the
   `--binding` files of the bundles, `<name>.binding.yaml`: the runtime of role

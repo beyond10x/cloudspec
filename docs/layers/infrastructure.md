@@ -85,7 +85,8 @@ the pool affinity of a scope or a workload selects: the affinity names the label
 holds only its pools, after the architecture check passes on it (a violation stops the run,
 exit 2): a value of the pool label `cloudspec/pool` or of a `--node-group-label <key>` names the
 pool whose `label_value`, else its name, it is; a value no pool declares is a loss naming the
-value, and no `node.pool` is written for it.
+value, and no `node.pool` is written for it, or refused (`pool_undeclared`) with
+`--strict-pools` ([Node pools](kubernetes-manifests.md#node-pools)).
 `render html` draws a pool in the band of layer 2, "infrastructure" (§ Rendering by layer).
 `architectures/node-pools.yaml` declares an autoscaled pool, a tainted autoscaled pool of arm64
 nodes and a fixed pool of one zone (`fixtures/kubernetes/node-pools`).
