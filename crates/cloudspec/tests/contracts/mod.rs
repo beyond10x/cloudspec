@@ -1,6 +1,7 @@
 //! Contract documents and packs (`docs/layers.md` § Contract documents): every pack document is
 //! valid and built in, the build contracts of the `ci` pack (`build_pool`, `source_repository`,
-//! `change_review`, `mirror`) declare their operations, guarantees and KPIs and name no product,
+//! `change_review`, `mirror`) and the telemetry stores of the `core` pack (`log_store`,
+//! `metric_store`, `trace_store`) declare their operations, guarantees and KPIs and name no product,
 //! a floor on them is held to their lists, an architecture names a hosted contract from a sibling
 //! file, a part provides it and another needs it, the check refuses each contract fault by name,
 //! and `generate kubernetes` resolves a need to its providing part by name.
@@ -98,6 +99,8 @@ fn every_pack_document_is_valid_and_named_after_its_file() {
             "core/ess_runtime",
             "core/graph_store",
             "core/key_value_store",
+            "core/log_store",
+            "core/metric_store",
             "core/model_endpoint",
             "core/pubsub",
             "core/queue",
@@ -106,6 +109,7 @@ fn every_pack_document_is_valid_and_named_after_its_file() {
             "core/sip_outbound_proxy",
             "core/sip_registrar",
             "core/stream",
+            "core/trace_store",
         ]
     );
     let files: Vec<String> = docs
@@ -331,8 +335,17 @@ fn strs(v: &serde_norway::Value) -> Vec<String> {
 
 #[test]
 fn each_build_contract_of_the_ci_pack_declares_its_operations_guarantees_and_kpis() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contracts/ci");
-    for d in &CI_CONTRACTS {
+    assert_declared("ci", &CI_CONTRACTS);
+}
+
+/// Each document of `pack` declares exactly what its row of `declared` says: format, name,
+/// version 1, its operations in order with their events and refusals, every refusal once, its
+/// guarantees weakest first, its KPIs, and the words of its summary.
+fn assert_declared(pack: &str, declared: &[Declared]) {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../contracts")
+        .join(pack);
+    for d in declared {
         let c = d.contract;
         let doc = super::yaml_file(&root.join(format!("{c}.yaml")));
         assert_eq!(doc["format"].as_str(), Some("cloudspec-contract/1"), "{c}");
@@ -402,6 +415,250 @@ fn each_build_contract_of_the_ci_pack_declares_its_operations_guarantees_and_kpi
             );
         }
     }
+}
+
+const DURABILITY: Guarantee = ("durability", &["none", "instance", "zone", "region"]);
+
+/// The telemetry stores of the `core` pack (docs/observability.md § 2): logs, metrics, traces.
+const TELEMETRY_STORES: [Declared; 3] = [
+    Declared {
+        contract: "log_store",
+        operations: &[
+            ("append", &[], &["line_too_large"]),
+            ("read", &[], &["stream_unknown", "offset_expired"]),
+            ("query", &[], &["query_invalid"]),
+            ("expire", &[], &[]),
+        ],
+        guarantees: &[
+            ("order", &["none", "per_stream"]),
+            ("delivery", &["at_most_once", "at_least_once"]),
+            DURABILITY,
+        ],
+        kpis: &[
+            (
+                "log_store.append_latency_p99",
+                "append",
+                "latency_p99",
+                "ms",
+            ),
+            ("log_store.dropped_lines", "append", "count", "lines"),
+            ("log_store.query_latency_p99", "query", "latency_p99", "ms"),
+            ("log_store.bytes_stored", "append", "gauge", "bytes"),
+        ],
+        summary_words: &["line", "stream", "follow", "retention"],
+    },
+    Declared {
+        contract: "metric_store",
+        operations: &[
+            (
+                "write",
+                &[],
+                &[
+                    "sample_out_of_order",
+                    "kind_mismatch",
+                    "series_limit_reached",
+                ],
+            ),
+            ("query", &[], &["query_invalid"]),
+            ("list_series", &[], &[]),
+            ("expire", &[], &[]),
+        ],
+        guarantees: &[
+            ("kinds", &["counter_gauge", "counter_gauge_histogram"]),
+            DURABILITY,
+        ],
+        kpis: &[
+            (
+                "metric_store.write_latency_p99",
+                "write",
+                "latency_p99",
+                "ms",
+            ),
+            ("metric_store.dropped_samples", "write", "count", "samples"),
+            ("metric_store.active_series", "write", "gauge", "series"),
+            (
+                "metric_store.query_latency_p99",
+                "query",
+                "latency_p99",
+                "ms",
+            ),
+        ],
+        summary_words: &[
+            "series",
+            "sample",
+            "counter",
+            "gauge",
+            "histogram",
+            "step",
+            "retention",
+        ],
+    },
+    Declared {
+        contract: "trace_store",
+        operations: &[
+            ("write", &[], &["span_invalid"]),
+            ("get", &[], &["trace_unknown"]),
+            ("query", &[], &["query_invalid"]),
+            ("expire", &[], &[]),
+        ],
+        guarantees: &[("completeness", &["none", "per_trace"]), DURABILITY],
+        kpis: &[
+            (
+                "trace_store.write_latency_p99",
+                "write",
+                "latency_p99",
+                "ms",
+            ),
+            ("trace_store.dropped_spans", "write", "count", "spans"),
+            (
+                "trace_store.query_latency_p99",
+                "query",
+                "latency_p99",
+                "ms",
+            ),
+            ("trace_store.traces_stored", "write", "gauge", "traces"),
+        ],
+        summary_words: &["span", "trace", "part", "delay", "retention"],
+    },
+];
+
+#[test]
+fn each_telemetry_store_of_the_core_pack_declares_its_operations_guarantees_and_kpis() {
+    assert_declared("core", &TELEMETRY_STORES);
+    for d in &TELEMETRY_STORES {
+        let ops: Vec<&str> = d.operations.iter().map(|(n, _, _)| *n).collect();
+        for (id, event, _, _) in d.kpis {
+            assert!(
+                ops.contains(event),
+                "{}: KPI {id} counts {event}, an operation of the document",
+                d.contract
+            );
+        }
+    }
+}
+
+#[test]
+fn no_telemetry_store_names_a_product_tool_vendor_or_wire_protocol() {
+    const NAMES: [&str; 22] = [
+        "loki",
+        "prometheus",
+        "promql",
+        "logql",
+        "grafana",
+        "mimir",
+        "thanos",
+        "tempo",
+        "jaeger",
+        "zipkin",
+        "elasticsearch",
+        "opensearch",
+        "kibana",
+        "influxdb",
+        "victoriametrics",
+        "clickhouse",
+        "datadog",
+        "splunk",
+        "cloudwatch",
+        "opentelemetry",
+        "otlp",
+        "syslog",
+    ];
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contracts/core");
+    for d in &TELEMETRY_STORES {
+        let text = std::fs::read_to_string(root.join(format!("{}.yaml", d.contract)))
+            .unwrap()
+            .to_lowercase();
+        let words: Vec<&str> = text.split(|ch: char| !ch.is_ascii_alphanumeric()).collect();
+        for n in NAMES {
+            assert!(!words.contains(&n), "{}: names {n}", d.contract);
+        }
+    }
+}
+
+#[test]
+fn each_telemetry_store_is_a_contract_kind_of_the_format_needing_managed_services() {
+    let format: Value = serde_json::from_slice(
+        &std::fs::read(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("format/format.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    for d in &TELEMETRY_STORES {
+        let c = d.contract;
+        assert_eq!(format["kinds"][c], c, "{c}: a kind of its own block");
+        let block = &format["blocks"][c];
+        assert_eq!(
+            block["needs"],
+            serde_json::json!(["managed-services"]),
+            "{c}"
+        );
+        assert_eq!(block["fields"], format["blocks"]["queue"]["fields"], "{c}");
+        assert!(
+            block["note"]
+                .as_str()
+                .unwrap_or_default()
+                .starts_with("contract of layer 1"),
+            "{c}: {block}"
+        );
+    }
+}
+
+/// minimal.yaml with a part of each telemetry store kind beside the service, each with the given
+/// floor, and a need port of the service on each.
+fn with_telemetry_stores(name: &str, floors: [&str; 3]) -> (Option<i32>, Vec<Value>) {
+    let base = std::fs::read_to_string(fx("architectures/minimal.yaml")).unwrap();
+    let mut parts = String::new();
+    let mut ports = String::new();
+    let names = ["logs", "metrics", "traces"];
+    for ((d, floor), part) in TELEMETRY_STORES.iter().zip(floors).zip(names) {
+        let c = d.contract;
+        parts.push_str(&format!(
+            "  {part}:\n    kind: {c}\n    in: shop\n    floor: {{{floor}}}\n"
+        ));
+        ports.push_str(&format!(
+            "    - {{name: {part}, direction: out, kind: need, contract: {c}/1}}\n"
+        ));
+    }
+    let text = base
+        .replacen("    - 8080\n", &format!("    - 8080\n{ports}"), 1)
+        .replacen("  data:\n", &format!("{parts}  data:\n"), 1);
+    let path = scratch(name).join("architecture.yaml");
+    std::fs::write(&path, text).unwrap();
+    check(&[path.to_str().unwrap()])
+}
+
+#[test]
+fn an_architecture_with_a_part_and_a_need_on_each_telemetry_store_passes_the_check() {
+    let (code, reports) = with_telemetry_stores(
+        "telemetry-stores",
+        [
+            "order: per_stream, delivery: at_least_once, durability: zone",
+            "kinds: counter_gauge_histogram, durability: region",
+            "completeness: per_trace, durability: instance",
+        ],
+    );
+    assert_eq!(violations(&reports[0]), []);
+    assert_eq!(reports[0]["valid"], true, "{:#}", reports[0]);
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn a_telemetry_store_floor_outside_its_list_is_refused_by_name() {
+    let (code, reports) = with_telemetry_stores(
+        "telemetry-stores-floor",
+        [
+            "order: per_stream",
+            "kinds: counter_gauge",
+            "completeness: whole_trace",
+        ],
+    );
+    let got = violations(&reports[0]);
+    assert_eq!(code, Some(1));
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0].0, "guarantee_value", "{got:?}");
+    assert!(
+        got[0].1.starts_with("parts.traces.floor.completeness:"),
+        "{got:?}"
+    );
 }
 
 #[test]

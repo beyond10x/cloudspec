@@ -130,6 +130,27 @@ the server. Its guarantees declare their values weakest first like every other c
 timeout from the longest to the shortest, a limit from the lowest to the highest), so a contract
 need can set a floor on them.
 
+## Log, metric and trace stores
+
+Logs, metrics and traces are kept in three stores, one contract per signal. A record (one log
+line, one sample, one span) lives in the store and is never a row of a block; a binding picks the
+engine that plays the store, and the contract names none.
+
+| contract | operations | guarantees | KPIs |
+|---|---|---|---|
+| `log_store` (lines by stream: a line belongs to one stream, carries its time and the labels of its stream) | `append` (lines of a stream, each with its time; a stream is known from its first line; refused `line_too_large`); `read` (one stream from a time or an offset with a limit, with `follow` the lines as they arrive; refused `stream_unknown`, `offset_expired`); `query` (the lines of the streams a predicate over labels and text selects, in a time range, at most a limit; refused `query_invalid`); `expire` (lines past retention) | `order` (`none`, `per_stream`: the lines of one stream are read in the order they were appended); `delivery` (`at_most_once`, `at_least_once`); `durability` (`none`, `instance`, `zone`, `region`) | append latency p99; dropped lines; query latency p99; bytes stored |
+| `metric_store` (samples by series: a series is a metric name with its labels and one kind, a sample one value of it at a time) | `write` (samples of series; a series is known from its first sample and keeps its kind; refused `sample_out_of_order`, `kind_mismatch`, `series_limit_reached`); `query` (a series selector, name and labels, over a window with an aggregation and a step: one value per step and group; refused `query_invalid`); `list_series` (by name and labels, each with its kind); `expire` (samples past retention) | `kinds` (`counter_gauge`, `counter_gauge_histogram`: the kinds of series the store keeps; a counter is read as a rate, a gauge as a value, a histogram as quantiles); `durability` as above | write latency p99; dropped samples; active series; query latency p99 |
+| `trace_store` (spans by trace: a span is one step of one call in one part, a trace the spans of one request across the parts it crossed) | `write` (spans, each naming its trace, its parent span and its part; refused `span_invalid`); `get` (every span of one trace by its id; refused `trace_unknown`); `query` (traces by part, time range, error and duration range, at most a limit; refused `query_invalid`); `expire` (spans past retention) | `completeness` (`none`, `per_trace`: a trace is answered whole once its spans arrived within a declared delay); `durability` as above | write latency p99; dropped spans; query latency p99; traces stored |
+
+Each KPI counts an operation of its own document. Retention is a field of the part, as for
+`queue` and `stream`, and the delay of `per_trace` a value the store instance declares, not a
+guarantee. A `stream` is not a log store: it keeps records for consumers by offset, while a log
+store is read by stream and queried by time.
+
+A collector is a part, not a contract: a workload that receives signals from instances and
+forwards them holds a need on each store it writes to. An architecture names the place where each
+signal is kept with a part of kind `log_store`, `metric_store` or `trace_store` and a need on it.
+
 ## Build pool
 
 A slot is one unit of a pool's capacity, one job's share of the machine; a token is the claim on
@@ -255,7 +276,7 @@ document per contract, `<contract>.yaml`. The packs are compiled into the CLI (`
 
 | pack | contracts |
 |---|---|
-| `core` | the contracts of this layer: `record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `cluster_api`, `ess_runtime` (a runtime that runs an ESS system, § ESS systems) |
+| `core` | the contracts of this layer: `record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `cluster_api`, `ess_runtime` (a runtime that runs an ESS system, § ESS systems), `log_store`, `metric_store`, `trace_store` (the stores of logs, metrics and traces, § Log, metric and trace stores) |
 | `ci` | `job_runner` (one job, a command over a source tree, its exit code passed unchanged), `compile_cache` (compiler outputs by key), `artifact_cache` (build artifacts by digest), `build_pool` (shared build slots, § Build pool), `source_repository` (versioned source, refs and hooks), `change_review` (a change, its checks and its merge), `mirror` (a one-way copy of refs to a repository outside; the last three § Source, review and mirror); a runner farm, a hosted CI service or a local daemon plays them, as a binding |
 
 A repository may also host a contract of its own, its API for example, as a document in its own
