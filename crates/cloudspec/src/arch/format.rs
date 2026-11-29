@@ -1,5 +1,6 @@
 //! What the architecture check knows about `cloudspec-architecture/2`: the fields of the document,
-//! of a part by block and kind, of a link and of a part's service figures (`service.rs`), the
+//! of a part by block and kind, of a link, of a part's service figures (`service.rs`) and of an
+//! out port of kind `metric` (`metric_port`, `telemetry.rs`), the
 //! values of each enum field, and the one kind vocabulary: every kind name with the block it
 //! belongs to (`kinds`), the block of a part being worked out from its `kind`.
 //!
@@ -63,6 +64,12 @@ pub struct Field {
 #[derive(Deserialize, Serialize, Default, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Need {
+    /// Where `blocks/` declares a top-level field of the document; it must resolve.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// What the field is, when `blocks/` does not declare it or says less.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub needs: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -168,6 +175,10 @@ pub struct Format {
     /// a row of `translation/block-service.yaml`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub service: BTreeMap<String, Field>,
+    /// The fields an out port of kind `metric` takes besides those of every port
+    /// (`docs/layers/workload-ports.md` § Metric ports).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub metric_port: BTreeMap<String, Field>,
     pub blocks: BTreeMap<String, Block>,
     /// The ports each top-level field of the document needs, one entry per field of `document`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -446,11 +457,22 @@ pub fn compile(ir_doc: &Json, table: &str, ports: &str) -> Result<String, String
         resolve_field(&ir, &format!("service.{name}"), field, &mut errors);
         check_field_needs(&format!("service.{name}"), field, &names, &mut errors);
     }
+    for (name, field) in &mut f.metric_port {
+        resolve_field(&ir, &format!("metric_port.{name}"), field, &mut errors);
+        check_field_needs(&format!("metric_port.{name}"), field, &names, &mut errors);
+    }
     for (list, needs, keys) in [
         ("document", &f.document_needs, &f.document),
         ("part", &f.part_needs, &f.part),
     ] {
         for k in keys {
+            if let Some(from) = needs.get(k).and_then(|n| n.from.as_ref()) {
+                if !ir.resolves(from) {
+                    errors.push(format!(
+                        "{list}_needs.{k}: from {from} names nothing in blocks/"
+                    ));
+                }
+            }
             match needs.get(k) {
                 Some(n) => check_need(
                     &format!("{list}_needs.{k}"),

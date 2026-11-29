@@ -102,7 +102,7 @@ Workloads:
   [Service shapes](layers/workloads.md#service-shapes),
   [Scratch directories](layers/workloads.md#scratch-directories), [Devices](layers/workloads.md#devices).
 - [5. Workload ports](layers/workload-ports.md): [In-kinds](layers/workload-ports.md#in-kinds),
-  [Out-kinds](layers/workload-ports.md#out-kinds),
+  [Out-kinds](layers/workload-ports.md#out-kinds), [Metric ports](layers/workload-ports.md#metric-ports),
   [Links and bindings](layers/workload-ports.md#links-and-bindings),
   [Ports of an agenticspec unit](layers/workload-ports.md#ports-of-an-agenticspec-unit),
   [Rules, each refused by name](layers/workload-ports.md#rules-each-refused-by-name),
@@ -129,7 +129,8 @@ The composition and above:
 
 - [9. Composition, groups and journeys](layers/composition.md): [Groups](layers/composition.md#groups),
   [Groups that provide a contract](layers/composition.md#groups-that-provide-a-contract),
-  [Journeys and single points of failure](layers/composition.md#journeys-and-single-points-of-failure).
+  [Journeys and single points of failure](layers/composition.md#journeys-and-single-points-of-failure),
+  [Telemetry](layers/composition.md#telemetry).
 - [Layout](layers/layout.md): the files of a pack, the fields of an architecture, the check's
   answer, the coverage report, the manifest check.
 - [10. Runtimes and bindings](layers/runtimes.md):

@@ -11,7 +11,8 @@
     "links",
     "border",
     "parity",
-    "journeys"
+    "journeys",
+    "telemetry"
   ],
   "part": [
     "kind",
@@ -116,6 +117,10 @@
       "from": "cloud.architecture.Link.to_port",
       "note": "workload ports, docs/layers.md section 5: a port by its name, a unix socket or a FIFO among them, or a TCP port by the number callers name (published, else served); a name is Link.to_port, a number Link.port, and a link holds one of the two",
       "ports_note": "none: a port of the target; its ports name endpoints"
+    },
+    "trace": {
+      "note": "propagate or none: whether the trace context travels with the call (docs/observability.md section 3); another value is unknown_value; not in blocks/",
+      "ports_note": "none: carried with the call; the traces of its parts name the port"
     }
   },
   "service": {
@@ -130,6 +135,33 @@
     "time_ms": {
       "note": "the service time of one request in milliseconds, one distribution: {fixed: <ms>}, {exponential: <mean ms>} or {lognormal: {median: <ms>, p99: <ms>}}, each above 0 and p99 above median; another form is service_form. A figure of the load model under service of a part, in a load profile and in translation/block-service.yaml; not in blocks/",
       "ports_note": "none: a figure of the load model"
+    }
+  },
+  "metric_port": {
+    "from": {
+      "note": "on an ess_system only: {view, field?, by?} (a gauge of a field per row, grouped by fields of the view, or the count of its rows) or {event} (a counter of the event) of the domain of the system; another part, another form or a name the domain lacks is metric_from_unknown; not in blocks/",
+      "ports_note": "none: the runtime that runs the system reads it from the domain"
+    },
+    "labels": {
+      "from": "cloud.observability.MetricSeries.labels",
+      "note": "the label names of the series, a list of texts; another form is unknown_value",
+      "ports_note": "none: metadata of the series"
+    },
+    "measure": {
+      "from": "cloud.observability.MetricSeries.kind",
+      "enum": "cloud.observability.MetricKind",
+      "note": "how the series is aggregated: a counter is read as a rate, a gauge as a value, a histogram as quantiles; another value is metric_measure_unknown",
+      "values": [
+        "counter",
+        "gauge",
+        "histogram"
+      ],
+      "ports_note": "none: metadata of the series"
+    },
+    "unit": {
+      "from": "cloud.observability.MetricSeries.unit",
+      "note": "the unit of the samples, a text (requests, ms, bytes); another form is unknown_value",
+      "ports_note": "none: metadata of the series"
     }
   },
   "blocks": {
@@ -527,6 +559,11 @@
               ]
             }
           }
+        },
+        "telemetry": {
+          "from": "cloud.observability.TelemetryPolicy",
+          "note": "{logs?, metrics?, traces?}, each a route {to, retention_days?} (traces also sampling?, keep_errors?) of that signal of the parts in the scope, winning over the document's: to a store part of the signal (log_store, metric_store, trace_store) or a collector of it (a workload with a need on that store), else telemetry_route_kind, to no part telemetry_route_unknown; another form is unknown_value",
+          "ports_note": "unclear: a routed signal needs the port that collects and forwards it (telemetry, docs/observability.md section 4), not in ports.yaml yet; a store part names its own need"
         }
       },
       "ports_note": "none: a scope holds parts; its placement names its needs"
@@ -692,6 +729,11 @@
               "note": "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits); generate kubernetes writes resources.limits",
               "ports_note": "none: ceilings in the spec the port of its shape takes"
             },
+            "logs": {
+              "from": "cloud.observability.LogStream",
+              "note": "named log streams beyond the defaults (one stream per process and one of the runtime's events per instance, cloud.observability.LogStreamKind): [{stream, process?, format?: text | json}]; another form is unknown_value (docs/observability.md section 3)",
+              "ports_note": "unclear: the output of a process reaches its streams through workloads; the port that collects and forwards a routed signal (telemetry, docs/observability.md section 4) is not in ports.yaml yet"
+            },
             "needs": {
               "note": "contract needs, block contract_need of layer 1; not in blocks/",
               "needs": [
@@ -835,6 +877,11 @@
               "note": "[{key, value?, effect?: no_schedule | prefer_no_schedule | no_execute}] (cloud.workloads.Toleration, cloud.shared.TaintEffect): the taints of its node pool it runs despite, a value or an effect left out matching any; another form is unknown_value, a no_schedule or no_execute taint of its pool none meets node_taint_unmet; generate kubernetes writes tolerations",
               "ports_note": "unclear: the taints of a node pool are met by the scheduling of the runtime; no port is named for them"
             },
+            "traces": {
+              "from": "cloud.observability.TraceStream",
+              "note": "{sampling?, keep_errors?}: the share of the part's traces kept, 0 to 1 (TraceStream.sampling_ratio), and whether a trace with an error is kept whatever the share (TraceStream.keep_error_traces), each absent the route's; another form is unknown_value; traces routed with a share given nowhere are trace_sampling_missing",
+              "ports_note": "unclear: the port that collects and forwards a routed signal (telemetry, docs/observability.md section 4) is not in ports.yaml yet"
+            },
             "volumes": {
               "from": "cloud.workloads.Workload.volumes",
               "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer",
@@ -849,6 +896,11 @@
               "from": "cloud.workloads.EssConfigurationEntry",
               "note": "[{name, type, required, value?}] (cloud.workloads.EssConfigurationType: string, integer, number, boolean, duration as <n>ms, s, m or h): name unique within the part, required true or false, value of the type, absent or given whether required or not; another form is ess_configuration_form, a name given twice ess_configuration_name_twice, another type ess_configuration_type, a value of another type ess_configuration_value, a secret (type secret, or a value {secret}) ess_configuration_secret: a secret goes through secrets",
               "ports_note": "none: values the runtime gives the system; a secret goes through secrets"
+            },
+            "logs": {
+              "from": "cloud.observability.LogStream",
+              "note": "named log streams beyond the defaults (one stream per process and one of the runtime's events per instance, cloud.observability.LogStreamKind): [{stream, process?, format?: text | json}]; another form is unknown_value (docs/observability.md section 3)",
+              "ports_note": "unclear: the output of a process reaches its streams through workloads; the port that collects and forwards a routed signal (telemetry, docs/observability.md section 4) is not in ports.yaml yet"
             },
             "needs": {
               "note": "contract needs, block contract_need of layer 1; one of them, or a port of kind need, is on ess_runtime, the runtime that runs the system (ess_runtime_need_missing otherwise); not in blocks/",
@@ -899,6 +951,11 @@
               "needs": [
                 "secret-store"
               ]
+            },
+            "traces": {
+              "from": "cloud.observability.TraceStream",
+              "note": "{sampling?, keep_errors?}: the share of the part's traces kept, 0 to 1 (TraceStream.sampling_ratio), and whether a trace with an error is kept whatever the share (TraceStream.keep_error_traces), each absent the route's; another form is unknown_value; traces routed with a share given nowhere are trace_sampling_missing",
+              "ports_note": "unclear: the port that collects and forwards a routed signal (telemetry, docs/observability.md section 4) is not in ports.yaml yet"
             }
           },
           "needs": [
@@ -1132,6 +1189,11 @@
               "note": "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits)",
               "ports_note": "none: ceilings in the spec the port of its shape takes"
             },
+            "logs": {
+              "from": "cloud.observability.LogStream",
+              "note": "named log streams beyond the defaults (one stream per process and one of the runtime's events per instance, cloud.observability.LogStreamKind): [{stream, process?, format?: text | json}]; another form is unknown_value (docs/observability.md section 3)",
+              "ports_note": "unclear: the output of a process reaches its streams through workloads; the port that collects and forwards a routed signal (telemetry, docs/observability.md section 4) is not in ports.yaml yet"
+            },
             "needs": {
               "note": "contract needs, block contract_need of layer 1; not in blocks/",
               "needs": [
@@ -1259,6 +1321,11 @@
               "note": "{grace?: <n>s | <n>m | <n>h, kill?: main | group | mixed}; kill defaults to group (cloud.workloads.Stop, cloud.workloads.KillScope)",
               "ports_note": "none: the grace workloads stop takes"
             },
+            "traces": {
+              "from": "cloud.observability.TraceStream",
+              "note": "{sampling?, keep_errors?}: the share of the part's traces kept, 0 to 1 (TraceStream.sampling_ratio), and whether a trace with an error is kept whatever the share (TraceStream.keep_error_traces), each absent the route's; another form is unknown_value; traces routed with a share given nowhere are trace_sampling_missing",
+              "ports_note": "unclear: the port that collects and forwards a routed signal (telemetry, docs/observability.md section 4) is not in ports.yaml yet"
+            },
             "upgrade": {
               "from": "cloud.workloads.Workload.upgrade",
               "note": "restart, or {reload: {signal, new_pid?: false}} (cloud.workloads.Upgrade.new_pid)",
@@ -1367,6 +1434,11 @@
               "from": "cloud.workloads.Workload.limits",
               "note": "ceilings: {cpu_millis?, memory_mib?, open_files?}, each a whole number of at least 1 (cloud.workloads.Limits); generate kubernetes writes resources.limits",
               "ports_note": "none: ceilings in the spec the port of its shape takes"
+            },
+            "logs": {
+              "from": "cloud.observability.LogStream",
+              "note": "named log streams beyond the defaults (one stream per process and one of the runtime's events per instance, cloud.observability.LogStreamKind): [{stream, process?, format?: text | json}]; another form is unknown_value (docs/observability.md section 3)",
+              "ports_note": "unclear: the output of a process reaches its streams through workloads; the port that collects and forwards a routed signal (telemetry, docs/observability.md section 4) is not in ports.yaml yet"
             },
             "needs": {
               "note": "contract needs, block contract_need of layer 1; not in blocks/",
@@ -1521,6 +1593,11 @@
               "note": "[{key, value?, effect?: no_schedule | prefer_no_schedule | no_execute}] (cloud.workloads.Toleration, cloud.shared.TaintEffect): the taints of its node pool it runs despite, a value or an effect left out matching any; another form is unknown_value, a no_schedule or no_execute taint of its pool none meets node_taint_unmet; generate kubernetes writes tolerations",
               "ports_note": "unclear: the taints of a node pool are met by the scheduling of the runtime; no port is named for them"
             },
+            "traces": {
+              "from": "cloud.observability.TraceStream",
+              "note": "{sampling?, keep_errors?}: the share of the part's traces kept, 0 to 1 (TraceStream.sampling_ratio), and whether a trace with an error is kept whatever the share (TraceStream.keep_error_traces), each absent the route's; another form is unknown_value; traces routed with a share given nowhere are trace_sampling_missing",
+              "ports_note": "unclear: the port that collects and forwards a routed signal (telemetry, docs/observability.md section 4) is not in ports.yaml yet"
+            },
             "volumes": {
               "from": "cloud.workloads.Workload.volumes",
               "note": "host directories: [{host_path: <abs>, mount: same | <abs>, mode: ro | rw}]; a path may start with ${runtime_dir}/ or ${home}/ under run_as deployer",
@@ -1547,6 +1624,11 @@
                 }
               }
             },
+            "logs": {
+              "from": "cloud.observability.LogStream",
+              "note": "named log streams beyond the defaults (one stream per process and one of the runtime's events per instance, cloud.observability.LogStreamKind): [{stream, process?, format?: text | json}]; another form is unknown_value (docs/observability.md section 3)",
+              "ports_note": "unclear: the output of a process reaches its streams through workloads; the port that collects and forwards a routed signal (telemetry, docs/observability.md section 4) is not in ports.yaml yet"
+            },
             "shape": {
               "from": "cloud.workloads.Workload.shape",
               "enum": "cloud.workloads.ShapeKind",
@@ -1569,6 +1651,11 @@
                 }
               },
               "default": "job"
+            },
+            "traces": {
+              "from": "cloud.observability.TraceStream",
+              "note": "{sampling?, keep_errors?}: the share of the part's traces kept, 0 to 1 (TraceStream.sampling_ratio), and whether a trace with an error is kept whatever the share (TraceStream.keep_error_traces), each absent the route's; another form is unknown_value; traces routed with a share given nowhere are trace_sampling_missing",
+              "ports_note": "unclear: the port that collects and forwards a routed signal (telemetry, docs/observability.md section 4) is not in ports.yaml yet"
             }
           },
           "needs": [
@@ -1612,6 +1699,11 @@
     },
     "summary": {
       "ports_note": "none: prose"
+    },
+    "telemetry": {
+      "from": "cloud.observability.TelemetryPolicy",
+      "note": "{logs?, metrics?, traces?}, each a route {to, retention_days?} (traces also sampling?, keep_errors?) of that signal of every part no scope above it routes: to a store part of the signal (log_store, metric_store, trace_store) or a collector of it (a workload with a need on that store), else telemetry_route_kind, to no part telemetry_route_unknown; another form is unknown_value (docs/observability.md section 3)",
+      "ports_note": "unclear: a routed signal needs the port that collects and forwards it (telemetry, docs/observability.md section 4), not in ports.yaml yet; a store part names its own need"
     }
   },
   "part_needs": {
