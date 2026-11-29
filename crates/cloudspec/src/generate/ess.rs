@@ -23,10 +23,14 @@
 //!   neither (`ess_configuration_unbound`), a binding value not of the entry's type
 //!   (`ess_configuration_binding_value`), a name that is no variable name or starts with
 //!   `CLOUDSPEC_` (`ess_configuration_env_name`). A binding name of no entry is a loss.
-//! - `trusted_caller: {header, secret, key?}`: the header the runtime accepts a call by and the
-//!   Secret, one of the part's `secrets`, whose key (default [`TOKEN_KEY`]) holds its value,
-//!   referenced by name. Refused: `ess_trusted_caller_unbound` (none, a header that is no HTTP
-//!   field name, a secret or key of another form, a Secret the part does not declare),
+//! - `trusted_caller: {caller_header, secret_header, secret, key?}`: the header the caller
+//!   reaches the runtime in (one JSON object, the form the `ess_runtime` contract states in
+//!   `trusted_caller`), the header the shared secret reaches it in, and the Secret, one of the
+//!   part's `secrets`, whose key (default [`TOKEN_KEY`]) holds the shared secret, referenced by
+//!   name. The manifests contain no proxy: what fronts the runtime strips client-sent copies of
+//!   both headers and sets them (the coverage says so). Refused: `ess_trusted_caller_unbound`
+//!   (none, the earlier `header` field, a header missing or no HTTP field name, the two headers
+//!   one field, a secret or key of another form, a Secret the part does not declare),
 //!   `ess_trusted_caller_value` (any other field: a value is never written into a binding).
 //! - the probes: each check the `ess_runtime` contract states (`probes`) an `httpGet` on the
 //!   port; the paths need no caller.
@@ -65,8 +69,17 @@ const DIR_VAR: &str = "CLOUDSPEC_ESS_SYSTEM_DIR";
 const DOMAIN_VAR: &str = "CLOUDSPEC_ESS_DOMAIN";
 const SYSTEM_VAR: &str = "CLOUDSPEC_ESS_SYSTEM";
 const PORT_VAR: &str = "CLOUDSPEC_ESS_PORT";
-const HEADER_VAR: &str = "CLOUDSPEC_ESS_TRUSTED_CALLER_HEADER";
+const CALLER_HEADER_VAR: &str = "CLOUDSPEC_ESS_CALLER_HEADER";
+const SECRET_HEADER_VAR: &str = "CLOUDSPEC_ESS_SECRET_HEADER";
 const TOKEN_VAR: &str = "CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN";
+
+/// The trusted caller a binding names: the two header names, the Secret and its key.
+struct Caller {
+    caller_header: String,
+    secret_header: String,
+    secret: String,
+    key: String,
+}
 const RESERVED: &str = "CLOUDSPEC_";
 
 /// The system files as the pod reads them.
@@ -158,11 +171,17 @@ pub(super) fn lower(
     ok &= caller.is_some();
     let config = configuration(step, &pp, pn, p, b, &bp);
     ok &= config.is_some();
-    let (Some(image), Some(port), Some(sys), Some((header, secret, key)), Some(config), true) =
+    let (Some(image), Some(port), Some(sys), Some(caller), Some(config), true) =
         (image, port, sys, caller, config, ok)
     else {
         return false;
     };
+    let Caller {
+        caller_header,
+        secret_header,
+        secret,
+        key,
+    } = caller;
 
     let mut container = Mapping::new();
     container.insert(s("name"), s(pn));
@@ -192,7 +211,8 @@ pub(super) fn lower(
             name,
         ),
         var(PORT_VAR, &port.to_string()),
-        var(HEADER_VAR, &header),
+        var(CALLER_HEADER_VAR, &caller_header),
+        var(SECRET_HEADER_VAR, &secret_header),
         map([
             ("name", s(TOKEN_VAR)),
             (
@@ -304,8 +324,8 @@ pub(super) fn lower(
     );
     step.mapped(
         &format!("{bp}.trusted_caller"),
-        &format!("env {HEADER_VAR}, {TOKEN_VAR}"),
-        &format!("the runtime accepts a call only with the header {header} carrying the value of Secret {ns}/{secret} (key {key}), referenced by name, never a value; its probes need no caller"),
+        &format!("env {CALLER_HEADER_VAR}, {SECRET_HEADER_VAR}, {TOKEN_VAR}"),
+        &format!("the runtime accepts a call only with the header {caller_header} holding the caller as one JSON object {{\"actor\": <qualified actor>, \"caller\"?: {{<attribute>: <value>}}}} and the header {secret_header} holding the value of Secret {ns}/{secret} (key {key}), referenced by name, never a value, in the form the ess_runtime contract states (trusted_caller); any other call is refused (403) and writes nothing; its probes need no caller; these manifests contain no proxy: whatever fronts the runtime must strip client-sent copies of both headers from every request and set them itself"),
     );
 
     let mut template_prov = prov.to_vec();
@@ -703,8 +723,8 @@ fn token(x: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
 }
 
-/// The trusted caller the binding names: the header, the Secret and its key. `None` after a
-/// refusal. No note names a value: a field other than the three is named by its key alone.
+/// The trusted caller the binding names: the two headers, the Secret and its key. `None` after
+/// a refusal. No note names a value: a field other than the four is named by its key alone.
 fn trusted_caller(
     step: &mut Step,
     pn: &str,
@@ -712,9 +732,9 @@ fn trusted_caller(
     b: &Value,
     bp: &str,
     ns: &str,
-) -> Option<(String, String, String)> {
+) -> Option<Caller> {
     let tp = format!("{bp}.trusted_caller");
-    let form = "{header, secret, key?}: the header the runtime accepts a call by and the Secret, one of the part's secrets, whose key holds its value";
+    let form = "{caller_header, secret_header, secret, key?}: the header the caller reaches the runtime in (one JSON object, the ess_runtime contract's trusted_caller), the header the shared secret reaches it in, two different HTTP field names, and the Secret, one of the part's secrets, whose key holds the shared secret";
     let unbound = |step: &mut Step, why: String| {
         step.refuse(
             &tp,
@@ -729,19 +749,41 @@ fn trusted_caller(
     let extra: Vec<&str> = entries(Some(t))
         .into_iter()
         .map(|(k, _)| k)
-        .filter(|k| !matches!(*k, "header" | "secret" | "key"))
+        .filter(|k| {
+            !matches!(
+                *k,
+                "caller_header" | "secret_header" | "secret" | "key" | "header"
+            )
+        })
         .collect();
     if !extra.is_empty() {
         step.refuse(
             &tp,
             "ess_trusted_caller_value",
-            &format!("ess_system workload {pn}: {tp} holds {}, which it does not take: a binding names the header and the Secret, never a value; the Secret holds the value", extra.join(", ")),
+            &format!("ess_system workload {pn}: {tp} holds {}, which it does not take: a binding names the headers and the Secret, never a value; the Secret holds the value", extra.join(", ")),
         );
         return None;
     }
-    let Some(header) = str_at(t, &["header"]).filter(|h| token(h)) else {
-        return unbound(step, "the header is missing or no HTTP field name".into());
-    };
+    if t.get("header").is_some() {
+        return unbound(
+            step,
+            "it holds header, the earlier form of one header carrying the secret: the runtime takes the caller and the shared secret in two headers, named by caller_header and secret_header".into(),
+        );
+    }
+    let mut headers = Vec::new();
+    for field in ["caller_header", "secret_header"] {
+        match str_at(t, &[field]).filter(|h| token(h)) {
+            Some(h) => headers.push(h),
+            None => return unbound(step, format!("{field} is missing or no HTTP field name")),
+        }
+    }
+    let (caller_header, secret_header) = (headers[0], headers[1]);
+    if caller_header.eq_ignore_ascii_case(secret_header) {
+        return unbound(
+            step,
+            "caller_header and secret_header name one field (a field name is case-insensitive): the caller and the shared secret are two headers".into(),
+        );
+    }
     let Some(secret) = str_at(t, &["secret"]).filter(|x| crate::config::secret_name(x)) else {
         return unbound(step, "the Secret is missing or no secret name".into());
     };
@@ -761,7 +803,12 @@ fn trusted_caller(
             format!("Secret {ns}/{secret} is not one of the part's secrets: the architecture declares every Secret its manifests name"),
         );
     }
-    Some((header.to_owned(), secret.to_owned(), key.to_owned()))
+    Some(Caller {
+        caller_header: caller_header.to_owned(),
+        secret_header: secret_header.to_owned(),
+        secret: secret.to_owned(),
+        key: key.to_owned(),
+    })
 }
 
 /// A configuration value as the text of its variable.

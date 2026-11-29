@@ -901,6 +901,149 @@ fn a_probe_of_a_contract_document_is_a_check_name_and_an_absolute_path() {
 }
 
 #[test]
+fn the_ess_runtime_contract_states_the_trusted_caller_protocol() {
+    let text = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contracts/core/ess_runtime.yaml"),
+    )
+    .unwrap();
+    let doc: serde_norway::Value = serde_norway::from_str(&text).unwrap();
+    let t = &doc["trusted_caller"];
+    assert!(t.is_mapping(), "trusted_caller: {t:?}");
+    let names = |v: &serde_norway::Value| -> Vec<String> {
+        v.as_sequence()
+            .unwrap_or_else(|| panic!("{v:?}"))
+            .iter()
+            .map(|x| x.as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(names(&t["caller"]["required"]), ["actor"]);
+    assert_eq!(names(&t["caller"]["optional"]), ["caller"]);
+    let form = t["caller"]["form"].as_str().unwrap();
+    for want in [
+        "one JSON object",
+        "UTF-8",
+        "qualified actor the system declares",
+        "attribute",
+        "declared type",
+        "no other member",
+        "twice at any depth",
+        "pool.Operator",
+    ] {
+        assert!(form.contains(want), "caller.form lacks {want:?}: {form}");
+    }
+    // The example in the form is one JSON object of the form it states.
+    let example = &form[form.find('{').unwrap()..=form.rfind('}').unwrap()];
+    let example: serde_json::Value = serde_json::from_str(example).unwrap();
+    let mut keys: Vec<&String> = example.as_object().unwrap().keys().collect();
+    keys.sort();
+    assert_eq!(keys, ["actor", "caller"]);
+    assert!(t["secret"].as_str().unwrap().contains("shared secret"));
+    assert_eq!(t["refusal"]["status"].as_u64(), Some(403));
+    assert!(t["refusal"]["summary"]
+        .as_str()
+        .unwrap()
+        .contains("writes nothing"));
+    let proxy = t["proxy"].as_str().unwrap();
+    assert!(
+        proxy.contains("strips both headers") && proxy.contains("client request"),
+        "{proxy}"
+    );
+}
+
+/// A contract document's text with the top-level block `key` (its line and the indented lines
+/// under it) removed.
+fn without_block(text: &str, key: &str) -> String {
+    let mut out = String::new();
+    let mut skip = false;
+    for l in text.lines() {
+        if l.starts_with(&format!("{key}:")) {
+            skip = true;
+            continue;
+        }
+        if skip && l.starts_with(' ') {
+            continue;
+        }
+        skip = false;
+        out.push_str(l);
+        out.push('\n');
+    }
+    out
+}
+
+#[test]
+fn a_trusted_caller_of_a_contract_document_has_its_form() {
+    let dir = scratch("contract-trusted-caller");
+    let base = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contracts/core/ess_runtime.yaml"),
+    )
+    .unwrap();
+    let body = without_block(&base, "trusted_caller");
+    assert!(!body.contains("trusted_caller"), "{body}");
+    let good = "trusted_caller: {caller: {required: [actor], optional: [caller], form: one JSON object}, secret: the shared secret, refusal: {status: 403, summary: refused and writes nothing}, proxy: strips both headers}";
+    for (name, field, want) in [
+        ("good", good.to_owned(), None),
+        (
+            "no-required",
+            good.replace("required: [actor], ", ""),
+            Some("trusted_caller.caller.required"),
+        ),
+        (
+            "required-not-a-list",
+            good.replace("required: [actor]", "required: actor"),
+            Some("trusted_caller.caller.required"),
+        ),
+        (
+            "member-twice",
+            good.replace("optional: [caller]", "optional: [actor]"),
+            Some("trusted_caller.caller.optional"),
+        ),
+        (
+            "unknown-field",
+            good.replace("proxy:", "header: X-Made-Up, proxy:"),
+            Some("trusted_caller.header"),
+        ),
+        (
+            "no-secret",
+            good.replace("secret: the shared secret, ", ""),
+            Some("trusted_caller.secret"),
+        ),
+        (
+            "status-not-a-refusal",
+            good.replace("status: 403", "status: 200"),
+            Some("trusted_caller.refusal.status"),
+        ),
+        (
+            "not-a-map",
+            "trusted_caller: [actor, caller]".to_owned(),
+            Some("trusted_caller"),
+        ),
+    ] {
+        let path = dir.join(format!("{name}.yaml"));
+        std::fs::write(&path, format!("{body}{field}\n")).unwrap();
+        let (code, reports) = check(&[path.to_str().unwrap()]);
+        let got = violations(&reports[0]);
+        match want {
+            None => {
+                assert_eq!(got, [], "{name}");
+                assert_eq!(code, Some(0), "{name}");
+            }
+            Some(field) => {
+                assert_eq!(got.len(), 1, "{name}: {got:?}");
+                assert_eq!(got[0].0, "contract_form", "{name}");
+                assert!(got[0].1.contains(&format!("{field}: ")), "{name}: {got:?}");
+                assert_eq!(code, Some(1), "{name}");
+            }
+        }
+    }
+    // Without the field the document passes: it is optional.
+    let path = dir.join("absent.yaml");
+    std::fs::write(&path, &body).unwrap();
+    let (code, reports) = check(&[path.to_str().unwrap()]);
+    assert_eq!(violations(&reports[0]), []);
+    assert_eq!(code, Some(0));
+}
+
+#[test]
 fn the_reserved_remote_form_is_refused_by_name_and_counts_as_named() {
     let (_, reports) = check(&[&fx("architectures/broken/contract_remote_unsupported.yaml")]);
     let got = violations(&reports[0]);

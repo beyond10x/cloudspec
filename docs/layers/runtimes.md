@@ -71,7 +71,11 @@ ess_runtime:
     port: 8080                       # serves the system's in ports and the probes
     files: {directory: pool}         # or {image: <ref>@sha256:<64 hex>}
     configuration: {region: eu-west} # values of the part's configuration entries
-    trusted_caller: {header: X-Trusted-Caller, secret: pool-trusted-caller, key: token}
+    trusted_caller:
+      caller_header: X-Example-Caller  # the caller, one JSON object
+      secret_header: X-Example-Secret  # the shared secret
+      secret: pool-trusted-caller      # the Secret holding it, one of the part's secrets
+      key: token
 ```
 
 It writes one Deployment of the runtime image, resolved as any container image (§ Image by
@@ -99,8 +103,9 @@ to the part reaches that Service. Its pod holds:
     `ImageVolume` on, and a container runtime that mounts images.
 - the environment: `CLOUDSPEC_ESS_SYSTEM_DIR` (the mount), `CLOUDSPEC_ESS_DOMAIN` or
   `CLOUDSPEC_ESS_SYSTEM` (what the package names), `CLOUDSPEC_ESS_PORT`,
-  `CLOUDSPEC_ESS_TRUSTED_CALLER_HEADER` (the header), `CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN` (a
-  `secretKeyRef` to the trusted-caller Secret's key, default `token`), then each entry of the
+  `CLOUDSPEC_ESS_CALLER_HEADER` and `CLOUDSPEC_ESS_SECRET_HEADER` (the two header names),
+  `CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN` (a `secretKeyRef` to the trusted-caller Secret's key,
+  default `token`), then each entry of the
   part's `configuration` under its name, in document order: the binding's value, else the part's;
   an entry not required and given neither is not written.
 - the part's other `secrets` as `envFrom` by name. The trusted-caller Secret is one of the part's
@@ -108,7 +113,28 @@ to the part reaches that Service. Its pod holds:
   as its one key only. No value of a Secret is written.
 - a liveness and a readiness probe, `httpGet` on `port` at the paths the `ess_runtime` contract
   states (`probes` of `contracts/core/ess_runtime.yaml`), which a runtime answers without a
-  caller; every other call it accepts only with the trusted-caller header.
+  caller; every other call it accepts only from a trusted caller (below).
+
+The trusted caller is the protocol the `ess_runtime` contract states in `trusted_caller`, with
+the header names the binding gives. Every call but a probe carries two headers:
+
+- the caller header (`caller_header`): one JSON object, UTF-8 text, with `actor`, a qualified
+  actor the system declares, and optionally `caller`, an object keyed by attribute names that
+  actor declares, each value of the attribute's declared type. The object has no other member;
+  a member written twice at any depth, a text that is not UTF-8 JSON, or a value that is not an
+  object is refused. With the binding above:
+
+  ```text
+  X-Example-Caller: {"actor": "pool.Operator", "caller": {"site": "s-17", "level": 2}}
+  ```
+
+- the secret header (`secret_header`): the shared secret, the value of the trusted-caller
+  Secret's key.
+
+A call without a valid caller header and the right shared secret is refused with status 403 and
+writes nothing. The manifests contain no proxy: whatever fronts the runtime (an ingress, a
+gateway, a sidecar) must strip client-sent copies of both headers from every request and set
+them itself, and the coverage entry of `binding.ess_runtime.<part>.trusted_caller` says so.
 
 The package (repository, revision, path, domain or system) is provenance in annotations of the
 pod template (`cloudspec/ess-*`): cloudspec fetches no repository and does not check that the
@@ -127,8 +153,8 @@ Refused by name, naming the part:
 | `ess_configuration_unbound` | a required configuration entry with no value from the part or the binding |
 | `ess_configuration_binding_value` | a binding value not of the entry's type |
 | `ess_configuration_env_name` | an entry name that is no variable name or starts with `CLOUDSPEC_` |
-| `ess_trusted_caller_unbound` | no `trusted_caller`, a header that is no HTTP field name, a secret or key of another form, or a Secret the part does not declare |
-| `ess_trusted_caller_value` | a field of `trusted_caller` other than `header`, `secret` and `key`: a binding names the Secret, never its value (the field is named, not its value) |
+| `ess_trusted_caller_unbound` | no `trusted_caller`; the earlier field `header` (the message names `caller_header` and `secret_header`); `caller_header` or `secret_header` missing or no HTTP field name, or both one field name (compared without case); a secret or key of another form; or a Secret the part does not declare |
+| `ess_trusted_caller_value` | a field of `trusted_caller` other than `caller_header`, `secret_header`, `secret`, `key` and `header`: a binding names the Secret, never its value (the field is named, not its value) |
 
 The goldens `fixtures/kubernetes/ess-directory` and `fixtures/kubernetes/ess-artifact` are
 `architectures/ess-system.yaml` with `fixtures/ess/directory.binding.yaml` and
