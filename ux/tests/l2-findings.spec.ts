@@ -16,13 +16,16 @@ import { base, expect, test } from './env.ts';
 const GALLERY = '/cloudspec/docs/architectures';
 const EMBEDDING = [GALLERY, '/cloudspec/', '/cloudspec/docs/getting-started'];
 
-async function open(browser: Browser, path: string, width: number, height: number, theme = 'light', siteTheme?: string): Promise<Page> {
+/** The page at its size and theme, loaded and hydrated, its frames loaded; `cpuSlowdown` runs its scripts that many times slower. */
+async function open(browser: Browser, path: string, width: number, height: number, theme = 'light', siteTheme?: string, cpuSlowdown?: number): Promise<Page> {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme as 'light' | 'dark', reducedMotion: 'reduce' });
   const page = await context.newPage();
+  if (cpuSlowdown) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: cpuSlowdown });
   // The site takes a chosen theme from its query, as from its own toggle (Docusaurus docusaurus-theme).
   const query = siteTheme ? `?docusaurus-theme=${siteTheme}` : '';
   const resp = await page.goto(base() + path + query, { waitUntil: 'load' });
   expect(resp?.status(), `${path} is served`).toBe(200);
+  await page.locator(adapter.ready).waitFor({ state: 'attached' });
   await page.waitForTimeout(adapter.settleMs);
   await loadFrames(page);
   return page;
@@ -307,20 +310,22 @@ for (const path of SIDEBAR_PAGES) {
 // of its layer are told apart by their names.
 for (const path of ['/cloudspec/docs/blocks', '/cloudspec/docs/blocks/6-platform', '/cloudspec/docs/blocks/5-workloads']) {
   check(`UXF-009 no two pages share a label in the sidebar and the page on ${path}`, { path, width: 1440, height: 900 }, async (page) => {
-    const shared = await page.evaluate(() => {
-      const by = new Map<string, Set<string>>();
-      for (const a of document.querySelectorAll('nav[aria-label="Docs sidebar"] a.menu__link[href], .markdown a[href]')) {
-        // A category without a page of its own links "#"; it names no page.
-        if (a.getAttribute('href') === '#') continue;
-        const label = (a.textContent ?? '').trim();
-        const href = new URL((a as HTMLAnchorElement).href).pathname;
-        if (!by.has(label)) by.set(label, new Set());
-        by.get(label)!.add(href);
-      }
-      return [...by].filter(([, hrefs]) => hrefs.size > 1).map(([label, hrefs]) => `${label}: ${[...hrefs].join(', ')}`);
-    });
-    expect(shared).toEqual([]);
+    expect(await page.evaluate(sharedLabels)).toEqual([]);
   });
+}
+
+/** Runs in the page: each label that names more than one page in the docs sidebar and the page. */
+function sharedLabels(): string[] {
+  const by = new Map<string, Set<string>>();
+  for (const a of document.querySelectorAll('nav[aria-label="Docs sidebar"] a.menu__link[href], .markdown a[href]')) {
+    // A category without a page of its own links "#" once the page has hydrated; it names no page.
+    if (a.getAttribute('href') === '#') continue;
+    const label = (a.textContent ?? '').trim();
+    const href = new URL((a as HTMLAnchorElement).href).pathname;
+    if (!by.has(label)) by.set(label, new Set());
+    by.get(label)!.add(href);
+  }
+  return [...by].filter(([, hrefs]) => hrefs.size > 1).map(([label, hrefs]) => `${label}: ${[...hrefs].join(', ')}`);
 }
 
 // UXF-010: a docs page opens with its title and lede on the page, not in a box of their own, and its
@@ -700,5 +705,36 @@ for (const path of COLUMN_PAGES) {
     });
   }
 }
+
+// UXF-024: a check reads the page as the reader uses it, hydrated, however slow the machine. Docusaurus
+// renders a sidebar category without a page of its own with the link of its first page until the page
+// hydrates ("Workloads" links /docs/layers/workloads) and with "#" after, so a check that read the page
+// before hydration gave another answer under load (here, unloaded, it hydrated about 280 ms after `load`,
+// the check read at 250 ms). The browser runs the page's scripts 8 times slower (hydrated about 1.1 s
+// after `load`), and the page `open` returns is hydrated and passes UXF-009.
+test('UXF-024 a check reads the hydrated page on a CPU 8 times slower: UXF-009 on /cloudspec/docs/blocks', async ({ browser }) => {
+  const page = await open(browser, '/cloudspec/docs/blocks', 1440, 900, 'light', undefined, 8);
+  expect(await page.locator(adapter.ready).count(), 'the page is hydrated when open returns').toBe(1);
+  expect(await page.evaluate(sharedLabels)).toEqual([]);
+  await page.context().close();
+});
+
+// UXF-025: the "Secrets" link of the index of Building blocks opens its page with the heading Secrets
+// in view at 1440x900. It landed scrolled past it: Docusaurus scrolled the heading into view, then
+// website/src/table-fit.ts fitted the tables above it, the page grew 2258 px shorter and the heading
+// lay 583 px above the screen.
+test('UXF-025 the Secrets link on /cloudspec/docs/blocks lands with #secrets in view at 1440x900', async ({ browser }) => {
+  const page = await open(browser, '/cloudspec/docs/blocks', 1440, 900);
+  await page.locator('.markdown a[href$="6-platform#secrets"]').first().click();
+  await page.waitForURL(/6-platform#secrets$/);
+  await page.waitForTimeout(adapter.settleMs);
+  await loadFrames(page);
+  const at = await page.evaluate(() => {
+    const r = document.getElementById('secrets')!.getBoundingClientRect();
+    return { top: Math.round(r.top), bottom: Math.round(r.bottom), height: innerHeight, scrollY: Math.round(scrollY) };
+  });
+  expect(at.top >= 0 && at.bottom <= at.height, `#secrets at ${at.top}..${at.bottom} in a viewport ${at.height} high (scrollY ${at.scrollY})`).toBe(true);
+  await page.context().close();
+});
 
 registerChecks();

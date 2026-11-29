@@ -18,6 +18,7 @@ for (const sc of SCENARIOS.filter((s) => s.page)) {
         const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, colorScheme: theme as 'light' | 'dark', reducedMotion: 'reduce' });
         const page = await context.newPage();
         await page.goto(base() + sc.page!.path, { waitUntil: 'load' });
+        await page.locator(adapter.ready).waitFor({ state: 'attached' });
         await page.waitForTimeout(adapter.settleMs);
         await loadFrames(page);
         const buf = await page.screenshot({ type: 'jpeg', quality: 80 });
@@ -53,6 +54,7 @@ for (const path of adapter.keyShots) {
       const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, colorScheme: theme as 'light' | 'dark', reducedMotion: 'reduce' });
       const page = await context.newPage();
       await page.goto(base() + path, { waitUntil: 'load' });
+      await page.locator(adapter.ready).waitFor({ state: 'attached' });
       await page.waitForTimeout(adapter.settleMs);
       await loadFrames(page);
       const shots = join(dir!, 'shots');
