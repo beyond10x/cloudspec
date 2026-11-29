@@ -133,6 +133,11 @@ scenarios:
   - scenarios/providers-verify-no-such-provider.yaml
   - scenarios/providers-verify-registered.yaml
   - scenarios/providers-verify-retired.yaml
+  - scenarios/services-publish-offering-data.yaml
+  - scenarios/services-publish-offering-identity.yaml
+  - scenarios/services-publish-offering-knowledge.yaml
+  - scenarios/services-publish-offering-messaging.yaml
+  - scenarios/services-publish-offering-operations.yaml
   - scenarios/services-publish-provider-offering-no-such-provider.yaml
   - scenarios/services-publish-provider-offering-not-offerings.yaml
   - scenarios/services-publish-provider-offering-not-ready.yaml
