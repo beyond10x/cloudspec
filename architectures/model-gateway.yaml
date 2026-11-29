@@ -1,19 +1,18 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: model-gateway
 summary: A hand-written model gateway with a credential pool, the target model. The group llm provides model_endpoint on behalf of its parts, through the gateway's port models, so a caller outside reaches one model endpoint and nothing of its inside. The gateway is a service that routes each model to its upstream, a need on model_endpoint, with the model name the upstream expects; before it forwards, it binds the caller's session to a member of the pool and forwards with that member's credential. The pool is an ESS system, the domain credentials of the specification in blocks/ (members name their secrets, never values; the member is picked by an ordered related head), run by the runtime bound to its need on ess_runtime. The upstream is a hosted provider outside the architecture. No program is named; a deployment binding outside this repository gives each part its program, and the package's repository and revision are placeholders a deployment replaces.
 contracts:
 - {name: credential_pool, version: 1, from: credential_pool.contract.yaml}
 parts:
   platform:
-    block: scope
+    kind: scope
   llm:
-    block: group
+    kind: group
     summary: One model endpoint, a gateway with the credential pool it binds each session to
     in: platform
     provides:
     - {contract: model_endpoint/1, via: gateway.models}
   gateway:
-    block: workloads
     kind: service
     in: llm
     replicas: 1
@@ -28,7 +27,6 @@ parts:
     - {model: chat, upstream: hosted, upstream_model: chat-large-2}
     - {model: embed, upstream: hosted, upstream_model: embed-small-1}
   pool:
-    block: workloads
     kind: ess_system
     in: llm
     package:
@@ -43,11 +41,10 @@ parts:
     provides:
     - {contract: credential_pool/1, port: sessions}
   provider:
-    block: model_endpoint
+    kind: model_endpoint
     external: true
   client:
-    block: actors
-    kind: agent
+    kind: remote_agent
     external: true
 links:
 - {from: client, to: llm, carries: model_endpoint/1}

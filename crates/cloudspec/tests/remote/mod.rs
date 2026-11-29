@@ -109,16 +109,15 @@ pub fn repositories(dir: &Path) -> PathBuf {
 /// An architecture in `dir` that names the contract `name` from `from`, provided by one part.
 fn architecture(dir: &Path, name: &str, from: &str) -> String {
     let text = format!(
-        "format: cloudspec-architecture/1\n\
+        "format: cloudspec-architecture/2\n\
          architecture: remote\n\
          summary: One service provides a contract hosted in another repository.\n\
          contracts:\n\
          - {{name: {name}, version: 1, from: \"{from}\"}}\n\
          parts:\n\
          \x20 ci:\n\
-         \x20   block: scope\n\
+         \x20   kind: scope\n\
          \x20 queue:\n\
-         \x20   block: workloads\n\
          \x20   kind: service\n\
          \x20   in: ci\n\
          \x20   replicas: 1\n\

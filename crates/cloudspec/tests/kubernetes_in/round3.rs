@@ -102,7 +102,7 @@ fn n15_a_duplicate_key_keeps_the_last_value_and_is_a_loss() {
 #[test]
 fn n16_namespace_sets_the_scope_of_objects_without_one() {
     let (a, _) = prod("r3-ns", &["--namespace", "edge"]);
-    assert_eq!(a["parts"]["edge"]["block"], y("scope"));
+    assert_eq!(a["parts"]["edge"]["kind"], y("scope"));
     assert_eq!(a["parts"]["relay"]["in"], y("edge"));
     assert!(a["parts"].get("default").is_none());
     let (b, _) = prod("r3-ns-default", &[]);
@@ -122,7 +122,7 @@ fn n17_a_refused_object_is_left_out_the_architecture_is_written_and_the_run_exit
     assert_eq!(o.status.code(), Some(1), "a refusal still exits 1");
     let a = arch.expect("the architecture is written without the refused object");
     assert!(a["parts"].get("blue").is_none());
-    assert_eq!(a["parts"]["relay"]["block"], y("workloads"));
+    assert_eq!(a["parts"]["relay"]["kind"], y("service"));
     let e = entry(&cov, "Widget blue");
     assert_eq!(
         (e["status"].as_str(), e["rule"].as_str()),
@@ -133,8 +133,8 @@ fn n17_a_refused_object_is_left_out_the_architecture_is_written_and_the_run_exit
 #[test]
 fn n17_a_claim_named_like_the_workload_that_mounts_it_becomes_workload_dash_claim() {
     let (a, cov) = prod("r3-claim", &[]);
-    assert_eq!(a["parts"]["cache"]["block"], y("workloads"));
-    assert_eq!(a["parts"]["cache-cache"]["block"], y("resources"));
+    assert_eq!(a["parts"]["cache"]["kind"], y("service"));
+    assert_eq!(a["parts"]["cache-cache"]["kind"], y("volume"));
     assert_eq!(a["parts"]["cache-cache"]["mount"], y("/var/lib/cache"));
     let e = entry(&cov, "PersistentVolumeClaim default/cache");
     assert_eq!(e["to"], "parts.cache-cache", "{e}");
@@ -161,7 +161,7 @@ fn pod_poddisruptionbudget_and_storageclass_have_rows_and_none_is_foreign() {
         "nothing is foreign"
     );
     let pod = &a["parts"]["debug"];
-    assert_eq!(pod["block"], y("workloads"));
+    assert_eq!(pod["kind"], y("service"));
     assert_eq!(pod["replicas"], y("1"));
     let e = entry(&cov, "Pod default/debug");
     assert_eq!(e["status"], "mapped_with_loss", "{e}");

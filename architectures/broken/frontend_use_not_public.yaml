@@ -1,11 +1,10 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: minimal
 summary: minimal.yaml with one rule broken, a frontend whose use port links to an in port of a service that is not on the border and has no public_channel port, so the browser reaches no public endpoint of it.
 parts:
   shop:
-    block: scope
+    kind: scope
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -17,7 +16,6 @@ parts:
     ports:
     - 8080
   data:
-    block: resources
     kind: volume
     per: api
     access: read_write_once
@@ -25,11 +23,9 @@ parts:
     sharing: exclusive
     mount: /data
   customer:
-    block: actors
     kind: human
     external: true
   web:
-    block: workloads
     kind: frontend
     in: shop
     replicas: 1
@@ -49,7 +45,6 @@ parts:
     ports:
     - {name: app, direction: out, kind: use, contract: app_api/1}
   backend:
-    block: workloads
     kind: service
     in: shop
     replicas: 1

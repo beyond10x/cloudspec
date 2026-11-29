@@ -25,7 +25,10 @@ new code is written before the specification of what it implements.
 - `docs/boundary.md`: what moves here from weft, what stays in weft, what cloudspec takes from ESS,
   and the coupling that blocks a clean cut.
 - `docs/layers.md`: the layer stack, bottom up (protocols, contracts of managed services, then
-  the blocks from weft), and the formats of the layout below.
+  the blocks from weft), the layer rule, and the index of the format pages `docs/layers/*.md`:
+  one page per layer or group of layers, and one each for hosts, rendered Kubernetes manifests,
+  rendering, derived runtime ports and the layout below. A citation `docs/layers.md § <section>`
+  names a section of one of those pages; its § Pages lists each with its page.
 - `docs/getting-started.md`, `docs/cli.md`, `docs/examples.md`, `docs/secrets.md`: the user pages of the
   documentation site; `website/`: the site (§ Documents).
 - `blocks/`: one ESS system `cloud`: `blocks/system.yaml`, `blocks/ess-inputs.yaml`,
@@ -43,12 +46,15 @@ new code is written before the specification of what it implements.
 - `scripts/vendor.sh`: a renamed copy of the blocks for another system (identifiers and `wire:`
   names), with `cloud.lock`; `--exclude` leaves a file out and the lock records it.
   `scripts/test-vendor.sh` proves it.
-- `Taskfile.yml`: `task check` is the gate.
+- `Taskfile.yml`: `task check` is the gate. It prints the wall time of each step
+  (`scripts/step-time.sh`) and ends with the list of them. `scripts/test-gate-tools.sh`
+  (`task check:gate-tools`) proves `scripts/step-time.sh` and `scripts/check-debuginfo.sh`.
+- `.cargo/config.toml`: the build profile every machine and the forge use (§ Builds and tests).
 - `crates/cloudspec-sim/`: the in-memory explorer, simulator and search over an ESS spec (from
   weft's `tools/sim`, with its history). Root `Cargo.toml` is the workspace of `crates/*`;
   `task check:rust` tests every crate.
 - `crates/cloudspec/`: the `cloudspec` CLI, a first slice: `translate agenticspec` (an
-  `agenticspec-deployment/1` bundle to a `cloudspec-architecture/1` document), `translate
+  `agenticspec-deployment/1` bundle to a `cloudspec-architecture/2` document), `translate
   kubernetes` (a directory of rendered manifests, a Helm chart rendered before and never by a
   test, to the same; `src/translate/kubernetes.rs`, `docs/layers.md` § Rendered Kubernetes
   manifests), `generate kubernetes`
@@ -83,6 +89,15 @@ new code is written before the specification of what it implements.
   of the table names the ports it needs or a note why (`docs/layers.md` § Derived runtime ports);
   `task check:format` fails when `blocks/`, the table or the ports changed since, so a change of
   `blocks/` runs `task format` in the same change.
+  `reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json> --out
+  <dir> [--source-base <url>]` (`src/reference.rs`) writes the building-block reference of the
+  site: one Markdown page per layer directory of `blocks/` and an index, each block with its
+  kinds and their fields (from `format.json`), actors, entities with fields, types, lifecycle
+  states and moves, commands with actor and outcomes, events, types and views (from the compiled
+  IR), each contract with its kinds, operations, guarantees and KPIs. It refuses, writing
+  nothing, a domain outside a numbered directory and a kind with neither a domain of the IR nor a
+  contract. Its tests read the mini system `fixtures/reference/` (compiled `ir.json`, golden
+  pages, both made by `task fixtures`).
 - `translation/accepts.yaml` (`cloudspec-accepts/1`): the accepted workload kinds, shapes and
   roles, and per inbound translator the source kinds it maps with the refusal name of each one it
   does not (`story:accepted-kinds-and-roles`). It is compiled into the CLI; a translator decides
@@ -101,11 +116,11 @@ new code is written before the specification of what it implements.
   The `cloud.*` rows are `status: simulated`: `cloudspec simulate` computes them. One row per
   rule of the check, its name as `id`, is `status: checked`: the counts of `check --json`. A test
   fails when a KPI either command reports has no row with a direction (`tests/kpis/`).
-- `architectures/` (`cloudspec-architecture/1`): the hand-written architectures, composed
-  documents (`parts`, `links`, `border`, containment by `in` or `per`), one per file,
-  `architectures/<name>.yaml` (`minimal.yaml` is the valid example the broken ones are made
-  from). metaspec reads a pack by this layout, so a change of a path here is a change for
-  metaspec too. The `--binding` file of one beside it as `<name>.binding.yaml`; a contract document one
+- `architectures/` (`cloudspec-architecture/2`): the hand-written architectures, composed
+  documents (`parts`, each naming its `kind` alone, its block worked out from the kind; `links`,
+  `border`, containment by `in` or `per`), one per file, `architectures/<name>.yaml`
+  (`minimal.yaml` is the valid example the broken ones are made from). metaspec reads a pack by
+  this layout, so a change of a path here is a change for metaspec too. The `--binding` file of one beside it as `<name>.binding.yaml`; a contract document one
   names by a relative `from` beside it as `<contract>.contract.yaml`; a load profile
   (`cloudspec-load/1`, `cloudspec check --load`, `cloudspec simulate`) beside it as
   `<name>.load.yaml`; without `run` a profile runs 300 s with a warm-up of 30 s.
@@ -160,8 +175,8 @@ path or a field below is a change for metaspec too.
   in the gate refuses an upward reference (in an item, a text such as a summary or an external
   guard, a shared value type or a conversion), a name of a domain the system does not declare, a
   cycle inside one layer, a domain outside a numbered layer directory, and a contract document
-  that names a block above layer 1 or that the stack and the pack table of `docs/layers.md` do
-  not list as they list the files.
+  that names a block above layer 1 or that the stack of `docs/layers.md` and the pack table of
+  `docs/layers/contracts.md` do not list as they list the files.
 - The layer check runs with no known violations. A new upward reference or in-layer cycle is fixed
   by refactoring `blocks/` in the same change, never by listing it. `ess specify validate
   --strict-requires` prints no warning (`task check:spec` fails on one).
@@ -194,22 +209,37 @@ path or a field below is a change for metaspec too.
 ## Documents
 
 - The documentation site is `website/` (Docusaurus on `@beyond10x/docs-system`, pinned by commit
-  in `website/package.json`). Its pages are `README.md` and `docs/*.md`, read in place;
+  in `website/package.json`). Its pages are `README.md`, `docs/*.md` and `docs/layers/*.md`, read
+  in place;
   `website/docusaurus.config.ts` gives each its route, title and lede (`pages`),
   `website/sidebars.ts` its place, `website/product.json` is the landing page. A new page needs an
   entry in both. A broken link or anchor fails the build: link a file the site does not publish
   by its GitHub URL. `docs/getting-started.md`, `docs/cli.md`, `docs/examples.md` and `docs/secrets.md` are for
   users; a change to a command, a flag or an example updates its page in the same change, and the
   rule table of `docs/cli.md` lists every rule of the check (a test compares it with the CLI's).
-  `docs/layers.md`, `vision.md`, `boundary.md` and `platform-ports.md` are the format reference
-  and design notes; the CLI and the fixtures cite `docs/layers.md` § sections, so it stays one
-  page.
-- `task site` builds the site into `website/build` (`slot task site`); `task site:serve` serves
-  it on http://127.0.0.1:3000/cloudspec/ (`PORT=<n>` for another port; no build, without
-  `slot`). `website/build`, `website/node_modules` and `website/.docusaurus` are ignored. `.github/workflows/pages.yml`
-  builds it on a pull request that changes a source of the site (answer `site` of
-  `scripts/ci-paths.sh`). Deployment is not set up: no workflow publishes the site and GitHub
-  Pages is not enabled; publishing waits for the owner.
+  `docs/layers.md` with `docs/layers/*.md`, `vision.md`, `boundary.md` and `platform-ports.md`
+  are the format reference and design notes. A format page stays under about 400 lines and holds
+  one topic; a new section goes on the page of its layer or topic, and into the § Pages list of
+  `docs/layers.md`. The CLI and the fixtures cite `docs/layers.md` § sections, which that list
+  resolves; a new citation names the page (`docs/layers/hosts.md` § systemd units).
+- Two parts of the site are generated, never written by hand: the building-block reference
+  (section Building blocks, `cloudspec reference` over the compiled `blocks/`, `contracts/` and
+  `format.json`) and the gallery Architectures (every `architectures/*.yaml` that passes the check,
+  with its `.binding.yaml` where one exists, drawn by `cloudspec render html` and embedded).
+  `scripts/site.sh` makes both into `website/generated/`, which git ignores: they are made anew
+  from the sources on every build, so they cannot go stale and a change of `blocks/` needs no
+  second step. A block or contract changes its page by changing its source. The landing page and
+  `docs/getting-started.md` embed one drawing each (`journeys`, `minimal`) by its URL
+  `<baseUrl>architectures/<name>`.
+- `task site` (`slot --timeout 20m task site`) runs `scripts/site.sh`: the generated pages, then
+  the Docusaurus build into `website/build`; `scripts/site.sh --no-build` makes the generated
+  pages only. It needs `ess` (the release of `blocks/ess-inputs.yaml`), `jq` and `npm`.
+  `task site:serve` serves the build on http://127.0.0.1:3000/cloudspec/ (`PORT=<n>` for another
+  port; no build, without `slot`). `website/build`, `website/generated`, `website/node_modules`
+  and `website/.docusaurus` are ignored. `.github/workflows/pages.yml` runs `scripts/site.sh` on
+  a pull request that changes a source of the site (answer `site` of `scripts/ci-paths.sh`).
+  Deployment is not set up: no workflow publishes the site and GitHub Pages is not enabled;
+  publishing waits for the owner.
 - A claim about existing code cites `file:line` or a command's output. An unknown is written as
   unknown.
 - Documents state the product in its own words. They quote no person and no session, and carry no
@@ -221,6 +251,9 @@ path or a field below is a change for metaspec too.
   runtime product the design notes once named appears nowhere in the repository outside
   `.engineering/evidence/`: `scripts/check-names.sh` (`task check:names`, also run by the gate
   workflow on every pull request) fails on it in a file's content or path.
+- No `*.md` file has a broken relative link or anchor: `scripts/check-links.sh` (`task check:links`,
+  also run by the gate workflow on every pull request) fails on one, and reports without failing
+  one under `.engineering/evidence/`.
 
 ## This repository is public
 
@@ -260,10 +293,22 @@ any other author.
   recorded, sanitized observations.
 - One integration-test binary per crate (`tests/main.rs` with modules).
 - `rust-toolchain.toml` pins one rustc for the local gate and CI, once a crate exists.
+- `.cargo/config.toml` sets `[profile.dev] debug = false`: the local gate and the forge build
+  without debug information, and the gate fails when a binary it built has a `.debug_*` section
+  (`scripts/check-debuginfo.sh`). A cargo config file wins over the manifest, so the setting is not
+  repeated in `Cargo.toml`; do not set `debug` to another value anywhere.
+- The workspace crates build at `opt-level = 0`, their dependencies at 2 (`Cargo.toml`). Built
+  fresh on four CPUs, as the forge builds them, the test targets compiled in about 5 s instead of
+  about 24 s at level 1, and the tests ran about 7 s instead of about 4 s. A change of these levels
+  names both times, measured the same way.
 - `scripts/ci-paths.sh` is the one path list of the CI: `gate` (`.github/workflows/gate.yml`
   runs `task check` unless every changed file is planning, prose or a docs-site source:
-  `.engineering/`, `*.md`, `website/`) and `site` (`.github/workflows/pages.yml` builds the site
-  when a changed file is `docs/*.md`, `README.md`, `website/` or `pages.yml`).
+  `.engineering/`, `*.md` outside `scripts/`, `website/`) and `site`
+  (`.github/workflows/pages.yml` builds the site when a changed file is `docs/*.md`,
+  `docs/layers/*.md`, `README.md`, `website/`, `pages.yml` or `scripts/site.sh`, or a source of
+  what the site generates: `blocks/`, `contracts/`, `architectures/` but `broken/`,
+  `crates/cloudspec/format/format.json`, `crates/cloudspec/src/reference.rs` or
+  `crates/cloudspec/src/render/`).
   `scripts/test-ci-paths.sh` (`task check:ci-paths`) holds a case for each side of both; a new
   source of the site goes into the list with a case.
 

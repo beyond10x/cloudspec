@@ -1,4 +1,4 @@
-//! Groups (`block: group`, layer 9, `cloud.architecture.Group`): a grouping of parts with a
+//! Groups (`kind: group`, layer 9, `cloud.architecture.Group`): a grouping of parts with a
 //! `summary` and no runtime meaning (`docs/layers.md` § Groups). Parts and groups name a group with
 //! `in`; a group sits in a scope, in another group, or at the top.
 //!
@@ -20,12 +20,13 @@
 use serde_norway::{Mapping, Value};
 
 use super::Checker;
+use crate::arch::format::block_of;
 use crate::yaml::{entries, seq, str_at, text};
 
 pub const GROUP: &str = "group";
 
 pub fn is_group(p: &Value) -> bool {
-    str_at(p, &["block"]) == Some(GROUP)
+    block_of(p) == Some(GROUP)
 }
 
 fn find<'a>(parts: &[(&'a str, &'a Value)], name: &str) -> Option<(&'a str, &'a Value)> {
@@ -263,13 +264,9 @@ fn moved_to<'a>(
 /// as written; the check names why.
 pub fn reached(doc: &Value) -> Value {
     let parts = entries(doc.get("parts"));
-    let providing = |n: &str| {
-        find(&parts, n).filter(|(_, p)| is_group(p) && p.get("provides").is_some())
-    };
-    if !parts
-        .iter()
-        .any(|(n, _)| providing(n).is_some())
-    {
+    let providing =
+        |n: &str| find(&parts, n).filter(|(_, p)| is_group(p) && p.get("provides").is_some());
+    if !parts.iter().any(|(n, _)| providing(n).is_some()) {
         return doc.clone();
     }
     let mut out = doc.clone();
@@ -358,7 +355,8 @@ pub(super) fn provides(
             );
             continue;
         };
-        let known = super::contracts::known(c, named, pn, &format!("{xp}.contract"), Some(contract));
+        let known =
+            super::contracts::known(c, named, pn, &format!("{xp}.contract"), Some(contract));
         let at = format!("{xp}.via");
         match via_port(parts, pn, via) {
             Err(why) => c.add(

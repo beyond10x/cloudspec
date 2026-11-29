@@ -31,6 +31,7 @@ use std::collections::BTreeSet;
 use serde_norway::Value;
 
 use super::Checker;
+use crate::arch::format::block_of;
 use crate::yaml::{seq, str_at, text};
 
 /// The kinds of an in port.
@@ -47,7 +48,7 @@ pub fn contract_port(x: &Value) -> bool {
 }
 
 fn workload(p: &Value) -> bool {
-    str_at(p, &["block"]) == Some("workloads")
+    block_of(p) == Some("workloads")
 }
 
 fn frontend(p: &Value) -> bool {

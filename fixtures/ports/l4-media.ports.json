@@ -80,7 +80,7 @@
       "needed_by": [
         {
           "part": "signalling-edge",
-          "field": "kind"
+          "field": "visibility"
         },
         {
           "part": "signalling-edge",

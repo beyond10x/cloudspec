@@ -8,8 +8,8 @@ metadata:
     app.kubernetes.io/name: ledger
   annotations:
     cloudspec/part: ledger
-    cloudspec/source-format: cloudspec-architecture/1
-    cloudspec/source-digest: sha256:aa6c50523542c0fbe3bcf1b980873ca532be39567c38f6126630ddd14cfef3fb
+    cloudspec/source-format: cloudspec-architecture/2
+    cloudspec/source-digest: sha256:0f7ae35f0ed6100807384f5c6eec92c01c746fbdd0de8ffc254bbc7f65361cb0
     cloudspec/source-path: parts.ledger
 spec:
   replicas: 2
@@ -23,8 +23,8 @@ spec:
         app.kubernetes.io/name: ledger
       annotations:
         cloudspec/part: ledger
-        cloudspec/source-format: cloudspec-architecture/1
-        cloudspec/source-digest: sha256:aa6c50523542c0fbe3bcf1b980873ca532be39567c38f6126630ddd14cfef3fb
+        cloudspec/source-format: cloudspec-architecture/2
+        cloudspec/source-digest: sha256:0f7ae35f0ed6100807384f5c6eec92c01c746fbdd0de8ffc254bbc7f65361cb0
         cloudspec/source-path: parts.ledger
     spec:
       automountServiceAccountToken: false

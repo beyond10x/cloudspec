@@ -8,7 +8,7 @@ the files it generates.
 
 This page covers two things: how an architecture uses a secret, and the life of a secret in the
 block. The field reference is in
-[Environment, arguments and secret files](layers.md#environment-arguments-and-secret-files).
+[Environment, arguments and secret files](layers/workloads.md#environment-arguments-and-secret-files).
 
 ## In an architecture
 

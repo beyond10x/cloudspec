@@ -19,11 +19,12 @@ mod check;
 mod config;
 mod contracts;
 mod esssystem;
-mod gateway;
 mod frontends;
+mod gateway;
 mod groups;
 mod host;
 mod journeys;
+mod kinds;
 mod known;
 mod kpis;
 mod kubernetes_in;
@@ -37,6 +38,7 @@ mod placement;
 mod pool_labels;
 mod pools;
 mod ports;
+mod reference;
 mod remote;
 mod render;
 mod runtime_ports;
@@ -881,7 +883,8 @@ fn external_parts_are_external_dependencies_with_their_reach_and_never_deployed(
     let arch: serde_norway::Value =
         serde_norway::from_str(&read("cloudspec/external/external.yaml")).unwrap();
     let catalog = &arch["parts"]["catalog"];
-    assert_eq!(catalog["block"].as_str(), Some("tool"));
+    assert_eq!(catalog["kind"].as_str(), Some("tool"));
+    assert!(catalog.get("block").is_none());
     assert_eq!(catalog["external"].as_bool(), Some(true));
     assert_eq!(
         catalog["reach"]["address"].as_str(),
@@ -891,7 +894,7 @@ fn external_parts_are_external_dependencies_with_their_reach_and_never_deployed(
         arch["parts"]["ledger"]["reach"]["name"].as_str(),
         Some("ledger")
     );
-    assert_eq!(arch["parts"]["operator"]["block"].as_str(), Some("actors"));
+    assert_eq!(arch["parts"]["operator"]["kind"].as_str(), Some("human"));
     for i in 0..3 {
         assert_eq!(
             entry(&cov, T, &format!("external[{i}]"))["status"],
@@ -1334,6 +1337,17 @@ fn variant_many(src: &str, name: &str, pairs: &[(&str, &str)]) -> String {
 
 fn yaml_file(path: &Path) -> serde_norway::Value {
     serde_norway::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+/// The block of a part, worked out from its kind by the kind vocabulary of `format.json`; an
+/// external part whose kind is no kind of the format by that kind.
+fn block_of(p: &serde_norway::Value) -> String {
+    let format: Value = serde_json::from_slice(
+        &std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("format/format.json")).unwrap(),
+    )
+    .unwrap();
+    let kind = p["kind"].as_str().unwrap_or("");
+    format["kinds"][kind].as_str().unwrap_or(kind).to_owned()
 }
 
 /// Every entry of the generator step whose `to` names a NetworkPolicy.
@@ -1780,8 +1794,9 @@ fn external_parts_are_read_from_packing_document_first_where_kind_is_the_block()
     );
     let arch = translate_yaml(arch);
     let model = &arch["parts"]["model"];
-    assert_eq!(model["block"].as_str(), Some("model"));
-    assert_eq!(model["kind"].as_str(), Some("hosted"));
+    assert_eq!(model["kind"].as_str(), Some("model"));
+    assert_eq!(model["variant"].as_str(), Some("hosted"));
+    assert!(model.get("block").is_none());
     assert_eq!(model["external"].as_bool(), Some(true));
     assert_eq!(
         model["reach"]["address"].as_str(),

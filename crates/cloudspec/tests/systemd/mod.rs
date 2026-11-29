@@ -216,13 +216,12 @@ fn several_scopes_with_workloads_need_a_scope_and_an_unknown_scope_is_an_error()
 }
 
 /// One scope `ws` with a socket-activated daemon run as the deploying user.
-const ACTIVATED: &str = r#"format: cloudspec-architecture/1
+const ACTIVATED: &str = r#"format: cloudspec-architecture/2
 architecture: activated
 parts:
   ws:
-    block: scope
+    kind: scope
   d:
-    block: workloads
     kind: process
     shape: daemon
     in: ws
@@ -239,7 +238,6 @@ parts:
     volumes:
     - {host_path: '${home}/src', mount: /src, mode: ro}
   client:
-    block: workloads
     kind: process
     in: ws
     command: [/usr/bin/client]
@@ -303,13 +301,12 @@ fn socket_activation_writes_a_socket_unit_per_port_and_the_words_are_quoted_for_
 }
 
 /// A scope `ws` with a daemon the generator writes beside parts it refuses.
-const MIXED: &str = r#"format: cloudspec-architecture/1
+const MIXED: &str = r#"format: cloudspec-architecture/2
 architecture: mixed
 parts:
   ws:
-    block: scope
+    kind: scope
   d:
-    block: workloads
     kind: process
     in: ws
     command: [d]
@@ -318,24 +315,20 @@ parts:
     secret_files:
     - {secret: token, path: /etc/d/token}
   sandboxed:
-    block: workloads
     kind: process
     in: ws
     command: [s]
     isolation: process_sandbox
   nobody:
-    block: workloads
     kind: process
     in: ws
     command: [n]
   api:
-    block: workloads
     kind: service
     in: ws
     replicas: 1
     image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
   data:
-    block: resources
     kind: volume
     per: api
     access: read_write_once
@@ -437,7 +430,7 @@ fn a_snippet_is_a_oneshot_user_unit_and_a_snippet_without_a_form_is_refused_by_n
         let from = arch(
             &format!("systemd-snippet-{name}"),
             &format!(
-                "format: cloudspec-architecture/1\narchitecture: s\nparts:\n  ws:\n    block: scope\n  s:\n    block: workloads\n    kind: snippet\n    in: ws\n{extra}"
+                "format: cloudspec-architecture/2\narchitecture: s\nparts:\n  ws:\n    kind: scope\n  s:\n    kind: snippet\n    in: ws\n{extra}"
             ),
         );
         let (code, err, out) = systemd(&from, &format!("systemd-snippet-{name}-out"), &[]);
@@ -486,13 +479,12 @@ fn process(name: &str, user: &str, extra: &str) -> String {
     arch(
         name,
         &format!(
-            "format: cloudspec-architecture/1
+            "format: cloudspec-architecture/2
 architecture: paths
 parts:
   ws:
-    block: scope
+    kind: scope
   d:
-    block: workloads
     kind: process
     in: ws
     command: [d]
@@ -668,7 +660,7 @@ fn an_unquoted_placeholder_in_a_flow_sequence_is_an_error_that_says_to_quote_it(
     let (code, err, _) = systemd(&from, "systemd-unquoted-out", &[]);
     assert_eq!(code, Some(2), "{err}");
     assert!(
-        err.contains("line 10: an unquoted ${…} in a YAML flow sequence")
+        err.contains("line 9: an unquoted ${…} in a YAML flow sequence")
             && err.contains("quote it"),
         "{err}"
     );

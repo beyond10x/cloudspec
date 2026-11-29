@@ -1,28 +1,26 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: scope-pools
 summary: A shop whose scope allows two node pools of the target, general of amd64 nodes in three zones, its default, and arm of arm64 nodes in one zone (placement.pools, the first the default). The gateway names no pool and runs on the default; search requires arm64 and names no pool, so it runs on arm, the first allowed pool of arm64 nodes, whose one zone the check finds a single point of failure (one_failure_domain) on browse; the indexer names arm itself. generate kubernetes writes each pod's pool affinity on the pool it runs on (fixtures/kubernetes/scope-pools).
 parts:
   general:
-    block: node_pool
+    kind: node_pool
     autoscaled: true
     instance_families: [standard]
     arch: amd64
     zones: [zone-a, zone-b, zone-c]
   arm:
-    block: node_pool
+    kind: node_pool
     autoscaled: true
     instance_families: [arm-standard]
     arch: arm64
     zones: [zone-a]
   shop:
-    block: scope
+    kind: scope
     placement: {pools: [general, arm]}
   customer:
-    block: actors
     kind: human
     external: true
   gateway:
-    block: workloads
     kind: service
     in: shop
     replicas: 3
@@ -32,7 +30,6 @@ parts:
     isolation: container
     ports: [8080]
   search:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -43,7 +40,6 @@ parts:
     isolation: container
     ports: [8080]
   indexer:
-    block: workloads
     kind: service
     in: shop
     replicas: 1

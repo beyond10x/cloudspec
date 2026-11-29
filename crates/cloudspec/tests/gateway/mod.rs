@@ -56,11 +56,7 @@ fn variant(src: &str, name: &str, edits: &[(&str, &str)]) -> String {
         text = text.replacen(from, to, 1);
     }
     let dir = scratch(name);
-    std::fs::copy(
-        fx(&format!("architectures/{CONTRACT}")),
-        dir.join(CONTRACT),
-    )
-    .unwrap();
+    std::fs::copy(fx(&format!("architectures/{CONTRACT}")), dir.join(CONTRACT)).unwrap();
     let path = dir.join("arch.yaml");
     std::fs::write(&path, text).unwrap();
     path.to_string_lossy().into_owned()
@@ -77,8 +73,11 @@ fn the_target_model_is_valid_and_its_group_provides_model_endpoint_via_the_gatew
     assert_eq!(code, Some(0), "{r:#}");
     let doc = yaml(&fx(TARGET));
     let llm = &doc["parts"]["llm"];
-    assert_eq!(llm["block"].as_str(), Some("group"));
-    assert_eq!(llm["provides"][0]["contract"].as_str(), Some("model_endpoint/1"));
+    assert_eq!(llm["kind"].as_str(), Some("group"));
+    assert_eq!(
+        llm["provides"][0]["contract"].as_str(),
+        Some("model_endpoint/1")
+    );
     assert_eq!(llm["provides"][0]["via"].as_str(), Some("gateway.models"));
     let kinds: Vec<(&str, Option<&str>)> = ["gateway", "pool", "provider", "client"]
         .iter()
@@ -89,11 +88,14 @@ fn the_target_model_is_valid_and_its_group_provides_model_endpoint_via_the_gatew
         [
             ("gateway", Some("service")),
             ("pool", Some("ess_system")),
-            ("provider", None),
-            ("client", Some("agent"))
+            ("provider", Some("model_endpoint")),
+            ("client", Some("remote_agent"))
         ]
     );
-    assert_eq!(doc["parts"]["pool"]["package"]["domain"].as_str(), Some("credentials"));
+    assert_eq!(
+        doc["parts"]["pool"]["package"]["domain"].as_str(),
+        Some("credentials")
+    );
     // The caller outside reaches the group, and nothing inside it.
     let from_client: Vec<&str> = doc["links"]
         .as_sequence()
@@ -121,7 +123,10 @@ fn the_host_variant_runs_gateway_and_pool_as_host_daemons_on_one_placed_scope() 
         let p = &doc["parts"][n];
         assert_eq!(p["kind"].as_str(), Some("process"), "{n}");
         assert_eq!(p["shape"].as_str(), Some("daemon"), "{n}");
-        assert!(p.get("command").is_none(), "{n}: the binding gives the program");
+        assert!(
+            p.get("command").is_none(),
+            "{n}: the binding gives the program"
+        );
     }
     assert_eq!(
         doc["parts"]["workstation"]["placement"]["host"].as_str(),
@@ -137,14 +142,12 @@ fn the_host_variant_runs_gateway_and_pool_as_host_daemons_on_one_placed_scope() 
 #[test]
 fn a_use_port_linked_to_the_group_resolves_through_the_port_the_group_provides() {
     let caller = "  client:
-    block: actors
-    kind: agent
+    kind: remote_agent
     external: true
 ";
     let workload = |contract: &str| {
         format!(
             "  client:
-    block: workloads
     kind: service
     replicas: 1
     ports:
@@ -170,7 +173,10 @@ fn a_use_port_linked_to_the_group_resolves_through_the_port_the_group_provides()
     let (code, r) = check(&other);
     assert_eq!(
         violations(&r),
-        [("use_unresolved".to_owned(), "parts.client.ports[0]".to_owned())],
+        [(
+            "use_unresolved".to_owned(),
+            "parts.client.ports[0]".to_owned()
+        )],
         "{r:#}"
     );
     let m = r["violations"][0]["message"].as_str().unwrap();
@@ -185,12 +191,42 @@ fn a_use_port_linked_to_the_group_resolves_through_the_port_the_group_provides()
 fn each_fault_of_a_group_provides_is_refused_by_name() {
     let via = "via: gateway.models}";
     let cases: [(&str, &str, &str, &str); 6] = [
-        ("outside", "via: provider.models}", "group_via_unknown", "parts.llm.provides[0].via"),
-        ("no-port", "via: gateway.chat}", "group_via_unknown", "parts.llm.provides[0].via"),
-        ("out-port", "via: gateway.hosted}", "group_via_unknown", "parts.llm.provides[0].via"),
-        ("no-dot", "via: gateway}", "group_via_unknown", "parts.llm.provides[0].via"),
-        ("contract", "via: pool.sessions}", "group_via_contract", "parts.llm.provides[0].via"),
-        ("form", "via: gateway.models, port: models}", "unknown_value", "parts.llm.provides[0]"),
+        (
+            "outside",
+            "via: provider.models}",
+            "group_via_unknown",
+            "parts.llm.provides[0].via",
+        ),
+        (
+            "no-port",
+            "via: gateway.chat}",
+            "group_via_unknown",
+            "parts.llm.provides[0].via",
+        ),
+        (
+            "out-port",
+            "via: gateway.hosted}",
+            "group_via_unknown",
+            "parts.llm.provides[0].via",
+        ),
+        (
+            "no-dot",
+            "via: gateway}",
+            "group_via_unknown",
+            "parts.llm.provides[0].via",
+        ),
+        (
+            "contract",
+            "via: pool.sessions}",
+            "group_via_contract",
+            "parts.llm.provides[0].via",
+        ),
+        (
+            "form",
+            "via: gateway.models, port: models}",
+            "unknown_value",
+            "parts.llm.provides[0]",
+        ),
     ];
     for (name, to, rule, at) in cases {
         let file = variant(TARGET, name, &[(via, to)]);
@@ -201,7 +237,9 @@ fn each_fault_of_a_group_provides_is_refused_by_name() {
             "{name}: {rule} at {at}: {r:#}"
         );
         assert!(
-            found.iter().all(|(x, _)| x == rule || x == "use_unresolved"),
+            found
+                .iter()
+                .all(|(x, _)| x == rule || x == "use_unresolved"),
             "{name}: only {rule}: {r:#}"
         );
         assert_eq!(code, Some(1), "{name}");

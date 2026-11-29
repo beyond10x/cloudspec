@@ -1,20 +1,19 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: every
 summary: One part, link, border entry or parity for each row of the weft table, mapped or refused; it passes the architecture check.
 parts:
   shop:
-    block: scope
+    kind: scope
   host:
-    block: scope
+    kind: scope
     placement: {host: workstation}
   leased:
-    block: scope
+    kind: scope
     placement: {pool: build, lease: {max_hours: 8}}
   pooled:
-    block: scope
+    kind: scope
     placement: {pools: [build, build-arm]}
   hello:
-    block: workloads
     kind: snippet
     in: shop
     shape: job
@@ -25,12 +24,10 @@ parts:
     environment:
       GREETING: hello
   pinned:
-    block: workloads
     kind: snippet
     in: host
     command: [echo, pinned]
   broken:
-    block: workloads
     kind: snippet
     in: shop
     shape: daemon
@@ -39,7 +36,6 @@ parts:
       NESTED:
         a: b
   api:
-    block: workloads
     kind: service
     in: shop
     image: registry.example/api@sha256:0000000000000000000000000000000000000000000000000000000000000003
@@ -63,17 +59,14 @@ parts:
     scratch:
     - {path: /var/run/api, medium: memory}
   helper:
-    block: workloads
     kind: agent
     shape: job
     in: shop
   web:
-    block: workloads
     kind: frontend
     in: shop
     package: {kind: web_bundle, digest: "sha256:0000000000000000000000000000000000000000000000000000000000000006"}
   rules:
-    block: workloads
     kind: ess_system
     in: shop
     package:
@@ -84,7 +77,6 @@ parts:
     needs:
     - contract: ess_runtime
   daemon:
-    block: workloads
     kind: process
     shape: daemon
     in: host
@@ -110,7 +102,6 @@ parts:
       ready: {kind: exec, command: [poold, status]}
       alive: {kind: exec, command: [poold, ping]}
   refresh:
-    block: workloads
     kind: process
     shape: job
     in: host
@@ -123,7 +114,6 @@ parts:
     isolation: none
     run_as: {user: deployer}
   nightly:
-    block: workloads
     kind: process
     shape: daemon
     in: host
@@ -137,7 +127,6 @@ parts:
     - {name: gone, to: plain, link: 'daemon -> plain carries nothing'}
     - {name: payments}
   tuned:
-    block: workloads
     kind: process
     in: host
     command: [poold, check]
@@ -148,7 +137,6 @@ parts:
     - {path: /etc/tuned/env}
     upgrade: {reload: {signal: HUP, new_pid: true}}
   moved:
-    block: workloads
     kind: process
     in: shop
     command: [poold, check]
@@ -157,14 +145,12 @@ parts:
     volumes:
     - {host_path: /srv/moved, mount: /data, mode: rw}
   homed:
-    block: workloads
     kind: process
     in: shop
     command: [poold, check]
     isolation: none
     run_as: {user: deployer}
   plain:
-    block: workloads
     kind: process
     in: host
     command: [poold, check]
@@ -174,14 +160,12 @@ parts:
     - {name: web, tcp: 8081, bind: loopback, protocol: http}
     - {name: ctl, unix: '${runtime_dir}/plain.sock', activation: none}
   named:
-    block: workloads
     kind: process
     in: host
     command: [poold, check]
     isolation: none
     run_as: {user: builder}
   raised:
-    block: workloads
     kind: process
     in: host
     command: [poold, check]
@@ -190,25 +174,21 @@ parts:
     prestart:
     - {command: [chown, builder, /srv/pool], privileged: true}
   unowned:
-    block: workloads
     kind: process
     in: host
     command: [poold, check]
   boxed:
-    block: workloads
     kind: process
     in: host
     command: [poold, check]
     isolation: container
     run_as: {user: builder}
   bare:
-    block: workloads
     kind: process
     in: host
     isolation: none
     run_as: {user: builder}
   keyed:
-    block: workloads
     kind: process
     in: host
     command: [poold, check]
@@ -217,7 +197,6 @@ parts:
     environment:
       POOLD_TOKEN: {secret: pool-token}
   activated:
-    block: workloads
     kind: process
     in: host
     command: [poold, serve]
@@ -226,17 +205,16 @@ parts:
     ports:
     - {name: jobs, unix: /run/activated.sock, activation: socket}
   data:
-    block: resources
     kind: volume
     per: api
     size: 1Gi
   web-entry:
-    block: endpoints
-    kind: public
+    kind: endpoint
+    visibility: public
   queue:
-    block: queue
+    kind: queue
   payments:
-    block: payments
+    kind: payments
     external: true
 links:
 - from: hello

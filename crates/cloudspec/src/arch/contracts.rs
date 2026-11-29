@@ -22,6 +22,7 @@ use std::path::Path;
 use serde_norway::Value;
 
 use super::{remote, Checker};
+use crate::arch::format::block_of;
 use crate::contracts::{self, Contract};
 use crate::yaml::{entries, seq, str_at, text};
 
@@ -348,7 +349,7 @@ pub(super) fn part(c: &mut Checker, named: &Named, pn: &str, p: &Value) {
             need(c, &format!("{pp}.ports[{i}]"), x);
         }
     }
-    if let Some((_, k)) = str_at(p, &["block"]).and_then(|b| contracts::packs().get(b)) {
+    if let Some((_, k)) = block_of(p).and_then(|b| contracts::packs().get(b)) {
         if let Some(f) = p.get("floor") {
             guarantees(c, k, pn, &format!("{pp}.floor"), f);
         }

@@ -1,11 +1,10 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: minimal
-summary: minimal.yaml with one rule broken, a part whose block is no block of the format.
+summary: minimal.yaml with one rule broken, a part whose kind is no kind of the format, so it has no block.
 parts:
   shop:
-    block: scope
+    kind: scope
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -17,7 +16,6 @@ parts:
     ports:
     - 8080
   data:
-    block: resources
     kind: volume
     per: api
     access: read_write_once
@@ -25,11 +23,10 @@ parts:
     sharing: exclusive
     mount: /data
   customer:
-    block: actors
     kind: human
     external: true
   relay:
-    block: relay
+    kind: relay
     in: shop
 links:
 - from: customer

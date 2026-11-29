@@ -1,13 +1,12 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: minimal
 summary: minimal.yaml with one rule broken, it names a contract hosted in the repository absent at v1, which has no clone under --repositories (checked with the repositories the test builds from fixtures/repositories/).
 contracts:
 - {name: job_queue, version: 1, from: "absent@v1:contracts/job_queue.contract.yaml"}
 parts:
   shop:
-    block: scope
+    kind: scope
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -19,7 +18,6 @@ parts:
     ports:
     - 8080
   data:
-    block: resources
     kind: volume
     per: api
     access: read_write_once
@@ -27,7 +25,6 @@ parts:
     sharing: exclusive
     mount: /data
   customer:
-    block: actors
     kind: human
     external: true
 links:

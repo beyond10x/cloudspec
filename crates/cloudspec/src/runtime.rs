@@ -4,11 +4,11 @@
 //! ports of `format/ports.yaml` it needs, and this module collects them over one architecture.
 //!
 //! - A part that is `external` is never deployed and needs nothing; a link to it does.
-//! - A part needs its block's ports (field `block`), its kind's (field `kind`), each field it
-//!   carries (the field's ports and those of each of its values, `value_needs`), and each field of
-//!   the document's `part` list it carries (the block's `part_needs`, else the document's: a
-//!   volume `per` a workload needs `volumes`, one `in` a workload `zone-volumes`). A field it does
-//!   not carry reads its `default` value.
+//! - A part needs the ports of its kind's block and of the kind itself (both by the field
+//!   `kind`), each field it carries (the field's ports and those of each of its values,
+//!   `value_needs`), and each field of the document's `part` list it carries (the block's
+//!   `part_needs`, else the document's: a volume `per` a workload needs `volumes`, one `in` a
+//!   workload `zone-volumes`). A field it does not carry reads its `default` value.
 //! - A need `when: cross_node` holds on a link whose two ends may run on different nodes: not
 //!   both in scopes placed on one host, and not from a caller outside the architecture. A need `when: unprovided` holds on a contract need that no
 //!   other part of the architecture provides and no part of that contract's block declares.
@@ -25,7 +25,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use serde_norway::Value;
 
-use crate::arch::format::{self, Field, Need};
+use crate::arch::format::{self, block_of, Field, Need};
 use crate::yaml::{entries, seq, str_at};
 
 /// A part and the field of it that needs a port. A link is named by its caller (`from`) and the
@@ -132,9 +132,7 @@ fn unprovided(
         let contract = crate::contracts::reference(c).0;
         !own.iter().any(|o| o.as_str() == contract)
             && crate::contracts::providers(parts, links, pn, contract).is_empty()
-            && !parts
-                .iter()
-                .any(|(_, p)| str_at(p, &["block"]) == Some(contract))
+            && !parts.iter().any(|(_, p)| block_of(p) == Some(contract))
     })
 }
 
@@ -146,7 +144,7 @@ struct Ctx<'a> {
     part: &'a str,
     /// On a link: its two ends may run on different nodes.
     cross: bool,
-    /// On a part: its `kind` is `public`.
+    /// On a part: its `visibility` is `public`.
     public: bool,
 }
 
@@ -210,10 +208,10 @@ pub fn derive(arch: &Value, binding: Option<&Value>) -> Vec<Needed> {
         if p.get("external").and_then(Value::as_bool) == Some(true) {
             continue;
         }
-        let Some(b) = str_at(p, &["block"]).and_then(|b| fmt.blocks.get(b)) else {
+        let Some(b) = block_of(p).and_then(|b| fmt.blocks.get(b)) else {
             continue;
         };
-        acc.add(&b.needs, pn, "block");
+        acc.add(&b.needs, pn, "kind");
         let mut fields: Vec<(&String, &Field)> = b.fields.iter().collect();
         if !b.kinds.is_empty() {
             let Some(k) = str_at(p, &["kind"]).and_then(|k| b.kinds.get(k)) else {
@@ -223,7 +221,7 @@ pub fn derive(arch: &Value, binding: Option<&Value>) -> Vec<Needed> {
             fields.extend(k.fields.iter());
         }
         for (name, _) in entries(Some(p)) {
-            if !fmt.part.iter().any(|x| x == name) || name == "block" {
+            if !fmt.part.iter().any(|x| x == name) || name == "kind" {
                 continue;
             }
             if let Some(n) = b.part_needs.get(name).or_else(|| fmt.part_needs.get(name)) {
@@ -235,7 +233,7 @@ pub fn derive(arch: &Value, binding: Option<&Value>) -> Vec<Needed> {
             links,
             part: pn,
             cross: false,
-            public: str_at(p, &["kind"]) == Some("public"),
+            public: str_at(p, &["visibility"]) == Some("public"),
         };
         for (name, f) in fields {
             field(&mut acc, &ctx, f, p.get(name), pn, name);

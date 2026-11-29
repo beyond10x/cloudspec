@@ -1,0 +1,158 @@
+# 9. Composition, groups and journeys
+
+- **9 composition**: the architecture as data; the block behind the composed documents of
+  `architectures/` (§ Layout). A part whose block is a contract is a contract need. It owns the
+  records that tie lower blocks to its parts: the routes of its border and the workload that
+  realizes a component in a revision and environment. Below it, a block names a formation,
+  environment or component by its workload-identity path (`cloud.shared.WorkloadIdentity`),
+  never by a record of the composition. A group (§ Groups) gathers parts of the document with no
+  runtime meaning.
+
+## Groups
+
+A large architecture reads as a few subsystems, each opened on demand. A **group** is a part of
+the document with `kind: group`, layer 9 (`cloud.architecture.Group` in
+`blocks/9-composition/architecture.yaml`, created by `CreateGroup` and removed by `RemoveGroup`):
+a name, a `summary` and the part it sits in. It has no runtime meaning.
+
+```yaml
+parts:
+  shop: {kind: scope}
+  storefront: {kind: group, summary: What a customer browses, in: shop}
+  catalog: {kind: group, summary: The products, in: storefront}
+  web: {kind: service, in: storefront, ...}
+```
+
+- A group takes `summary` and `in` only (the format table's `part: [kind, in]` for the block):
+  any other field, `per`, `external`, `reach` and `source` included, is `unknown_field`.
+- Parts and groups name a group with `in`. A group sits in a scope, in another group or at the
+  top; a scope may sit in a group. A group whose `in` names any other part is `unknown_value`.
+- `container_cycle`: a part whose chain of `in` comes back to it, one violation on each part of
+  the cycle, at its `in`: `parts.shop.in: shop sits in itself: shop in catalog in storefront in
+  shop`.
+- The generators ignore groups. `generate kubernetes`, `generate systemd`, `generate weft` and
+  `check kubernetes --declared` read the architecture with its groups stripped: each group removed,
+  and a part whose `in` names a group moved to the first container above it that is no group
+  (`crates/cloudspec/src/arch/groups.rs`, `ungrouped`). A part's scope is still its innermost
+  scope, and the output is the same as for the architecture written without groups: the weft
+  submission byte for byte, the manifests, units and coverage of the other two but for the
+  source digest, the sha256 of the file read.
+- `render html` draws each group as a region nested where it sits: in its scope's region, in its
+  group's region, or at the top of the band that holds the scope regions (§ Rendering by layer).
+  A workload whose `in` names a group is drawn in that region; a part of another layer stays in
+  its band and names its scope and its nearest group in the badges `scope` and `group`. A group
+  with no group above it is top-level, and its region is `collapsed: true` in the page model
+  (`region` and `open_empty` in `crates/cloudspec/src/render/map.rs`): the page as served draws
+  it as one card with its label and the number of nodes inside it, nested regions included;
+  edges between two collapsed groups, or between one and a node outside it, are merged into one
+  edge per pair of visible ends, which reads `×<n>` when it stands for more than one. Selecting
+  the card (click, Enter or Space) opens the group in place: its nodes and its inner groups, each
+  edge on its own; a `close` control on its frame closes it. Every collapsed region of the page
+  is a top-level group, so one group is open at a time, and opening another closes it. An inner
+  group is not collapsed: it is drawn open inside its top-level group.
+- A top-level group that holds no node is not collapsed: it holds no workload at any depth, and
+  a part of another layer sits in the band of its layer, not in the group's region. The renderer
+  refuses a collapsed region with no node (`region_collapsed_empty`, `Page::check`, which
+  `render html` runs before it writes).
+- Two panels name what the collapsed cards sum. "Groups" (below the graph): each group with the
+  part it sits in, whether it is top-level, the number of the other parts inside it at any depth,
+  and its summary. "Links between groups" (beside the graph): the links counted as the collapsed
+  page draws them, `from`, `to` and `links`; an end is the top-level group its part sits in, or
+  the part when it sits in no group. A link inside one top-level group, between two parts in no
+  group, or with an end that is a scope or no part is not counted.
+- `architectures/groups.yaml` is a neutral example of 40 parts in 6 groups, with a group in a
+  scope, a scope in a group and a group in a group; `architectures/groups-host.yaml` is one of
+  process workloads for `generate systemd`; `architectures/broken/container_cycle.yaml` is the
+  broken architecture of the rule.
+
+## Journeys and single points of failure
+
+A **journey** is a path a user takes through an architecture: from an actor outside the border,
+over links, to the parts it reaches (`cloud.architecture.Journey`, `Formation.journeys`, layer 9).
+A link says what its caller loses when the target fails, `criticality: required | degraded |
+optional` (default `required`, `cloud.architecture.Link.criticality`), and what the caller does
+then, `on_failure: fail | retry | fallback | queue` (`Link.on_failure`); with `fallback` the link
+names the part it calls instead, `fallback: <part>` (`Link.fallback_component_id`). The check
+judges the document alone, with no simulation.
+
+```yaml
+links:
+- {from: customer, to: gateway, carries: http, protocol: http}
+- {from: gateway, to: cart, carries: http, protocol: http, on_failure: retry}
+- {from: orders, to: payments, carries: http, protocol: http, on_failure: fallback, fallback: ledger}
+- {from: search, to: reviews, carries: http, protocol: http, criticality: optional}
+journeys:
+- {name: checkout, from: customer, path: [customer->gateway, gateway->cart:http, cart->orders, orders->payments]}
+```
+
+- A link of a path is written `from->to`, or `from->to:carries` when more than one link joins
+  the two parts. `journey_broken`, at `journeys[<i>]...`, subject the journey's name: a journey
+  that is no `{name, from, path}`, a name used before, a `from` that is no part or no actor
+  (`kind: human` or `kind: remote_agent`, block `actors`), an empty path, a link reference naming no link or more than one, a path
+  that does not start at `from` or whose links do not chain (each starts where the one before
+  it ends), and a first link whose target is not on the border.
+- `on_failure: fallback` without `fallback`, and `fallback` with another `on_failure`, are
+  `unknown_value`; a `fallback` naming no part is `unknown_link_parts`.
+- A link with `on_failure: retry` or `queue` may say how often and after what wait its caller
+  calls again, `retry: {attempts, backoff_ms?}` (`attempts` a whole number of at least 2,
+  `backoff_ms` a number of at least 0; read by `cloudspec simulate`, § Simulate). Another form,
+  and `retry` on another link, are `unknown_value`.
+- **Blast radius** of a journey: walking its path from the actor, each part a `required` link
+  reaches, up to the first link that is `degraded` or `optional` or falls back. The caller of
+  such a link survives the failure of its target, and so of every part past it.
+- `single_point_of_failure`: a workload in the blast radius of a journey (not external) that
+  - has one instance (`one_instance`; no `replicas` is one, `{value, vary}` judged by its value);
+  - has more, but no required `spread` (§ Spread) keeps them apart (`one_failure_domain`; a
+    workload on the host network that serves a port counts as spread over nodes, required,
+    § Host network); in a document that declares node pools (§ Node pools), on a pool of one
+    zone whatever its spread, and on a pool of several zones unless the spread required is over
+    `zone`;
+  - holds an exclusive volume (`exclusive_volume`): a `resources` volume `per` it of access
+    `read_write_once` (the default) or sharing `exclusive`, which one instance alone reaches, a
+    volume `in` it of the same access or sharing, which one node alone mounts, or a host
+    directory (`volumes`), which ties an instance to its host. The warning names the workload
+    and the volume; a volume of access `read_write_many` and another sharing is none.
+
+  One finding per journey, part and reason. A part of another block is not judged. A finding is
+  a warning: the file stays valid and `cloudspec check` exits 0. With `--strict` every warning is
+  a violation (`gate: true`) and the file is refused.
+- Failure domains judged: the instance count, a required spread over `node` or `zone`, and
+  exclusive volumes; in a document that declares node pools also the pool of each workload (its
+  `node.pool`, else the pool its scope is placed on) and the zones of that pool. A document that
+  declares none judges no pool and no zone; nor is a workload of no declared pool judged by
+  them. The blast radius follows links, not containment: a scope, a volume or a node pool is in
+  no journey's blast radius by itself.
+
+`cloudspec check --json` adds to the object of each file:
+
+- `warnings`: the findings that do not gate, each `{rule, gate: false, message, subject, journey,
+  part, reason}`, `subject` the part; with `--strict` the same objects are in `violations` with
+  `gate: true` and `warnings` is empty. `kpis` counts a rule's warnings and violations alike.
+  Present (empty) on every architecture and contract document.
+- `resilience`, on a document that declares `journeys`: `journeys` (the names of the journeys
+  that passed the check, in document order), `judged` (`instances`, `spread`,
+  `exclusive_volume`, and `node_pool` and `zone` when the document declares a node pool),
+  `not_judged` (`node_pool` and `zone` when it declares none, else empty), `note` (what each word
+  means), and
+  `blast_radius`: every part of the document, by name, with the sorted names of the journeys that
+  fail when it fails (empty when none).
+
+```json
+"warnings": [{"rule": "single_point_of_failure", "gate": false, "subject": "cart",
+  "journey": "checkout", "part": "cart", "reason": "one_instance", "message": "journeys[1] checkout: cart has one instance; ..."}],
+"resilience": {"journeys": ["browse", "checkout"], "judged": ["instances", "spread", "exclusive_volume"],
+  "not_judged": ["node_pool", "zone"], "note": "...",
+  "blast_radius": {"cart": ["checkout"], "gateway": ["browse", "checkout"], "payments": [], "...": []}}
+```
+
+The text report prints `<file>: valid, <n> warnings` and one line per warning,
+`<file>: <part> [single_point_of_failure] warning: <message>`. `render html` with that check
+result (`--check`) marks each finding's part at level `info` and lists the findings in the panel
+"Warnings" and the blast radius in the panel "Blast radius". `architectures/journeys.yaml` shows
+each reason once on two journeys, none on a part of two instances spread over nodes, and each
+spread in its manifests (`fixtures/kubernetes/journeys`). `architectures/node-pools.yaml` shows
+a workload of two instances spread over nodes on a pool of one zone, found `one_failure_domain`.
+A journey enters over any link: `architectures/l4-media.yaml` holds a call journey from a caller
+across an L4 endpoint over UDP to a signalling workload and on to a media workload, both on the
+host network, and a media journey straight to the media workload over its range of UDP ports;
+the check finds the signalling workload of one instance and nothing on the two media instances.

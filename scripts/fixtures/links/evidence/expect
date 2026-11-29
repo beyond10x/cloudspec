@@ -1,0 +1,5 @@
+status 0
+has evidence, not failing: .engineering/evidence/story/record/notes.md:3: missing file: ../../../../docs/gone.md
+has immutable files under .engineering/evidence/ with broken links (reported, not failing): 1
+has   .engineering/evidence/story/record/notes.md
+has check-links: 3 relative links in 3 files, 0 broken

@@ -34,6 +34,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use serde_norway::{Mapping, Value};
 
 use super::{meta, provenance, served, Manifest};
+use crate::arch::format::block_of;
 use crate::cover::Step;
 use crate::yaml::{at, entries, list, map, n, s, seq, str_at, text};
 
@@ -250,12 +251,12 @@ fn units(arch: &Value) -> BTreeMap<&str, (&str, &Value)> {
     let scope = |x: &str| {
         parts
             .iter()
-            .any(|(pn, p)| *pn == x && str_at(p, &["block"]) == Some("scope"))
+            .any(|(pn, p)| *pn == x && block_of(p) == Some("scope"))
     };
     parts
         .iter()
         .filter(|(_, p)| {
-            str_at(p, &["block"]) == Some("workloads")
+            block_of(p) == Some("workloads")
                 && str_at(p, &["kind"]) != Some("process")
                 && !is_external(p)
         })
@@ -472,7 +473,7 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
     let units = units(arch);
 
     for (pn, p) in &parts {
-        if str_at(p, &["block"]) != Some("scope") || is_external(p) {
+        if block_of(p) != Some("scope") || is_external(p) {
             continue;
         }
         let pp = format!("parts.{pn}");

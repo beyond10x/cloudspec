@@ -48,7 +48,7 @@
 //! translation's coverage unless `--coverage` names a file. `--model` also writes the page model
 //! (`agenticspec-render-model/1`) as JSON.
 //!
-//! The architecture is written in the `cloudspec-architecture/1` document form of
+//! The architecture is written in the `cloudspec-architecture/2` document form of
 //! `docs/layers.md` § Layout, since `blocks/` does not exist yet. Constructs used:
 //!
 //! - top level: `format`, `architecture` (the name), `summary`, `source`, `contracts`
@@ -139,6 +139,7 @@ mod contracts;
 mod cover;
 mod generate;
 mod marked;
+mod reference;
 mod render;
 mod runtime;
 mod simulate;
@@ -171,7 +172,8 @@ const USAGE: &str = "usage:
   cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture>
   cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
   cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
-  cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>";
+  cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>
+  cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json> --out <dir> [--source-base <url>]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -207,6 +209,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         ["check", "kubernetes"] => check_cmd(rest),
         ["check", ..] => arch::cmd(&args[1..]),
         ["format", ..] => arch::format::cmd(&args[1..]),
+        ["reference", ..] => reference::cmd(&args[1..]),
         ["ports", ..] => runtime::cmd(&args[1..]),
         ["render", "html"] => render_cmd(rest),
         ["simulate", ..] => simulate::cmd(&args[1..]),
@@ -399,7 +402,8 @@ fn architecture(
             let images = translate::images(&doc).ok().flatten().map(Into::into);
             Ok((arch, text, images))
         }
-        Some(generate::FORMAT) => Ok((doc, text, None)),
+        // A retired version is read too, so the check refuses it by its rule (`format_retired`).
+        Some(generate::FORMAT | arch::RETIRED) => Ok((doc, text, None)),
         other => Err(format!(
             "{path}: format {other:?} is neither {} nor {}",
             translate::FORMAT,
@@ -563,7 +567,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
     // Groups have no runtime meaning: the generator reads the architecture without them.
     let arch = arch::groups::ungrouped(&marked::unmark(&arch));
     for u in tags.keys() {
-        if yaml::str_at(&arch, &["parts", u, "block"]) != Some("workloads") {
+        if arch::format::block_of(&arch["parts"][u.as_str()]) != Some("workloads") {
             return Err(format!(
                 "--image-tag: {u} is no workload of the architecture"
             ));

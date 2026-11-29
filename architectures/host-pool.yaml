@@ -1,15 +1,14 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: host-pool
 summary: The units a build-pool daemon runs with, written by hand once and reproduced here (story:systemd-unit-fidelity). On the workstation the daemon runs as the deploying user from its home, re-executes in place on reload (same process ID), gives every job it runs as a child two hours to stop, and yields the CPU to interactive work; its claims are a reservation, not a ceiling. On each leased build node a node daemon runs as the build user, after a privileged pre-start that prepares its work directory, with many open files. For each build node the workstation runs a refresh loop, a template unit restarted always, kept down on exit code 2, reading an optional environment file per node. generate systemd writes the units of each scope with the binding host-pool.binding.yaml (fixtures/systemd/host-pool/<scope>).
 parts:
   workstation:
-    block: scope
+    kind: scope
     placement: {host: workstation}
   build-node:
-    block: scope
+    kind: scope
     placement: {pool: build, lease: {max_hours: 12}}
   pool-daemon:
-    block: workloads
     kind: process
     shape: daemon
     in: workstation
@@ -30,7 +29,6 @@ parts:
     volumes:
     - {host_path: '${home}/checkouts', mount: same, mode: rw}
   node-daemon:
-    block: workloads
     kind: process
     shape: daemon
     in: build-node
@@ -47,7 +45,6 @@ parts:
     volumes:
     - {host_path: /srv/pool, mount: same, mode: rw}
   node-refresh:
-    block: workloads
     kind: process
     shape: daemon
     in: workstation
@@ -59,8 +56,7 @@ parts:
     environment_files:
     - {path: '${home}/.config/poold/nodes/${instance}.env', optional: true}
   session:
-    block: actors
-    kind: agent
+    kind: remote_agent
     external: true
     in: workstation
 links:

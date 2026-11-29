@@ -17,8 +17,8 @@ fn node_arch(name: &str, placement: &str, node: &str) -> String {
     let mut pairs: Vec<(&str, String)> = Vec::new();
     if !placement.is_empty() {
         pairs.push((
-            "  shop:\n    block: scope\n",
-            format!("  shop:\n    block: scope\n    placement: {placement}\n"),
+            "  shop:\n    kind: scope\n",
+            format!("  shop:\n    kind: scope\n    placement: {placement}\n"),
         ));
     }
     if !node.is_empty() {
@@ -219,8 +219,8 @@ fn a_node_requirement_narrows_the_placement_of_its_scope() {
         "node-gen-scope-pool",
         &[
             (
-                "  shop:\n    block: scope\n",
-                "  shop:\n    block: scope\n    placement: {pool: arm-workers}\n",
+                "  shop:\n    kind: scope\n",
+                "  shop:\n    kind: scope\n    placement: {pool: arm-workers}\n",
             ),
             (
                 "    replicas: 1\n",

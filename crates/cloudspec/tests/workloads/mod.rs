@@ -71,11 +71,11 @@ fn the_translator_carries_a_tcp_check_and_refuses_one_with_a_path() {
 }
 
 /// The head of every architecture of these tests: one scope `shop`.
-const HEAD: &str = "format: cloudspec-architecture/1
+const HEAD: &str = "format: cloudspec-architecture/2
 architecture: workloads
 parts:
   shop:
-    block: scope
+    kind: scope
 ";
 
 const DIGEST: &str = "sha256:1111111111111111111111111111111111111111111111111111111111111111";
@@ -85,7 +85,6 @@ const DIGEST: &str = "sha256:111111111111111111111111111111111111111111111111111
 fn api(extra: &str) -> String {
     format!(
         "  api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -196,7 +195,6 @@ fn limits_are_declared_on_a_service_and_an_agent_and_a_malformed_one_is_refused(
     valid(&arch(
         "limits-agent",
         "  helper:
-    block: workloads
     kind: agent
     shape: job
     in: shop
@@ -298,7 +296,6 @@ fn imaged(name: &str, image: &str) -> String {
         name,
         &format!(
             "  api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -341,7 +338,6 @@ fn a_workload_image_without_a_sha256_digest_is_refused_by_name() {
         &arch(
             "digest-agent-runtime",
             "  helper:
-    block: workloads
     kind: agent
     shape: job
     in: shop
@@ -520,7 +516,6 @@ fn systemd_lists_a_tcp_check_with_loss_and_weft_carries_it_unchanged() {
     let f = arch(
         "check-tcp-host",
         "  poold:
-    block: workloads
     kind: process
     shape: daemon
     in: shop
@@ -570,7 +565,6 @@ fn published(name: &str, ports: &str, link: &str) -> String {
         name,
         &format!(
             "{}  client:
-    block: actors
     kind: human
     external: true
 {links}",
@@ -734,7 +728,6 @@ fn systemd_refuses_a_published_port_by_name_and_weft_refuses_the_port_as_before(
     let f = arch(
         "published-host",
         "  poold:
-    block: workloads
     kind: process
     shape: daemon
     in: shop

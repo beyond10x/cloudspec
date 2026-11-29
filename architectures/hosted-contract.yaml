@@ -1,13 +1,12 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: hosted-contract
 summary: A hand-written architecture that names a hosted contract from a sibling file. The queue provides job_queue on its port jobs; the worker needs it, resolved to the queue, and needs compile_cache of the pack ci, left to the binding.
 contracts:
 - {name: job_queue, version: 1, from: job_queue.contract.yaml}
 parts:
   ci:
-    block: scope
+    kind: scope
   queue:
-    block: workloads
     kind: service
     in: ci
     replicas: 1
@@ -20,7 +19,6 @@ parts:
       port: jobs
       guarantees: {order: fifo}
   worker:
-    block: workloads
     kind: service
     in: ci
     replicas: 1

@@ -5,8 +5,8 @@
       "step": "generate systemd",
       "status": "refused",
       "source": {
-        "format": "cloudspec-architecture/1",
-        "digest": "sha256:8e9e784eeb2676ac881e761d25115801f7afbf3b8f69573490c586ddf4d7a74b"
+        "format": "cloudspec-architecture/2",
+        "digest": "sha256:34bb40859e334d8c64f2a1e37bb1e5f6e79bcb230b27fa5a965e8e896561a467"
       },
       "counts": {
         "mapped": 7,

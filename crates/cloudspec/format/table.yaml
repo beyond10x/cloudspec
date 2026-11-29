@@ -1,8 +1,8 @@
 format: cloudspec-format-table/1
-summary: The fields of a cloudspec-architecture/1 document that cloudspec check knows, by block and kind, and the fields of a part's service figures. Each field names where blocks/ declares it (from), or says in note that blocks/ does not declare it yet; an enum field names its type in blocks/, and extra lists values the CLI accepts that the type lacks. task format compiles this table and blocks/ into format.json.
+summary: The fields of a cloudspec-architecture/2 document that cloudspec check knows, by block and kind (a part names its kind alone and its block is worked out from the kind, which is a kind of a block with kinds or the name of a block without; task format compiles the one kind vocabulary into format.json, kinds, and refuses a kind name two blocks give), and the fields of a part's service figures. Each field names where blocks/ declares it (from), or says in note that blocks/ does not declare it yet; an enum field names its type in blocks/, and extra lists values the CLI accepts that the type lacks. task format compiles this table and blocks/ into format.json.
 document: [format, architecture, summary, source, contracts, parts, links, border, parity, journeys]
-part: [block, in, per, external, reach, source, service]
-external: [kind]
+part: [kind, in, per, external, reach, source, service]
+external: [variant]
 link:
   from: {from: cloud.architecture.Link.caller_component_id, ports_note: "none: the caller; the link names its need on to"}
   to: {from: cloud.architecture.Link.target_component_id, needs: [network], when: cross_node, ports_note: "only when the two ends may run on different nodes: not both in scopes placed on one host, and not a caller outside the architecture, which enters through the border"}
@@ -228,13 +228,16 @@ blocks:
   actors:
     ports_note: "none: a principal, never deployed"
     from: cloud.actors
-    fields:
-      kind: {note: "the kind of an actor; not in blocks/", ports_note: "none: an actor is never deployed"}
+    kinds:
+      human: {note: "a person outside the architecture that calls in; not in blocks/", ports_note: "none: an actor is never deployed"}
+      remote_agent: {note: "an agent outside the architecture that calls in; not in blocks/", ports_note: "none: an actor is never deployed"}
   endpoints:
-    ports_note: "none: by its kind"
+    ports_note: "none: by its visibility"
     from: cloud.edge.Endpoint
+    kinds:
+      endpoint: {note: "an entry point of the architecture, its visibility in the field visibility", ports_note: "none: by its visibility (field visibility)"}
     fields:
-      kind: {note: "public, internal, or node_address (layer l4: callers reach the host-network workload its links lead to at the address of the node that runs it, node_address_without_host_network otherwise; generate kubernetes writes no object for it); not in blocks/", value_needs: {public: {needs: [edge]}, internal: {needs: [endpoints]}, node_address: {needs: [endpoints]}}, ports_note: "by its value: public needs edge, and on layer l7 dns and certificates too (field layer); internal and node_address need endpoints"}
+      visibility: {note: "public (callers outside the architecture reach it), internal (only parts of the architecture reach it) or node_address (layer l4: callers reach the host-network workload its links lead to at the address of the node that runs it, node_address_without_host_network otherwise; generate kubernetes writes no object for it); not in blocks/", value_needs: {public: {needs: [edge]}, internal: {needs: [endpoints]}, node_address: {needs: [endpoints]}}, ports_note: "by its value: public needs edge, and on layer l7 dns and certificates too (field layer); internal and node_address need endpoints"}
       protocol: {note: "the protocol of the listener, layer 0; not in blocks/", ports_note: "none: the protocol of the listener"}
       layer: {note: "l4 (a listener of a transport, udp or tcp, that forwards its packets) or l7 (the default, a listener of an application protocol); another value is unknown_value; not in blocks/", value_needs: {l7: {needs: [dns, certificates], when: public}, l4: {ports_note: "unclear: whether a public l4 endpoint needs dns; no TLS is terminated at l4"}}, default: l7, ports_note: "by its value on a public endpoint: l7, the default, needs dns and certificates"}
       certificate: {from: cloud.edge.EdgeCertificate, note: "the entry-point certificate of a public endpoint: entry-point (the edge issues one for it) or a certificate's name; the field certificate_missing reads (check --binding, the binding's certificates.<endpoint> beside it for one deployment)", needs: [certificates]}
@@ -243,7 +246,7 @@ blocks:
     ports_note: "none: a group has no runtime meaning"
     from: cloud.architecture.Group
     note: "a group of parts, layer 9, with no runtime meaning; parts and groups name it with in, and its own in (cloud.architecture.Group.parent) names a scope or another group"
-    part: [block, in]
+    part: [kind, in]
     fields:
       summary: {from: cloud.architecture.Group.summary, ports_note: "none: prose"}
       provides: {note: "contracts the group provides on behalf of its parts, [{contract, via: <part>.<port>}]: a link to the group reaches that port, an in port of a part inside the group (group_via_unknown otherwise) on the same contract and major (group_via_contract otherwise), and callers see nothing else of the group; another form is unknown_value (docs/layers.md section Groups that provide a contract); not in blocks/", ports_note: "none: a link to the group reaches the port its via names, which names its own needs"}
@@ -251,7 +254,7 @@ blocks:
     needs: [machines]
     from: cloud.infrastructure.NodePool
     note: "a node pool of the target, layer 2, in no scope; a scope names it by placement.pool or in placement.pools, a workload by node.pool, and in a document that declares one a name of no node_pool part is unknown_node_pool. autoscaled takes instance_families (and limits, min_size, max_size), a fixed pool machine_type and desired_size (and min_size <= desired_size <= max_size); node_pool_form otherwise"
-    part: [block]
+    part: [kind]
     fields:
       autoscaled: {from: cloud.infrastructure.NodePool.autoscaled, note: "true or false (the default, a fixed pool)", ports_note: "none: an input of machines, the need of the pool itself"}
       instance_families: {from: cloud.infrastructure.NodePool.instance_families, note: "the provider's instance families an autoscaled pool picks its machines from, a non-empty list of names", ports_note: "none: an input of machines, the need of the pool itself"}
@@ -292,7 +295,7 @@ document_needs:
   parity: {ports_note: "unclear: the runtime holds scopes to matching facts; node-facts reports capacity and isolation, and no port is named that observes a fact such as the version of a toolchain"}
   journeys: {ports_note: "none: read by the check and the simulation"}
 part_needs:
-  block: {ports_note: "none: the needs of the block itself"}
+  kind: {ports_note: "none: the needs of its block and kind"}
   in: {ports_note: "none: containment; a volume in a workload names its own (blocks.resources.part_needs)"}
   per: {ports_note: "none: one copy per instance of its container; a volume per a workload names its own (blocks.resources.part_needs)"}
   external: {ports_note: "none: an external part is never deployed; a link to it names its needs"}

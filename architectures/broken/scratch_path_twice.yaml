@@ -1,11 +1,10 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: minimal
 summary: minimal.yaml with one rule broken, two scratch directories on one path.
 parts:
   shop:
-    block: scope
+    kind: scope
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -20,7 +19,6 @@ parts:
     - {path: /var/run/api}
     - {path: /var/run/api/, medium: memory}
   data:
-    block: resources
     kind: volume
     per: api
     access: read_write_once
@@ -28,7 +26,6 @@ parts:
     sharing: exclusive
     mount: /data
   customer:
-    block: actors
     kind: human
     external: true
 links:

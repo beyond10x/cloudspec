@@ -8,8 +8,8 @@ metadata:
     app.kubernetes.io/name: worker
   annotations:
     cloudspec/part: worker
-    cloudspec/source-format: cloudspec-architecture/1
-    cloudspec/source-digest: sha256:25fcd0d9dc0df0c9f4a93267f6e2c416cc209487b04927f59c40aca4c0b65763
+    cloudspec/source-format: cloudspec-architecture/2
+    cloudspec/source-digest: sha256:bc6c1c702ac3a6a49c3a0a70b8668e00be16343a3faa258fa876609f6ca41e30
     cloudspec/source-path: parts.worker
 spec:
   replicas: 1
@@ -23,8 +23,8 @@ spec:
         app.kubernetes.io/name: worker
       annotations:
         cloudspec/part: worker
-        cloudspec/source-format: cloudspec-architecture/1
-        cloudspec/source-digest: sha256:25fcd0d9dc0df0c9f4a93267f6e2c416cc209487b04927f59c40aca4c0b65763
+        cloudspec/source-format: cloudspec-architecture/2
+        cloudspec/source-digest: sha256:bc6c1c702ac3a6a49c3a0a70b8668e00be16343a3faa258fa876609f6ca41e30
         cloudspec/source-path: parts.worker
         cloudspec/package-kind: build_context
         cloudspec/package-digest: sha256:2222222222222222222222222222222222222222222222222222222222222222

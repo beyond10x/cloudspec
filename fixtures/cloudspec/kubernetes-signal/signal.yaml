@@ -1,4 +1,4 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: signal
 source:
   format: kubernetes-manifests
@@ -6,13 +6,12 @@ source:
   path: .
 parts:
   voice:
-    block: scope
+    kind: scope
     source:
       format: kubernetes-manifests
       digest: sha256:4796dbe851e753b089f6f3d0b7f03b1b0f303a7485657e3d20a7a6c273b5f822
       path: Namespace voice
   sip:
-    block: workloads
     kind: service
     in: voice
     replicas: 1
@@ -28,7 +27,6 @@ parts:
       digest: sha256:4796dbe851e753b089f6f3d0b7f03b1b0f303a7485657e3d20a7a6c273b5f822
       path: Deployment voice/sip
   mixer:
-    block: workloads
     kind: service
     in: voice
     replicas: 2
@@ -45,8 +43,8 @@ parts:
       digest: sha256:4796dbe851e753b089f6f3d0b7f03b1b0f303a7485657e3d20a7a6c273b5f822
       path: Deployment voice/mixer
   sip-node:
-    block: endpoints
-    kind: node_address
+    kind: endpoint
+    visibility: node_address
     protocol: udp
     layer: l4
     source:

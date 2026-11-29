@@ -10,6 +10,7 @@
 
 use serde_norway::Value;
 
+use super::format::block_of;
 use super::ports::contract_port;
 use super::Checker;
 use crate::yaml::{entries, seq, str_at};
@@ -43,18 +44,13 @@ fn upstreams(p: &Value) -> Vec<&str> {
 }
 
 pub(super) fn part(c: &mut Checker, pn: &str, p: &Value) {
-    if str_at(p, &["block"]) != Some("workloads") {
+    if block_of(p) != Some("workloads") {
         return;
     }
     let Some(v) = p.get("routes") else { return };
     let pp = format!("parts.{pn}.routes");
     let Some(list) = v.as_sequence() else {
-        c.add(
-            "unknown_value",
-            pn,
-            &pp,
-            format!("{pp}: a list of {FORM}"),
-        );
+        c.add("unknown_value", pn, &pp, format!("{pp}: a list of {FORM}"));
         return;
     };
     let ups = upstreams(p);

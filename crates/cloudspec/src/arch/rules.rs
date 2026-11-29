@@ -68,9 +68,9 @@
 //! - `unknown_value` also for a port below HTTP (`udp`, `tcp_udp`, `udp_range`) with a number
 //!   outside 1-65535, a range that is no `[first, last]` with `first <= last`, or a `bind` or a
 //!   `published`, and for an endpoint `layer` other than `l4` or `l7` or a `dedicated` that is no
-//!   bool (`story:l4-media-endpoints`), and for an endpoint of kind `node_address` whose `layer`
+//!   bool (`story:l4-media-endpoints`), and for a `node_address` endpoint whose `layer`
 //!   is not `l4` or that is `dedicated`;
-//! - `node_address_without_host_network`: an endpoint of kind `node_address` (callers reach the
+//! - `node_address_without_host_network`: a `node_address` endpoint (callers reach the
 //!   workload it leads to at the address of the node that runs it) with a link to a part that is
 //!   no workload on the host network (`network: host`), or with no link from it at all
 //!   (`story:node-address-endpoint`).
@@ -78,6 +78,7 @@
 use serde_norway::Value;
 
 use super::Checker;
+use crate::arch::format::block_of;
 use crate::yaml::{entries, seq, str_at, text};
 
 /// A value as written, or the `value` of a `{value, vary}`.
@@ -96,12 +97,12 @@ fn signal(s: &str) -> bool {
 /// The rules on one part whose block and kind the format knows.
 pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)]) {
     let pp = format!("parts.{pn}");
-    if str_at(p, &["block"]) == Some("workloads") && str_at(p, &["kind"]) == Some("process") {
+    if block_of(p) == Some("workloads") && str_at(p, &["kind"]) == Some("process") {
         process(c, pn, &pp, p);
         if let Some(s) = str_at(p, &["per"]) {
             let scope = parts
                 .iter()
-                .any(|(n, x)| *n == s && str_at(x, &["block"]) == Some("scope"));
+                .any(|(n, x)| *n == s && block_of(x) == Some("scope"));
             let known = parts.iter().any(|(n, _)| *n == s);
             if known && !scope {
                 c.add(
@@ -113,29 +114,27 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
             }
         }
     }
-    if str_at(p, &["block"]) == Some("workloads")
-        && matches!(str_at(p, &["kind"]), Some("service" | "agent"))
+    if block_of(p) == Some("workloads") && matches!(str_at(p, &["kind"]), Some("service" | "agent"))
     {
         fidelity(c, pn, &pp, p, &["limits"]);
     }
-    if str_at(p, &["block"]) == Some("workloads")
+    if block_of(p) == Some("workloads")
         && matches!(str_at(p, &["kind"]), Some("service" | "agent" | "frontend"))
         && p.get("spread").is_some()
     {
         spread_rule(c, pn, &pp, p);
     }
-    if str_at(p, &["block"]) == Some("workloads")
+    if block_of(p) == Some("workloads")
         && matches!(str_at(p, &["kind"]), Some("service" | "agent" | "frontend"))
         && p.get("node").is_some()
     {
         node_rule(c, pn, &pp, p, parts);
     }
-    if str_at(p, &["block"]) == Some("workloads")
-        && p.get("external").and_then(Value::as_bool) != Some(true)
+    if block_of(p) == Some("workloads") && p.get("external").and_then(Value::as_bool) != Some(true)
     {
         images(c, pn, &pp, p);
     }
-    if str_at(p, &["block"]) == Some("workloads") {
+    if block_of(p) == Some("workloads") {
         if let Some(v) = p.get("volumes") {
             volumes(c, pn, &pp, v);
         }
@@ -160,19 +159,19 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
             }
         }
     }
-    if str_at(p, &["block"]) == Some("scope") {
+    if block_of(p) == Some("scope") {
         if let Some(v) = p.get("placement") {
             placement(c, pn, &pp, v);
         }
     }
-    if str_at(p, &["block"]) == Some("endpoints") {
+    if block_of(p) == Some("endpoints") {
         endpoint(c, pn, &pp, p);
     }
     if super::groups::is_group(p) {
         if let Some(i) = str_at(p, &["in"]) {
             let holder = parts.iter().find(|(n, _)| *n == i).map(|(_, x)| *x);
             if let Some(h) = holder {
-                if str_at(h, &["block"]) != Some("scope") && !super::groups::is_group(h) {
+                if block_of(h) != Some("scope") && !super::groups::is_group(h) {
                     c.add(
                         "unknown_value",
                         pn,
@@ -212,13 +211,13 @@ fn endpoint(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
     }
 }
 
-/// Whether a part is an endpoint of kind `node_address`: callers reach the workload it leads to
+/// Whether a part is a `node_address` endpoint: callers reach the workload it leads to
 /// at the address of the node that runs it (`story:node-address-endpoint`).
 pub fn node_address(p: &Value) -> bool {
-    str_at(p, &["block"]) == Some("endpoints") && str_at(p, &["kind"]) == Some("node_address")
+    block_of(p) == Some("endpoints") && str_at(p, &["visibility"]) == Some("node_address")
 }
 
-/// `node_address_without_host_network`: an endpoint of kind `node_address` with a link to a part
+/// `node_address_without_host_network`: a `node_address` endpoint with a link to a part
 /// that is no workload on the host network, or with no link from it; `unknown_value` for its
 /// `layer` other than `l4` and for `dedicated: true`.
 pub(super) fn node_addresses(c: &mut Checker, doc: &Value, parts: &[(&str, &Value)]) {
@@ -258,7 +257,7 @@ pub(super) fn node_addresses(c: &mut Checker, doc: &Value, parts: &[(&str, &Valu
         for (i, t) in targets {
             let host = parts.iter().any(|(n, x)| {
                 *n == t
-                    && str_at(x, &["block"]) == Some("workloads")
+                    && block_of(x) == Some("workloads")
                     && str_at(x, &["network"]) == Some("host")
             });
             if !host {
@@ -275,8 +274,7 @@ pub(super) fn node_addresses(c: &mut Checker, doc: &Value, parts: &[(&str, &Valu
 
 /// Whether an endpoint has a load balancer of its own (`dedicated: true`).
 pub fn dedicated(p: &Value) -> bool {
-    str_at(p, &["block"]) == Some("endpoints")
-        && p.get("dedicated").and_then(Value::as_bool) == Some(true)
+    block_of(p) == Some("endpoints") && p.get("dedicated").and_then(Value::as_bool) == Some(true)
 }
 
 /// Whether a workload runs on its node's network (`network: host`) and serves a port there: two
@@ -965,7 +963,7 @@ fn mounted<'a>(
         }
     }
     for (vn, v) in parts {
-        let per = str_at(v, &["block"]) == Some("resources") && str_at(v, &["per"]) == Some(pn);
+        let per = block_of(v) == Some("resources") && str_at(v, &["per"]) == Some(pn);
         if per || crate::generate::shared_in(v) == Some(pn) {
             if let Some(m) = str_at(v, &["mount"]) {
                 out.push((format!("parts.{vn}.mount"), m));
@@ -1278,7 +1276,7 @@ pub fn scope_of<'a>(parts: &[(&'a str, &'a Value)], name: &'a str) -> Option<&'a
     let mut at = name;
     for _ in 0..=parts.len() {
         let (_, p) = parts.iter().find(|(n, _)| *n == at)?;
-        if str_at(p, &["block"]) == Some("scope") {
+        if block_of(p) == Some("scope") {
             return Some(at);
         }
         at = str_at(p, &["in"])?;
@@ -1397,7 +1395,7 @@ pub(super) fn parity(c: &mut Checker, arch: &str, doc: &Value, parts: &[(&str, &
             let Some(n) = n else { continue };
             let scope = parts
                 .iter()
-                .any(|(pn, p)| pn == n && str_at(p, &["block"]) == Some("scope"));
+                .any(|(pn, p)| pn == n && block_of(p) == Some("scope"));
             if !scope {
                 let sp = format!("{pp}.scopes[{j}]");
                 c.add(

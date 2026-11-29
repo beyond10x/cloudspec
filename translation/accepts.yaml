@@ -1,5 +1,5 @@
 format: cloudspec-accepts/1
-architecture: cloudspec-architecture/1
+architecture: cloudspec-architecture/2
 workload_kinds:
   service:
     shapes: [service, job, schedule, daemon]
