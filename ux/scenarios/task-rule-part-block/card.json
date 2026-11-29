@@ -7,6 +7,7 @@
   "cues": [
     { "word": "rules of the check", "weight": 3 },
     { "word": "rule", "weight": 2 },
+    { "word": "part", "weight": 2 },
     { "word": "commands", "weight": 2 },
     { "word": "check", "weight": 1 }
   ]

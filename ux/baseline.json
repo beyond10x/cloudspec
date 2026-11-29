@@ -2271,18 +2271,17 @@
     },
     "task-rule-part-block": {
       "screen_only.actions": {
-        "value": 9,
-        "tolerance": 0,
-        "decision": "rules-table-growth-2026-11-29"
-      },
-      "screen_only.looks": {
-        "value": 2,
+        "value": 3,
         "tolerance": 0
       },
+      "screen_only.looks": {
+        "value": 3,
+        "tolerance": 0,
+        "decision": "rule-anchors-2026-11-29"
+      },
       "screen_only.steps": {
-        "value": 10,
-        "tolerance": "5%",
-        "decision": "rules-table-growth-2026-11-29"
+        "value": 4,
+        "tolerance": "5%"
       },
       "screen_only.unreached": {
         "value": 0,

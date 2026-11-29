@@ -9,10 +9,14 @@
 // the next check of the page loads it again. A page that takes no theme from its address loads in the
 // worker's page of its system theme (`Tabs`, env.ts), as L2's pages do.
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Browser, Page } from '@playwright/test';
 import { adapter } from '../adapter.ts';
 import { afterFrames, checkAlwaysVisible, frameOverflows, loadFrames, measureOverflow, whenReady } from '../core/layout.ts';
-import { base, expect, test, type Tabs } from './env.ts';
+import type { Baseline } from '../core/ratchet.ts';
+import { runScreenOnly } from '../core/screen-only.ts';
+import { SCENARIOS, UX, base, expect, test, type Tabs } from './env.ts';
 
 const GALLERY = '/cloudspec/docs/architectures';
 const EMBEDDING = [GALLERY, '/cloudspec/', '/cloudspec/docs/getting-started'];
@@ -747,5 +751,78 @@ test('UXF-025 the Secrets link on /cloudspec/docs/blocks lands with #secrets in 
   expect(at.top >= 0 && at.bottom <= at.height, `#secrets at ${at.top}..${at.bottom} in a viewport ${at.height} high (scrollY ${at.scrollY})`).toBe(true);
   await page.context().close();
 });
+
+// UXF-026: the screen-only user reaches a rule's row on /cloudspec/docs/cli at a cost that does not
+// grow with the rule table. It scrolled down the table one PageDown per screen of rows, so each new
+// rule before part_block_removed could cost one action more. In the browser 30 rows are added to the
+// rule table, sorted where a family `dummy` goes, before the bot of L3 runs the card
+// task-rule-part-block: its actions, looks and steps are those of ux/baseline.json, which the ratchet
+// holds to the run of L3 on the page as it is built.
+test('UXF-026 a rule row costs the screen-only user as much with 30 more rules in the table', async ({ browser }) => {
+  const name = 'task-rule-part-block';
+  const task = SCENARIOS.find((s) => s.name === name)?.task;
+  if (!task) throw new Error(`no task card ${name}`);
+  const vp = gating.find((v) => v.name === adapter.screenOnly.viewport)!;
+  const context = await browser.newContext({
+    viewport: { width: vp.width, height: vp.height },
+    colorScheme: adapter.screenOnly.theme as 'light' | 'dark',
+    reducedMotion: 'reduce',
+  });
+  await context.addInitScript(addRules, { family: 'dummy', count: 30 });
+  const page = await context.newPage();
+  const result = await runScreenOnly(page, task.card, task.truth, {
+    base: base(),
+    primary: adapter.primaryRegion,
+    hubWords: adapter.hubWords,
+    maxActions: adapter.screenOnly.maxActions,
+    maxScrolls: adapter.screenOnly.maxScrolls,
+    settleMs: adapter.settleMs,
+    ready: adapter.ready,
+  });
+  const added = await page.evaluate(() => document.querySelectorAll('tr[data-added-rule]').length);
+  await context.close();
+  const trace = result.trace.map((s) => `${s.action} -> ${s.url}`).join(' | ');
+  expect(added, `rows added to the rule table (${trace})`).toBe(30);
+  expect(result.reached, `${result.reason ?? ''} (${trace})`).toBe(true);
+  const want = (JSON.parse(readFileSync(resolve(UX, adapter.dirs.baseline), 'utf8')) as Baseline).scenarios[name];
+  expect(
+    { actions: result.actions, looks: result.looks, steps: result.steps },
+    `the counts of ${name} in ux/baseline.json (${trace})`,
+  ).toEqual({ actions: want['screen_only.actions'].value, looks: want['screen_only.looks'].value, steps: want['screen_only.steps'].value });
+});
+
+/**
+ * Runs in the page: whenever the rule table of the command page (header `rule`, `refused when`) is in
+ * the document without them, `count` rows `<family>_NN` are put into it before the first rule that
+ * sorts after the family, each with an anchor `rule-<name>` as the page gives its rows and no link.
+ */
+function addRules({ family, count }: { family: string; count: number }): void {
+  const add = () => {
+    if (document.documentElement?.getAttribute('data-has-hydrated') !== 'true') return;
+    for (const table of document.querySelectorAll('.markdown table')) {
+      const head = [...table.querySelectorAll('thead th')].map((th) => (th.textContent ?? '').trim());
+      if (head[0] !== 'rule' || head[1] !== 'refused when' || table.querySelector('tr[data-added-rule]')) continue;
+      const rows = [...table.querySelectorAll('tbody tr')];
+      const next = rows.find((tr) => (tr.querySelector('td code')?.textContent ?? '').replace(/\s/g, '') > family + '_');
+      if (!next) continue;
+      for (let i = 1; i <= count; i++) {
+        const rule = `${family}_${String(i).padStart(2, '0')}`;
+        const tr = next.cloneNode(false) as HTMLElement;
+        tr.setAttribute('data-added-rule', '');
+        const cells = [...next.children].map((td) => td.cloneNode(false) as HTMLElement);
+        const anchor = document.createElement('a');
+        anchor.id = `rule-${rule}`;
+        const code = document.createElement('code');
+        code.textContent = rule;
+        cells[0].append(anchor, code);
+        cells[1].textContent = 'a row the test adds to the table';
+        cells[2].textContent = `${rule}.yaml`;
+        tr.append(...cells);
+        next.before(tr);
+      }
+    }
+  };
+  new MutationObserver(add).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-has-hydrated'] });
+}
 
 registerChecks();
