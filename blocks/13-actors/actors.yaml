@@ -270,10 +270,13 @@ actors:
       - cloud.identity.ExchangeToken
       - cloud.services.CheckServiceAccess
       # credentials (story:model-gateway-slice): a model gateway opens and binds the sessions of
-      # its callers, counts a bound session and records the limit its upstream measured.
+      # its callers, ends a session or expires an idle one, counts a bound session and records
+      # the limit its upstream reported.
       - cloud.credentials.OpenSession
       - cloud.credentials.BindSession
       - cloud.credentials.ReleaseSession
+      - cloud.credentials.EndSession
+      - cloud.credentials.ExpireSession
       - cloud.credentials.CountSession
       - cloud.credentials.RecordLimit
       - cloud.credentials.Members

@@ -14,11 +14,12 @@ and `cloudspec simulate` once it runs ESS, run the same specification.
 
 | item | what |
 |---|---|
-| `Member` | one credential for one model: `secret`, the secret that holds it, by name (`cloud.secrets.SecretName`, layer 6), never a value; `model`; `live`, the sessions bound to it; `cap`, the most it takes; `remaining`, the quota left in the window as last measured; `resets_at`, when the window ends |
-| `Session` | a caller's session for one model: `Pending`, `Held` until `held_until`, or `Bound` to `member_id` |
+| `Member` | one credential for one model: `secret`, the secret that holds it, by name (`cloud.secrets.SecretName`, layer 6), never a value; `model`; `live`, the sessions bound to it; `cap`, the most it takes; `remaining`, the tokens left in the window as the provider last reported them, less what sessions ended since spent; `resets_at`, when the window ends |
+| `Session` | a caller's session for one model: `Pending`, `Held` until `held_until`, `Bound` to `member_id` since `used_at`, or `Ended` with `tokens_spent` and `invocations_spent` |
 | `AddMember` | the operator adds a member (`cloud.actors.ClusterOperator`) |
 | `OpenSession`, `BindSession`, `ReleaseSession` | a gateway (`cloud.actors.Instance`) opens a session, binds it, and releases a held session once its hold is over (`HoldNotOver` before) |
-| `CountSession`, `RecordLimit` | a gateway counts a bound session on its member and records the limit and reset its upstream measured |
+| `EndSession`, `ExpireSession` | a gateway ends a bound session with what it spent, or expires one idle past the pool's limit; either lowers the member's counters in the same command |
+| `CountSession`, `RecordLimit` | a gateway counts a bound session on its member and records the limit and reset its provider reported |
 | `Members`, `Sessions` | the views of both |
 
 `BindSession` picks the member with an ordered related head inside the command:
@@ -30,8 +31,27 @@ and `cloudspec simulate` once it runs ESS, run the same specification.
   of a member of its model;
 - a session that is not pending is refused (`NotPending`).
 
-The scenarios `blocks/scenarios/credentials-bind-fewest-live-most-remaining.yaml` and
-`credentials-bind-held-until-earliest-reset.yaml` prove both outcomes against the interpreted
+`BindSession` takes `used_at`, the instant of the bind, and writes it on the session.
+
+A bound session ends in one of two ways, each one command:
+
+- `EndSession {session_id, member_id, tokens_spent, invocations_spent}`, `ended`: the session goes
+  `Ended` with what it spent; the member's `live` goes down by one and its `remaining` by
+  `tokens_spent`;
+- `ExpireSession {session_id, member_id}`, `expired`: a session whose `used_at` lies more than 30
+  minutes back goes `Ended`; the member's `live` goes down by one, its `remaining` stays;
+  `NotIdle` for a session used within the limit;
+- a session that is not bound to the named member, pending, held or ended, is refused by both
+  (`NotBound`).
+
+So a member at its cap takes a session again once one of its sessions has ended, and two
+callers ending sessions of one member at once each lower its counters: neither reads a count and
+writes it back. The member is the subject of both commands, and the session is moved beside it by
+its identity, because an ESS outcome writes a computed value only on its subject (an effect on
+another row takes a literal or an input); so the caller names the member it was bound to. `CountSession` and `RecordLimit` stay: one counts a bound session, the
+other records the limit and reset a provider reports, never a quota a session spent.
+
+The scenarios `blocks/scenarios/credentials-*.yaml` prove each outcome against the interpreted
 model (`task check:spec`). A runtime that cannot choose a row by order does not serve the pool.
 
 An architecture runs the pool as a part of kind `ess_system` with the package `{path: blocks,
