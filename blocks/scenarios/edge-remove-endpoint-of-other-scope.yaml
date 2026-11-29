@@ -1,0 +1,36 @@
+type: ess-scenario/6
+domain: cloud.edge
+scenario: edge-remove-endpoint-of-other-scope
+summary: An endpoint of another scope answers like a missing one, foreign-endpoint, read from its own row, and nothing is removed.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop, platform: false}
+      state: Open
+  - instance: other
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a2
+      fields: {name: back-office, platform: false}
+      state: Open
+  - instance: subject
+    entity: cloud.edge.Endpoint
+    setup:
+      identity: 00000000-0000-4000-8000-000000007001
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a2
+        host: reports.example.org
+      state: Declared
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.edge.RemoveEndpoint
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      scope_id: {$instance: scope}
+      endpoint_id: {$instance: subject}
+    outcome: foreign-endpoint
+    error: {name: cloud.edge.NoSuchEndpoint}
+    no_events: [cloud.edge.EndpointRemoved]

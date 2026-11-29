@@ -1,0 +1,62 @@
+type: ess-scenario/6
+domain: cloud.architecture
+scenario: architecture-change-scale-of-other-formation
+summary: A scale setting of another formation answers like a missing one, foreign-scale-setting, read from its own row, and nothing changes.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop, platform: false}
+      state: Open
+  - instance: formation
+    entity: cloud.architecture.Formation
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000f1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        name: shop
+        internal_domain: shop.internal
+        quota_slice: []
+        zones: []
+        parity: []
+        journeys: []
+      state: Active
+  - instance: other
+    entity: cloud.architecture.Formation
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000f2
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        name: back-office
+        internal_domain: back-office.internal
+        quota_slice: []
+        zones: []
+        parity: []
+        journeys: []
+      state: Active
+  - instance: subject
+    entity: cloud.architecture.ScaleSetting
+    setup:
+      identity: 00000000-0000-4000-8000-000000007001
+      fields:
+        formation_id: 00000000-0000-4000-8000-0000000000f2
+        environment_id: 00000000-0000-4000-8000-000000006401
+        component_id: 00000000-0000-4000-8000-000000006201
+        min_replicas: 1
+        max_replicas: 2
+      state: Declared
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.architecture.ChangeScale
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      formation_id: {$instance: formation}
+      scope_id: {$instance: scope}
+      scale_setting_id: {$instance: subject}
+      min_replicas: 2
+      max_replicas: 4
+    outcome: foreign-scale-setting
+    error: {name: cloud.architecture.NoSuchScaleSetting}
+    no_events: [cloud.architecture.ScaleChanged]

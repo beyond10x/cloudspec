@@ -9,7 +9,7 @@ tasks:
     cmds: [{task: check}]
 
   check:
-    desc: The gate, locally and in CI (.github/workflows/gate.yml). Prove the gate's own tools, test the CI path filter, check that no runtime product is named and that no Markdown file has a broken link, validate the planning store, then each ESS specification that exists (no warning), that blocks/ reads the rows stored under the state baseline, the layer rule of blocks/, the rename lists of docs/renames/, the vendoring script and the digest of the architecture check's format table and the formatting of the Rust sources (cargo fmt), then test the Rust crates. Each step prints its wall time (scripts/step-time.sh), and the gate ends with the list of them; a step that fails prints no time and the gate stops there.
+    desc: The gate, locally and in CI (.github/workflows/gate.yml). Prove the gate's own tools, test the CI path filter, check that no runtime product is named and that no Markdown file has a broken link, validate the planning store, then each ESS specification that exists (no warning), that blocks/ reads the rows stored under the state baseline, the layer rule of blocks/, that no command of blocks/ declares an outcome an earlier one always answers first, the rename lists of docs/renames/, the vendoring script and the digest of the architecture check's format table and the formatting of the Rust sources (cargo fmt), then test the Rust crates. Each step prints its wall time (scripts/step-time.sh), and the gate ends with the list of them; a step that fails prints no time and the gate stops there.
     cmds:
       - {cmd: 'mkdir -p target && rm -f target/check-steps.txt target/check-steps.txt.start', silent: true}
       - {cmd: 'sh scripts/step-time.sh --start check:gate-tools', silent: true}
@@ -36,6 +36,9 @@ tasks:
       - {cmd: 'sh scripts/step-time.sh --start check:layers', silent: true}
       - task: check:layers
       - {cmd: 'sh scripts/step-time.sh --end check:layers', silent: true}
+      - {cmd: 'sh scripts/step-time.sh --start check:outcomes', silent: true}
+      - task: check:outcomes
+      - {cmd: 'sh scripts/step-time.sh --end check:outcomes', silent: true}
       - {cmd: 'sh scripts/step-time.sh --start check:renames', silent: true}
       - task: check:renames
       - {cmd: 'sh scripts/step-time.sh --end check:renames', silent: true}
@@ -164,6 +167,11 @@ tasks:
     desc: Refuse any upward reference (in an item, a text, a shared value type or a conversion), name of an undeclared domain, cycle inside a layer or domain outside a numbered layer directory in blocks/, and any contract of contracts/ that names a block above layer 1 or that the stack of docs/layers.md and the pack table of docs/layers/contracts.md do not list as the files do (no list of accepted violations); warn on a higher block named in a comment; prove each refusal on scripts/fixtures/layers/.
     cmds:
       - sh scripts/test-layers.sh
+
+  check:outcomes:
+    desc: Refuse a command of blocks/ that declares an outcome no request reaches, an exists false guard on the subject's own row (when_related via the identity the command updates, moves or deletes the row by) beside an unknown_instance outcome, which answers that case first (scripts/check-outcomes.sh over ess specify compile); prove the refusal and its absence on scripts/fixtures/outcomes/. No build.
+    cmds:
+      - sh scripts/test-outcomes.sh
 
   check:renames:
     desc: Every list under docs/renames/ is sorted by old, each old qualified name is gone from the compiled blocks/ and each new one exists; prove the refusals on scripts/fixtures/renames/broken.json.

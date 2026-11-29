@@ -49,6 +49,12 @@ new code is written before the specification of what it implements.
   row, no invariant is added, no field is removed or narrowed. It decides what `ess verify diff
   --compatibility` rates `unknown` for history. A break moves the baseline in the same change.
   `scripts/test-state.sh` proves its refusals on `scripts/fixtures/state/`.
+- `scripts/check-outcomes.sh` (`task check:outcomes`): no command of `blocks/` declares an
+  outcome an earlier one always answers first. It refuses a `when_related` with `exists: false`
+  on the subject's own row (via the identity the command updates, moves or deletes the row by)
+  beside an `unknown_instance` outcome, which answers that case first; a guard on the subject's
+  row reads it as the subject (`when_subject`) or as a row set by its identity, never through
+  `via`. `scripts/test-outcomes.sh` proves it on `scripts/fixtures/outcomes/` (`live`, `dead`).
 - `scripts/vendor.sh`: a renamed copy of the blocks for another system (identifiers and `wire:`
   names), with `cloud.lock`; `--exclude` leaves a file out and the lock records it.
   `scripts/test-vendor.sh` proves it.
