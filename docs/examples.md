@@ -55,6 +55,8 @@ cargo run -p cloudspec -- check architectures/node-pools.yaml
 |---|---|
 | [`hosted-contract.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/hosted-contract.yaml) | a contract named from a file beside the architecture (`job_queue.contract.yaml`): a queue provides it, a worker needs it |
 | [`ess-system.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/ess-system.yaml) | two workloads of kind `ess_system`, each run by the runtime its binding gives to its need on `ess_runtime`; one runs a domain at a full revision with two replicas, a scale rule, a secret by name and its configuration |
+| [`model-gateway.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/model-gateway.yaml) | a model gateway with a credential pool, the target model: a group provides `model_endpoint` through the gateway's port, the gateway routes each model to its upstream need, and an `ess_system` runs the credential pool of `blocks/` ([Groups that provide a contract](layers/composition.md#groups-that-provide-a-contract), [Credential pool](layers/services.md#credential-pool)) |
+| [`model-gateway-host.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/model-gateway-host.yaml) | the same model gateway on one host: gateway and pool as host daemons on one placed scope, each linked by its port; no program is named, so a generator refuses each process for its missing command |
 
 ## Broken on purpose
 
