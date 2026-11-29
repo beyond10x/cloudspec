@@ -1,6 +1,6 @@
 format: cloudspec-architecture/2
 architecture: model-gateway-host
-summary: The model gateway of model-gateway.yaml on one host, as a runtime that runs host processes can take it today. The group llm provides model_endpoint through the gateway's port models, so a local agent session reaches one model endpoint and nothing of its inside. Gateway and pool are host processes of shape daemon in one scope placed on the host, run as the deploying user, each serving a TCP port on loopback; a link names the port it reaches. The pool still runs the specification of the domain credentials in blocks/; it provides the hosted contract credential_pool on its port sessions. The gateway reads the provider's credentials from an environment file on the host, the one way a value reaches a process there, and reaches the hosted provider through an egress to its address, the way a host process reaches outside the host; the target model names the provider as an external part and its upstream as a need. No program is named; a deployment binding outside this repository gives each process its command, so a generator refuses each process for its missing command until one does.
+summary: The model gateway of model-gateway.yaml on one host, as a runtime that runs host processes can take it today, with a local model runtime beside the hosted provider. The group llm provides model_endpoint through the gateway's port models, so a local agent session reaches one model endpoint and nothing of its inside. Gateway, local model runtime and pool are host processes of shape daemon in one scope placed on the host, run as the deploying user, each serving a TCP port on loopback; a link names the port it reaches. The pool still runs the specification of the domain credentials in blocks/; it provides the hosted contract credential_pool on its port sessions. The gateway reaches the local model runtime by a link to its port; which model names go there and which to the hosted provider is the gateway program's configuration, given with its program by the binding, not by this architecture (the target model types it as two upstream needs and routes). It reads the provider's credentials from an environment file on the host, the one way a value reaches a process there, and reaches the hosted provider through an egress to its address, the way a host process reaches outside the host; the target model names the provider as an external part and its upstream as a need. The local model runtime provides model_endpoint on its own port and asks for one GPU of the host, optional, so it runs on the processor of a host that has none. No program is named; a deployment binding outside this repository gives each process its command, so a generator refuses each process for its missing command until one does.
 contracts:
 - {name: credential_pool, version: 1, from: credential_pool.contract.yaml}
 parts:
@@ -9,7 +9,7 @@ parts:
     placement: {host: workstation}
   llm:
     kind: group
-    summary: One model endpoint, a gateway with the credential pool it binds each session to
+    summary: One model endpoint, a gateway with the credential pool it binds each session to and a local model runtime
     in: workstation
     provides:
     - {contract: model_endpoint/1, via: gateway.models}
@@ -26,6 +26,19 @@ parts:
     - {name: 'models.provider.example:443'}
     ports:
     - {name: models, tcp: 8400, bind: loopback, protocol: http}
+    provides:
+    - {contract: model_endpoint/1, port: models}
+  local-models:
+    kind: process
+    shape: daemon
+    in: llm
+    package: {kind: process}
+    isolation: none
+    run_as: {user: deployer}
+    devices:
+    - {kind: gpu, count: 1, optional: true}
+    ports:
+    - {name: models, tcp: 8402, bind: loopback, protocol: http}
     provides:
     - {contract: model_endpoint/1, port: models}
   pool:
@@ -46,3 +59,4 @@ parts:
 links:
 - {from: session, to: llm, carries: model_endpoint/1}
 - {from: gateway, to: pool, carries: credential_pool/1, to_port: sessions}
+- {from: gateway, to: local-models, carries: model_endpoint/1, to_port: models}

@@ -18,6 +18,7 @@ mod bundles;
 mod check;
 mod config;
 mod contracts;
+mod devices;
 mod esssystem;
 mod frontends;
 mod gateway;

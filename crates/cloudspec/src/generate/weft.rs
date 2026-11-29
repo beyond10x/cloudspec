@@ -9,7 +9,8 @@
 //! and the coverage names each such field with source `binding`; the binding goes in as read. The coverage says which parts weft runs today, by the table of
 //! [`runs`]: a workload of kind `snippet` (one bounded command) maps; a host process maps with
 //! its command, `run_as` deployer (the one host user weft takes today), each prestart
-//! step that is not privileged, `stop`, `restart`, `per`, `limits` (but `open_files`),
+//! step that is not privileged, `stop`, `restart`, `per`, `limits` (but `open_files`), each
+//! device it asks of its node (passed through, weft serves the port `devices`),
 //! `priority`, each environment file, `upgrade`, a `ready` check of kind `exec`, each host
 //! directory at its own path, each TCP port, unix socket and FIFO weft serves, each egress as a
 //! claim or as the link it names, each `${instance}` of its command or environment and each
@@ -236,8 +237,9 @@ fn deployer_words(step: &mut Step, pp: &str, p: &Value, process: bool) {
 }
 
 /// The host settings of a process (`story:systemd-unit-fidelity`, `story:weft-single-rules`):
-/// `limits` (but `open_files`), `priority`, `stop`, each `prestart` command, `restart`, each
-/// `environment_files` entry, `upgrade` and a `ready` check of kind `exec` map (weft takes them);
+/// `limits` (but `open_files`), each device (passed through), `priority`, `stop`, each `prestart`
+/// command, `restart`, each `environment_files` entry, `upgrade` and a `ready` check of kind
+/// `exec` map (weft takes them);
 /// `per` on a placed scope and each word of the command or environment naming `${instance}` map
 /// (the Daemon's node_selector, the scope node's name); `limits.open_files`, a stop weft does not
 /// keep, an environment file whose path names `${instance}`, `per` on a scope with no placement,
@@ -269,6 +271,16 @@ fn host_settings(step: &mut Step, pp: &str, pn: &str, p: &Value, parts: &[(&str,
                 &format!("{pn}, open_files {n}; {lost}"),
             );
         }
+    }
+    for (i, d) in crate::arch::devices::of(p) {
+        let mut what = format!("{pn}, {} {}", d.count, d.kind);
+        if let Some(m) = d.memory {
+            what.push_str(&format!(", memory {m}"));
+        }
+        if d.optional {
+            what.push_str(", optional");
+        }
+        cover(step, runs::DEVICE, &format!("{pp}.devices[{i}]"), &what);
     }
     if let Some(c) = str_at(p, &["priority", "cpu"]) {
         cover(

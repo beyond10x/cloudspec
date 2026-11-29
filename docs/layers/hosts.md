@@ -21,6 +21,7 @@ A workload of kind `process` is a program run on its scope's host, not in a cont
 | `upgrade` | `restart` (the default), or `{reload: {signal, new_pid?}}`: the runtime sends the signal (its name without `SIG`) and does not restart the process, which may hand open sockets and running work to the new binary; `new_pid: true` when the process continues under another process ID, else (the default) it re-executes in place | `{reload: {signal: HUP}}` |
 | `limits` | ceilings the host enforces: `{cpu_millis?, memory_mib?, open_files?}` (`cloud.workloads.Limits`); unlike `claims`, a reservation | `{open_files: 65536}` |
 | `priority` | `{cpu: background \| normal \| interactive}`, the CPU share while the host is busy (`cloud.workloads.ProcessPriority`) | `{cpu: background}` |
+| `devices` | `[{kind: gpu \| accelerator, count, memory?, optional?}]`: devices of the host the process holds while it runs (`cloud.inventory.Device`, [Devices](workloads.md#devices)) | `[{kind: gpu, count: 1, optional: true}]` |
 | `stop` | `{grace?, kill?: main \| group \| mixed}`: the time between the stop signal and the kill, and what the stop reaches; `kill` defaults to `group` (`cloud.workloads.Stop`) | `{grace: 2h, kill: mixed}` |
 | `prestart` | `[{command, privileged?}]`: commands run in order before the process; `privileged` runs one with the host's full rights (`cloud.workloads.PrestartStep`) | `[{command: [setup], privileged: true}]` |
 | `restart` | `{policy: always \| on_failure \| never, delay?, keep_down_on_exit?: [<code>...]}` (`cloud.workloads.ProcessRestart`) | `{policy: always, delay: 10s}` |
@@ -64,6 +65,8 @@ programs:
   pool:
     command: [/usr/bin/true, --listen, '127.0.0.1:8401']
     environment_files: [/etc/example/pool.env]
+  local-models:
+    command: [/usr/bin/true, --listen, '127.0.0.1:8402']
 ```
 
 `check --binding` refuses by name: a program for a part the architecture lacks
@@ -81,7 +84,49 @@ named part the binding's fields: weft receives the part with its `command` and
 binding`. A process with a command from neither is still refused (`weft_process_command`,
 `command_missing`). `generate kubernetes` does not read `programs`: it has no form for a
 process. `fixtures/weft/model-gateway-host.binding.yaml` gives `architectures/model-gateway-host.yaml`
-placeholder programs; with it `generate weft` maps every part.
+placeholder programs; with it `generate weft` maps every part and `generate systemd` writes every
+unit.
+
+## A local model runtime
+
+A model runtime may run on the host beside the gateway, so a model name reaches a model on the
+host's own device instead of a hosted provider. `architectures/model-gateway-host.yaml` has one:
+
+- `local-models`, a process of shape `daemon` in the group `llm`, run as the deploying user, that
+  serves a TCP port on loopback and provides `model_endpoint` on it. No program is named; the
+  binding gives it one (§ Programs).
+- It asks for one GPU, optional: `devices: [{kind: gpu, count: 1, optional: true}]`
+  ([Devices](workloads.md#devices)). On a host without one it runs on the processor, slower.
+- The gateway reaches it by a plain link to that port, `{from: gateway, to: local-models,
+  carries: model_endpoint/1, to_port: models}`, a port weft carries a link on. The gateway names
+  no need port and no route on this variant: which model names go to the local runtime and which
+  to the hosted provider (reached through the gateway's egress) is the gateway program's
+  configuration, which the binding gives with its program.
+- `architectures/model-gateway.yaml`, the target model, types that choice: the gateway has two
+  upstream needs on `model_endpoint`, `hosted` (linked to the external provider) and `local`
+  (linked to `local-models`, a service there), and routes `chat` and `embed` to `hosted`,
+  `local-chat` to `local` ([Model routes](workload-ports.md#model-routes)).
+
+```yaml
+local-models:
+  kind: process
+  shape: daemon
+  in: llm
+  package: {kind: process}
+  isolation: none
+  run_as: {user: deployer}
+  devices:
+  - {kind: gpu, count: 1, optional: true}
+  ports:
+  - {name: models, tcp: 8402, bind: loopback, protocol: http}
+  provides:
+  - {contract: model_endpoint/1, port: models}
+```
+
+`cloudspec ports` lists `devices` (N7) for `local-models` on both architectures. On weft the
+host variant maps whole: the device is passed through, and the node reports the host's GPUs as
+`cloud.inventory.Device`. systemd serves no devices and maps the optional one with loss; a required
+device would be refused (`port_not_served`).
 
 ## Host directories
 

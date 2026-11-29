@@ -91,6 +91,8 @@ parts:
     - {host_path: '${home}/checkouts', mount: same, mode: rw}
     upgrade: {reload: {signal: HUP, new_pid: true}}
     limits: {open_files: 4096}
+    devices:
+    - {kind: accelerator, count: 1, memory: 8Gi}
     priority: {cpu: background}
     stop: {grace: 1h, kill: main}
     prestart:

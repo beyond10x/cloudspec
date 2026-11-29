@@ -155,8 +155,9 @@ Writes plain Kubernetes manifests, one file per object, into `<dir>`, and the co
 on its own output and prints its report. Network rules are NetworkPolicies, default deny.
 
 - `--binding <file>` names, for one deployment, the runtime of a role, the engine of a contract
-  need, the images an image build provider built and the target's registry. It changes nothing
-  in the architecture.
+  need, the images an image build provider built, the target's registry and the resource a
+  device kind is scheduled by (`devices: {gpu: {resource: <name>}}`,
+  [Devices](layers/workloads.md#devices)). It changes nothing in the architecture.
 - `--image-pull` sets `imagePullPolicy` on every container. Without it, a bundle whose binding
   says `target.images: local` gets `Never`.
 - `--image-tag <unit>=<tag>` (repeatable) names the tag of a locally built image, which a local
@@ -215,7 +216,8 @@ cargo run -p cloudspec -- generate weft --from architectures/model-gateway-host.
 ```
 
 weft runs snippets and host processes. Of a process, its command, `run_as: deployer`,
-`prestart`, `stop`, `restart`, environment and environment files, `limits`, `priority`,
+`prestart`, `stop`, `restart`, environment and environment files, `limits`, `priority`, the
+devices it asks of its node (passed through),
 `upgrade` (restart, or a reload that keeps the process ID), a `ready` check of kind `exec`, a
 `parity`, its scope's placement and `per` map. What weft does not run is refused by name in the
 coverage report, for example:
@@ -441,6 +443,8 @@ clone is checked with `--repositories`.
 | `contract_version` | a `provides` names another major version of a contract than its need and its document | [contract_version.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/contract_version.yaml) |
 | `data_protocol` | a link moves a data set over a protocol that moves none, such as UDP | [data_protocol.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/data_protocol.yaml) |
 | `deployer_path_without_deployer` | a path relative to the deploying user (`${home}`, `${runtime_dir}`) is used by a workload that does not run as that user | [deployer_path_without_deployer.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/deployer_path_without_deployer.yaml) |
+| `device_count_invalid` | a device of a workload has no count, or one that is no whole number of at least 1 | [device_count_invalid.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/device_count_invalid.yaml) |
+| `device_kind_unknown` | a device of a workload has no kind, or one other than `gpu` or `accelerator` | [device_kind_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/device_kind_unknown.yaml) |
 | `ess_configuration_form` | an entry of an `ess_system` workload's configuration has another form, such as no type | [ess_configuration_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_configuration_form.yaml) |
 | `ess_configuration_name_twice` | an `ess_system` workload's configuration names one entry twice | [ess_configuration_name_twice.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_configuration_name_twice.yaml) |
 | `ess_configuration_secret` | an `ess_system` workload's configuration holds a secret as a value; secrets go through `secrets` | [ess_configuration_secret.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_configuration_secret.yaml) |
