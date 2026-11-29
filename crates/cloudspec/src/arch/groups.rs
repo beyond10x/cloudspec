@@ -1,4 +1,4 @@
-//! Groups (`block: group`, layer 9, `cloud.architecture.Group`): a grouping of parts with a
+//! Groups (`kind: group`, layer 9, `cloud.architecture.Group`): a grouping of parts with a
 //! `summary` and no runtime meaning (`docs/layers.md` § Groups). Parts and groups name a group with
 //! `in`; a group sits in a scope, in another group, or at the top.
 //!
@@ -12,12 +12,13 @@
 
 use serde_norway::{Mapping, Value};
 
+use crate::arch::format::block_of;
 use crate::yaml::{entries, str_at};
 
 pub const GROUP: &str = "group";
 
 pub fn is_group(p: &Value) -> bool {
-    str_at(p, &["block"]) == Some(GROUP)
+    block_of(p) == Some(GROUP)
 }
 
 fn find<'a>(parts: &[(&'a str, &'a Value)], name: &str) -> Option<(&'a str, &'a Value)> {

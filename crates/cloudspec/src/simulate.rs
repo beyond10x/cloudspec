@@ -50,6 +50,7 @@ use serde_json::{json, Map, Value as Json};
 use serde_norway::Value;
 
 use crate::arch;
+use crate::arch::format::block_of;
 use crate::yaml::{entries, seq, str_at};
 
 const TABLE: &str = include_str!("../../../translation/block-service.yaml");
@@ -160,8 +161,15 @@ fn run(
 ) -> Result<Json, String> {
     let profile = profile.as_ref().map_err(Clone::clone)?;
     let (doc, _) = crate::yaml::load(Path::new(arch_path))?;
-    if str_at(&doc, &["format"]) != Some("cloudspec-architecture/1") {
-        return Err("the document is no cloudspec-architecture/1 architecture".into());
+    // A retired version goes on to the check, which refuses it by its rule (`format_retired`).
+    if !matches!(
+        str_at(&doc, &["format"]),
+        Some(arch::DOCUMENT | arch::RETIRED)
+    ) {
+        return Err(format!(
+            "the document is no {} architecture",
+            arch::DOCUMENT
+        ));
     }
     let report = arch::report_load(arch_path, &doc, false, Some((load, profile)));
     if let Some(e) = report.error {
@@ -280,7 +288,7 @@ impl Figure {
 
 /// The default figure of a part's block and kind in the block-service table.
 fn default_of<'a>(table: &'a Value, part: &Value) -> Option<&'a Value> {
-    let entry = table.get("blocks")?.get(str_at(part, &["block"])?)?;
+    let entry = table.get("blocks")?.get(block_of(part)?)?;
     match entry.get("kinds") {
         Some(kinds) => kinds.get(str_at(part, &["kind"])?),
         None => Some(entry),

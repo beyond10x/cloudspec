@@ -30,7 +30,7 @@
 //!   host network (`network: host`) that serves a port counts as spread over nodes, required
 //!   (`story:l4-media-endpoints`): two of its instances would bind one port of one node. A
 //!   journey enters over any link, an L4 endpoint over UDP or a port range as much as an HTTP
-//!   one, and an endpoint of kind `node_address` (`story:node-address-endpoint`): the workload
+//!   one, and a `node_address` endpoint (`story:node-address-endpoint`): the workload
 //!   behind it is judged on its nodes, and a finding of one instance says that the failure of its
 //!   node fails it.
 
@@ -40,6 +40,7 @@ use serde::Serialize;
 use serde_norway::Value;
 
 use super::{link_subject, Checker};
+use crate::arch::format::block_of;
 use crate::yaml::{entries, seq, str_at};
 
 pub const BROKEN: &str = "journey_broken";
@@ -243,7 +244,7 @@ pub(super) fn check<'a>(
                 "the actor the journey starts at is missing".into(),
             ),
             Some((f, None)) => fault(c, &format!("{jp}.from"), format!("{f} is no part")),
-            Some((f, Some((_, p)))) if str_at(p, &["block"]) != Some("actors") => fault(
+            Some((f, Some((_, p)))) if block_of(p) != Some("actors") => fault(
                 c,
                 &format!("{jp}.from"),
                 format!("{f} is no actor; a journey starts at an actor outside the border"),
@@ -354,8 +355,7 @@ fn radius<'a>(j: &Journey<'a>) -> Vec<&'a str> {
 /// Why a part is a single point of failure, each reason with its words; empty when it is none or
 /// is not judged.
 fn reasons(pn: &str, p: &Value, parts: &[(&str, &Value)]) -> Vec<(&'static str, String)> {
-    if str_at(p, &["block"]) != Some("workloads")
-        || p.get("external").and_then(Value::as_bool) == Some(true)
+    if block_of(p) != Some("workloads") || p.get("external").and_then(Value::as_bool) == Some(true)
     {
         return Vec::new();
     }
@@ -400,7 +400,7 @@ fn reasons(pn: &str, p: &Value, parts: &[(&str, &Value)]) -> Vec<(&'static str, 
         let per = str_at(v, &["per"]) == Some(pn);
         // story:exclusive-volume-in: a volume `in` the workload is read as one `per` it.
         let inside = str_at(v, &["in"]) == Some(pn);
-        let exclusive = str_at(v, &["block"]) == Some("resources")
+        let exclusive = block_of(v) == Some("resources")
             && (per || inside)
             && (matches!(str_at(v, &["access"]), Some("read_write_once") | None)
                 || str_at(v, &["sharing"]) == Some("exclusive"));

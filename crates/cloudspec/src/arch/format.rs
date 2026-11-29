@@ -1,6 +1,7 @@
-//! What the architecture check knows about `cloudspec-architecture/1`: the fields of the document,
-//! of a part by block and kind, of a link and of a part's service figures (`service.rs`), and the
-//! values of each enum field.
+//! What the architecture check knows about `cloudspec-architecture/2`: the fields of the document,
+//! of a part by block and kind, of a link and of a part's service figures (`service.rs`), the
+//! values of each enum field, and the one kind vocabulary: every kind name with the block it
+//! belongs to (`kinds`), the block of a part being worked out from its `kind`.
 //!
 //! The source is the hand-maintained table `format/table.yaml`; each field there cites where
 //! `blocks/` declares it, and an enum field names its type in `blocks/`. `cloudspec format`
@@ -37,6 +38,8 @@ pub struct Field {
 #[derive(Deserialize, Serialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Kind {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     #[serde(default)]
     pub fields: BTreeMap<String, Field>,
 }
@@ -76,6 +79,11 @@ pub struct Format {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub service: BTreeMap<String, Field>,
     pub blocks: BTreeMap<String, Block>,
+    /// The one kind vocabulary, compiled from `blocks`: each kind name with the block it belongs
+    /// to. A block with kinds gives each of its kinds, a block without kinds its own name; a
+    /// name two blocks give does not compile.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub kinds: BTreeMap<String, String>,
 }
 
 /// The compiled table of this build.
@@ -85,6 +93,40 @@ pub fn get() -> &'static Format {
         serde_json::from_str(include_str!("../../format/format.json"))
             .expect("format/format.json is a cloudspec-format/1 document")
     })
+}
+
+/// The block of a part, worked out from its `kind`: none when the kind is no kind of the format
+/// (an external part that keeps a kind of its source) or the part names none.
+pub fn block_of(p: &serde_norway::Value) -> Option<&'static str> {
+    let kind = p.get("kind")?.as_str()?;
+    get().kinds.get(kind).map(String::as_str)
+}
+
+/// The kind vocabulary of `blocks`, or one error per kind name two blocks give.
+fn vocabulary(blocks: &BTreeMap<String, Block>) -> Result<BTreeMap<String, String>, Vec<String>> {
+    let mut kinds: BTreeMap<String, String> = BTreeMap::new();
+    let mut errors = Vec::new();
+    for (bn, b) in blocks {
+        let names: Vec<&String> = if b.kinds.is_empty() {
+            vec![bn]
+        } else {
+            b.kinds.keys().collect()
+        };
+        for k in names {
+            if let Some(other) = kinds.get(k) {
+                errors.push(format!(
+                    "kind {k}: given by two blocks, {other} and {bn}; a kind names one block"
+                ));
+            } else {
+                kinds.insert(k.clone(), bn.clone());
+            }
+        }
+    }
+    if errors.is_empty() {
+        Ok(kinds)
+    } else {
+        Err(errors)
+    }
 }
 
 /// `Http` -> `http`, `ProcessSandbox` -> `process_sandbox`, `MicroVm` -> `micro_vm`.
@@ -232,6 +274,10 @@ pub fn compile(ir_doc: &Json, table: &str) -> Result<String, String> {
                 );
             }
         }
+    }
+    match vocabulary(&f.blocks) {
+        Ok(kinds) => f.kinds = kinds,
+        Err(mut e) => errors.append(&mut e),
     }
     if !errors.is_empty() {
         return Err(errors.join("\n"));

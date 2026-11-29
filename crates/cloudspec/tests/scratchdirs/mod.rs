@@ -212,7 +212,7 @@ fn the_check_refuses_each_malformed_or_colliding_scratch_entry_by_name() {
             ARCH,
             "equals-volume-per-instance",
             "  web:\n",
-            "  data:\n    block: resources\n    kind: volume\n    per: api\n    access: read_write_once\n    size: 1Gi\n    sharing: exclusive\n    mount: /var/cache/api\n  web:\n",
+            "  data:\n    kind: volume\n    per: api\n    access: read_write_once\n    size: 1Gi\n    sharing: exclusive\n    mount: /var/cache/api\n  web:\n",
             "scratch_path_overlaps",
             "parts.api.scratch[2].path",
         ),

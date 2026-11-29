@@ -27,10 +27,10 @@
 //! in every other command. As the Kubernetes generator does, the file is written and a refusal
 //! makes the exit code 1.
 //!
-//! A snippet part: `{block: workloads, kind: snippet, command: [<argv>...], environment?: {<name>:
+//! A snippet part: `{kind: snippet, command: [<argv>...], environment?: {<name>:
 //! <value>}, shape?: job, in?: <scope part>, source?}` (`blocks/5-workloads/workloads.yaml`:
-//! `PackageKind::Snippet`, `Process.command`, `Process.environment`). A process part: `{block:
-//! workloads, kind: process, command, environment?, isolation?: none, run_as: {user}, shape?:
+//! `PackageKind::Snippet`, `Process.command`, `Process.environment`). A process part: `{kind:
+//! process, command, environment?, isolation?: none, run_as: {user}, shape?:
 //! daemon, prestart?, stop?, restart?, in?, per?}`.
 
 pub mod runs;
@@ -40,6 +40,7 @@ use std::process::ExitCode;
 
 use serde_norway::Value;
 
+use crate::arch::format::block_of;
 use crate::cover::{self, Step};
 use crate::yaml::{self, entries, seq, str_at, text};
 use runs::{Runs, TABLE};
@@ -414,7 +415,7 @@ fn environment(step: &mut Step, row: usize, pp: &str, p: &Value) {
 fn placed(parts: &[(&str, &Value)], scope: &str) -> bool {
     parts.iter().any(|(n, x)| {
         *n == scope
-            && str_at(x, &["block"]) == Some("scope")
+            && block_of(x) == Some("scope")
             && (yaml::at(x, &["placement", "host"])
                 .and_then(Value::as_str)
                 .is_some()
@@ -542,7 +543,7 @@ fn served<'a>(parts: &[(&str, &'a Value)], key: &str) -> Vec<&'a Value> {
     let Some((_, p)) = parts.iter().find(|(n, _)| *n == key) else {
         return Vec::new();
     };
-    let process = str_at(p, &["block"]) == Some("workloads")
+    let process = block_of(p) == Some("workloads")
         && str_at(p, &["kind"]) == Some("process")
         && p.get("external").and_then(Value::as_bool) != Some(true);
     if !process
@@ -606,9 +607,7 @@ fn uncarried(parts: &[(&str, &Value)], link: &Value) -> String {
     };
     let process = |key: &str| {
         parts.iter().any(|(n, p)| {
-            *n == key
-                && str_at(p, &["block"]) == Some("workloads")
-                && str_at(p, &["kind"]) == Some("process")
+            *n == key && block_of(p) == Some("workloads") && str_at(p, &["kind"]) == Some("process")
         })
     };
     let none = |key: &str| format!("{key} serves no port on weft, being no host process");
@@ -971,7 +970,7 @@ pub fn coverage(arch: &Value, digest: &str) -> Result<Step, String> {
             continue;
         }
         let kind = str_at(p, &["kind"]);
-        match (str_at(p, &["block"]), kind) {
+        match (block_of(p), kind) {
             (Some("scope"), _) => {
                 cover(&mut step, runs::SCOPE, &pp, pn);
                 if let Some(pl) = p.get("placement").filter(|pl| pl.get("pools").is_some()) {

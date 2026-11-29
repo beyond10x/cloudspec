@@ -1,5 +1,5 @@
 //! `translate kubernetes`: a directory of rendered manifests (a Helm chart rendered before, never
-//! by a test) to a `cloudspec-architecture/1` document and its coverage report
+//! by a test) to a `cloudspec-architecture/2` document and its coverage report
 //! (`story:translate-in-helm`), and the round trip `generate kubernetes` then `translate
 //! kubernetes` over every hand-written architecture the generator accepts.
 
@@ -107,12 +107,11 @@ fn translate_kubernetes_matches_the_golden_architecture_and_coverage() {
 fn every_construct_of_the_first_round_is_read_from_the_rendered_manifests() {
     let (a, cov) = translated(&fixtures().join(SHOP), "constructs");
     let part = |n: &str| a["parts"][n].clone();
-    assert_eq!(a["format"], y("cloudspec-architecture/1"));
-    assert_eq!(part("shop")["block"], y("scope"));
+    assert_eq!(a["format"], y("cloudspec-architecture/2"));
+    assert_eq!(part("shop")["kind"], y("scope"));
 
     let web = part("web");
     for (k, v) in [
-        ("block", "workloads"),
         ("kind", "service"),
         ("in", "shop"),
         ("replicas", "2"),
@@ -174,7 +173,6 @@ fn every_construct_of_the_first_round_is_read_from_the_rendered_manifests() {
     }
     let data = part("data");
     for (k, v) in [
-        ("block", "resources"),
         ("kind", "volume"),
         ("per", "db"),
         ("access", "read_write_once"),
@@ -186,7 +184,6 @@ fn every_construct_of_the_first_round_is_read_from_the_rendered_manifests() {
     }
     let uploads = part("uploads");
     for (k, v) in [
-        ("block", "resources"),
         ("kind", "volume"),
         ("in", "api"),
         ("access", "read_write_many"),
@@ -349,7 +346,7 @@ fn a_service_of_shape_job_schedule_or_daemon_is_generated_as_a_job_a_cronjob_or_
     let arch = dir.join("shapes.yaml");
     std::fs::write(
         &arch,
-        "format: cloudspec-architecture/1\narchitecture: shapes\nparts:\n  shop:\n    block: scope\n  migrate:\n    block: workloads\n    kind: service\n    shape: job\n    in: shop\n    replicas: 1\n    image: registry.example/m@sha256:1111111111111111111111111111111111111111111111111111111111111111\n  report:\n    block: workloads\n    kind: service\n    shape: schedule\n    calendar: '0 3 * * *'\n    in: shop\n    image: registry.example/r@sha256:2222222222222222222222222222222222222222222222222222222222222222\n  log-agent:\n    block: workloads\n    kind: service\n    shape: daemon\n    in: shop\n    image: registry.example/l@sha256:3333333333333333333333333333333333333333333333333333333333333333\n",
+        "format: cloudspec-architecture/2\narchitecture: shapes\nparts:\n  shop:\n    kind: scope\n  migrate:\n    kind: service\n    shape: job\n    in: shop\n    replicas: 1\n    image: registry.example/m@sha256:1111111111111111111111111111111111111111111111111111111111111111\n  report:\n    kind: service\n    shape: schedule\n    calendar: '0 3 * * *'\n    in: shop\n    image: registry.example/r@sha256:2222222222222222222222222222222222222222222222222222222222222222\n  log-agent:\n    kind: service\n    shape: daemon\n    in: shop\n    image: registry.example/l@sha256:3333333333333333333333333333333333333333333333333333333333333333\n",
     )
     .unwrap();
     let out = dir.join("out");
@@ -676,7 +673,7 @@ fn parts(a: &Value) -> BTreeMap<String, (String, Option<String>)> {
             (
                 k.as_str().unwrap().to_owned(),
                 (
-                    p["block"].as_str().unwrap().to_owned(),
+                    super::block_of(p),
                     p.get("kind").and_then(Value::as_str).map(String::from),
                 ),
             )

@@ -1,6 +1,6 @@
 {
   "format": "cloudspec-format/1",
-  "summary": "The fields of a cloudspec-architecture/1 document that cloudspec check knows, by block and kind, and the fields of a part's service figures. Each field names where blocks/ declares it (from), or says in note that blocks/ does not declare it yet; an enum field names its type in blocks/, and extra lists values the CLI accepts that the type lacks. task format compiles this table and blocks/ into format.json.",
+  "summary": "The fields of a cloudspec-architecture/2 document that cloudspec check knows, by block and kind (a part names its kind alone and its block is worked out from the kind, which is a kind of a block with kinds or the name of a block without; task format compiles the one kind vocabulary into format.json, kinds, and refuses a kind name two blocks give), and the fields of a part's service figures. Each field names where blocks/ declares it (from), or says in note that blocks/ does not declare it yet; an enum field names its type in blocks/, and extra lists values the CLI accepts that the type lacks. task format compiles this table and blocks/ into format.json.",
   "document": [
     "format",
     "architecture",
@@ -14,7 +14,7 @@
     "journeys"
   ],
   "part": [
-    "block",
+    "kind",
     "in",
     "per",
     "external",
@@ -23,7 +23,7 @@
     "service"
   ],
   "external": [
-    "kind"
+    "variant"
   ],
   "link": {
     "carries": {
@@ -116,9 +116,14 @@
   "blocks": {
     "actors": {
       "from": "cloud.actors",
-      "fields": {
-        "kind": {
-          "note": "the kind of an actor; not in blocks/"
+      "kinds": {
+        "human": {
+          "note": "a person outside the architecture that calls in; not in blocks/",
+          "fields": {}
+        },
+        "remote_agent": {
+          "note": "an agent outside the architecture that calls in; not in blocks/",
+          "fields": {}
         }
       }
     },
@@ -146,14 +151,20 @@
         "dedicated": {
           "note": "true: a load balancer of its own, which generate kubernetes writes as a Service of type LoadBalancer before the one workload the endpoint's links reach (dedicated_endpoint_unmapped otherwise); false, the default; another value is unknown_value; not in blocks/"
         },
-        "kind": {
-          "note": "public, internal, or node_address (layer l4: callers reach the host-network workload its links lead to at the address of the node that runs it, node_address_without_host_network otherwise; generate kubernetes writes no object for it); not in blocks/"
-        },
         "layer": {
           "note": "l4 (a listener of a transport, udp or tcp, that forwards its packets) or l7 (the default, a listener of an application protocol); another value is unknown_value; not in blocks/"
         },
         "protocol": {
           "note": "the protocol of the listener, layer 0; not in blocks/"
+        },
+        "visibility": {
+          "note": "public (callers outside the architecture reach it), internal (only parts of the architecture reach it) or node_address (layer l4: callers reach the host-network workload its links lead to at the address of the node that runs it, node_address_without_host_network otherwise; generate kubernetes writes no object for it); not in blocks/"
+        }
+      },
+      "kinds": {
+        "endpoint": {
+          "note": "an entry point of the architecture, its visibility in the field visibility",
+          "fields": {}
         }
       }
     },
@@ -168,7 +179,7 @@
       "from": "cloud.architecture.Group",
       "note": "a group of parts, layer 9, with no runtime meaning; parts and groups name it with in, and its own in (cloud.architecture.Group.parent) names a scope or another group",
       "part": [
-        "block",
+        "kind",
         "in"
       ],
       "fields": {
@@ -195,7 +206,7 @@
       "from": "cloud.infrastructure.NodePool",
       "note": "a node pool of the target, layer 2, in no scope; a scope names it by placement.pool or in placement.pools, a workload by node.pool, and in a document that declares one a name of no node_pool part is unknown_node_pool. autoscaled takes instance_families (and limits, min_size, max_size), a fixed pool machine_type and desired_size (and min_size <= desired_size <= max_size); node_pool_form otherwise",
       "part": [
-        "block"
+        "kind"
       ],
       "fields": {
         "arch": {
@@ -828,5 +839,32 @@
         }
       }
     }
+  },
+  "kinds": {
+    "agent": "workloads",
+    "artifact_store": "artifact_store",
+    "container_registry": "container_registry",
+    "endpoint": "endpoints",
+    "ess_system": "workloads",
+    "frontend": "workloads",
+    "graph_store": "graph_store",
+    "group": "group",
+    "human": "actors",
+    "key_value_store": "key_value_store",
+    "model_endpoint": "model_endpoint",
+    "node_pool": "node_pool",
+    "process": "workloads",
+    "pubsub": "pubsub",
+    "queue": "queue",
+    "record_store": "record_store",
+    "remote_agent": "actors",
+    "scope": "scope",
+    "semantic_store": "semantic_store",
+    "service": "workloads",
+    "sip_outbound_proxy": "sip_outbound_proxy",
+    "sip_registrar": "sip_registrar",
+    "snippet": "workloads",
+    "stream": "stream",
+    "volume": "resources"
   }
 }

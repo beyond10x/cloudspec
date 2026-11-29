@@ -7,7 +7,9 @@ blocks:
       agent: {time_ms: {lognormal: {median: 2000, p99: 20000}}, concurrency: 4, error_rate: 0.01}
       process: {time_ms: {lognormal: {median: 5, p99: 50}}, concurrency: 16, error_rate: 0.001}
       frontend: {time_ms: {lognormal: {median: 2, p99: 20}}, concurrency: 128, error_rate: 0.0005}
-  endpoints: {time_ms: {fixed: 1}, concurrency: 1024, error_rate: 0.0001}
+  endpoints:
+    kinds:
+      endpoint: {time_ms: {fixed: 1}, concurrency: 1024, error_rate: 0.0001}
   key_value_store: {time_ms: {lognormal: {median: 1, p99: 10}}, concurrency: 256, error_rate: 0.0001}
   record_store: {time_ms: {lognormal: {median: 4, p99: 40}}, concurrency: 64, error_rate: 0.0005}
   graph_store: {time_ms: {lognormal: {median: 10, p99: 100}}, concurrency: 32, error_rate: 0.0005}

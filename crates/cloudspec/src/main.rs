@@ -47,7 +47,7 @@
 //! translation's coverage unless `--coverage` names a file. `--model` also writes the page model
 //! (`agenticspec-render-model/1`) as JSON.
 //!
-//! The architecture is written in the `cloudspec-architecture/1` document form of
+//! The architecture is written in the `cloudspec-architecture/2` document form of
 //! `docs/layers.md` § Layout, since `blocks/` does not exist yet. Constructs used:
 //!
 //! - top level: `format`, `architecture` (the name), `summary`, `source`, `contracts`
@@ -393,7 +393,8 @@ fn architecture(
             let images = translate::images(&doc).ok().flatten().map(Into::into);
             Ok((arch, text, images))
         }
-        Some(generate::FORMAT) => Ok((doc, text, None)),
+        // A retired version is read too, so the check refuses it by its rule (`format_retired`).
+        Some(generate::FORMAT | arch::RETIRED) => Ok((doc, text, None)),
         other => Err(format!(
             "{path}: format {other:?} is neither {} nor {}",
             translate::FORMAT,
@@ -557,7 +558,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
     // Groups have no runtime meaning: the generator reads the architecture without them.
     let arch = arch::groups::ungrouped(&arch);
     for u in tags.keys() {
-        if yaml::str_at(&arch, &["parts", u, "block"]) != Some("workloads") {
+        if arch::format::block_of(&arch["parts"][u.as_str()]) != Some("workloads") {
             return Err(format!(
                 "--image-tag: {u} is no workload of the architecture"
             ));

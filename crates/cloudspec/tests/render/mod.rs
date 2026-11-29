@@ -405,7 +405,7 @@ fn the_page_shows_regions_parts_ports_transports_and_coverage() {
         "<text class=\"region-sub\"",
         ">per agent</text>",
         "data-part=\"public\"",
-        "aria-label=\"public, edge, kind public, border faces outside\"",
+        "aria-label=\"public, edge, kind endpoint, visibility public, border faces outside\"",
         "<tspan class=\"via\">sip + rtp</tspan>",
         "<th scope=\"row\">agent</th><td>package</td><td>shop-agent</td>",
         "<td>mapped_with_loss</td>",
@@ -696,7 +696,7 @@ fn links_inside_one_scope_are_drawn_as_edges() {
     let arch = dir.join("whole.yaml");
     let text = std::fs::read_to_string(fx("render/one-scope.yaml"))
         .unwrap()
-        .replace("    block: key_value_store\n", "    block: workloads\n    kind: service\n    replicas: 1\n    image: registry.example/cache@sha256:3333333333333333333333333333333333333333333333333333333333333333\n")
+        .replace("    kind: key_value_store\n", "    kind: service\n    replicas: 1\n    image: registry.example/cache@sha256:3333333333333333333333333333333333333333333333333333333333333333\n")
         .replace("carries: key_value_store.put}", "carries: http, protocol: http}")
         .replace("carries: key_value_store.get}", "carries: tcp, protocol: tcp}");
     std::fs::write(&arch, text).unwrap();
@@ -1083,11 +1083,11 @@ fn a_band_of_many_workloads_wraps_into_rows_and_opens_readable() {
     // 24 service workloads in no scope, so all of them are cards of one band (layer 5); one
     // actor reaches the first, so the page has two bands.
     let mut text = String::from(
-        "format: cloudspec-architecture/1\narchitecture: wide\nsummary: A neutral band of 24 services.\nparts:\n  customer:\n    block: actors\n",
+        "format: cloudspec-architecture/2\narchitecture: wide\nsummary: A neutral band of 24 services.\nparts:\n  customer:\n    kind: human\n",
     );
     for i in 0..24 {
         text.push_str(&format!(
-            "  w{i:02}:\n    block: workloads\n    kind: service\n    replicas: 1\n    image: registry.example/w{i:02}@sha256:{}\n",
+            "  w{i:02}:\n    kind: service\n    replicas: 1\n    image: registry.example/w{i:02}@sha256:{}\n",
             format!("{:02}", i + 1).repeat(32)
         ));
     }
@@ -1430,8 +1430,8 @@ fn each_top_level_group_is_collapsed_and_a_group_with_no_node_is_not() {
     let text = std::fs::read_to_string(groups_arch()).unwrap();
     let text = text
         .replacen(
-            "  operations:\n    block: group\n",
-            "  idle:\n    block: group\n    summary: Nothing yet\n  vault:\n    block: group\n    summary: Kept data\n    in: shop\n  operations:\n    block: group\n",
+            "  operations:\n    kind: group\n",
+            "  idle:\n    kind: group\n    summary: Nothing yet\n  vault:\n    kind: group\n    summary: Kept data\n    in: shop\n  operations:\n    kind: group\n",
             1,
         )
         .replacen("    in: checkout\n    per: orders\n", "    in: vault\n    per: orders\n", 1);

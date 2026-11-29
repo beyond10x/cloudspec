@@ -1,9 +1,13 @@
 //! The architecture check: `cloudspec check [--json] [--strict] [--batch] <architecture>...` over
-//! `cloudspec-architecture/1` documents (`docs/layers.md` § Layout). What it knows about the
-//! format comes from `format/format.json` (`format.rs`). Each rule is a gate:
+//! `cloudspec-architecture/2` documents (`docs/layers.md` § Layout). What it knows about the
+//! format comes from `format/format.json` (`format.rs`). A part names its kind alone; its block is
+//! worked out from the kind (`format::block_of`). Each rule is a gate:
 //!
-//! - `unknown_block`: a part's block is no block of the format; an external part may keep the
-//!   block of its source (it is never deployed), with only the fields every part has and `kind`;
+//! - `format_retired`: a `cloudspec-architecture/1` document, the one violation it gets;
+//! - `part_block_removed`: a part that writes `block`, the message naming the `kind` to write;
+//! - `unknown_block`: a part's kind is no kind of the format, so it has no block; an external part
+//!   may keep a kind of its source (it is never deployed), with only the fields every part has and
+//!   `variant`;
 //! - `unknown_link_parts`: a link's `from` or `to` names no part;
 //! - `unknown_container`: `in` or `per` names no part;
 //! - `container_cycle`: a part whose chain of `in` comes back to it, one violation per part on the
@@ -13,10 +17,9 @@
 //!   `from_port` and `to_port`;
 //! - `unknown_field`: a field no block of the part's block and kind declares, named with its path
 //!   (`parts.<part>.<field>`), or an unknown top-level or link field; a block may take only some
-//!   of the fields every part has (a group takes `block`, `in` and `summary`);
+//!   of the fields every part has (a group takes `kind`, `in` and `summary`);
 //! - `unknown_protocol`: a link `protocol` outside `LinkProtocol` (`blocks/9-composition/`);
-//! - `unknown_value`: an enum field with a value outside its list, or a `kind` the part's block
-//!   does not have;
+//! - `unknown_value`: an enum field with a value outside its list;
 //! - `image_digest_missing`: a workload image without `@sha256:<64 hex>`, and `check_form`: a
 //!   check with a field its kind does not take, and `port_published_twice`: two ports of one
 //!   workload callers reach on one number, in `rules.rs`;
@@ -24,7 +27,7 @@
 //!   arguments and secret files (`secret_file_relative`, `secret_file_path_twice`), on a
 //!   workload's scratch directories (`scratch_path_form`, `scratch_path_twice`,
 //!   `scratch_path_overlaps`), and on a workload's spread (`spread_single_instance`) and its
-//!   node requirement (`node_pool_outside_scope`), and on an endpoint of kind `node_address`
+//!   node requirement (`node_pool_outside_scope`), and on a `node_address` endpoint
 //!   (`node_address_without_host_network`), in `rules.rs`;
 //! - the rules on a workload of kind `ess_system`, its package (`ess_package_form`,
 //!   `ess_package_ref_form`, `ess_package_path_form`) and its runtime need on `ess_runtime`
@@ -94,7 +97,9 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 72] = [
+pub const RULES: [&str; 74] = [
+    "format_retired",
+    "part_block_removed",
     "unknown_block",
     "unknown_link_parts",
     "unknown_container",
@@ -169,7 +174,9 @@ pub const RULES: [&str; 72] = [
     "certificate_missing",
 ];
 
-const DOCUMENT: &str = "cloudspec-architecture/1";
+pub const DOCUMENT: &str = "cloudspec-architecture/2";
+/// The version before parts named their kind alone: refused as `format_retired`.
+pub const RETIRED: &str = "cloudspec-architecture/1";
 
 #[derive(Serialize)]
 pub struct Violation {
@@ -353,6 +360,43 @@ impl Checker<'_> {
     }
 }
 
+/// What a part that wrote `block: <old>` (and `kind`, when it did) writes instead: `kind: <its
+/// kind>` on a block with kinds (one of them when it wrote another); else `kind: <old>`, with the
+/// kind it wrote as `variant` (the kind an external part kept of its source).
+fn kind_for(fmt: &format::Format, old: &str, kind: Option<&str>) -> String {
+    match (fmt.blocks.get(old), kind) {
+        (Some(b), Some(k)) if b.kinds.contains_key(k) => format!("kind: {k}"),
+        (Some(b), _) if !b.kinds.is_empty() => format!(
+            "kind: <one of {}>",
+            b.kinds
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        (_, Some(k)) if k != old => format!("kind: {old} with variant: {k}"),
+        _ => format!("kind: {old}"),
+    }
+}
+
+/// The one violation of a `cloudspec-architecture/1` document: its version is retired.
+fn retired(doc: &Value) -> Violation {
+    Violation {
+        rule: "format_retired",
+        gate: true,
+        message: format!(
+            "format: {RETIRED} is retired; write {DOCUMENT}, where a part names its kind alone \
+             (kind: service, not block: workloads with kind: service) and writes no block"
+        ),
+        subject: str_at(doc, &["architecture"]).unwrap_or("").into(),
+        port: None,
+        path: "format".into(),
+        journey: None,
+        part: None,
+        reason: None,
+    }
+}
+
 fn link_subject(l: &Value) -> String {
     let get = |k: &str| str_at(l, &[k]).unwrap_or("");
     format!("{}->{}:{}", get("from"), get("to"), get("carries"))
@@ -434,39 +478,32 @@ fn check_document(
 
     for (pn, p) in &parts {
         let pp = format!("parts.{pn}");
-        let block = str_at(p, &["block"]);
+        let kind = str_at(p, &["kind"]);
         let external = p.get("external").and_then(Value::as_bool) == Some(true);
+        if let Some(old) = p.get("block") {
+            c.add(
+                "part_block_removed",
+                pn,
+                &format!("{pp}.block"),
+                format!(
+                    "{pp}.block: a part names its kind alone and no block; write {}",
+                    kind_for(fmt, text(old).as_deref().unwrap_or(""), kind)
+                ),
+            );
+            continue;
+        }
+        let block = format::block_of(p);
         let common = block
             .and_then(|b| fmt.blocks.get(b))
             .and_then(|d| d.part.as_ref())
             .unwrap_or(&fmt.part);
         let mut known: BTreeMap<&str, Option<&format::Field>> =
             common.iter().map(|f| (f.as_str(), None)).collect();
-        match block.and_then(|b| fmt.blocks.get(b).map(|d| (b, d))) {
-            Some((b, def)) => {
+        match block.and_then(|b| fmt.blocks.get(b)) {
+            Some(def) => {
                 known.extend(def.fields.iter().map(|(k, f)| (k.as_str(), Some(f))));
-                if !def.kinds.is_empty() {
-                    known.insert("kind", None);
-                    let kind = str_at(p, &["kind"]);
-                    match kind.and_then(|k| def.kinds.get(k)) {
-                        Some(k) => {
-                            known.extend(k.fields.iter().map(|(n, f)| (n.as_str(), Some(f))));
-                        }
-                        None => {
-                            let kinds: Vec<&str> = def.kinds.keys().map(String::as_str).collect();
-                            c.add(
-                                "unknown_value",
-                                pn,
-                                &format!("{pp}.kind"),
-                                format!(
-                                    "{pp}.kind: {} is no kind of block {b} (kinds: {})",
-                                    kind.unwrap_or("(none)"),
-                                    kinds.join(", ")
-                                ),
-                            );
-                            continue;
-                        }
-                    }
+                if let Some(k) = kind.and_then(|k| def.kinds.get(k)) {
+                    known.extend(k.fields.iter().map(|(n, f)| (n.as_str(), Some(f))));
                 }
             }
             None if external => {
@@ -476,10 +513,10 @@ fn check_document(
                 c.add(
                     "unknown_block",
                     pn,
-                    &format!("{pp}.block"),
+                    &format!("{pp}.kind"),
                     format!(
-                        "{pp}.block: {} is no block of the format",
-                        block.unwrap_or("(none)")
+                        "{pp}.kind: {} is no kind of the format, so the part has no block",
+                        kind.unwrap_or("(none)"),
                     ),
                 );
                 continue;
@@ -684,6 +721,7 @@ fn report_of(file: &str, doc: &Value, strict: bool, with: With) -> FileReport {
                 .unwrap_or(Path::new("."));
             check(doc, base, with)
         }
+        Some(RETIRED) => (vec![retired(doc)], None),
         Some(crate::contracts::FORMAT) => (contract_document(doc), None),
         other => {
             return FileReport::error(
@@ -707,7 +745,7 @@ fn report_of(file: &str, doc: &Value, strict: bool, with: With) -> FileReport {
             violations.push(w);
         }
     }
-    let architecture = str_at(doc, &["format"]) == Some(DOCUMENT);
+    let architecture = matches!(str_at(doc, &["format"]), Some(DOCUMENT | RETIRED));
     FileReport {
         file: file.into(),
         architecture: str_at(doc, &["architecture"])

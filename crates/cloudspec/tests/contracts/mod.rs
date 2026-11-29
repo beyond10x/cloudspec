@@ -175,7 +175,7 @@ fn generate_kubernetes_lists_a_need_resolved_to_its_providing_part_by_name() {
 #[test]
 fn of_several_providers_the_linked_one_resolves_and_none_linked_leaves_the_binding() {
     let second = "  worker:\n";
-    let provider = "  spare:\n    block: workloads\n    kind: service\n    in: ci\n    replicas: 1\n    image: registry.example/spare@sha256:6666666666666666666666666666666666666666666666666666666666666666\n    isolation: container\n    provides:\n    - contract: job_queue\n";
+    let provider = "  spare:\n    kind: service\n    in: ci\n    replicas: 1\n    image: registry.example/spare@sha256:6666666666666666666666666666666666666666666666666666666666666666\n    isolation: container\n    provides:\n    - contract: job_queue\n";
     let linked = hosted_variant(
         "contracts-two-linked",
         second,

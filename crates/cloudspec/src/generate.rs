@@ -1,4 +1,4 @@
-//! Outbound generator: `cloudspec-architecture/1` to plain Kubernetes manifests, one file per
+//! Outbound generator: `cloudspec-architecture/2` to plain Kubernetes manifests, one file per
 //! object, never applied.
 //!
 //! A `scope` part becomes a Namespace; its `placement` constrains every pod in it: a host is a
@@ -104,11 +104,12 @@ use std::collections::BTreeMap;
 
 use serde_norway::{Mapping, Value};
 
+use crate::arch::format::block_of;
 use crate::cover::Step;
 use crate::translate::level;
 use crate::yaml::{at, dest, entries, list, map, n, s, seq, str_at, text};
 
-pub const FORMAT: &str = "cloudspec-architecture/1";
+pub const FORMAT: &str = crate::arch::DOCUMENT;
 
 /// The egress annotation namespace and the one key it knows.
 pub const EGRESS_PREFIX: &str = "egress.cloudspec/";
@@ -482,7 +483,7 @@ pub fn generate(
         let name = text(g).unwrap_or_default();
         let needs = parts.iter().any(|(pn, p)| {
             *pn == name
-                && str_at(p, &["block"]) == Some("workloads")
+                && block_of(p) == Some("workloads")
                 && str_at(p, &["network"]) == Some("host")
         });
         if needs {
@@ -499,7 +500,7 @@ pub fn generate(
         parts
             .iter()
             .find(|(pn, _)| *pn == name)
-            .and_then(|(_, p)| str_at(p, &["block"]))
+            .and_then(|(_, p)| block_of(p))
     };
     let mut out = Vec::new();
     // The dedicated endpoints written, each with its Service as coverage names it.
@@ -509,7 +510,7 @@ pub fn generate(
         let pp = format!("parts.{pn}");
         let prov = provenance(p, digest, &pp);
         let external = p.get("external").and_then(Value::as_bool) == Some(true);
-        if external && str_at(p, &["block"]) != Some("actors") {
+        if external && block_of(p) != Some("actors") {
             step.mapped(
                 &pp,
                 "",
@@ -517,7 +518,7 @@ pub fn generate(
             );
             continue;
         }
-        match str_at(p, &["block"]) {
+        match block_of(p) {
             Some("scope") => {
                 out.push(Manifest {
                     file: format!("namespace-{pn}.yaml"),
@@ -541,7 +542,7 @@ pub fn generate(
                 let vols: Vec<(&str, &Value)> = parts
                     .iter()
                     .filter(|(_, v)| {
-                        str_at(v, &["block"]) == Some("resources")
+                        block_of(v) == Some("resources")
                             && str_at(v, &["per"]) == Some(pn)
                     })
                     .map(|(vn, v)| (*vn, *v))
@@ -858,7 +859,7 @@ struct Sources<'a> {
 /// The part a `resources` volume is `in` when it is not `per` one. When that part is a
 /// workload, the volume is the workload's one volume, mounted by every instance at its `mount`.
 pub fn shared_in(v: &Value) -> Option<&str> {
-    let volume = str_at(v, &["block"]) == Some("resources")
+    let volume = block_of(v) == Some("resources")
         && str_at(v, &["kind"]) == Some("volume")
         && v.get("per").is_none();
     volume.then(|| str_at(v, &["in"])).flatten()
@@ -1865,7 +1866,7 @@ fn load_balancer(
             .find(|(n, _)| *n == t)
             .map(|(_, x)| *x)
             .filter(|x| {
-                str_at(x, &["block"]) == Some("workloads")
+                block_of(x) == Some("workloads")
                     && str_at(x, &["kind"]) != Some("process")
                     && x.get("external").and_then(Value::as_bool) != Some(true)
             })
@@ -2503,7 +2504,7 @@ fn ingress(
         let fpath = str_at(f, &["path"]).filter(|x| x.starts_with('/'));
         let target = parts.iter().find(|(x, _)| *x == to).map(|(_, v)| *v);
         let ok = target.is_some_and(|t| {
-            str_at(t, &["block"]) == Some("workloads")
+            block_of(t) == Some("workloads")
                 && str_at(t, &["in"]) == Some(ns)
                 && serves(t)
                 && fport.is_some_and(|fp| {
