@@ -27,11 +27,17 @@ actors:
   # ----- Humans and clients -----
 
   # Sketch line 107: runs the cloud itself; never reads tenant secrets or workload data.
+  # story:platform-secret: the operator acts in the platform's own scope (the open scope named
+  # `platform`, cloud.secrets.SecretScope), and the implementation admits no other caller to it.
+  # Its `scope_id` is that scope, so every secrets command it runs is held to that scope like a
+  # client's to its own: it writes the platform's secrets and reads no account's.
   # weft@6798e7d:ess/9-actors/actors.yaml:41
   - name: cloud.actors.ClusterOperator
     naming:
       wire: cluster_operator
       display: Cluster operator
+    attributes:
+      - {name: scope_id, type: cloud.shared.ScopeId}
     may:
       # cluster: every command except JoinNode and RecordNodeObservation.
       # scope (D1 A): the operator opens and closes scopes.
@@ -87,9 +93,19 @@ actors:
       - cloud.identity.FinishKeyRotation
       - cloud.identity.RetireTrustDomain
       - cloud.identity.RevokeIdentityDocument
-      # secrets: registers and retires backends only; reads no secret value.
+      # secrets: registers and retires backends; reads no secret value. story:platform-secret:
+      # the life of the platform's secrets, in its own scope only.
       - cloud.secrets.RegisterSecretBackend
       - cloud.secrets.RetireSecretBackend
+      - cloud.secrets.CreateSecret
+      - cloud.secrets.AddSecretVersion
+      - cloud.secrets.SetVersionDeadline
+      - cloud.secrets.DisableSecretVersion
+      - cloud.secrets.DestroySecretVersion
+      - cloud.secrets.GrantSecret
+      - cloud.secrets.RevokeSecretGrant
+      - cloud.secrets.MoveSecret
+      - cloud.secrets.DeleteSecret
       # deployments
       - cloud.deployments.RegisterTranslator
       - cloud.deployments.RetireTranslator

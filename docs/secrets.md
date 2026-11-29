@@ -86,6 +86,16 @@ The block declares each step as a command, each with a scenario for every outcom
 `latest` means the newest version. When the newest version is disabled, a grant that follows
 `latest` is refused. It is not served an older value.
 
+A secret of the platform itself, such as a provider's token (a model credential, a cloud machine
+account), has scope `Platform`. It lives in the platform's scope, the open scope named `platform`,
+where only the cluster operator acts. The operator creates it, adds and rotates its versions,
+grants it and revokes its grants. `CreateSecret` refuses scope `Platform` in every other scope
+(`not-platform-scope`), so a client cannot create one in its own scope, and every other command
+answers a client of another scope as if the secret did not exist. A grant of it reaches only a
+part of the platform: a workload identity whose first segment, the scope's, is `platform`
+(`grantee-not-platform-part`). The member of a credential pool names such a secret
+(`cloud.credentials.Member.secret`).
+
 A compromised value is answered without deleting the secret:
 
 1. Write the new value (`AddSecretVersion`).
