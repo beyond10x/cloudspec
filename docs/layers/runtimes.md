@@ -82,11 +82,16 @@ to the part reaches that Service. Its pod holds:
   entry of `parts.<part>.package` names:
   - `{directory: <path>}`: a local directory, relative to the binding file (or absolute), read by
     `generate` and packed into ConfigMaps (`data` for a UTF-8 file, else `binaryData`), in path
-    order, each holding at most 1,000,000 bytes of keys and values, mounted together as one
-    projected volume, each file at its path. A ConfigMap is named `<part>-system-<the first 12
+    order, each holding at most 1,000,000 bytes of keys and values, in one projected volume that
+    maps each key to the file's path. The volume is not mounted whole, which would make each file
+    a link into `..data/`: each file has a `volumeMount` of its own, `mountPath:
+    /etc/cloudspec/ess-system/<path>`, `subPath: <path>`, `readOnly: true`, in path order, so the
+    runtime reads plain files. A ConfigMap is named `<part>-system-<the first 12
     hex digits of the digest>-<n>` and is immutable; the digest (the sha256 of the lines
     `<sha256 hex>  <path>` of the files, in path order) is in `cloudspec/system-files-digest` on
     each ConfigMap and on the pod template, so new files give new names and roll the Deployment.
+    A `subPath` mount does not follow an update of its ConfigMap; the digest in each ConfigMap's
+    name rolls the pods instead, and the coverage entry says so.
     A ConfigMap over 262,144 bytes is over the annotation a client-side apply writes: the
     coverage names it, and it is applied with `kubectl apply --server-side`.
   - `{image: <ref>@sha256:<64 hex>}`: an artifact holding the files at its root, mounted as an

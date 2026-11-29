@@ -73,7 +73,12 @@ spec:
             port: 8080
         volumeMounts:
         - name: ess-system
-          mountPath: /etc/cloudspec/ess-system
+          mountPath: /etc/cloudspec/ess-system/domains/pool.yaml
+          subPath: domains/pool.yaml
+          readOnly: true
+        - name: ess-system
+          mountPath: /etc/cloudspec/ess-system/system.yaml
+          subPath: system.yaml
           readOnly: true
       volumes:
       - name: ess-system
