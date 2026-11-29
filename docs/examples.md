@@ -7,7 +7,7 @@ suffix: `<name>.binding.yaml` (the `--binding` file of `generate` and `render`),
 `<contract>.contract.yaml` (a contract document it names) and `<name>.load.yaml` (a load profile
 for `check --load` and `simulate`). Every part names what it is with `kind:` alone (`kind: service`,
 `kind: scope`, `kind: endpoint`); its block is worked out from the kind. The format of each field is
-in [The architecture format](layers.md#layout).
+in [The architecture format](layers/layout.md).
 
 Try any of them with the check first:
 

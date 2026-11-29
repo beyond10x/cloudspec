@@ -1,0 +1,600 @@
+{
+  "system": "demo",
+  "version": 1,
+  "naming": {},
+  "summary": "A small system in layers, the input of the tests of cloudspec reference: shared identifiers, a block of node pools with a lifecycle, commands and events, and the actor that runs them.",
+  "domains": {
+    "demo.actors": {
+      "name": "demo.actors",
+      "naming": {
+        "wire": "demo",
+        "display": "Actors",
+        "summary": "The operator, who runs the pools."
+      },
+      "types": [],
+      "entities": [],
+      "commands": [],
+      "events": [],
+      "errors": [],
+      "views": [],
+      "actors": [
+        "demo.actors.Operator"
+      ]
+    },
+    "demo.pools": {
+      "name": "demo.pools",
+      "naming": {
+        "wire": "demo",
+        "display": "Pools",
+        "summary": "Node pools: machines of one processor kind that a scope may lease."
+      },
+      "types": [
+        "demo.pools.Arch",
+        "demo.pools.Lease",
+        "demo.pools.Pool.State"
+      ],
+      "entities": [
+        "demo.pools.Pool"
+      ],
+      "commands": [
+        "demo.pools.CreatePool",
+        "demo.pools.RetirePool"
+      ],
+      "events": [
+        "demo.pools.PoolCreated",
+        "demo.pools.PoolRetired"
+      ],
+      "errors": [
+        "demo.pools.NameTaken",
+        "demo.pools.NotFound"
+      ],
+      "views": [
+        "demo.pools.Pools"
+      ],
+      "actors": []
+    },
+    "demo.shared": {
+      "name": "demo.shared",
+      "naming": {
+        "wire": "demo",
+        "display": "Shared",
+        "summary": "Identifiers of the entities of the demo system."
+      },
+      "types": [
+        "demo.shared.PoolId"
+      ],
+      "entities": [],
+      "commands": [],
+      "events": [],
+      "errors": [],
+      "views": [],
+      "actors": []
+    }
+  },
+  "types": {
+    "demo.pools.Arch": {
+      "name": "demo.pools.Arch",
+      "body": {
+        "kind": "enum",
+        "variants": [
+          "Amd64",
+          "Arm64"
+        ]
+      },
+      "naming": {}
+    },
+    "demo.pools.Lease": {
+      "name": "demo.pools.Lease",
+      "body": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "max_hours",
+            "type_ref": {
+              "kind": "primitive",
+              "name": "integer"
+            },
+            "naming": {}
+          },
+          {
+            "name": "renew",
+            "type_ref": {
+              "kind": "optional",
+              "of": {
+                "kind": "primitive",
+                "name": "boolean"
+              }
+            },
+            "naming": {}
+          }
+        ],
+        "invariants": []
+      },
+      "naming": {}
+    },
+    "demo.pools.Pool.State": {
+      "name": "demo.pools.Pool.State",
+      "body": {
+        "kind": "enum",
+        "variants": [
+          "Active",
+          "Retired"
+        ]
+      },
+      "naming": {}
+    },
+    "demo.shared.PoolId": {
+      "name": "demo.shared.PoolId",
+      "body": {
+        "kind": "newtype",
+        "of": {
+          "kind": "primitive",
+          "name": "uuid"
+        },
+        "invariants": []
+      },
+      "naming": {}
+    }
+  },
+  "conversions": [],
+  "entities": {
+    "demo.pools.Pool": {
+      "name": "demo.pools.Pool",
+      "domain": "demo.pools",
+      "identity": {
+        "name": "pool_id",
+        "type_ref": {
+          "kind": "declared",
+          "name": "demo.shared.PoolId"
+        },
+        "naming": {}
+      },
+      "fields": [
+        {
+          "name": "name",
+          "type_ref": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "naming": {}
+        },
+        {
+          "name": "arch",
+          "type_ref": {
+            "kind": "declared",
+            "name": "demo.pools.Arch"
+          },
+          "naming": {}
+        },
+        {
+          "name": "zones",
+          "type_ref": {
+            "kind": "list",
+            "of": {
+              "kind": "primitive",
+              "name": "string"
+            }
+          },
+          "naming": {}
+        },
+        {
+          "name": "lease",
+          "type_ref": {
+            "kind": "optional",
+            "of": {
+              "kind": "declared",
+              "name": "demo.pools.Lease"
+            }
+          },
+          "naming": {}
+        }
+      ],
+      "state_type": "demo.pools.Pool.State",
+      "lifecycle": {
+        "states": [
+          "Active",
+          "Retired"
+        ],
+        "initial": "Active",
+        "terminal": [
+          "Retired"
+        ],
+        "transitions": [
+          {
+            "name": "retire",
+            "from": [
+              "Active"
+            ],
+            "to": "Retired"
+          }
+        ]
+      },
+      "invariants": [],
+      "naming": {
+        "summary": "A pool of nodes of one processor kind."
+      }
+    }
+  },
+  "commands": {
+    "demo.pools.CreatePool": {
+      "name": "demo.pools.CreatePool",
+      "domain": "demo.pools",
+      "input": [
+        {
+          "name": "name",
+          "type_ref": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "naming": {}
+        },
+        {
+          "name": "arch",
+          "type_ref": {
+            "kind": "declared",
+            "name": "demo.pools.Arch"
+          },
+          "naming": {}
+        },
+        {
+          "name": "zones",
+          "type_ref": {
+            "kind": "list",
+            "of": {
+              "kind": "primitive",
+              "name": "string"
+            }
+          },
+          "naming": {}
+        }
+      ],
+      "response": [
+        {
+          "name": "pool_id",
+          "type_ref": {
+            "kind": "declared",
+            "name": "demo.shared.PoolId"
+          },
+          "naming": {}
+        }
+      ],
+      "outcomes": [
+        {
+          "name": "name-taken",
+          "condition": {
+            "kind": "related_set",
+            "selection": {
+              "entity": "demo.pools.Pool",
+              "where": {
+                "all": [
+                  "name == input.name",
+                  "state == Active"
+                ]
+              }
+            },
+            "test": {
+              "exists": true
+            }
+          },
+          "test_strategy": "arrange_related_row",
+          "emits": [],
+          "error": "demo.pools.NameTaken"
+        },
+        {
+          "name": "created",
+          "condition": {
+            "kind": "otherwise"
+          },
+          "subject": {
+            "entity": "demo.pools.Pool",
+            "effect": "creates",
+            "instance": {
+              "from": "observed",
+              "event": "demo.pools.PoolCreated",
+              "field": {
+                "name": "pool_id",
+                "type_ref": {
+                  "kind": "declared",
+                  "name": "demo.shared.PoolId"
+                },
+                "naming": {}
+              }
+            }
+          },
+          "test_strategy": "default_branch",
+          "emits": [
+            "demo.pools.PoolCreated"
+          ],
+          "payload": [
+            {
+              "event": "demo.pools.PoolCreated",
+              "fields": [
+                {
+                  "target": "pool_id",
+                  "target_type": {
+                    "kind": "declared",
+                    "name": "demo.shared.PoolId"
+                  },
+                  "value": {
+                    "kind": "response_field",
+                    "field": "pool_id",
+                    "type_ref": {
+                      "kind": "declared",
+                      "name": "demo.shared.PoolId"
+                    }
+                  }
+                },
+                {
+                  "target": "name",
+                  "target_type": {
+                    "kind": "primitive",
+                    "name": "string"
+                  },
+                  "value": {
+                    "kind": "input_field",
+                    "field": "name",
+                    "type_ref": {
+                      "kind": "primitive",
+                      "name": "string"
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "returns": true,
+          "sets": [
+            {
+              "target": "name",
+              "target_type": {
+                "kind": "primitive",
+                "name": "string"
+              },
+              "value": {
+                "kind": "input_field",
+                "field": "name",
+                "type_ref": {
+                  "kind": "primitive",
+                  "name": "string"
+                }
+              }
+            },
+            {
+              "target": "arch",
+              "target_type": {
+                "kind": "declared",
+                "name": "demo.pools.Arch"
+              },
+              "value": {
+                "kind": "input_field",
+                "field": "arch",
+                "type_ref": {
+                  "kind": "declared",
+                  "name": "demo.pools.Arch"
+                }
+              }
+            },
+            {
+              "target": "zones",
+              "target_type": {
+                "kind": "list",
+                "of": {
+                  "kind": "primitive",
+                  "name": "string"
+                }
+              },
+              "value": {
+                "kind": "input_field",
+                "field": "zones",
+                "type_ref": {
+                  "kind": "list",
+                  "of": {
+                    "kind": "primitive",
+                    "name": "string"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "naming": {
+        "display": "Create a pool"
+      }
+    },
+    "demo.pools.RetirePool": {
+      "name": "demo.pools.RetirePool",
+      "domain": "demo.pools",
+      "input": [
+        {
+          "name": "pool_id",
+          "type_ref": {
+            "kind": "declared",
+            "name": "demo.shared.PoolId"
+          },
+          "naming": {}
+        }
+      ],
+      "outcomes": [
+        {
+          "name": "no-such-pool",
+          "condition": {
+            "kind": "unknown_instance"
+          },
+          "test_strategy": "send_unknown_identity",
+          "emits": [],
+          "error": "demo.pools.NotFound"
+        },
+        {
+          "name": "retired",
+          "condition": {
+            "kind": "otherwise"
+          },
+          "subject": {
+            "entity": "demo.pools.Pool",
+            "effect": "moves",
+            "transition": {
+              "name": "retire",
+              "from": [
+                "Active"
+              ],
+              "to": "Retired"
+            },
+            "instance": {
+              "from": "supplied",
+              "field": {
+                "name": "pool_id",
+                "type_ref": {
+                  "kind": "declared",
+                  "name": "demo.shared.PoolId"
+                },
+                "naming": {}
+              }
+            }
+          },
+          "test_strategy": "default_branch",
+          "emits": [
+            "demo.pools.PoolRetired"
+          ],
+          "payload": [
+            {
+              "event": "demo.pools.PoolRetired",
+              "fields": [
+                {
+                  "target": "pool_id",
+                  "target_type": {
+                    "kind": "declared",
+                    "name": "demo.shared.PoolId"
+                  },
+                  "value": {
+                    "kind": "input_field",
+                    "field": "pool_id",
+                    "type_ref": {
+                      "kind": "declared",
+                      "name": "demo.shared.PoolId"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "naming": {
+        "display": "Retire a pool"
+      }
+    }
+  },
+  "events": {
+    "demo.pools.PoolCreated": {
+      "name": "demo.pools.PoolCreated",
+      "domain": "demo.pools",
+      "fields": [
+        {
+          "name": "pool_id",
+          "type_ref": {
+            "kind": "declared",
+            "name": "demo.shared.PoolId"
+          },
+          "naming": {}
+        },
+        {
+          "name": "name",
+          "type_ref": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "naming": {}
+        }
+      ],
+      "naming": {}
+    },
+    "demo.pools.PoolRetired": {
+      "name": "demo.pools.PoolRetired",
+      "domain": "demo.pools",
+      "fields": [
+        {
+          "name": "pool_id",
+          "type_ref": {
+            "kind": "declared",
+            "name": "demo.shared.PoolId"
+          },
+          "naming": {}
+        }
+      ],
+      "naming": {}
+    }
+  },
+  "errors": {
+    "demo.pools.NameTaken": {
+      "name": "demo.pools.NameTaken",
+      "domain": "demo.pools",
+      "summary": "An active pool has this name.",
+      "fields": []
+    },
+    "demo.pools.NotFound": {
+      "name": "demo.pools.NotFound",
+      "domain": "demo.pools",
+      "summary": "No pool has this identifier.",
+      "fields": []
+    }
+  },
+  "views": {
+    "demo.pools.Pools": {
+      "name": "demo.pools.Pools",
+      "domain": "demo.pools",
+      "source": "demo.pools.Pool",
+      "fields": [
+        {
+          "name": "pool_id",
+          "type_ref": {
+            "kind": "declared",
+            "name": "demo.shared.PoolId"
+          },
+          "naming": {}
+        },
+        {
+          "name": "name",
+          "type_ref": {
+            "kind": "primitive",
+            "name": "string"
+          },
+          "naming": {}
+        },
+        {
+          "name": "state",
+          "type_ref": {
+            "kind": "declared",
+            "name": "demo.pools.Pool.State"
+          },
+          "naming": {}
+        }
+      ],
+      "consistency": "read_your_writes",
+      "assertion_style": "expect",
+      "naming": {
+        "summary": "Every pool."
+      }
+    }
+  },
+  "actors": {
+    "demo.actors.Operator": {
+      "name": "demo.actors.Operator",
+      "domain": "demo.actors",
+      "may": [
+        "demo.pools.CreatePool",
+        "demo.pools.RetirePool"
+      ],
+      "may_read": [
+        "demo.pools.Pools"
+      ],
+      "naming": {
+        "wire": "operator",
+        "display": "Operator"
+      }
+    }
+  },
+  "bindings": {},
+  "components": {},
+  "workloads": {}
+}

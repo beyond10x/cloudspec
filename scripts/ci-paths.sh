@@ -6,7 +6,12 @@
 #                    planning, prose or docs-site file (rule "Planning-only pull requests skip the
 #                    tests"): .engineering/, *.md outside scripts/ (a fixture is a test input), website/.
 #   site=true|false  .github/workflows/pages.yml builds the documentation site. True when a path
-#                    is a source of the site: docs/*.md, README.md, website/ and pages.yml itself.
+#                    is a source of the site: docs/*.md, docs/layers/*.md, README.md, website/,
+#                    pages.yml itself and scripts/site.sh; and a source of what the site
+#                    generates: the block reference (blocks/, contracts/,
+#                    crates/cloudspec/format/format.json, crates/cloudspec/src/reference.rs) and
+#                    the rendered architectures (architectures/ but broken/,
+#                    crates/cloudspec/src/render/).
 #
 # An empty list answers true to both. scripts/test-ci-paths.sh holds the cases of both sides.
 gate=false
@@ -16,8 +21,12 @@ while IFS= read -r path || [ -n "$path" ]; do
   [ -n "$path" ] || continue
   seen=1
   case "$path" in
+    docs/layers/*/* | architectures/broken/*) ;;
+    docs/layers/*.md) site=true ;;
     docs/*/*) ;;
-    docs/*.md | README.md | website/*) site=true ;;
+    docs/*.md | README.md | website/* | scripts/site.sh) site=true ;;
+    blocks/* | contracts/* | architectures/* | crates/cloudspec/format/format.json) site=true ;;
+    crates/cloudspec/src/reference.rs | crates/cloudspec/src/render/*) site=true ;;
   esac
   case "$path" in
     .engineering/* | website/*) ;;

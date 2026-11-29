@@ -4,7 +4,8 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {withProductSite} from '@beyond10x/docs-system/product-site';
 
-// The documentation pages are README.md and docs/*.md, read in place from the repository root.
+// The documentation pages are README.md, docs/*.md and docs/layers/*.md, read in place from the
+// repository root.
 // Nothing is copied into website/. The table below gives each file its route, its title and the
 // header the docs-system theme draws over it (lede, source link); the files themselves stay as
 // they are on GitHub. The landing page is src/pages/index.tsx, which draws product.json with the
@@ -14,6 +15,9 @@ const siteDir = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(siteDir, '..');
 const repository = 'https://github.com/beyond10x/cloudspec';
 const sourceBase = `${repository}/blob/main/`;
+// The pages scripts/site.sh generates (the gallery of architectures and the building-block
+// reference), a path of the repository root like the pages above; ignored by git.
+const generated = 'website/generated';
 
 interface Page {
   slug: string;
@@ -39,8 +43,105 @@ const pages: Record<string, Page> = {
     slug: '/layers',
     title: 'The architecture format',
     sidebar_label: 'The architecture format',
-    lede: 'The layers of building blocks, bottom up, and every field of a cloudspec-architecture/2 document.',
+    lede: 'The layers of building blocks, bottom up, the layer rule, and the pages of the format: one per layer or group of layers, and one per topic beside them.',
     toc_max_heading_level: 3,
+  },
+  'docs/layers/protocols.md': {
+    slug: '/layers/protocols',
+    title: '0. Protocols',
+    lede: 'Layer 0: how bytes reach a part, the listener each protocol block declares, and media sessions.',
+  },
+  'docs/layers/contracts.md': {
+    slug: '/layers/contracts',
+    title: '1. Contracts of managed services',
+    sidebar_label: '1. Contracts',
+    lede: 'Layer 1: what a managed service promises, the contract needs of a part, contract documents and packs, and hosted contracts.',
+  },
+  'docs/layers/infrastructure.md': {
+    slug: '/layers/infrastructure',
+    title: '2-3. Infrastructure and scope',
+    lede: 'Layers 2 and 3: where things run and who owns them; node requirements, node pools and the placement of a scope.',
+  },
+  'docs/layers/resources.md': {
+    slug: '/layers/resources',
+    title: '4. Resources',
+    lede: 'Layer 4: volumes, snapshots, filesystems, buckets and artifacts, and the volumes of a workload.',
+  },
+  'docs/layers/workloads.md': {
+    slug: '/layers/workloads',
+    title: '5. Workloads',
+    lede: 'Layer 5: the fields of a workload that runs in a container: its image, checks, published ports, environment and secrets, shape and scratch directories.',
+  },
+  'docs/layers/workload-ports.md': {
+    slug: '/layers/workload-ports',
+    title: '5. Workload ports',
+    lede: 'Layer 5: what a workload accepts and what it needs from others, the rules on its ports, frontends and ESS systems.',
+  },
+  'docs/layers/platform.md': {
+    slug: '/layers/platform',
+    title: '6. Platform',
+    lede: 'Layer 6: scheduling, identity, secrets, observability and limits; the limits and the spread of a workload.',
+  },
+  'docs/layers/edge.md': {
+    slug: '/layers/edge',
+    title: '7. Edge and ingress',
+    lede: 'Layer 7: endpoints and entry-point certificates; ports and endpoints below HTTP, node addresses and the host network.',
+  },
+  'docs/layers/services.md': {
+    slug: '/layers/services',
+    title: '8. Services',
+    lede: 'Layer 8: managed services by name, the contracts each fulfils and the engine behind it.',
+  },
+  'docs/layers/composition.md': {
+    slug: '/layers/composition',
+    title: '9. Composition, groups and journeys',
+    sidebar_label: '9. Composition',
+    lede: 'Layer 9: the architecture as data, the groups that gather its parts and the journeys the check follows for single points of failure.',
+  },
+  'docs/layers/layout.md': {
+    slug: '/layers/layout',
+    title: 'Layout',
+    lede: 'The files of a pack, every field of a cloudspec-architecture/2 document, the answer of the check and the coverage report.',
+  },
+  'docs/layers/runtimes.md': {
+    slug: '/layers/runtimes',
+    title: '10. Runtimes and bindings',
+    lede: 'Layer 10: the runtimes, the binding of each role, port and need, and the rules of the check that read a binding.',
+  },
+  'docs/layers/translation.md': {
+    slug: '/layers/translation',
+    title: '11. Translation',
+    lede: 'Layer 11: translators, sources, plans, releases and drift, and the weft submission generate weft writes.',
+  },
+  'docs/layers/evaluation.md': {
+    slug: '/layers/evaluation',
+    title: '12. Evaluation',
+    lede: 'Layer 12: KPIs and experiments; the load profile, the service figures and simulate.',
+  },
+  'docs/layers/actors.md': {
+    slug: '/layers/actors',
+    title: '13. Actors',
+    lede: "Layer 13: cloudspec's actor set.",
+  },
+  'docs/layers/hosts.md': {
+    slug: '/layers/hosts',
+    title: 'Hosts',
+    lede: 'Process workloads, host directories, sockets, data links, scope parity and the systemd units generate systemd writes.',
+  },
+  'docs/layers/kubernetes-manifests.md': {
+    slug: '/layers/kubernetes-manifests',
+    title: 'Rendered Kubernetes manifests',
+    lede: 'What translate kubernetes reads from a directory of rendered manifests, and the kinds table it decides by.',
+  },
+  'docs/layers/rendering.md': {
+    slug: '/layers/rendering',
+    title: 'Rendering by layer',
+    lede: 'The page render html draws: one band per layer, regions, marks of the check and the panels beside the graph.',
+  },
+  'docs/layers/runtime-ports.md': {
+    slug: '/layers/runtime-ports',
+    title: 'Derived runtime ports',
+    lede: 'The ports a runtime must serve for an architecture, derived from the format table, and the ports each generate target serves.',
   },
   'docs/cli.md': {
     slug: '/cli',
@@ -110,10 +211,20 @@ const config: Config = {
       {
         docs: {
           path: '..',
-          include: ['README.md', 'docs/*.md'],
+          include: [
+            'README.md',
+            'docs/*.md',
+            'docs/layers/*.md',
+            `${generated}/*.md`,
+            `${generated}/blocks/*.md`,
+          ],
           sidebarPath: './sidebars.ts',
           routeBasePath: 'docs',
-          editUrl: `${repository}/tree/main/`,
+          // The layer pages of the building blocks keep their number in their id (5-workloads).
+          numberPrefixParser: false,
+          // A generated page has no file of its own to edit; its sources are named on it.
+          editUrl: ({docPath}) =>
+            docPath.startsWith(`${generated}/`) ? undefined : `${repository}/tree/main/${docPath}`,
         },
         blog: false,
       } satisfies Preset.Options,
@@ -125,7 +236,9 @@ const config: Config = {
       title: 'cloudspec',
       items: [
         {to: '/docs/getting-started', label: 'Getting started', position: 'left'},
+        {to: '/docs/architectures', label: 'Architectures', position: 'left'},
         {to: '/docs/layers', label: 'Format', position: 'left'},
+        {to: '/docs/blocks', label: 'Building blocks', position: 'left'},
         {to: '/docs/cli', label: 'Commands', position: 'left'},
         {to: '/docs/examples', label: 'Examples', position: 'left'},
         {href: repository, label: 'GitHub', position: 'right'},
@@ -138,7 +251,9 @@ const config: Config = {
           items: [
             {label: 'What cloudspec is', to: '/docs/'},
             {label: 'Getting started', to: '/docs/getting-started'},
+            {label: 'Architectures', to: '/docs/architectures'},
             {label: 'The architecture format', to: '/docs/layers'},
+            {label: 'Building blocks', to: '/docs/blocks'},
             {label: 'Commands', to: '/docs/cli'},
             {label: 'Examples', to: '/docs/examples'},
           ],
@@ -167,10 +282,15 @@ const config: Config = {
 const site = withProductSite(config, {mark: 'C'});
 
 // withProductSite adds its static directories as absolute paths, which the build would ship in its
-// bundle; they are made relative to the site so no machine path reaches the built site.
+// bundle; they are made relative to the site so no machine path reaches the built site. The
+// rendered architectures scripts/site.sh writes are served from generated/static, under
+// <baseUrl>architectures/.
 export default {
   ...site,
-  staticDirectories: site.staticDirectories?.map((directory) =>
-    directory && path.isAbsolute(directory) ? path.relative(siteDir, directory) : directory,
-  ),
+  staticDirectories: [
+    ...(site.staticDirectories ?? []).map((directory) =>
+      directory && path.isAbsolute(directory) ? path.relative(siteDir, directory) : directory,
+    ),
+    'generated/static',
+  ],
 } satisfies Config;

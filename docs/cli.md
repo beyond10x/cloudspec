@@ -24,6 +24,8 @@ cloudspec simulate --load <profile> --seed <n> [--json] [--detail] <architecture
 cloudspec simulate --load <profile> --seed <n> [--json] [--detail] --batch <architecture>...
 cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
 cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>
+cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json>
+    --out <dir> [--source-base <url>]
 ```
 
 Build it as [Getting started](getting-started.md) shows; the examples below run it with
@@ -32,7 +34,7 @@ Build it as [Getting started](getting-started.md) shows; the examples below run 
 ## Common to every command
 
 - **Inputs.** An architecture is a `cloudspec-architecture/2` document
-  ([The architecture format](layers.md#layout)). Where a command takes
+  ([The architecture format](layers/layout.md)). Where a command takes
   `<bundle-or-architecture>`, it also reads an agenticspec deployment bundle and translates it in
   memory first.
 - **The check runs first.** `translate`, `generate` and `render` run the architecture check on
@@ -76,11 +78,11 @@ architectures/journeys.yaml: cart [single_point_of_failure] warning: journeys[1]
   `resilience` (on a document with journeys), `load` (with `--load`), `binding` (with
   `--binding`) or `not_run` (without it), `known` and `stale` (with `--known`) and `kpis`, the
   count per rule. Each count is a row of `kpis/catalogue.yaml` with direction `lower`
-  ([KPIs](layers.md#kpis)). On an architecture, `ports` lists the runtime ports it needs, as
+  ([KPIs](layers/evaluation.md#kpis)). On an architecture, `ports` lists the runtime ports it needs, as
   [ports](#ports) answers them. A file that cannot be read gives `{file, valid: false, error}`.
 - A value a search may change, written `{value, vary}` (`vary` a list or `{min, max, step}`), is
   checked as its `value`, and each entry of a list against the values of an enum field;
-  `simulate` and `generate` read `value` ([The architecture format](layers.md#layout)).
+  `simulate` and `generate` read `value` ([The architecture format](layers/layout.md)).
 - `--strict` makes warnings violations. The only rule whose findings are warnings is
   `single_point_of_failure`.
 - `--load <profile>` also checks a load profile (`cloudspec-load/1`) against each architecture.
@@ -111,9 +113,9 @@ cargo run -p cloudspec -- check --binding architectures/broken/certificate_missi
 ```
 
 Exit 0 when every file is valid, 1 when one is not. The binding rules are in
-[Bindings in the check](layers.md#bindings-in-the-check), and hosted contracts in
-[Hosted contracts against their domain](layers.md#hosted-contracts-against-their-domain). The
-fields of the JSON answer are in [The architecture format](layers.md#layout); the rules are
+[Bindings in the check](layers/runtimes.md#bindings-in-the-check), and hosted contracts in
+[Hosted contracts against their domain](layers/contracts.md#hosted-contracts-against-their-domain). The
+fields of the JSON answer are in [The architecture format](layers/layout.md); the rules are
 listed under [Rules of the check](#rules-of-the-check).
 
 ## check kubernetes
@@ -160,7 +162,7 @@ cargo run -p cloudspec -- generate kubernetes \
   --image-pull if-not-present
 ```
 
-What each construct becomes: [Container workloads](layers.md#container-workloads).
+What each construct becomes: [Container workloads](layers/workloads.md#container-workloads).
 
 ## generate systemd
 
@@ -180,7 +182,7 @@ cargo run -p cloudspec -- generate systemd --from architectures/host-daemon.yaml
   --scope workstation --out units
 ```
 
-What each construct becomes: [systemd units](layers.md#systemd-units).
+What each construct becomes: [systemd units](layers/hosts.md#systemd-units).
 
 ## generate weft
 
@@ -209,14 +211,14 @@ coverage report, for example:
 
 A refused member leaves its part mapped with loss; a process weft would run otherwise than
 written is refused as a part. Every refusal is listed in
-[Weft submission](layers.md#11-weft-submission).
+[Weft submission](layers/translation.md#11-weft-submission).
 
 ```console
 cargo run -p cloudspec -- generate weft --from fixtures/weft/snippet.yaml \
   --out snippet.submission.json
 ```
 
-The members and what weft does with them: [Weft submission](layers.md#11-weft-submission).
+The members and what weft does with them: [Weft submission](layers/translation.md#11-weft-submission).
 
 ## translate agenticspec
 
@@ -233,20 +235,20 @@ cargo run -p cloudspec -- translate agenticspec \
   --from fixtures/agenticspec/neutral/neutral.bundle.yaml --out control-plane-server.yaml
 ```
 
-What a bundle's parts become: [Frontends](layers.md#frontends) and
-[Workload ports](layers.md#5-workload-ports).
+What a bundle's parts become: [Frontends](layers/workload-ports.md#frontends) and
+[Workload ports](layers/workload-ports.md).
 
 From agenticspec 033f7f9 a bundle carries three more forms:
 
 - a unit's Interface ports (`ports` entries with `settings: {ingress, protocol}`): each is read as
   the served port of the export it names; a unit whose Interface ports disagree with its ingress
   entries is refused (`unit_ports_mismatch`). See
-  [Ports of an agenticspec unit](layers.md#ports-of-an-agenticspec-unit).
+  [Ports of an agenticspec unit](layers/workload-ports.md#ports-of-an-agenticspec-unit).
 - an environment value `{served_names: host_port}`: the bundle carries the text agenticspec filled
   in, and the workload's `environment` gets that text. See
-  [Environment, arguments and secret files](layers.md#environment-arguments-and-secret-files).
+  [Environment, arguments and secret files](layers/workloads.md#environment-arguments-and-secret-files).
 - a UI unit's `upstream.secret`: refused (`upstream_secret_unsupported`), because a frontend holds
-  no secret. See [Frontends](layers.md#frontends).
+  no secret. See [Frontends](layers/workload-ports.md#frontends).
 
 ## translate kubernetes
 
@@ -271,7 +273,7 @@ it when the check passes, and the run exits 1.
 cargo run -p cloudspec -- translate kubernetes --from fixtures/kubernetes-in/shop --out shop.yaml
 ```
 
-What each kind becomes: [Rendered Kubernetes manifests](layers.md#rendered-kubernetes-manifests).
+What each kind becomes: [Rendered Kubernetes manifests](layers/kubernetes-manifests.md).
 
 ## simulate
 
@@ -301,7 +303,7 @@ cargo run -p cloudspec -- simulate --load architectures/journeys.load.yaml --see
   architectures/journeys.yaml
 ```
 
-The model and its figures: [Load profiles and service figures](layers.md#load-profiles-and-service-figures).
+The model and its figures: [Load profiles and service figures](layers/evaluation.md#load-profiles-and-service-figures).
 
 ## render html
 
@@ -324,7 +326,7 @@ cargo run -p cloudspec -- render html --from fixtures/render/shop.yaml \
   --binding fixtures/render/shop.binding.yaml --out shop.html
 ```
 
-The layout of the page: [Rendering by layer](layers.md#rendering-by-layer).
+The layout of the page: [Rendering by layer](layers/rendering.md).
 
 ## ports
 
@@ -333,7 +335,7 @@ cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
 ```
 
 Answers the runtime ports an architecture needs: the capabilities a runtime must serve to
-realize it, derived from the architecture ([Derived runtime ports](layers.md#derived-runtime-ports)).
+realize it, derived from the architecture ([Derived runtime ports](layers/runtime-ports.md)).
 The check runs first; on a violation it prints the check's report and exits 1. Without `--json`
 it prints one line per port with the parts and fields that need it:
 
@@ -373,6 +375,25 @@ compiled building blocks, with the runtime ports each construct of the table nee
 the block it belongs to. A construct that names no port and says no note why is refused, and so is
 a kind name that two blocks give. Contributors run it through `task format` after a change of
 `blocks/`; a user does not need it.
+
+## reference
+
+```text
+cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json>
+    --out <dir> [--source-base <url>]
+```
+
+Writes the building-block reference of the documentation site (its section Building blocks)
+into `--out`: one Markdown page per layer directory of `--blocks` (`<N>-<layer>.md`) and
+`index.md`. Each block lists the kinds an
+architecture names it by, with their fields (from the format table), its actors, its entities with
+fields and types, lifecycle states and moves, its commands with actor and outcomes, its events,
+types and views (from the compiled blocks, `ess specify compile --format json`). Each contract of
+`--contracts` lists its kinds, operations, guarantees and KPIs. `--source-base` is the URL each
+page links its source files under. It refuses a domain whose file lies outside a numbered
+directory and a kind whose block has neither a domain of the compiled blocks nor a contract,
+writing nothing. `scripts/site.sh` runs it for the documentation site; a user does not need it.
+Exit 0 with the pages, 1 on a refusal, 2 on a usage error.
 
 ## Rules of the check
 

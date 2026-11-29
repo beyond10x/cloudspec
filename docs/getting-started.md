@@ -96,6 +96,12 @@ and the links between them.
 cargo run -p cloudspec -- render html --from architectures/minimal.yaml --out minimal.html
 ```
 
+On the documentation site, that page for `architectures/minimal.yaml` follows; drag to move it,
+zoom with its buttons. The site's page Architectures draws every hand-written architecture the
+same way.
+
+<iframe src="/cloudspec/architectures/minimal" title="architectures/minimal.yaml, drawn by cloudspec render html" loading="lazy" style="width: 100%; height: 640px; border: 1px solid rgba(127, 127, 127, 0.35); border-radius: 8px;"></iframe>
+
 ## Next
 
 - [Commands](cli.md): every command, its options and its exit codes.

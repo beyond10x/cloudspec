@@ -72,6 +72,16 @@
           "href": "/docs/layers"
         },
         {
+          "title": "Building blocks",
+          "description": "Every block and contract, generated from the specification: entities, lifecycles, commands with their actors, events, and the kinds an architecture names.",
+          "href": "/docs/blocks"
+        },
+        {
+          "title": "Architectures, drawn",
+          "description": "Every hand-written architecture rendered layer by layer, with its source.",
+          "href": "/docs/architectures"
+        },
+        {
           "title": "The check",
           "description": "One rule per kind of fault, each with a broken example; warnings for single points of failure on a journey.",
           "href": "/docs/cli#rules-of-the-check"
