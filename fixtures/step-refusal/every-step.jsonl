@@ -1,0 +1,2 @@
+{"format":"cloudspec-step-refusal/1","component":"control","view":"cloud.scheduling.ScaleRequestsOfFailedPools","command":"cloud.scheduling.RecordScaleRefused","actor":"cloud.actors.ControlPlane","every":"PT5S","reason":"step_loop_deferred"}
+{"format":"cloudspec-step-refusal/1","component":"credential-pool","view":"cloud.credentials.PendingSessions","command":"cloud.credentials.BindSession","actor":"cloud.actors.Instance","every":"PT1S","reason":"step_loop_deferred"}
