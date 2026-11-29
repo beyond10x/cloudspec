@@ -150,7 +150,7 @@ new code is written before the specification of what it implements.
   with `architectures/host-pool.binding.yaml`, one directory per scope, and `snippet/`),
   `ports/` (golden `cloudspec ports --json` answers, `<case>.ports.json`),
   `step-refusal/every-step.jsonl` (the `cloudspec-step-refusal/1` lines of a runtime that runs no
-  level step, validated against `crates/cloudspec/format/step-refusal.schema.json`),
+  level step, checked against `crates/cloudspec/format/step-refusal.schema.json`),
   `simulate/` (architectures with `<name>.load.yaml` beside: `mmc` the M/M/c known answer,
   `failures` the `on_failure` cases, `mid-size` the 30-part speed measurement). `repositories/hosting/`: the tree of a
   hosting repository (an ESS system and contract documents) that a test turns into a git

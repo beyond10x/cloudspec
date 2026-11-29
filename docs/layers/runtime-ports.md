@@ -102,6 +102,8 @@ silently.
 Every key is required and no other key is allowed. The JSON Schema is
 `crates/cloudspec/format/step-refusal.schema.json`; `fixtures/step-refusal/every-step.jsonl` holds
 the lines of a runtime that runs no step, one per step of the table at the top of § Level steps. The
-tests of `crates/cloudspec/tests/step_refusal/` validate each line against the schema, refuse a
-line without `reason` or any other key, and compare the lines with the steps of
-`blocks/components.yaml`.
+tests of `crates/cloudspec/tests/step_refusal/` check each line against what the schema declares
+(its `required` keys, no key outside `properties`, the `const` of `format`, string values and the
+`pattern` of `reason`) with no validator linked, pin those parts of the schema so check and schema
+cannot drift, refuse a line without `reason` or any other key, and compare the lines with the
+steps of `blocks/components.yaml`.
