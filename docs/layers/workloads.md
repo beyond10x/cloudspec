@@ -191,3 +191,36 @@ The manifest check (`cloudspec check kubernetes --declared`) refuses a workload 
 `emptyDir` mounts differ from the part's `scratch` (`scratch_mount_differs`, with the part and the
 object's kind): a mount at a path no entry declares, of another medium or size limit, or
 read-only, and a declared entry with no mount.
+
+### Devices
+
+A workload of kind `service` or `process` may ask for devices of its node: a GPU or another
+accelerator it holds whole while it runs. Each entry names a class of `cloud.inventory.Device`
+(`class_name`, the unit a node reports and the runtime wipes between holders) and how many the
+workload needs; the runtime places it on a node that has them and binds them to the instance.
+A slice of a GPU and an interconnect domain are the runtime's to cut and arrange, not a
+workload's to ask for.
+
+| field | what | example |
+|---|---|---|
+| `devices` | `[{kind: gpu \| accelerator, count: <n>, memory?: <n>Ki \| Mi \| Gi \| Ti, optional?: false}]`: `count` is a whole number of at least 1; `memory` is the least memory of one device (`cloud.inventory.Device.memory_bytes`); an `optional` device is one the workload runs without when its node has none, on its processor instead | `[{kind: gpu, count: 1, optional: true}]` |
+
+The format table names the need `devices` (the runtime port N7, [Derived runtime
+ports](runtime-ports.md)), so `cloudspec ports` lists it for each part that asks for a device.
+The checker refuses, each with its file under `architectures/broken/`:
+
+- `device_kind_unknown`: an entry with no `kind`, or one other than `gpu` or `accelerator`;
+- `device_count_invalid`: an entry with no `count`, or one that is no whole number of at
+  least 1;
+- `unknown_value`: `devices` that is no list, an entry with another key, a `memory` that is no
+  size and an `optional` that is no bool.
+
+The architecture names a device by its kind alone. The name a cluster schedules it by belongs to
+the target and is the binding's: `devices: {<kind>: {resource: <name>}}`, as
+`devices: {gpu: {resource: example.com/gpu}}`.
+
+| target | a `devices` entry |
+|---|---|
+| Kubernetes | a resource limit of the container, `resources.limits.<resource>: <count>`, the resource the binding names for its kind; refused without one (`device_resource_unbound`). `memory` and `optional` are a loss: a pod spec counts devices of a resource, and a pod with the limit waits for a node that has the device. A process is refused as a whole (`process_no_kubernetes_form`) |
+| systemd (process) | systemd serves no devices: a required device is refused by the port it needs (`port_not_served`, port `devices`); an optional one is mapped with loss, the process reaching the host's devices itself and running without one |
+| weft (process) | passed through (`cloud.inventory.Device`): the node reports its devices as inventory and serves them on the port `devices` |

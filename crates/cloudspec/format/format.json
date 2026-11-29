@@ -1027,6 +1027,13 @@
               "from": "cloud.workloads.Process.command",
               "ports_note": "none: the argv in the spec the port of its shape takes"
             },
+            "devices": {
+              "from": "cloud.inventory.Device",
+              "note": "devices of its node the workload asks for, [{kind: gpu | accelerator, count: <n>, memory?: <n>Ki | Mi | Gi | Ti, optional?: false}] (cloud.inventory.Device: class_name gpu or accelerator, memory_bytes), count a whole number of at least 1; another kind is device_kind_unknown, a count below 1 or none device_count_invalid, another form unknown_value; optional: the workload runs without the device when its node has none; generate kubernetes writes a resource limit whose name the binding gives (devices.<kind>.resource), never the architecture",
+              "needs": [
+                "devices"
+              ]
+            },
             "egress": {
               "from": "cloud.claims.Claim.egress_allow",
               "needs": [
@@ -1254,6 +1261,13 @@
             "claims": {
               "from": "cloud.workloads.Workload.claims",
               "ports_note": "none: a reservation the scheduling of the runtime counts; no port takes it"
+            },
+            "devices": {
+              "from": "cloud.inventory.Device",
+              "note": "devices of its node the workload asks for, [{kind: gpu | accelerator, count: <n>, memory?: <n>Ki | Mi | Gi | Ti, optional?: false}] (cloud.inventory.Device: class_name gpu or accelerator, memory_bytes), count a whole number of at least 1; another kind is device_kind_unknown, a count below 1 or none device_count_invalid, another form unknown_value; optional: the workload runs without the device when its node has none; generate kubernetes writes a resource limit whose name the binding gives (devices.<kind>.resource), never the architecture",
+              "needs": [
+                "devices"
+              ]
             },
             "egress": {
               "from": "cloud.claims.Claim.egress_allow",
@@ -1859,7 +1873,7 @@
   ],
   "targets": {
     "kubernetes": {
-      "summary": "generate kubernetes, manifests a cluster applies: the cluster makes the nodes of a pool, and the engine of a contract need is the binding's",
+      "summary": "generate kubernetes, manifests a cluster applies: the cluster makes the nodes of a pool, a device is a resource the binding names, and the engine of a contract need is the binding's",
       "serves": [
         "exec",
         "node-facts",
@@ -1867,6 +1881,7 @@
         "endpoints",
         "volumes",
         "images",
+        "devices",
         "machines",
         "edge",
         "secret-store",
@@ -1888,12 +1903,13 @@
       ]
     },
     "weft": {
-      "summary": "generate weft, the submission a weft runtime runs: host processes and snippets on its nodes, placed by node facts, with their links, egress and border",
+      "summary": "generate weft, the submission a weft runtime runs: host processes and snippets on its nodes, placed by node facts, with the devices of a node they ask for, their links, egress and border",
       "serves": [
         "exec",
         "node-facts",
         "workloads",
         "endpoints",
+        "devices",
         "machines",
         "edge",
         "network"

@@ -111,9 +111,9 @@ links:
   | `unknown_value` | `provides` that is no list, or an entry that is not `{contract, via}` |
 
 `architectures/model-gateway.yaml` is a group `llm` that provides `model_endpoint` through its
-gateway; `architectures/model-gateway-host.yaml` the same with host processes, a served port and
-the gateway's `provides` on it. `architectures/broken/group_via_unknown.yaml` and
-`group_via_contract.yaml` are the broken architectures of the two rules.
+gateway; `architectures/model-gateway-host.yaml` the same with host processes, a served port,
+the gateway's `provides` on it and a local model runtime inside the group.
+`architectures/broken/group_via_unknown.yaml` and `group_via_contract.yaml` are the broken architectures of the two rules.
 
 ## Journeys and single points of failure
 

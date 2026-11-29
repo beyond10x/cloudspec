@@ -189,6 +189,22 @@
       ]
     },
     {
+      "port": "devices",
+      "id": "N7",
+      "operations": [
+        "list",
+        "wipe",
+        "slice",
+        "observe"
+      ],
+      "needed_by": [
+        {
+          "part": "daemon",
+          "field": "devices"
+        }
+      ]
+    },
+    {
       "port": "machines",
       "id": "C1",
       "operations": [

@@ -300,10 +300,26 @@ pub fn derive(arch: &Value, binding: Option<&Value>) -> Vec<Needed> {
         .collect()
 }
 
+/// Whether every device the part `part` of `arch` asks for is optional: the workload runs
+/// without them where the port `devices` is not served.
+fn optional_devices(arch: &Value, part: &str) -> bool {
+    entries(arch.get("parts"))
+        .iter()
+        .find(|(n, _)| *n == part)
+        .is_some_and(|(_, p)| {
+            let all = seq(p.get("devices"));
+            let admitted = crate::arch::devices::of(p);
+            !all.is_empty()
+                && admitted.len() == all.len()
+                && admitted.iter().all(|(_, d)| d.optional)
+        })
+}
+
 /// The ports `arch` needs that the generate target `target` does not serve, each refused in
 /// `step` by name (`port_not_served`) at `parts.<part>.<field>` (a link at its own path), for the
 /// parts the step already lists (`parts.<part>`, or a link `links[<i>]`): a target that writes
-/// one scope refuses the ports of that scope only.
+/// one scope refuses the ports of that scope only. A part whose devices are all optional is not
+/// refused for them: it runs without them, and the generator lists each with loss.
 pub fn refuse_unserved(
     step: &mut crate::cover::Step,
     target: &str,
@@ -342,6 +358,9 @@ pub fn refuse_unserved(
                 ),
             };
             if !covers(&owner) || (owner.starts_with("parts.") && !selected(&b.part)) {
+                continue;
+            }
+            if b.field == "devices" && optional_devices(arch, &b.part) {
                 continue;
             }
             refusals.push((n.port.clone(), n.id.clone(), object, b.clone()));

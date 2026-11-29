@@ -26,9 +26,11 @@
 //! Every object carries its source (format, digest, object path) as annotations.
 //! A workload's `claims` are `resources.requests`; its `limits` (`cpu_millis`, `memory_mib`) are
 //! `resources.limits`, each ceiling it leaves out the claim, and without `limits` the claims are
-//! both; `limits.open_files` has no form in a pod spec (loss). A `spread` over `node` is pod
-//! anti-affinity on the host name, required or preferred; over `zone` a topology spread constraint
-//! on the zone, `DoNotSchedule` or `ScheduleAnyway` ([`spread`]).
+//! both; `limits.open_files` has no form in a pod spec (loss). Each of its `devices` is a resource
+//! limit named by the binding (`devices.<kind>.resource`), its count the value, refused without
+//! one (`device_resource_unbound`); its `memory` and `optional` are a loss ([`devices`]). A
+//! `spread` over `node` is pod anti-affinity on the host name, required or preferred; over `zone` a
+//! topology spread constraint on the zone, `DoNotSchedule` or `ScheduleAnyway` ([`spread`]).
 //!
 //! A `workloads` part of kind `agent` is lowered with loss to a container of its runtime image:
 //! a Deployment or StatefulSet for shape `service`, a Job for `job`, a CronJob for `schedule`.
@@ -475,6 +477,29 @@ pub fn generate(
             );
         }
     }
+    for (k, _) in entries(binding.and_then(|b| b.get("devices"))) {
+        let users: Vec<&str> = parts
+            .iter()
+            .filter(|(_, p)| {
+                block_of(p) == Some("workloads")
+                    && crate::arch::devices::of(p).iter().any(|(_, d)| d.kind == k)
+            })
+            .map(|(pn, _)| *pn)
+            .collect();
+        if users.is_empty() {
+            step.loss(
+                &format!("binding.devices.{k}"),
+                None,
+                &format!("names the resource of {k} devices, which no workload of the architecture asks for"),
+            );
+        } else {
+            step.mapped(
+                &format!("binding.devices.{k}"),
+                "",
+                &format!("the resource of {k} devices, for {}", users.join(", ")),
+            );
+        }
+    }
     for (i, g) in seq(binding.and_then(|b| at(b, &["grants", "host_network"])))
         .iter()
         .enumerate()
@@ -775,6 +800,55 @@ fn deployer_paths(step: &mut Step, pp: &str, p: &Value) {
             "deployer_path_no_kubernetes_form",
             &format!("{v} is relative to the deploying user; a pod runs on a node, where no deploying user and no home or runtime directory of one is known"),
         );
+    }
+}
+
+/// The devices a workload asks of its node (`docs/layers/workloads.md` § Devices), each a
+/// resource limit of its container: the resource name is the binding's
+/// (`devices.<kind>.resource`), never the architecture's, and the count is its value. A kind the
+/// binding names no resource for is refused (`device_resource_unbound`). A device's `memory` and
+/// `optional` have no form in a pod spec (loss): the binding's resource names the class, and the
+/// pod waits for a node that has the device.
+fn devices(step: &mut Step, pp: &str, p: &Value, binding: Option<&Value>, lim: &mut Mapping) {
+    for (i, d) in crate::arch::devices::of(p) {
+        let dp = format!("{pp}.devices[{i}]");
+        let Some(resource) = binding
+            .and_then(|b| str_at(b, &["devices", d.kind, "resource"]))
+            .filter(|r| !r.is_empty())
+        else {
+            step.refuse(
+                &dp,
+                "device_resource_unbound",
+                &format!(
+                    "a {} device: the resource name a cluster schedules it by is the binding's (devices.{}.resource), and none is given",
+                    d.kind, d.kind
+                ),
+            );
+            continue;
+        };
+        lim.insert(s(resource), s(&d.count.to_string()));
+        step.mapped(
+            &dp,
+            &format!("resources.limits.{resource}"),
+            &format!(
+                "{} {} device(s), the resource the binding names (devices.{}.resource)",
+                d.count, d.kind, d.kind
+            ),
+        );
+        if let Some(m) = d.memory {
+            step.loss(
+                &format!("{dp}.memory"),
+                None,
+                &format!("{m} of memory per device: a pod spec counts devices of a resource, not their memory; the binding's resource names the class"),
+            );
+        }
+        if d.optional {
+            step.loss(
+                &format!("{dp}.optional"),
+                None,
+                "an optional device: a pod spec has no optional resource, so the pod waits for a node with the device",
+            );
+        }
     }
 }
 
@@ -1289,6 +1363,7 @@ fn workload(
             lim.insert(s(key), s(&format!("{l}{unit}")));
         }
     }
+    devices(step, &pp, p, binding, &mut lim);
     let mut res = Mapping::new();
     if !req.is_empty() {
         res.insert(s("requests"), Value::Mapping(req));

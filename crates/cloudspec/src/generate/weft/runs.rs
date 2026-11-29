@@ -100,8 +100,9 @@ pub const UPGRADE: usize = 78;
 pub const CHECK_READY: usize = 79;
 pub const CHECK_UNRUN: usize = 80;
 pub const ENVIRONMENT_FILE_INSTANCE: usize = 81;
+pub const DEVICE: usize = 82;
 
-pub const TABLE: [Row; 82] = [
+pub const TABLE: [Row; 83] = [
     Row {
         what: "one bounded command on the local placement, package kind snippet",
         runs: Runs::Yes("cloud.workloads.Workload package_kind Snippet"),
@@ -437,6 +438,10 @@ pub const TABLE: [Row; 82] = [
     Row {
         what: "an environment file whose path names ${instance}: weft does not write the instance there",
         runs: Runs::No("weft_instance_unsupported"),
+    },
+    Row {
+        what: "a device a host process asks of its node, passed through: the node reports its devices as inventory and serves them on the port devices",
+        runs: Runs::Yes("cloud.inventory.Device"),
     },
 ];
 
