@@ -7,7 +7,7 @@ title: 'A: the gateway and pool on a weft node in a virtual machine'
 relations:
 - decomposes: epic:cloud-placement
 - depends_on: story:machines-from-local-vm
-revision: 1
+revision: 2
 ---
 ## Outcome
 
@@ -27,5 +27,3 @@ GPU and is reached as an outside endpoint.
   `generate weft` maps it or refuses by name what weft does not serve yet, with a golden answer.
 - docs/examples.md: what moves from model-gateway-host.yaml to this document, and what stays.
 - Depends on: story:machines-from-local-vm.
-</content>
-</invoke>

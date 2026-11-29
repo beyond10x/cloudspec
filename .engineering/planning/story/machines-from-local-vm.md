@@ -6,7 +6,7 @@ status: draft
 title: A provider contributes machines; a local virtual machine becomes a node
 relations:
 - decomposes: epic:cloud-placement
-revision: 1
+revision: 2
 ---
 ## Outcome
 
@@ -24,5 +24,3 @@ the provider retires its machines.
 - The provider kind for a local virtual machine names no product; the image is a digest.
 - docs/layers (infrastructure, platform) say how a machine becomes a node.
 - First story of epic:cloud-placement.
-</content>
-</invoke>

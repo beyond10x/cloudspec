@@ -6,7 +6,7 @@ status: implemented
 title: A secret can live in the platform scope
 relations:
 - serves: vision:cloudspec
-revision: 4
+revision: 5
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-29T10:47:17Z", actor: "human:operator", revision: 2}
 - {from: "proposed", to: "active", at: "2026-11-29T10:47:17Z", actor: "human:operator", revision: 3}
@@ -33,5 +33,3 @@ credential, a cloud machine account) is such a secret, so no account admin can r
   they name a Platform secret.
 - docs (the secrets page of the platform layer) say so in one paragraph.
 - A rename list is not needed (an added variant).
-</content>
-</invoke>

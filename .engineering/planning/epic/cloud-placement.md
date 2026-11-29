@@ -6,7 +6,7 @@ status: draft
 title: 'Where the cloud itself runs: control plane, agents and nodes as parts and machines'
 relations:
 - serves: vision:cloudspec
-revision: 1
+revision: 2
 ---
 ## Outcome
 
@@ -33,5 +33,3 @@ workstation, isolation `None`, loopback only.
 
 Remote machines of a cloud provider (later, through the same machines contribution); GPU
 passthrough into a virtual machine.
-</content>
-</invoke>

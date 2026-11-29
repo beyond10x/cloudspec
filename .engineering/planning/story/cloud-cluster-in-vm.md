@@ -7,7 +7,7 @@ title: 'B: the gateway and pool on a Kubernetes cluster in a virtual machine'
 relations:
 - decomposes: epic:cloud-placement
 - depends_on: story:cloud-on-vm-node
-revision: 1
+revision: 2
 ---
 ## Outcome
 
@@ -25,5 +25,3 @@ endpoint on the workstation.
 - The difference from A is stated in one place (docs/examples.md): what changes when the placement
   changes and the parts do not.
 - Depends on: story:cloud-on-vm-node (owner order A, B, C).
-</content>
-</invoke>

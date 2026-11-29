@@ -7,7 +7,7 @@ title: 'C: parts on the workstation run with isolation Container'
 relations:
 - decomposes: epic:cloud-placement
 - depends_on: story:cloud-cluster-in-vm
-revision: 1
+revision: 2
 ---
 ## Outcome
 
@@ -22,5 +22,3 @@ under placement `Hosts`, so no part of the cloud runs unsandboxed as the operato
   serves it; the runtime ports page says which.
 - docs/layers/hosts.md says how isolation `Container` reads on a host.
 - Depends on: story:cloud-cluster-in-vm (owner order A, B, C).
-</content>
-</invoke>

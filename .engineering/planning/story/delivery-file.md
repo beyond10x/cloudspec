@@ -6,7 +6,7 @@ status: implemented
 title: A secret delivered as a variable to a host program has a file of its own
 relations:
 - serves: vision:cloudspec
-revision: 4
+revision: 5
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-29T10:47:18Z", actor: "human:operator", revision: 2}
 - {from: "proposed", to: "active", at: "2026-11-29T10:47:18Z", actor: "human:operator", revision: 3}
@@ -28,5 +28,3 @@ over a value of the same name in those files.
   environment files, so a runtime reading the submission knows the order.
 - If the model holds the order anywhere (an entity field, a view), a test pins it; otherwise the
   doc text is the deliverable and the check-links and site build stay green.
-</content>
-</invoke>
