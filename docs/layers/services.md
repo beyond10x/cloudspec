@@ -3,7 +3,7 @@
 An offering or a service instance also states the guarantees it meets per contract. A workload
 gets access to one only through a service binding. The blocks page of this layer lists offerings,
 instances and bindings with their fields and commands. The layer also holds the credential pool
-(§ Credential pool).
+(§ Credential pool) and the offerings a provider hosts (§ Models).
 
 ## Credential pool
 
@@ -16,7 +16,7 @@ and `cloudspec simulate` once it runs ESS, run the same specification.
 |---|---|
 | `Member` | one credential for one model: `secret`, the secret that holds it, by name (`cloud.secrets.SecretName`, layer 6), never a value; `model`; `live`, the sessions bound to it; `cap`, the most it takes; `remaining`, the tokens left in the window as the provider last reported them, less what sessions ended since spent; `resets_at`, when the window ends |
 | `Session` | a caller's session for one model: `Pending`, `Held` until `held_until`, `Bound` to `member_id` since `used_at`, or `Ended` with `tokens_spent` and `invocations_spent` |
-| `AddMember` | the operator adds a member (`cloud.actors.ClusterOperator`) |
+| `AddMember` | the operator adds a member (`cloud.actors.ClusterOperator`), with `provider_id` when a provider contributes it: refused unless that provider is `Ready` and contributes `credentials` ([Providers](platform.md#providers)) |
 | `OpenSession`, `BindSession`, `ReleaseSession` | a gateway (`cloud.actors.Instance`) opens a session, binds it, and releases a held session once its hold is over (`HoldNotOver` before) |
 | `EndSession`, `ExpireSession` | a gateway ends a bound session with what it spent, or expires one idle past the pool's limit; either lowers the member's counters in the same command |
 | `CountSession`, `RecordLimit` | a gateway counts a bound session on its member and records the limit and reset its provider reported |
@@ -72,3 +72,25 @@ domain: credentials}` and the hosted contract `credential_pool`
 § Hosted contracts against their domain). The gateway that uses it holds the members' secrets by
 name and forwards with the one the pool chose (§ Model routes, § Groups that provide a
 contract; `architectures/model-gateway.yaml`).
+
+## Models
+
+An architecture reaches a model through a need on `model_endpoint`, usually the upstream need of a
+model gateway ([Model routes](workload-ports.md#model-routes)). A provider the
+operator activated ([Providers](platform.md#providers)) serves it on one of two paths, by what it
+contributes:
+
+- **An offering behind the gateway** (`offerings`): the provider hosts the model endpoint itself.
+  `PublishProviderOffering {provider_offering_id, provider_id, contract, models}` records a
+  `ProviderOffering` of the contract (`model_endpoint`, the one value of `HostedContract` so far)
+  with the model names the provider serves. A binding maps the gateway's need on that contract to
+  one of the rows of `ProviderOfferings {contract}`; no engine of the cloud runs it and no service
+  instance is provisioned from it.
+- **A credential pool in front of it** (`credentials`): the provider's credentials are members of
+  the pool (§ Credential pool), each `AddMember` naming the provider by `provider_id`; the
+  gateway binds each caller's session to a member and forwards with that member's credential.
+
+Either command refuses a provider never registered (`NoSuchProvider`), one that is not `Ready`
+(`ProviderNotReady`), and one that does not contribute that kind (`NotContributed`). The
+scenarios `blocks/scenarios/services-publish-provider-offering*.yaml` and
+`blocks/scenarios/credentials-add-member-*.yaml` prove each outcome against the interpreted model.

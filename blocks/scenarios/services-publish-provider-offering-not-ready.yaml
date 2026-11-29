@@ -1,0 +1,27 @@
+type: ess-scenario/6
+domain: cloud.services
+scenario: services-publish-provider-offering-not-ready
+summary: A provider that is not Ready (here, registered and never verified) publishes no offering.
+arrange:
+  - instance: provider
+    entity: cloud.providers.Provider
+    setup:
+      identity: 00000000-0000-4000-8000-0000000c0221
+      fields: {name: example-provider, contributes: [offerings], secret: example-provider-key}
+      state: Registered
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.services.PublishProviderOffering
+    actor: cloud.actors.ClusterOperator
+    input:
+      provider_offering_id: 00000000-0000-4000-8000-0000000c0222
+      provider_id: {$instance: provider}
+      contract: model_endpoint
+      models: [chat]
+    outcome: provider-not-ready
+    error: {name: cloud.providers.ProviderNotReady}
+    no_events: [cloud.services.ProviderOfferingPublished]
+assert:
+  - view: cloud.services.ProviderOfferings
+    params: {contract: model_endpoint}
+    excludes: {provider_offering_id: 00000000-0000-4000-8000-0000000c0222}

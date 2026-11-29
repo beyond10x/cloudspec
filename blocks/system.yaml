@@ -21,6 +21,7 @@ domains:
   - cloud.scheduling
   - cloud.identity
   - cloud.secrets
+  - cloud.providers
   - cloud.observability
   - cloud.limits
   - cloud.edge

@@ -1,0 +1,20 @@
+type: ess-scenario/6
+domain: cloud.services
+scenario: services-publish-provider-offering-no-such-provider
+summary: An offering that names a provider never registered is not published.
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.services.PublishProviderOffering
+    actor: cloud.actors.ClusterOperator
+    input:
+      provider_offering_id: 00000000-0000-4000-8000-0000000c0242
+      provider_id: 00000000-0000-4000-8000-0000000c0241
+      contract: model_endpoint
+      models: [chat]
+    outcome: no-such-provider
+    error: {name: cloud.providers.NoSuchProvider}
+    no_events: [cloud.services.ProviderOfferingPublished]
+assert:
+  - view: cloud.services.ProviderOfferings
+    params: {contract: model_endpoint}
+    excludes: {provider_offering_id: 00000000-0000-4000-8000-0000000c0242}

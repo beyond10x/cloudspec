@@ -1,0 +1,28 @@
+type: ess-scenario/6
+domain: cloud.services
+scenario: services-publish-provider-offering
+summary: A ready provider that contributes offerings publishes an offering of model_endpoint with its models, and the offerings of that contract list it.
+arrange:
+  - instance: provider
+    entity: cloud.providers.Provider
+    setup:
+      identity: 00000000-0000-4000-8000-0000000c0201
+      fields: {name: example-provider, contributes: [offerings], secret: example-provider-key}
+      state: Ready
+timeline:
+  - at: 2026-11-29T09:00:00Z
+    command: cloud.services.PublishProviderOffering
+    actor: cloud.actors.ClusterOperator
+    input:
+      provider_offering_id: 00000000-0000-4000-8000-0000000c0211
+      provider_id: {$instance: provider}
+      contract: model_endpoint
+      models: [chat, embed]
+    outcome: published
+    events:
+      - event: cloud.services.ProviderOfferingPublished
+        payload: {provider_offering_id: 00000000-0000-4000-8000-0000000c0211}
+assert:
+  - view: cloud.services.ProviderOfferings
+    params: {contract: model_endpoint}
+    contains: {provider_offering_id: 00000000-0000-4000-8000-0000000c0211, provider_id: {$instance: provider}, contract: model_endpoint, models: [chat, embed]}
