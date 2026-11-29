@@ -147,6 +147,7 @@ actors:
       - cloud.architecture.CreateFormation
       - cloud.architecture.CreateGroup
       - cloud.architecture.CreatePreviewEnvironment
+      - cloud.architecture.CreateTier
       - cloud.architecture.MountConfig
       - cloud.architecture.RemoveComponent
       - cloud.architecture.RemoveConfig
@@ -156,6 +157,7 @@ actors:
       - cloud.architecture.RemoveLink
       - cloud.architecture.RemoveRoute
       - cloud.architecture.RemoveScale
+      - cloud.architecture.RemoveTier
       - cloud.architecture.RetireEnvironment
       - cloud.architecture.RetireFormation
       - cloud.architecture.SetConfigOverride

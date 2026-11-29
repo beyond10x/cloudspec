@@ -42,6 +42,9 @@ scenarios:
   - scenarios/architecture-link-to-port-exists.yaml
   - scenarios/architecture-link-port-exists.yaml
   - scenarios/architecture-link-to-other-port.yaml
+  - scenarios/architecture-create-tier.yaml
+  - scenarios/architecture-create-tier-name-taken.yaml
+  - scenarios/architecture-create-tier-rank-taken.yaml
   - scenarios/claims-delete-claimed-volume.yaml
   - scenarios/claims-delete-unclaimed-volume.yaml
   - scenarios/claims-delete-volume-of-other-scope.yaml

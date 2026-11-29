@@ -45,6 +45,8 @@ work on either side (`vision.md` § 15).
   - `telemetry`, on the document and on a scope, routes each signal (`logs`, `metrics`, `traces`)
     to a store part or a collector, and a workload names `logs` and `traces`, a metric port
     `measure`, `unit`, `labels` and `from`, a link `trace` (§ Telemetry, § Metric ports);
+  - `tiers`: the logical tiers of the parts, top first, `[{name, summary}]`, and on a part
+    `tier`; a link flows from a tier to the same tier or a lower one (§ Tiers);
   - containment: `in: <part>` places a part inside another (a component in a zone, a scope, a
     group or a node pool, a volume in the workload that mounts it; no chain of `in` comes back to
     its part, `container_cycle`); `per: <part>` makes one copy per instance of another part (a
@@ -230,11 +232,11 @@ work on either side (`vision.md` § 15).
   `fixtures/kubernetes/refs`, make one refusal of a manifest rule.
 - What the checker knows about the format: `crates/cloudspec/format/table.yaml` lists the fields
   of the document, of a link, of a part by block and kind, of a part's service figures
-  (`service`) and of a metric port (`metric_port`). Each field cites where `blocks/`
+  (`service`), of a metric port (`metric_port`) and of an entry of `tiers` (`tier`). Each field cites where `blocks/`
   declares it (`from`) or says that `blocks/` does not declare it yet (`note`); an enum field names
   its type in `blocks/`, and `extra` lists values the CLI accepts that the type lacks. A block's
-  `part` lists the fields every part has that a part of that block takes (a group: `kind` and
-  `in`); without it, all of them. The compiled `kinds` maps every kind name to its block, and
+  `part` lists the fields every part has that a part of that block takes (a group: `kind`, `in`
+  and `tier`; a scope all but `tier`); without it, all of them. The compiled `kinds` maps every kind name to its block, and
   `task format` refuses a kind name two blocks give. `task format` compiles the table against `ess specify compile
   --path blocks --format json` into `format/format.json`, compiled into the CLI: it refuses a
   citation that resolves to nothing, a `part` entry that is no field every part has, and an

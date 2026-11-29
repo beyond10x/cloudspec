@@ -56,6 +56,8 @@
 //!   `single_point_of_failure` with each part's blast radius, in `journeys.rs`. A finding is a
 //!   warning (`gate: false`, in `warnings`), a violation with `--strict`;
 //! - `service_form`: a part's `service` figures of another form, in `service.rs`;
+//! - `tier_direction`: a link from a part in a lower tier up to a part in a higher one, and
+//!   `unknown_value` for a `tier` of no declared tier or `tiers` of another form, in `tiers.rs`;
 //! - the rules on what a part emits and where each signal goes (`telemetry_route_unknown`,
 //!   `telemetry_route_kind`, `metric_measure_unknown`, `metric_from_unknown`,
 //!   `trace_sampling_missing`, `scale_signal_unknown`, and `unknown_value` for another form of
@@ -93,6 +95,7 @@ mod routes;
 mod rules;
 mod service;
 mod telemetry;
+pub mod tiers;
 
 pub use binding::apply_programs;
 pub use journeys::link_named;
@@ -113,7 +116,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 93] = [
+pub const RULES: [&str; 94] = [
     "format_retired",
     "part_block_removed",
     "unknown_block",
@@ -170,6 +173,7 @@ pub const RULES: [&str; 93] = [
     "scale_signal_unknown",
     "telemetry_route_unknown",
     "telemetry_route_kind",
+    "tier_direction",
     "device_kind_unknown",
     "device_count_invalid",
     "ess_package_form",
@@ -523,6 +527,8 @@ fn check_document(
             );
         }
     }
+    tiers::document(&mut c, name, doc);
+    let order = tiers::declared(doc);
     let named = contracts::named(&mut c, name, doc, base, repositories);
     let parts = entries(doc.get("parts"));
     let names: BTreeSet<&str> = parts.iter().map(|(n, _)| *n).collect();
@@ -612,6 +618,7 @@ fn check_document(
         devices::part(&mut c, pn, p);
         telemetry::part(&mut c, pn, p, base);
         groups::provides(&mut c, &named, pn, p, &parts);
+        tiers::part(&mut c, doc, &order, pn, p);
         for k in ["in", "per"] {
             if let Some(v) = p.get(k) {
                 let target = text(v).unwrap_or_default();
@@ -682,6 +689,7 @@ fn check_document(
         rules::link(&mut c, &lp, &subject, l, &parts);
         journeys::link(&mut c, &lp, &subject, l, &names);
         telemetry::link(&mut c, &lp, &subject, l);
+        tiers::link(&mut c, &order, &lp, &subject, l, &parts);
         let key: Vec<String> = [
             "from",
             "to",

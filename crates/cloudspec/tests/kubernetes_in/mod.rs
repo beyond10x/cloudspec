@@ -468,7 +468,7 @@ const GAINED: [(&str, &str, &str); 1] = [(
 
 /// What one hand-written architecture does not give back, by its object path (a part, a link by
 /// index, a field of a part; for a variable the generator adds, its path in the translation).
-const LOST: [(&str, &str, &str); 51] = [
+const LOST: [(&str, &str, &str); 55] = [
     ("minimal", "parts.customer", ACTOR),
     ("minimal", "links[0]", FROM_OUTSIDE),
     ("refs", "parts.customer", ACTOR),
@@ -493,6 +493,10 @@ const LOST: [(&str, &str, &str); 51] = [
     ("host-services", "parts.runner.node", SCOPE_POOL),
     ("journeys", "parts.customer", ACTOR),
     ("journeys", "links[0]", FROM_OUTSIDE),
+    ("tiers", "parts.storefront", GROUP),
+    ("tiers", "parts.ordering", GROUP),
+    ("tiers", "parts.customer", ACTOR),
+    ("tiers", "links[0]", FROM_OUTSIDE),
     ("l4-media", "parts.caller", ACTOR),
     ("l4-media", "links[0]", FROM_OUTSIDE),
     ("l4-media", "links[3]", FROM_OUTSIDE),
@@ -920,7 +924,7 @@ fn generate_then_translate_gives_back_the_parts_links_spread_limits_and_workload
         refused, REFUSED_BY_GENERATE,
         "the architectures generate refuses"
     );
-    assert_eq!(accepted.len(), 14, "{accepted:?}");
+    assert_eq!(accepted.len(), 15, "{accepted:?}");
     let listed: BTreeSet<(String, String)> = LOST
         .iter()
         .map(|(a, p, _)| ((*a).to_owned(), (*p).to_owned()))

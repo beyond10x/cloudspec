@@ -8,5 +8,6 @@
 pub mod embed;
 pub mod layers;
 pub mod map;
+pub mod tiers;
 
 pub use agenticspec_render::page::render;

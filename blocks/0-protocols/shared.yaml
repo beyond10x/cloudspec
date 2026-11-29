@@ -211,6 +211,10 @@ types:
   - name: cloud.shared.GroupId
     kind: newtype
     of: Uuid
+  # cloudspec (story:tiers): the identifier of cloud.architecture.Tier.
+  - name: cloud.shared.TierId
+    kind: newtype
+    of: Uuid
   # cloudspec (story:model-gateway-slice): the identifiers of a member and of a session of the
   # credential pool (blocks/8-services/credentials.yaml).
   - name: cloud.shared.CredentialMemberId

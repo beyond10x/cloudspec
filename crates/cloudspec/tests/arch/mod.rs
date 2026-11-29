@@ -15,7 +15,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-const RULES: [&str; 93] = [
+const RULES: [&str; 94] = [
     "activation_form",
     "binding_unknown_part",
     "border_without_part",
@@ -98,6 +98,7 @@ const RULES: [&str; 93] = [
     "spread_single_instance",
     "telemetry_route_kind",
     "telemetry_route_unknown",
+    "tier_direction",
     "trace_sampling_missing",
     "unknown_block",
     "unknown_container",
@@ -582,6 +583,7 @@ fn each_broken_architecture_is_refused_for_its_rule_alone() {
                     | "unknown_protocol"
                     | "socket_cross_scope"
                     | "data_protocol"
+                    | "tier_direction"
             );
             if link {
                 let (ends, carries) = subject.split_once(':').unwrap();

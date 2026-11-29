@@ -21,6 +21,7 @@ cargo run -p cloudspec -- check architectures/node-pools.yaml
 |---|---|
 | [`minimal.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/minimal.yaml) | the smallest valid architecture: one scope holds one service workload with a volume per instance, reached by a customer outside. Each file under `broken/` is this one with one rule broken |
 | [`groups.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/groups.yaml) | a shop of 40 parts in 6 groups. Groups have no runtime meaning: every generator gives the same output with them stripped |
+| [`tiers.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/tiers.yaml) | a shop in four tiers, edge, application, domain and data: every link flows from a tier to the same tier or a lower one, and the drawing has one band per tier. Tiers have no runtime meaning: every generator gives the same output with them stripped |
 | [`journeys.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/journeys.yaml) | a shop with two journeys, browse and checkout; the check finds each kind of single point of failure once. `journeys.load.yaml` beside it is a load profile of both journeys for `simulate`. The replicas of search (3 to 6) and of payments (2, 3 or 4) are values a search may change, `{value, vary}` |
 
 ## Kubernetes
