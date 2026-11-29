@@ -120,6 +120,13 @@ so a workload of a scope named `platform` that is not marked is refused. The wor
 before the grant. A provider's `secret` (`cloud.providers.Provider.secret`) and the member of a
 credential pool (`cloud.credentials.Member.secret`) name such a secret.
 
+A secret a provider creates and owns names that provider in its field `managed_by`
+(`cloud.secrets.Secret.managed_by`, a name). `CreateSecret` takes it as an optional input and
+sets it, and no other command changes it. Absent means not managed: a person made the secret, and
+a secret created before the field existed reads the same. The view `Secrets` shows it, so a
+console can hide the managed secrets by default. The scenarios are
+`secrets-create-managed-by.yaml` and `secrets-create-not-managed.yaml`.
+
 ### A member's secret
 
 A member of the credential pool names its Platform secret, and the members a provider contributes
