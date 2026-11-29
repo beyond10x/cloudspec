@@ -1,15 +1,13 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: journeys
 summary: A shop a customer browses and checks out in, the two journeys of the architecture. The check finds each kind of single point of failure once, on checkout a cart of one instance and orders whose three instances are not required to spread, on browse a search that holds a volume of its own per instance, and none on the gateway, whose two instances are spread over nodes. The optional link to reviews and the fallback of payments to the ledger stop the blast radius. Payments carries service figures of its own, slower and less reliable than its block's default, and journeys.load.yaml beside it is a load profile of both journeys. generate kubernetes writes each spread (fixtures/kubernetes/journeys).
 parts:
   shop:
-    block: scope
+    kind: scope
   customer:
-    block: actors
     kind: human
     external: true
   gateway:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -19,7 +17,6 @@ parts:
     isolation: container
     ports: [8080]
   search:
-    block: workloads
     kind: service
     in: shop
     replicas: 3
@@ -29,7 +26,6 @@ parts:
     isolation: container
     ports: [8080]
   search-index:
-    block: resources
     kind: volume
     per: search
     access: read_write_once
@@ -37,7 +33,6 @@ parts:
     sharing: exclusive
     mount: /index
   reviews:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -46,7 +41,6 @@ parts:
     isolation: container
     ports: [8080]
   cart:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -55,7 +49,6 @@ parts:
     isolation: container
     ports: [8080]
   orders:
-    block: workloads
     kind: service
     in: shop
     replicas: 3
@@ -65,7 +58,6 @@ parts:
     isolation: container
     ports: [8080]
   payments:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -76,7 +68,6 @@ parts:
     ports: [8080]
     service: {time_ms: {lognormal: {median: 40, p99: 400}}, error_rate: 0.01}
   ledger:
-    block: workloads
     kind: service
     in: shop
     replicas: 1

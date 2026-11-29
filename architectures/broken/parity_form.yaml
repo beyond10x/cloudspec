@@ -1,11 +1,10 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: minimal
 summary: minimal.yaml with one rule broken, a parity that names one scope only.
 parts:
   shop:
-    block: scope
+    kind: scope
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -17,7 +16,6 @@ parts:
     ports:
     - 8080
   data:
-    block: resources
     kind: volume
     per: api
     access: read_write_once
@@ -25,7 +23,6 @@ parts:
     sharing: exclusive
     mount: /data
   customer:
-    block: actors
     kind: human
     external: true
 links:

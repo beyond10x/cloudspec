@@ -1,4 +1,4 @@
-//! Groups (`block: group`, layer 9): a grouping of parts with a summary and no runtime meaning.
+//! Groups (`kind: group`, layer 9): a grouping of parts with a summary and no runtime meaning.
 //! The hand-written `architectures/groups.yaml` (40 parts in 6 groups) and
 //! `architectures/groups-host.yaml` are valid with a group in a scope, a scope in a group and a
 //! group in a group; a cycle of `in` is refused (`container_cycle`); a group takes `summary` and
@@ -46,7 +46,7 @@ fn stripped(src: &str, name: &str) -> String {
         let mut n = name.to_owned();
         for _ in 0..=parts.len() {
             let p = parts.get(n.as_str())?;
-            if p["block"].as_str() != Some("group") {
+            if p["kind"].as_str() != Some("group") {
                 return Some(n);
             }
             n = p.get("in")?.as_str()?.to_owned();
@@ -55,7 +55,7 @@ fn stripped(src: &str, name: &str) -> String {
     }
     let mut out = serde_norway::Mapping::new();
     for (k, v) in &parts {
-        if v["block"].as_str() == Some("group") {
+        if v["kind"].as_str() == Some("group") {
             continue;
         }
         let mut v = v.clone();
@@ -76,7 +76,7 @@ fn stripped(src: &str, name: &str) -> String {
         .unwrap()
         .insert("parts".into(), Yaml::Mapping(out));
     let text = serde_norway::to_string(&doc).unwrap();
-    assert!(!text.contains("block: group"), "{text}");
+    assert!(!text.contains("kind: group"), "{text}");
     let path = scratch(name).join("arch.yaml");
     std::fs::write(&path, text).unwrap();
     path.to_string_lossy().into_owned()
@@ -208,10 +208,10 @@ fn a_group_in_a_scope_a_scope_in_a_group_and_a_group_in_a_group_are_valid() {
         serde_norway::from_str(&std::fs::read_to_string(arch(GROUPS)).unwrap()).unwrap();
     let parts = doc["parts"].as_mapping().unwrap();
     assert_eq!(parts.len(), 40);
-    let block = |n: &str| parts[n]["block"].as_str().unwrap();
+    let block = |n: &str| parts[n]["kind"].as_str().unwrap();
     let groups: Vec<&str> = parts
         .iter()
-        .filter(|(_, p)| p["block"].as_str() == Some("group"))
+        .filter(|(_, p)| p["kind"].as_str() == Some("group"))
         .map(|(k, _)| k.as_str().unwrap())
         .collect();
     assert_eq!(groups.len(), 6, "{groups:?}");
@@ -243,8 +243,8 @@ fn a_cycle_of_in_is_refused_naming_each_part_on_it() {
         "groups-cycle",
         &[
             (
-                "  shop:\n    block: scope\n",
-                "  shop:\n    block: scope\n    in: catalog\n",
+                "  shop:\n    kind: scope\n",
+                "  shop:\n    kind: scope\n    in: catalog\n",
             ),
             (
                 "    summary: What the operators run\n",
@@ -288,14 +288,14 @@ fn a_group_takes_summary_and_in_only() {
         "groups-fields",
         &[(
             "    summary: What a customer browses\n",
-            "    summary: What a customer browses\n    per: shop\n    kind: subsystem\n    replicas: 2\n    external: true\n    reach: http\n    source: {kind: hand}\n",
+            "    summary: What a customer browses\n    per: shop\n    variant: subsystem\n    replicas: 2\n    external: true\n    reach: http\n    source: {kind: hand}\n",
         )],
     );
     let (code, r) = check(&f);
     assert_eq!(code, Some(1));
     let got = violations(&r);
     let want: Vec<(String, String, String)> =
-        ["per", "kind", "replicas", "external", "reach", "source"]
+        ["per", "variant", "replicas", "external", "reach", "source"]
             .iter()
             .map(|k| {
                 (

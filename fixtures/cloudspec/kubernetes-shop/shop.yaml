@@ -1,4 +1,4 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: shop
 source:
   format: kubernetes-manifests
@@ -6,13 +6,12 @@ source:
   path: .
 parts:
   shop:
-    block: scope
+    kind: scope
     source:
       format: kubernetes-manifests
       digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
       path: Namespace shop
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 3
@@ -52,7 +51,6 @@ parts:
       digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
       path: Deployment shop/api
   migrate:
-    block: workloads
     kind: service
     shape: job
     in: shop
@@ -74,7 +72,6 @@ parts:
       digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
       path: Job shop/migrate
   report:
-    block: workloads
     kind: service
     shape: schedule
     calendar: 0 3 * * *
@@ -92,7 +89,6 @@ parts:
       digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
       path: CronJob shop/report
   db:
-    block: workloads
     kind: service
     in: shop
     replicas: 3
@@ -118,7 +114,6 @@ parts:
       digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
       path: StatefulSet shop/db
   data:
-    block: resources
     kind: volume
     per: db
     access: read_write_once
@@ -130,7 +125,6 @@ parts:
       digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
       path: StatefulSet shop/db
   log-agent:
-    block: workloads
     kind: service
     shape: daemon
     in: shop
@@ -149,7 +143,6 @@ parts:
       digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
       path: DaemonSet shop/log-agent
   web:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -191,7 +184,6 @@ parts:
       digest: sha256:1a7b55cd26e87fade5f3177059ffdd7a8acaadd027d58baeeaf04c7e122ae6f2
       path: Deployment shop/web
   uploads:
-    block: resources
     kind: volume
     in: api
     access: read_write_many

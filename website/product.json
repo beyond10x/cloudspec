@@ -41,7 +41,7 @@
         {
           "label": "translate",
           "title": "Read a source",
-          "description": "Rendered Kubernetes manifests or an agenticspec deployment bundle become a cloudspec-architecture/1 document and a coverage report."
+          "description": "Rendered Kubernetes manifests or an agenticspec deployment bundle become a cloudspec-architecture/2 document and a coverage report."
         },
         {
           "label": "check",

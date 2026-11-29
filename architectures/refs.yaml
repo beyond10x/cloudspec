@@ -1,11 +1,10 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: shop
 summary: A hand-written architecture whose one workload declares one secret and one egress destination by name; the declared input of the R68 check fixtures.
 parts:
   shop:
-    block: scope
+    kind: scope
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -28,7 +27,6 @@ parts:
     egress:
     - payments.example:443
   customer:
-    block: actors
     kind: human
     external: true
 links:

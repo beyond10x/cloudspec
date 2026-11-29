@@ -1,15 +1,13 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: mid-size
 summary: A synthetic architecture of 30 parts and 3 journeys for the speed of cloudspec simulate. A gateway on the border, three chains of eight services behind it, each ending at a store, a key-value store, a record store and a queue. With mid-size.load.yaml at the default run length.
 parts:
   shop:
-    block: scope
+    kind: scope
   customer:
-    block: actors
     kind: human
     external: true
   gateway:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -19,7 +17,6 @@ parts:
     isolation: container
     ports: [8080]
   b1:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -29,7 +26,6 @@ parts:
     isolation: container
     ports: [8080]
   b2:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -39,7 +35,6 @@ parts:
     isolation: container
     ports: [8080]
   b3:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -49,7 +44,6 @@ parts:
     isolation: container
     ports: [8080]
   b4:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -59,7 +53,6 @@ parts:
     isolation: container
     ports: [8080]
   b5:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -69,7 +62,6 @@ parts:
     isolation: container
     ports: [8080]
   b6:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -79,7 +71,6 @@ parts:
     isolation: container
     ports: [8080]
   b7:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -89,7 +80,6 @@ parts:
     isolation: container
     ports: [8080]
   b8:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -99,7 +89,6 @@ parts:
     isolation: container
     ports: [8080]
   c1:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -109,7 +98,6 @@ parts:
     isolation: container
     ports: [8080]
   c2:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -119,7 +107,6 @@ parts:
     isolation: container
     ports: [8080]
   c3:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -129,7 +116,6 @@ parts:
     isolation: container
     ports: [8080]
   c4:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -139,7 +125,6 @@ parts:
     isolation: container
     ports: [8080]
   c5:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -149,7 +134,6 @@ parts:
     isolation: container
     ports: [8080]
   c6:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -159,7 +143,6 @@ parts:
     isolation: container
     ports: [8080]
   c7:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -169,7 +152,6 @@ parts:
     isolation: container
     ports: [8080]
   c8:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -179,7 +161,6 @@ parts:
     isolation: container
     ports: [8080]
   a1:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -189,7 +170,6 @@ parts:
     isolation: container
     ports: [8080]
   a2:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -199,7 +179,6 @@ parts:
     isolation: container
     ports: [8080]
   a3:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -209,7 +188,6 @@ parts:
     isolation: container
     ports: [8080]
   a4:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -219,7 +197,6 @@ parts:
     isolation: container
     ports: [8080]
   a5:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -229,7 +206,6 @@ parts:
     isolation: container
     ports: [8080]
   a6:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -239,7 +215,6 @@ parts:
     isolation: container
     ports: [8080]
   a7:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -249,7 +224,6 @@ parts:
     isolation: container
     ports: [8080]
   a8:
-    block: workloads
     kind: service
     in: shop
     replicas: 2
@@ -259,13 +233,13 @@ parts:
     isolation: container
     ports: [8080]
   cache:
-    block: key_value_store
+    kind: key_value_store
     in: shop
   orders-db:
-    block: record_store
+    kind: record_store
     in: shop
   events:
-    block: queue
+    kind: queue
     in: shop
 links:
 - {from: customer, to: gateway, carries: http, protocol: http}

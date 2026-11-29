@@ -1,13 +1,12 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: minimal
 summary: minimal.yaml with one rule broken, a named contract in the reserved form <repository>@<revision>:<path>.
 contracts:
 - {name: job_queue, from: "pool-repository@0123abc:contracts/job_queue.yaml"}
 parts:
   shop:
-    block: scope
+    kind: scope
   api:
-    block: workloads
     kind: service
     in: shop
     replicas: 1
@@ -21,7 +20,6 @@ parts:
     needs:
     - contract: job_queue
   data:
-    block: resources
     kind: volume
     per: api
     access: read_write_once
@@ -29,7 +27,6 @@ parts:
     sharing: exclusive
     mount: /data
   customer:
-    block: actors
     kind: human
     external: true
 links:

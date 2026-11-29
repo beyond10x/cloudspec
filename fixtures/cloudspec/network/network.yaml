@@ -1,4 +1,4 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: relay
 summary: A web unit that calls an api unit; the api hands jobs to a worker unit that serves no port, writes to an archive at an address and reports to a named destination with no address.
 source:
@@ -7,13 +7,12 @@ source:
   path: architecture.document
 parts:
   relay:
-    block: scope
+    kind: scope
     source:
       format: agenticspec-deployment/1
       digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4
       path: binding.name
   web:
-    block: workloads
     kind: service
     in: relay
     replicas: 1
@@ -36,7 +35,6 @@ parts:
       digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4
       path: units.web
   api:
-    block: workloads
     kind: service
     in: relay
     replicas: 1
@@ -69,7 +67,6 @@ parts:
       digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4
       path: units.api
   worker:
-    block: workloads
     kind: service
     in: relay
     replicas: 1
@@ -91,8 +88,8 @@ parts:
       digest: sha256:f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4
       path: units.worker
   archive:
-    block: store
     kind: store
+    variant: store
     external: true
     reach:
       address: 198.51.100.7:5432

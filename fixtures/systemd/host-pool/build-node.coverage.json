@@ -5,8 +5,8 @@
       "step": "generate systemd",
       "status": "mapped_with_loss",
       "source": {
-        "format": "cloudspec-architecture/1",
-        "digest": "sha256:e0ef0d885edbf082a9c0168ba55cb3596d7942a755bab1407ce7fe91e358fee9"
+        "format": "cloudspec-architecture/2",
+        "digest": "sha256:74d411f128614dfdf16425009b72cbbcc8fb5770732714aff5ef7793d09daddd"
       },
       "counts": {
         "mapped": 18,

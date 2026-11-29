@@ -1,6 +1,6 @@
 [Unit]
 Description=hello (architecture hello, scope jobs)
-X-Cloudspec-Source=cloudspec-architecture/1 sha256:86a03be6f0ccbd903a1df34c37065cbbd9c7c04ece340fb76755e1d66cbebba1 parts.hello
+X-Cloudspec-Source=cloudspec-architecture/2 sha256:703139e56ce3299500a7632c1c4c11ee7fcf93c3c4c7b7e4bf8945334a57fb14 parts.hello
 
 [Service]
 Type=oneshot

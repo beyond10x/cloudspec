@@ -8,8 +8,8 @@ metadata:
     app.kubernetes.io/name: web
   annotations:
     cloudspec/part: web
-    cloudspec/source-format: cloudspec-architecture/1
-    cloudspec/source-digest: sha256:b108dfe3bede58e2c4f090f2fa9f3b5df86da5d7c8a0b3f8a191ab2703238d33
+    cloudspec/source-format: cloudspec-architecture/2
+    cloudspec/source-digest: sha256:3a91e40a96f05628fc04c07309ff8d2282e2e2c71901c2b532ae6a6ec84f15ff
     cloudspec/source-path: parts.web
 spec:
   podSelector:

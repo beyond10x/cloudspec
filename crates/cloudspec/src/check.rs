@@ -51,6 +51,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_norway::Value;
 
+use crate::arch::format::block_of;
 use crate::generate::network::{self, Allowed};
 use crate::generate::{serves, EGRESS_KEY, EGRESS_PREFIX};
 use crate::yaml::{at, dest, entries, seq, str_at, text};
@@ -347,7 +348,7 @@ fn claim_templates(arch: &Value, s: &Set, out: &mut Vec<Violation>) {
     let Some((pn, p)) = parts
         .iter()
         .find(|(n, _)| *n == s.name)
-        .filter(|(_, p)| str_at(p, &["block"]) == Some("workloads"))
+        .filter(|(_, p)| block_of(p) == Some("workloads"))
     else {
         return;
     };
@@ -356,9 +357,7 @@ fn claim_templates(arch: &Value, s: &Set, out: &mut Vec<Violation>) {
     }
     let vols: Vec<(&str, &Value)> = parts
         .iter()
-        .filter(|(_, v)| {
-            str_at(v, &["block"]) == Some("resources") && str_at(v, &["per"]) == Some(pn)
-        })
+        .filter(|(_, v)| block_of(v) == Some("resources") && str_at(v, &["per"]) == Some(pn))
         .copied()
         .collect();
     let mut refuse = |path: String| {
@@ -425,7 +424,7 @@ fn scratch_mounts(arch: &Value, pod: &Pod, out: &mut Vec<Violation>) {
     let Some((pn, p)) = parts
         .iter()
         .find(|(n, _)| *n == pod.name)
-        .filter(|(_, p)| str_at(p, &["block"]) == Some("workloads"))
+        .filter(|(_, p)| block_of(p) == Some("workloads"))
     else {
         return;
     };
@@ -500,14 +499,14 @@ fn needed(arch: &Value) -> Vec<Need> {
     let parts = entries(arch.get("parts"));
     let mut out = Vec::new();
     for (pn, p) in &parts {
-        if str_at(p, &["block"]) != Some("workloads")
+        if block_of(p) != Some("workloads")
             || p.get("external").and_then(Value::as_bool) == Some(true)
         {
             continue;
         }
-        let per = parts.iter().any(|(_, v)| {
-            str_at(v, &["block"]) == Some("resources") && str_at(v, &["per"]) == Some(pn)
-        });
+        let per = parts
+            .iter()
+            .any(|(_, v)| block_of(v) == Some("resources") && str_at(v, &["per"]) == Some(pn));
         let set = if per { "StatefulSet" } else { "Deployment" };
         let wkind = str_at(p, &["kind"]);
         let kind = match (wkind, str_at(p, &["shape"])) {
@@ -569,7 +568,7 @@ fn shared_mounts(arch: &Value, pod: &Pod, out: &mut Vec<Violation>) {
     let Some((pn, p)) = parts
         .iter()
         .find(|(n, _)| *n == pod.name)
-        .filter(|(_, p)| str_at(p, &["block"]) == Some("workloads"))
+        .filter(|(_, p)| block_of(p) == Some("workloads"))
     else {
         return;
     };

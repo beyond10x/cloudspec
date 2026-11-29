@@ -31,7 +31,7 @@ Build it as [Getting started](getting-started.md) shows; the examples below run 
 
 ## Common to every command
 
-- **Inputs.** An architecture is a `cloudspec-architecture/1` document
+- **Inputs.** An architecture is a `cloudspec-architecture/2` document
   ([The architecture format](layers.md#layout)). Where a command takes
   `<bundle-or-architecture>`, it also reads an agenticspec deployment bundle and translates it in
   memory first.
@@ -57,7 +57,7 @@ cloudspec check --json [--strict] [--known <file>] [--repositories <dir>] --batc
     [--binding-beside] <architecture-or-contract>...
 ```
 
-The architecture check reads `cloudspec-architecture/1` documents and contract documents
+The architecture check reads `cloudspec-architecture/2` documents and contract documents
 (`cloudspec-contract/1`) and refuses each violation by the name of its rule. Without `--json` it
 prints one line per file, then one line per violation and per warning:
 
@@ -369,9 +369,10 @@ cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml>
 
 Compiles the format table, what the check knows about the architecture format, against the
 compiled building blocks, with the runtime ports each construct of the table needs
-(`crates/cloudspec/format/ports.yaml`); a construct that names no port and says no note why is
-refused. Contributors run it through `task format` after a change of `blocks/`;
-a user does not need it.
+(`crates/cloudspec/format/ports.yaml`) and the one kind vocabulary: every kind a part names, with
+the block it belongs to. A construct that names no port and says no note why is refused, and so is
+a kind name that two blocks give. Contributors run it through `task format` after a change of
+`blocks/`; a user does not need it.
 
 ## Rules of the check
 
@@ -408,6 +409,7 @@ clone is checked with `--repositories`.
 | `ess_package_path_form` | the package path of an `ess_system` workload is absolute, not relative to its repository | [ess_package_path_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_package_path_form.yaml) |
 | `ess_package_ref_form` | the package ref of an `ess_system` workload is not a full 40-digit revision | [ess_package_ref_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_package_ref_form.yaml) |
 | `ess_runtime_need_missing` | an `ess_system` workload has no contract need on `ess_runtime`, the runtime that runs it | [ess_runtime_need_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/ess_runtime_need_missing.yaml) |
+| `format_retired` | a document of the retired version `cloudspec-architecture/1`, whose parts wrote `block` beside `kind` | [format_retired.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/format_retired.yaml) |
 | `frontend_use_not_public` | a frontend's use port links to a service the browser cannot reach: not on the border and with no `public_channel` port | [frontend_use_not_public.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/frontend_use_not_public.yaml) |
 | `guarantee_unknown` | a `provides` states a guarantee the contract does not declare | [guarantee_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/guarantee_unknown.yaml) |
 | `guarantee_value` | a `provides` gives a guarantee a value outside the contract's list | [guarantee_value.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/guarantee_value.yaml) |
@@ -421,13 +423,14 @@ clone is checked with `--repositories`.
 | `load_unknown_field` | a journey's load has a field the format does not declare | [load_unknown_field.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_unknown_field.load.yaml) |
 | `load_unknown_journey` | a load profile names a journey the architecture does not declare | [load_unknown_journey.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_unknown_journey.load.yaml) |
 | `load_unknown_part` | a load profile overrides a part the architecture does not declare | [load_unknown_part.load.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/load_unknown_part.load.yaml) |
-| `node_address_without_host_network` | an endpoint of kind `node_address` stands before a workload on its pod's own network, which no node address reaches | [node_address_without_host_network.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_address_without_host_network.yaml) |
+| `node_address_without_host_network` | an endpoint of visibility `node_address` stands before a workload on its pod's own network, which no node address reaches | [node_address_without_host_network.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_address_without_host_network.yaml) |
 | `node_arch_unmet` | a workload requires a CPU architecture its node pool does not have | [node_arch_unmet.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_arch_unmet.yaml) |
 | `node_pool_form` | a node pool has another form, such as an autoscaled pool that names no instance family | [node_pool_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_pool_form.yaml) |
 | `node_pool_outside_scope` | a workload names a node pool its scope does not allow | [node_pool_outside_scope.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_pool_outside_scope.yaml) |
 | `node_taint_unmet` | a workload on a tainted node pool does not tolerate the taint | [node_taint_unmet.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_taint_unmet.yaml) |
 | `package_digest_missing` | a frontend's web bundle names no sha256 digest | [package_digest_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/package_digest_missing.yaml) |
 | `parity_form` | a parity is not `{scopes, facts}` with at least two distinct scopes and one fact | [parity_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/parity_form.yaml) |
+| `part_block_removed` | a part writes `block`: a part names its `kind` alone, and the message names the kind to write | [part_block_removed.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/part_block_removed.yaml) |
 | `placement_form` | a scope placement has another form, such as both a host and a pool | [placement_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/placement_form.yaml) |
 | `port_kind_direction` | a port's kind does not fit its direction, such as an in port of a `use` kind | [port_kind_direction.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/port_kind_direction.yaml) |
 | `port_name_duplicate` | two ports of one workload have one name | [port_name_duplicate.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/port_name_duplicate.yaml) |
@@ -445,10 +448,10 @@ clone is checked with `--repositories`.
 | `single_point_of_failure` | a part whose failure fails a journey; a warning, a violation with `--strict` | [single_point_of_failure.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/single_point_of_failure.yaml) |
 | `socket_cross_scope` | a link reaches a unix socket port from outside the socket's scope | [socket_cross_scope.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/socket_cross_scope.yaml) |
 | `spread_single_instance` | a workload of one instance requires a spread | [spread_single_instance.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/spread_single_instance.yaml) |
-| `unknown_block` | a part's block is no block of the format | [unknown_block.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_block.yaml) |
+| `unknown_block` | a part's kind is no kind of the format, so it has no block | [unknown_block.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_block.yaml) |
 | `unknown_container` | an `in` or a `per` names a part that is not declared | [unknown_container.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_container.yaml) |
 | `unknown_contract` | a need or a `provides` names a contract that is neither in a pack nor named by the architecture | [unknown_contract.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_contract.yaml) |
-| `unknown_field` | a part or a link has a field its block does not declare | [unknown_field.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_field.yaml) |
+| `unknown_field` | a part or a link has a field its block or kind does not declare | [unknown_field.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_field.yaml) |
 | `unknown_link_parts` | a link names a part that is not declared | [unknown_link_parts.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_link_parts.yaml) |
 | `unknown_node_pool` | a workload names a node pool no `node_pool` part declares | [unknown_node_pool.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_node_pool.yaml) |
 | `unknown_parity_scope` | a parity names a scope no part declares | [unknown_parity_scope.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_parity_scope.yaml) |

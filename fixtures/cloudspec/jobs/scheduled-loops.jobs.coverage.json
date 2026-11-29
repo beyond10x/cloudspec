@@ -128,7 +128,7 @@
           "object": "architecture.document.parts.model",
           "status": "mapped",
           "to": "parts.model",
-          "note": "an external dependency: never deployed, keeps its block",
+          "note": "an external dependency: never deployed, keeps the block of its source as its kind",
           "placement": "kept"
         },
         {

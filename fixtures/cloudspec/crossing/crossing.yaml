@@ -1,4 +1,4 @@
-format: cloudspec-architecture/1
+format: cloudspec-architecture/2
 architecture: search
 summary: A front unit that a user queries and that looks up an index unit over http; the front also sends metrics to one named destination.
 source:
@@ -7,13 +7,12 @@ source:
   path: architecture.document
 parts:
   pair:
-    block: scope
+    kind: scope
     source:
       format: agenticspec-deployment/1
       digest: sha256:c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2
       path: binding.name
   front:
-    block: workloads
     kind: service
     in: pair
     replicas: 2
@@ -37,7 +36,6 @@ parts:
       digest: sha256:c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2
       path: units.front
   index:
-    block: workloads
     kind: service
     in: pair
     replicas: 1
@@ -60,7 +58,6 @@ parts:
       digest: sha256:c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2
       path: units.index
   user:
-    block: actors
     kind: human
     external: true
     reach:

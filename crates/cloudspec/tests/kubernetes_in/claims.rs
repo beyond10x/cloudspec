@@ -104,7 +104,7 @@ fn a_volume_in_a_workload_comes_back_in_that_workload() {
     ]);
     let (a, _) = translated(&out, "claims-round-trip-back");
     let v = &a["parts"]["journal-state"];
-    assert_eq!(v["block"], y("resources"), "{v:?}");
+    assert_eq!(v["kind"], y("volume"), "{v:?}");
     assert_eq!(v["in"], y("journal"), "{v:?}");
     assert_eq!(v["mount"], y("/var/lib/journal"), "{v:?}");
     assert_eq!(v["size"], y("1Gi"), "{v:?}");

@@ -47,7 +47,7 @@ new code is written before the specification of what it implements.
   weft's `tools/sim`, with its history). Root `Cargo.toml` is the workspace of `crates/*`;
   `task check:rust` tests every crate.
 - `crates/cloudspec/`: the `cloudspec` CLI, a first slice: `translate agenticspec` (an
-  `agenticspec-deployment/1` bundle to a `cloudspec-architecture/1` document), `translate
+  `agenticspec-deployment/1` bundle to a `cloudspec-architecture/2` document), `translate
   kubernetes` (a directory of rendered manifests, a Helm chart rendered before and never by a
   test, to the same; `src/translate/kubernetes.rs`, `docs/layers.md` § Rendered Kubernetes
   manifests), `generate kubernetes`
@@ -100,11 +100,11 @@ new code is written before the specification of what it implements.
   The `cloud.*` rows are `status: simulated`: `cloudspec simulate` computes them. One row per
   rule of the check, its name as `id`, is `status: checked`: the counts of `check --json`. A test
   fails when a KPI either command reports has no row with a direction (`tests/kpis/`).
-- `architectures/` (`cloudspec-architecture/1`): the hand-written architectures, composed
-  documents (`parts`, `links`, `border`, containment by `in` or `per`), one per file,
-  `architectures/<name>.yaml` (`minimal.yaml` is the valid example the broken ones are made
-  from). metaspec reads a pack by this layout, so a change of a path here is a change for
-  metaspec too. The `--binding` file of one beside it as `<name>.binding.yaml`; a contract document one
+- `architectures/` (`cloudspec-architecture/2`): the hand-written architectures, composed
+  documents (`parts`, each naming its `kind` alone, its block worked out from the kind; `links`,
+  `border`, containment by `in` or `per`), one per file, `architectures/<name>.yaml`
+  (`minimal.yaml` is the valid example the broken ones are made from). metaspec reads a pack by
+  this layout, so a change of a path here is a change for metaspec too. The `--binding` file of one beside it as `<name>.binding.yaml`; a contract document one
   names by a relative `from` beside it as `<contract>.contract.yaml`; a load profile
   (`cloudspec-load/1`, `cloudspec check --load`, `cloudspec simulate`) beside it as
   `<name>.load.yaml`; without `run` a profile runs 300 s with a warm-up of 30 s.

@@ -25,6 +25,7 @@
 use serde_norway::Value;
 
 use super::Checker;
+use crate::arch::format::block_of;
 use crate::yaml::{entries, seq, str_at};
 
 /// The kind these rules are for.
@@ -39,7 +40,7 @@ const FORM: &str = "{repository, ref, path, domain | system}";
 
 /// Whether a part is a deployed workload of kind `ess_system`.
 pub fn is(p: &Value) -> bool {
-    str_at(p, &["block"]) == Some("workloads")
+    block_of(p) == Some("workloads")
         && str_at(p, &["kind"]) == Some(KIND)
         && p.get("external").and_then(Value::as_bool) != Some(true)
 }

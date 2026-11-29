@@ -350,7 +350,7 @@
           "object": "architecture.document.parts.model",
           "status": "mapped",
           "to": "parts.model",
-          "note": "an external dependency: never deployed, keeps its block",
+          "note": "an external dependency: never deployed, keeps the block of its source as its kind",
           "placement": "kept"
         },
         {
@@ -850,8 +850,8 @@
       "step": "generate kubernetes",
       "status": "mapped_with_loss",
       "source": {
-        "format": "cloudspec-architecture/1",
-        "digest": "sha256:49c718157942e6efc772577c6f7bcf4d1578e09a0b056676bfb384309c556172"
+        "format": "cloudspec-architecture/2",
+        "digest": "sha256:597271e018df90e7a89096b574d814902523982ba82e3344664ec2f1b491237c"
       },
       "counts": {
         "mapped": 59,
