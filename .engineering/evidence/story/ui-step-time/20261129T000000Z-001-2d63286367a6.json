@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-29T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:ui-step-time",
+  "kind": "story",
+  "revision": 3,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "integ/60 with unit/ui-budget 903f28d (one code span per name: type pair, blocks-5 contrast nodes 3727 to 3207): check:ui step 84.5 s at load 4.85; unit runs 82.7, 95.6, 84.6 s against 91.0, 102.8 s before; integ/60 without it 121.5 s twice; 80 s target not met, rest goes to reference-pages-bounded"
+  }
+}
