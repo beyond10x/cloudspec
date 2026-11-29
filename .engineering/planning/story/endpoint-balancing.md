@@ -8,6 +8,7 @@ relations:
 - decomposes: epic:resilience-and-networking
 - serves: vision:cloudspec
 - depends_on: story:ingress-routes
+- depends_on: story:service-discovery
 scope:
 - confidence: inferred
   path: architectures/broken/balance_check_unknown.yaml
