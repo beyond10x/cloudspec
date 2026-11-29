@@ -19,7 +19,7 @@
 #
 # website/generated/ is ignored and made anew on every run; target/site/ holds the compiled
 # blocks and the page models. Needs cargo, ess (the release of blocks/ess-inputs.yaml), jq and
-# npm.
+# npm. The build fails when a file of website/build holds a machine path (/home/ or /Users/).
 #
 # Usage: scripts/site.sh [--no-build]   --no-build makes the generated files only.
 set -eu
@@ -94,6 +94,15 @@ echo "site: $(ls "$gen/blocks" | wc -l | tr -d ' ') pages of building blocks, $d
 if [ "$build" = false ]; then
   exit 0
 fi
-cd website
-npm ci
-npm run build
+(cd website && npm ci && npm run build)
+
+# The built site holds no path of the machine that built it (a home directory, an absolute path a
+# plugin option or a static directory carried into the bundle). The forge runs this same script.
+out=website/build
+for page in index.html docs/blocks.html docs/architectures.html; do
+  [ -f "$out/$page" ] || { echo "site: $out/$page was not built" >&2; exit 1; }
+done
+if grep -rIl -e '/home/' -e '/Users/' "$out"; then
+  echo "site: $out holds a machine path" >&2
+  exit 1
+fi
