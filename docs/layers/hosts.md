@@ -43,6 +43,46 @@ containers, not a host's programs; beside it, each host setting by name: `limits
 `${instance}`, `instance_no_kubernetes_form`. The systemd generator writes a unit for it
 (§ systemd units).
 
+## Programs
+
+An architecture may name no program: which binary a process runs, and the file its secrets are
+read from on one host, belong to one deployment. A deployment binding (layer 10, `--binding`)
+gives them in its target-neutral section `programs`, a map from a part name to the part's
+program:
+
+| field | what | example |
+|---|---|---|
+| `command` | the program and all its arguments, as the part's `command` | `[/usr/bin/true, --listen, '127.0.0.1:8400']` |
+| `environment_files` | optional: absolute paths of files of variable assignments read at start, each as the part's `{path}` (required); `${home}/` or `${runtime_dir}/` on a process run as `deployer` (§ Paths of the deploying user) | `[/etc/example/pool.env]` |
+
+```yaml
+binding: model-gateway-host-a
+architecture: model-gateway-host
+programs:
+  gateway:
+    command: [/usr/bin/true, --listen, '127.0.0.1:8400']
+  pool:
+    command: [/usr/bin/true, --listen, '127.0.0.1:8401']
+    environment_files: [/etc/example/pool.env]
+```
+
+`check --binding` refuses by name: a program for a part the architecture lacks
+(`binding_unknown_part`); for a part that is no process or snippet, an external part, or
+environment files for a snippet (`program_part_kind`); no command, or one that is no non-empty
+list of words (`program_command_empty`); an environment file by a relative path
+(`program_file_relative`); and a `command` or `environment_files` that the part names and the
+binding gives too (`program_given_twice`): a field comes from the architecture or from the
+binding, never from both.
+
+`generate weft --binding` and `generate systemd --binding` run that check first, then give each
+named part the binding's fields: weft receives the part with its `command` and
+`environment_files` (it reads the parts, never the binding); systemd writes them as
+`ExecStart=` and `EnvironmentFile=`. The coverage lists each such field with `source:
+binding`. A process with a command from neither is still refused (`weft_process_command`,
+`command_missing`). `generate kubernetes` does not read `programs`: it has no form for a
+process. `fixtures/weft/model-gateway-host.binding.yaml` gives `architectures/model-gateway-host.yaml`
+placeholder programs; with it `generate weft` maps every part.
+
 ## Host directories
 
 A workload of kind `service`, `agent` or `process` may mount host directories:

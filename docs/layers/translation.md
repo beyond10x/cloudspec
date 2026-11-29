@@ -13,7 +13,7 @@ format `cloudspec-weft-submission/1`:
 | member | what |
 |---|---|
 | `format` | `cloudspec-weft-submission/1` |
-| `architecture` | the `cloudspec-architecture/2` document, unchanged, as JSON (a bundle is translated first) |
+| `architecture` | the `cloudspec-architecture/2` document as JSON (a bundle is translated first), with the `command` and `environment_files` the binding's `programs` gives a part (`docs/layers/hosts.md` § Programs); otherwise unchanged |
 | `binding` | the binding document as JSON (`--binding`, with a bundle's `runtimes.<role>`), else `null` |
 | `coverage` | the `cloudspec-coverage/1` report: the translation step of a bundle, then `generate weft` |
 | `digests` | `{architecture, binding}`: `sha256:<hex>` of the canonical JSON of each member, `null` included |

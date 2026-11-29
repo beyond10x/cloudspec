@@ -145,7 +145,7 @@ work on either side (`vision.md` § 15).
 - The coverage report, format `cloudspec-coverage/1` (`crates/cloudspec/src/cover.rs`):
   `{format, steps}`, one step per translation or generation, `{step, status, source: {format,
   digest}, counts: {mapped, mapped_with_loss, refused}, entries}`. Each entry is `{object,
-  status, to?, rule?, note, port?, placement?, unit?}`: `status` is `mapped`, `mapped_with_loss` or
+  status, to?, rule?, note, port?, placement?, unit?, source?}`: `status` is `mapped`, `mapped_with_loss` or
   `refused` (with its `rule`); `to` names what the object became. A refused entry of rule
   `port_not_served` names the runtime port in `port` (§ Derived runtime ports). An entry whose `object` is a
   source part of a bundle (`architecture.document.parts.<id>`) and that is not refused carries
@@ -155,7 +155,10 @@ work on either side (`vision.md` § 15).
   - `kept`: the part is written under its own id (`to` is `parts.<id>`): the part a unit is
     named after, now its workload, an external part, a volume.
 
-  No other entry carries `placement` or `unit`. The fields `placement`, `unit` and `port` are additive within
+  No other entry carries `placement` or `unit`. An entry of a field a binding's `programs` gave
+  a part (`parts.<part>.command`, `parts.<part>.environment_files[<i>]`, `docs/layers/hosts.md`
+  § Programs) carries `source: binding`; no other entry carries `source`. The fields
+  `placement`, `unit`, `port` and `source` are additive within
   `cloudspec-coverage/1`: no reader of the format in this repository refuses a field it does not
   know (`check kubernetes` and `render` read the report as untyped JSON and check `format`
   alone), so a reader of the earlier entries reads the same report.
