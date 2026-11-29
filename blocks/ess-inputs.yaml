@@ -116,4 +116,5 @@ scenarios:
   - scenarios/credentials-step-binds-opened-session.yaml
   - scenarios/credentials-step-holds-opened-session.yaml
   - scenarios/infrastructure-machine-failed-refuses-scale.yaml
+  - scenarios/infrastructure-machine-failed-keeps-scale-down.yaml
   - scenarios/credentials-expire-step-bound-session.yaml
