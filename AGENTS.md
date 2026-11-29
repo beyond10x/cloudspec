@@ -294,7 +294,10 @@ any other author.
   runs `task check` unless every changed file is planning, prose or a docs-site source:
   `.engineering/`, `*.md` outside `scripts/`, `website/`) and `site`
   (`.github/workflows/pages.yml` builds the site when a changed file is `docs/*.md`,
-  `docs/layers/*.md`, `README.md`, `website/` or `pages.yml`).
+  `docs/layers/*.md`, `README.md`, `website/`, `pages.yml` or `scripts/site.sh`, or a source of
+  what the site generates: `blocks/`, `contracts/`, `architectures/` but `broken/`,
+  `crates/cloudspec/format/format.json`, `crates/cloudspec/src/reference.rs` or
+  `crates/cloudspec/src/render/`).
   `scripts/test-ci-paths.sh` (`task check:ci-paths`) holds a case for each side of both; a new
   source of the site goes into the list with a case.
 

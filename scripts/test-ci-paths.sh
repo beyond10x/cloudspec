@@ -1,6 +1,8 @@
 #!/bin/sh
 # Both sides of each answer of scripts/ci-paths.sh: lists that run the gate and lists that skip
-# it, lists that build the documentation site and lists that do not.
+# it, lists that build the documentation site and lists that do not. The site is built from the
+# pages and from what it generates: the block reference (blocks/, contracts/, format.json, the
+# generator) and the rendered architectures (architectures/ but broken/, the renderer).
 here=$(dirname "$0")
 fail=0
 cases=0
@@ -35,10 +37,18 @@ expect true false .config/nextest.toml
 expect true false Taskfile.yml
 expect true false .github/workflows/gate.yml
 expect true false scripts/ci-paths.sh
-expect true false blocks/ess-inputs.yaml
+expect true true blocks/ess-inputs.yaml
 expect true false README.md.orig
 expect true false scripts/fixtures/links/valid/tree/docs/a.md
-expect true false architectures/minimal.yaml
+expect true true architectures/minimal.yaml
+expect true true architectures/l4-media.binding.yaml
+expect true false architectures/broken/unknown_block.yaml
+expect true true contracts/core/queue.yaml
+expect true true crates/cloudspec/format/format.json
+expect true true crates/cloudspec/src/reference.rs
+expect true true crates/cloudspec/src/render/page.rs
+expect true false crates/cloudspec/src/render.rs.orig
+expect true true scripts/site.sh
 expect true true docs/vision.md crates/cloudspec-sim/src/page.html
 expect true true website/docusaurus.config.ts crates/cloudspec/src/main.rs
 expect true true .github/workflows/pages.yml
