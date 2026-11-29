@@ -471,6 +471,79 @@ fn a_route_figure_is_compared_once_simulate_reports_per_route() {
     assert_eq!(doc["counts"]["not_comparable"], 2, "{doc:#}");
 }
 
+/// The route KPIs of the catalogue (`cloud.route_*`) are bound and measured per route, and
+/// compared with the `per_route` of the answer simulate prints for a profile with requests:
+/// `fixtures/simulate/golden/routes.json`, the answer at seed 1 of `fixtures/simulate/routes.yaml`.
+#[test]
+fn a_route_kpi_of_the_catalogue_is_checked_and_compared_with_simulates_per_route() {
+    let (bound, measured) = ("route-binding", "route-snapshot");
+    let binding = written(
+        bound,
+        "binding.yaml",
+        "format: cloudspec-kpi-binding/1\n\
+         architecture: routes\n\
+         routes:\n\
+         \x20 web-app:\n\
+         \x20   cloud.route_latency_p99_ms:\n\
+         \x20     query: 'quantile(0.99, rate(request_seconds{route=\"/\"}[5m])) * 1000'\n\
+         \x20     language: example-ql\n\
+         \x20 backend:\n\
+         \x20   cloud.route_rate_rps:\n\
+         \x20     query: 'sum(rate(requests{route=\"/backend\"}[5m]))'\n\
+         \x20     language: example-ql\n",
+    );
+    let snapshot = written(
+        measured,
+        "snapshot.yaml",
+        "format: cloudspec-measured/1\n\
+         architecture: routes\n\
+         environment: staging\n\
+         binding: binding.yaml\n\
+         load: ../../../simulate/routes.load.yaml\n\
+         read_at: '2026-11-21T08:15:00Z'\n\
+         window: {start: '2026-11-20T17:00:00Z', end: '2026-11-20T18:00:00Z', length_s: 3600}\n\
+         routes:\n\
+         \x20 web-app:\n\
+         \x20   figures:\n\
+         \x20     cloud.route_latency_p99_ms: {measured: true, value: 16, unit: milliseconds}\n\
+         \x20 backend:\n\
+         \x20   figures:\n\
+         \x20     cloud.route_rate_rps: {measured: true, value: 20.0, unit: requests_per_second}\n",
+    );
+    let (code, reports) = check(&[binding, snapshot.clone()]);
+    assert_eq!(code, Some(0), "{reports:#?}");
+    for r in &reports {
+        assert_eq!(r["valid"], true, "{r:#}");
+        assert_eq!(rules(r), Vec::<String>::new(), "{r:#}");
+        assert_eq!(r["kpis"]["kpi_unknown"], 0, "{r:#}");
+        assert_eq!(r["kpis"]["kpi_unit_mismatch"], 0, "{r:#}");
+    }
+    let s = fx("simulate/golden/routes.json");
+    let (code, doc) = compare_json(&["--measured", &snapshot, "--simulated", &s]);
+    assert_eq!(code, Some(0), "{doc:#}");
+    let e = entry(
+        &doc,
+        "routes",
+        Some("web-app"),
+        "cloud.route_latency_p99_ms",
+    );
+    assert_eq!(e["verdict"], "within", "{e:#}");
+    assert_eq!(e["unit"], "milliseconds");
+    assert_eq!(num(e, "measured"), 16.0);
+    assert_eq!(num(e, "simulated"), 15.0);
+    assert_eq!(num(e, "difference"), -1.0);
+    let e = entry(&doc, "routes", Some("backend"), "cloud.route_rate_rps");
+    assert_eq!(e["verdict"], "within", "{e:#}");
+    assert_eq!(num(e, "simulated"), 20.188889);
+    assert_eq!(
+        verdicts(&doc),
+        [
+            v3("routes.backend", "cloud.route_rate_rps", "within"),
+            v3("routes.web-app", "cloud.route_latency_p99_ms", "within"),
+        ]
+    );
+}
+
 #[test]
 fn the_json_answer_is_a_cloudspec_compare_document() {
     let (m, s) = (fx(SNAPSHOT), fx(SIMULATED));
