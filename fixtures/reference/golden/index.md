@@ -3,7 +3,7 @@ title: "Building blocks"
 sidebar_label: "Building blocks"
 sidebar_position: 0
 slug: "/blocks"
-lede: "Every block of blocks/ and every contract of contracts/, one page per layer, generated from the compiled blocks."
+lede: "Every block of blocks/ and every contract of contracts/, one page per layer and more for a large one, generated from the compiled blocks."
 ---
 
 # Building blocks

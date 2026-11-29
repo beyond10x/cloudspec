@@ -12,10 +12,13 @@ const generated = path.join(path.dirname(fileURLToPath(import.meta.url)), 'gener
 if (!fs.existsSync(path.join(generated, 'blocks', 'index.md'))) {
   throw new Error('website/generated/ is missing: build the site with task site (scripts/site.sh)');
 }
+// A layer too large for one page has more (5-workloads, 5-workloads-2): they follow its first page
+// in order, by the part number at the end of the file name.
+const part = (file: string) => parseInt(/-([0-9]+)\.md$/.exec(file)?.[1] ?? '1', 10);
 const layerPages = fs
   .readdirSync(path.join(generated, 'blocks'))
   .filter((file) => /^[0-9]+-.*\.md$/.test(file))
-  .sort((a, b) => parseInt(a, 10) - parseInt(b, 10))
+  .sort((a, b) => parseInt(a, 10) - parseInt(b, 10) || part(a) - part(b))
   .map((file) => `website/generated/blocks/${file.replace(/\.md$/, '')}`);
 
 /**

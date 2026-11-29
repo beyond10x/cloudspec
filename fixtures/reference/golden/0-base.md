@@ -20,5 +20,5 @@ Identifiers of the entities of the demo system.
 
 | type | definition |
 |---|---|
-| `shared.PoolId` | newtype of `uuid` |
+| `PoolId` | newtype of `uuid` |
 

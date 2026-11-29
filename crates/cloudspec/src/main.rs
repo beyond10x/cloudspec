@@ -198,7 +198,7 @@ const USAGE: &str = "usage:
       [--seed <n>] [--json]
   cloudspec ports [--json] [--binding <file>] <bundle-or-architecture>
   cloudspec format --ir <blocks-ir.json> --table <table.yaml> --ports <ports.yaml> --out <format.json>
-  cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json> --out <dir> [--source-base <url>]";
+  cloudspec reference --ir <blocks-ir.json> --blocks <dir> --contracts <dir> --format <format.json> --out <dir> [--source-base <url>] [--page-bound <elements>]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();

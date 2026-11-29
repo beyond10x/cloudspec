@@ -737,11 +737,12 @@ test('UXF-024 a check reads the hydrated page on a CPU 8 times slower: UXF-009 o
 // UXF-025: the "Secrets" link of the index of Building blocks opens its page with the heading Secrets
 // in view at 1440x900. It landed scrolled past it: Docusaurus scrolled the heading into view, then
 // website/src/table-fit.ts fitted the tables above it, the page grew 2258 px shorter and the heading
-// lay 583 px above the screen.
+// lay 583 px above the screen. Secrets is the last block of layer 6, so it lies on whichever page of
+// the layer comes last (6-platform, 6-platform-2, ...), below the tables of the blocks before it.
 test('UXF-025 the Secrets link on /cloudspec/docs/blocks lands with #secrets in view at 1440x900', async ({ browser }) => {
   const page = await open(browser, '/cloudspec/docs/blocks', 1440, 900);
-  await page.locator('.markdown a[href$="6-platform#secrets"]').first().click();
-  await page.waitForURL(/6-platform#secrets$/);
+  await page.locator('.markdown a[href*="/6-platform"][href$="#secrets"]').first().click();
+  await page.waitForURL(/\/6-platform(-[0-9]+)?#secrets$/);
   await page.waitForTimeout(adapter.settleMs);
   await loadFrames(page);
   const at = await page.evaluate(() => {
