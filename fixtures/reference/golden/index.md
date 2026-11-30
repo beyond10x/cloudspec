@@ -8,7 +8,7 @@ lede: "Every block of blocks/ and every contract of contracts/, one page per lay
 
 # Building blocks
 
-Each block with the kinds a part of an architecture names it by, its entities with their fields and lifecycles, its commands with the actors that may run them and their outcomes, its events, types and views; each contract with every field of its document: its operations, refusals, guarantees and KPIs, and the probes, trusted caller, event delivery and durable state it states. `task site` writes them with `cloudspec reference` from the output of `ess specify compile`, the contract documents and `crates/cloudspec/format/format.json`, so they never disagree with `blocks/`.
+Each block with the kinds a part of an architecture names it by, its entities with their fields and lifecycles, its commands with the actors that may run them and their outcomes, its events, types and views; each contract with its operations, guarantees and KPIs, and the probes and trusted caller it states. `task site` writes them with `cloudspec reference` from the output of `ess specify compile`, the contract documents and `crates/cloudspec/format/format.json`, so they never disagree with `blocks/`.
 
 | layer | blocks |
 |---|---|
