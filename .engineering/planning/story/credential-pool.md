@@ -2,11 +2,15 @@
 format: aep.planning-md/3
 id: story:credential-pool
 kind: story
-status: draft
+status: implemented
 title: A service reached with many credentials is one instance with a credential pool
 relations:
 - serves: vision:cloudspec
-revision: 7
+revision: 10
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-30T13:30:42Z", actor: "human:operator", revision: 8}
+- {from: "proposed", to: "active", at: "2026-11-30T13:30:42Z", actor: "human:operator", revision: 9}
+- {from: "active", to: "implemented", at: "2026-11-30T13:30:42Z", actor: "human:operator", revision: 10, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Outcome
 

@@ -6,6 +6,7 @@ status: implemented
 title: Telemetry declarations in the format and the check
 relations:
 - serves: vision:cloudspec
+- supersedes: story:observability-in-architecture
 revision: 4
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-29T11:56:05Z", actor: "human:operator", revision: 2}

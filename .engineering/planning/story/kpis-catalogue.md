@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:kpis-catalogue
 kind: story
-status: draft
+status: implemented
 title: kpis/catalogue.yaml with the KPIs of every contract, and a check of its form
 relations:
 - serves: vision:cloudspec
@@ -18,7 +18,11 @@ scope:
   path: scripts/check-kpis.sh
 - confidence: inferred
   path: scripts/fixtures/kpis
-revision: 2
+revision: 5
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-30T13:30:42Z", actor: "human:operator", revision: 3}
+- {from: "proposed", to: "active", at: "2026-11-30T13:30:43Z", actor: "human:operator", revision: 4}
+- {from: "active", to: "implemented", at: "2026-11-30T13:30:43Z", actor: "human:operator", revision: 5, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 

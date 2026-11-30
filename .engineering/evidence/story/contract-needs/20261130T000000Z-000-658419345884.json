@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-30T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:contract-needs",
+  "kind": "story",
+  "revision": 5,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "task check 830, check:spec 296, check:ui 257 on integ/80: tests/contracts/mod.rs:77,1561,1589,1621,1633,1748"
+  }
+}

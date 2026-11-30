@@ -7,6 +7,7 @@ title: A unit's shared volume claim becomes a mounted volume, no claim dropped
 relations:
 - decomposes: epic:translation
 - serves: vision:cloudspec
+- supersedes: story:shared-volume
 revision: 4
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-28T19:56:05Z", actor: "human:operator", revision: 2}

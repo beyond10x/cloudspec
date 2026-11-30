@@ -8,6 +8,7 @@ relations:
 - decomposes: epic:load-model
 - serves: vision:cloudspec
 - depends_on: story:load-profile-format
+- supersedes: story:cloudspec-simulate
 revision: 4
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-28T19:56:04Z", actor: "human:operator", revision: 2}

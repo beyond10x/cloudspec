@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:contract-needs
 kind: story
-status: draft
+status: implemented
 title: 'Contract needs: a part needs a contract, with engine constraints and a guarantee floor, kept by every translator'
 relations:
 - serves: vision:cloudspec
@@ -22,7 +22,11 @@ scope:
   path: blocks/system.yaml
 - confidence: inferred
   path: crates/cloudspec
-revision: 2
+revision: 6
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-30T13:30:41Z", actor: "human:operator", revision: 4}
+- {from: "proposed", to: "active", at: "2026-11-30T13:30:41Z", actor: "human:operator", revision: 5}
+- {from: "active", to: "implemented", at: "2026-11-30T13:30:41Z", actor: "human:operator", revision: 6, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 
@@ -46,7 +50,7 @@ what plays it.
 - Consumers: `story:translate-in-agenticspec` writes a need for each `store` unit (its kind's
   contract) and for each event channel (`queue`, or `pubsub` when it fans out), with the
   constraints and floor the bundle declares and no binding. `story:translate-in-helm` keeps every
-  need it writes unchanged; a chart that deploys an engine itself (a Valkey StatefulSet) yields a
+  need it writes unchanged; a chart that deploys an engine itself (a key-value engine's StatefulSet) yields a
   workload, not a need. Admission and binding of needs: `story:admission-contract-needs`.
 
 ## Scope
@@ -71,7 +75,7 @@ what plays it.
   exits 0, and `ess specify compile --path blocks --format json` lists `cloud.contract_need` with
   the fields contract, engines required, engines refused and floor, and lists the guarantee values
   of each existing contract in order.
-- An example architecture with a `key_value_store` need (`engines: {refused: [memcached]}`,
+- An example architecture with a `key_value_store` need (`engines: {refused: [engine-b]}`,
   `floor: {durability: zone}`) linked to a service part gives `"valid": true` from
   `cloudspec check --json`.
 - Each of these gives `"valid": false` with one violation of its own rule, whose message names the
@@ -82,3 +86,16 @@ what plays it.
   architecture holds the same contract, constraints and floor byte for byte, and no binding.
 - The test step stays within 60 s per test and 120 s for the step; a pool job over 10 minutes is
   killed.
+
+## Settled 2026-11-30
+
+Contract needs moved from ESS blocks to the contract documents of `contracts/` (story
+contract-documents), so the first acceptance line reads against them: every contract document is
+valid and lists the values of a shared guarantee weakest first (`tests/contracts/mod.rs:77`,
+`:1561`, `:1589`). The example need passes (`:1621`); each fault is refused by its own rule naming
+the part and the item (`:1633`, `:1748`): `guarantee_unknown`, `guarantee_value`,
+`need_engine_conflict` (new), `unknown_contract`, `unknown_block`.
+
+Not met here: the translator line. No inbound source format carries engine constraints or a
+floor, so nothing can pass them through; story translator-keeps-need-constraints holds it until
+a source does.

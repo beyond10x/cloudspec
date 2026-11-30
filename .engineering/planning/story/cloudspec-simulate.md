@@ -2,12 +2,14 @@
 format: aep.planning-md/3
 id: story:cloudspec-simulate
 kind: story
-status: draft
+status: archived
 title: cloudspec simulate answers KPI values for metaspec's search
 relations:
 - decomposes: epic:simulation-and-search
 - serves: vision:cloudspec
-revision: 2
+revision: 3
+transitions:
+- {from: "draft", to: "archived", at: "2026-11-30T13:30:43Z", actor: "human:operator", revision: 3}
 ---
 ## Epic
 

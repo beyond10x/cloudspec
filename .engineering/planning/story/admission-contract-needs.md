@@ -20,7 +20,7 @@ scope:
   path: blocks/8-services/services.yaml
 - confidence: inferred
   path: crates
-revision: 2
+revision: 3
 ---
 ## Epic
 
@@ -50,16 +50,16 @@ engine or service the runtime holds, or the deployment is refused before anythin
 
 ## Acceptance
 
-Given an example architecture with a `key_value_store` need on part `cache` (refusing `memcached`,
+Given an example architecture with a `key_value_store` need on part `cache` (refusing `engine-b`,
 floor durability `zone`) and a `pubsub` need on part `events`, used by a service part `api`, and a
-runtime that holds two engines for `key_value_store` (`valkey` meeting durability `zone`,
-`memcached` meeting `none`) and one for `pubsub`:
+runtime that holds two engines for `key_value_store` (`engine-a` meeting durability `zone`,
+`engine-b` meeting `none`) and one for `pubsub`:
 
-- a binding of `cache` to `valkey` and `events` to the `pubsub` engine admits with a plan that
+- a binding of `cache` to `engine-a` and `events` to the `pubsub` engine admits with a plan that
   lists both needs and the engine of each;
 - a binding without an entry for `events` is refused with `unbound_need` naming the contract
   `pubsub`, the need `events` and the part `api` that uses it;
-- a binding of `cache` to `memcached` is refused with `engine_refused` naming the engine and the
+- a binding of `cache` to `engine-b` is refused with `engine_refused` naming the engine and the
   need, and also with `below_floor` naming the guarantee `durability`, the floor `zone` and the
   value met `none`;
 - a binding of `cache` to an offering that meets durability `region` admits;

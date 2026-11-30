@@ -7,7 +7,7 @@ title: Hubs as badges, views by what links carry
 relations:
 - decomposes: epic:studio
 - serves: vision:cloudspec
-revision: 2
+revision: 3
 transitions:
 - {from: "draft", to: "archived", at: "2026-11-28T13:54:57Z", actor: "human:operator", revision: 2}
 ---
@@ -24,6 +24,6 @@ Decomposes `epic:studio`: an architecture with a few hubs and hundreds of links 
 ## Acceptance
 
 - V1 hubs: a part with in-degree at or over a bound (default 6, `render html --hub <n>`) or marked `shared: true` is drawn once in its band; links into it become a badge on each caller (`uses: a, b, c`) and stay rows of the Links panel with `drawn: hub`; `--hub 0` draws every link.
-- V2 views by carries: `render html --view calls | data | messaging | media | external | all` (default all) keeps the links of one class (calls: http, grpc, websocket; data: record_store, key_value_store, stream, graph_store, semantic_store, artifact_store; messaging: queue, pubsub, nats, amqp, mqtt, kafka; media: sip, rtp; external: links to an external actor) and the parts they touch; one page per view with `--views` writing all into a directory with an index page.
+- V2 views by carries: `render html --view calls | data | messaging | media | external | all` (default all) keeps the links of one class (calls: http, grpc, websocket; data: record_store, key_value_store, stream, graph_store, semantic_store, artifact_store; messaging: queue, pubsub, amqp, mqtt, the messaging engine protocols; media: sip, rtp; external: links to an external actor) and the parts they touch; one page per view with `--views` writing all into a directory with an index page.
 - V3, W and V4 use the renderer's forms once agenticspec ships them, and the pin moves; until then the page says which are missing.
 - A neutral fixture with 3 hubs (in-degree 8, 10, 12) and 60 links pins: drawn edges with `--hub 6` at most 40 % of the links, badges on every caller of a hub, the Links panel complete; each view keeps only its class.

@@ -7,6 +7,8 @@ title: Contract documents a repository hosts, named by an architecture, provided
 relations:
 - decomposes: epic:service-contracts
 - serves: vision:cloudspec
+- supersedes: story:blocks-skeleton
+- supersedes: story:engine-workload-realizes-contract
 revision: 4
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-28T10:39:48Z", actor: "human:operator", revision: 2}

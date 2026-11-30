@@ -7,6 +7,7 @@ title: 'A host process workload: kind process, shape daemon, isolation none, rel
 relations:
 - decomposes: epic:building-blocks
 - serves: vision:cloudspec
+- supersedes: story:workload-shape-per-node
 revision: 5
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-28T09:56:26Z", actor: "human:operator", revision: 3}

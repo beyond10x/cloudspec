@@ -2,12 +2,14 @@
 format: aep.planning-md/3
 id: story:engine-workload-realizes-contract
 kind: story
-status: draft
+status: archived
 title: A workload that realizes a contract (self-hosted engine)
 relations:
 - decomposes: epic:service-contracts
 - serves: vision:cloudspec
-revision: 2
+revision: 3
+transitions:
+- {from: "draft", to: "archived", at: "2026-11-30T13:30:44Z", actor: "human:operator", revision: 3}
 ---
 ## Epic
 

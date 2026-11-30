@@ -2,13 +2,17 @@
 format: aep.planning-md/3
 id: story:accepted-kinds-and-roles
 kind: story
-status: draft
+status: implemented
 title: A published list of accepted workload kinds, shapes and roles, per source with refusal names; scope as the target boundary
 relations:
 - decomposes: epic:translation
 - serves: vision:cloudspec
 - depends_on: story:translate-in-helm
-revision: 3
+revision: 6
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-30T13:30:42Z", actor: "human:operator", revision: 4}
+- {from: "proposed", to: "active", at: "2026-11-30T13:30:42Z", actor: "human:operator", revision: 5}
+- {from: "active", to: "implemented", at: "2026-11-30T13:30:42Z", actor: "human:operator", revision: 6, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 

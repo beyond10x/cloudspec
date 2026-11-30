@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:endpoint-names
 kind: story
-status: draft
+status: archived
 title: An endpoint names its host; the kubernetes target serves dns; the endpoint concept named once
 relations:
 - decomposes: epic:resilience-and-networking
@@ -41,7 +41,9 @@ scope:
   path: fixtures/kubernetes/endpoint-host
 - confidence: inferred
   path: fixtures/ports
-revision: 2
+revision: 3
+transitions:
+- {from: "draft", to: "archived", at: "2026-11-30T13:30:44Z", actor: "human:operator", revision: 3}
 ---
 ## Epic
 
