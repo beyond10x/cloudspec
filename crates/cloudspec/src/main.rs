@@ -151,8 +151,9 @@
 //! (`arch::apply_programs`, `docs/layers/hosts.md` § Programs). The accepted
 //! kinds and roles are `translation/accepts.yaml`, compiled in.
 //!
-//! Coverage (`cloudspec-coverage/1`): every object of the input mapped, mapped with loss or
-//! refused by rule; a refused object stops the run with exit 1. The output is deterministic: the
+//! Coverage (`cloudspec-coverage/1`): every object of the input mapped, mapped with loss,
+//! refused by rule or not expressed (left out with its reason, the run going on); a refused
+//! object stops the run with exit 1. The output is deterministic: the
 //! same input gives the same bytes. `generate kubernetes` and `generate systemd` write it at
 //! `--coverage`, else beside the output directory as `<dir>.coverage.json`, and `check kubernetes`
 //! reads it there: `kubectl apply -f <dir>` applies every file of the directory. Beside it as

@@ -40,7 +40,7 @@ parts:
     kind: agent
     role: assistant
     in: sandbox
-    package: shop-agent
+    package: {agent: {digest: "sha256:4444444444444444444444444444444444444444444444444444444444444444"}, runtime: {image: "registry.example/agent-runtime@sha256:5555555555555555555555555555555555555555555555555555555555555555"}}
     replicas:
       value: 1
       vary: [1, 4]

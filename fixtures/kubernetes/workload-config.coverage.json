@@ -6,7 +6,7 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/2",
-        "digest": "sha256:3af01dbfb63b24696e18cd95d34f50e64b69dbaa89451d7a79648f075cbeef2e"
+        "digest": "sha256:102631473d6a85d0f7b92dbd79d137481be86ee1b762e285238871c6c3a67585"
       },
       "counts": {
         "mapped": 33,
@@ -156,7 +156,7 @@
           "object": "parts.assistant.package.agent",
           "status": "mapped",
           "to": "ConfigMap shop/assistant-agent",
-          "note": "the agent document's exact bytes (218, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
+          "note": "the agent document's exact bytes (197, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
         },
         {
           "object": "parts.assistant.environment.MODEL_KEY",

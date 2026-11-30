@@ -1,7 +1,12 @@
 //! The coverage report (`cloudspec-coverage/1`): one step per translation or generation, every
-//! object of the step's input listed as mapped, mapped with loss (the loss named) or refused (the
-//! rule named). A refused object stops the run. Each step has a `status`, the worst of its
-//! entries: `refused`, else `mapped_with_loss`, else `mapped`.
+//! object of the step's input listed as mapped, mapped with loss (the loss named), refused (the
+//! rule named) or not expressed (the reason named, and the gap that will express it when one is
+//! known). A refused object stops the run. A not expressed object is one the source holds and
+//! cloudspec does not express yet: it is left out, the rest is written, and the run goes on
+//! (`story:coverage-not-expressed`). Each step has a `status`, the worst of its entries:
+//! `refused`, else `mapped_with_loss`, else `mapped`; a not expressed entry counts as a loss
+//! there, so a step's status keeps its three values, and `counts.not_expressed` (absent when 0)
+//! counts it apart. Both are additive within `cloudspec-coverage/1` (`docs/layers.md` § Layout).
 //!
 //! An entry whose `object` is a source part of a bundle (`architecture.document.parts.<id>`, or
 //! `nested.<digest>.document.parts.<part>` for a part of a nested document) and that is not
@@ -45,13 +50,27 @@ pub enum Placement {
     Nested { digest: String },
 }
 
-/// Ordered from best to worst, so a step's status is the maximum of its entries'.
+/// Ordered from best to worst, so a step's status is the maximum of its entries' (each read
+/// through [`Status::in_step`]).
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
     Mapped,
     MappedWithLoss,
+    /// Left out: the source holds it and cloudspec does not express it yet. Never a step's
+    /// status: in a step it is a loss.
+    NotExpressed,
     Refused,
+}
+
+impl Status {
+    /// What an entry of this status makes its step: a not expressed entry a loss.
+    fn in_step(self) -> Status {
+        match self {
+            Status::NotExpressed => Status::MappedWithLoss,
+            s => s,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -62,6 +81,12 @@ pub struct Entry {
     pub to: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rule: Option<String>,
+    /// `not_expressed`: why cloudspec does not express the object yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// `not_expressed`: the id of the gap that will express it, when one is known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gap: Option<String>,
     pub note: String,
     /// `port_not_served`: the runtime port the object needs and the target does not serve.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -96,6 +121,13 @@ pub struct Counts {
     pub mapped: usize,
     pub mapped_with_loss: usize,
     pub refused: usize,
+    /// Absent when 0, so a report without such an entry keeps its bytes.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub not_expressed: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 #[derive(Serialize)]
@@ -132,14 +164,17 @@ impl Step {
         match status {
             Status::Mapped => self.counts.mapped += 1,
             Status::MappedWithLoss => self.counts.mapped_with_loss += 1,
+            Status::NotExpressed => self.counts.not_expressed += 1,
             Status::Refused => self.counts.refused += 1,
         }
-        self.status = self.status.max(status);
+        self.status = self.status.max(status.in_step());
         self.entries.push(Entry {
             object: object.into(),
             status,
             to: to.map(Into::into),
             rule: rule.map(Into::into),
+            reason: None,
+            gap: None,
             note: note.into(),
             port: None,
             placement: None,
@@ -162,11 +197,9 @@ impl Step {
             let Some((part, field)) = o.rsplit_once('.') else {
                 continue;
             };
-            let Some(mut at) = self
-                .entries
-                .iter()
-                .position(|e| e.object == part && e.status != Status::Refused)
-            else {
+            let Some(mut at) = self.entries.iter().position(|e| {
+                e.object == part && !matches!(e.status, Status::Refused | Status::NotExpressed)
+            }) else {
                 continue;
             };
             at += 1;
@@ -185,6 +218,8 @@ impl Step {
                     status: Status::Mapped,
                     to: None,
                     rule: None,
+                    reason: None,
+                    gap: None,
                     note: format!("given by the binding (programs.{program}.{field})"),
                     port: None,
                     placement: None,
@@ -222,6 +257,17 @@ impl Step {
 
     pub fn refuse(&mut self, object: &str, rule: &str, note: &str) {
         self.push(object, Status::Refused, None, Some(rule), note);
+    }
+
+    /// `object` is left out: the source holds it and cloudspec does not express it yet
+    /// (`reason`; `gap`, the id of the gap that will express it, when one is known). The run
+    /// goes on; the step counts it apart and takes it as a loss.
+    pub fn not_expressed(&mut self, object: &str, reason: &str, gap: Option<&str>, note: &str) {
+        self.push(object, Status::NotExpressed, None, None, note);
+        if let Some(e) = self.entries.last_mut() {
+            e.reason = Some(reason.into());
+            e.gap = gap.map(Into::into);
+        }
     }
 
     /// `port_not_served`: the object needs the runtime port `port`, which the target does not
@@ -265,7 +311,7 @@ impl Step {
     /// (`story:coverage-rename-one-entry`): a step lists each object once, so the entry the step
     /// has for it already, mapped or mapped with loss, becomes mapped with loss, maps to `to`,
     /// carries `renamed` and has `note` after its own. With no entry yet, one is pushed. A
-    /// refused entry is left as it is. The index of the entry, `None` when it is refused.
+    /// refused or not expressed entry is left as it is. The index of the entry, `None` then.
     pub fn lowered(
         &mut self,
         object: &str,
@@ -280,7 +326,7 @@ impl Step {
         };
         let e = &mut self.entries[at];
         match e.status {
-            Status::Refused => return None,
+            Status::Refused | Status::NotExpressed => return None,
             Status::Mapped => {
                 self.counts.mapped -= 1;
                 self.counts.mapped_with_loss += 1;
@@ -299,8 +345,8 @@ impl Step {
     }
 
     /// Refuse `object` by `rule`: the entry the step has for it already becomes refused, `note`
-    /// its note, with no target, placement or rename left; with no entry yet, one is pushed. A
-    /// step lists each object once (`story:coverage-rename-one-entry`).
+    /// its note, with no target, placement, rename, reason or gap left; with no entry yet, one is
+    /// pushed. A step lists each object once (`story:coverage-rename-one-entry`).
     pub fn refuse_listed(&mut self, object: &str, rule: &str, note: &str) {
         let Some(at) = self.listed(object) else {
             self.refuse(object, rule, note);
@@ -314,6 +360,7 @@ impl Step {
             }
             Status::Mapped => self.counts.mapped -= 1,
             Status::MappedWithLoss => self.counts.mapped_with_loss -= 1,
+            Status::NotExpressed => self.counts.not_expressed -= 1,
         }
         self.counts.refused += 1;
         self.status = Status::Refused;
@@ -323,6 +370,8 @@ impl Step {
         e.to = None;
         e.placement = None;
         e.renamed = None;
+        e.reason = None;
+        e.gap = None;
     }
 
     /// `note` on the entry of `object`, after its own note, its status and target kept; with no
@@ -342,13 +391,14 @@ impl Step {
     }
 
     /// The entry at `index` (mapped, or mapped with loss) now maps to nothing written: mapped
-    /// with loss, no `to`, `why` before its note. A refused entry is left as it is.
+    /// with loss, no `to`, `why` before its note. A refused or not expressed entry is left as it
+    /// is.
     pub fn unwritten(&mut self, index: usize, why: &str) {
         let Some(e) = self.entries.get_mut(index) else {
             return;
         };
         match e.status {
-            Status::Refused => return,
+            Status::Refused | Status::NotExpressed => return,
             Status::Mapped => {
                 self.counts.mapped -= 1;
                 self.counts.mapped_with_loss += 1;

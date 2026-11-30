@@ -682,9 +682,10 @@ fn mark_target(
 }
 
 /// The panel "Coverage by layer": per layer, in layer order, its parts and the coverage entries
-/// of the parts they produced by status; a last row for the entries that produced no part.
+/// of the parts they produced by status (`not_expressed` last, so the earlier columns keep their
+/// place); a last row for the entries that produced no part.
 fn by_layer(layer_by_node: &BTreeMap<String, Option<u32>>, rows: &[Vec<String>]) -> Panel {
-    const STATUSES: [&str; 3] = ["mapped", "mapped_with_loss", "refused"];
+    const STATUSES: [&str; 4] = ["mapped", "mapped_with_loss", "refused", "not_expressed"];
     let mut layers: Vec<Option<u32>> = layer_by_node.values().copied().collect();
     layers.sort_by_key(|l| l.unwrap_or(u32::MAX));
     layers.dedup();
@@ -712,9 +713,16 @@ fn by_layer(layer_by_node: &BTreeMap<String, Option<u32>>, rows: &[Vec<String>])
     }
     Panel {
         title: "Coverage by layer".into(),
-        columns: ["layer", "parts", "mapped", "mapped_with_loss", "refused"]
-            .map(String::from)
-            .to_vec(),
+        columns: [
+            "layer",
+            "parts",
+            "mapped",
+            "mapped_with_loss",
+            "refused",
+            "not_expressed",
+        ]
+        .map(String::from)
+        .to_vec(),
         rows: out,
         place: Place::Side,
     }

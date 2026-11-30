@@ -26,7 +26,7 @@ spec:
         cloudspec/source-format: agenticspec-deployment/1
         cloudspec/source-digest: sha256:b4e71874c473dd9bb763480c209241a27bc7f62ed7da976f4d0e0614562d56f0
         cloudspec/source-path: units.operator
-        cloudspec/agent-digest: sha256:d8c0e5fc773801390e7d63d84585821ee37748788f2c44c3f77df1517331f04a
+        cloudspec/agent-digest: sha256:da4414f1409aae00b0f343b92a946f7b50189738de0aa08684cace0636a1809e
         egress.cloudspec/destinations: chat-relay,owner
     spec:
       automountServiceAccountToken: false
@@ -44,7 +44,7 @@ spec:
         - name: CLOUDSPEC_AGENT_DOCUMENT
           value: /etc/cloudspec/agent/agent.yaml
         - name: CLOUDSPEC_AGENT_DIGEST
-          value: sha256:d8c0e5fc773801390e7d63d84585821ee37748788f2c44c3f77df1517331f04a
+          value: sha256:da4414f1409aae00b0f343b92a946f7b50189738de0aa08684cace0636a1809e
         volumeMounts:
         - name: cloudspec-agent
           mountPath: /etc/cloudspec/agent

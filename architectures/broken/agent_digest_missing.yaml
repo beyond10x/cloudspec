@@ -1,0 +1,58 @@
+format: cloudspec-architecture/2
+architecture: minimal
+summary: minimal.yaml with one rule broken, two agent workloads, one naming no digest of its agent document and one naming no runtime.
+parts:
+  shop:
+    kind: scope
+  api:
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+  data:
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  reporter:
+    kind: agent
+    shape: job
+    in: shop
+    replicas: 1
+    package:
+      runtime:
+        image: registry.example/agent-runtime@sha256:2222222222222222222222222222222222222222222222222222222222222222
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+  helper:
+    kind: agent
+    shape: job
+    in: shop
+    replicas: 1
+    package:
+      agent:
+        digest: sha256:3333333333333333333333333333333333333333333333333333333333333333
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+  customer:
+    kind: human
+    external: true
+links:
+- from: customer
+  to: api
+  carries: http
+  protocol: http
+border:
+- api

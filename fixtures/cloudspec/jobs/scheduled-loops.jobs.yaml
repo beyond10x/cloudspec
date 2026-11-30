@@ -38,8 +38,8 @@ parts:
     replicas: 1
     package:
       agent:
-        digest: sha256:dfb59051942244abdc7970effb4a67dd774bb643d7f61fe142802244ac8798b8
-        content_base64: Zm9ybWF0OiBsb29tLmFnZW50LzEKYWdlbnQ6CiAgaWQ6IHN3ZWVwZXIKICBuYW1lOiBOaWdodGx5IHN3ZWVwCiAgYnJpZWY6ID4tCiAgICBZb3UgcnVuIG9uY2UgYSBuaWdodC4gTWFrZSBvbmUgdGFzayBmcm9tIHRoZSBuaWdodGx5IHRlbXBsYXRlLCBkbyBpdCwgYW5kIHN0b3AuCm1vZGVsOgogIHJvbGVzOgogICAgLSB7cm9sZTogYWdlbnQsIG1vZGVsOiBmcm9udGllcn0K
+        digest: sha256:a6eef0ffbf8b68d20103d95fe57d51d1b28b8a541b76a122c370364c6b06317a
+        content_base64: YWdlbnQ6CiAgaWQ6IHN3ZWVwZXIKICBuYW1lOiBOaWdodGx5IHN3ZWVwCiAgYnJpZWY6ID4tCiAgICBZb3UgcnVuIG9uY2UgYSBuaWdodC4gTWFrZSBvbmUgdGFzayBmcm9tIHRoZSBuaWdodGx5IHRlbXBsYXRlLCBkbyBpdCwgYW5kIHN0b3AuCm1vZGVsOgogIHJvbGVzOgogICAgLSB7cm9sZTogYWdlbnQsIG1vZGVsOiBmcm9udGllcn0K
       runtime:
         role: agent-runtime
     claims:

@@ -598,7 +598,7 @@
           "note": "none declared"
         },
         {
-          "object": "agents.sha256:dfb59051942244abdc7970effb4a67dd774bb643d7f61fe142802244ac8798b8",
+          "object": "agents.sha256:a6eef0ffbf8b68d20103d95fe57d51d1b28b8a541b76a122c370364c6b06317a",
           "status": "mapped",
           "to": "parts.sweeper.package.agent",
           "note": "the agent document of the agent workload sweeper, delivered by digest"
@@ -610,7 +610,7 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/2",
-        "digest": "sha256:21655a73884e328194a2b73e5e8df9ec97f67d9afdcc2a227fdd83379b569b5c"
+        "digest": "sha256:c81ed02755c89b0fd314eaee35040ecbd4e2a064584b98f6a42d42f0ced21520"
       },
       "counts": {
         "mapped": 28,
@@ -688,7 +688,7 @@
           "object": "parts.sweeper.package.agent",
           "status": "mapped",
           "to": "ConfigMap jobs/sweeper-agent",
-          "note": "the agent document's exact bytes (213, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
+          "note": "the agent document's exact bytes (192, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
         },
         {
           "object": "parts.sweeper.secrets",

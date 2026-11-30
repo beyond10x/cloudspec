@@ -28,7 +28,7 @@ spec:
             cloudspec/source-digest: sha256:c2f1523140a736ecb1951b92bd3d9e4c4e1ad0ab8416d210d183870ae095f93a
             cloudspec/source-path: units.sweeper
             cloudspec/image-digest: sha256:0000000000000000000000000000000000000000000000000000000000000002
-            cloudspec/agent-digest: sha256:dfb59051942244abdc7970effb4a67dd774bb643d7f61fe142802244ac8798b8
+            cloudspec/agent-digest: sha256:a6eef0ffbf8b68d20103d95fe57d51d1b28b8a541b76a122c370364c6b06317a
             egress.cloudspec/destinations: owner
         spec:
           automountServiceAccountToken: false
@@ -48,7 +48,7 @@ spec:
             - name: CLOUDSPEC_AGENT_DOCUMENT
               value: /etc/cloudspec/agent/agent.yaml
             - name: CLOUDSPEC_AGENT_DIGEST
-              value: sha256:dfb59051942244abdc7970effb4a67dd774bb643d7f61fe142802244ac8798b8
+              value: sha256:a6eef0ffbf8b68d20103d95fe57d51d1b28b8a541b76a122c370364c6b06317a
             volumeMounts:
             - name: cloudspec-agent
               mountPath: /etc/cloudspec/agent

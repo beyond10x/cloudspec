@@ -408,7 +408,7 @@ fn the_page_shows_regions_parts_ports_transports_and_coverage() {
         "data-part=\"public\"",
         "aria-label=\"public, edge, kind endpoint, visibility public, border faces outside\"",
         "<tspan class=\"via\">sip + rtp</tspan>",
-        "<th scope=\"row\">agent</th><td>package</td><td>shop-agent</td>",
+        "<th scope=\"row\">agent</th><td>package</td><td title=\"agent digest sha256:4444444444444444444444444444444444444444444444444444444444444444, runtime image registry.example/agent-runtime@sha256:5555555555555555555555555555555555555555555555555555555555555555\"",
         "<td>mapped_with_loss</td>",
     ] {
         assert!(html.contains(s), "the page lacks {s}");
@@ -677,6 +677,44 @@ fn coverage_by_layer_totals_the_entries_of_each_layer() {
         .unwrap()
         .len();
     assert_eq!(total, entries, "every coverage entry is counted once");
+}
+
+/// `story:coverage-not-expressed`: an entry the source holds and the architecture does not
+/// express yet is counted apart, in a last column, never as refused.
+#[test]
+fn coverage_by_layer_counts_what_is_not_expressed_apart() {
+    let (_, model) = render("render-not-expressed", true);
+    let panel = model["panels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["title"] == "Coverage by layer")
+        .expect("the panel Coverage by layer");
+    let columns: Vec<&str> = panel["columns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c.as_str().unwrap())
+        .collect();
+    assert_eq!(
+        columns,
+        [
+            "layer",
+            "parts",
+            "mapped",
+            "mapped_with_loss",
+            "refused",
+            "not_expressed"
+        ]
+    );
+    let none = panel["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r[0] == "no part")
+        .expect("the row of entries that produced no part");
+    assert_eq!(none[5], "1", "services.mail: {none}");
+    assert_eq!(none[4], "0", "not counted as refused: {none}");
 }
 
 #[test]

@@ -83,13 +83,12 @@ parts:
     replicas: 1
     package:
       agent:
-        digest: sha256:d8c0e5fc773801390e7d63d84585821ee37748788f2c44c3f77df1517331f04a
+        digest: sha256:da4414f1409aae00b0f343b92a946f7b50189738de0aa08684cace0636a1809e
         document:
           agent:
             brief: You act for the owner. Take each prompt, order coding agents to do the work, answer their questions, and ask the owner only what you cannot decide.
             id: operator
             name: Operator
-          format: loom.agent/1
           model:
             roles:
             - model: frontier
@@ -147,13 +146,12 @@ parts:
     replicas: 12
     package:
       agent:
-        digest: sha256:f07e1a0c10934468d5ba578a33346e221576eea5adba211e0d0da8cd5d0704fd
+        digest: sha256:59405bbbf80a46ff5bab4c1d31a03ac257db14d1d46d4b30a87645a3ffbc48d2
         document:
           agent:
             brief: You take one task, change the code in your own workspace, build and test it, and propose the change. Ask when the task is unclear.
             id: coder
             name: Coding agent
-          format: loom.agent/1
           model:
             roles:
             - model: frontier

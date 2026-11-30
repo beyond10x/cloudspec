@@ -32,8 +32,8 @@ parts:
     replicas: 1
     package:
       agent:
-        digest: sha256:b184e49e5b48b8b7be4fd81f831eb374cfc373795c034d1cb8dc2bc3b0ad258e
-        content_base64: Zm9ybWF0OiBsb29tLmFnZW50LzEKYWdlbnQ6CiAgaWQ6IGFzc2lzdGFudAogIG5hbWU6IEFzc2lzdGFudAogIGJyaWVmOiBBbnN3ZXIgZWFjaCByZXF1ZXN0IGZyb20gdGhlIGRvY3VtZW50cyB5b3UgYXJlIGdpdmVuLCBhbmQgc2F5IHdoZW4gdGhleSBkbyBub3QgaG9sZCB0aGUgYW5zd2VyLgptb2RlbDoKICByb2xlczoKICAtIHJvbGU6IGFnZW50CiAgICBtb2RlbDogZGVmYXVsdAo=
+        digest: sha256:e036e76f4d1c7e16225bf10bd13100865f8a985984cd564ed0ad3c74f2f3d967
+        content_base64: YWdlbnQ6CiAgaWQ6IGFzc2lzdGFudAogIG5hbWU6IEFzc2lzdGFudAogIGJyaWVmOiBBbnN3ZXIgZWFjaCByZXF1ZXN0IGZyb20gdGhlIGRvY3VtZW50cyB5b3UgYXJlIGdpdmVuLCBhbmQgc2F5IHdoZW4gdGhleSBkbyBub3QgaG9sZCB0aGUgYW5zd2VyLgptb2RlbDoKICByb2xlczoKICAtIHJvbGU6IGFnZW50CiAgICBtb2RlbDogZGVmYXVsdAo=
       runtime:
         image: registry.example/agent-runtime@sha256:0000000000000000000000000000000000000000000000000000000000000002
     claims:

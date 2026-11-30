@@ -767,13 +767,13 @@
           "note": "none declared"
         },
         {
-          "object": "agents.sha256:d8c0e5fc773801390e7d63d84585821ee37748788f2c44c3f77df1517331f04a",
+          "object": "agents.sha256:da4414f1409aae00b0f343b92a946f7b50189738de0aa08684cace0636a1809e",
           "status": "mapped",
           "to": "parts.operator.package.agent",
           "note": "the agent document of the agent workload operator, delivered by digest"
         },
         {
-          "object": "agents.sha256:f07e1a0c10934468d5ba578a33346e221576eea5adba211e0d0da8cd5d0704fd",
+          "object": "agents.sha256:59405bbbf80a46ff5bab4c1d31a03ac257db14d1d46d4b30a87645a3ffbc48d2",
           "status": "mapped",
           "to": "parts.worker.package.agent",
           "note": "the agent document of the agent workload worker, delivered by digest"
@@ -785,7 +785,7 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/2",
-        "digest": "sha256:678bc82b2ae94a180a8e110fec4ab5e8992268243e412a889fc3050445c9f655"
+        "digest": "sha256:2093996919255e7289f0b94d6449d0ac9a5e473349b699d32826df286eb5243e"
       },
       "counts": {
         "mapped": 60,

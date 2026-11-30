@@ -282,7 +282,7 @@
           "note": "none declared"
         },
         {
-          "object": "agents.sha256:b184e49e5b48b8b7be4fd81f831eb374cfc373795c034d1cb8dc2bc3b0ad258e",
+          "object": "agents.sha256:e036e76f4d1c7e16225bf10bd13100865f8a985984cd564ed0ad3c74f2f3d967",
           "status": "mapped",
           "to": "parts.assistant.package.agent",
           "note": "the agent document of the agent workload assistant, digest, nightly, delivered by digest"
@@ -294,7 +294,7 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/2",
-        "digest": "sha256:0eaf179cac2c0b7cafd034cf7ac8c5662dd3fb14ae39c5e33e8539c33de22f12"
+        "digest": "sha256:241c53026b739bffb2d371e298eba816e685cf7eb48f7bc92e85b0e0373882aa"
       },
       "counts": {
         "mapped": 32,
@@ -361,7 +361,7 @@
           "object": "parts.assistant.package.agent",
           "status": "mapped",
           "to": "ConfigMap desk/assistant-agent",
-          "note": "the agent document's exact bytes (218, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
+          "note": "the agent document's exact bytes (197, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
         },
         {
           "object": "parts.assistant.secrets",
@@ -417,7 +417,7 @@
           "object": "parts.digest.package.agent",
           "status": "mapped",
           "to": "ConfigMap desk/digest-agent",
-          "note": "the agent document's exact bytes (218, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
+          "note": "the agent document's exact bytes (197, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
         },
         {
           "object": "parts.digest.secrets",
@@ -473,7 +473,7 @@
           "object": "parts.nightly.package.agent",
           "status": "mapped",
           "to": "ConfigMap desk/nightly-agent",
-          "note": "the agent document's exact bytes (218, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
+          "note": "the agent document's exact bytes (197, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
         },
         {
           "object": "parts.nightly.secrets",

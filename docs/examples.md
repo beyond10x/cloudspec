@@ -37,6 +37,7 @@ cargo run -p cloudspec -- check architectures/node-pools.yaml
 | [`refs.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/refs.yaml) | one workload that declares one secret and one egress destination by name, the declared input of the manifest check |
 | [`workload-config.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/workload-config.yaml) | a service and an agent with each form of environment, arguments and secret files; a secret is named, never given a value; its binding gives the service one more variable, `REGION`, per install ([Programs](layers/hosts.md#programs)) |
 | [`workload-scratch.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/workload-scratch.yaml) | a service, an agent and a frontend, each with a writable scratch directory and no claim behind it |
+| [`agents.yaml`](https://github.com/beyond10x/cloudspec/blob/main/architectures/agents.yaml) | an agent workload in each shape, written by hand: persistent (`service`), on a calendar rule (`schedule`) and run once (`job`); each names its agent document and its runtime image by digest ([Agent package](layers/workloads.md#agent-package)) |
 
 ## Hosts and systemd
 

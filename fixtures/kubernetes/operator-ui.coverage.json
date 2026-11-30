@@ -1042,13 +1042,13 @@
           "note": "none declared"
         },
         {
-          "object": "agents.sha256:d8c0e5fc773801390e7d63d84585821ee37748788f2c44c3f77df1517331f04a",
+          "object": "agents.sha256:da4414f1409aae00b0f343b92a946f7b50189738de0aa08684cace0636a1809e",
           "status": "mapped",
           "to": "parts.operator.package.agent",
           "note": "the agent document of the agent workload operator, delivered by digest"
         },
         {
-          "object": "agents.sha256:f07e1a0c10934468d5ba578a33346e221576eea5adba211e0d0da8cd5d0704fd",
+          "object": "agents.sha256:59405bbbf80a46ff5bab4c1d31a03ac257db14d1d46d4b30a87645a3ffbc48d2",
           "status": "mapped",
           "to": "parts.worker.package.agent",
           "note": "the agent document of the agent workload worker, delivered by digest"
@@ -1078,7 +1078,7 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/2",
-        "digest": "sha256:c4de603db69ae62f36599d15b276d4cb0cedfb32c41d1963fba5eafe06028396"
+        "digest": "sha256:71bcbf9461357de3f8ffbb24147ab82f10d739984ca77b88a8a7873343f15e68"
       },
       "counts": {
         "mapped": 95,
@@ -1285,7 +1285,7 @@
           "object": "parts.operator.package.agent",
           "status": "mapped",
           "to": "ConfigMap workstation-operator-ui/operator-agent",
-          "note": "the agent document's exact bytes (281, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
+          "note": "the agent document's exact bytes (260, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
         },
         {
           "object": "parts.operator.secrets",
@@ -1360,7 +1360,7 @@
           "object": "parts.worker.package.agent",
           "status": "mapped",
           "to": "ConfigMap workstation-operator-ui/worker-agent",
-          "note": "the agent document's exact bytes (265, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
+          "note": "the agent document's exact bytes (244, UTF-8, sha256 equal to the digest) in data, mounted read-only at /etc/cloudspec/agent/agent.yaml with its digest in cloudspec/agent-digest"
         },
         {
           "object": "parts.worker.secrets",

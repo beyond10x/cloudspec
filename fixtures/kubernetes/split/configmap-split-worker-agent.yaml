@@ -11,10 +11,9 @@ metadata:
     cloudspec/source-format: agenticspec-deployment/1
     cloudspec/source-digest: sha256:b4e71874c473dd9bb763480c209241a27bc7f62ed7da976f4d0e0614562d56f0
     cloudspec/source-path: units.worker
-    cloudspec/agent-digest: sha256:f07e1a0c10934468d5ba578a33346e221576eea5adba211e0d0da8cd5d0704fd
+    cloudspec/agent-digest: sha256:59405bbbf80a46ff5bab4c1d31a03ac257db14d1d46d4b30a87645a3ffbc48d2
 data:
   agent.yaml: |
-    format: loom.agent/1
     agent:
       id: coder
       name: Coding agent

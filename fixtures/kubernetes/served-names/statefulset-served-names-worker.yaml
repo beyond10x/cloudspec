@@ -27,7 +27,7 @@ spec:
         cloudspec/source-format: agenticspec-deployment/1
         cloudspec/source-digest: sha256:8c4cbdc5ef39f37ed453c74e15740a7d32b05de8c667404026c518354fccd3cc
         cloudspec/source-path: units.worker
-        cloudspec/agent-digest: sha256:f07e1a0c10934468d5ba578a33346e221576eea5adba211e0d0da8cd5d0704fd
+        cloudspec/agent-digest: sha256:59405bbbf80a46ff5bab4c1d31a03ac257db14d1d46d4b30a87645a3ffbc48d2
         egress.cloudspec/destinations: docs-mirror
     spec:
       automountServiceAccountToken: false
@@ -45,7 +45,7 @@ spec:
         - name: CLOUDSPEC_AGENT_DOCUMENT
           value: /etc/cloudspec/agent/agent.yaml
         - name: CLOUDSPEC_AGENT_DIGEST
-          value: sha256:f07e1a0c10934468d5ba578a33346e221576eea5adba211e0d0da8cd5d0704fd
+          value: sha256:59405bbbf80a46ff5bab4c1d31a03ac257db14d1d46d4b30a87645a3ffbc48d2
         volumeMounts:
         - name: tree
           mountPath: /workspace

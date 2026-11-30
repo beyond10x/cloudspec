@@ -451,6 +451,8 @@ const TO_EXTERNAL: &str =
     "a link to an external dependency: no rule is written for a part that is no unit";
 const MERGED: &str = "a second link between the same two workloads: a NetworkPolicy allows the pair once, so the links merge into one";
 const AGENT_KIND: &str = "Kubernetes has no agent kind: the agent runs as a Job of its runtime image and comes back as a service of shape job";
+const AGENT_KIND_SERVICE: &str = "Kubernetes has no agent kind: the agent runs as a Deployment of its runtime image and comes back as a service";
+const AGENT_KIND_SCHEDULE: &str = "Kubernetes has no agent kind: the agent runs as a CronJob of its runtime image and comes back as a service of shape schedule";
 const AGENT_ENV: &str =
     "a variable generate kubernetes writes for the agent's runtime: it comes back as declared";
 const NODE_POOL: &str = "a node pool of the target: plain manifests hold no object for it, only the label cloudspec/pool its nodes carry";
@@ -473,7 +475,7 @@ const GAINED: [(&str, &str, &str); 1] = [(
 
 /// What one hand-written architecture does not give back, by its object path (a part, a link by
 /// index, a field of a part; for a variable the generator adds, its path in the translation).
-const LOST: [(&str, &str, &str); 69] = [
+const LOST: [(&str, &str, &str); 78] = [
     ("minimal", "parts.customer", ACTOR),
     ("minimal", "links[0]", FROM_OUTSIDE),
     ("refs", "parts.customer", ACTOR),
@@ -530,6 +532,39 @@ const LOST: [(&str, &str, &str); 69] = [
     (
         "workload-config",
         "parts.assistant.environment.CLOUDSPEC_AGENT_DIGEST",
+        AGENT_ENV,
+    ),
+    ("agents", "parts.backfill.kind", AGENT_KIND),
+    (
+        "agents",
+        "parts.backfill.environment.CLOUDSPEC_AGENT_DOCUMENT",
+        AGENT_ENV,
+    ),
+    (
+        "agents",
+        "parts.backfill.environment.CLOUDSPEC_AGENT_DIGEST",
+        AGENT_ENV,
+    ),
+    ("agents", "parts.intake.kind", AGENT_KIND_SERVICE),
+    (
+        "agents",
+        "parts.intake.environment.CLOUDSPEC_AGENT_DOCUMENT",
+        AGENT_ENV,
+    ),
+    (
+        "agents",
+        "parts.intake.environment.CLOUDSPEC_AGENT_DIGEST",
+        AGENT_ENV,
+    ),
+    ("agents", "parts.summary.kind", AGENT_KIND_SCHEDULE),
+    (
+        "agents",
+        "parts.summary.environment.CLOUDSPEC_AGENT_DOCUMENT",
+        AGENT_ENV,
+    ),
+    (
+        "agents",
+        "parts.summary.environment.CLOUDSPEC_AGENT_DIGEST",
         AGENT_ENV,
     ),
     ("workload-scratch", "parts.assistant.kind", AGENT_KIND),
@@ -968,7 +1003,7 @@ fn generate_then_translate_gives_back_the_parts_links_spread_limits_and_workload
         refused, REFUSED_BY_GENERATE,
         "the architectures generate refuses"
     );
-    assert_eq!(accepted.len(), 17, "{accepted:?}");
+    assert_eq!(accepted.len(), 18, "{accepted:?}");
     let listed: BTreeSet<(String, String)> = LOST
         .iter()
         .map(|(a, p, _)| ((*a).to_owned(), (*p).to_owned()))
