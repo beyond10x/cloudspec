@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-30T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:session-controls-complete",
+  "kind": "story",
+  "revision": 3,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "task check 812, check:spec 296, check:ui 257 on unit/sess-ctl (same tree as integ/79)"
+  }
+}

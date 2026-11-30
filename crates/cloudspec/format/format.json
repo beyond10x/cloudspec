@@ -167,6 +167,20 @@
       "ports_note": "none: metadata of the series"
     }
   },
+  "session_port": {
+    "codecs": {
+      "note": "the codecs the port accepts, a list of names; with --binding a sessions entry that serves none of them is session_without_channel; not in blocks/",
+      "ports_note": "none: the runtime or edge the binding names serves them"
+    },
+    "controls": {
+      "note": "the control commands the port handles on a live session, a list of names: on media_session add_party, bridge, digits, hang_up, hold, record_start, record_stop, remove_party, resume, set_variable, transfer; on text_session leave, typing; with --binding a transport that lacks one is session_without_channel; not in blocks/",
+      "ports_note": "none: the transport the binding picks carries them"
+    },
+    "over": {
+      "note": "on a port whose contract is a service contract, the session block of layer 0 it runs over: media_session, text_session or request_session; another name is session_block_unknown, a block other than its own on a port on a session block session_block_mismatch; with --binding a transport that does not carry the block is session_without_channel; absent, every transport carries the port; not in blocks/",
+      "ports_note": "none: the transport the binding picks carries the block"
+    }
+  },
   "tier": {
     "name": {
       "from": "cloud.architecture.Tier.name",

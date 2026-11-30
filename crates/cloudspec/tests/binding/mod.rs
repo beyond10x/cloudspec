@@ -202,6 +202,140 @@ fn an_optional_session_port_is_never_refused() {
     assert_eq!(code, Some(0), "{r:#}");
 }
 
+/// A session port on `contract` that handles `control` passes on each transport of `carriers`
+/// and is refused on `lacking`, the message naming the control it lacks.
+fn control_carried(contract: &str, control: &str, carriers: &[&str], lacking: &str) {
+    let dir = scratch(control);
+    let arch = arch_variant(
+        &dir,
+        "session_without_channel",
+        "contract: media_session/1, controls: [transfer]",
+        &format!("contract: {contract}, controls: [{control}]"),
+    );
+    let binding = |transport: &str| {
+        write(
+            &dir,
+            "b.yaml",
+            &format!("binding: a\narchitecture: minimal\nsessions:\n- {{part: api, port: call, transport: {transport}}}\n"),
+        )
+    };
+    for transport in carriers {
+        let (code, r) = check(&arch, Some(&binding(transport)));
+        assert_eq!(code, Some(0), "{control} on {transport}: {r:#}");
+    }
+    let (code, r) = check(&arch, Some(&binding(lacking)));
+    assert_eq!(code, Some(1), "{control} on {lacking}: {r:#}");
+    assert_eq!(
+        found(&r),
+        [(
+            "session_without_channel".into(),
+            "api".into(),
+            "call".into()
+        )]
+    );
+    let m = &messages(&r)[0];
+    assert!(
+        m.contains(&format!("lacks the control command {control} ")),
+        "{control} on {lacking}: {m}"
+    );
+}
+
+const MEDIA: [&str; 2] = ["[sip, rtp]", "media_bridge"];
+
+#[test]
+fn the_media_control_resume_is_carried_by_both_media_transports_and_not_by_websocket() {
+    control_carried("media_session/1", "resume", &MEDIA, "websocket");
+}
+
+#[test]
+fn the_media_control_record_start_is_carried_by_both_media_transports_and_not_by_websocket() {
+    control_carried("media_session/1", "record_start", &MEDIA, "websocket");
+}
+
+#[test]
+fn the_media_control_record_stop_is_carried_by_both_media_transports_and_not_by_websocket() {
+    control_carried("media_session/1", "record_stop", &MEDIA, "websocket");
+}
+
+#[test]
+fn the_media_control_bridge_is_carried_by_both_media_transports_and_not_by_websocket() {
+    control_carried("media_session/1", "bridge", &MEDIA, "websocket");
+}
+
+#[test]
+fn the_media_control_add_party_is_carried_by_both_media_transports_and_not_by_websocket() {
+    control_carried("media_session/1", "add_party", &MEDIA, "websocket");
+}
+
+#[test]
+fn the_media_control_remove_party_is_carried_by_both_media_transports_and_not_by_websocket() {
+    control_carried("media_session/1", "remove_party", &MEDIA, "websocket");
+}
+
+#[test]
+fn the_media_control_set_variable_is_carried_by_both_media_transports_and_not_by_websocket() {
+    control_carried("media_session/1", "set_variable", &MEDIA, "websocket");
+}
+
+#[test]
+fn the_text_control_typing_is_carried_by_websocket_and_not_by_a_media_transport() {
+    control_carried("text_session/1", "typing", &["websocket"], "media_bridge");
+}
+
+#[test]
+fn a_service_contract_port_over_a_session_block_is_held_to_that_block() {
+    let dir = scratch("over");
+    let service = |over: &str| {
+        arch_variant(
+            &dir,
+            "session_without_channel",
+            "contract: media_session/1, controls: [transfer]",
+            &format!("contract: speech_to_text/1{over}"),
+        )
+    };
+    let binding = |transport: &str| {
+        write(
+            &dir,
+            "b.yaml",
+            &format!("binding: a\narchitecture: minimal\nsessions:\n- {{part: api, port: call, transport: {transport}}}\n"),
+        )
+    };
+    // Over media_session: websocket carries no media session and is refused, naming the block.
+    let arch = service(", over: media_session");
+    let (code, r) = check(&arch, Some(&binding("websocket")));
+    assert_eq!(code, Some(1), "{r:#}");
+    assert_eq!(
+        found(&r),
+        [(
+            "session_without_channel".into(),
+            "api".into(),
+            "call".into()
+        )]
+    );
+    let m = &messages(&r)[0];
+    assert!(
+        m.contains("websocket") && m.contains("media_session") && m.contains("speech_to_text/1"),
+        "the transport, the block and the contract are named: {m}"
+    );
+    for transport in MEDIA {
+        let (code, r) = check(&arch, Some(&binding(transport)));
+        assert_eq!(code, Some(0), "over media_session on {transport}: {r:#}");
+    }
+    // Over text_session, websocket carries it and a media transport does not.
+    let arch = service(", over: text_session");
+    let (code, r) = check(&arch, Some(&binding("websocket")));
+    assert_eq!(code, Some(0), "{r:#}");
+    let (code, r) = check(&arch, Some(&binding("media_bridge")));
+    assert_eq!(code, Some(1), "{r:#}");
+    assert!(messages(&r)[0].contains("text_session"), "{r:#}");
+    // A port that names no block is checked as before: every transport carries it.
+    let arch = service("");
+    for transport in ["websocket", "media_bridge", "http"] {
+        let (code, r) = check(&arch, Some(&binding(transport)));
+        assert_eq!(code, Some(0), "no over on {transport}: {r:#}");
+    }
+}
+
 #[test]
 fn a_public_endpoint_without_a_certificate_is_refused_and_one_with_passes() {
     let arch = fx("architectures/broken/certificate_missing.yaml");

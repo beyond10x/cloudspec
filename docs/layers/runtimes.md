@@ -28,20 +28,21 @@ The binding fields these rules read:
 | `programs` | the program of each process or snippet the architecture names none for, and the variables of a service or an agent that differ per install: `{<part>: {command, environment?, environment_files?}}`; a service or an agent takes `environment` alone (`docs/layers/hosts.md` § Programs, § Programs per target below) | `{pool: {command: [/usr/bin/true]}, api: {environment: {REGION: example-region}}}` |
 | `network.addresses` | the address each host name an egress entry names stands for in this deployment: `{<host name>: <IP, CIDR, cluster-host or {namespace, labels}>}`, the key a DNS name (no IP), the value one IP, a CIDR that is not every address (prefix length above 0), or the token `cluster-host`: the address of the host the cluster runs on, which the apply step puts in place of the placeholder `<cluster-host:<host name>>` (`docs/cli.md` § [An address resolved at apply time](../cli.md#an-address-resolved-at-apply-time)). A NetworkPolicy holds no host name, so `generate kubernetes` writes an egress entry to a host name as an `ipBlock` rule to this address, with the entry's port, mapped with loss naming the host and the address. The value may instead name pods, `{namespace, labels}` as a reach by pods names them ([`reach_pods_form`](../cli.md#rule-reach_pods_form)): an egress entry or an external part reached at the host name then gets a rule to those pods, mapped; a host name with no entry gets no rule, its loss naming this field. `check kubernetes --binding` holds such a rule to the same field. It names no part | `{peer.example: 192.0.2.10}` |
 
-A session port of the architecture may name `controls` (the control commands it handles) and
-`codecs` (the codecs it accepts). The transports a binding may pick, with the session blocks of
-layer 0 each carries and its control commands (§ 0 Media sessions):
+A session port of the architecture may name `controls` (the control commands it handles),
+`codecs` (the codecs it accepts) and, on a service contract, `over` (the session block it runs
+over, [5. Workload ports](workload-ports.md)). The transports a binding may pick, with the
+session blocks of layer 0 each carries and its control commands (§ 0 Media sessions):
 
 | transport | carries | control commands |
 |---|---|---|
-| `sip+rtp` (`[sip, rtp]`) | `media_session` | `digits`, `hang_up`, `hold`, `transfer` |
-| `media_bridge` | `media_session` | `digits`, `hang_up`, `hold`, `transfer` |
-| `websocket` | `text_session` | `leave` |
+| `sip+rtp` (`[sip, rtp]`) | `media_session` | `add_party`, `bridge`, `digits`, `hang_up`, `hold`, `record_start`, `record_stop`, `remove_party`, `resume` (off hold), `set_variable`, `transfer` |
+| `media_bridge` | `media_session` | `add_party`, `bridge`, `digits`, `hang_up`, `hold`, `record_start`, `record_stop`, `remove_party`, `resume`, `set_variable`, `transfer` |
+| `websocket` | `text_session` | `leave`, `typing` |
 | `http`, `grpc` | `request_session` | none |
 
 | rule | what it refuses | it names |
 |---|---|---|
-| `session_without_channel` | a required in `session` port of a deployed workload with no `sessions` entry, an entry with no transport or with one not in the table, a transport that does not carry the port's session block (a contract of the table's `carries` column), lacks a control command of `controls`, or serves none of the port's `codecs` (no common entry with the entry's `codecs`). A session port on a service contract (not a session block) names no session block yet, so every transport carries it | the part, the port, the contract, the transport and each thing it lacks |
+| `session_without_channel` | a required in `session` port of a deployed workload with no `sessions` entry, an entry with no transport or with one not in the table, a transport that does not carry the port's session block (a contract of the table's `carries` column), lacks a control command of `controls`, or serves none of the port's `codecs` (no common entry with the entry's `codecs`). A session port on a service contract is held to the block its `over` names; one that names none is carried by every transport | the part, the port, the contract, the transport and each thing it lacks |
 | `certificate_missing` | a required in `public_channel` port of a deployed workload reached by a public endpoint (a link to the part from a part of `kind: endpoint` with `visibility: public`, with no `to_port` or the port's name) whose own `certificate` and whose `certificates` entry in the binding are both missing or empty. An endpoint of `layer: l4` forwards packets and terminates no TLS, so it needs none | the part, the port and the endpoint |
 | `binding_address_form` | `network.addresses` that is no map, a key that is no DNS name (or is an IP), or a value that is no IP, no CIDR, not `cluster-host` and no pods of the form of a reach by pods ([`reach_pods_form`](../cli.md#rule-reach_pods_form)), or a CIDR of every address (`0.0.0.0/0`, `::/0`) | the host name as the binding writes it, and in the message the value and the accepted forms; `network.addresses` when the field is no map |
 | `binding_unknown_part` | a part the binding names that the architecture lacks (`sessions[].part`, a key of `certificates`, `image_build.images`, `local_images`, `programs` or `ess_runtime`, an entry of `grants.host_network`), and a `sessions[].port` the part declares no contract port of | the part as the binding names it; the port on a session entry |
