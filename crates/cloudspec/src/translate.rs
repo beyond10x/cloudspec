@@ -41,7 +41,8 @@
 //! and refused (`unit_image_mismatch`) when its digest differs. A scheduled unit's `schedule` is its cron rule; a
 //! `clock` without one is refused (`schedule_not_cron`). The older runtime key `runtimes.agent` is
 //! refused (`runtime_role_renamed`). On a local target (`target.images: local`) an image by
-//! `name:tag` without a digest is accepted with loss. When the binding's name is also a unit's or
+//! `name:tag` keeps the `sha256:` digest a runtime of the bundle or of the binding states for it
+//! (`name:tag@<digest>`, mapped), and without one is accepted with loss. When the binding's name is also a unit's or
 //! a part's, the scope is `<architecture>-<binding>`. A unit's `config` maps onto its workload: each
 //! `env` variable to `environment` (a text, or `{secret, key?}` by name, never a value) and `args`
 //! to `args`; a value of another form is refused (`unit_config_form`), a frontend's config is a
@@ -1182,6 +1183,16 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
                 || str_at(r, &["digest"]).is_some_and(|d| d.starts_with("sha256:"))
             {
                 step.mapped(&rp, "", &runtime_note(rk, other));
+            } else if let Some((_, from)) = local
+                .then(|| tagged_ref(image, r))
+                .flatten()
+                .and_then(|i| local_digest(b, &i))
+            {
+                step.mapped(
+                    &rp,
+                    "",
+                    &format!("a local image (target.images local) by name and tag, its digest from {from}: the target's own store resolves it by name:tag; the digest names its bytes"),
+                );
             } else if local && !image.is_empty() {
                 step.loss(
                     &rp,
@@ -2725,9 +2736,50 @@ fn runtime<'a>(b: &'a Value, digest: &str) -> Option<&'a Value> {
     })
 }
 
+/// A runtime's image as `name:tag`, the tag from its image reference or its `tag`; `None` with
+/// neither.
+fn tagged_ref(image: &str, r: &Value) -> Option<String> {
+    let (name, tag, _) = crate::generate::split_image(image);
+    tag.or_else(|| str_at(r, &["tag"]))
+        .map(|t| format!("{name}:{t}"))
+}
+
+/// The sha256 digest the bundle states for the local image `name:tag`, with the entry it came
+/// from: a runtime of the bundle's `runtimes` or of the binding's whose image is that name and tag
+/// (the tag in its image reference or its `tag`; a `runtimes` entry keyed by `name:tag` too),
+/// its digest from its image reference, its `digest`, or a `runtimes` key that is the digest.
+fn local_digest<'a>(b: &'a Value, image: &str) -> Option<(&'a str, String)> {
+    let (name, Some(tag), _) = crate::generate::split_image(image) else {
+        return None;
+    };
+    let members = [
+        (b.get("runtimes"), "runtimes"),
+        (
+            at(b, &["binding", "document", "runtimes"]),
+            "binding.document.runtimes",
+        ),
+    ];
+    members.into_iter().find_map(|(member, base)| {
+        entries(member).into_iter().find_map(|(k, r)| {
+            let (rn, rtag, rdig) = crate::generate::split_image(str_at(r, &["image"])?);
+            let rtag = rtag.or_else(|| str_at(r, &["tag"]));
+            let keyed = base == "runtimes" && k == image;
+            if !keyed && (rn != name || rtag != Some(tag)) {
+                return None;
+            }
+            let key = (base == "runtimes").then_some(k);
+            rdig.or_else(|| str_at(r, &["digest"]))
+                .or(key)
+                .filter(|d| d.starts_with("sha256:"))
+                .map(|d| (d, format!("{base}.{k}")))
+        })
+    })
+}
+
 /// The image of a unit as `name[:tag]@sha256:<digest>`: from the unit's code when it names one, or from
 /// the bundle's `runtimes` entry of the unit's digest; on a local target (`target.images: local`)
-/// also `name:tag` without a digest, with loss. The note, and whether it is a loss.
+/// also `name:tag`, with the digest a runtime of the bundle states for it ([`local_digest`]), else
+/// without one, with loss. The note, and whether it is a loss.
 fn image(b: &Value, u: &Value) -> Result<(String, String, bool), String> {
     let code = str_at(u, &["code", "runtime"]).ok_or("the unit names no code.runtime")?;
     if let Some((_, d)) = code.split_once('@') {
@@ -2744,6 +2796,13 @@ fn image(b: &Value, u: &Value) -> Result<(String, String, bool), String> {
     if !code.starts_with("sha256:") {
         let (_, tag, _) = crate::generate::split_image(code);
         if images(b) == Ok(Some("local")) && tag.is_some() {
+            if let Some((d, from)) = local_digest(b, code) {
+                return Ok((
+                    format!("{code}@{d}"),
+                    format!("a local image (target.images local) by name:tag, its digest from {from}: the target's own store resolves it by name:tag; the digest names its bytes"),
+                    false,
+                ));
+            }
             return Ok((
                 code.to_owned(),
                 "a local image (target.images local) by name:tag, without a digest: the target's own store resolves it; nothing pins its bytes".into(),
