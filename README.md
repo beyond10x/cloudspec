@@ -129,6 +129,14 @@ cargo run -p cloudspec -- generate kubernetes \
   --image-tag worker=dev
 ```
 
+A frontend's route and the forward of a UI unit's `upstream` are written as an Ingress. A local
+cluster that runs no ingress controller says so in the binding, `target: {ingress: none}`: no
+Ingress is written, the frontend is served by its own Service, and its static-file server
+forwards each path when the binding gives it `frontend.forward_args`; otherwise the frontend's
+forward is refused by name (`forward_needs_ingress`), and `check kubernetes --binding` refuses an
+Ingress such a cluster would not serve. What to write: [A cluster without an ingress
+controller](docs/cli.md#a-cluster-without-an-ingress-controller).
+
 `translate kubernetes` reads the other way: a directory of rendered manifests, such as a Helm
 chart rendered with its values (`helm template`), becomes an architecture and its coverage report:
 

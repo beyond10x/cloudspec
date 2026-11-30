@@ -245,7 +245,9 @@ endpoint's host ([An endpoint's host](edge.md#an-endpoints-host)). A forward to 
 no such port on every address is refused
 (`forward_unserved`). Without the provider and the digest the frontend is refused,
 `image_build_unprovided`. An Ingress needs an ingress controller on the target; which one is the
-target's.
+target's. The binding's `target.ingress` names its class, or says `none`: then the static-file
+server of the files lowering carries the forwards (`frontend.forward_args`), else they are refused
+([A cluster without an ingress controller](../cli.md#a-cluster-without-an-ingress-controller)).
 
 ### The files lowering
 

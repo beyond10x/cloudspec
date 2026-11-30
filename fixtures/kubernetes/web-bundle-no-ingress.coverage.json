@@ -1,0 +1,442 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate agenticspec",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "agenticspec-deployment/1",
+        "digest": "sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7"
+      },
+      "counts": {
+        "mapped": 36,
+        "mapped_with_loss": 1,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "binding.name",
+          "status": "mapped",
+          "to": "parts.local",
+          "note": "the bundle declares no scope; its one scope (one namespace) takes the binding's name"
+        },
+        {
+          "object": "ingress[0]",
+          "status": "mapped",
+          "to": "parts.api.ports",
+          "note": "served on every address: a Service port; protocol http"
+        },
+        {
+          "object": "ingress[1]",
+          "status": "mapped",
+          "to": "parts.web.route",
+          "note": "the frontend's route, served on every address; protocol ui"
+        },
+        {
+          "object": "units.api",
+          "status": "mapped",
+          "to": "parts.api",
+          "note": "a unit of kind core: a workload of kind service"
+        },
+        {
+          "object": "units.api.code.runtime",
+          "status": "mapped",
+          "to": "parts.api.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime; the tag from the runtime's `tag` field"
+        },
+        {
+          "object": "units.api.claims",
+          "status": "mapped",
+          "to": "parts.api.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.api.isolation",
+          "status": "mapped",
+          "to": "parts.api.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.api.checks.ready",
+          "status": "mapped",
+          "to": "parts.api.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.api.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.api.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.api.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "architecture.document.parts.api",
+          "status": "mapped",
+          "to": "parts.api",
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
+        },
+        {
+          "object": "units.web",
+          "status": "mapped",
+          "to": "parts.web",
+          "note": "a unit of kind service: a workload of kind frontend (static code with a UI role)"
+        },
+        {
+          "object": "units.web.code.digest",
+          "status": "mapped",
+          "to": "parts.web.package.digest",
+          "note": "the web bundle by digest, an artifact (layer 4)"
+        },
+        {
+          "object": "units.web.code.archive",
+          "status": "mapped",
+          "to": "parts.web.package.archive",
+          "note": "the archive's name in the bundle's files, kept as provenance"
+        },
+        {
+          "object": "units.web.claims",
+          "status": "mapped",
+          "to": "parts.web.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.web.isolation",
+          "status": "mapped",
+          "to": "parts.web.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.web.upstream",
+          "status": "mapped",
+          "to": "parts.web.forward[0]",
+          "note": "a route at /api/ on the frontend's route, forwarded to api port 9000, and the use port parts.web.ports[0] it exposes"
+        },
+        {
+          "object": "units.web.checks.ready",
+          "status": "mapped",
+          "to": "parts.web.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.web.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.web.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.web.roles[0]",
+          "status": "mapped",
+          "to": "parts.web.kind",
+          "note": "the workload kind frontend; grants: the unit serves a user interface of the consumer's own, a static archive it built; a unit with static code and this role is a frontend workload"
+        },
+        {
+          "object": "architecture.document.border",
+          "status": "mapped",
+          "to": "border",
+          "note": ""
+        },
+        {
+          "object": "architecture.name",
+          "status": "mapped",
+          "to": "architecture",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.summary",
+          "status": "mapped",
+          "to": "summary",
+          "note": ""
+        },
+        {
+          "object": "packing",
+          "status": "mapped",
+          "note": "units and external parts, read through units[], external and the parts"
+        },
+        {
+          "object": "binding.document.target.isolation",
+          "status": "mapped",
+          "note": "what the target gives; each unit's isolation (what its parts need) is checked against it"
+        },
+        {
+          "object": "binding.document.target.images",
+          "status": "mapped",
+          "note": "where the target pulls images from: a target fact, not in the architecture; read by generate kubernetes"
+        },
+        {
+          "object": "binding.document.claims",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.parts",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.packing",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "runtimes.sha256:6666666666666666666666666666666666666666666666666666666666666666",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "contract",
+          "status": "mapped_with_loss",
+          "note": "ports, protocols and invariants of the contract have no construct in this slice"
+        },
+        {
+          "object": "requirements",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "nested",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "agents",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "files.web.tar",
+          "status": "mapped",
+          "to": "parts.web.package.digest",
+          "note": "the bytes of the frontend's web bundle, named by digest; not copied into the architecture: an image_build provider builds the image from them, or generate kubernetes with the files lowering writes them into ConfigMaps"
+        }
+      ]
+    },
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/2",
+        "digest": "sha256:38885977a9bd5cd3d28fcd2606eee4a45ba9c0e61c9ec41d020f5647f46689ad"
+      },
+      "counts": {
+        "mapped": 34,
+        "mapped_with_loss": 1,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "binding.document.target.images",
+          "status": "mapped",
+          "to": "containers[].imagePullPolicy",
+          "note": "decided by the binding's target.images (local): local images are never pulled, registry images get no field"
+        },
+        {
+          "object": "binding.frontend.lowering",
+          "status": "mapped",
+          "note": "files: each frontend's web bundle is written into ConfigMaps and served by the static-file server images.static_server names; no image build"
+        },
+        {
+          "object": "binding.frontend.args",
+          "status": "mapped",
+          "to": "containers[0].args",
+          "note": "the static-file server's arguments, ${port} (the route port) and ${root} filled in"
+        },
+        {
+          "object": "binding.frontend.forward_args",
+          "status": "mapped",
+          "to": "containers[0].args",
+          "note": "the static-file server forwards: on a cluster that serves no Ingress (target.ingress: none), these arguments once per forward, ${path}, ${service} and ${service_port} filled in, carry it"
+        },
+        {
+          "object": "binding.target.ingress",
+          "status": "mapped",
+          "note": "none: the cluster serves no Ingress, and none is written; a frontend is served by its own Service, and its forwards only by a static-file server that forwards (frontend.forward_args)"
+        },
+        {
+          "object": "parts.local",
+          "status": "mapped",
+          "to": "Namespace local",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.api",
+          "status": "mapped",
+          "to": "Deployment local/api",
+          "note": "a service"
+        },
+        {
+          "object": "parts.api.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.api.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "local images: name:tag, the tag from the image reference; the digest kept in cloudspec/image-digest"
+        },
+        {
+          "object": "parts.api.ports",
+          "status": "mapped",
+          "to": "containerPort and Service api",
+          "note": ""
+        },
+        {
+          "object": "parts.api.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.api.checks.ready",
+          "status": "mapped",
+          "to": "readinessProbe",
+          "note": ""
+        },
+        {
+          "object": "parts.api.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.api.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.api.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.web.package",
+          "status": "mapped",
+          "to": "ConfigMap web-files-062c70042822-0, ConfigMap web-files-062c70042822-1",
+          "note": "lowering files: the web_bundle package by digest sha256:062c7004282280a27b4310fb10eedfbb35fbce4c7cd89f87297509b73e1190df (archive web.tar, 6 files, 776192 bytes) in 2 ConfigMaps of at most 1000000 encoded bytes each, named with the digest prefix and mounted as one projected volume at /srv/www; served by the static-file server static-server:1.0@sha256:00000000000000000000000000000000000000000000000000000000000000f0; no build runs"
+        },
+        {
+          "object": "parts.web",
+          "status": "mapped_with_loss",
+          "to": "Deployment local/web",
+          "note": "lowering files: a frontend: its web bundle's files in ConfigMaps, served by the static-file server the binding names (images.static_server); the edge's route is its own Service (target.ingress: none)"
+        },
+        {
+          "object": "parts.web.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.web.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "local images: name:tag, the tag from the image reference; the digest kept in cloudspec/image-digest"
+        },
+        {
+          "object": "parts.web.ports",
+          "status": "mapped",
+          "to": "containerPort and Service web",
+          "note": ""
+        },
+        {
+          "object": "parts.web.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.web.checks.ready",
+          "status": "mapped",
+          "to": "readinessProbe",
+          "note": ""
+        },
+        {
+          "object": "parts.web.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.web.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.web.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.web.forward[0]",
+          "status": "mapped",
+          "to": "Deployment local/web containers[0].args",
+          "note": "the forward of /api/ on the frontend's route to Service api port 9000: the static-file server forwards it (frontend.forward_args); the cluster serves no Ingress (target.ingress: none)"
+        },
+        {
+          "object": "parts.web.ports[0]",
+          "status": "mapped",
+          "note": "an out use port, reached from the browser through the frontend's own forward: public by it; the static-file server forwards it, by the network rule of the forward"
+        },
+        {
+          "object": "parts.web.route",
+          "status": "mapped",
+          "to": "Service local/web",
+          "note": "the frontend's route: its own Service on the route port; the cluster serves no Ingress (target.ingress: none), so no Ingress is written"
+        },
+        {
+          "object": "border.api",
+          "status": "mapped",
+          "to": "Service api",
+          "note": ""
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.local.network",
+          "status": "mapped",
+          "to": "NetworkPolicy local/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.api.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy local/allow-api ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 9000"
+        },
+        {
+          "object": "parts.web.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy local/allow-web ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "parts.web.forward[0].network",
+          "status": "mapped",
+          "to": "NetworkPolicy local/allow-api ingress[1], NetworkPolicy local/allow-web egress[0]",
+          "note": "the static-file server forwards /api/ to api: ingress on api from the frontend's pods, egress on the frontend, on TCP port 9000"
+        },
+        {
+          "object": "parts.web.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy local/allow-web egress[1]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
+        }
+      ]
+    }
+  ]
+}

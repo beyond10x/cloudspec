@@ -1,0 +1,16 @@
+binding: local
+architecture: shop
+target:
+  ingress: none
+frontend:
+  lowering: files
+  args:
+  - --port
+  - "${port}"
+  - --root
+  - "${root}"
+  forward_args:
+  - --forward
+  - "${path}=http://${service}:${service_port}"
+images:
+  static_server: static-server:1.0@sha256:00000000000000000000000000000000000000000000000000000000000000f0

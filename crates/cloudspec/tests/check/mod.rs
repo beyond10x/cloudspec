@@ -13,7 +13,7 @@ use super::{beside, cloudspec, coverage, fixtures, fx, ok, scratch, REFS, REFUSE
 /// Each complete golden set under `fixtures/kubernetes/` and the source it was generated from. A
 /// source under `architectures/` with a binding beside it is checked with that binding
 /// (`check kubernetes --binding`), which declares the address it gives a host name.
-const SETS: [(&str, &str); 41] = [
+const SETS: [(&str, &str); 43] = [
     ("neutral", "agenticspec/neutral/neutral.bundle.yaml"),
     ("external", "agenticspec/external/external.bundle.yaml"),
     ("crossing", "agenticspec/crossing/crossing.bundle.yaml"),
@@ -54,6 +54,14 @@ const SETS: [(&str, &str); 41] = [
         "agenticspec/web-bundle/web-bundle.bundle.yaml",
     ),
     ("web-bundle", "cloudspec/web-bundle/web-bundle.yaml"),
+    (
+        "web-bundle-no-ingress",
+        "agenticspec/web-bundle/web-bundle.bundle.yaml",
+    ),
+    (
+        "web-bundle-no-ingress",
+        "cloudspec/web-bundle/web-bundle.yaml",
+    ),
     ("refs", REFS),
     ("registry", "architectures/registry.yaml"),
     ("cluster-api", "architectures/cluster-api.yaml"),
@@ -83,6 +91,13 @@ const SETS: [(&str, &str); 41] = [
     ("nested", "agenticspec/nested/nested.bundle.yaml"),
     ("nested", "cloudspec/nested/nested.yaml"),
 ];
+
+/// The sets checked with the binding they were generated with, which the check reads
+/// (`target.ingress`, `frontend.forward_args`).
+const SET_BINDINGS: [(&str, &str); 1] = [(
+    "web-bundle-no-ingress",
+    "cloudspec/web-bundle.no-ingress.binding.yaml",
+)];
 
 /// The sets that are the output of a refused generate (coverage only), with their source.
 const REFUSED_SETS: [(&str, &str); 1] = [("host-daemon", "architectures/host-daemon.yaml")];
@@ -189,7 +204,13 @@ fn every_complete_golden_set_checks_valid_against_its_declared_source() {
             .strip_prefix("architectures/")
             .and_then(|n| n.strip_suffix(".yaml"))
             .map(|n| fx(&format!("architectures/{n}.binding.yaml")))
-            .filter(|b| Path::new(b).is_file());
+            .filter(|b| Path::new(b).is_file())
+            .or_else(|| {
+                SET_BINDINGS
+                    .iter()
+                    .find(|(s, _)| *s == set)
+                    .map(|(_, b)| fx(b))
+            });
         if let Some(b) = &binding {
             args.extend(["--binding", b]);
         }
