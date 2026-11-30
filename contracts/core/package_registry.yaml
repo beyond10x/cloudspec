@@ -1,0 +1,19 @@
+format: cloudspec-contract/1
+contract: package_registry
+version: 1
+summary: A package registry of one package format. A published version is never revised; its content is kept with the digest recorded at publish, and a fetch returns those bytes. A withdrawn version stays fetchable by its exact version for the builds that pinned it and is no longer resolved. Access by right per caller (read to fetch, list and resolve, publish to publish, admin to withdraw), default deny. A mirror records the upstream digest of each version it copies and refuses a version whose upstream digest changed, never replacing the bytes it holds.
+operations:
+- {name: publish, summary: "publish a version: name, version and content; the digest of the content is recorded; a second publish of a published version is refused", refusals: [access_denied, version_exists]}
+- {name: fetch, summary: "fetch a version by name and exact version, a withdrawn one too: bytes whose digest is the one recorded at publish", refusals: [access_denied, version_unknown, upstream_digest_changed]}
+- {name: list_versions, summary: "list the versions of a name, each withdrawn one marked", refusals: [access_denied]}
+- {name: resolve, summary: "resolve a version range or a tag to one published version; a withdrawn version is never the answer", refusals: [access_denied, version_unresolved]}
+- {name: withdraw, summary: "withdraw a version: it stays fetchable by its exact version and is no longer resolved", refusals: [access_denied, version_unknown]}
+refusals: [access_denied, version_exists, version_unknown, upstream_digest_changed, version_unresolved]
+guarantees:
+  format: [go_module, maven, npm, helm, crate]
+  upstream: [none, mirror]
+  durability: [none, instance, zone, region]
+kpis:
+- {id: package_registry.fetch_latency_p99, event: fetch, measure: latency_p99, unit: ms}
+- {id: package_registry.publish_latency_p99, event: publish, measure: latency_p99, unit: ms}
+- {id: package_registry.digest_mismatches, event: fetch, measure: count, unit: mismatches}

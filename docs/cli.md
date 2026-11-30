@@ -568,7 +568,8 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 [`image`](#rule-image_digest_missing), [`instance`](#rule-instance_without_per),
 [`journey`](#rule-journey_broken), [`kpi`](#rule-kpi_binding_form),
 [`link`](#rule-link_declared_twice), [`load`](#rule-load_form), [`measured`](#rule-measured_form),
-[`metric`](#rule-metric_from_unknown), [`node`](#rule-node_address_without_host_network),
+[`metric`](#rule-metric_from_unknown), [`need`](#rule-need_format),
+[`node`](#rule-node_address_without_host_network),
 [`package`](#rule-package_digest_missing), [`parity`](#rule-parity_form),
 [`part`](#rule-part_block_removed), [`placement`](#rule-placement_form),
 [`port`](#rule-port_kind_direction), [`program`](#rule-program_command_empty),
@@ -635,6 +636,7 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 | <a id="rule-measured_form"></a>`measured_form` | a measured snapshot has another form, such as a window that ends before it starts | [measured_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/measured_form.yaml) |
 | <a id="rule-metric_from_unknown"></a>`metric_from_unknown` | a metric port reads `from` a domain on a part that is no `ess_system`, in another form, or naming a view, field or event the domain lacks | [metric_from_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/metric_from_unknown.yaml) |
 | <a id="rule-metric_measure_unknown"></a>`metric_measure_unknown` | a metric port is measured other than `counter`, `gauge` or `histogram` | [metric_measure_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/metric_measure_unknown.yaml) |
+| <a id="rule-need_format"></a>`need_format` | a need names a format its contract does not list, names none on a contract that lists formats (`package_registry`), or names one on a contract that lists none | [need_format.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/need_format.yaml) |
 | <a id="rule-node_address_without_host_network"></a>`node_address_without_host_network` | an endpoint of visibility `node_address` stands before a workload on its pod's own network, which no node address reaches | [node_address_without_host_network.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_address_without_host_network.yaml) |
 | <a id="rule-node_arch_unmet"></a>`node_arch_unmet` | a workload requires a CPU architecture its node pool does not have | [node_arch_unmet.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_arch_unmet.yaml) |
 | <a id="rule-node_pool_form"></a>`node_pool_form` | a node pool has another form, such as an autoscaled pool that names no instance family | [node_pool_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_pool_form.yaml) |

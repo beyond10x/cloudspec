@@ -67,6 +67,26 @@ writes it) is resolved through `target.registry` too, when the binding declares 
 dropped and named in the coverage report, and the entry is mapped with loss. Without
 `target.registry` such an image is written as it is.
 
+## Package registries
+
+A build fetches its dependencies, and publishes what it made, through registries of one package
+format each, beside the container registry: go modules, maven artifacts, npm packages, helm charts
+and crates. The contract names the format by a generic word and no product.
+
+| contract | operations | guarantees | KPIs |
+|---|---|---|---|
+| `package_registry` | `publish` (a name, a version and its content; the digest of the content is recorded; refused `version_exists` for a version published before, `access_denied`); `fetch` (by name and exact version, a withdrawn version too: bytes whose digest is the one recorded at publish; refused `version_unknown`, `upstream_digest_changed`, `access_denied`); `list_versions` (the versions of a name, each withdrawn one marked; refused `access_denied`); `resolve` (a version range or a tag to one published version, never a withdrawn one; refused `version_unresolved`, `access_denied`); `withdraw` (the version stays fetchable by its exact version for the builds that pinned it and is no longer resolved; refused `version_unknown`, `access_denied`) | a published version is never revised; access by right per caller (`read` to fetch, list and resolve, `publish` to publish, `admin` to withdraw), default deny (`access_denied`); `format` (`go_module`, `maven`, `npm`, `helm`, `crate`), one per registry; `upstream` (`none`, `mirror`: a mirror records the upstream digest of each version it copies and refuses a changed one, `upstream_digest_changed`, never replacing the bytes it holds); `durability` (`none`, `instance`, `zone`, `region`) | fetch and publish latency p99; digest mismatches (gate, 0) (each a row of `kpis/catalogue.yaml`, `status: planned`) |
+
+The values of `format` are no order: a need names the one it needs apart from its floor. In an
+architecture the need is `{contract: package_registry, format: <format>}` in a part's `needs` (or a
+port of kind `need` with the same fields). `cloudspec check` refuses, `need_format`, a format the
+contract does not list, a need on it that names none, and a `format` on a contract that declares
+no guarantee `format`. A part that provides it states its format as a guarantee: `provides:
+[{contract: package_registry, guarantees: {format: npm}}]`.
+
+The managed-service catalog offers one kind per format and the container registry, all in the
+category `development` ([Catalog categories](services.md#catalog-categories)).
+
 ## Image build
 
 A unit's code may be a source archive by digest instead of an image. A frontend's `web_bundle` is
@@ -280,7 +300,7 @@ document per contract, `<contract>.yaml`. The packs are compiled into the CLI (`
 
 | pack | contracts |
 |---|---|
-| `core` | the contracts of this layer: `record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `cluster_api`, `ess_runtime` (a runtime that runs an ESS system, § ESS systems), `log_store`, `metric_store`, `trace_store` (the stores of logs, metrics and traces, § Log, metric and trace stores) |
+| `core` | the contracts of this layer: `record_store`, `key_value_store`, `artifact_store`, `container_registry`, `package_registry` (one registry per package format, § Package registries), `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `cluster_api`, `ess_runtime` (a runtime that runs an ESS system, § ESS systems), `log_store`, `metric_store`, `trace_store` (the stores of logs, metrics and traces, § Log, metric and trace stores) |
 | `ci` | `job_runner` (one job, a command over a source tree, its exit code passed unchanged), `compile_cache` (compiler outputs by key), `artifact_cache` (build artifacts by digest), `build_pool` (shared build slots, § Build pool), `source_repository` (versioned source, refs and hooks), `change_review` (a change, its checks and its merge), `mirror` (a one-way copy of refs to a repository outside; the last three § Source, review and mirror); a runner farm, a hosted CI service or a local daemon plays them, as a binding |
 
 A repository may also host a contract of its own, its API for example, as a document in its own
@@ -316,10 +336,12 @@ An architecture uses contracts through three fields:
   port; a `frontend` serves files, a `snippet` runs to its end): `[{contract, port?, guarantees?:
   {<setting>: <value>}}]`. `contract` is `<name>` or `<name>/<major>`; `port` names one of the
   part's ports; each guarantee is one value of the contract's list.
-- a need: a `needs` entry `{contract, floor?, ...}` of a workload names a pack contract or one in
+- a need: a `needs` entry `{contract, floor?, format?, ...}` of a workload names a pack contract or one in
   `contracts`; a port of kind `need` (§ 5 Workload ports) names a pack contract, the published
   accepted contracts (`contract_not_accepted` otherwise). Either is written `<name>` or
-  `<name>/<major>`; its `floor` names settings of the contract's `guarantees`.
+  `<name>/<major>`; its `floor` names settings of the contract's `guarantees`, and its
+  `format` one value of the guarantee `format`, required where the contract declares that guarantee
+  (`need_format`, § Package registries).
 
 A need resolves to a part of the architecture that provides its contract: the only one, or of
 several the one the needing part links to. Otherwise it is left to the binding (§ Contract needs).
@@ -339,6 +361,7 @@ object.
 | `contract_version` | a major (in a need, a `provides` or a `contracts` entry's `version`) other than the document's; so a `provides` whose major differs from a need's is refused |
 | `guarantee_unknown` | a setting of a `provides` entry's `guarantees` or of a floor that the contract does not declare |
 | `guarantee_value` | a value of such a setting outside the contract's list |
+| `need_format` | a need whose `format` is no value of its contract's guarantee `format`, a need that names none on a contract declaring one (`package_registry`, § Package registries), or a `format` on a contract that declares none |
 
 Given a contract document, `cloudspec check` checks its form alone and reports `contract` in
 place of `architecture`. The architecture `architectures/hosted-contract.yaml` names a hosted

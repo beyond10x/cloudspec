@@ -102,6 +102,7 @@ fn every_pack_document_is_valid_and_named_after_its_file() {
             "core/log_store",
             "core/metric_store",
             "core/model_endpoint",
+            "core/package_registry",
             "core/pubsub",
             "core/queue",
             "core/record_store",
@@ -657,6 +658,14 @@ fn a_need_on_each_pack_contract_is_built_in() {
     for p in pack_documents() {
         let name = p.file_stem().unwrap().to_string_lossy().into_owned();
         needs.push_str(&format!("    - contract: {name}/1\n"));
+        // A contract that declares formats is needed in one of them (`need_format`).
+        let doc = super::yaml_file(&p);
+        if let Some(first) = doc["guarantees"]["format"]
+            .as_sequence()
+            .and_then(|f| f.first())
+        {
+            needs.push_str(&format!("      format: {}\n", first.as_str().unwrap()));
+        }
     }
     let text = std::fs::read_to_string(fx("architectures/minimal.yaml"))
         .unwrap()
@@ -670,6 +679,213 @@ fn a_need_on_each_pack_contract_is_built_in() {
     let (code, reports) = check(&[path.to_str().unwrap()]);
     assert_eq!(violations(&reports[0]), []);
     assert_eq!(code, Some(0));
+}
+
+/// The package formats, one per registry: the values of the guarantee `format` of
+/// `package_registry`, and the formats the development offerings of `cloud.services` serve.
+const PACKAGE_FORMATS: [&str; 5] = ["go_module", "maven", "npm", "helm", "crate"];
+
+/// The package registry of the `core` pack (docs/layers/contracts.md § Package registries).
+const PACKAGE_REGISTRY: Declared = Declared {
+    contract: "package_registry",
+    operations: &[
+        ("publish", &[], &["access_denied", "version_exists"]),
+        (
+            "fetch",
+            &[],
+            &[
+                "access_denied",
+                "version_unknown",
+                "upstream_digest_changed",
+            ],
+        ),
+        ("list_versions", &[], &["access_denied"]),
+        ("resolve", &[], &["access_denied", "version_unresolved"]),
+        ("withdraw", &[], &["access_denied", "version_unknown"]),
+    ],
+    guarantees: &[
+        ("format", &PACKAGE_FORMATS),
+        ("upstream", &["none", "mirror"]),
+        DURABILITY,
+    ],
+    kpis: &[
+        (
+            "package_registry.fetch_latency_p99",
+            "fetch",
+            "latency_p99",
+            "ms",
+        ),
+        (
+            "package_registry.publish_latency_p99",
+            "publish",
+            "latency_p99",
+            "ms",
+        ),
+        (
+            "package_registry.digest_mismatches",
+            "fetch",
+            "count",
+            "mismatches",
+        ),
+    ],
+    summary_words: &[
+        "one package format",
+        "never revised",
+        "digest recorded at publish",
+        "withdrawn version",
+        "exact version",
+        "no longer resolved",
+        "read",
+        "publish",
+        "admin",
+        "default deny",
+        "mirror",
+        "upstream digest",
+    ],
+};
+
+#[test]
+fn the_package_registry_declares_its_operations_guarantees_and_kpis() {
+    assert_declared("core", &[PACKAGE_REGISTRY]);
+}
+
+/// minimal.yaml whose service holds one need, written as the YAML of one `needs` entry.
+fn with_need(name: &str, need: &str) -> (Option<i32>, Vec<Value>) {
+    let text = std::fs::read_to_string(fx("architectures/minimal.yaml"))
+        .unwrap()
+        .replacen(
+            "    ports:\n",
+            &format!("    needs:\n    - {need}\n    ports:\n"),
+            1,
+        );
+    let path = scratch(name).join("architecture.yaml");
+    std::fs::write(&path, text).unwrap();
+    check(&[path.to_str().unwrap()])
+}
+
+#[test]
+fn a_need_on_the_package_registry_names_one_format_of_its_list() {
+    for f in PACKAGE_FORMATS {
+        let (code, reports) = with_need(
+            &format!("package-format-{f}"),
+            &format!("{{contract: package_registry, format: {f}}}"),
+        );
+        assert_eq!(violations(&reports[0]), [], "{f}");
+        assert_eq!(code, Some(0), "{f}");
+    }
+    for (case, need, field, says) in [
+        (
+            "package-format-unknown",
+            "{contract: package_registry/1, format: zip_archive}",
+            "parts.api.needs[0].format",
+            "zip_archive is no format of contract package_registry",
+        ),
+        (
+            "package-format-missing",
+            "{contract: package_registry}",
+            "parts.api.needs[0]",
+            "names no format",
+        ),
+        (
+            "package-format-elsewhere",
+            "{contract: queue, format: npm}",
+            "parts.api.needs[0].format",
+            "contract queue declares no format",
+        ),
+    ] {
+        let (code, reports) = with_need(case, need);
+        let got = violations(&reports[0]);
+        assert_eq!(code, Some(1), "{case}");
+        assert_eq!(got.len(), 1, "{case}: {got:?}");
+        assert_eq!(got[0].0, "need_format", "{case}: {got:?}");
+        assert!(
+            got[0].1.starts_with(&format!("{field}: ")),
+            "{case}: {got:?}"
+        );
+        assert!(got[0].1.contains(says), "{case}: {got:?}");
+    }
+}
+
+/// The development offerings of `cloud.services`: each kind with the contract and the format it
+/// serves (`OfferingKind`, attributes `contract` and `format`; none for a container registry).
+const DEVELOPMENT_KINDS: [(&str, &str, Option<&str>); 6] = [
+    ("go-proxy", "package_registry", Some("go_module")),
+    ("maven-repository", "package_registry", Some("maven")),
+    ("npm-registry", "package_registry", Some("npm")),
+    ("helm-repository", "package_registry", Some("helm")),
+    ("crate-registry", "package_registry", Some("crate")),
+    ("container-registry", "container_registry", None),
+];
+
+#[test]
+fn each_development_offering_kind_names_its_category_contract_and_format() {
+    let doc = super::yaml_file(
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../blocks/8-services/services.yaml"),
+    );
+    let types = doc["types"].as_sequence().unwrap();
+    let ty = |name: &str| {
+        types
+            .iter()
+            .find(|t| t["name"].as_str() == Some(name))
+            .unwrap_or_else(|| panic!("{name} is declared"))
+    };
+    let categories = strs(&ty("cloud.services.OfferingCategory")["variants"]);
+    assert!(
+        categories.contains(&"development".to_owned()),
+        "{categories:?}"
+    );
+    let contracts = strs(&ty("cloud.services.OfferingContract")["variants"]);
+    let formats = strs(&ty("cloud.services.PackageFormat")["variants"]);
+    assert_eq!(formats, PACKAGE_FORMATS, "the formats of package_registry");
+    let kind = ty("cloud.services.OfferingKind");
+    let attrs: Vec<(String, String)> = kind["attributes"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .map(|a| {
+            (
+                a["name"].as_str().unwrap().to_owned(),
+                a["type"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    for (name, ty) in [
+        ("contract", "Optional<cloud.services.OfferingContract>"),
+        ("format", "Optional<cloud.services.PackageFormat>"),
+    ] {
+        assert!(
+            attrs.contains(&(name.to_owned(), ty.to_owned())),
+            "OfferingKind declares the attribute {name}: {ty}: {attrs:?}"
+        );
+    }
+    let variants = kind["variants"].as_sequence().unwrap();
+    let mut development = Vec::new();
+    for v in variants {
+        let name = v["name"].as_str().unwrap();
+        let a = &v["attributes"];
+        if a["category"].as_str() == Some("development") {
+            development.push(name.to_owned());
+        }
+        if let Some(c) = a["contract"].as_str() {
+            assert!(contracts.contains(&c.to_owned()), "{name}: {c}");
+            assert!(
+                pack_documents().iter().any(|p| p.file_stem().unwrap() == c),
+                "{name}: {c} is a contract of a pack"
+            );
+        }
+    }
+    let want: Vec<&str> = DEVELOPMENT_KINDS.iter().map(|(k, _, _)| *k).collect();
+    assert_eq!(development, want, "the kinds of the category development");
+    for (k, contract, format) in DEVELOPMENT_KINDS {
+        let v = variants
+            .iter()
+            .find(|v| v["name"].as_str() == Some(k))
+            .unwrap_or_else(|| panic!("{k} is a kind"));
+        let a = &v["attributes"];
+        assert_eq!(a["category"].as_str(), Some("development"), "{k}");
+        assert_eq!(a["contract"].as_str(), Some(contract), "{k}");
+        assert_eq!(a["format"].as_str(), format, "{k}");
+    }
 }
 
 #[test]

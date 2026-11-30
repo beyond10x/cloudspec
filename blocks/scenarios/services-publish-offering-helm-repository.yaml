@@ -1,0 +1,24 @@
+type: ess-scenario/6
+domain: cloud.services
+scenario: services-publish-offering-helm-repository
+summary: The operator publishes a helm chart repository offering, and the catalog lists it in the category development, beside the other registries a build fetches from and publishes to.
+arrange:
+  - instance: offering
+    entity: cloud.services.Offering
+timeline:
+  - at: 2026-11-30T09:00:00Z
+    command: cloud.services.PublishOffering
+    actor: cloud.actors.ClusterOperator
+    input:
+      name: helm-repository
+      kind: helm-repository
+      summary: A helm chart repository, one registry per service instance.
+      engine_id: 00000000-0000-4000-8000-0000000c0404
+    outcome: published-development
+    events:
+      - event: cloud.services.OfferingPublished
+        payload: {name: helm-repository, kind: helm-repository, category: development}
+    capture: {instance: offering, event: cloud.services.OfferingPublished, field: offering_id}
+assert:
+  - view: cloud.services.OfferingCatalog
+    contains: {offering_id: {$instance: offering}, name: helm-repository, kind: helm-repository, category: development}
