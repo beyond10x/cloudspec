@@ -401,25 +401,30 @@ test.describe('break-tests: each layout check can fail', () => {
 });
 
 test.describe('round runs the regression assets', () => {
-  test('a round runs the L1 specs and l2-findings beside the layout, screen-only and contact-sheet specs', () => {
-    for (const f of ['l1-core.spec.ts', 'l2-findings.spec.ts', 'l2-layout.spec.ts', 'l3-screen-only.spec.ts', 'round-shots.spec.ts'])
+  test('a round runs the L1 specs beside the layout (with the findings tests), screen-only and contact-sheet specs', () => {
+    for (const f of ['l1-core.spec.ts', 'l2-layout.spec.ts', 'l3-screen-only.spec.ts', 'round-shots.spec.ts'])
       expect(specPattern('round').test(f), f).toBe(true);
     expect(specPattern('check').test('round-shots.spec.ts')).toBe(false);
+    expect(specPattern('round').test('l2-findings.ts'), 'the findings checks are a module that l2-layout registers').toBe(false);
   });
 
-  test('assetResults reads every l1 and l2-findings test from a Playwright report, nested suites included', () => {
+  test('assetResults reads every l1 test and every finding test (title UXF-nnn) from a Playwright report, nested suites included', () => {
     const t = (title: string, status: string) => ({ title, tests: [{ status }] });
     const report = {
       suites: [
-        { file: 'l2-layout.spec.ts', specs: [t('L2 page-home 1440x900 light', 'expected')], suites: [] },
-        { file: 'l2-findings.spec.ts', specs: [t('UXF-001 a', 'expected'), t('UXF-002 b', 'unexpected')] },
+        {
+          file: 'l2-layout.spec.ts',
+          specs: [t('L2 page-home light', 'expected'), t('UXF-024 a', 'expected')],
+          suites: [{ title: '/cloudspec/docs/x', file: 'l2-layout.spec.ts', specs: [t('L2 page-x light', 'expected'), t('UXF-001 a', 'expected'), t('UXF-002 b', 'unexpected')] }],
+        },
         { file: 'l1-core.spec.ts', specs: [], suites: [{ title: 'core', file: 'l1-core.spec.ts', specs: [t('c', 'expected')] }] },
       ],
     };
     expect(assetResults(report)).toEqual([
-      { file: 'l2-findings.spec.ts', title: 'UXF-001 a', ok: true },
-      { file: 'l2-findings.spec.ts', title: 'UXF-002 b', ok: false },
-      { file: 'l1-core.spec.ts', title: 'core › c', ok: true },
+      { file: 'l2-layout.spec.ts', title: 'UXF-024 a', ok: true, finding: true },
+      { file: 'l2-layout.spec.ts', title: '/cloudspec/docs/x › UXF-001 a', ok: true, finding: true },
+      { file: 'l2-layout.spec.ts', title: '/cloudspec/docs/x › UXF-002 b', ok: false, finding: true },
+      { file: 'l1-core.spec.ts', title: 'core › c', ok: true, finding: false },
     ]);
   });
 });
