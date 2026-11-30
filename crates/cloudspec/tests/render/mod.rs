@@ -717,6 +717,91 @@ fn coverage_by_layer_counts_what_is_not_expressed_apart() {
     assert_eq!(none[4], "0", "not counted as refused: {none}");
 }
 
+/// The panel "Coverage": each row by its column name, keyed by the entry's object.
+fn coverage_rows(model: &Value) -> Vec<std::collections::BTreeMap<String, String>> {
+    let panel = model["panels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["title"] == "Coverage")
+        .expect("the panel Coverage");
+    let columns: Vec<String> = panel["columns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c.as_str().unwrap().to_owned())
+        .collect();
+    panel["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            columns
+                .iter()
+                .cloned()
+                .zip(
+                    r.as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|c| c.as_str().unwrap().to_owned()),
+                )
+                .collect()
+        })
+        .collect()
+}
+
+/// `story:agent-coverage-follow-ups`: the row of a `not_expressed` entry in the panel "Coverage"
+/// shows its `reason` and, when the entry has one, its `gap`; other rows leave both empty.
+#[test]
+fn the_coverage_row_of_an_entry_not_expressed_shows_its_reason_and_its_gap() {
+    const REASON: &str = "the architecture has no construct for an outbound mail relay yet";
+    let (_, model) = render("render-not-expressed-row", true);
+    let rows = coverage_rows(&model);
+    let row = |object: &str| {
+        rows.iter()
+            .find(|r| r.get("object").map(String::as_str) == Some(object))
+            .unwrap_or_else(|| panic!("a row for {object}: {rows:?}"))
+            .clone()
+    };
+    let mail = row("services.mail");
+    assert_eq!(mail["status"], "not_expressed", "{mail:?}");
+    assert_eq!(
+        mail.get("reason").map(String::as_str),
+        Some(REASON),
+        "{mail:?}"
+    );
+    assert_eq!(mail.get("gap").map(String::as_str), Some("G7"), "{mail:?}");
+    let api = row("services.api");
+    assert_eq!(
+        (api["reason"].as_str(), api["gap"].as_str()),
+        ("", ""),
+        "{api:?}"
+    );
+
+    // An entry with a reason and no gap: the reason shown, the gap cell empty.
+    let dir = scratch("render-not-expressed-no-gap");
+    let cov = dir.join("coverage.json");
+    let text = std::fs::read_to_string(fx("render/shop.coverage.json")).unwrap();
+    let without = text.replace("          \"gap\": \"G7\",\n", "");
+    assert_ne!(without, text, "the fixture's entry names a gap");
+    std::fs::write(&cov, without).unwrap();
+    let (_, model) = render_file(
+        "render-not-expressed-no-gap-out",
+        &fx(ARCH),
+        &["--coverage", cov.to_str().unwrap()],
+    );
+    let rows = coverage_rows(&model);
+    let mail = rows
+        .iter()
+        .find(|r| r["object"] == "services.mail")
+        .expect("the row of services.mail");
+    assert_eq!(
+        (mail["reason"].as_str(), mail["gap"].as_str()),
+        (REASON, ""),
+        "{mail:?}"
+    );
+}
+
 #[test]
 fn links_inside_one_scope_are_drawn_as_edges() {
     let (page, model) = render_file("render-one-scope", &fx("render/one-scope.yaml"), &[]);

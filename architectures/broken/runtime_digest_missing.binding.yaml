@@ -1,0 +1,5 @@
+binding: minimal-a
+architecture: minimal
+roles:
+  agent-runtime:
+    image: registry.example/agent-runtime:1.4

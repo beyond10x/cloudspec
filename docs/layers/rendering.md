@@ -72,7 +72,9 @@ a value named in the legend would be drawn on every card again; a legend line pe
 agenticspec to add.
 
 The panel "Links" lists every link as written: from, to, protocol, carries, and whether its edge
-is drawn. The panels that list one row per item ("Links", "Links not drawn", "Ports", "Refusals",
+is drawn. The panel "Coverage" lists every entry of the coverage report: the part it produced,
+step, object, status, to, rule, reason and gap (of a `not_expressed` entry, the gap when it has
+one) and note. The panels that list one row per item ("Links", "Links not drawn", "Ports", "Refusals",
 "Coverage") are `place: below`: across the page under the graph. The summaries ("Same on every
 card of a group", "Coverage by layer") stay in the column beside the graph. The renderer wraps a
 cell value longer than 32 characters and gives it its full value as its title.

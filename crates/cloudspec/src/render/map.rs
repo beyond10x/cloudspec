@@ -81,6 +81,7 @@
 //!   `resilience.blast_radius` is the panel "Blast radius", one row per part with the journeys
 //!   that fail when it fails, or `none`.
 //! - The coverage report's entries are listed by the part they produced (`to: parts.<name>...`),
+//!   a `not_expressed` entry with its `reason` and its `gap` when it has one (panel "Coverage"),
 //!   and totalled per layer of that part by status (panel "Coverage by layer").
 
 use std::collections::BTreeMap;
@@ -1260,6 +1261,8 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
                     js(e, "status").into(),
                     js(e, "to").into(),
                     js(e, "rule").into(),
+                    js(e, "reason").into(),
+                    js(e, "gap").into(),
                     js(e, "note").into(),
                 ]);
             }
@@ -1267,9 +1270,11 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
         panels.push(by_layer(&layer_by_node, &rows));
         panels.push(Panel {
             title: "Coverage".into(),
-            columns: ["part", "step", "object", "status", "to", "rule", "note"]
-                .map(String::from)
-                .to_vec(),
+            columns: [
+                "part", "step", "object", "status", "to", "rule", "reason", "gap", "note",
+            ]
+            .map(String::from)
+            .to_vec(),
             rows,
             place: Place::Below,
         });
