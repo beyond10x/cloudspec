@@ -220,6 +220,19 @@ Deployment and no Service of the part's own; the coverage maps `parts.<part>` to
   pod, and a link to the part reaches that Service, its rules those of the runtime's pod: the
   pod has one NetworkPolicy, `allow-<runtime part>`, and the part none of its own.
 - A port bound to loopback gets no container port, no Service port and no rule.
+- A range of UDP ports (`udp_range`) gets no container port and no Service port (neither holds
+  a range; the coverage entry `parts.<part>.ports[<i>]` names the range, mapped with loss). It
+  is one ingress rule of `allow-<runtime part>` on UDP, `port` to `endPort`, open only to the
+  peers of the links that reach it (a link to the part with no `to_port`, or one naming the
+  range or a number inside it): the pods of a unit (`podSelector`, and `namespaceSelector` for
+  another scope), and for an external part its `reach.address` as an `ipBlock` when that is an
+  IP or a CIDR, or a host name the binding's `network.addresses` gives an address (with loss). An
+  external part with no such address is no peer, a loss that names it; with no peer left, no
+  rule is written. With no link that reaches it, `generate kubernetes` refuses the range
+  (`udp_range_unlinked`, at `parts.<part>.ports[<i>].udp_range`), unless the port says `from:
+  any`: then the rule is open to any source, mapped with loss ("open to any source by the
+  author's from: any"). A link from a unit keeps its own rule for the part's other ports, and
+  its egress rule carries the range.
 - The part's `egress` entries are egress rules of `allow-<runtime part>`, after the runtime
   part's own and before the DNS rule, and its destinations join the runtime part's in the
   pod template's `egress.cloudspec/destinations`. The `ess_system` part takes `egress` entries
@@ -231,8 +244,13 @@ Deployment and no Service of the part's own; the coverage maps `parts.<part>` to
   `cluster_api` need of the part are each a loss, named.
 - Refused by name: a `shape` other than `service` (`shape_unknown`), an isolation above a
   container's (`isolation_unmet`), no image (`image_missing`), a unix socket or FIFO port
-  (`socket_no_kubernetes_form`), a UDP range (`port_form`), and a volume `per` or `in` the part
-  (`resource_unmapped`).
+  (`socket_no_kubernetes_form`), a UDP range no link reaches without `from: any`
+  (`udp_range_unlinked`), and a volume `per` or `in` the part (`resource_unmapped`).
+- Each container pulls as its own image requires: a part whose image is the binding's local
+  image (`local_images.<part>`) gets `imagePullPolicy: Never` on its container alone, the
+  coverage entry `binding.local_images.<part>` naming `containers[<n>].imagePullPolicy`; the
+  runtime's container and every other keep the pod-wide policy (`--image-pull`, else the
+  binding's `target.images`, else none written).
 
 The `ess_runtime` contract states event delivery in `events`
 (`contracts/core/ess_runtime.yaml`): the runtime POSTs each published event it is told to deliver,

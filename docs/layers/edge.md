@@ -27,6 +27,13 @@ the port, and `bind` or `published` on one of them (`unknown_value`, at `parts.<
 A `tcp_udp` port is a TCP port too: a link's numeric `to_port`, a frontend's `forward` and a `tcp`
 check reach it.
 
+A `udp_range` port may say `from: any` (`{name: rtp, udp_range: [20000, 20009], from: any}`):
+the author opens the range to any source. It decides the rule of a range on a part beside an
+`ess_system` runtime, which is otherwise open only to the peers of the links that reach it and
+refused when none does ([Parts beside the runtime](runtimes.md#parts-beside-the-runtime)); a
+workload's own range is open to any source either way. The checker refuses `from` with another
+value or on another port (`unknown_value`, at `parts.<part>.ports[<i>]`).
+
 The Kubernetes generator writes:
 
 | port | container | Service |

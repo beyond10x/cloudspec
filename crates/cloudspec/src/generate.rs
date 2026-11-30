@@ -63,8 +63,10 @@
 //! resolved through the target's `target.registry`, else its local form, else refused
 //! (`registry_unbound`); an image address is resolved through `target.registry` when one is
 //! declared, its registry host dropped with loss. A workload the architecture gives no image runs
-//! the binding's local image (`local_images.<part>`, `name:tag`, with loss) when the images are
-//! local (`imagePullPolicy: Never`), else is refused (`image_missing`).
+//! the binding's local image (`local_images.<part>`, `name:tag`, with loss) with
+//! `imagePullPolicy: Never` on its own container alone, whatever the pod-wide policy gives the
+//! other containers (`story:local-image-pull-per-container`); under a policy that pulls every
+//! image (`--image-pull always | if-not-present`) it is refused (`image_missing`).
 //!
 //! Every pod spec carries `automountServiceAccountToken: false`: a workload gets no cluster API
 //! credential unless its part declares a need `{contract: cluster_api}`; then the value is `true`.
@@ -131,7 +133,8 @@ pub struct Manifest {
 
 /// The `imagePullPolicy` of every container (`None`: no field written) and the source that
 /// decided it: the object named in coverage and a note; `tags` are the `--image-tag` values by
-/// workload.
+/// workload. A container whose image is the binding's local image takes [`Pull::local`] instead.
+#[derive(Clone)]
 pub struct Pull {
     pub policy: Option<&'static str>,
     pub object: String,
@@ -140,6 +143,48 @@ pub struct Pull {
     /// The registry the target declares (`target.registry: <host[:port]/prefix>`) and the object
     /// of the input that declares it.
     pub registry: Option<(String, String)>,
+}
+
+impl Pull {
+    /// The pull of one container whose image is the binding's local image (`local_images.<part>`,
+    /// `story:local-image-pull-per-container`): never pulled, whatever the pod-wide policy gives
+    /// the other containers. `None` when the pod-wide policy pulls every image (`Always`,
+    /// `IfNotPresent`), which a local image contradicts.
+    fn local(&self) -> Option<Pull> {
+        if matches!(self.policy, Some("Always" | "IfNotPresent")) {
+            return None;
+        }
+        Some(Pull {
+            policy: Some("Never"),
+            ..self.clone()
+        })
+    }
+}
+
+/// The pull of the container of the part `pn` that runs the binding's local image `image`
+/// (`local_images.<pn>`), its own alone; `None` after a refusal (`image_missing`) when the
+/// pod-wide policy pulls every image.
+fn local_image(step: &mut Step, pp: &str, pn: &str, image: &str, pull: &Pull) -> Option<Pull> {
+    let local = pull.local();
+    if local.is_none() {
+        step.refuse(
+            &format!("{pp}.image"),
+            "image_missing",
+            &format!("the binding's local image of {pn} (local_images.{pn}), {image}, is named by tag alone, and the images are pulled ({}): a pulled image is named by its digest", pull.object),
+        );
+    }
+    local
+}
+
+/// The coverage of the pull policy of the one container `to` (`<kind> <ns>/<workload>
+/// containers[<n>]`) whose image is the binding's local image of the part `pn`.
+fn local_pull(step: &mut Step, pn: &str, to: &str, pull: &Pull) {
+    let others = pull.policy.unwrap_or("no field written");
+    step.mapped(
+        &format!("binding.local_images.{pn}"),
+        &format!("{to}.imagePullPolicy"),
+        &format!("Never: the binding's local image of {pn} is never pulled; on this container alone, every other container keeps the pod-wide policy, {others} ({})", pull.object),
+    );
 }
 
 /// The registry host of an image name, and the rest: the first path segment when it holds a dot
@@ -1221,6 +1266,7 @@ fn workload(
     let mut build: Option<Built> = None;
     let mut as_files: Option<files::Served> = None;
     let mut image_need: Option<Need> = None;
+    let mut local: Option<Pull> = None;
     let package = str_at(p, &["package", "kind"]);
     let lowering = if frontend {
         src.lowering
@@ -1254,14 +1300,10 @@ fn workload(
     } else if let Some(image) = str_at(p, &["image"]) {
         (image.to_owned(), None, None)
     } else if let Some(image) = binding.and_then(|b| str_at(b, &["local_images", pn])) {
-        if pull.policy != Some("Never") {
-            step.refuse(
-                &format!("{pp}.image"),
-                "image_missing",
-                &format!("the binding's local image of {pn} (local_images.{pn}), {image}, is named by tag alone, and the images are pulled ({}): a pulled image is named by its digest", pull.object),
-            );
+        let Some(l) = local_image(step, &pp, pn, image, pull) else {
             return;
-        }
+        };
+        local = Some(l);
         (image.to_owned(), None, None)
     } else if let Some(n) = registry_need(p) {
         let image = n.name.to_owned();
@@ -1362,11 +1404,14 @@ fn workload(
             };
             x
         }
-        None => container_image(step, &pp, pn, image, pull),
+        None => container_image(step, &pp, pn, image, local.as_ref().unwrap_or(pull)),
     };
     container.insert(s("image"), s(&image));
-    if let Some(policy) = pull.policy {
+    if let Some(policy) = local.as_ref().unwrap_or(pull).policy {
         container.insert(s("imagePullPolicy"), s(policy));
+    }
+    if local.is_some() {
+        local_pull(step, pn, &format!("{kind} {ns}/{pn} containers[0]"), pull);
     }
     if p.get("args").is_some() {
         let args = crate::config::args(p);

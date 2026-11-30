@@ -41,8 +41,9 @@ hex>`, lower-case hex. The checker refuses any other reference, naming the part 
 - a bundle unit whose code names an image by `name:tag` alone on a local target is translated
   with no `image`, with loss; the image is the binding's `local_images: {<part>: <name>:<tag>}`,
   which `generate kubernetes` reads from the bundle (or from a `--binding` file) and writes with
-  `imagePullPolicy: Never`, with loss; with images that are pulled it refuses the part
-  (`image_missing`).
+  `imagePullPolicy: Never` on that part's container alone, with loss, whatever the pod-wide
+  policy gives the other containers (coverage `binding.local_images.<part>`); with
+  `--image-pull always` or `if-not-present` it refuses the part (`image_missing`).
 
 A contract need on `container_registry` names its image and its digest apart (§ Container
 registry) and is not this rule's. A frontend's package is no image: its digest is

@@ -1,6 +1,6 @@
 format: cloudspec-architecture/2
 architecture: ess-system
-summary: A hand-written architecture with two workloads of kind ess_system, each run by the runtime the binding gives to its contract need on ess_runtime. The pool runs the domain pool of an example repository at a full revision, with two replicas, a scale rule, two secrets by name (one the trusted caller the runtime checks) and its configuration, and provides the hosted contract job_queue on its in port jobs; the ledger runs a whole system and names its trusted-caller secret, with an archive beside it that takes the ledger's events on loopback; the worker uses the pool's port. A relay runs beside the pool, a further container of its pod; it serves one port on every address, which the worker reaches through the pool's Service, and one on loopback alone.
+summary: A hand-written architecture with two workloads of kind ess_system, each run by the runtime the binding gives to its contract need on ess_runtime. The pool runs the domain pool of an example repository at a full revision, with two replicas, a scale rule, two secrets by name (one the trusted caller the runtime checks) and its configuration, and provides the hosted contract job_queue on its in port jobs; the ledger runs a whole system and names its trusted-caller secret, with an archive beside it that takes the ledger's events on loopback; the worker uses the pool's port. A relay runs beside the pool, a further container of its pod; it serves one port on every address, which the worker reaches through the pool's Service, and one on loopback alone. A dialer runs beside the pool too, on the binding's local image, which alone of the pod's images is never pulled; it receives media on a range of UDP ports, open only to the worker and to the trunk outside the architecture, whose links reach it.
 contracts:
 - {name: job_queue, version: 1, from: job_queue.contract.yaml}
 parts:
@@ -77,7 +77,20 @@ parts:
     isolation: container
     ports:
     - {name: jobs, direction: out, kind: use, contract: job_queue/1}
+  dialer:
+    kind: service
+    in: ci
+    beside: pool
+    isolation: container
+    ports:
+    - {name: media, udp_range: [40000, 40099]}
+  trunk:
+    kind: human
+    external: true
+    reach: {address: 192.0.2.0/24}
 links:
 - {from: worker, to: pool, carries: job_queue/1, from_port: jobs, to_port: jobs}
 - {from: worker, to: relay, carries: http, protocol: http, to_port: feed}
+- {from: worker, to: dialer, carries: rtp, protocol: udp, to_port: media}
+- {from: trunk, to: dialer, carries: rtp, protocol: udp, to_port: media}
 border: []
