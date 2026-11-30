@@ -18,15 +18,33 @@ offerings apart from the rest:
 | `messaging` | `queue`, `stream` |
 | `identity` | `sso` |
 | `operations` | `scheduler` |
+| `development` | `go-proxy`, `maven-repository`, `npm-registry`, `helm-repository`, `crate-registry` (a package registry of one format each), `container-registry` |
 
 The map is the attribute `category` on each variant of `OfferingKind`. It is required, so a kind
 without a category is refused when the block is read (`task check:spec`). `PublishOffering` sets
 the offering's `category` from its kind, one outcome per category (`published-ai` to
-`published-operations`); the publisher does not choose it and no other command changes it.
+`published-development`, and `published-operations`, the default that holds no guard); the
+publisher does not choose it and no other command changes it.
 `OfferingPublished` carries it, and the view `OfferingCatalog` shows it. The field is optional:
 absent on an offering published before it, read as not yet categorised. The scenarios
 `blocks/scenarios/services-publish-offering-*.yaml` read one offering of each category back from
-`OfferingCatalog`.
+`OfferingCatalog`, and one of each `development` kind.
+
+A kind also names the contract of layer 1 it serves (attribute `contract`, `OfferingContract`)
+and, for a package registry, its one package format (attribute `format`, `PackageFormat`):
+
+| kind | contract | format |
+|---|---|---|
+| `go-proxy` | `package_registry` | `go_module` |
+| `maven-repository` | `package_registry` | `maven` |
+| `npm-registry` | `package_registry` | `npm` |
+| `helm-repository` | `package_registry` | `helm` |
+| `crate-registry` | `package_registry` | `crate` |
+| `container-registry` | `container_registry` | |
+
+Both attributes are optional enum attributes, the smallest form ESS gives a fact per kind: a kind
+whose contract no attribute names yet leaves them out. The formats are the values of the guarantee
+`format` of `package_registry` ([Package registries](contracts.md#package-registries)).
 
 ## Credential pool
 

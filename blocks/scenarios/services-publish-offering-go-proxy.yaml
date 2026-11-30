@@ -1,0 +1,24 @@
+type: ess-scenario/6
+domain: cloud.services
+scenario: services-publish-offering-go-proxy
+summary: The operator publishes a go module proxy offering, and the catalog lists it in the category development, beside the other registries a build fetches from and publishes to.
+arrange:
+  - instance: offering
+    entity: cloud.services.Offering
+timeline:
+  - at: 2026-11-30T09:00:00Z
+    command: cloud.services.PublishOffering
+    actor: cloud.actors.ClusterOperator
+    input:
+      name: go-proxy
+      kind: go-proxy
+      summary: A go module proxy, one registry per service instance.
+      engine_id: 00000000-0000-4000-8000-0000000c0401
+    outcome: published-development
+    events:
+      - event: cloud.services.OfferingPublished
+        payload: {name: go-proxy, kind: go-proxy, category: development}
+    capture: {instance: offering, event: cloud.services.OfferingPublished, field: offering_id}
+assert:
+  - view: cloud.services.OfferingCatalog
+    contains: {offering_id: {$instance: offering}, name: go-proxy, kind: go-proxy, category: development}

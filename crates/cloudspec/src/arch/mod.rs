@@ -129,7 +129,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 103] = [
+pub const RULES: [&str; 104] = [
     "format_retired",
     "part_block_removed",
     "part_name_form",
@@ -212,6 +212,7 @@ pub const RULES: [&str; 103] = [
     "contract_version",
     "guarantee_unknown",
     "guarantee_value",
+    "need_format",
     "journey_broken",
     "single_point_of_failure",
     "service_form",
