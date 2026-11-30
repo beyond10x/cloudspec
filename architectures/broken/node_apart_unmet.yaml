@@ -1,0 +1,36 @@
+format: cloudspec-architecture/2
+architecture: minimal
+summary: minimal.yaml with one rule broken, a service of two instances in a class of workloads kept on distinct nodes, in a scope placed on one host (a warning, a refusal with --strict).
+parts:
+  shop:
+    kind: scope
+    placement: {host: build-1}
+  api:
+    kind: service
+    in: shop
+    replicas: 2
+    node: {apart: [cpu-heavy]}
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+  data:
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  customer:
+    kind: human
+    external: true
+links:
+- from: customer
+  to: api
+  carries: http
+  protocol: http
+border:
+- api

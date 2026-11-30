@@ -90,8 +90,8 @@ work on either side (`vision.md` § 15).
 - `architectures/broken/<rule_id>.yaml`: one architecture per rule, valid except for that rule and
   refused for it alone; a contract document it names lies beside it as
   `<rule_id>.contract.yaml`. The file of a rule whose findings are warnings
-  (`single_point_of_failure`) is valid with warnings of that rule alone and refused for it alone
-  with `--strict`. A rule of the load profile has a broken profile here instead,
+  (`node_apart_unmet`, `single_point_of_failure`) is valid with warnings of that rule alone and
+  refused for it alone with `--strict`. A rule of the load profile has a broken profile here instead,
   `<rule_id>.load.yaml`, checked with `architectures/journeys.yaml` and refused for that rule
   alone beside what that architecture counts by itself. A rule of a KPI binding or a measured
   snapshot (`kpi_binding_form`, `measured_form`, `kpi_unknown`, `kpi_unit_mismatch`) has such a
