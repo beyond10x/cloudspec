@@ -13,7 +13,7 @@ use super::refusals;
 
 const AGENT: &str = "agenticspec/agent/agent.bundle.yaml";
 const ARCH: &str = "cloudspec/agent/agent.yaml";
-const DIGEST: &str = "sha256:b184e49e5b48b8b7be4fd81f831eb374cfc373795c034d1cb8dc2bc3b0ad258e";
+const DIGEST: &str = "sha256:e036e76f4d1c7e16225bf10bd13100865f8a985984cd564ed0ad3c74f2f3d967";
 const CONTENT_TAIL: &str = "ZGVmYXVsdAo=";
 const RUNTIME: &str = "registry.example/agent-runtime@sha256:4444444444444444444444444444444444444444444444444444444444444444";
 
@@ -93,8 +93,8 @@ fn bytes_that_are_not_utf8_go_to_binary_data() {
         &[
             (DIGEST, digest.as_str()),
             (
-                "content_base64: Zm9ybWF0",
-                "content_base64: //4AAQ==\n    unused: Zm9ybWF0",
+                "content_base64: YWdlbnQ6",
+                "content_base64: //4AAQ==\n    unused: YWdlbnQ6",
             ),
         ],
     );

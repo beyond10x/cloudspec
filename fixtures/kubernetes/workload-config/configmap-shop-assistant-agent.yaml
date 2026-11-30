@@ -9,12 +9,11 @@ metadata:
   annotations:
     cloudspec/part: assistant
     cloudspec/source-format: cloudspec-architecture/2
-    cloudspec/source-digest: sha256:3af01dbfb63b24696e18cd95d34f50e64b69dbaa89451d7a79648f075cbeef2e
+    cloudspec/source-digest: sha256:102631473d6a85d0f7b92dbd79d137481be86ee1b762e285238871c6c3a67585
     cloudspec/source-path: parts.assistant
-    cloudspec/agent-digest: sha256:b184e49e5b48b8b7be4fd81f831eb374cfc373795c034d1cb8dc2bc3b0ad258e
+    cloudspec/agent-digest: sha256:e036e76f4d1c7e16225bf10bd13100865f8a985984cd564ed0ad3c74f2f3d967
 data:
   agent.yaml: |
-    format: loom.agent/1
     agent:
       id: assistant
       name: Assistant

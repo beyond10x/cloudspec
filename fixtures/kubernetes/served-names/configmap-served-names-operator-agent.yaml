@@ -11,10 +11,9 @@ metadata:
     cloudspec/source-format: agenticspec-deployment/1
     cloudspec/source-digest: sha256:8c4cbdc5ef39f37ed453c74e15740a7d32b05de8c667404026c518354fccd3cc
     cloudspec/source-path: units.operator
-    cloudspec/agent-digest: sha256:d8c0e5fc773801390e7d63d84585821ee37748788f2c44c3f77df1517331f04a
+    cloudspec/agent-digest: sha256:da4414f1409aae00b0f343b92a946f7b50189738de0aa08684cace0636a1809e
 data:
   agent.yaml: |
-    format: loom.agent/1
     agent:
       id: operator
       name: Operator

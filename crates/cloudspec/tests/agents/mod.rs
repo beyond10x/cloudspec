@@ -19,7 +19,7 @@ const WORKSTATION: &str = "agenticspec/workstation/workstation.split.yaml";
 const BINDING: &str = "cloudspec/workstation.binding.yaml";
 const RUNTIME: &str = "registry.example/agent-runtime@sha256:0000000000000000000000000000000000000000000000000000000000000002";
 const OPERATOR_AGENT: &str =
-    "sha256:d8c0e5fc773801390e7d63d84585821ee37748788f2c44c3f77df1517331f04a";
+    "sha256:da4414f1409aae00b0f343b92a946f7b50189738de0aa08684cace0636a1809e";
 
 fn bound(from: &str, name: &str) -> (std::process::Output, PathBuf) {
     generate_with(from, name, &["--binding", &fx(BINDING)])
@@ -111,7 +111,7 @@ fn an_agent_unit_becomes_an_agent_workload_run_by_the_bound_runtime() {
         ("operator", OPERATOR_AGENT),
         (
             "worker",
-            "sha256:f07e1a0c10934468d5ba578a33346e221576eea5adba211e0d0da8cd5d0704fd",
+            "sha256:59405bbbf80a46ff5bab4c1d31a03ac257db14d1d46d4b30a87645a3ffbc48d2",
         ),
     ] {
         let p = &arch["parts"][pn];

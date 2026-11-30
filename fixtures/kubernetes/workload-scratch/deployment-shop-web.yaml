@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: web
     cloudspec/source-format: cloudspec-architecture/2
-    cloudspec/source-digest: sha256:446ff57960fbc83beefeac5c661593fe71fae7c1ef713c88426291f37e7456ab
+    cloudspec/source-digest: sha256:53890f8121d9f027a85c3786bb2f3ffdafa76c9b78ca11baf7c38bacf713c626
     cloudspec/source-path: parts.web
 spec:
   replicas: 1
@@ -24,7 +24,7 @@ spec:
       annotations:
         cloudspec/part: web
         cloudspec/source-format: cloudspec-architecture/2
-        cloudspec/source-digest: sha256:446ff57960fbc83beefeac5c661593fe71fae7c1ef713c88426291f37e7456ab
+        cloudspec/source-digest: sha256:53890f8121d9f027a85c3786bb2f3ffdafa76c9b78ca11baf7c38bacf713c626
         cloudspec/source-path: parts.web
         cloudspec/package-kind: web_bundle
         cloudspec/package-digest: sha256:0000000000000000000000000000000000000000000000000000000000000005
