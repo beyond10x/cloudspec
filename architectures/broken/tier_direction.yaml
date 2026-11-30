@@ -1,6 +1,6 @@
 format: cloudspec-architecture/2
 architecture: minimal
-summary: minimal.yaml in two tiers with one rule broken, a link from the store in the data tier up to the api in the edge tier.
+summary: minimal.yaml in two tiers with one rule broken, a link from the store in the data tier up to the api in the edge tier. The customer is in the edge tier, so every end of a link sits in a tier.
 tiers:
 - name: edge
   summary: What faces the customer
@@ -43,6 +43,7 @@ parts:
   customer:
     kind: human
     external: true
+    tier: edge
 links:
 - from: customer
   to: api

@@ -1,15 +1,17 @@
 format: cloudspec-architecture/2
 architecture: tiers
-summary: A hand-written neutral shop ordered in four tiers, edge, application, domain and data, top first. Every link flows from a tier to the same tier or a lower one. The group storefront is in the application tier and the group ordering in the domain tier, so the parts in them are too; the search index and the volume of the orders name the data tier themselves. The customer names no tier. Tiers have no runtime meaning, so generate kubernetes and generate weft give the same output with the tiers stripped.
+summary: A hand-written neutral shop ordered in four tiers, edge, application, domain and data, top first. Every link flows from a tier to the same tier or a lower one. The tiers are strict, so a tier reaches the next one down, but the application tier lists the domain and data tiers it reaches. The group storefront is in the application tier and the group ordering in the domain tier, so the parts in them are too; the search index and the volume of the orders name the data tier themselves. The customer names no tier, so its link is a warning, refused only with --strict. Tiers have no runtime meaning, so generate kubernetes and generate weft give the same output with the tiers stripped.
 tiers:
 - name: edge
   summary: What faces the customer
 - name: application
   summary: The pages and the requests they make
+  reaches: [domain, data]
 - name: domain
   summary: The rules of the shop
 - name: data
   summary: Where the records are kept
+tiers_strict: true
 parts:
   shop:
     kind: scope

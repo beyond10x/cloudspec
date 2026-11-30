@@ -47,8 +47,9 @@ work on either side (`vision.md` § 15).
   - `telemetry`, on the document and on a scope, routes each signal (`logs`, `metrics`, `traces`)
     to a store part or a collector, and a workload names `logs` and `traces`, a metric port
     `measure`, `unit`, `labels` and `from`, a link `trace` (§ Telemetry, § Metric ports);
-  - `tiers`: the logical tiers of the parts, top first, `[{name, summary}]`, and on a part
-    `tier`; a link flows from a tier to the same tier or a lower one (§ Tiers);
+  - `tiers`: the logical tiers of the parts, top first, `[{name, summary, reaches?}]`, with
+    `tiers_strict` beside it and on a part `tier`; a link flows from a tier to the same tier or a
+    lower one it reaches (§ Tiers);
   - containment: `in: <part>` places a part inside another (a component in a zone, a scope, a
     group or a node pool, a volume in the workload that mounts it; no chain of `in` comes back to
     its part, `container_cycle`); `per: <part>` makes one copy per instance of another part (a

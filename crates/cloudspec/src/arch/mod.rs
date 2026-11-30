@@ -69,8 +69,12 @@
 //!   `single_point_of_failure` with each part's blast radius, in `journeys.rs`. A finding is a
 //!   warning (`gate: false`, in `warnings`), a violation with `--strict`;
 //! - `service_form`: a part's `service` figures of another form, in `service.rs`;
-//! - `tier_direction`: a link from a part in a lower tier up to a part in a higher one, and
-//!   `unknown_value` for a `tier` of no declared tier or `tiers` of another form, in `tiers.rs`;
+//! - `tier_direction`: a link from a part in a lower tier up to a part in a higher one,
+//!   `tier_reach`: a link to a tier its tier's `reaches` does not list, `tier_skip`: with
+//!   `tiers_strict`, a link past the next tier down from a tier without `reaches`, the warning
+//!   `tier_missing` (a violation with `--strict`): a link with an end of no tier in a document with
+//!   tiers, and `unknown_value` for a `tier` of no declared tier or `tiers`, `reaches` or
+//!   `tiers_strict` of another form, in `tiers.rs`;
 //! - the rules on what a part emits and where each signal goes (`telemetry_route_unknown`,
 //!   `telemetry_route_kind`, `metric_measure_unknown`, `metric_from_unknown`,
 //!   `trace_sampling_missing`, `scale_signal_unknown`, and `unknown_value` for another form of
@@ -137,7 +141,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 111] = [
+pub const RULES: [&str; 114] = [
     "format_retired",
     "part_block_removed",
     "part_name_form",
@@ -203,6 +207,9 @@ pub const RULES: [&str; 111] = [
     "telemetry_route_unknown",
     "telemetry_route_kind",
     "tier_direction",
+    "tier_missing",
+    "tier_reach",
+    "tier_skip",
     "device_kind_unknown",
     "device_count_invalid",
     "ess_package_form",
@@ -752,7 +759,7 @@ fn check_document(
         rules::link(&mut c, &lp, &subject, l, &parts);
         journeys::link(&mut c, &lp, &subject, l, &names);
         telemetry::link(&mut c, &lp, &subject, l);
-        tiers::link(&mut c, &order, &lp, &subject, l, &parts);
+        tiers::link(&mut c, doc, &order, &lp, &subject, l, &parts);
         let key: Vec<String> = [
             "from",
             "to",

@@ -2,9 +2,12 @@
 //! first, with no runtime meaning (`docs/layers/composition.md` § Tiers). The hand-written
 //! `architectures/tiers.yaml` declares four tiers and passes; a link up the tiers is refused at the
 //! link as `tier_direction`, naming both tiers; a group's tier is the default of the parts in it and
-//! a part's own tier wins; a `tier` of no declared tier and `tiers` of another form are refused;
-//! `render html` draws one band per tier in the declared order; and `generate kubernetes`,
-//! `systemd` and `weft` give the same output with the tiers stripped.
+//! a part's own tier wins; a link to a tier its tier's `reaches` does not list is `tier_reach`; with
+//! `tiers_strict` a link that skips a tier of a tier without `reaches` is `tier_skip`; a link with
+//! an end of no tier is the warning `tier_missing`, refused with `--strict`; a `tier` of no
+//! declared tier and `tiers`, `reaches` or `tiers_strict` of another form are refused;
+//! `render html` draws one band per tier in the declared order and lists what each tier reaches;
+//! and `generate kubernetes`, `systemd` and `weft` give the same output with the tiers stripped.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -45,7 +48,15 @@ fn variant(src: &str, name: &str, edits: &[(&str, &str)]) -> String {
 
 /// `cloudspec check --json` on one file: the exit code and its report.
 fn check(file: &str) -> (Option<i32>, Value) {
-    let run = cloudspec(&["check", "--json", file]);
+    check_with(&[], file)
+}
+
+/// `cloudspec check --json` with the given flags on one file: the exit code and its report.
+fn check_with(flags: &[&str], file: &str) -> (Option<i32>, Value) {
+    let mut args = vec!["check", "--json"];
+    args.extend_from_slice(flags);
+    args.push(file);
+    let run = cloudspec(&args);
     let out: Value = serde_json::from_slice(&run.stdout).unwrap_or_else(|e| {
         panic!(
             "{e}: {}{}",
@@ -58,7 +69,18 @@ fn check(file: &str) -> (Option<i32>, Value) {
 
 /// The violations of a report as `(rule, subject, path of the message)`.
 fn violations(r: &Value) -> Vec<(String, String, String)> {
-    r["violations"]
+    findings(r, "violations")
+}
+
+/// The warnings of a report as `(rule, subject, path of the message)`.
+fn warnings(r: &Value) -> Vec<(String, String, String)> {
+    findings(r, "warnings")
+}
+
+/// The findings of one list of a report (`violations` or `warnings`) as `(rule, subject, path of
+/// the message)`.
+fn findings(r: &Value, list: &str) -> Vec<(String, String, String)> {
+    r[list]
         .as_array()
         .unwrap()
         .iter()
@@ -89,10 +111,168 @@ fn the_tiers_example_declares_four_tiers_and_passes() {
     let names: Vec<&str> = tiers.iter().map(|(n, _)| *n).collect();
     assert_eq!(names, ["edge", "application", "domain", "data"]);
     assert!(tiers.iter().all(|(_, s)| !s.is_empty()));
+    assert_eq!(doc["tiers_strict"], Yaml::Bool(true));
+    let reaches: Vec<Option<Vec<&str>>> = doc["tiers"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            t.get("reaches").map(|r| {
+                r.as_sequence()
+                    .unwrap()
+                    .iter()
+                    .map(|x| x.as_str().unwrap())
+                    .collect()
+            })
+        })
+        .collect();
+    assert_eq!(reaches, [None, Some(vec!["domain", "data"]), None, None]);
     let (code, r) = check(&arch(TIERS));
     assert_eq!(r["valid"], true, "{r:#}");
     assert_eq!(code, Some(0));
-    assert_eq!(r["kpis"]["tier_direction"], 0, "{r:#}");
+    for rule in ["tier_direction", "tier_reach", "tier_skip"] {
+        assert_eq!(r["kpis"][rule], 0, "{rule}: {r:#}");
+    }
+    // The customer names no tier: its link is the one warning.
+    assert_eq!(
+        warnings(&r),
+        one("tier_missing", "customer->gateway:http", "links[0]"),
+        "{r:#}"
+    );
+}
+
+#[test]
+fn a_link_to_a_tier_its_tier_does_not_reach_is_refused_naming_both_tiers() {
+    // application reaches domain alone: search -> search-index goes to data.
+    let f = variant(
+        TIERS,
+        "tiers-reach",
+        &[("  reaches: [domain, data]\n", "  reaches: [domain]\n")],
+    );
+    let (code, r) = check(&f);
+    assert_eq!(code, Some(1), "{r:#}");
+    assert_eq!(
+        violations(&r),
+        one("tier_reach", "search->search-index:http", "links[3]"),
+        "{r:#}"
+    );
+    let message = r["violations"][0]["message"].as_str().unwrap();
+    assert!(
+        message.starts_with(
+            "links[3]: search (application) -> search-index (data) reaches a tier application does not list; application reaches domain"
+        ),
+        "{message}"
+    );
+    assert_eq!(r["kpis"]["tier_reach"], 1, "{r:#}");
+
+    // An empty list reaches no other tier; a link within the tier passes.
+    let f = variant(
+        TIERS,
+        "tiers-reach-none",
+        &[("  reaches: [domain, data]\n", "  reaches: []\n")],
+    );
+    let (code, r) = check(&f);
+    assert_eq!(code, Some(1), "{r:#}");
+    let got: Vec<String> = violations(&r).into_iter().map(|(_, s, _)| s).collect();
+    assert_eq!(
+        got,
+        ["search->search-index:http", "web->orders:http"],
+        "{r:#}"
+    );
+    assert!(violations(&r)
+        .iter()
+        .all(|(rule, _, _)| rule == "tier_reach"));
+
+    let broken = arch("broken/tier_reach.yaml");
+    let (code, r) = check(&broken);
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        violations(&r),
+        one("tier_reach", "api->store:http", "links[1]"),
+        "{r:#}"
+    );
+    assert!(r["violations"][0]["message"]
+        .as_str()
+        .unwrap()
+        .starts_with("links[1]: api (edge) -> store (data) reaches a tier edge does not list"));
+}
+
+#[test]
+fn a_link_that_skips_a_tier_is_refused_only_with_tiers_strict() {
+    // Without reaches on application, search -> search-index skips domain.
+    let f = variant(TIERS, "tiers-skip", &[("  reaches: [domain, data]\n", "")]);
+    let (code, r) = check(&f);
+    assert_eq!(code, Some(1), "{r:#}");
+    assert_eq!(
+        violations(&r),
+        one("tier_skip", "search->search-index:http", "links[3]"),
+        "{r:#}"
+    );
+    let message = r["violations"][0]["message"].as_str().unwrap();
+    assert!(
+        message.starts_with("links[3]: search (application) -> search-index (data) skips domain"),
+        "{message}"
+    );
+    assert_eq!(r["kpis"]["tier_skip"], 1, "{r:#}");
+
+    // Without tiers_strict a link down the tiers passes, as before.
+    let f = variant(
+        TIERS,
+        "tiers-skip-lax",
+        &[
+            ("  reaches: [domain, data]\n", ""),
+            ("tiers_strict: true\n", ""),
+        ],
+    );
+    let (code, r) = check(&f);
+    assert_eq!((code, &r["valid"]), (Some(0), &Value::Bool(true)), "{r:#}");
+    assert_eq!(r["kpis"]["tier_skip"], 0, "{r:#}");
+
+    let broken = arch("broken/tier_skip.yaml");
+    let (code, r) = check(&broken);
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        violations(&r),
+        one("tier_skip", "api->store:http", "links[1]"),
+        "{r:#}"
+    );
+    assert!(r["violations"][0]["message"]
+        .as_str()
+        .unwrap()
+        .starts_with("links[1]: api (edge) -> store (data) skips application"));
+}
+
+#[test]
+fn a_link_with_an_end_of_no_tier_is_a_warning_and_refused_with_strict() {
+    let (code, r) = check_with(&["--strict"], &arch(TIERS));
+    assert_eq!(code, Some(1), "{r:#}");
+    assert_eq!(
+        violations(&r),
+        one("tier_missing", "customer->gateway:http", "links[0]"),
+        "{r:#}"
+    );
+    assert_eq!(r["violations"][0]["gate"], true);
+    let message = r["violations"][0]["message"].as_str().unwrap();
+    assert!(
+        message.starts_with("links[0]: customer (no tier) -> gateway (edge) has an end of no tier"),
+        "{message}"
+    );
+    assert_eq!(r["kpis"]["tier_missing"], 1, "{r:#}");
+
+    // A document without tiers has no such warning.
+    let (code, r) = check_with(&["--strict"], &arch(MINIMAL));
+    assert_eq!(code, Some(0), "{r:#}");
+    assert_eq!(r["kpis"]["tier_missing"], 0, "{r:#}");
+
+    let broken = arch("broken/tier_missing.yaml");
+    let (code, r) = check(&broken);
+    assert_eq!(code, Some(0), "{r:#}");
+    assert_eq!(
+        warnings(&r),
+        one("tier_missing", "customer->api:http", "links[0]"),
+        "{r:#}"
+    );
+    assert_eq!(r["warnings"][0]["gate"], false);
 }
 
 #[test]
@@ -292,6 +472,36 @@ fn tiers_of_another_form_are_refused() {
             "tiers:\n- {name: edge, summary: What faces the customer}\n- {name: edge, summary: Again}\nparts:\n",
             one("unknown_value", "minimal", "tiers[1].name"),
         ),
+        (
+            "reaches-not-a-list",
+            "tiers:\n- {name: edge, summary: What faces the customer, reaches: data}\n- {name: data, summary: Where the records are kept}\nparts:\n",
+            one("unknown_value", "minimal", "tiers[0].reaches"),
+        ),
+        (
+            "reaches-no-tier",
+            "tiers:\n- {name: edge, summary: What faces the customer, reaches: [billing]}\n- {name: data, summary: Where the records are kept}\nparts:\n",
+            one("unknown_value", "minimal", "tiers[0].reaches[0]"),
+        ),
+        (
+            "reaches-itself",
+            "tiers:\n- {name: edge, summary: What faces the customer, reaches: [edge]}\n- {name: data, summary: Where the records are kept}\nparts:\n",
+            one("unknown_value", "minimal", "tiers[0].reaches[0]"),
+        ),
+        (
+            "reaches-up",
+            "tiers:\n- {name: edge, summary: What faces the customer}\n- {name: data, summary: Where the records are kept, reaches: [edge]}\nparts:\n",
+            one("unknown_value", "minimal", "tiers[1].reaches[0]"),
+        ),
+        (
+            "strict-not-a-bool",
+            "tiers_strict: always\ntiers:\n- {name: edge, summary: What faces the customer}\nparts:\n",
+            one("unknown_value", "minimal", "tiers_strict"),
+        ),
+        (
+            "strict-without-tiers",
+            "tiers_strict: true\nparts:\n",
+            one("unknown_value", "minimal", "tiers_strict"),
+        ),
     ] {
         let f = minimal_with(&format!("tiers-form-{name}"), tiers, &[]);
         let (code, r) = check(&f);
@@ -422,17 +632,51 @@ fn render_draws_one_band_per_tier_in_the_declared_order() {
         .find(|p| p["title"] == "Tiers")
         .expect("a panel Tiers");
     assert_eq!(
+        tiers["columns"],
+        serde_json::json!(["tier", "summary", "parts", "reaches"])
+    );
+    // With tiers_strict a tier without reaches reaches the next tier down.
+    assert_eq!(
         tiers["rows"],
         serde_json::json!([
-            ["edge", "What faces the customer", "1"],
-            ["application", "The pages and the requests they make", "2"],
-            ["domain", "The rules of the shop", "2"],
-            ["data", "Where the records are kept", "2"],
+            ["edge", "What faces the customer", "1", "application"],
+            [
+                "application",
+                "The pages and the requests they make",
+                "2",
+                "domain, data"
+            ],
+            ["domain", "The rules of the shop", "2", "data"],
+            ["data", "Where the records are kept", "2", "none"],
         ])
     );
     assert_eq!(m["edges"].as_array().unwrap().len(), 6, "every link drawn");
     let page: Page = serde_json::from_value(m).unwrap();
     assert_eq!(page.check(), Ok(()));
+
+    // Without tiers_strict a tier without reaches reaches every tier below it.
+    let f = variant(TIERS, "tiers-render-lax", &[("tiers_strict: true\n", "")]);
+    let m = model("tiers-render-lax-out", &f);
+    let reach: Vec<&str> = m["panels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["title"] == "Tiers")
+        .expect("a panel Tiers")["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r[3].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        reach,
+        [
+            "every tier below",
+            "domain, data",
+            "every tier below",
+            "none"
+        ]
+    );
 
     // A tier that holds no part is still a band in its place; a page whose parts all have a
     // tier has no band "no tier".
@@ -514,12 +758,13 @@ fn render_draws_one_band_per_tier_in_the_declared_order() {
         .all(|p| p["title"] != "Tiers"));
 }
 
-/// The architecture with its tiers stripped: no `tiers`, and no part with a `tier`. Written as
-/// `arch.yaml` into a scratch directory of its own.
+/// The architecture with its tiers stripped: no `tiers` nor `tiers_strict`, and no part with a
+/// `tier`. Written as `arch.yaml` into a scratch directory of its own.
 fn untiered(src: &str, name: &str) -> String {
     let mut doc: Yaml = serde_norway::from_str(&std::fs::read_to_string(src).unwrap()).unwrap();
     let m = doc.as_mapping_mut().unwrap();
     assert!(m.remove("tiers").is_some(), "{src} declares tiers");
+    m.remove("tiers_strict");
     for (_, p) in m.get_mut("parts").unwrap().as_mapping_mut().unwrap() {
         p.as_mapping_mut().unwrap().remove("tier");
     }

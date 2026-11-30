@@ -16,7 +16,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-pub(crate) const RULES: [&str; 111] = [
+pub(crate) const RULES: [&str; 114] = [
     "activation_form",
     "beside_target",
     "binding_address_form",
@@ -117,6 +117,9 @@ pub(crate) const RULES: [&str; 111] = [
     "telemetry_route_kind",
     "telemetry_route_unknown",
     "tier_direction",
+    "tier_missing",
+    "tier_reach",
+    "tier_skip",
     "trace_sampling_missing",
     "unknown_block",
     "unknown_container",
@@ -157,7 +160,11 @@ fn measured(k: &str) -> bool {
 }
 
 /// The rules whose findings are warnings: a refusal only with `--strict`.
-const WARNINGS: [&str; 2] = ["node_apart_unmet", "single_point_of_failure"];
+const WARNINGS: [&str; 3] = [
+    "node_apart_unmet",
+    "single_point_of_failure",
+    "tier_missing",
+];
 
 /// The rules that read a binding (`--binding`), sorted: their broken architecture is valid
 /// without it and refused with `broken/<rule>.binding.yaml`.
@@ -686,6 +693,9 @@ fn each_broken_architecture_is_refused_for_its_rule_alone() {
                     | "socket_cross_scope"
                     | "data_protocol"
                     | "tier_direction"
+                    | "tier_missing"
+                    | "tier_reach"
+                    | "tier_skip"
             );
             if link {
                 let (ends, carries) = subject.split_once(':').unwrap();

@@ -99,7 +99,7 @@ architectures/journeys.yaml: cart [single_point_of_failure] warning: journeys[1]
   checked as its `value`, and each entry of a list against the values of an enum field;
   `simulate` and `generate` read `value` ([The architecture format](layers/layout.md)).
 - `--strict` makes warnings violations. The rules whose findings are warnings are
-  `node_apart_unmet` and `single_point_of_failure`.
+  `node_apart_unmet`, `single_point_of_failure` and `tier_missing`.
 - `--load <profile>` also checks a load profile (`cloudspec-load/1`) against each architecture.
 - `--binding <file>` checks each architecture against one binding as well, the file that says
   for one deployment which transport carries a session port, which certificate an endpoint
@@ -870,11 +870,14 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 | <a id="rule-telemetry_route_kind"></a>`telemetry_route_kind` | a route of `telemetry` goes to a part that is no store of that signal and no collector of it | [telemetry_route_kind.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/telemetry_route_kind.yaml) |
 | <a id="rule-telemetry_route_unknown"></a>`telemetry_route_unknown` | a route of `telemetry`, on the document or a scope, names no part | [telemetry_route_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/telemetry_route_unknown.yaml) |
 | <a id="rule-tier_direction"></a>`tier_direction` | a link goes up the tiers: its `from` sits in a lower tier than its `to` (a part's own `tier`, else its nearest group's) | [tier_direction.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/tier_direction.yaml) |
+| <a id="rule-tier_missing"></a>`tier_missing` | in a document with `tiers`, a link has an end of no tier, its part's own or its nearest group's; a warning, a violation with `--strict` | [tier_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/tier_missing.yaml) |
+| <a id="rule-tier_reach"></a>`tier_reach` | a link goes from a tier that lists `reaches` to another tier the list does not name | [tier_reach.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/tier_reach.yaml) |
+| <a id="rule-tier_skip"></a>`tier_skip` | with `tiers_strict: true`, a link goes from a tier that lists no `reaches` past the next tier down | [tier_skip.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/tier_skip.yaml) |
 | <a id="rule-trace_sampling_missing"></a>`trace_sampling_missing` | traces are routed for a workload and no share of traces kept is given, on the part, a scope above it or the document | [trace_sampling_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/trace_sampling_missing.yaml) |
 | <a id="rule-unknown_block"></a>`unknown_block` | a part's kind is no kind of the format, so it has no block | [unknown_block.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_block.yaml) |
 | <a id="rule-unknown_container"></a>`unknown_container` | an `in` or a `per` names a part that is not declared | [unknown_container.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_container.yaml) |
 | <a id="rule-unknown_contract"></a>`unknown_contract` | a need or a `provides` names a contract that is neither in a pack nor named by the architecture | [unknown_contract.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_contract.yaml) |
-| <a id="rule-unknown_field"></a>`unknown_field` | a part or a link has a field its block or kind does not declare, or an entry of `tiers` a field other than `name` and `summary` | [unknown_field.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_field.yaml) |
+| <a id="rule-unknown_field"></a>`unknown_field` | a part or a link has a field its block or kind does not declare, or an entry of `tiers` a field other than `name`, `summary` and `reaches` | [unknown_field.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_field.yaml) |
 | <a id="rule-unknown_link_parts"></a>`unknown_link_parts` | a link names a part that is not declared | [unknown_link_parts.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_link_parts.yaml) |
 | <a id="rule-unknown_node_pool"></a>`unknown_node_pool` | a workload names a node pool no `node_pool` part declares | [unknown_node_pool.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_node_pool.yaml) |
 | <a id="rule-unknown_parity_scope"></a>`unknown_parity_scope` | a parity names a scope no part declares | [unknown_parity_scope.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/unknown_parity_scope.yaml) |
