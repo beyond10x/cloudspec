@@ -49,6 +49,10 @@ roles:
     to: frontend
     ui: {key: <unit>}
     grants: the unit serves a user interface of the consumer's own, a static archive it built; a unit with static code and this role is a frontend workload
+  model-server:
+    kinds: [service]
+    to: image
+    grants: the unit serves a model from the image it runs, a stateless service workload; its accelerators are the devices it asks of its node
 translators:
   agenticspec:
     format: agenticspec-deployment/1
@@ -59,6 +63,9 @@ translators:
         to: service
       agent:
         to: agent
+      model:
+        to: service
+        note: a model server, stateless (agenticspec places no durable state in it); a service of shape service, with no volume, its role model-server listed under roles
       job:
         refused: unit_kind
         note: no plain job workload in this slice; an agent unit takes the shape job

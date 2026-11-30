@@ -462,6 +462,11 @@ From agenticspec 033f7f9 a bundle carries three more forms:
 - a UI unit's `upstream.secret`: refused (`upstream_secret_unsupported`), because a frontend holds
   no secret. See [Frontends](layers/workload-ports.md#frontends).
 
+A unit of kind `core`, `service` or `model` becomes a workload of kind `service`, one of kind
+`agent` an agent workload (`translation/accepts.yaml`). A `model` unit serves a model and holds no
+state: a service of shape `service` with no volume, its readiness its `ready` check, and its role
+`model-server` mapped to the image it runs (`parts.<unit>.image`).
+
 A unit's `claims.accelerators` above 0 becomes the devices its service asks of its node,
 `devices: [{kind: accelerator, count: <n>}]` (see [Devices](layers/workloads.md#devices)), and
 the coverage lists it as `mapped`. `generate kubernetes` then needs the binding to name the

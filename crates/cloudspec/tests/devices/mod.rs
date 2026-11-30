@@ -544,15 +544,32 @@ fn a_unit_that_claims_accelerators_translates_to_a_service_asking_for_accelerato
             "--out",
             out.to_str().unwrap(),
         ]);
+        let unit = &yaml_file(std::path::Path::new(&bundle))["units"][0];
+        assert_eq!(unit["kind"].as_str(), Some("model"), "{unit:?}");
         let arch = yaml_file(&out);
         let model = &arch["parts"]["model"];
         assert_eq!(model["kind"].as_str(), Some("service"), "{model:?}");
+        assert!(model.get("shape").is_none(), "shape service: {model:?}");
         assert_eq!(
             model["devices"],
             yaml_value(&format!("[{{kind: accelerator, count: {n}}}]")),
             "{model:?}"
         );
+        // Stateless: no volume of its own, nothing mounted.
+        assert!(model.get("volumes").is_none(), "{model:?}");
+        assert_eq!(arch["parts"].as_mapping().unwrap().len(), 2, "{arch:?}");
+        // Its readiness is the unit's `ready` check.
+        assert_eq!(model["checks"], unit["checks"], "{model:?}");
         let cov = coverage(&dir.join("accelerator.coverage.json"));
+        let e = entry(&cov, T, "units.model");
+        assert_eq!(e["status"], "mapped", "{e:#}");
+        assert_eq!(
+            e["note"], "a unit of kind model: a workload of kind service",
+            "{e:#}"
+        );
+        let e = entry(&cov, T, "units.model.roles[0]");
+        assert_eq!(e["status"], "mapped", "{e:#}");
+        assert_eq!(e["to"], "parts.model.image", "{e:#}");
         let e = entry(&cov, T, CLAIMED);
         assert_eq!(e["status"], "mapped", "{e:#}");
         assert_eq!(e["to"], "parts.model.devices", "{e:#}");
@@ -568,6 +585,35 @@ fn a_unit_that_claims_accelerators_translates_to_a_service_asking_for_accelerato
             );
         }
     }
+}
+
+#[test]
+fn a_model_unit_keeps_the_ready_check_of_its_model_server_role_as_its_readiness() {
+    let bundle = variant_of(
+        ACCELERATOR,
+        "role-ready",
+        "ready: {kind: http, path: /ready, port: 8080}",
+        "ready: {kind: role, role: model-server, step: ready}",
+    );
+    let out = std::path::Path::new(&bundle).with_file_name("arch.yaml");
+    ok(&[
+        "translate",
+        "agenticspec",
+        "--from",
+        &bundle,
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    let arch = yaml_file(&out);
+    assert_eq!(
+        arch["parts"]["model"]["checks"],
+        yaml_value("{ready: {kind: role, role: model-server, step: ready}}"),
+        "{arch:?}"
+    );
+    let cov = coverage(&out.with_file_name("arch.coverage.json"));
+    let e = entry(&cov, T, "units.model.checks.ready");
+    assert_eq!(e["status"], "mapped", "{e:#}");
+    assert_eq!(e["to"], "parts.model.checks.ready", "{e:#}");
 }
 
 #[test]
@@ -607,6 +653,12 @@ fn generate_kubernetes_of_a_model_unit_requests_its_accelerator_as_a_resource_li
         limits["example.com/accelerator"].as_str(),
         Some("1"),
         "{limits:?}"
+    );
+    let container = &workloads[0]["spec"]["template"]["spec"]["containers"][0];
+    assert_eq!(
+        container["readinessProbe"],
+        yaml_value("{httpGet: {path: /ready, port: 8080}}"),
+        "the readiness of the unit's ready check: {container:?}"
     );
     assert_eq!(
         output(&out),

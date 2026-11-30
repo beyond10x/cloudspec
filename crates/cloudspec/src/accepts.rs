@@ -23,7 +23,8 @@ pub struct Role {
     pub arg: Option<String>,
     pub kinds: Vec<String>,
     pub grants: String,
-    /// The construct of the architecture it maps to: `package.runtime`, `needs` or nothing.
+    /// The construct of the architecture it maps to: `package.runtime`, `needs`, `frontend`,
+    /// `image` or nothing.
     pub to: String,
     /// For `to: needs`: the contract and the field that holds the argument.
     pub contract: Option<String>,

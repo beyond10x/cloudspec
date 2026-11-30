@@ -30,7 +30,7 @@
           "object": "units.model",
           "status": "mapped",
           "to": "parts.model",
-          "note": "a unit of kind core: a workload of kind service"
+          "note": "a unit of kind model: a workload of kind service"
         },
         {
           "object": "units.model.code.runtime",
@@ -73,9 +73,10 @@
           "note": "none declared; nothing granted"
         },
         {
-          "object": "units.model.roles",
+          "object": "units.model.roles[0]",
           "status": "mapped",
-          "note": "none declared; nothing granted"
+          "to": "parts.model.image",
+          "note": "grants: the unit serves a model from the image it runs, a stateless service workload; its accelerators are the devices it asks of its node"
         },
         {
           "object": "architecture.document.parts.model",

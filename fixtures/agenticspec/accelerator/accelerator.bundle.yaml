@@ -21,11 +21,11 @@ packing:
   strategy: units
   document:
     units:
-    - {name: model, kind: core, parts: [model], replicas: 1}
+    - {name: model, kind: model, parts: [model], replicas: 1}
 external: []
 units:
 - name: model
-  kind: core
+  kind: model
   parts: [model]
   replicas: 1
   code: {runtime: "sha256:7777777777777777777777777777777777777777777777777777777777777777"}
@@ -39,7 +39,7 @@ units:
     ready: {kind: http, path: /ready, port: 8080}
   egress: []
   secrets: []
-  roles: []
+  roles: [model-server]
 ingress:
 - {unit: model, part: model, port: 8080, bind: all}
 requirements: []
