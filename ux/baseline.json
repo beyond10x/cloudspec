@@ -109,9 +109,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 5741558,
+        "value": 5743214,
         "tolerance": 0,
-        "decision": "docs-integ74-2026-11-30"
+        "decision": "contract-port-addresses-2026-11-30"
       },
       "network.requests": {
         "value": 80,
@@ -1043,8 +1043,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2582558,
-        "tolerance": 0
+        "value": 2583446,
+        "tolerance": 0,
+        "decision": "contract-port-addresses-2026-11-30"
       },
       "network.requests": {
         "value": 30,
@@ -1159,9 +1160,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2776366,
+        "value": 2777938,
         "tolerance": 0,
-        "decision": "reference-contract-fields-2026-11-30"
+        "decision": "contract-port-addresses-2026-11-30"
       },
       "network.requests": {
         "value": 28,
@@ -1335,9 +1336,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2212372,
+        "value": 2212862,
         "tolerance": 0,
-        "decision": "docs-pr73-content-2026-11-30"
+        "decision": "contract-port-addresses-2026-11-30"
       },
       "network.requests": {
         "value": 28,
@@ -1452,8 +1453,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2373498,
-        "tolerance": 0
+        "value": 2414732,
+        "tolerance": 0,
+        "decision": "contract-port-addresses-2026-11-30"
       },
       "network.requests": {
         "value": 30,
@@ -2384,8 +2386,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2327722,
-        "tolerance": 0
+        "value": 2332290,
+        "tolerance": 0,
+        "decision": "contract-port-addresses-2026-11-30"
       },
       "network.requests": {
         "value": 28,
@@ -2501,9 +2504,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2325768,
+        "value": 2327354,
         "tolerance": 0,
-        "decision": "docs-integ72-content-2026-11-30"
+        "decision": "contract-port-addresses-2026-11-30"
       },
       "network.requests": {
         "value": 30,
