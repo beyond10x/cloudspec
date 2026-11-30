@@ -1146,7 +1146,7 @@ pub fn page(arch: &Value, inputs: &Inputs) -> Page {
     }
     panels.extend(group_links(&all, links));
     panels.extend(groups_panel(&all));
-    panels.extend(tiered.as_ref().map(|t| t.panel(&parts)));
+    panels.extend(tiered.as_ref().map(|t| t.panel(arch, &parts)));
     if !link_rows.is_empty() {
         panels.push(Panel {
             title: "Links".into(),

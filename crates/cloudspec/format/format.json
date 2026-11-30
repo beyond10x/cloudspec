@@ -13,7 +13,8 @@
     "parity",
     "journeys",
     "telemetry",
-    "tiers"
+    "tiers",
+    "tiers_strict"
   ],
   "part": [
     "kind",
@@ -185,6 +186,11 @@
     "name": {
       "from": "cloud.architecture.Tier.name",
       "note": "the name of the tier, unique among the tiers of the document; a part names it with tier (docs/layers/composition.md section Tiers); a name given before is unknown_value",
+      "ports_note": "none: a tier has no runtime meaning"
+    },
+    "reaches": {
+      "from": "cloud.architecture.Tier.reaches",
+      "note": "the tiers below it a link from a part of the tier may reach, beside its own: a link to another tier is tier_reach; absent, a link may go to any lower tier, or with tiers_strict to the next one down (tier_skip); no list, a name of no tier, the tier itself or one above it is unknown_value (docs/layers/composition.md section Tiers)",
       "ports_note": "none: a tier has no runtime meaning"
     },
     "summary": {
@@ -1779,8 +1785,13 @@
     },
     "tiers": {
       "from": "cloud.architecture.Tier",
-      "note": "the tiers of the parts, top first, a list of {name, summary} (tier): a link from a part in a lower tier to a part in a higher one is tier_direction; another form is unknown_value, another field of an entry unknown_field (docs/layers/composition.md section Tiers)",
+      "note": "the tiers of the parts, top first, a list of {name, summary, reaches?} (tier): a link from a part in a lower tier to a part in a higher one is tier_direction, to a tier its tier does not reach tier_reach, and a link with an end of no tier the warning tier_missing; another form is unknown_value, another field of an entry unknown_field (docs/layers/composition.md section Tiers)",
       "ports_note": "none: a tier has no runtime meaning; the generators read the architecture without its tiers"
+    },
+    "tiers_strict": {
+      "from": "cloud.architecture.Formation.tiers_strict",
+      "note": "true: a link from a tier that lists no reaches goes to its own tier or the next one down, else tier_skip; absent or false, to any lower tier; not a boolean, or given without tiers, is unknown_value (docs/layers/composition.md section Tiers)",
+      "ports_note": "none: a tier has no runtime meaning"
     }
   },
   "part_needs": {

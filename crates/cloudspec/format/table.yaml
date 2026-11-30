@@ -1,6 +1,6 @@
 format: cloudspec-format-table/1
 summary: The fields of a cloudspec-architecture/2 document that cloudspec check knows, by block and kind (a part names its kind alone and its block is worked out from the kind, which is a kind of a block with kinds or the name of a block without; task format compiles the one kind vocabulary into format.json, kinds, and refuses a kind name two blocks give), and the fields of a part's service figures. Each field names where blocks/ declares it (from), or says in note that blocks/ does not declare it yet; an enum field names its type in blocks/, and extra lists values the CLI accepts that the type lacks. task format compiles this table and blocks/ into format.json.
-document: [format, architecture, summary, source, contracts, parts, links, border, parity, journeys, telemetry, tiers]
+document: [format, architecture, summary, source, contracts, parts, links, border, parity, journeys, telemetry, tiers, tiers_strict]
 part: [kind, in, per, external, reach, source, service, tier]
 external: [variant]
 link:
@@ -50,6 +50,7 @@ session_port:
 tier:
   name: {from: cloud.architecture.Tier.name, note: "the name of the tier, unique among the tiers of the document; a part names it with tier (docs/layers/composition.md section Tiers); a name given before is unknown_value", ports_note: "none: a tier has no runtime meaning"}
   summary: {from: cloud.architecture.Tier.summary, note: "what the tier holds, prose; a tier without one is unknown_value", ports_note: "none: prose"}
+  reaches: {from: cloud.architecture.Tier.reaches, note: "the tiers below it a link from a part of the tier may reach, beside its own: a link to another tier is tier_reach; absent, a link may go to any lower tier, or with tiers_strict to the next one down (tier_skip); no list, a name of no tier, the tier itself or one above it is unknown_value (docs/layers/composition.md section Tiers)", ports_note: "none: a tier has no runtime meaning"}
 blocks:
   scope:
     ports_note: "none: a scope holds parts; its placement names its needs"
@@ -331,7 +332,8 @@ document_needs:
   parity: {ports_note: "unclear: the runtime holds scopes to matching facts; node-facts reports capacity and isolation, and no port is named that observes a fact such as the version of a toolchain"}
   journeys: {ports_note: "none: read by the check and the simulation"}
   telemetry: {from: cloud.observability.TelemetryPolicy, note: "{logs?, metrics?, traces?}, each a route {to, retention_days?} (traces also sampling?, keep_errors?) of that signal of every part no scope above it routes: to a store part of the signal (log_store, metric_store, trace_store) or a collector of it (a workload with a need on that store), else telemetry_route_kind, to no part telemetry_route_unknown; another form is unknown_value (docs/observability.md section 3)", ports_note: "unclear: a routed signal needs the port that collects and forwards it (telemetry, docs/observability.md section 4), not in ports.yaml yet; a store part names its own need"}
-  tiers: {from: cloud.architecture.Tier, note: "the tiers of the parts, top first, a list of {name, summary} (tier): a link from a part in a lower tier to a part in a higher one is tier_direction; another form is unknown_value, another field of an entry unknown_field (docs/layers/composition.md section Tiers)", ports_note: "none: a tier has no runtime meaning; the generators read the architecture without its tiers"}
+  tiers: {from: cloud.architecture.Tier, note: "the tiers of the parts, top first, a list of {name, summary, reaches?} (tier): a link from a part in a lower tier to a part in a higher one is tier_direction, to a tier its tier does not reach tier_reach, and a link with an end of no tier the warning tier_missing; another form is unknown_value, another field of an entry unknown_field (docs/layers/composition.md section Tiers)", ports_note: "none: a tier has no runtime meaning; the generators read the architecture without its tiers"}
+  tiers_strict: {from: cloud.architecture.Formation.tiers_strict, note: "true: a link from a tier that lists no reaches goes to its own tier or the next one down, else tier_skip; absent or false, to any lower tier; not a boolean, or given without tiers, is unknown_value (docs/layers/composition.md section Tiers)", ports_note: "none: a tier has no runtime meaning"}
 part_needs:
   kind: {ports_note: "none: the needs of its block and kind"}
   in: {ports_note: "none: containment; a volume in a workload names its own (blocks.resources.part_needs)"}

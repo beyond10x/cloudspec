@@ -2,11 +2,15 @@
 format: aep.planning-md/3
 id: story:tier-rules
 kind: story
-status: draft
+status: implemented
 title: Tiers hold links to declared reach, no skipped tier, and every end in a tier under strict
 relations:
 - serves: vision:cloudspec
-revision: 1
+revision: 4
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-30T14:43:06Z", actor: "human:operator", revision: 2}
+- {from: "proposed", to: "active", at: "2026-11-30T14:43:07Z", actor: "human:operator", revision: 3}
+- {from: "active", to: "implemented", at: "2026-11-30T14:43:07Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Outcome
 
