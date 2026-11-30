@@ -53,6 +53,13 @@
 //! - `shared_volume_unmounted`: a workload object of a workload part that does not mount a volume
 //!   `in` that part (`story:shared-volume-claim`), with its `part`: no pod volume of the volume's
 //!   PersistentVolumeClaim, or no container mount of it at the volume's `mount`.
+//!
+//! With a binding that says the cluster serves no Ingress (`target.ingress: none`,
+//! `story:frontend-forward-without-ingress`) a frontend needs no Ingress, and it refuses:
+//!
+//! - `ingress_not_served`: an Ingress in the directory, at its `kind`;
+//! - `forward_unrouted`: a forward of a frontend that no container of the frontend carries (the
+//!   arguments of the binding's `frontend.forward_args` for it), with its `part`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -142,6 +149,10 @@ const MSG_LIST_MISSING: &str =
     "a manifest holds a placeholder of an address resolved at apply time, and no list of placeholders lies at this path";
 const MSG_UNLISTED: &str =
     "a placeholder of an address resolved at apply time that the list of placeholders beside the directory does not hold with its host name";
+const MSG_INGRESS: &str =
+    "an Ingress, and the binding says the cluster serves none (target.ingress: none): nothing routes by it";
+const MSG_UNROUTED: &str =
+    "a forward of a frontend that nothing routes: the cluster serves no Ingress (target.ingress: none), and no container of the frontend carries the arguments of the binding's frontend.forward_args for it";
 const MSG_UNRESOLVED: &str =
     "a placeholder of an address resolved at apply time is left where the apply step puts the address";
 
@@ -174,7 +185,10 @@ fn declared(arch: &Value, part: Option<&str>) -> Declared {
 /// at `cov`, and the addresses the binding gave host names (`network.addresses`, an `ipBlock` to
 /// one of them is declared by the binding alone, and the pods it gave host names). The
 /// placeholders of addresses resolved at apply time are held to the list at `list`; `applied`:
-/// the apply step has put the address in their place, so none may be left.
+/// the apply step has put the address in their place, so none may be left. The binding, when
+/// given, says whether the cluster serves Ingress objects (`target.ingress`) and how a
+/// static-file server forwards (`frontend.forward_args`).
+#[allow(clippy::too_many_arguments)]
 pub fn check_dir(
     dir: &Path,
     cov: &Path,
@@ -183,7 +197,10 @@ pub fn check_dir(
     addresses: &BTreeMap<String, String>,
     host_pods: &BTreeMap<String, network::PodSet>,
     applied: bool,
+    binding: Option<&Value>,
 ) -> Result<Report, String> {
+    let not_served = crate::generate::ingresses(binding)? == crate::generate::Ingresses::NotServed;
+    let forward_args = crate::generate::files::forward_args(binding)?;
     let mut files = Vec::new();
     collect(dir, &mut files)?;
     files.sort();
@@ -215,6 +232,15 @@ pub fn check_dir(
             {
                 let ns = str_at(&doc, &["metadata", "namespace"]).unwrap_or("");
                 found.insert((kind.to_owned(), ns.to_owned(), name.to_owned()));
+                if kind == "Ingress" && not_served {
+                    out.push(Violation::new(
+                        &rel,
+                        i,
+                        "kind".into(),
+                        "ingress_not_served",
+                        MSG_INGRESS,
+                    ));
+                }
                 if kind == "StatefulSet" {
                     sets.push(Set {
                         manifest: rel.clone(),
@@ -265,7 +291,7 @@ pub fn check_dir(
             MSG_LIST_MISSING,
         ));
     }
-    for n in needed(arch) {
+    for n in needed(arch, !not_served) {
         let kinds: &[&str] = if n.kind == "workload" {
             &WORKLOAD_KINDS
         } else {
@@ -294,6 +320,10 @@ pub fn check_dir(
     for p in &pods {
         scratch_mounts(arch, p, &mut out);
         shared_mounts(arch, p, &mut out);
+    }
+    if not_served {
+        let root = crate::generate::files::root(binding);
+        unrouted(arch, &pods, forward_args.as_deref(), &root, &mut out);
     }
     Ok(Report {
         format: "cloudspec-check/1",
@@ -560,6 +590,60 @@ fn scratch_mounts(arch: &Value, pod: &Pod, out: &mut Vec<Violation>) {
     }
 }
 
+/// `forward_unrouted`, on a cluster that serves no Ingress (`target.ingress: none`): a forward of
+/// a frontend part whose route is served on every address and that no workload object of the
+/// frontend carries, as `generate kubernetes` writes it: the arguments of the binding's
+/// `frontend.forward_args` for that forward ([`crate::generate::files::forward_words`]), in order,
+/// among the arguments of a container. Without `forward_args` no forward is carried.
+fn unrouted(
+    arch: &Value,
+    pods: &[Pod],
+    template: Option<&[String]>,
+    root: &str,
+    out: &mut Vec<Violation>,
+) {
+    for (pn, p) in entries(arch.get("parts")) {
+        let route = p.get("route");
+        let port = route.and_then(|r| at(r, &["port"])).and_then(Value::as_u64);
+        if block_of(p) != Some("workloads")
+            || str_at(p, &["kind"]) != Some("frontend")
+            || p.get("external").and_then(Value::as_bool) == Some(true)
+            || port.is_none()
+            || route.and_then(|r| str_at(r, &["bind"])) == Some("loopback")
+        {
+            continue;
+        }
+        let port = port.map(|x| x.to_string()).unwrap_or_default();
+        let ns = str_at(p, &["in"]);
+        for (i, f) in seq(p.get("forward")).iter().enumerate() {
+            let carried = template.is_some_and(|t| {
+                let words = crate::generate::files::forward_words(t, f, &port, root);
+                pods.iter()
+                    .filter(|pod| pod.name == pn && ns.is_none_or(|x| x == pod.ns))
+                    .flat_map(|pod| seq(pod.spec.get("containers")))
+                    .any(|c| {
+                        let args: Vec<&str> = seq(c.get("args"))
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .collect();
+                        args.windows(words.len()).any(|w| w == words)
+                    })
+            });
+            if !carried {
+                let mut v = Violation::new(
+                    ".",
+                    0,
+                    format!("parts.{pn}.forward[{i}]"),
+                    "forward_unrouted",
+                    MSG_UNROUTED,
+                );
+                v.part = Some(pn.to_owned());
+                out.push(v);
+            }
+        }
+    }
+}
+
 /// An object the declared architecture needs in the directory.
 struct Need {
     part: String,
@@ -572,9 +656,10 @@ struct Need {
 
 /// The objects `generate kubernetes` writes for the declared architecture (`src/generate.rs`):
 /// each workload part's workload object, its Service when it serves a port on every address, and
-/// a frontend's Ingress when its route is not bound to loopback. External parts are never
+/// a frontend's Ingress when its route is not bound to loopback and the cluster serves Ingress
+/// objects (no `target.ingress: none`). External parts are never
 /// deployed.
-fn needed(arch: &Value) -> Vec<Need> {
+fn needed(arch: &Value, ingress_served: bool) -> Vec<Need> {
     let parts = entries(arch.get("parts"));
     let mut out = Vec::new();
     for (pn, p) in &parts {
@@ -611,7 +696,8 @@ fn needed(arch: &Value) -> Vec<Need> {
             out.push(need("Service", &pp));
         }
         let route = p.get("route");
-        if wkind == Some("frontend")
+        if ingress_served
+            && wkind == Some("frontend")
             && route
                 .and_then(|r| at(r, &["port"]))
                 .and_then(Value::as_u64)

@@ -6,7 +6,9 @@
 //! [`CONFIGMAP_MAX`] encoded bytes, named `<part>-files-<12 hex of the digest>-<n>`, immutable),
 //! mounted together as one projected volume at `frontend.root` (default [`ROOT`]) of a container of
 //! the static-file server; `frontend.args` are its arguments, with `${port}` (the route port) and
-//! `${root}` filled in. cloudspec names no image of its own.
+//! `${root}` filled in. cloudspec names no image of its own. On a cluster that serves no Ingress
+//! (`target.ingress: none`), `frontend.forward_args` marks the server as able to forward: its
+//! arguments, once per forward with the forward filled in ([`forward_words`]), follow `args`.
 //!
 //! Refusals, each naming the workload: `static_server_unprovided` (no `images.static_server` or no
 //! sha256 digest in it), `frontend_files_missing` (no bytes for the archive: the input is an
@@ -63,6 +65,7 @@ pub fn lowering(step: &mut Step, binding: Option<&Value>) -> Result<Lowering, St
             return Err("binding.frontend.args: a list of strings".into());
         }
     }
+    forward_args(binding)?;
     let obj = "binding.frontend.lowering";
     match f.map(|f| str_at(f, &["lowering"])) {
         None => Ok(Lowering::Image),
@@ -75,6 +78,7 @@ pub fn lowering(step: &mut Step, binding: Option<&Value>) -> Result<Lowering, St
             for (k, what) in [
                 ("root", "the mount path of the files in the static-file server's container"),
                 ("args", "the static-file server's arguments, ${port} (the route port) and ${root} filled in"),
+                ("forward_args", "the static-file server forwards: on a cluster that serves no Ingress (target.ingress: none), these arguments once per forward, ${path}, ${service} and ${service_port} filled in, carry it"),
             ] {
                 if f.and_then(|f| f.get(k)).is_some() {
                     step.mapped(
@@ -107,6 +111,59 @@ pub fn lowering(step: &mut Step, binding: Option<&Value>) -> Result<Lowering, St
             Ok(Lowering::Refused)
         }
     }
+}
+
+/// The binding's `frontend.forward_args` (`story:frontend-forward-without-ingress`): the
+/// arguments that make the static-file server forward one path, given once per forward. Its
+/// presence marks the server as able to forward. A list of strings that names `${path}` and
+/// `${service}`; another form is an error of the binding file.
+pub fn forward_args(binding: Option<&Value>) -> Result<Option<Vec<String>>, String> {
+    let Some(a) = binding.and_then(|b| at(b, &["frontend", "forward_args"])) else {
+        return Ok(None);
+    };
+    let words: Option<Vec<String>> = a
+        .as_sequence()
+        .and_then(|a| a.iter().map(|x| x.as_str().map(str::to_owned)).collect());
+    match words {
+        Some(w) if ["${path}", "${service}"]
+            .iter()
+            .all(|k| w.iter().any(|x| x.contains(k))) =>
+        {
+            Ok(Some(w))
+        }
+        _ => Err("binding.frontend.forward_args: a list of strings that names ${path} and ${service} (the forward's path and the Service of the unit it reaches); ${service_port}, ${port} and ${root} are filled in too".into()),
+    }
+}
+
+/// Where the static-file server serves the files from: `frontend.root`, else [`ROOT`].
+pub fn root(binding: Option<&Value>) -> String {
+    binding
+        .and_then(|b| str_at(b, &["frontend", "root"]))
+        .unwrap_or(ROOT)
+        .to_owned()
+}
+
+/// The arguments of one forward (`{path, to, port}` of a frontend part) by the template of
+/// [`forward_args`]: `${path}` the forward's path, `${service}` the Service of the unit it reaches
+/// (in the frontend's namespace), `${service_port}` its port, `${port}` the frontend's route port
+/// and `${root}` the root of the files.
+pub fn forward_words(template: &[String], forward: &Value, port: &str, root: &str) -> Vec<String> {
+    let path = str_at(forward, &["path"]).unwrap_or("");
+    let to = str_at(forward, &["to"]).unwrap_or("");
+    let service_port = at(forward, &["port"])
+        .and_then(Value::as_u64)
+        .map(|x| x.to_string())
+        .unwrap_or_default();
+    template
+        .iter()
+        .map(|w| {
+            w.replace("${path}", path)
+                .replace("${service_port}", &service_port)
+                .replace("${service}", to)
+                .replace("${port}", port)
+                .replace("${root}", root)
+        })
+        .collect()
 }
 
 /// A frontend lowered as files: the static-file server's image, its arguments, the mount, the
@@ -274,10 +331,7 @@ pub fn served(
         ),
     ]);
     let f = binding.and_then(|b| b.get("frontend"));
-    let root = f
-        .and_then(|f| str_at(f, &["root"]))
-        .unwrap_or(ROOT)
-        .to_owned();
+    let root = root(binding);
     let port = at(p, &["route", "port"])
         .and_then(Value::as_u64)
         .map(|x| x.to_string())

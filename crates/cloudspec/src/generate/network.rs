@@ -43,6 +43,8 @@
 //!   with loss, "address resolved at apply time".
 //! - A unit with any egress entry or egress rule may also reach the cluster's resolver (kube-dns
 //!   in kube-system, UDP and TCP 53), so a name always resolves.
+//! - A forward a frontend's static-file server carries, on a cluster that serves no Ingress
+//!   ([`Forward`]), is a rule as a link between the frontend and the unit, on the forward's port.
 //! - A link from outside the cluster is mapped by the target's declared ingress rules; to a
 //!   target with none it gets no rule: the default deny blocks it, mapped with loss.
 //!
@@ -597,7 +599,8 @@ pub fn between_units(arch: &Value, l: &Value) -> bool {
 
 /// The egress a declared architecture allows, for one part or for every part: the CIDRs of its
 /// addressed destinations (for a host name, the address the binding gives it, [`addresses`]),
-/// the units it links to (with their namespace), and whether it may reach the cluster's resolver
+/// the units it links to or, for a frontend, forwards to (with their namespace), and whether it
+/// may reach the cluster's resolver
 /// (when it has any egress entry or any egress rule).
 pub struct Allowed {
     pub blocks: BTreeSet<String>,
@@ -662,6 +665,19 @@ pub fn allowed(
         if let Some((ns, _)) = units.get(to) {
             a.units
                 .insert((pod_of(&units, to).to_owned(), (*ns).to_owned()));
+        }
+    }
+    // A frontend's forward declares that its route reaches the unit: the frontend's own pods
+    // reach it when its static-file server carries the forward (`target.ingress: none`).
+    for (un, (_, p)) in &units {
+        if !of_part(un) || str_at(p, &["kind"]) != Some("frontend") {
+            continue;
+        }
+        for f in seq(p.get("forward")) {
+            if let Some((to, (ns, _))) = str_at(f, &["to"]).and_then(|t| units.get_key_value(t)) {
+                a.units
+                    .insert((pod_of(&units, to).to_owned(), (*ns).to_owned()));
+            }
         }
     }
     a.dns = any_egress || !a.blocks.is_empty() || !a.units.is_empty() || !a.pods.is_empty();
@@ -1041,7 +1057,26 @@ fn members<'a>(
 }
 
 /// Append the NetworkPolicies of an architecture to `out` and their entries to `step`.
-pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mut Vec<Manifest>) {
+/// A forward a frontend's own pods carry: its static-file server forwards it, on a cluster that
+/// serves no Ingress (`story:frontend-forward-without-ingress`).
+pub struct Forward {
+    pub frontend: String,
+    /// Its index in the frontend's `forward`.
+    pub index: usize,
+    pub path: String,
+    /// The unit it reaches, in the frontend's namespace, and the port.
+    pub to: String,
+    pub port: u64,
+}
+
+pub fn rules(
+    arch: &Value,
+    digest: &str,
+    net: &Target,
+    forwards: &[Forward],
+    step: &mut Step,
+    out: &mut Vec<Manifest>,
+) {
     let note = match net.enforce {
         Some(Enforce::Enforced) => "the target enforces network rules",
         Some(Enforce::NotEnforced) => {
@@ -1346,6 +1381,45 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
             }
             (None, None) => step.mapped(&obj, "", "neither end is a unit: no network rule"),
         }
+    }
+    // A forward the frontend's static-file server carries: its pods reach the unit's, like a
+    // link between the two units, on the forward's port.
+    for f in forwards {
+        let (Some((fk, (fns, _))), Some((tk, (tns, _)))) = (
+            units.get_key_value(f.frontend.as_str()),
+            units.get_key_value(f.to.as_str()),
+        ) else {
+            continue;
+        };
+        let (fpod, tpod) = (pod_of(&units, fk), pod_of(&units, tk));
+        let ps = Some(ports("TCP", &[f.port]));
+        let r = rules.entry(tpod).or_default();
+        r.ingress
+            .push(rule("from", list(vec![peer(fpod, fns, tns)]), ps.clone()));
+        let ingress = format!(
+            "NetworkPolicy {tns}/{} ingress[{}]",
+            policy_name(tpod),
+            r.ingress.len() - 1
+        );
+        let r = rules.entry(fpod).or_default();
+        r.egress
+            .push(rule("to", list(vec![peer(tpod, tns, fns)]), ps));
+        let egress = format!(
+            "NetworkPolicy {fns}/{} egress[{}]",
+            policy_name(fpod),
+            r.egress.len() - 1
+        );
+        written(
+            step,
+            net,
+            &format!("parts.{}.forward[{}].network", f.frontend, f.index),
+            &format!("{ingress}, {egress}"),
+            &format!(
+                "the static-file server forwards {} to {}: ingress on {} from the frontend's pods, egress on the frontend, on TCP port {}",
+                f.path, f.to, f.to, f.port
+            ),
+            None,
+        );
     }
 
     for (host, (ns, _)) in &units {

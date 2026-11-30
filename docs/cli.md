@@ -171,7 +171,9 @@ and must be replaced. The coverage report is read from `--coverage`, else from
 `<dir>.coverage.json`. An `ipBlock` egress rule to a host name's address is declared only by the
 binding that gave the address (`--binding <file>`, its `network.addresses`,
 [Bindings in the check](layers/runtimes.md#bindings-in-the-check)); without it the rule is refused
-(`egress_undeclared`).
+(`egress_undeclared`). A binding that says the cluster serves no Ingress (`target.ingress: none`)
+needs none, refuses an Ingress (`ingress_not_served`) and a frontend's forward nothing carries
+(`forward_unrouted`, [A cluster without an ingress controller](#a-cluster-without-an-ingress-controller)).
 
 A binding that gives a host name the token `cluster-host` gets a placeholder as the peer of its
 rule ([An address resolved at apply time](#an-address-resolved-at-apply-time)). The check accepts
@@ -277,6 +279,50 @@ cp -R manifests applied
 cp manifests.coverage.json applied.coverage.json
 cp manifests.placeholders.json applied.placeholders.json
 ```
+
+### A cluster without an ingress controller
+
+A frontend's route and its forwards (a UI unit's `upstream`) are written as an Ingress, which
+only an ingress controller on the cluster serves. The binding's `target.ingress` says how the
+cluster serves Ingress objects; a binding without it gets the Ingress with no class.
+
+```yaml
+target:
+  ingress: {class: <name>}   # every Ingress carries ingressClassName: <name>
+```
+
+A local cluster that runs no ingress controller says `none`. Then no Ingress is written, and a
+frontend is served by its own Service on its route port, which a port forward or whatever the
+target puts before the Service reaches from outside the cluster. Its forwards have no Ingress to route
+them, so the frontend's static-file server carries them: under the files lowering
+([The files lowering](layers/workload-ports.md#the-files-lowering)), `frontend.forward_args`
+marks the server as able to forward. These arguments follow `args` once per forward, with
+`${path}` (the forward's path), `${service}` (the Service of the unit it reaches),
+`${service_port}` (its port), `${port}` and `${root}` filled in. Which arguments a server takes is
+the binding's choice:
+
+```yaml
+target:
+  ingress: none
+frontend:
+  lowering: files
+  args: [--port, "${port}", --root, "${root}"]
+  forward_args: [--forward, "${path}=http://${service}:${service_port}"]
+images:
+  static_server: <ref>@sha256:<64 hex>
+```
+
+For the forward `/api/` to `api` on port 9000 the server gets `--forward /api/=http://api:9000`,
+and a network rule lets the frontend's pods reach `api` on 9000 (and the cluster's resolver).
+Without `forward_args`, or under the image lowering, each forward is refused by name,
+`forward_needs_ingress`, naming its path and unit; a public endpoint before a frontend, the host
+of an Ingress rule, is refused (`endpoint_needs_ingress`). `fixtures/kubernetes/web-bundle-no-ingress/`
+is the output for `fixtures/cloudspec/web-bundle.no-ingress.binding.yaml`.
+
+`check kubernetes --binding <file>` with `target.ingress: none` needs no Ingress, refuses one in
+the directory (`ingress_not_served`), and refuses a forward no container of its frontend carries
+by the arguments of `forward_args` (`forward_unrouted`). A directory written for a cluster with an
+ingress controller fails that check before it is applied to one without.
 
 ## generate systemd
 

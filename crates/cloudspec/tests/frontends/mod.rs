@@ -782,3 +782,340 @@ fn the_files_lowering_from_an_architecture_has_no_files_and_is_refused_by_name()
     );
     assert!(note(&cov, "parts.web.package").contains("web.tar"));
 }
+
+// A cluster that serves no Ingress (`story:frontend-forward-without-ingress`): the binding's
+// `target.ingress` says how the cluster serves Ingress objects, `none` or `{class: <name>}`.
+
+/// The files lowering on a cluster that serves no Ingress, with a static-file server that forwards
+/// (`frontend.forward_args`).
+const NO_INGRESS: &str = "cloudspec/web-bundle.no-ingress.binding.yaml";
+/// The image lowering's binding: the image an image build provider built for the frontend.
+const IMAGE_BUILD: &str = "image_build:\n  provider: static-builds\n  images:\n    web: static-web:1.0@sha256:00000000000000000000000000000000000000000000000000000000000000f1\n";
+
+/// The arguments of the first container of a generated Deployment.
+fn container_args(d: &serde_norway::Value) -> Vec<String> {
+    d["spec"]["template"]["spec"]["containers"][0]["args"]
+        .as_sequence()
+        .map(|a| a.iter().map(|x| x.as_str().unwrap().to_owned()).collect())
+        .unwrap_or_default()
+}
+
+/// `check kubernetes` of a directory against a source, with extra arguments: the exit code and
+/// the violations as (rule, path).
+fn check_with(dir: &str, declared: &str, extra: &[&str]) -> (Option<i32>, Vec<(String, String)>) {
+    let mut args = vec!["check", "kubernetes", "--dir", dir, "--declared", declared];
+    args.extend_from_slice(extra);
+    let run = super::cloudspec(&args);
+    let report: Value = serde_json::from_slice(&run.stdout).unwrap_or_else(|e| {
+        panic!(
+            "{e}: {}{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        )
+    });
+    let v = report["violations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| {
+            (
+                v["rule"].as_str().unwrap().to_owned(),
+                v["path"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    (run.status.code(), v)
+}
+
+#[test]
+fn on_a_cluster_without_ingress_the_static_server_forwards_and_no_ingress_is_written() {
+    let (run, out) = generate_with(
+        &fx(BUNDLE),
+        "web-no-ingress",
+        &["--binding", &fx(NO_INGRESS)],
+    );
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(
+        output(&out),
+        output(&fixtures().join("kubernetes/web-bundle-no-ingress"))
+    );
+    let got = files(&out);
+    assert!(
+        got.keys().all(|f| !f.starts_with("ingress-")),
+        "{:?}",
+        got.keys()
+    );
+    assert!(got.contains_key(&format!("service-{NS}-web.yaml")));
+
+    // The static-file server forwards /api/ to the Service of api on its port.
+    let d = yaml_file(&out.join(format!("deployment-{NS}-web.yaml")));
+    assert_eq!(
+        container_args(&d),
+        [
+            "--port",
+            "8080",
+            "--root",
+            "/srv/www",
+            "--forward",
+            "/api/=http://api:9000"
+        ]
+    );
+
+    // The frontend's pods reach api's pods on 9000, and the cluster's resolver for the name.
+    let np = yaml_file(&out.join(format!("networkpolicy-{NS}-allow-web.yaml")));
+    let egress = np["spec"]["egress"].as_sequence().unwrap();
+    assert_eq!(
+        egress[0]["to"][0]["podSelector"]["matchLabels"]["app.kubernetes.io/name"].as_str(),
+        Some("api")
+    );
+    assert_eq!(egress[0]["ports"][0]["port"].as_u64(), Some(9000));
+    assert_eq!(egress[1]["ports"][0]["port"].as_u64(), Some(53));
+
+    let cov = coverage(&beside(&out));
+    assert_eq!(refusals(&cov), vec![]);
+    let t = entry(&cov, G, "binding.target.ingress");
+    assert_eq!(t["status"], "mapped", "{t}");
+    assert!(t["note"].as_str().unwrap().contains("none"), "{t}");
+    let f = entry(&cov, G, "parts.web.forward[0]");
+    assert_eq!(f["status"], "mapped", "{f}");
+    assert_eq!(f["to"], format!("Deployment {NS}/web containers[0].args"));
+    let r = entry(&cov, G, "parts.web.route");
+    assert_eq!(r["to"], format!("Service {NS}/web"), "{r}");
+    assert!(entry(&cov, G, "parts.web.forward[0].network")["to"]
+        .as_str()
+        .unwrap()
+        .contains(&format!("NetworkPolicy {NS}/allow-web egress[0]")),);
+}
+
+#[test]
+fn on_a_cluster_without_ingress_a_forward_no_server_carries_is_refused_by_name() {
+    let files_lowering = "binding: local\narchitecture: shop\ntarget:\n  ingress: none\nfrontend:\n  lowering: files\nimages:\n  static_server: static-server:1.0@sha256:00000000000000000000000000000000000000000000000000000000000000f0\n";
+    let image_lowering =
+        format!("binding: local\narchitecture: shop\ntarget:\n  ingress: none\n{IMAGE_BUILD}");
+    for (name, text) in [
+        ("files", files_lowering.to_owned()),
+        ("image", image_lowering),
+    ] {
+        let b = binding_file(&format!("web-no-forward-{name}"), &text);
+        let (run, out) = generate_with(
+            &fx(BUNDLE),
+            &format!("web-no-forward-{name}-out"),
+            &["--binding", &b],
+        );
+        assert_eq!(run.status.code(), Some(1), "{name}");
+        let cov = coverage(&beside(&out));
+        assert_eq!(
+            refusals(&cov),
+            vec![(
+                "parts.web.forward[0]".to_owned(),
+                "forward_needs_ingress".to_owned()
+            )],
+            "{name}"
+        );
+        let n = note(&cov, "parts.web.forward[0]");
+        assert!(
+            n.contains("/api/") && n.contains("api") && n.contains("target.ingress"),
+            "{name}: {n}"
+        );
+        assert!(files(&out).is_empty(), "{name}: no manifest");
+    }
+}
+
+#[test]
+fn on_a_cluster_without_ingress_a_frontend_without_forwards_is_served_by_its_own_service() {
+    let mut arch: serde_norway::Value = yaml_file(&fixtures().join(ARCH));
+    let web = arch["parts"]["web"].as_mapping_mut().unwrap();
+    web.remove("forward");
+    web.remove("ports");
+    let path = scratch("web-no-forwards").join("web.yaml");
+    std::fs::write(&path, serde_norway::to_string(&arch).unwrap()).unwrap();
+    let b = binding_file(
+        "web-no-forwards-binding",
+        &format!("binding: local\narchitecture: shop\ntarget:\n  ingress: none\n{IMAGE_BUILD}"),
+    );
+    let (run, out) = generate_with(
+        path.to_str().unwrap(),
+        "web-no-forwards-out",
+        &["--binding", &b],
+    );
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let got = files(&out);
+    assert!(
+        got.keys().all(|f| !f.starts_with("ingress-")),
+        "{:?}",
+        got.keys()
+    );
+    assert!(got.contains_key(&format!("service-{NS}-web.yaml")));
+    let cov = coverage(&beside(&out));
+    assert_eq!(
+        entry(&cov, G, "parts.web.route")["to"],
+        format!("Service {NS}/web")
+    );
+}
+
+#[test]
+fn with_an_ingress_class_every_ingress_carries_it_and_nothing_else_changes() {
+    let text =
+        std::fs::read_to_string(fx(BINDING)).unwrap() + "target:\n  ingress:\n    class: shared\n";
+    let b = binding_file("web-ingress-class", &text);
+    let (run, out) = generate_with(&fx(BUNDLE), "web-ingress-class-out", &["--binding", &b]);
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let ing = yaml_file(&out.join(format!("ingress-{NS}-web.yaml")));
+    assert_eq!(ing["spec"]["ingressClassName"].as_str(), Some("shared"));
+    let golden = files(&fixtures().join("kubernetes/web-bundle"));
+    let mut got = files(&out);
+    got.remove(&format!("ingress-{NS}-web.yaml"));
+    let mut want = golden.clone();
+    want.remove(&format!("ingress-{NS}-web.yaml"));
+    assert_eq!(got, want);
+    let cov = coverage(&beside(&out));
+    let t = entry(&cov, G, "binding.target.ingress");
+    assert_eq!(t["status"], "mapped", "{t}");
+    assert!(t["note"].as_str().unwrap().contains("shared"), "{t}");
+}
+
+#[test]
+fn a_target_ingress_of_another_form_stops_the_run() {
+    for (name, value) in [
+        ("word", "absent"),
+        ("empty-class", "{class: \"\"}"),
+        ("other-key", "{name: shared}"),
+    ] {
+        let text = std::fs::read_to_string(fx(BINDING)).unwrap()
+            + &format!("target:\n  ingress: {value}\n");
+        let b = binding_file(&format!("web-ingress-form-{name}"), &text);
+        let (run, _) = generate_with(
+            &fx(BUNDLE),
+            &format!("web-ingress-form-{name}-out"),
+            &["--binding", &b],
+        );
+        assert_eq!(run.status.code(), Some(2), "{name}");
+        let err = String::from_utf8_lossy(&run.stderr);
+        assert!(err.contains("target.ingress"), "{name}: {err}");
+    }
+}
+
+#[test]
+fn the_check_refuses_an_ingress_and_an_unrouted_forward_when_the_cluster_serves_no_ingress() {
+    // The set written for a cluster with Ingress, held to a binding that says it serves none.
+    let (code, v) = check_with(
+        &fx("kubernetes/web-bundle"),
+        &fx(BUNDLE),
+        &["--binding", &fx(NO_INGRESS)],
+    );
+    assert_eq!(code, Some(1));
+    assert!(
+        v.contains(&("ingress_not_served".to_owned(), "kind".to_owned())),
+        "{v:?}"
+    );
+    assert!(
+        v.contains(&(
+            "forward_unrouted".to_owned(),
+            "parts.web.forward[0]".to_owned()
+        )),
+        "{v:?}"
+    );
+    assert_eq!(v.len(), 2, "{v:?}");
+
+    // The set written for it checks valid with that binding, against the bundle and the
+    // architecture; without the binding its frontend lacks the Ingress a cluster would need.
+    for declared in [fx(BUNDLE), fx(ARCH)] {
+        let (code, v) = check_with(
+            &fx("kubernetes/web-bundle-no-ingress"),
+            &declared,
+            &["--binding", &fx(NO_INGRESS)],
+        );
+        assert_eq!((code, v), (Some(0), vec![]), "{declared}");
+    }
+    let (code, v) = check_with(&fx("kubernetes/web-bundle-no-ingress"), &fx(BUNDLE), &[]);
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        v,
+        vec![("object_missing".to_owned(), "parts.web.route".to_owned())]
+    );
+
+    // A binding whose server does not forward leaves the forward unrouted.
+    let text = std::fs::read_to_string(fx(NO_INGRESS)).unwrap();
+    let cut: String = text
+        .lines()
+        .filter(|l| !l.contains("forward") && !l.contains("${path}"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let b = binding_file("web-check-no-forward", &cut);
+    let (code, v) = check_with(
+        &fx("kubernetes/web-bundle-no-ingress"),
+        &fx(BUNDLE),
+        &["--binding", &b],
+    );
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        v,
+        vec![(
+            "forward_unrouted".to_owned(),
+            "parts.web.forward[0]".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn the_bundles_binding_may_say_the_cluster_serves_no_ingress() {
+    // The bundle's binding states `target.ingress: none`; the binding file states no target.
+    let text = fixture_bundle();
+    let from = "target: {isolation: container, images: local}";
+    assert!(text.contains(from));
+    let bundle = scratch("web-bundle-target").join("bundle.yaml");
+    std::fs::write(
+        &bundle,
+        text.replace(
+            from,
+            "target: {isolation: container, images: local, ingress: none}",
+        ),
+    )
+    .unwrap();
+    let file: String = std::fs::read_to_string(fx(NO_INGRESS))
+        .unwrap()
+        .lines()
+        .filter(|l| !l.starts_with("target:") && !l.starts_with("  ingress:"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let b = binding_file("web-bundle-target-binding", &file);
+    let (run, out) = generate_with(
+        bundle.to_str().unwrap(),
+        "web-bundle-target-out",
+        &["--binding", &b],
+    );
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(
+        files(&out),
+        files(&fixtures().join("kubernetes/web-bundle-no-ingress"))
+    );
+    let (code, v) = check_with(
+        out.to_str().unwrap(),
+        bundle.to_str().unwrap(),
+        &["--binding", &b],
+    );
+    assert_eq!((code, v), (Some(0), vec![]));
+}
