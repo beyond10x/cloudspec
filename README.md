@@ -67,7 +67,7 @@ moved from weft. The first code is `crates/cloudspec-sim/` and a first slice of
 ## To try
 
 The first slice of the `cloudspec` CLI reads an agenticspec deployment bundle and writes plain
-Kubernetes manifests, for example for a local k3d cluster:
+Kubernetes manifests, for example for a local cluster:
 
 ```console
 cargo run -p cloudspec -- translate agenticspec \
@@ -105,7 +105,7 @@ on every address (from any source), per link between two units and per egress de
 IP or CIDR address (`fixtures/agenticspec/network/`);
 the coverage report names each link and destination that got no rule, and why.
 
-For an image built on the cluster's nodes and never pushed (a k3d cluster with an imported image),
+For an image built on the cluster's nodes and never pushed (a local cluster with an imported image),
 the bundle's binding says `target.images: local` and every container gets `imagePullPolicy:
 Never`. `--image-pull <always|if-not-present|never>` overrides it, or sets it for an architecture
 document:

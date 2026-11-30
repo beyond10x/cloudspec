@@ -345,7 +345,7 @@ engine is not.
   `caller.scope_id`; the scheduler's rule becomes "instances of different isolation scopes never share a kernel". The multi-tenant
   example maps one `Account` to one `Scope` and keeps nesting, roles, quotas and the management
   API. Ingestion needs it anyway: a namespace is the first thing `infra-ir` holds
-  (`ess:examples/k3d-dev-cluster/cluster.ir.json`, key `namespaces`).
+  (ESS's local cluster example, its `cluster.ir.json`, key `namespaces`).
 - B. No ownership in cloudspec. weft adds ownership rows keyed by cloudspec identifiers and moves
   every guard into its own API. The isolation invariants leave the blocks, so a simulation in
   cloudspec cannot check them.
@@ -374,20 +374,21 @@ and agenticspec's evaluation layer (`agenticspec:blocks/ess-inputs.yaml`, `10-ev
   (`ess import kubernetes --help`). `--path` imports an existing `infra-observation/1`, `/2` or `/3`
   bundle. On the ESS example it writes `infra-ir/3`:
   `imported Kubernetes observation as infra-ir/3 digest cc80082a…, 4 unresolved reference(s)`
-  (`ess import kubernetes --path examples/k3d-dev-cluster/observation.json --out …`, ess 0.99.2).
+  (`ess import kubernetes --path observation.json --out …` in ESS's local cluster example,
+  ess 0.99.2).
 - The observation covers 17 kinds: configmaps, cronjobs, daemonsets, deployments,
   horizontalpodautoscalers, ingresses, jobs, namespaces, nodes, persistentvolumeclaims,
   poddisruptionbudgets, pods, replicasets, secrets, serviceaccounts, services, statefulsets
-  (`jq '.kinds|keys' ess:examples/k3d-dev-cluster/observation.json`). Gateway API gateways and HTTP
-  routes are modelled too (`ess:crates/infra/infra-domain/src/network.rs:1`). Secret values never
-  enter (`ess:examples/k3d-dev-cluster/README.md:92-96`).
+  (`jq '.kinds|keys' observation.json` in ESS's local cluster example). Gateway API gateways and
+  HTTP routes are modelled too (`ess:crates/infra/infra-domain/src/network.rs:1`). Secret values never
+  enter (ESS's local cluster example, its README lines 92-96).
 - `ess infra infra diagnose | graph | diff`: coded findings, the typed dependency graph, drift
   between two snapshots with 16 change kinds (`ess infra infra --help`;
-  `ess:examples/k3d-dev-cluster/README.md:162-192`).
+  ESS's local cluster example, its README lines 162-192).
 - `infra-spec/1`: expectations of a desired state, 12 kinds, evaluated against an IR to hold, gap
-  or undecidable (`ess:examples/k3d-dev-cluster/README.md:103-127`).
+  or undecidable (ESS's local cluster example, its README lines 103-127).
 - `ess generate project kubernetes --spec <infra-spec> --ir <ir> --out <dir>`: patches, new
-  objects and obligations, never applied (`ess:examples/k3d-dev-cluster/README.md:135-160`).
+  objects and obligations, never applied (ESS's local cluster example, its README lines 135-160).
 - For realization: `ess specify realization` (`ess-realization/1`, `/2`), `ess specify runtime
   compile` (`ess-runtime/1`), `ess generate project helm`, `ess verify bindings` (declared
   implementation bindings against scoped Kubernetes observations) (`--help` of each).
@@ -491,7 +492,7 @@ source --inbound translator--> cloudspec --outbound generator--> target
   same seeded inputs (`codespec:README.md`).
 - Prior art, Kubernetes only: ESS reads an `infra-observation/1` bundle into `infra-ir/1` and
   projects a desired state back with `ess generate project kubernetes`
-  (`ess:examples/k3d-dev-cluster/README.md:3`, `:13`, `:137`).
+  (ESS's local cluster example, its README lines 3, 13 and 137).
 
 ## In-memory runtime
 

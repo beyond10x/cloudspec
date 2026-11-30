@@ -76,8 +76,8 @@ parts:
     kind: key_value_store
     in: tenant-a
     engines:
-      required: [valkey]
-      refused: [memcached]
+      required: [engine-a]
+      refused: [engine-b]
     floor:
       durability: zone
       consistency: strong
