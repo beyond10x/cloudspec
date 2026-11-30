@@ -1593,8 +1593,8 @@ fn a_variable_from_a_secret_of_a_host_process_maps_to_a_grant_of_the_secret_to_i
     assert_eq!(
         gateway["grants"],
         serde_json::json!([
-            {"secret": "model-credential-a", "mode": "EnvVar", "target": "MODEL_CREDENTIAL_A", "pin": "Latest"},
-            {"secret": "model-credential-b", "mode": "EnvVar", "target": "MODEL_CREDENTIAL_B", "pin": "Latest"},
+            {"secret": "model-credential-a", "key": "MODEL_CREDENTIAL_A", "mode": "EnvVar", "target": "MODEL_CREDENTIAL_A", "pin": "Latest"},
+            {"secret": "model-credential-b", "key": "MODEL_CREDENTIAL_B", "mode": "EnvVar", "target": "MODEL_CREDENTIAL_B", "pin": "Latest"},
         ]),
         "{gateway:#}"
     );
@@ -1746,8 +1746,8 @@ fn weft_secret_unsupported_is_gone_and_each_form_weft_does_not_deliver_has_a_nam
     assert_eq!(
         doc["architecture"]["parts"]["poold"]["grants"],
         serde_json::json!([
-            {"secret": "pool-token", "mode": "EnvVar", "target": "POOLD_TOKEN", "pin": "Latest"},
-            {"secret": "pool-signing", "mode": "EnvVar", "target": "POOLD_SIGNING", "pin": "Latest"},
+            {"secret": "pool-token", "key": "POOLD_TOKEN", "mode": "EnvVar", "target": "POOLD_TOKEN", "pin": "Latest"},
+            {"secret": "pool-signing", "key": "private", "mode": "EnvVar", "target": "POOLD_SIGNING", "pin": "Latest"},
         ])
     );
     assert_eq!(

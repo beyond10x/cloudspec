@@ -40,8 +40,9 @@
 //! `contract_unbound`.
 //!
 //! weft serves the runtime port `secret-store` too (`story:weft-secret-store`): a variable of a
-//! host process from a secret maps to a grant of the secret to its part ([`config`]), which the
-//! submission writes on the part as `grants` and takes out of its `environment`
+//! host process from a secret maps to a grant of the secret's key to its part ([`config`]),
+//! which the submission writes on the part as `grants`, the key named, and takes out of its
+//! `environment`
 //! ([`with_grants`]); the runtime writes the value at each start into a file of its own, mode
 //! 0600, read after every environment file.
 //!
@@ -1251,10 +1252,12 @@ fn with_players(arch: &Value, binding: Option<&Value>) -> Value {
 }
 
 /// The architecture with each variable of a host process from a secret written as a grant
-/// (`story:weft-secret-store`): the part's `grants`, `[{secret, mode: EnvVar, target, pin:
-/// Latest}]` in the order of [`grants`] (the secret by its name, the variable as the target,
-/// following the latest version), and the variable taken out of its `environment`, which is
-/// dropped when nothing is left in it; weft passes each value of `environment` on as its text.
+/// (`story:weft-secret-store`): the part's `grants`, `[{secret, key, mode: EnvVar, target, pin:
+/// Latest}]` in the order of [`grants`] (the secret by its name, the key of it the variable
+/// names, else the variable's name as the format reads it, `cloud.secrets.SecretGrant.key`,
+/// the variable as the target, following the latest version), and the variable taken out of
+/// its `environment`, which is dropped when nothing is left in it; weft passes each value of
+/// `environment` on as its text.
 fn with_grants(arch: &Value) -> Value {
     let mut out = arch.clone();
     let word = |s: &str| Value::String(s.into());
@@ -1279,6 +1282,7 @@ fn with_grants(arch: &Value) -> Value {
             .map(|g| {
                 let mut m = serde_norway::Mapping::new();
                 m.insert(word("secret"), word(g.secret));
+                m.insert(word("key"), word(g.key.unwrap_or(g.variable)));
                 m.insert(word("mode"), word("EnvVar"));
                 m.insert(word("target"), word(g.variable));
                 m.insert(word("pin"), word("Latest"));
