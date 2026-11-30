@@ -4,7 +4,7 @@
 //! them, or a contract the architecture names in `contracts` (`arch/contracts.rs`).
 //!
 //! A document is `{format, contract, version, summary, operations, refusals?, guarantees?,
-//! kpis?, probes?, trusted_caller?}`. `operations` names an ESS domain of the hosting repository by reference
+//! kpis?, probes?, trusted_caller?, events?}`. `operations` names an ESS domain of the hosting repository by reference
 //! (`{system, domain, commands?, events?, views?}`), or lists the operations inline (`[{name,
 //! summary, refusals?, events?}]`) while no such domain exists. `guarantees` is a map from a
 //! setting to its values, weakest first; `kpis` a list of `{id, event, measure, unit}`, each
@@ -14,7 +14,12 @@
 //! optional?, form}, secret, refusal: {status, summary}, proxy}`: the members of the one JSON
 //! object the caller header holds (each named once) and its form, what the secret header holds,
 //! the answer to a call without both (a 4xx status) and what the proxy in front of the player
-//! does with both headers. The header names are the binding's.
+//! does with both headers. The header names are the binding's. `events` the delivery of
+//! published events to one consumer on loopback, `{request, body: {members, form}, success,
+//! retry, delivery, state}`: how each event is sent, the members of the one JSON object of its
+//! body (each named once) and its form, what counts as success, what is retried and in what
+//! order, the delivery promise, and what delivery needs of the state. The URL and the events are
+//! the binding's.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -29,7 +34,7 @@ mod packs {
     include!(concat!(env!("OUT_DIR"), "/packs.rs"));
 }
 
-const FIELDS: [&str; 10] = [
+const FIELDS: [&str; 11] = [
     "format",
     "contract",
     "version",
@@ -40,10 +45,13 @@ const FIELDS: [&str; 10] = [
     "kpis",
     "probes",
     "trusted_caller",
+    "events",
 ];
 const TRUSTED_CALLER: [&str; 4] = ["caller", "secret", "refusal", "proxy"];
 const CALLER: [&str; 3] = ["required", "optional", "form"];
 const REFUSAL: [&str; 2] = ["status", "summary"];
+const EVENTS: [&str; 6] = ["request", "body", "success", "retry", "delivery", "state"];
+const BODY: [&str; 2] = ["members", "form"];
 /// The checks a contract's `probes` may name: liveness, readiness, startup.
 pub const PROBES: [&str; 3] = ["alive", "ready", "startup"];
 const REFERENCE: [&str; 5] = ["system", "domain", "commands", "events", "views"];
@@ -61,6 +69,8 @@ pub struct Contract {
     /// Each check of [`PROBES`] the document states, with the path a player answers it on
     /// without a caller.
     pub probes: BTreeMap<String, String>,
+    /// The members of the body of a delivered event, when the document states `events`.
+    pub events: Option<Vec<String>>,
 }
 
 /// A fault of a contract document: the field, as a path in the document, and why.
@@ -245,6 +255,48 @@ impl Form {
             ),
         }
         self.sentence("trusted_caller.proxy", v.get("proxy"));
+    }
+
+    /// The delivery of published events: `{request, body: {members, form}, success, retry,
+    /// delivery, state}`. The members of the body when the field is given.
+    fn events(&mut self, v: Option<&Value>) -> Option<Vec<String>> {
+        let v = v?;
+        if v.as_mapping().is_none() {
+            self.add(
+                "events",
+                "{request, body: {members, form}, success, retry, delivery, state}: how each event is sent, the members of the body's JSON object and its form, what counts as success, what is retried and in what order, the delivery promise and what delivery needs of the state",
+            );
+            return None;
+        }
+        self.keys("events", v, &EVENTS, "the event-delivery form");
+        let mut members = Vec::new();
+        match v.get("body") {
+            Some(b @ Value::Mapping(_)) => {
+                self.keys("events.body", b, &BODY, "the body form");
+                let at = "events.body.members";
+                members = self.names(at, b.get("members"), snake, "snake-case member name");
+                if b.get("members")
+                    .is_none_or(|m| m.as_sequence().is_some_and(Vec::is_empty))
+                {
+                    self.add(at, "required, a non-empty list of member names");
+                }
+                let mut seen = BTreeSet::new();
+                for m in &members {
+                    if !seen.insert(m) {
+                        self.add(at, format!("{m} is named before: a member is named once"));
+                    }
+                }
+                self.sentence("events.body.form", b.get("form"));
+            }
+            _ => self.add(
+                "events.body",
+                "required, {members, form}: the members of the body's one JSON object and its form",
+            ),
+        }
+        for k in ["request", "success", "retry", "delivery", "state"] {
+            self.sentence(&format!("events.{k}"), v.get(k));
+        }
+        Some(members)
     }
 
     /// The operations; the names a KPI's `event` may take (`None`: any name).
@@ -436,6 +488,7 @@ pub fn form(doc: &Value) -> Result<Contract, Vec<Fault>> {
         ),
     }
     f.trusted_caller(doc.get("trusted_caller"));
+    let events = f.events(doc.get("events"));
     match (name, version) {
         (Some(n), Some((v, m))) if f.faults.is_empty() => Ok(Contract {
             name: n.to_owned(),
@@ -443,6 +496,7 @@ pub fn form(doc: &Value) -> Result<Contract, Vec<Fault>> {
             major: m,
             guarantees,
             probes,
+            events,
         }),
         _ => Err(f.faults),
     }

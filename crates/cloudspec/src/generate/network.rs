@@ -293,8 +293,10 @@ pub fn allowed(arch: &Value, part: Option<&str>) -> Allowed {
         pods: BTreeSet::new(),
         dns: false,
     };
+    // A unit beside another runs in that unit's pod: its egress and its links are the pod's.
+    let of_part = |u: &str| part.is_none_or(|x| x == u || pod_of(&units, u) == x);
     for (un, (_, p)) in &units {
-        if part.is_some_and(|x| x != *un) {
+        if !of_part(un) {
             continue;
         }
         for e in seq(p.get("egress")) {
@@ -313,11 +315,12 @@ pub fn allowed(arch: &Value, part: Option<&str>) -> Allowed {
         let (Some(from), Some(to)) = (str_at(l, &["from"]), str_at(l, &["to"])) else {
             continue;
         };
-        if part.is_some_and(|x| x != from) || !units.contains_key(from) {
+        if !units.contains_key(from) || !of_part(from) {
             continue;
         }
         if let Some((ns, _)) = units.get(to) {
-            a.units.insert((to.to_owned(), (*ns).to_owned()));
+            a.units
+                .insert((pod_of(&units, to).to_owned(), (*ns).to_owned()));
         }
     }
     a.dns = !a.blocks.is_empty() || !a.units.is_empty() || !a.pods.is_empty();
@@ -459,6 +462,34 @@ fn policy_name(unit: &str) -> String {
     format!("allow-{unit}")
 }
 
+/// The unit whose pod runs unit `u`: the unit `u` is placed beside, else `u` itself.
+fn pod_of<'a>(units: &BTreeMap<&'a str, (&'a str, &'a Value)>, u: &'a str) -> &'a str {
+    units
+        .get(u)
+        .and_then(|(_, p)| crate::arch::ess::beside_of(p))
+        .and_then(|h| units.get_key_value(h))
+        .map_or(u, |(k, _)| *k)
+}
+
+/// The units that run in the pod of unit `host`: `host` first, then the units beside it.
+fn members<'a>(
+    units: &BTreeMap<&'a str, (&'a str, &'a Value)>,
+    host: &'a str,
+) -> Vec<(&'a str, &'a Value)> {
+    let mut m: Vec<(&str, &Value)> = units
+        .get(host)
+        .map(|(_, p)| (host, *p))
+        .into_iter()
+        .collect();
+    m.extend(
+        units
+            .iter()
+            .filter(|(u, _)| **u != host && pod_of(units, u) == host)
+            .map(|(u, (_, p))| (*u, *p)),
+    );
+    m
+}
+
 /// Append the NetworkPolicies of an architecture to `out` and their entries to `step`.
 pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mut Vec<Manifest>) {
     let note = match net.enforce {
@@ -510,12 +541,12 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
     for (un, (ns, p)) in &units {
         let all = served(p).unwrap_or_default().all;
         for (k, port) in all.iter().enumerate() {
-            let r = rules.entry(un).or_default();
+            let r = rules.entry(pod_of(&units, un)).or_default();
             r.ingress
                 .push(map([("ports", ports("TCP", std::slice::from_ref(port)))]));
             let to = format!(
                 "NetworkPolicy {ns}/{} ingress[{}]",
-                policy_name(un),
+                policy_name(pod_of(&units, un)),
                 r.ingress.len() - 1
             );
             written(
@@ -546,11 +577,11 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
             } else {
                 continue;
             };
-            let r = rules.entry(un).or_default();
+            let r = rules.entry(pod_of(&units, un)).or_default();
             r.ingress.push(map([("ports", list(vec![entry]))]));
             let to = format!(
                 "NetworkPolicy {ns}/{} ingress[{}]",
-                policy_name(un),
+                policy_name(pod_of(&units, un)),
                 r.ingress.len() - 1
             );
             written(
@@ -586,12 +617,13 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
                 let loss = ps.is_none().then_some(
                     "no served port: the rule allows the whole unit, every port",
                 );
-                let r = rules.entry(to).or_default();
+                let (fpod, tpod) = (pod_of(&units, from), pod_of(&units, to));
+                let r = rules.entry(tpod).or_default();
                 r.ingress
-                    .push(rule("from", list(vec![peer(from, fns, tns)]), ps.clone()));
+                    .push(rule("from", list(vec![peer(fpod, fns, tns)]), ps.clone()));
                 let ti = r.ingress.len() - 1;
-                let r = rules.entry(from).or_default();
-                r.egress.push(rule("to", list(vec![peer(to, tns, fns)]), ps));
+                let r = rules.entry(fpod).or_default();
+                r.egress.push(rule("to", list(vec![peer(tpod, tns, fns)]), ps));
                 let fi = r.egress.len() - 1;
                 written(
                     step,
@@ -599,8 +631,8 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
                     &obj,
                     &format!(
                         "NetworkPolicy {tns}/{} ingress[{ti}], NetworkPolicy {fns}/{} egress[{fi}]",
-                        policy_name(to),
-                        policy_name(from)
+                        policy_name(tpod),
+                        policy_name(fpod)
                     ),
                     "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports",
                     loss,
@@ -630,11 +662,17 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
         }
     }
 
-    for (un, (ns, p)) in &units {
-        let pp = format!("parts.{un}");
-        for (j, e) in seq(p.get("egress")).iter().enumerate() {
-            let obj = format!("{pp}.egress[{j}]");
-            match destination(arch, e) {
+    for (host, (ns, _)) in &units {
+        if pod_of(&units, host) != *host {
+            continue;
+        }
+        let pod = members(&units, host);
+        for (un, p) in &pod {
+            let pp = format!("parts.{un}");
+            let un = host;
+            for (j, e) in seq(p.get("egress")).iter().enumerate() {
+                let obj = format!("{pp}.egress[{j}]");
+                match destination(arch, e) {
                 Dest::Block { cidr, port } => {
                     let peers = list(vec![map([("ipBlock", map([("cidr", s(&cidr))]))])]);
                     let r = rules.entry(un).or_default();
@@ -697,7 +735,9 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
                     step.loss(&obj, None, "destination has no address: no rule written")
                 }
             }
+            }
         }
+        let (un, pp) = (host, format!("parts.{host}"));
         if let Some(r) = rules.get_mut(un).filter(|r| !r.egress.is_empty()) {
             r.egress.push(dns_rule());
             let k = r.egress.len() - 1;
@@ -710,7 +750,9 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
                 None,
             );
         }
-        match (p.get("network").map(|v| v.as_str()), net.enforce) {
+        for (un, p) in &pod {
+            let pp = format!("parts.{un}");
+            match (p.get("network").map(|v| v.as_str()), net.enforce) {
             // The host network is a placement need, written with the workload.
             (None, _) | (Some(Some("host")), _) => {}
             (Some(Some("isolated")), Some(Enforce::Enforced)) => step.mapped(
@@ -729,6 +771,7 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
                 "requires network isolation; the target does not say whether it enforces network rules",
             ),
             (Some(_), _) => step.refuse(&format!("{pp}.network"), "network_form", "known value: isolated"),
+        }
         }
     }
 

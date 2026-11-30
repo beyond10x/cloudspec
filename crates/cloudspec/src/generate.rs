@@ -101,6 +101,7 @@
 //! `dnsPolicy: ClusterFirstWithHostNet` when the binding grants it (`grants.host_network`), and is
 //! refused at admission otherwise (`host_network_ungranted`).
 
+mod beside;
 pub mod ess;
 pub mod files;
 pub mod network;
@@ -647,11 +648,33 @@ pub fn generate(
                     }
                     if !any
                         && ess::lower(
-                            &mut step, &mut out, pn, p, ns, &wprov, pull, binding, base, placement,
+                            &mut step,
+                            &mut out,
+                            pn,
+                            p,
+                            ns,
+                            &wprov,
+                            pull,
+                            binding,
+                            base,
+                            placement,
                             pool,
+                            &crate::arch::ess::beside_parts(&parts, pn),
                         )
                     {
                         ess_served.insert(pn);
+                    }
+                } else if crate::arch::ess::beside_of(p).is_some() {
+                    // A part beside the runtime is a container of its pod, written with it; a
+                    // volume of the part has no pod of its own to be mounted in.
+                    let host = crate::arch::ess::beside_of(p).unwrap_or_default();
+                    let volumes = vols.iter().map(|(v, _)| *v).chain(shared.iter().map(|v| v.name));
+                    for v in volumes {
+                        step.refuse(
+                            &format!("parts.{v}"),
+                            "resource_unmapped",
+                            &format!("a volume of {pn}, which runs beside {host} in its pod: no claim is written for it in this slice"),
+                        );
                     }
                 } else {
                     workload(
@@ -724,7 +747,8 @@ pub fn generate(
     for (i, l) in seq(arch.get("links")).iter().enumerate() {
         let to = str_at(l, &["to"]).unwrap_or("");
         let obj = format!("links[{i}]");
-        let service = format!("Service {to}");
+        // A part beside the runtime is reached through the Service of the part it is beside.
+        let service = format!("Service {}", served_by(&parts, to));
         let target = parts.iter().find(|(pn, _)| *pn == to).map(|(_, p)| *p);
         let plain = l.get("data").is_none();
         if let (Some(lb), true) = (balancers.get(to), plain) {
@@ -822,7 +846,11 @@ pub fn generate(
                 "faces outside at the address of the node that runs its workload, no object",
             );
         } else if parts.iter().any(|(pn, p)| *pn == b && serves(p)) || ess_served.contains(b) {
-            step.mapped(&format!("border.{b}"), &format!("Service {b}"), "");
+            step.mapped(
+                &format!("border.{b}"),
+                &format!("Service {}", served_by(&parts, b)),
+                "",
+            );
         } else {
             step.loss(
                 &format!("border.{b}"),
@@ -852,6 +880,16 @@ pub fn generate(
     network::rules(arch, digest, net, &mut step, &mut out);
     out.sort_by(|a, b| a.file.cmp(&b.file));
     Ok((out, step))
+}
+
+/// The part whose Service carries the ports of the part `name`: the part it is placed beside, else
+/// itself.
+fn served_by<'a>(parts: &[(&'a str, &'a Value)], name: &'a str) -> &'a str {
+    parts
+        .iter()
+        .find(|(pn, _)| *pn == name)
+        .and_then(|(_, p)| crate::arch::ess::beside_of(p))
+        .unwrap_or(name)
 }
 
 /// Each path of a process workload relative to the deploying user (`${runtime_dir}/…`,
@@ -1426,126 +1464,16 @@ fn workload(
         }
     }
 
-    // Claims are the request; `limits` the ceiling, each one it leaves out the claim.
-    let (mut req, mut lim) = (Mapping::new(), Mapping::new());
-    for (k, unit, key) in [("cpu_millis", "m", "cpu"), ("memory_mib", "Mi", "memory")] {
-        let claim = at(p, &["claims", k]).and_then(Value::as_u64);
-        if let Some(c) = claim {
-            req.insert(s(key), s(&format!("{c}{unit}")));
-        }
-        if let Some(l) = at(p, &["limits", k]).and_then(Value::as_u64).or(claim) {
-            lim.insert(s(key), s(&format!("{l}{unit}")));
-        }
-    }
-    devices(step, &pp, p, binding, &mut lim);
-    let mut res = Mapping::new();
-    if !req.is_empty() {
-        res.insert(s("requests"), Value::Mapping(req));
-    }
-    if !lim.is_empty() {
-        res.insert(s("limits"), Value::Mapping(lim));
-    }
-    if !res.is_empty() {
-        container.insert(s("resources"), Value::Mapping(res));
-    }
-    if p.get("limits").is_some() {
-        step.mapped(&format!("{pp}.claims"), "resources.requests", "");
-        step.mapped(
-            &format!("{pp}.limits"),
-            "resources.limits",
-            "cpu_millis and memory_mib; a ceiling left out is the claim",
-        );
-        if at(p, &["limits", "open_files"]).is_some() {
-            step.loss(
-                &format!("{pp}.limits.open_files"),
-                None,
-                "a container has no ceiling on its open files in a pod spec; the node's container runtime sets it",
-            );
-        }
-    } else {
-        step.mapped(
-            &format!("{pp}.claims"),
-            "resources.requests and resources.limits",
-            "",
-        );
-    }
-
-    for (cn, c) in entries(p.get("checks")) {
-        let obj = format!("{pp}.checks.{cn}");
-        // A role check is the check its runtime declares for the step; without one, no probe.
-        let (c, via) = if str_at(c, &["kind"]) == Some("role") {
-            let r = str_at(c, &["role"]).unwrap_or("");
-            let st = str_at(c, &["step"]).unwrap_or("");
-            match runtime_checks.and_then(|cs| cs.get(st)) {
-                Some(d) => (
-                    d,
-                    format!("the check {st} the runtime bound to role {r} declares; "),
-                ),
-                None => {
-                    step.loss(
-                        &obj,
-                        None,
-                        &format!("the runtime bound to role {r} declares no check for step {st}: no probe written"),
-                    );
-                    continue;
-                }
-            }
-        } else {
-            (c, String::new())
-        };
-        let probe = match cn {
-            "ready" => "readinessProbe",
-            "alive" => "livenessProbe",
-            "startup" => "startupProbe",
-            _ => {
-                step.refuse(&obj, "check_name", "known checks: ready, alive, startup");
-                continue;
-            }
-        };
-        if str_at(c, &["kind"]) == Some("exec") {
-            let Some(cmd) = c.get("command").filter(|x| x.is_sequence()) else {
-                step.refuse(&obj, "check_form", "an exec check needs `command`, a list");
-                continue;
-            };
-            container.insert(s(probe), map([("exec", map([("command", cmd.clone())]))]));
-            step.mapped(&obj, probe, &format!("{via}exec: runs in the container"));
-            continue;
-        }
-        let any: Vec<u64> = ports.iter().chain(loopback.iter()).copied().collect();
-        let port = at(c, &["port"])
-            .and_then(Value::as_u64)
-            .or(match any.as_slice() {
-                [one] => Some(*one),
-                _ => None,
-            });
-        let Some(port) = port else {
-            step.loss(
-                &obj,
-                None,
-                &format!("{via}probe not written: no served port declared"),
-            );
-            continue;
-        };
-        if loopback.contains(&port) && !ports.contains(&port) {
-            step.loss(
-                &obj,
-                None,
-                "probe not written: its port is bound to loopback and kubelet probes the pod IP",
-            );
-            continue;
-        }
-        if str_at(c, &["kind"]) == Some("tcp") {
-            container.insert(s(probe), map([("tcpSocket", map([("port", n(port))]))]));
-            step.mapped(&obj, probe, &format!("{via}tcpSocket: a TCP connect"));
-            continue;
-        }
-        let path = at(c, &["path"]).cloned().unwrap_or(s("/"));
-        container.insert(
-            s(probe),
-            map([("httpGet", map([("path", path), ("port", n(port))]))]),
-        );
-        step.mapped(&obj, probe, via.trim_end_matches("; "));
-    }
+    resources(step, &pp, p, binding, &mut container);
+    probes(
+        step,
+        &pp,
+        p,
+        ports,
+        loopback,
+        runtime_checks,
+        &mut container,
+    );
 
     let mut mounts = Vec::new();
     let mut claims = Vec::new();
@@ -1977,6 +1905,150 @@ fn workload(
             &format!("Service {ns}/{headless}"),
             &format!("the governing Service of StatefulSet {ns}/{pn} (serviceName): headless (clusterIP: None), the pods' stable names <pod>.{headless}.{ns}.svc; {ingress}"),
         );
+    }
+}
+
+/// The claims of a workload as `resources.requests` of its container and its `limits` as
+/// `resources.limits`, each ceiling it leaves out the claim, with the devices it asks of its node.
+fn resources(
+    step: &mut Step,
+    pp: &str,
+    p: &Value,
+    binding: Option<&Value>,
+    container: &mut Mapping,
+) {
+    // Claims are the request; `limits` the ceiling, each one it leaves out the claim.
+    let (mut req, mut lim) = (Mapping::new(), Mapping::new());
+    for (k, unit, key) in [("cpu_millis", "m", "cpu"), ("memory_mib", "Mi", "memory")] {
+        let claim = at(p, &["claims", k]).and_then(Value::as_u64);
+        if let Some(c) = claim {
+            req.insert(s(key), s(&format!("{c}{unit}")));
+        }
+        if let Some(l) = at(p, &["limits", k]).and_then(Value::as_u64).or(claim) {
+            lim.insert(s(key), s(&format!("{l}{unit}")));
+        }
+    }
+    devices(step, pp, p, binding, &mut lim);
+    let mut res = Mapping::new();
+    if !req.is_empty() {
+        res.insert(s("requests"), Value::Mapping(req));
+    }
+    if !lim.is_empty() {
+        res.insert(s("limits"), Value::Mapping(lim));
+    }
+    if !res.is_empty() {
+        container.insert(s("resources"), Value::Mapping(res));
+    }
+    if p.get("limits").is_some() {
+        step.mapped(&format!("{pp}.claims"), "resources.requests", "");
+        step.mapped(
+            &format!("{pp}.limits"),
+            "resources.limits",
+            "cpu_millis and memory_mib; a ceiling left out is the claim",
+        );
+        if at(p, &["limits", "open_files"]).is_some() {
+            step.loss(
+                &format!("{pp}.limits.open_files"),
+                None,
+                "a container has no ceiling on its open files in a pod spec; the node's container runtime sets it",
+            );
+        }
+    } else {
+        step.mapped(
+            &format!("{pp}.claims"),
+            "resources.requests and resources.limits",
+            "",
+        );
+    }
+}
+
+/// The `checks` of a workload as the probes of its container: an exec check runs in it, any other
+/// probes a port it serves on every address (`ports`; one on `loopback` alone is not probed); a
+/// role check is the check the runtime bound to the role declares for its step (`runtime_checks`).
+fn probes(
+    step: &mut Step,
+    pp: &str,
+    p: &Value,
+    ports: &[u64],
+    loopback: &[u64],
+    runtime_checks: Option<&Value>,
+    container: &mut Mapping,
+) {
+    for (cn, c) in entries(p.get("checks")) {
+        let obj = format!("{pp}.checks.{cn}");
+        // A role check is the check its runtime declares for the step; without one, no probe.
+        let (c, via) = if str_at(c, &["kind"]) == Some("role") {
+            let r = str_at(c, &["role"]).unwrap_or("");
+            let st = str_at(c, &["step"]).unwrap_or("");
+            match runtime_checks.and_then(|cs| cs.get(st)) {
+                Some(d) => (
+                    d,
+                    format!("the check {st} the runtime bound to role {r} declares; "),
+                ),
+                None => {
+                    step.loss(
+                        &obj,
+                        None,
+                        &format!("the runtime bound to role {r} declares no check for step {st}: no probe written"),
+                    );
+                    continue;
+                }
+            }
+        } else {
+            (c, String::new())
+        };
+        let probe = match cn {
+            "ready" => "readinessProbe",
+            "alive" => "livenessProbe",
+            "startup" => "startupProbe",
+            _ => {
+                step.refuse(&obj, "check_name", "known checks: ready, alive, startup");
+                continue;
+            }
+        };
+        if str_at(c, &["kind"]) == Some("exec") {
+            let Some(cmd) = c.get("command").filter(|x| x.is_sequence()) else {
+                step.refuse(&obj, "check_form", "an exec check needs `command`, a list");
+                continue;
+            };
+            container.insert(s(probe), map([("exec", map([("command", cmd.clone())]))]));
+            step.mapped(&obj, probe, &format!("{via}exec: runs in the container"));
+            continue;
+        }
+        let any: Vec<u64> = ports.iter().chain(loopback.iter()).copied().collect();
+        let port = at(c, &["port"])
+            .and_then(Value::as_u64)
+            .or(match any.as_slice() {
+                [one] => Some(*one),
+                _ => None,
+            });
+        let Some(port) = port else {
+            step.loss(
+                &obj,
+                None,
+                &format!("{via}probe not written: no served port declared"),
+            );
+            continue;
+        };
+        if loopback.contains(&port) && !ports.contains(&port) {
+            step.loss(
+                &obj,
+                None,
+                "probe not written: its port is bound to loopback and kubelet probes the pod IP",
+            );
+            continue;
+        }
+        if str_at(c, &["kind"]) == Some("tcp") {
+            container.insert(s(probe), map([("tcpSocket", map([("port", n(port))]))]));
+            step.mapped(&obj, probe, &format!("{via}tcpSocket: a TCP connect"));
+            continue;
+        }
+        let path = at(c, &["path"]).cloned().unwrap_or(s("/"));
+        container.insert(
+            s(probe),
+            map([("httpGet", map([("path", path), ("port", n(port))]))]),
+        );
+        step.mapped(&obj, probe, via.trim_end_matches("; "));
     }
 }
 

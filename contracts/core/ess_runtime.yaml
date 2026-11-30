@@ -25,3 +25,30 @@ trusted_caller:
   secret: The secret header holds the shared secret the runtime and the proxy in front of it both hold.
   refusal: {status: 403, summary: A call without a valid caller header and the right shared secret is refused and writes nothing.}
   proxy: The proxy in front of the runtime strips both headers from every client request and sets them itself; the runtime takes them from that proxy alone.
+events:
+  request: >-
+    The runtime POSTs each published event it is told to deliver, one event per request, to the
+    one loopback URL it is given; which events it delivers is given with the URL, a list of
+    qualified event names or every event.
+  body:
+    members: [format, event, component, log, position, fields]
+    form: >-
+      The body is one JSON object, UTF-8 text: format, the runtime's name for the version of
+      the body; event, the qualified name of the event; component, the component that
+      published it; log and position, the log of that component the event was committed to and
+      its place in that log; fields, the fields of the event as one object. The object has no
+      other member. Example: {"format": "example-events/1", "event": "pool.JobQueued",
+      "component": "pool", "log": "jobs", "position": 17, "fields": {"job": "j-4"}}
+  success: Any 2xx status is success; the body of the answer is not read.
+  retry: >-
+    A timeout, a failed connection or any other status is retried without end, and the later
+    events of that component wait behind it, so events reach the consumer in commit order per
+    component. Writes are not held back: a command commits whether or not its events were
+    delivered.
+  delivery: >-
+    At least once: an event may arrive more than once, and a consumer de-duplicates on
+    component, log and position.
+  state: >-
+    Delivery needs the state of the component to be durable: a log and its positions survive a
+    restart of the runtime, or a restarted runtime would deliver new events under positions a
+    consumer has seen.

@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: pool
     cloudspec/source-format: cloudspec-architecture/2
-    cloudspec/source-digest: sha256:448af840b2905c54a6d90250767f442d8fba3763a14e745e7f725874b5853f37
+    cloudspec/source-digest: sha256:1ed14ebc4ee8e7a4396733dbbadbbc73d36d20622f0469badc789e5b452e1cd5
     cloudspec/source-path: parts.pool
 spec:
   replicas: 2
@@ -24,13 +24,14 @@ spec:
       annotations:
         cloudspec/part: pool
         cloudspec/source-format: cloudspec-architecture/2
-        cloudspec/source-digest: sha256:448af840b2905c54a6d90250767f442d8fba3763a14e745e7f725874b5853f37
+        cloudspec/source-digest: sha256:1ed14ebc4ee8e7a4396733dbbadbbc73d36d20622f0469badc789e5b452e1cd5
         cloudspec/source-path: parts.pool
         cloudspec/ess-repository: https://git.example/example/pool.git
         cloudspec/ess-ref: 4b8d47c0e1f2a3b4c5d6e7f8091a2b3c4d5e6f70
         cloudspec/ess-path: spec
         cloudspec/ess-domain: pool
         cloudspec/system-files-digest: sha256:569f54b78661c720f82858614928d8ab2d1a4d90c00a9300204629fb352bcb08
+        egress.cloudspec/destinations: 198.51.100.0/24:443,203.0.113.10:8443
     spec:
       automountServiceAccountToken: false
       containers:
@@ -82,6 +83,32 @@ spec:
           mountPath: /etc/cloudspec/ess-system/system.yaml
           subPath: system.yaml
           readOnly: true
+      - name: relay
+        image: registry.example/relay@sha256:6666666666666666666666666666666666666666666666666666666666666666
+        args:
+        - --inbox
+        - '8091'
+        ports:
+        - containerPort: 8081
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8081
+        env:
+        - name: RELAY_MODE
+          value: forward
+        - name: RELAY_KEY
+          valueFrom:
+            secretKeyRef:
+              name: relay-key
+              key: key
+        volumeMounts:
+        - name: relay-secret-file-0
+          mountPath: /etc/relay/tls
+          readOnly: true
+        envFrom:
+        - secretRef:
+            name: relay-key
       volumes:
       - name: ess-system
         projected:
@@ -93,3 +120,6 @@ spec:
                 path: domains/pool.yaml
               - key: 0001-system.yaml
                 path: system.yaml
+      - name: relay-secret-file-0
+        secret:
+          secretName: relay-tls

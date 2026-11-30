@@ -1044,6 +1044,140 @@ fn a_trusted_caller_of_a_contract_document_has_its_form() {
 }
 
 #[test]
+fn the_ess_runtime_contract_states_event_delivery() {
+    let text = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contracts/core/ess_runtime.yaml"),
+    )
+    .unwrap();
+    let doc: serde_norway::Value = serde_norway::from_str(&text).unwrap();
+    let e = &doc["events"];
+    assert!(e.is_mapping(), "events: {e:?}");
+    let members: Vec<&str> = e["body"]["members"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .map(|x| x.as_str().unwrap())
+        .collect();
+    assert_eq!(
+        members,
+        ["format", "event", "component", "log", "position", "fields"]
+    );
+    let form = e["body"]["form"].as_str().unwrap();
+    let example = &form[form.find('{').unwrap()..=form.rfind('}').unwrap()];
+    let example: serde_json::Value = serde_json::from_str(example).unwrap();
+    let mut keys: Vec<&String> = example.as_object().unwrap().keys().collect();
+    keys.sort();
+    let mut want = members.clone();
+    want.sort_unstable();
+    assert_eq!(keys, want, "the example is one object of the members");
+    for (field, wants) in [
+        (
+            "request",
+            &["POST", "one event per request", "loopback"][..],
+        ),
+        ("success", &["2xx", "not read"][..]),
+        (
+            "retry",
+            &[
+                "timeout",
+                "failed connection",
+                "without end",
+                "commit order per component",
+                "not held back",
+            ][..],
+        ),
+        (
+            "delivery",
+            &["at least once", "component", "log", "position"][..],
+        ),
+        ("state", &["durable"][..]),
+    ] {
+        let t = e[field]
+            .as_str()
+            .unwrap_or_else(|| panic!("events.{field}"));
+        for w in wants {
+            assert!(
+                t.to_lowercase().contains(&w.to_lowercase()),
+                "events.{field} lacks {w:?}: {t}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_events_field_of_a_contract_document_has_its_form() {
+    let dir = scratch("contract-events");
+    let base = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contracts/core/ess_runtime.yaml"),
+    )
+    .unwrap();
+    let body = without_block(&base, "events");
+    assert!(!body.contains("\nevents:"), "{body}");
+    let good = "events: {request: one POST per event, body: {members: [format, event], form: one JSON object}, success: any 2xx, retry: without end, delivery: at least once, state: durable}";
+    for (name, field, want) in [
+        ("good", good.to_owned(), None),
+        (
+            "no-members",
+            good.replace("members: [format, event], ", ""),
+            Some("events.body.members"),
+        ),
+        (
+            "empty-members",
+            good.replace("[format, event]", "[]"),
+            Some("events.body.members"),
+        ),
+        (
+            "member-twice",
+            good.replace("[format, event]", "[format, format]"),
+            Some("events.body.members"),
+        ),
+        (
+            "no-retry",
+            good.replace("retry: without end, ", ""),
+            Some("events.retry"),
+        ),
+        (
+            "no-state",
+            good.replace(", state: durable", ""),
+            Some("events.state"),
+        ),
+        (
+            "unknown-field",
+            good.replace("success:", "header: X-Made-Up, success:"),
+            Some("events.header"),
+        ),
+        (
+            "not-a-map",
+            "events: [format, event]".to_owned(),
+            Some("events"),
+        ),
+    ] {
+        let path = dir.join(format!("{name}.yaml"));
+        std::fs::write(&path, format!("{body}{field}\n")).unwrap();
+        let (code, reports) = check(&[path.to_str().unwrap()]);
+        let got = violations(&reports[0]);
+        match want {
+            None => {
+                assert_eq!(got, [], "{name}");
+                assert_eq!(code, Some(0), "{name}");
+            }
+            Some(field) => {
+                assert_eq!(got.len(), 1, "{name}: {got:?}");
+                assert_eq!(got[0].0, "contract_form", "{name}");
+                assert!(got[0].1.contains(&format!("{field}: ")), "{name}: {got:?}");
+                assert_eq!(code, Some(1), "{name}");
+            }
+        }
+    }
+    // Without the field the document passes: it is optional.
+    let path = dir.join("absent.yaml");
+    std::fs::write(&path, &body).unwrap();
+    let (code, reports) = check(&[path.to_str().unwrap()]);
+    assert_eq!(violations(&reports[0]), []);
+    assert_eq!(code, Some(0));
+}
+
+#[test]
 fn the_reserved_remote_form_is_refused_by_name_and_counts_as_named() {
     let (_, reports) = check(&[&fx("architectures/broken/contract_remote_unsupported.yaml")]);
     let got = violations(&reports[0]);

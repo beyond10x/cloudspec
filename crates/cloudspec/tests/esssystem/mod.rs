@@ -113,6 +113,7 @@ fn the_format_knows_the_kind_and_where_blocks_declare_its_package() {
         fields,
         [
             "configuration",
+            "egress",
             "logs",
             "needs",
             "package",
@@ -126,7 +127,7 @@ fn the_format_knows_the_kind_and_where_blocks_declare_its_package() {
     );
     // The fields a service has, cited where the service cites them.
     let service = &format["blocks"]["workloads"]["kinds"]["service"]["fields"];
-    for f in ["replicas", "secrets", "scale"] {
+    for f in ["replicas", "secrets", "scale", "egress"] {
         assert_eq!(kind[f]["from"], service[f]["from"], "{f}");
     }
     assert_eq!(
@@ -574,4 +575,117 @@ fn a_public_endpoint_names_its_certificate_where_certificate_missing_reads_it() 
             assert_eq!(violations(&r)[0].0, "certificate_missing");
         }
     }
+}
+
+/// The part `worker` of [`ARCH`] as written there; a part is added before it.
+const WORKER: &str = "  worker:\n    kind: service\n";
+
+/// [`ARCH`] with one text replaced, beside a copy of the contract document it names.
+fn arch_with(name: &str, from: &str, to: &str) -> String {
+    let path = variant_of(ARCH, name, from, to);
+    let dir = std::path::Path::new(&path).parent().unwrap();
+    std::fs::copy(
+        fx("architectures/job_queue.contract.yaml"),
+        dir.join("job_queue.contract.yaml"),
+    )
+    .unwrap();
+    path
+}
+
+#[test]
+fn a_part_is_placed_beside_an_ess_system_part_alone_and_refused_by_name_otherwise() {
+    // The example places the relay beside the pool, and the check accepts it.
+    let doc: serde_norway::Value =
+        serde_norway::from_slice(&std::fs::read(fx(ARCH)).unwrap()).unwrap();
+    assert_eq!(doc["parts"]["relay"]["beside"].as_str(), Some("pool"));
+    let (code, r) = check(&fx(ARCH));
+    assert_eq!(violations(&r), []);
+    assert_eq!(code, Some(0));
+    let helper = |beside: &str| {
+        format!("  echo:\n    kind: service\n    in: ci\n    beside: {beside}\n    image: registry.example/echo@sha256:7777777777777777777777777777777777777777777777777777777777777777\n    isolation: container\n{WORKER}")
+    };
+    let outside = "  outside:\n    kind: ess_system\n    external: true\n";
+    let edge = "  edge:\n    kind: scope\n";
+    for (case, from, to, want) in [
+        (
+            "beside-a-service",
+            WORKER.to_owned(),
+            helper("worker"),
+            ("beside_target", "parts.echo.beside"),
+        ),
+        (
+            "beside-a-part-beside-another",
+            WORKER.to_owned(),
+            helper("relay"),
+            ("beside_target", "parts.echo.beside"),
+        ),
+        (
+            "beside-an-external-part",
+            WORKER.to_owned(),
+            format!("{outside}{}", helper("outside")),
+            ("beside_target", "parts.echo.beside"),
+        ),
+        (
+            "beside-no-part",
+            WORKER.to_owned(),
+            helper("nowhere"),
+            ("beside_target", "parts.echo.beside"),
+        ),
+        (
+            "beside-from-another-scope",
+            WORKER.to_owned(),
+            format!("{edge}{}", helper("pool").replace("in: ci", "in: edge")),
+            ("beside_target", "parts.echo.beside"),
+        ),
+        (
+            "an-external-part-beside",
+            "    beside: pool\n".to_owned(),
+            "    beside: pool\n    external: true\n".to_owned(),
+            ("beside_target", "parts.relay.beside"),
+        ),
+        (
+            "beside-on-an-ess-system",
+            "      system: ledger\n".to_owned(),
+            "      system: ledger\n    beside: pool\n".to_owned(),
+            ("unknown_field", "parts.ledger.beside"),
+        ),
+    ] {
+        let arch = arch_with(case, &from, &to);
+        let (code, r) = check(&arch);
+        let got = violations(&r);
+        assert_eq!(
+            got,
+            [(want.0.to_owned(), want.1.to_owned())],
+            "{case}: {r:#}"
+        );
+        assert_eq!(code, Some(1), "{case}");
+        if want.0 == "beside_target" {
+            let v = &r["violations"][0];
+            let subject = want.1.split('.').nth(1).unwrap();
+            assert_eq!(v["subject"], subject, "{case}: the part placed beside");
+        }
+    }
+}
+
+#[test]
+fn an_ess_system_part_takes_egress_entries_as_a_workload_does() {
+    // The example gives the pool an egress entry, and the check accepts it.
+    let doc: serde_norway::Value =
+        serde_norway::from_slice(&std::fs::read(fx(ARCH)).unwrap()).unwrap();
+    assert_eq!(
+        doc["parts"]["pool"]["egress"][0].as_str(),
+        Some("198.51.100.0/24:443")
+    );
+    let (code, r) = check(&fx(ARCH));
+    assert_eq!(violations(&r), []);
+    assert_eq!(code, Some(0));
+    // The other ess_system part takes the object form of an entry too.
+    let arch = arch_with(
+        "ledger-egress",
+        "      system: ledger\n",
+        "      system: ledger\n    egress:\n    - {name: archive, address: 'archive.example:443'}\n",
+    );
+    let (code, r) = check(&arch);
+    assert_eq!(violations(&r), [], "{r:#}");
+    assert_eq!(code, Some(0));
 }

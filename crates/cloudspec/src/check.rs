@@ -144,7 +144,8 @@ fn declared(arch: &Value, part: Option<&str>) -> Declared {
         egress: BTreeSet::new(),
     };
     for (pn, p) in entries(arch.get("parts")) {
-        if part.is_some_and(|x| x != pn) {
+        // A part beside another runs in that part's pod: its secrets and egress are the pod's.
+        if part.is_some_and(|x| x != pn && crate::arch::ess::beside_of(p) != Some(x)) {
             continue;
         }
         d.secrets.extend(crate::config::secret_names(p));
@@ -431,7 +432,15 @@ fn scratch_mounts(arch: &Value, pod: &Pod, out: &mut Vec<Violation>) {
     if str_at(p, &["in"]).is_some_and(|ns| ns != pod.ns) {
         return;
     }
-    let declared = crate::config::scratch(p);
+    // The parts beside this one run in its pod: their scratch is the pod's too.
+    let declared: Vec<((&str, usize), crate::config::Scratch<'_>)> = std::iter::once((*pn, *p))
+        .chain(crate::arch::ess::beside_parts(&parts, pn))
+        .flat_map(|(n, q)| {
+            crate::config::scratch(q)
+                .into_iter()
+                .map(move |(i, d)| ((n, i), d))
+        })
+        .collect();
     let empty: Vec<(&str, &Value)> = seq(pod.spec.get("volumes"))
         .iter()
         .filter_map(|v| Some((str_at(v, &["name"])?, v.get("emptyDir")?)))
@@ -499,8 +508,11 @@ fn needed(arch: &Value) -> Vec<Need> {
     let parts = entries(arch.get("parts"));
     let mut out = Vec::new();
     for (pn, p) in &parts {
+        // A part beside another is a container of that part's workload object: no object of
+        // its own.
         if block_of(p) != Some("workloads")
             || p.get("external").and_then(Value::as_bool) == Some(true)
+            || crate::arch::ess::beside_of(p).is_some()
         {
             continue;
         }
