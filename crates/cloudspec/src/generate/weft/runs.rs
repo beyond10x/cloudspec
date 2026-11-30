@@ -180,7 +180,7 @@ pub const TABLE: [Row; 85] = [
         runs: Runs::No("weft_network_unsupported"),
     },
     Row {
-        what: "a secret with every key at start (secrets): weft grants one value to one variable",
+        what: "a secret with every key at start (secrets): the runtime must serve each key as one grant of that key to one variable or file (cloud.secrets.SecretGrant key), and weft grants one value to one variable",
         runs: Runs::No("weft_secret_keys_unsupported"),
     },
     Row {
@@ -450,7 +450,7 @@ pub const TABLE: [Row; 85] = [
         runs: Runs::No("weft_secret_variable_unsupported"),
     },
     Row {
-        what: "a variable of a host process's environment from one key of a secret: weft's secret holds one value, which the grant delivers whole",
+        what: "a variable of a host process's environment from one key of a secret: the runtime must serve that one key granted to the variable (cloud.secrets.SecretGrant key), and weft's secret holds one value, which the grant delivers whole",
         runs: Runs::Loss,
     },
 ];

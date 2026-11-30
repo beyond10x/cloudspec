@@ -167,9 +167,10 @@ format `cloudspec-weft-submission/1`:
   and removes it when the process ends (`docs/layers/hosts.md` § Programs). The coverage entry
   `parts.<part>.environment.<NAME>` maps to `cloud.secrets.SecretGrant mode EnvVar` and names
   the secret and the grant's place, `grants[<i>]`. A variable that names a `key` maps with
-  loss: weft's secret holds one value, which the grant delivers whole. A variable of a service
-  or an agent from a secret stays refused (`weft_secret_variable_unsupported`), and so do an
-  entry of `secrets` (`weft_secret_keys_unsupported`) and a secret file
+  loss: weft's secret holds one value, which the grant delivers whole, where the block grants
+  one key of a secret to one variable or file (`cloud.secrets.SecretGrant.key`). A variable of
+  a service or an agent from a secret stays refused (`weft_secret_variable_unsupported`), and
+  so do an entry of `secrets` (`weft_secret_keys_unsupported`) and a secret file
   (`weft_secret_file_unsupported`); a process with either is refused as a part, below.
   `fixtures/weft/model-gateway-host-secrets.yaml`, the host gateway with the credential of each
   member of its pool as a variable from a secret, maps every part
@@ -243,7 +244,7 @@ format `cloudspec-weft-submission/1`:
   | `weft_socket_unsupported` | a unix socket or FIFO port of a service or an agent |
   | `weft_ess_system_unsupported` | a workload of kind `ess_system` (§ ESS systems) |
   | `weft_scope_pools_unsupported` | a scope that allows several node pools (`placement.pools`): weft reads one pool of a scope (`placement.pool`), so the scope would reach it unplaced |
-  | `weft_secret_keys_unsupported` | an entry of `secrets`, a secret with every key: weft grants one value to one variable |
+  | `weft_secret_keys_unsupported` | an entry of `secrets`, a secret with every key: weft grants one value to one variable; the runtime must serve each key as one grant of that key to one variable or file (`cloud.secrets.SecretGrant.key`) |
   | `weft_secret_file_unsupported` | a secret file (`secret_files`) |
   | `weft_secret_variable_unsupported` | a variable of an `environment` from a secret on a service, an agent or a frontend: weft delivers a secret to a host process alone |
   | `weft_process_secret_unsupported` | a process with an entry of `secrets` or a secret file, which weft would run without the secret |
