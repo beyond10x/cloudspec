@@ -6,7 +6,7 @@ status: draft
 title: Architectures draw through the one shared renderer, with typed connection slots
 relations:
 - serves: vision:cloudspec
-revision: 1
+revision: 2
 ---
 ## Outcome
 
@@ -102,6 +102,6 @@ pack manifest; what a drawing needs (positions, routes, slot order) stays in met
 ## Open
 
 - Retiring agenticspec-render's graph code (step 4) is a change of another repository's
-  architecture: its owner's and Timo's call.
+  architecture: its owner's call.
 - Whether sim result sections become metaspec panels or stay an agenticspec page around an
   embedded graph.
