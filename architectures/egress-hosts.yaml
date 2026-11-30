@@ -1,0 +1,29 @@
+format: cloudspec-architecture/2
+architecture: egress-hosts
+summary: A service that calls a peer known only by its host name; the binding beside gives the address the host name stands for, so the generated network rules can allow it.
+parts:
+  desk:
+    kind: scope
+  dialer:
+    kind: service
+    in: desk
+    replicas: 1
+    image: registry.example/dialer@sha256:0000000000000000000000000000000000000000000000000000000000000051
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+    egress:
+    - name: peer
+      address: peer.example:5060
+  operator:
+    kind: human
+    external: true
+links:
+- from: operator
+  to: dialer
+  carries: http
+border:
+- dialer

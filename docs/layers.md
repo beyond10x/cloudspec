@@ -162,7 +162,8 @@ Sources, targets and outputs:
   [Socket ports](layers/hosts.md#socket-ports), [Data links](layers/hosts.md#data-links),
   [Scope parity](layers/hosts.md#scope-parity), [systemd units](layers/hosts.md#systemd-units).
 - [Rendered Kubernetes manifests](layers/kubernetes-manifests.md): what `translate kubernetes`
-  reads; [The kinds table](layers/kubernetes-manifests.md#the-kinds-table).
+  reads; [The kinds table](layers/kubernetes-manifests.md#the-kinds-table),
+  [The order of the written files](layers/kubernetes-manifests.md#the-order-of-the-written-files).
 - [Rendering by layer](layers/rendering.md): the page `render html` draws.
 - [Derived runtime ports](layers/runtime-ports.md): the ports a runtime must serve for an
   architecture, derived from the format table, and the ports each generate target serves;

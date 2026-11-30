@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-callers
+  namespace: callers-desk
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: agent-callers
+  annotations:
+    cloudspec/part: agent-callers
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+    cloudspec/source-path: units.agent_callers
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: agent-callers
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: agent-callers
+      annotations:
+        cloudspec/part: agent-callers
+        cloudspec/source-format: agenticspec-deployment/1
+        cloudspec/source-digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+        cloudspec/source-path: units.agent_callers
+        egress.cloudspec/destinations: archive
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: agent-callers
+        image: registry.example/agent-callers@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd
+        ports:
+        - containerPort: 9000
+        resources:
+          requests:
+            cpu: 200m
+            memory: 128Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 9000

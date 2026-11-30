@@ -12,6 +12,10 @@
 //!   `visibility: public`, to the part, with no `to_port` or the port's name) whose own
 //!   `certificate` (`entry-point` or a certificate's name) is missing or empty and for which the
 //!   binding's `certificates` names none;
+//! - `binding_address_form`: the binding's `network.addresses` (`{<host name>: <IP or CIDR>}`,
+//!   `story:egress-host-names`) that is no map, a key that is no DNS name or is an IP, or a value
+//!   that is no IP or CIDR, or one of every address (a prefix length of 0): the address
+//!   `generate kubernetes` writes an egress rule to a host name with. It names no part;
 //! - `binding_unknown_part`: a part the binding names that the architecture lacks (in
 //!   `sessions[].part`, `certificates`, `grants.host_network`, `image_build.images`,
 //!   `local_images`, `programs`, `ess_runtime`), or a port of `sessions[].port` the part does not
@@ -49,7 +53,8 @@ use crate::arch::format::block_of;
 use crate::yaml::{entries, seq, str_at, text};
 
 /// The rules that read a binding, sorted, as `not_run` lists them.
-pub const RULES: [&str; 8] = [
+pub const RULES: [&str; 9] = [
+    "binding_address_form",
     "binding_unknown_part",
     "certificate_missing",
     "program_command_empty",
@@ -127,6 +132,7 @@ fn transport_name(v: &Value) -> Option<String> {
 /// The binding rules on the architecture `doc` with its `parts`.
 pub(super) fn check(c: &mut Checker, doc: &Value, parts: &[(&str, &Value)], binding: &Value) {
     unknown_parts(c, parts, binding);
+    addresses(c, binding);
     let sessions = seq(binding.get("sessions"));
     for (pn, p) in parts {
         if !workload(p) {
@@ -525,6 +531,48 @@ fn certificate(
             xp,
             format!("{xp}: public_channel port {name} of {pn} on {contract} is reached by the public endpoint {ep}, and neither the endpoint (certificate: entry-point | <certificate>) nor the binding (certificates: {{{ep}: ...}}) names its entry-point certificate"),
         );
+    }
+}
+
+/// `binding_address_form`: `network.addresses` is a map of host names, each a DNS name and no IP,
+/// to one IP or CIDR that is not every address (`crate::generate::network::address_block`).
+fn addresses(c: &mut Checker, binding: &Value) {
+    const RULE: &str = "binding_address_form";
+    let Some(given) = binding.get("network").and_then(|n| n.get("addresses")) else {
+        return;
+    };
+    let at = "binding.network.addresses";
+    if !given.is_mapping() {
+        c.add(
+            RULE,
+            "network.addresses",
+            at,
+            format!("{at}: a map {{<host name>: <IP or CIDR>}}"),
+        );
+        return;
+    }
+    for (k, v) in given.as_mapping().into_iter().flatten() {
+        let host = text(k).unwrap_or_default();
+        let p = format!("{at}.{host}");
+        let name_ok = crate::config::dns_name(&host) && host.parse::<std::net::IpAddr>().is_err();
+        let address_ok = text(v)
+            .and_then(|x| crate::generate::network::address_block(&x))
+            .is_some();
+        if !name_ok {
+            c.add(
+                RULE,
+                &host,
+                &p,
+                format!("{p}: the key is no DNS name (lower-case labels joined by dots, no IP): an egress entry names a host by it"),
+            );
+        } else if !address_ok {
+            c.add(
+                RULE,
+                &host,
+                &p,
+                format!("{p}: the value is no IP or CIDR, or is every address (a prefix length of 0); a rule is never widened to any address"),
+            );
+        }
     }
 }
 

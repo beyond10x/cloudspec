@@ -428,19 +428,9 @@ enum Label {
     Refused { rule: &'static str, note: String },
 }
 
-/// The label of a Secret name or a workload name: dots become `-`, and a name still over 63
-/// characters is cut to 54 characters, `-` and the first 8 hex digits of the SHA-256 of the
-/// original name. A name that is a DNS label already is its own label.
-fn label_of(name: &str) -> String {
-    let dashed = name.replace('.', "-");
-    if dashed.chars().count() <= 63 {
-        return dashed;
-    }
-    let digest = crate::yaml::sha256(name.as_bytes());
-    let hex = digest.trim_start_matches("sha256:");
-    let head: String = dashed.chars().take(54).collect();
-    format!("{head}-{}", &hex[..8])
-}
+// The label of a Secret name or a workload name: the one rule every inbound translator lowers a
+// name by. A name that is a DNS label already is its own label.
+use crate::config::label_of;
 
 /// Who reads a ConfigMap, a Secret, a ServiceAccount or a claim: `(kind, namespace, name)` to the
 /// workloads and how.

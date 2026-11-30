@@ -154,6 +154,23 @@ pub fn part_name(x: &str) -> bool {
     rfc1123_label(x)
 }
 
+/// The label an inbound translator writes a name under (`story:part-name-form`, a workload or
+/// Secret name of `translate kubernetes`, a unit or part name of `translate agenticspec`): lower
+/// case, `_` and `.` become `-`, and a name still over 63 characters is cut to 54 characters,
+/// `-` and the first 8 hex digits of the SHA-256 of the original name. A name that is an RFC 1123
+/// label already is its own label. The result may still be no label (a leading `-`, another
+/// character): the caller checks it with [`part_name`].
+pub fn label_of(name: &str) -> String {
+    let dashed = name.to_lowercase().replace(['.', '_'], "-");
+    if dashed.chars().count() <= 63 {
+        return dashed;
+    }
+    let digest = crate::yaml::sha256(name.as_bytes());
+    let hex = digest.trim_start_matches("sha256:");
+    let head: String = dashed.chars().take(54).collect();
+    format!("{head}-{}", &hex[..8])
+}
+
 /// A key of a secret (`cloud.secrets.SecretKey`): 1 to 253 letters, digits, `-`, `_` and `.`,
 /// and neither `.` nor `..`, so it is one file name on every target.
 pub fn secret_key(x: &str) -> bool {

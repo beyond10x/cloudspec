@@ -425,8 +425,8 @@ fn a_part_in_groups_is_in_its_innermost_scope() {
         "statefulset-shop-orders.yaml",
         "deployment-back-office-admin.yaml",
         "deployment-back-office-reports.yaml",
-        "namespace-shop.yaml",
-        "namespace-back-office.yaml",
+        "00-namespace-shop.yaml",
+        "00-namespace-back-office.yaml",
     ] {
         assert!(files.contains_key(f), "{f}: {:?}", files.keys());
     }

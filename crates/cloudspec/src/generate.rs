@@ -573,7 +573,7 @@ pub fn generate(
         match block_of(p) {
             Some("scope") => {
                 out.push(Manifest {
-                    file: format!("namespace-{pn}.yaml"),
+                    file: format!("00-namespace-{pn}.yaml"),
                     doc: map([
                         ("apiVersion", s("v1")),
                         ("kind", s("Namespace")),

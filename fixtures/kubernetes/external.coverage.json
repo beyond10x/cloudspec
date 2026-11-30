@@ -220,7 +220,7 @@
         "digest": "sha256:fe053c68e094198fe635998b6cb4454b5accc4b4cc022f56f293b439ad1ea142"
       },
       "counts": {
-        "mapped": 21,
+        "mapped": 22,
         "mapped_with_loss": 5,
         "refused": 0
       },
@@ -361,12 +361,18 @@
         {
           "object": "parts.gateway.egress[0]",
           "status": "mapped_with_loss",
-          "note": "address is a host name: a NetworkPolicy holds no host name; no rule written"
+          "note": "address is a host name, catalog.example: a NetworkPolicy holds no host name; no rule written: the binding's network.addresses would give catalog.example its address"
         },
         {
           "object": "parts.gateway.egress[1]",
           "status": "mapped_with_loss",
           "note": "destination has no address: no rule written"
+        },
+        {
+          "object": "parts.gateway.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy edge/allow-gateway egress[0]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
         }
       ]
     }

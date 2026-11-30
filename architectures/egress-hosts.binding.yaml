@@ -1,0 +1,5 @@
+binding: desk-a
+architecture: egress-hosts
+network:
+  addresses:
+    peer.example: 192.0.2.10

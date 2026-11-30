@@ -9,9 +9,10 @@
 //!   `files` or `envs`;
 //! - `egress_undeclared`: a destination in the egress annotation the part does not declare, or an
 //!   egress rule of a NetworkPolicy that allows a destination the part does not declare: a rule
-//!   with no `to` (every destination), an `ipBlock` that is no addressed destination of the part,
+//!   with no `to` (every destination), an `ipBlock` that is no addressed destination of the part
+//!   (a host name's address only with the binding that gives it, `check kubernetes --binding`),
 //!   pods of a unit it has no link to or of a namespace and labels it does not declare, or the
-//!   cluster resolver for a part with no egress;
+//!   cluster resolver for a part with no egress entry and no link;
 //! - `egress_unknown_key`: a key in the egress annotation namespace other than `destinations`.
 //!
 //! A refusal names the manifest, the document, the object path and the rule, never the value.
@@ -45,7 +46,7 @@
 //!   `in` that part (`story:shared-volume-claim`), with its `part`: no pod volume of the volume's
 //!   PersistentVolumeClaim, or no container mount of it at the volume's `mount`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -155,8 +156,14 @@ fn declared(arch: &Value, part: Option<&str>) -> Declared {
 }
 
 /// The check of the manifests in `dir`, with the coverage report of the generate that wrote them
-/// at `cov`.
-pub fn check_dir(dir: &Path, cov: &Path, arch: &Value) -> Result<Report, String> {
+/// at `cov`, and the addresses the binding gave host names (`network.addresses`, an `ipBlock` to
+/// one of them is declared by the binding alone).
+pub fn check_dir(
+    dir: &Path,
+    cov: &Path,
+    arch: &Value,
+    addresses: &BTreeMap<String, String>,
+) -> Result<Report, String> {
     let mut files = Vec::new();
     collect(dir, &mut files)?;
     files.sort();
@@ -218,7 +225,7 @@ pub fn check_dir(dir: &Path, cov: &Path, arch: &Value) -> Result<Report, String>
                 manifest: &rel,
                 doc: i,
                 d: declared(arch, part),
-                net: network::allowed(arch, part),
+                net: network::allowed(arch, part, addresses),
                 out: &mut out,
             };
             c.document(&doc, kustomization);

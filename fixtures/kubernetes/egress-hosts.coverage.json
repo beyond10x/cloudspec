@@ -1,0 +1,129 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/2",
+        "digest": "sha256:51990cc80f2954b6b951c89e9d4c259a38eaa19990cfcb778215f8b888952278"
+      },
+      "counts": {
+        "mapped": 17,
+        "mapped_with_loss": 2,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "parts.desk",
+          "status": "mapped",
+          "to": "Namespace desk",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.dialer",
+          "status": "mapped",
+          "to": "Deployment desk/dialer",
+          "note": "a service"
+        },
+        {
+          "object": "parts.dialer.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.dialer.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.dialer.ports",
+          "status": "mapped",
+          "to": "containerPort and Service dialer",
+          "note": ""
+        },
+        {
+          "object": "parts.dialer.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.dialer.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.dialer.egress",
+          "status": "mapped",
+          "to": "egress.cloudspec/destinations",
+          "note": "by destination, on the pod template"
+        },
+        {
+          "object": "parts.dialer.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.operator",
+          "status": "mapped_with_loss",
+          "note": "an actor outside the cluster has no Kubernetes form"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "to": "Service dialer",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "border.dialer",
+          "status": "mapped",
+          "to": "Service dialer",
+          "note": ""
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.desk.network",
+          "status": "mapped",
+          "to": "NetworkPolicy desk/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.dialer.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy desk/allow-dialer ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "links[0].network",
+          "status": "mapped",
+          "to": "NetworkPolicy desk/allow-dialer ingress[0]",
+          "note": "from outside the cluster: allowed by the target's declared ingress"
+        },
+        {
+          "object": "parts.dialer.egress[0]",
+          "status": "mapped_with_loss",
+          "to": "NetworkPolicy desk/allow-dialer egress[0]",
+          "note": "address is a host name, peer.example: a NetworkPolicy holds no host name; ipBlock 192.0.2.10/32, TCP port 5060, the address the binding's network.addresses gives peer.example"
+        },
+        {
+          "object": "parts.dialer.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy desk/allow-dialer egress[1]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
+        }
+      ]
+    }
+  ]
+}

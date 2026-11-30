@@ -11,7 +11,8 @@
 //! cloudspec generate weft --from <bundle-or-architecture> [--binding <file>] --out <submission.json>
 //! cloudspec generate systemd --from <bundle-or-architecture> --out <dir> [--scope <scope>]
 //!     [--binding <file>] [--coverage <file>]
-//! cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--coverage <file>]
+//! cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--binding <file>]
+//!     [--coverage <file>]
 //! cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
 //!     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
 //!     [--embeddable]
@@ -188,7 +189,8 @@ const USAGE: &str = "usage:
   cloudspec generate weft --from <bundle-or-architecture> [--binding <file>] --out <submission.json>
   cloudspec generate systemd --from <bundle-or-architecture> --out <dir> [--scope <scope>]
       [--binding <file>] [--coverage <file>]
-  cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--coverage <file>]
+  cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--binding <file>]
+      [--coverage <file>]
   cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
       [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
       [--embeddable]
@@ -685,7 +687,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         }
     }
     let source = yaml::load(Path::new(&from))?.0;
-    let net = generate::network::target(&source)?;
+    let mut net = generate::network::target(&source)?;
     let file = file.map(|(_, b)| b);
     let images = target_fact(file.as_ref(), &source, "images")?;
     let registry = target_fact(file.as_ref(), &source, "registry")?;
@@ -696,6 +698,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         registry,
     )?;
     let binding = binding(&source, file, &arch)?;
+    net.addresses = generate::network::addresses(binding.as_ref());
     let files = source
         .get("files")
         .filter(|_| yaml::str_at(&source, &["format"]) == Some(translate::FORMAT));
@@ -727,7 +730,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         std::fs::write(&path, yaml::to_string(&m.doc)?)
             .map_err(|e| format!("{}: {e}", path.display()))?;
     }
-    print_check(&check::check_dir(&out, &cov, &arch)?)
+    print_check(&check::check_dir(&out, &cov, &arch, &net.addresses)?)
 }
 
 /// `generate systemd`: the architecture check first (on a violation, or a refused translation of
@@ -821,7 +824,7 @@ fn binding(source: &Value, file: Option<Value>, arch: &Value) -> Result<Option<V
                 return Err("--binding: local_images is not a mapping".into());
             };
             for (unit, image) in local {
-                images.insert(s(unit), s(&image));
+                images.insert(s(&unit), s(&image));
             }
         }
         let roles: std::collections::BTreeSet<&str> = yaml::entries(arch.get("parts"))
@@ -864,7 +867,9 @@ fn check_cmd(args: &[String]) -> Result<ExitCode, String> {
     let cov = coverage_path(args, &dir)?;
     let (arch, _, _) = architecture(&declared, &mut Vec::new())?;
     let arch = arch::groups::ungrouped(&marked::unmark(&arch));
-    print_check(&check::check_dir(&dir, &cov, &arch)?)
+    let file = binding_file(args)?;
+    let addresses = generate::network::addresses(file.as_ref().map(|(_, b)| b));
+    print_check(&check::check_dir(&dir, &cov, &arch, &addresses)?)
 }
 
 fn print_check(report: &check::Report) -> Result<ExitCode, String> {

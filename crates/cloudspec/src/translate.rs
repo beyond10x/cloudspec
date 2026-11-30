@@ -1294,7 +1294,138 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
     arch.insert(s("parts"), Value::Mapping(parts));
     arch.insert(s("links"), list(links));
     arch.insert(s("border"), border);
-    Ok((Value::Mapping(arch), step))
+    let mut arch = Value::Mapping(arch);
+    lower_names(&mut arch, &mut step);
+    Ok((arch, step))
+}
+
+/// The part names of the translated architecture as RFC 1123 labels
+/// (`story:agenticspec-part-names-lowered`), by the rule `translate kubernetes` lowers a workload
+/// name by ([`crate::config::label_of`]): a unit or part name that is no label is written under
+/// its label, its source mapped with loss with `renamed`, and every reference follows it (`in`,
+/// `per`, an egress entry's `to` and a `name` that names the part, a forward's and a use port's
+/// `to`, the links, the border, and the `to` and `placement` of every coverage entry). Two names
+/// of one label, one of them renamed, are refused by name (`part_name_collision`) and neither is
+/// renamed; a label that is still no RFC 1123 label is left for the check (`part_name_form`).
+fn lower_names(arch: &mut Value, step: &mut Step) {
+    let mut by_label: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    for (pn, p) in entries(arch.get("parts")) {
+        let path =
+            str_at(p, &["source", "path"]).map_or_else(|| format!("parts.{pn}"), String::from);
+        by_label
+            .entry(crate::config::label_of(pn))
+            .or_default()
+            .push((pn.to_owned(), path));
+    }
+    let mut renames: BTreeMap<String, String> = BTreeMap::new();
+    for (label, named) in by_label {
+        let renamed = named.iter().any(|(n, _)| *n != label);
+        if !renamed || !crate::config::part_name(&label) {
+            continue;
+        }
+        if named.len() > 1 {
+            let names: Vec<&str> = named.iter().map(|(n, _)| n.as_str()).collect();
+            for (_, path) in &named {
+                step.refuse(
+                    path,
+                    "part_name_collision",
+                    &format!(
+                        "{} give one part name {label} (lower case, `_` and `.` to `-`): a part name names one part, so neither is written",
+                        names.join(", ")
+                    ),
+                );
+            }
+            continue;
+        }
+        let (name, path) = &named[0];
+        let kind = if path.starts_with("units.") {
+            "unit"
+        } else if path == "binding.name" {
+            "binding"
+        } else {
+            "part"
+        };
+        step.loss(
+            path,
+            Some(&format!("parts.{label}")),
+            &format!("the {kind} name {name} is no RFC 1123 label (part_name_form): written as {label} (lower case, `_` and `.` to `-`), and every reference to it follows"),
+        );
+        step.rename(crate::cover::Renamed {
+            kind: kind.into(),
+            original: name.clone(),
+            label: label.clone(),
+        });
+        renames.insert(name.clone(), label);
+    }
+    if renames.is_empty() {
+        return;
+    }
+    let to = |x: &str| renames.get(x).cloned().unwrap_or_else(|| x.to_owned());
+    let swap = |v: Option<&mut Value>| {
+        if let Some(Value::String(x)) = v {
+            *x = to(x);
+        }
+    };
+    let Value::Mapping(root) = arch else {
+        return;
+    };
+    if let Some(Value::Mapping(parts)) = root.get_mut("parts") {
+        let old = std::mem::take(parts);
+        for (k, mut p) in old {
+            for f in ["in", "per"] {
+                swap(p.get_mut(f));
+            }
+            for (field, names) in [("egress", "name"), ("forward", ""), ("ports", "name")] {
+                let Some(Value::Sequence(xs)) = p.get_mut(field) else {
+                    continue;
+                };
+                for x in xs.iter_mut().filter(|x| x.is_mapping()) {
+                    let target = str_at(x, &["to"]).map(String::from);
+                    let named = str_at(x, &[names]).map(String::from);
+                    // A port named after the part it uses, an egress entry named after its part.
+                    if named.as_ref().is_some_and(|n| renames.contains_key(n))
+                        && (field == "egress" || named == target)
+                    {
+                        swap(x.get_mut(names));
+                    }
+                    swap(x.get_mut("to"));
+                }
+            }
+            let k = match k {
+                Value::String(x) => Value::String(to(&x)),
+                other => other,
+            };
+            parts.insert(k, p);
+        }
+    }
+    if let Some(Value::Sequence(links)) = root.get_mut("links") {
+        for l in links {
+            swap(l.get_mut("from"));
+            swap(l.get_mut("to"));
+        }
+    }
+    if let Some(Value::Sequence(border)) = root.get_mut("border") {
+        for b in border {
+            if let Value::String(x) = b {
+                *x = to(x);
+            }
+        }
+    }
+    for e in &mut step.entries {
+        let moved = e.to.as_deref().and_then(|t| {
+            let rest = t.strip_prefix("parts.")?;
+            let (head, tail) = rest.split_at(rest.find('.').unwrap_or(rest.len()));
+            renames
+                .get(head)
+                .map(|label| format!("parts.{label}{tail}"))
+        });
+        if moved.is_some() {
+            e.to = moved;
+        }
+        if let Some(Placement::PackedIn { unit }) = e.placement.as_mut() {
+            *unit = to(unit);
+        }
+    }
 }
 
 /// Fields of a unit's volume claim this translator reads; any other is listed as not read.
@@ -1451,15 +1582,22 @@ pub fn role_runtime<'a>(b: &'a Value, role: &str) -> Option<(String, &'static st
     Some((format!("{name}{tag}@{digest}"), from, r))
 }
 
-/// The local images of a bundle's units by unit name: each image a unit's code names by
-/// `name:tag` alone on a local target (`target.images: local`). The architecture holds none of
-/// them (`image_digest_missing`); the generator reads them as the binding's `local_images`.
-pub fn local_images(b: &Value) -> Vec<(&str, String)> {
+/// The local images of a bundle's units by the part name each unit's workload is written under
+/// ([`lower_names`]): each image a unit's code names by `name:tag` alone on a local target
+/// (`target.images: local`). The architecture holds none of them (`image_digest_missing`); the
+/// generator reads them as the binding's `local_images`.
+pub fn local_images(b: &Value) -> Vec<(String, String)> {
     seq(b.get("units"))
         .iter()
         .filter_map(|u| {
             let name = str_at(u, &["name"])?;
             let (r, _, _) = image(b, u).ok()?;
+            let label = crate::config::label_of(name);
+            let name = if crate::config::part_name(&label) {
+                label
+            } else {
+                name.to_owned()
+            };
             crate::generate::split_image(&r)
                 .2
                 .is_none()
