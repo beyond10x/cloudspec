@@ -6,7 +6,7 @@ status: implemented
 title: translate accepts the agenticspec unit kind model
 relations:
 - serves: vision:cloudspec
-revision: 4
+revision: 5
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-30T18:20:45Z", actor: "human:operator", revision: 2}
 - {from: "proposed", to: "active", at: "2026-11-30T18:20:45Z", actor: "human:operator", revision: 3}
@@ -15,8 +15,8 @@ transitions:
 ## Outcome
 
 `translate` accepts an agenticspec unit of kind `model`, so an architecture whose bundle has a model
-unit deploys through cloudspec instead of being refused. agenticspec emits the kind today in
-committed bundles: stateless, role `model-server`, readiness `ready`, one accelerator.
+unit deploys through cloudspec instead of being refused. agenticspec writes the kind when a binding hosts
+a model part in a unit: stateless, code by role `model-server`, readiness `ready`, one accelerator.
 
 ## Acceptance
 
