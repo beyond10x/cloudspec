@@ -635,7 +635,8 @@ pub fn generate(
                     wprov.push((NODE_ADDRESS_KEY.into(), at_node.join(",")));
                 }
                 if crate::arch::ess::is(p) {
-                    // The runtime keeps the system's state: a volume of the part has no claim.
+                    // The runtime keeps the system's state, on the claim of the binding's `state`:
+                    // a volume of the part has no claim.
                     let volumes = vols.iter().map(|(v, _)| *v).chain(shared.iter().map(|v| v.name));
                     let mut any = false;
                     for v in volumes {
@@ -643,7 +644,7 @@ pub fn generate(
                         step.refuse(
                             &format!("parts.{v}"),
                             "resource_unmapped",
-                            &format!("a volume of the ess_system part {pn}: the runtime keeps the system's state; no claim is written for it in this slice"),
+                            &format!("a volume of the ess_system part {pn}: the runtime keeps the system's state, durable on the claim the binding names in ess_runtime.{pn}.state; no claim is written for a volume of the part"),
                         );
                     }
                     if !any
@@ -1103,15 +1104,40 @@ fn claim_fields<'a>(
     Some((access, size, mount))
 }
 
-/// The spec of a claim or claim template: one access mode and the size requested.
-fn claim_spec(access: &str, size: &str) -> Value {
-    map([
-        ("accessModes", list(vec![s(access)])),
-        (
-            "resources",
-            map([("requests", map([("storage", s(size))]))]),
-        ),
-    ])
+/// The spec of a claim or claim template: one access mode, the size requested and, when given,
+/// the storage class.
+fn claim_spec(access: &str, size: &str, class: Option<&str>) -> Value {
+    let mut spec = Mapping::new();
+    spec.insert(s("accessModes"), list(vec![s(access)]));
+    spec.insert(
+        s("resources"),
+        map([("requests", map([("storage", s(size))]))]),
+    );
+    if let Some(c) = class {
+        spec.insert(s("storageClassName"), s(c));
+    }
+    Value::Mapping(spec)
+}
+
+/// The PersistentVolumeClaim `name` in the namespace `ns`, of the part `part` with its
+/// provenance: [`claim_spec`] of the access mode, the size and the storage class.
+pub(super) fn claim(
+    ns: &str,
+    name: &str,
+    part: &str,
+    prov: &[(String, String)],
+    spec: (&str, &str, Option<&str>),
+) -> Manifest {
+    let (access, size, class) = spec;
+    Manifest {
+        file: format!("persistentvolumeclaim-{ns}-{name}.yaml"),
+        doc: map([
+            ("apiVersion", s("v1")),
+            ("kind", s("PersistentVolumeClaim")),
+            ("metadata", meta(name, Some(ns), part, prov, None)),
+            ("spec", claim_spec(access, size, class)),
+        ]),
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1487,7 +1513,7 @@ fn workload(
         // provenance, so a change outside the volume leaves it byte-equal.
         claims.push(map([
             ("metadata", meta(vn, None, vn, &[], None)),
-            ("spec", claim_spec(access, &size)),
+            ("spec", claim_spec(access, &size, None)),
         ]));
         step.mapped(
             &vp,
@@ -1523,15 +1549,7 @@ fn workload(
             ("name", s(vn)),
             ("persistentVolumeClaim", map([("claimName", s(vn))])),
         ]));
-        out.push(Manifest {
-            file: format!("persistentvolumeclaim-{ns}-{vn}.yaml"),
-            doc: map([
-                ("apiVersion", s("v1")),
-                ("kind", s("PersistentVolumeClaim")),
-                ("metadata", meta(vn, Some(ns), vn, &v.prov, None)),
-                ("spec", claim_spec(access, &size)),
-            ]),
-        });
+        out.push(claim(ns, vn, vn, &v.prov, (access, &size, None)));
         step.mapped(
             &vp,
             &format!("PersistentVolumeClaim {ns}/{vn}"),

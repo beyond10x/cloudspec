@@ -350,7 +350,9 @@ revision; the runtime loads it from there.
 
 `architectures/ess-system.yaml` has two: one runs a domain and provides a hosted contract on its
 command port, which a service uses; one runs a whole system and names its runtime need in
-`needs`. Each names its trusted-caller Secret among its `secrets`. A service runs beside the first.
+`needs`. Each names its trusted-caller Secret among its `secrets`. A service runs beside each; the one
+beside the second takes its events on loopback, the second's binding giving it durable state
+([Durable state](runtimes.md#durable-state)).
 
 `architectures/model-gateway.yaml` runs the credential pool of `blocks/` (§ Credential pool) as a
 domain: `{path: blocks, domain: credentials}`, its repository and revision placeholders a

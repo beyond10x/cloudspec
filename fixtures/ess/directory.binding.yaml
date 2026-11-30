@@ -12,3 +12,5 @@ ess_runtime:
     port: 9090
     files: {directory: ledger}
     trusted_caller: {caller_header: X-Ledger-Caller, secret_header: X-Ledger-Secret, secret: ledger-trusted-caller, key: caller-token}
+    state: {size: 1Gi}
+    events: {to: {part: archive, port: events, path: /events}, events: "*"}

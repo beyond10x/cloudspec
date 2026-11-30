@@ -1,6 +1,6 @@
 format: cloudspec-architecture/2
 architecture: ess-system
-summary: A hand-written architecture with two workloads of kind ess_system, each run by the runtime the binding gives to its contract need on ess_runtime. The pool runs the domain pool of an example repository at a full revision, with two replicas, a scale rule, two secrets by name (one the trusted caller the runtime checks) and its configuration, and provides the hosted contract job_queue on its in port jobs; the ledger runs a whole system and names its trusted-caller secret; the worker uses the pool's port. A relay runs beside the pool, a further container of its pod; it serves one port on every address, which the worker reaches through the pool's Service, and one on loopback alone.
+summary: A hand-written architecture with two workloads of kind ess_system, each run by the runtime the binding gives to its contract need on ess_runtime. The pool runs the domain pool of an example repository at a full revision, with two replicas, a scale rule, two secrets by name (one the trusted caller the runtime checks) and its configuration, and provides the hosted contract job_queue on its in port jobs; the ledger runs a whole system and names its trusted-caller secret, with an archive beside it that takes the ledger's events on loopback; the worker uses the pool's port. A relay runs beside the pool, a further container of its pod; it serves one port on every address, which the worker reaches through the pool's Service, and one on loopback alone.
 contracts:
 - {name: job_queue, version: 1, from: job_queue.contract.yaml}
 parts:
@@ -60,6 +60,15 @@ parts:
     - {port: 8091, bind: loopback, name: inbox}
     checks:
       ready: {kind: http, path: /ready, port: 8081}
+  archive:
+    kind: service
+    in: ci
+    beside: ledger
+    image: registry.example/archive@sha256:8888888888888888888888888888888888888888888888888888888888888888
+    isolation: container
+    args: [--listen, "8095"]
+    ports:
+    - {port: 8095, bind: loopback, name: events}
   worker:
     kind: service
     in: ci

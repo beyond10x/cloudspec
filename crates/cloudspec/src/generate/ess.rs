@@ -36,6 +36,16 @@
 //!   port; the paths need no caller.
 //! - the part's other `secrets`: `envFrom` by name. `replicas` as for a service; `scale` a loss.
 //!   A Service on the port when the part has an in port.
+//! - `state: {size, storage_class?}`: the durable state the `ess_runtime` contract states
+//!   (`state`). A PersistentVolumeClaim `<part>-state` of that size (and class), read-write once,
+//!   mounted read-write at [`STATE_MOUNT`] in the runtime's container alone and named in
+//!   `CLOUDSPEC_ESS_STATE_DIR`; the Deployment runs one replica with the `Recreate` strategy, so
+//!   two pods never hold the directory. Refused: `ess_state_form` (another form, no size, a
+//!   contract that states no state), `ess_state_size` (a size that is no Kubernetes quantity
+//!   above zero), `ess_state_storage_class` (a class that is no DNS subdomain),
+//!   `ess_state_replicas` (more than one replica, a scale rule above one, or replicas a search
+//!   may change, [`varied`]).
+//! - `events`: delivery to a part beside the runtime ([`events`]), accepted with `state` alone.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -72,6 +82,18 @@ const PORT_VAR: &str = "CLOUDSPEC_ESS_PORT";
 const CALLER_HEADER_VAR: &str = "CLOUDSPEC_ESS_CALLER_HEADER";
 const SECRET_HEADER_VAR: &str = "CLOUDSPEC_ESS_SECRET_HEADER";
 const TOKEN_VAR: &str = "CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN";
+/// Where the runtime's state directory is mounted, read-write, and the pod volume of its claim.
+pub const STATE_MOUNT: &str = "/var/lib/cloudspec/state";
+pub const STATE_VOLUME: &str = "state";
+const STATE_VAR: &str = "CLOUDSPEC_ESS_STATE_DIR";
+/// The form of `ess_runtime.<part>.state`, as a refusal names it.
+const STATE_FORM: &str = "{size, storage_class?}: the size of the claim the runtime keeps its state on, a Kubernetes quantity, and its storage class, a DNS subdomain (default: the cluster's default class)";
+
+/// The durable state a binding names: the size and the storage class of its claim.
+struct State {
+    size: String,
+    class: Option<String>,
+}
 
 /// The trusted caller a binding names: the two header names, the Secret and its key.
 struct Caller {
@@ -179,9 +201,29 @@ pub(super) fn lower(
         Some(Files::Directory { published, .. }) => Some(published),
         _ => None,
     };
-    ok &= events(step, pn, b, &bp, companions, published);
-    let (Some(image), Some(port), Some(sys), Some(caller), Some(config), true) =
-        (image, port, sys, caller, config, ok)
+    let state = state(step, pn, p, b, &bp);
+    ok &= state.is_some();
+    // An events entry is judged with `state` given; a fault of `state` is refused on its own.
+    let delivery = events(
+        step,
+        pn,
+        b,
+        &bp,
+        companions,
+        published,
+        b.get("state").is_some(),
+    );
+    ok &= delivery.is_some();
+    let (
+        Some(image),
+        Some(port),
+        Some(sys),
+        Some(caller),
+        Some(config),
+        Some(state),
+        Some(delivery),
+        true,
+    ) = (image, port, sys, caller, config, state, delivery, ok)
     else {
         return false;
     };
@@ -233,6 +275,10 @@ pub(super) fn lower(
             ),
         ]),
     ];
+    if state.is_some() {
+        env.push(var(STATE_VAR, STATE_MOUNT));
+    }
+    env.extend(delivery.iter().map(|(k, v)| var(k, v)));
     env.extend(config.iter().map(|(k, v)| var(k, v)));
     container.insert(s("env"), list(env));
 
@@ -304,7 +350,7 @@ pub(super) fn lower(
     };
     // A projected volume mounted whole is a directory of links into `..data/`: each file of the
     // directory form is mounted on its own by `subPath`, so the runtime reads a plain file.
-    let mounts = match &sys {
+    let mut mounts: Vec<Value> = match &sys {
         Files::Directory { paths, .. } => paths
             .iter()
             .map(|path| {
@@ -322,6 +368,13 @@ pub(super) fn lower(
             ("readOnly", Value::Bool(true)),
         ])],
     };
+    // The state directory: read-write, in the runtime's container alone.
+    if state.is_some() {
+        mounts.push(map([
+            ("name", s(STATE_VOLUME)),
+            ("mountPath", s(STATE_MOUNT)),
+        ]));
+    }
     container.insert(s("volumeMounts"), list(mounts));
     let to_need = format!("containers[0] (image{})", {
         kinds.iter().map(|k| format!(", {k}")).collect::<String>()
@@ -406,6 +459,31 @@ pub(super) fn lower(
                 &format!("system files artifact: the image {reference} by digest ({bp}.files.image), mounted read-only as an image volume at {MOUNT}; an image volume needs Kubernetes 1.33 or later with the feature gate ImageVolume on, and a container runtime that mounts images; {package}"),
             );
         }
+    }
+
+    // The durable state: one claim, read-write once, the pod's volume of it.
+    if let Some(State { size, class }) = &state {
+        let name = format!("{pn}-state");
+        out.push(super::claim(
+            ns,
+            &name,
+            pn,
+            prov,
+            ("ReadWriteOnce", size, class.as_deref()),
+        ));
+        pod_volumes.push(map([
+            ("name", s(STATE_VOLUME)),
+            ("persistentVolumeClaim", map([("claimName", s(&name))])),
+        ]));
+        let class_note = match class {
+            Some(c) => format!("storage class {c}"),
+            None => "the cluster's default storage class".to_owned(),
+        };
+        step.mapped(
+            &format!("{bp}.state"),
+            &format!("PersistentVolumeClaim {ns}/{name}, volumes.{STATE_VOLUME} mounted at {STATE_MOUNT}, env {STATE_VAR}, strategy Recreate"),
+            &format!("the runtime keeps the state of every component bound to durable storage in the state directory it is given, one runtime per directory (the ess_runtime contract, state): a claim of {size} in {class_note}, ReadWriteOnce, mounted read-write at {STATE_MOUNT} in the runtime's container alone and named in {STATE_VAR}; the Deployment runs one replica with the Recreate strategy, so the old pod is gone before a new one starts and two pods never hold the directory; which components are durable is the configuration of the system and of the runtime"),
+        );
     }
 
     // The parts beside the runtime: further containers of its pod, their ports on its Service.
@@ -528,25 +606,30 @@ pub(super) fn lower(
     } else {
         format!("the whole system {name}")
     };
+    let runs = if state.is_some() {
+        format!("one replica with the Recreate strategy, its state durable ({bp}.state)")
+    } else {
+        "its replicas as a service's".to_owned()
+    };
     step.mapped(
         &pp,
         &format!("Deployment {ns}/{pn}"),
-        &format!("an ess_system: the runtime the binding gives ({bp}) runs {what} from its system files, its replicas as a service's"),
+        &format!("an ess_system: the runtime the binding gives ({bp}) runs {what} from its system files, {runs}"),
     );
+    let mut spec = Mapping::new();
+    spec.insert(s("replicas"), replicas);
+    spec.insert(s("selector"), map([("matchLabels", selector.clone())]));
+    if state.is_some() {
+        spec.insert(s("strategy"), map([("type", s("Recreate"))]));
+    }
+    spec.insert(s("template"), template);
     out.push(Manifest {
         file: format!("deployment-{ns}-{pn}.yaml"),
         doc: map([
             ("apiVersion", s("apps/v1")),
             ("kind", s("Deployment")),
             ("metadata", meta(pn, Some(ns), pn, prov, None)),
-            (
-                "spec",
-                map([
-                    ("replicas", replicas),
-                    ("selector", map([("matchLabels", selector.clone())])),
-                    ("template", template),
-                ]),
-            ),
+            ("spec", Value::Mapping(spec)),
         ]),
     });
     // The runtime's port when the part has an in port, named after the part when the Service
@@ -833,7 +916,8 @@ const EVENTS_TIMEOUT: std::ops::RangeInclusive<u64> = 1..=30_000;
 
 /// The event delivery the binding names for a part (`ess_runtime.<part>.events`, the form the
 /// `ess_runtime` contract states in `events`): the consumer, a part beside the runtime and one of
-/// its ports bound to loopback, and the events. Whether it may go on: true without an entry.
+/// its ports bound to loopback, and the events. The variables the runtime is given (none without
+/// an entry); `None` after a refusal.
 ///
 /// Refused, the entry named and never a value of another field: `ess_events_form` (another
 /// form, an empty list, a timeout outside [`EVENTS_TIMEOUT`]), `ess_events_consumer` (a part
@@ -841,8 +925,9 @@ const EVENTS_TIMEOUT: std::ops::RangeInclusive<u64> = 1..=30_000;
 /// `ess_events_unpublished` (a name the system files declare as no event of the system the part
 /// runs; with the artifact form the names are not read) and `ess_events_state_not_durable`:
 /// delivery needs the component's state durable, and these manifests keep none (no volume, no
-/// claim; a volume of the part is refused), so every entry that passes the rest is refused, its
-/// note naming the variables the runtime would be given.
+/// claim; a volume of the part is refused) unless the binding gives `state` (`durable`), so
+/// without it every entry that passes the rest is refused, its note naming the variables the
+/// runtime would be given and the `state` field that would allow them.
 fn events(
     step: &mut Step,
     pn: &str,
@@ -850,9 +935,10 @@ fn events(
     bp: &str,
     companions: &[(&str, &Value)],
     published: Option<&BTreeSet<String>>,
-) -> bool {
+    durable: bool,
+) -> Option<Vec<(String, String)>> {
     let Some(e) = b.get("events") else {
-        return true;
+        return Some(Vec::new());
     };
     let ep = format!("{bp}.events");
     let form = "{to: {part, port, path?}, events: [<qualified event name>, ...] | \"*\", timeout_ms?: 1 to 30000}: the part beside the runtime that takes the events and its port bound to loopback, an absolute path (default /), the events the runtime delivers, and how long it waits for an answer";
@@ -862,7 +948,7 @@ fn events(
             rule,
             &format!("ess_system workload {pn}: {why}; {ep} is {form}"),
         );
-        false
+        None
     };
     let stated = crate::contracts::packs()
         .get(crate::arch::ess::RUNTIME)
@@ -1015,7 +1101,7 @@ fn events(
                         set.len()
                     ),
                 );
-                return false;
+                return None;
             }
             "each name is an event the system files declare"
         }
@@ -1025,24 +1111,156 @@ fn events(
         (None, _) => "every event the system publishes",
     };
     let mut vars = vec![
-        format!("{EVENTS_URL_VAR}=http://127.0.0.1:{number}{path}"),
-        format!(
-            "{EVENTS_VAR}={}",
-            names.as_ref().map_or("*".to_owned(), |l| l.join(","))
+        (
+            EVENTS_URL_VAR.to_owned(),
+            format!("http://127.0.0.1:{number}{path}"),
+        ),
+        (
+            EVENTS_VAR.to_owned(),
+            names.as_ref().map_or("*".to_owned(), |l| l.join(",")),
         ),
     ];
     if let Some(t) = timeout {
-        vars.push(format!("{EVENTS_TIMEOUT_VAR}={t}"));
+        vars.push((EVENTS_TIMEOUT_VAR.to_owned(), t.to_string()));
     }
-    step.refuse(
+    let shown: Vec<String> = vars.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    let sp = format!("{bp}.state");
+    if !durable {
+        step.refuse(
+            &ep,
+            "ess_events_state_not_durable",
+            &format!(
+                "ess_system workload {pn}: the binding asks the runtime to deliver events to {part} ({}; {judged}), and delivery needs the component's state durable (the ess_runtime contract, events.state): without {sp} ({STATE_FORM}) these manifests keep no state of the runtime durable, no volume and no claim (a volume of the part is refused), so a restarted runtime would deliver new events under positions the consumer has seen; give {sp} and the runtime keeps its state on a claim",
+                shown.join(", ")
+            ),
+        );
+        return None;
+    }
+    let names_to: Vec<&str> = vars.iter().map(|(k, _)| k.as_str()).collect();
+    step.mapped(
         &ep,
-        "ess_events_state_not_durable",
+        &format!("env {}", names_to.join(", ")),
         &format!(
-            "ess_system workload {pn}: the binding asks the runtime to deliver events to {part} ({}; {judged}), and delivery needs the component's state durable (the ess_runtime contract, events.state): these manifests keep no state of the runtime durable, no volume and no claim (a volume of the part is refused), so a restarted runtime would deliver new events under positions the consumer has seen; no entry of events is written until the form keeps the state durable",
-            vars.join(", ")
+            "the runtime POSTs each event it is told to deliver to {part}, a container of its own pod, one event per request, {}; {judged}; at least once, in commit order per component, retried without end (the ess_runtime contract, events); its state is durable on the claim of {sp}",
+            shown.join(", ")
         ),
     );
-    false
+    Some(vars)
+}
+
+/// The durable state the binding names for a part (`ess_runtime.<part>.state`, the form the
+/// `ess_runtime` contract states in `state`): `Some(None)` without an entry, `None` after a
+/// refusal. Refused at the entry: `ess_state_form` (the contract states no state, the entry is
+/// no map, holds another field or no size), `ess_state_size` (a size that is no Kubernetes
+/// quantity above zero), `ess_state_storage_class` (a class that is no DNS subdomain); at the
+/// part: `ess_state_replicas` (more than one replica, or a scale rule above one).
+fn state(step: &mut Step, pn: &str, p: &Value, b: &Value, bp: &str) -> Option<Option<State>> {
+    let Some(v) = b.get("state") else {
+        return Some(None);
+    };
+    let sp = format!("{bp}.state");
+    let refuse = |step: &mut Step, rule: &str, why: String| {
+        step.refuse(
+            &sp,
+            rule,
+            &format!("ess_system workload {pn}: {why}; {sp} is {STATE_FORM}"),
+        );
+        None
+    };
+    let stated = crate::contracts::packs()
+        .get(crate::arch::ess::RUNTIME)
+        .is_some_and(|(_, k)| k.state);
+    if !stated {
+        return refuse(
+            step,
+            "ess_state_form",
+            "the ess_runtime contract states no durable state (state)".into(),
+        );
+    }
+    if !v.is_mapping() {
+        return refuse(step, "ess_state_form", "the entry is no map".into());
+    }
+    let extra: Vec<&str> = entries(Some(v))
+        .into_iter()
+        .map(|(k, _)| k)
+        .filter(|k| !matches!(*k, "size" | "storage_class"))
+        .collect();
+    if !extra.is_empty() {
+        return refuse(
+            step,
+            "ess_state_form",
+            format!("it holds {}, which it does not take", extra.join(", ")),
+        );
+    }
+    let Some(size) = v.get("size") else {
+        return refuse(step, "ess_state_form", "it names no size".into());
+    };
+    let Some(size) = text(size).filter(|x| crate::config::quantity(x)) else {
+        return refuse(
+            step,
+            "ess_state_size",
+            "the size is no Kubernetes quantity above zero (a number with no sign, then no suffix, Ki, Mi, Gi, Ti, Pi, Ei, n, u, m, k, M, G, T, P, E or an exponent)".into(),
+        );
+    };
+    let class = match v.get("storage_class") {
+        None => None,
+        Some(c) => match c.as_str().filter(|x| crate::config::dns_name(x)) {
+            Some(c) => Some(c.to_owned()),
+            None => {
+                return refuse(
+                    step,
+                    "ess_state_storage_class",
+                    "the storage class is no DNS subdomain (lower-case letters, digits and -, in labels joined by dots, at most 253 characters)".into(),
+                )
+            }
+        },
+    };
+    let replicas = at(p, &["replicas"]).and_then(Value::as_u64).unwrap_or(1);
+    let scaled = p
+        .get("scale")
+        .and_then(|sc| at(sc, &["max"]))
+        .and_then(Value::as_u64)
+        .filter(|m| *m > 1);
+    if replicas > 1 || scaled.is_some() {
+        let mut why = Vec::new();
+        if replicas > 1 {
+            why.push(format!("it runs {replicas} replicas"));
+        }
+        if let Some(m) = scaled {
+            why.push(format!("a scale rule runs it up to {m}"));
+        }
+        let object = if replicas > 1 { "replicas" } else { "scale" };
+        step.refuse(
+            &format!("parts.{pn}.{object}"),
+            "ess_state_replicas",
+            &format!("ess_system workload {pn}: with {sp} the runtime keeps its state in one directory on a claim read-write once, and one runtime per directory (the ess_runtime contract, state), but {}: run one replica and no scale rule above one", why.join(" and ")),
+        );
+        return None;
+    }
+    Some(Some(State { size, class }))
+}
+
+/// Refuse each `ess_system` part whose binding gives `state` and whose `replicas` a search may
+/// change (`{value, vary}`) as `ess_state_replicas`: a candidate with more than one replica would
+/// put two runtimes on one state directory. `marked` is the architecture before its values are
+/// put in place; a value above one is refused by the lowering already.
+pub fn varied(step: &mut Step, marked: &Value, binding: Option<&Value>) {
+    for (pn, p) in entries(marked.get("parts")) {
+        let stated = binding
+            .and_then(|b| at(b, &["ess_runtime", pn, "state"]))
+            .is_some();
+        let Some((value, _)) = p.get("replicas").and_then(crate::marked::parts) else {
+            continue;
+        };
+        if !stated || !crate::arch::ess::is(p) || value.as_u64().is_some_and(|n| n > 1) {
+            continue;
+        }
+        step.refuse(
+            &format!("parts.{pn}.replicas"),
+            "ess_state_replicas",
+            &format!("ess_system workload {pn}: with binding.ess_runtime.{pn}.state the runtime keeps its state in one directory on a claim read-write once, and one runtime per directory (the ess_runtime contract, state), but a search may change its replicas: write one replica, not a value a search varies"),
+        );
+    }
 }
 
 /// An HTTP field name (RFC 9110 token): letters, digits and ``!#$%&'*+-.^_`|~``.

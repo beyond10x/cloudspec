@@ -677,6 +677,8 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         cover::report_refused(&steps);
         return Ok(ExitCode::from(1));
     }
+    // The values a search may change, before they are put in place.
+    let marked_arch = arch.clone();
     // Groups have no runtime meaning: the generator reads the architecture without them.
     let arch = arch::groups::ungrouped(&marked::unmark(&arch));
     for u in tags.keys() {
@@ -719,6 +721,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         base.as_deref(),
     )?;
     step.given_by_binding(&given);
+    generate::ess::varied(&mut step, &marked_arch, binding.as_ref());
     runtime::refuse_unserved(&mut step, "kubernetes", &arch, binding.as_ref());
     steps.push(step);
     write_coverage(&cov, &steps)?;

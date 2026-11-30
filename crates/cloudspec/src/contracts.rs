@@ -4,7 +4,7 @@
 //! them, or a contract the architecture names in `contracts` (`arch/contracts.rs`).
 //!
 //! A document is `{format, contract, version, summary, operations, refusals?, guarantees?,
-//! kpis?, probes?, trusted_caller?, events?}`. `operations` names an ESS domain of the hosting repository by reference
+//! kpis?, probes?, trusted_caller?, events?, state?}`. `operations` names an ESS domain of the hosting repository by reference
 //! (`{system, domain, commands?, events?, views?}`), or lists the operations inline (`[{name,
 //! summary, refusals?, events?}]`) while no such domain exists. `guarantees` is a map from a
 //! setting to its values, weakest first; `kpis` a list of `{id, event, measure, unit}`, each
@@ -19,7 +19,9 @@
 //! retry, delivery, state}`: how each event is sent, the members of the one JSON object of its
 //! body (each named once) and its form, what counts as success, what is retried and in what
 //! order, the delivery promise, and what delivery needs of the state. The URL and the events are
-//! the binding's.
+//! the binding's. `state` the durable state a player keeps, `{directory, one_runtime, components}`,
+//! each a sentence: what it keeps in the state directory it is given, that one player holds one
+//! directory, and who decides which components are durable. The directory is the deployment's.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -34,7 +36,7 @@ mod packs {
     include!(concat!(env!("OUT_DIR"), "/packs.rs"));
 }
 
-const FIELDS: [&str; 11] = [
+const FIELDS: [&str; 12] = [
     "format",
     "contract",
     "version",
@@ -46,12 +48,14 @@ const FIELDS: [&str; 11] = [
     "probes",
     "trusted_caller",
     "events",
+    "state",
 ];
 const TRUSTED_CALLER: [&str; 4] = ["caller", "secret", "refusal", "proxy"];
 const CALLER: [&str; 3] = ["required", "optional", "form"];
 const REFUSAL: [&str; 2] = ["status", "summary"];
 const EVENTS: [&str; 6] = ["request", "body", "success", "retry", "delivery", "state"];
 const BODY: [&str; 2] = ["members", "form"];
+const STATE: [&str; 3] = ["directory", "one_runtime", "components"];
 /// The checks a contract's `probes` may name: liveness, readiness, startup.
 pub const PROBES: [&str; 3] = ["alive", "ready", "startup"];
 const REFERENCE: [&str; 5] = ["system", "domain", "commands", "events", "views"];
@@ -71,6 +75,8 @@ pub struct Contract {
     pub probes: BTreeMap<String, String>,
     /// The members of the body of a delivered event, when the document states `events`.
     pub events: Option<Vec<String>>,
+    /// Whether the document states durable state (`state`).
+    pub state: bool,
 }
 
 /// A fault of a contract document: the field, as a path in the document, and why.
@@ -299,6 +305,24 @@ impl Form {
         Some(members)
     }
 
+    /// The durable state: `{directory, one_runtime, components}`, each a sentence. Whether the
+    /// field is given.
+    fn state(&mut self, v: Option<&Value>) -> bool {
+        let Some(v) = v else { return false };
+        if v.as_mapping().is_none() {
+            self.add(
+                "state",
+                "{directory, one_runtime, components}: what the player keeps in the state directory it is given, that one player holds one directory, and who decides which components are durable",
+            );
+            return false;
+        }
+        self.keys("state", v, &STATE, "the durable-state form");
+        for k in STATE {
+            self.sentence(&format!("state.{k}"), v.get(k));
+        }
+        true
+    }
+
     /// The operations; the names a KPI's `event` may take (`None`: any name).
     fn operations(&mut self, v: Option<&Value>) -> Option<BTreeSet<String>> {
         let required = "required: {system, domain, commands?, events?, views?}, an ESS domain of the hosting repository, or a list of {name, summary, refusals?, events?}";
@@ -489,6 +513,7 @@ pub fn form(doc: &Value) -> Result<Contract, Vec<Fault>> {
     }
     f.trusted_caller(doc.get("trusted_caller"));
     let events = f.events(doc.get("events"));
+    let state = f.state(doc.get("state"));
     match (name, version) {
         (Some(n), Some((v, m))) if f.faults.is_empty() => Ok(Contract {
             name: n.to_owned(),
@@ -497,6 +522,7 @@ pub fn form(doc: &Value) -> Result<Contract, Vec<Fault>> {
             guarantees,
             probes,
             events,
+            state,
         }),
         _ => Err(f.faults),
     }

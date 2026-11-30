@@ -52,3 +52,14 @@ events:
     Delivery needs the state of the component to be durable: a log and its positions survive a
     restart of the runtime, or a restarted runtime would deliver new events under positions a
     consumer has seen.
+state:
+  directory: >-
+    Given a state directory, the runtime keeps there the state of every component bound to
+    durable storage, and reads it back when it starts, so a log and its positions survive a
+    restart; without one it keeps no state across a restart.
+  one_runtime: >-
+    One runtime per directory: a second runtime started on a directory another runtime holds is
+    refused by the runtime and writes nothing there.
+  components: >-
+    Which components are durable is the configuration of the system and of the runtime; the
+    deployment gives the directory alone.

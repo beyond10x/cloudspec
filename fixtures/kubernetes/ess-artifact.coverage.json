@@ -6,10 +6,10 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/2",
-        "digest": "sha256:1ed14ebc4ee8e7a4396733dbbadbbc73d36d20622f0469badc789e5b452e1cd5"
+        "digest": "sha256:946585f18b8a28ad60594366f4f201c8a53a8ad1fb02ec395f9124094494ef05"
       },
       "counts": {
-        "mapped": 52,
+        "mapped": 60,
         "mapped_with_loss": 4,
         "refused": 0
       },
@@ -183,6 +183,12 @@
           "note": "an ess_system: the runtime the binding gives (binding.ess_runtime.pool) runs the domain pool from its system files, its replicas as a service's"
         },
         {
+          "object": "binding.ess_runtime.ledger.events",
+          "status": "mapped",
+          "to": "env CLOUDSPEC_ESS_EVENTS_URL, CLOUDSPEC_ESS_EVENTS, CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS",
+          "note": "the runtime POSTs each event it is told to deliver to archive, a container of its own pod, one event per request, CLOUDSPEC_ESS_EVENTS_URL=http://127.0.0.1:8095/, CLOUDSPEC_ESS_EVENTS=ledger.entries.EntryPosted, CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS=2000; the names are not judged: the system files are an artifact this run does not read; at least once, in commit order per component, retried without end (the ess_runtime contract, events); its state is durable on the claim of binding.ess_runtime.ledger.state"
+        },
+        {
           "object": "parts.ledger.image",
           "status": "mapped",
           "to": "containers[0].image",
@@ -213,6 +219,46 @@
           "note": "system files artifact: the image registry.example/ledger-system@sha256:00000000000000000000000000000000000000000000000000000000000000f2 by digest (binding.ess_runtime.ledger.files.image), mounted read-only as an image volume at /etc/cloudspec/ess-system; an image volume needs Kubernetes 1.33 or later with the feature gate ImageVolume on, and a container runtime that mounts images; the package (https://git.example/example/ledger.git at 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c, path .) is provenance in the pod template's annotations: cloudspec does not fetch it nor check that the files are its own"
         },
         {
+          "object": "binding.ess_runtime.ledger.state",
+          "status": "mapped",
+          "to": "PersistentVolumeClaim ci/ledger-state, volumes.state mounted at /var/lib/cloudspec/state, env CLOUDSPEC_ESS_STATE_DIR, strategy Recreate",
+          "note": "the runtime keeps the state of every component bound to durable storage in the state directory it is given, one runtime per directory (the ess_runtime contract, state): a claim of 2Gi in storage class fast-local, ReadWriteOnce, mounted read-write at /var/lib/cloudspec/state in the runtime's container alone and named in CLOUDSPEC_ESS_STATE_DIR; the Deployment runs one replica with the Recreate strategy, so the old pod is gone before a new one starts and two pods never hold the directory; which components are durable is the configuration of the system and of the runtime"
+        },
+        {
+          "object": "parts.archive.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.archive.image",
+          "status": "mapped",
+          "to": "containers[1].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.archive.args",
+          "status": "mapped",
+          "to": "containers[1].args",
+          "note": "the arguments of the image's entrypoint, in order (2)"
+        },
+        {
+          "object": "parts.archive.ports",
+          "status": "mapped",
+          "note": "no port served on every address: no containerPort, no Service port; on loopback alone (8095): no containerPort and no Service port, the runtime and every container of the pod reach it at 127.0.0.1"
+        },
+        {
+          "object": "parts.archive.claims",
+          "status": "mapped",
+          "to": "containers[1].resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.archive",
+          "status": "mapped",
+          "to": "Deployment ci/ledger containers[1]",
+          "note": "placed beside the ess_system part ledger: a further container of its runtime's pod, sharing its network (the runtime reaches its ports on loopback), its replicas and its node; no workload of its own"
+        },
+        {
           "object": "parts.ledger.ports",
           "status": "mapped",
           "to": "containerPort 9090",
@@ -228,7 +274,7 @@
           "object": "parts.ledger",
           "status": "mapped",
           "to": "Deployment ci/ledger",
-          "note": "an ess_system: the runtime the binding gives (binding.ess_runtime.ledger) runs the whole system ledger from its system files, its replicas as a service's"
+          "note": "an ess_system: the runtime the binding gives (binding.ess_runtime.ledger) runs the whole system ledger from its system files, one replica with the Recreate strategy, its state durable (binding.ess_runtime.ledger.state)"
         },
         {
           "object": "parts.worker",

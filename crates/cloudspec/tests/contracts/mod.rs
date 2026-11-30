@@ -1394,6 +1394,100 @@ fn an_events_field_of_a_contract_document_has_its_form() {
 }
 
 #[test]
+fn the_ess_runtime_contract_states_durable_state() {
+    let text = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contracts/core/ess_runtime.yaml"),
+    )
+    .unwrap();
+    let doc: serde_norway::Value = serde_norway::from_str(&text).unwrap();
+    let st = &doc["state"];
+    assert!(st.is_mapping(), "state: {st:?}");
+    for (field, wants) in [
+        (
+            "directory",
+            &["state directory", "every component", "durable storage"][..],
+        ),
+        (
+            "one_runtime",
+            &["one runtime", "second runtime", "refuse"][..],
+        ),
+        (
+            "components",
+            &["which components", "configuration", "system", "runtime"][..],
+        ),
+    ] {
+        let t = st[field]
+            .as_str()
+            .unwrap_or_else(|| panic!("state.{field}"));
+        for w in wants {
+            assert!(
+                t.to_lowercase().contains(&w.to_lowercase()),
+                "state.{field} lacks {w:?}: {t}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_state_field_of_a_contract_document_has_its_form() {
+    let dir = scratch("contract-state");
+    let base = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contracts/core/ess_runtime.yaml"),
+    )
+    .unwrap();
+    let body = without_block(&base, "state");
+    assert!(!body.contains("\nstate:"), "{body}");
+    let good = "state: {directory: the state lives in the directory, one_runtime: one runtime per directory, components: the system's configuration}";
+    for (name, field, want) in [
+        ("good", good.to_owned(), None),
+        (
+            "no-directory",
+            good.replace("directory: the state lives in the directory, ", ""),
+            Some("state.directory"),
+        ),
+        (
+            "no-one-runtime",
+            good.replace("one_runtime: one runtime per directory, ", ""),
+            Some("state.one_runtime"),
+        ),
+        (
+            "empty-components",
+            good.replace("the system's configuration", "''"),
+            Some("state.components"),
+        ),
+        (
+            "unknown-field",
+            good.replace("components:", "path: /made/up, components:"),
+            Some("state.path"),
+        ),
+        ("not-a-map", "state: [directory]".to_owned(), Some("state")),
+    ] {
+        let path = dir.join(format!("{name}.yaml"));
+        std::fs::write(&path, format!("{body}{field}\n")).unwrap();
+        let (code, reports) = check(&[path.to_str().unwrap()]);
+        let got = violations(&reports[0]);
+        match want {
+            None => {
+                assert_eq!(got, [], "{name}");
+                assert_eq!(code, Some(0), "{name}");
+            }
+            Some(field) => {
+                assert_eq!(got.len(), 1, "{name}: {got:?}");
+                assert_eq!(got[0].0, "contract_form", "{name}");
+                assert!(got[0].1.contains(&format!("{field}: ")), "{name}: {got:?}");
+                assert_eq!(code, Some(1), "{name}");
+            }
+        }
+    }
+    // Without the field the document passes: it is optional.
+    let path = dir.join("absent.yaml");
+    std::fs::write(&path, &body).unwrap();
+    let (code, reports) = check(&[path.to_str().unwrap()]);
+    assert_eq!(violations(&reports[0]), []);
+    assert_eq!(code, Some(0));
+}
+
+#[test]
 fn the_reserved_remote_form_is_refused_by_name_and_counts_as_named() {
     let (_, reports) = check(&[&fx("architectures/broken/contract_remote_unsupported.yaml")]);
     let got = violations(&reports[0]);

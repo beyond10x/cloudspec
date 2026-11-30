@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: pool
     cloudspec/source-format: cloudspec-architecture/2
-    cloudspec/source-digest: sha256:1ed14ebc4ee8e7a4396733dbbadbbc73d36d20622f0469badc789e5b452e1cd5
+    cloudspec/source-digest: sha256:946585f18b8a28ad60594366f4f201c8a53a8ad1fb02ec395f9124094494ef05
     cloudspec/source-path: parts.pool
 spec:
   podSelector:
