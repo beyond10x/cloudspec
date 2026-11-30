@@ -268,6 +268,11 @@ log and position. Delivery needs the component's state durable. Each consumer is
 its own: its own commit order per component, its own retry and its own position, so a consumer
 that fails holds back only its own delivery; at least once per consumer.
 
+A consumer with no saved position, such as one added to a running system, receives from the start
+of its component's event log: every event committed there, then each new one. The state directory
+counts only where the runtime keeps its own store durable: it keeps the logs and positions of the
+components the runtime stores there, and nothing of a store the runtime does not keep itself.
+
 A binding names the consumer in `ess_runtime.<part>.events`:
 
 ```yaml

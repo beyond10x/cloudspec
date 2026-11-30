@@ -262,6 +262,19 @@ The check refuses a placeholder the step left in place (`placeholder_unresolved`
 other than the one it names (`egress_undeclared`), and stops on a value that is no CIDR or is every
 address (`0.0.0.0/0`, `::/0`).
 
+`check kubernetes` reads two files beside the manifest directory, not inside it: the coverage
+report `<dir>.coverage.json` and the placeholder list `<dir>.placeholders.json`. A step that works
+on a copy of the manifests copies both beside the copy, under the copy's name; `--coverage <file>`
+names the report instead, and the placeholder list has no flag, so it is always copied. Without
+the report the check refuses `coverage_missing`; a placeholder with no list beside it is refused
+`placeholder_list_missing`.
+
+```sh
+cp -R manifests applied
+cp manifests.coverage.json applied.coverage.json
+cp manifests.placeholders.json applied.placeholders.json
+```
+
 ## generate systemd
 
 ```text

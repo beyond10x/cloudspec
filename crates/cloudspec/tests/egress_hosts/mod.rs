@@ -521,3 +521,137 @@ fn the_manifest_check_accepts_the_placeholder_and_refuses_it_after_the_apply_ste
     let run = check(&out, Some(&b), &[]);
     assert_eq!(violations(&run), ["placeholder_unlisted"], "{}", said(&run));
 }
+
+/// One binding gives one host name the token `cluster-host` and another pods of the cluster:
+/// each egress entry keeps its own form. The first is the placeholder `ipBlock`, mapped with
+/// loss and the only entry of the list beside the directory; the second names its pods by
+/// namespace and labels, never an `ipBlock`, mapped. The check holds both to the binding before
+/// and after the apply step.
+#[test]
+fn one_binding_with_a_cluster_host_and_pods_writes_each_its_own_rule() {
+    let dir = scratch("mixed");
+    let arch = dir.join("a.yaml");
+    let entry_peer = "    - name: peer\n      address: peer.example:5060\n";
+    let text = std::fs::read_to_string(fx(ARCH)).unwrap();
+    assert!(text.contains(entry_peer));
+    std::fs::write(
+        &arch,
+        text.replace(
+            entry_peer,
+            &format!("{entry_peer}    - name: media\n      address: media.example:7000\n"),
+        ),
+    )
+    .unwrap();
+    let arch = arch.to_string_lossy().into_owned();
+    let b = dir.join("b.binding.yaml");
+    std::fs::write(
+        &b,
+        "binding: desk-a\narchitecture: egress-hosts\nnetwork:\n  addresses:\n    peer.example: cluster-host\n    media.example: {namespace: media, labels: {app: relay}}\n",
+    )
+    .unwrap();
+    let b = b.to_string_lossy().into_owned();
+    let out = dir.join("manifests");
+    let run = cloudspec(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        &arch,
+        "--binding",
+        &b,
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert!(run.status.success(), "{}", said(&run));
+
+    let pods: serde_norway::Value = serde_norway::from_str(
+        "{to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: media}}, podSelector: {matchLabels: {app: relay}}}], ports: [{protocol: TCP, port: 7000}]}",
+    )
+    .unwrap();
+    let rules = egress(&out);
+    assert_eq!(rules.len(), 3, "{rules:?}");
+    assert_eq!(
+        rules[0]["to"][0]["ipBlock"]["cidr"].as_str(),
+        Some(PLACEHOLDER),
+        "{rules:?}"
+    );
+    assert_eq!(rules[0]["ports"][0]["port"].as_u64(), Some(5060));
+    assert_eq!(rules[1], pods, "the pods are no ipBlock: {rules:?}");
+    assert!(is_resolver(&rules[2]), "{rules:?}");
+
+    let cov = coverage(&beside(&out));
+    let peer = entry(&cov, "generate kubernetes", "parts.dialer.egress[0]");
+    assert_eq!(peer["status"], "mapped_with_loss", "{peer:#}");
+    let note = peer["note"].as_str().unwrap();
+    assert!(
+        note.contains("peer.example") && note.contains("address resolved at apply time"),
+        "{note}"
+    );
+    let media = entry(&cov, "generate kubernetes", "parts.dialer.egress[1]");
+    assert_eq!(media["status"], "mapped", "{media:#}");
+    assert!(
+        media["note"].as_str().unwrap().contains("media.example"),
+        "{media:#}"
+    );
+    let list: Value = serde_json::from_slice(&std::fs::read(placeholders(&out)).unwrap()).unwrap();
+    assert_eq!(
+        list["placeholders"],
+        serde_json::json!([{"placeholder": PLACEHOLDER, "host": "peer.example", "token": TOKEN}])
+    );
+
+    let check_at = |d: &Path, more: &[&str]| {
+        let mut args = vec![
+            "check",
+            "kubernetes",
+            "--dir",
+            d.to_str().unwrap(),
+            "--declared",
+            &arch,
+            "--binding",
+            &b,
+        ];
+        args.extend(more);
+        cloudspec(&args)
+    };
+    let run = check_at(&out, &[]);
+    assert!(run.status.success(), "{}", said(&run));
+    let cidr = "192.0.2.10/32";
+    let run = check_at(&out, &["--cluster-host", cidr]);
+    assert_eq!(run.status.code(), Some(1), "{}", said(&run));
+    assert!(
+        violations(&run)
+            .iter()
+            .any(|r| r == "placeholder_unresolved"),
+        "{}",
+        said(&run)
+    );
+    // Only the placeholder's rule is refused; the rule to the pods stands.
+    let report: Value = serde_json::from_slice(&run.stdout).unwrap();
+    for v in report["violations"].as_array().unwrap() {
+        assert!(
+            v["path"].as_str().unwrap().starts_with("spec.egress[0]."),
+            "{}",
+            said(&run)
+        );
+    }
+
+    // The documented apply step on a copy, with both files beside the directory copied.
+    let applied = scratch("mixed-applied").join("manifests");
+    std::fs::create_dir_all(&applied).unwrap();
+    for (name, bytes) in super::files(&out) {
+        std::fs::write(applied.join(name), bytes).unwrap();
+    }
+    std::fs::copy(beside(&out), beside(&applied)).unwrap();
+    std::fs::copy(placeholders(&out), placeholders(&applied)).unwrap();
+    let step = std::process::Command::new("sh")
+        .args(["-c", &apply_step()])
+        .env("dir", &applied)
+        .env("CLUSTER_HOST_CIDR", cidr)
+        .output()
+        .unwrap();
+    assert!(step.status.success(), "{}", said(&step));
+    let rules = egress(&applied);
+    assert_eq!(rules[0]["to"][0]["ipBlock"]["cidr"].as_str(), Some(cidr));
+    assert_eq!(rules[1], pods);
+    let run = check_at(&applied, &["--cluster-host", cidr]);
+    assert!(run.status.success(), "{}", said(&run));
+}
