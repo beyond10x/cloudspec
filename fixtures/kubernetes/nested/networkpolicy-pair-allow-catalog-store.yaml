@@ -1,0 +1,30 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-catalog-store
+  namespace: pair
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: catalog-store
+  annotations:
+    cloudspec/part: catalog-store
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+    cloudspec/source-path: units.catalog.store
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: catalog-store
+  policyTypes:
+  - Ingress
+  ingress:
+  - ports:
+    - protocol: TCP
+      port: 7100
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: catalog-index
+    ports:
+    - protocol: TCP
+      port: 7100

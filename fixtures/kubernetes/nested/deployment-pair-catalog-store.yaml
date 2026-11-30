@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog-store
+  namespace: pair
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: catalog-store
+  annotations:
+    cloudspec/part: catalog-store
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+    cloudspec/source-path: units.catalog.store
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: catalog-store
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: catalog-store
+      annotations:
+        cloudspec/part: catalog-store
+        cloudspec/source-format: agenticspec-deployment/1
+        cloudspec/source-digest: sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+        cloudspec/source-path: units.catalog.store
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: catalog-store
+        image: registry.example/store@sha256:5555555555555555555555555555555555555555555555555555555555555555
+        ports:
+        - containerPort: 7100
+        resources:
+          requests:
+            cpu: 250m
+            memory: 256Mi
+          limits:
+            cpu: 250m
+            memory: 256Mi
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 7100

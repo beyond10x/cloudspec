@@ -1,0 +1,136 @@
+format: cloudspec-architecture/2
+architecture: search
+summary: A front unit that a user queries and that looks up the index of a catalog, an architecture of its own nested here as one part pinned by its digest; the front reaches the index as catalog.index.
+source:
+  format: agenticspec-deployment/1
+  digest: sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+  path: architecture.document
+parts:
+  pair:
+    kind: scope
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+      path: binding.name
+  front:
+    kind: service
+    in: pair
+    replicas: 2
+    image: registry.example/front@sha256:3333333333333333333333333333333333333333333333333333333333333333
+    claims:
+      cpu_millis: 200
+      memory_mib: 128
+    isolation: none
+    ports:
+    - 8080
+    checks:
+      ready:
+        kind: http
+        path: /ready
+        port: 8080
+    secrets: []
+    egress: []
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+      path: units.front
+  user:
+    kind: human
+    external: true
+    reach:
+      name: user
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+      path: architecture.document.parts.user
+  catalog-index:
+    kind: service
+    in: pair
+    replicas: 1
+    image: registry.example/index@sha256:4444444444444444444444444444444444444444444444444444444444444444
+    claims:
+      cpu_millis: 500
+      memory_mib: 256
+    isolation: none
+    ports:
+    - 7000
+    checks:
+      ready:
+        kind: http
+        path: /ready
+        port: 7000
+    secrets: []
+    egress:
+    - name: source
+      to: catalog-source
+      carries: read
+      link: catalog.index -> catalog.source carries read
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+      path: units.catalog.index
+  catalog-store:
+    kind: service
+    in: pair
+    replicas: 1
+    image: registry.example/store@sha256:5555555555555555555555555555555555555555555555555555555555555555
+    claims:
+      cpu_millis: 250
+      memory_mib: 256
+    isolation: none
+    ports:
+    - 7100
+    checks:
+      ready:
+        kind: http
+        path: /ready
+        port: 7100
+    secrets: []
+    egress: []
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+      path: units.catalog.store
+  catalog-source:
+    kind: tool
+    variant: tool
+    external: true
+    reach:
+      name: source
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+      path: architecture.document.parts.catalog.source
+links:
+- from: user
+  to: front
+  carries: query
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+    path: architecture.document.links[0]
+- from: front
+  to: catalog-index
+  carries: lookup
+  protocol: http
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+    path: architecture.document.links[1]
+- from: catalog-index
+  to: catalog-store
+  carries: read
+  protocol: http
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+    path: nested.sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4.document.links[0]
+- from: catalog-index
+  to: catalog-source
+  carries: read
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+    path: nested.sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4.document.links[1]
+border:
+- front

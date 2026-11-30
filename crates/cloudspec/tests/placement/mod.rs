@@ -1,15 +1,23 @@
 //! The `placement` of a coverage entry whose object is a source part
 //! (`architecture.document.parts.<id>`): `packed_in` with `unit`, the target part whose workload
 //! runs it, or `kept`, the part written under its own id (the part a unit is named after, an
-//! external part, a volume). Entries for other objects carry none.
+//! external part, a volume), or `nested` with `digest`, a part that nests another architecture,
+//! whose parts `<id>.<part>` are source parts too. Entries for other objects carry none.
+
+use std::collections::BTreeSet;
 
 use super::{coverage, entry, fixtures, T};
 
 const PART: &str = "architecture.document.parts.";
 
-/// Whether an object is a source part itself, not a field of one.
-fn source_part(object: &str) -> Option<&str> {
-    object.strip_prefix(PART).filter(|id| !id.contains('.'))
+/// Whether an object is a source part itself, not a field of one: an id with no `.`, or
+/// `<module>.<part>` under a module the report places `nested`.
+fn source_part<'a>(object: &'a str, modules: &BTreeSet<&str>) -> Option<&'a str> {
+    let id = object.strip_prefix(PART)?;
+    match id.rsplit_once('.') {
+        None => Some(id),
+        Some((m, _)) => modules.contains(m).then_some(id),
+    }
 }
 
 #[test]
@@ -85,9 +93,16 @@ fn every_source_part_entry_of_every_fixture_coverage_is_placed() {
                 Some((r["original"].as_str()?, r["label"].as_str()?))
             })
             .collect();
+        let modules: BTreeSet<&str> = steps
+            .iter()
+            .flat_map(|s| s["entries"].as_array().unwrap())
+            .filter(|e| e["placement"] == "nested")
+            .filter_map(|e| e["object"].as_str()?.strip_prefix(PART))
+            .collect();
         for e in steps.iter().flat_map(|s| s["entries"].as_array().unwrap()) {
             let object = e["object"].as_str().unwrap();
-            let Some(id) = source_part(object).filter(|_| e["status"] != "refused") else {
+            let Some(id) = source_part(object, &modules).filter(|_| e["status"] != "refused")
+            else {
                 assert!(e.get("placement").is_none(), "{}: {e}", path.display());
                 assert!(e.get("unit").is_none(), "{}: {e}", path.display());
                 continue;
@@ -108,6 +123,12 @@ fn every_source_part_entry_of_every_fixture_coverage_is_placed() {
                     let unit = e["unit"].as_str().unwrap_or_default();
                     assert!(!unit.is_empty() && unit != id, "{}: {e}", path.display());
                     assert_eq!(e["to"], format!("parts.{unit}"), "{}: {e}", path.display());
+                }
+                Some("nested") => {
+                    let digest = e["digest"].as_str().unwrap_or_default();
+                    assert!(digest.starts_with("sha256:"), "{}: {e}", path.display());
+                    assert!(e.get("to").is_none(), "{}: {e}", path.display());
+                    assert!(e.get("unit").is_none(), "{}: {e}", path.display());
                 }
                 _ => panic!("{}: no placement on {e}", path.display()),
             }

@@ -1,0 +1,665 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate agenticspec",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "agenticspec-deployment/1",
+        "digest": "sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
+      },
+      "counts": {
+        "mapped": 55,
+        "mapped_with_loss": 4,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "architecture.document.parts.catalog",
+          "status": "mapped",
+          "note": "a nested architecture pinned at sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4: each of its parts is a part catalog.<part>, written under catalog-<part>",
+          "placement": "nested",
+          "digest": "sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4"
+        },
+        {
+          "object": "nested.sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4",
+          "status": "mapped",
+          "note": "the document of nested architecture catalog, read through its part"
+        },
+        {
+          "object": "binding.name",
+          "status": "mapped",
+          "to": "parts.pair",
+          "note": "the bundle declares no scope; its one scope (one namespace) takes the binding's name"
+        },
+        {
+          "object": "ingress[0]",
+          "status": "mapped",
+          "to": "parts.front.ports",
+          "note": "served on every address: a Service port"
+        },
+        {
+          "object": "ingress[1]",
+          "status": "mapped",
+          "to": "parts.catalog-index.ports",
+          "note": "served on every address: a Service port"
+        },
+        {
+          "object": "ingress[2]",
+          "status": "mapped",
+          "to": "parts.catalog-store.ports",
+          "note": "served on every address: a Service port"
+        },
+        {
+          "object": "units.front",
+          "status": "mapped",
+          "to": "parts.front",
+          "note": "a unit of kind service: a workload of kind service"
+        },
+        {
+          "object": "units.front.code.runtime",
+          "status": "mapped",
+          "to": "parts.front.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime"
+        },
+        {
+          "object": "units.front.claims",
+          "status": "mapped",
+          "to": "parts.front.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.front.isolation",
+          "status": "mapped",
+          "to": "parts.front.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.front.checks.ready",
+          "status": "mapped",
+          "to": "parts.front.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.front.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.front.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "architecture.document.parts.front",
+          "status": "mapped",
+          "to": "parts.front",
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
+        },
+        {
+          "object": "architecture.document.parts.user",
+          "status": "mapped",
+          "to": "parts.user",
+          "note": "an external principal: an actor",
+          "placement": "kept"
+        },
+        {
+          "object": "external[0]",
+          "status": "mapped",
+          "to": "parts.user.reach",
+          "note": "reached by a destination name"
+        },
+        {
+          "object": "units.catalog.index",
+          "status": "mapped",
+          "to": "parts.catalog-index",
+          "note": "a unit of kind service: a workload of kind service"
+        },
+        {
+          "object": "units.catalog.index.code.runtime",
+          "status": "mapped",
+          "to": "parts.catalog-index.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime"
+        },
+        {
+          "object": "units.catalog.index.claims",
+          "status": "mapped",
+          "to": "parts.catalog-index.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.catalog.index.isolation",
+          "status": "mapped",
+          "to": "parts.catalog-index.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.catalog.index.checks.ready",
+          "status": "mapped",
+          "to": "parts.catalog-index.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.catalog.index.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.catalog.index.egress[1]",
+          "status": "mapped",
+          "to": "parts.catalog-index.egress",
+          "note": "a destination by name; carries and link kept as provenance"
+        },
+        {
+          "object": "units.catalog.index.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "architecture.document.parts.catalog.index",
+          "status": "mapped",
+          "to": "parts.catalog-index",
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
+        },
+        {
+          "object": "units.catalog.store",
+          "status": "mapped",
+          "to": "parts.catalog-store",
+          "note": "a unit of kind service: a workload of kind service"
+        },
+        {
+          "object": "units.catalog.store.code.runtime",
+          "status": "mapped",
+          "to": "parts.catalog-store.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime"
+        },
+        {
+          "object": "units.catalog.store.claims",
+          "status": "mapped",
+          "to": "parts.catalog-store.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.catalog.store.isolation",
+          "status": "mapped",
+          "to": "parts.catalog-store.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.catalog.store.checks.ready",
+          "status": "mapped",
+          "to": "parts.catalog-store.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.catalog.store.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.catalog.store.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.catalog.store.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "architecture.document.parts.catalog.store",
+          "status": "mapped",
+          "to": "parts.catalog-store",
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
+        },
+        {
+          "object": "architecture.document.parts.catalog.source",
+          "status": "mapped",
+          "to": "parts.catalog-source",
+          "note": "an external dependency: never deployed, keeps the block of its source as its kind",
+          "placement": "kept"
+        },
+        {
+          "object": "external[1]",
+          "status": "mapped",
+          "to": "parts.catalog-source.reach",
+          "note": "reached by a destination name"
+        },
+        {
+          "object": "architecture.document.links[0]",
+          "status": "mapped",
+          "to": "links[0]",
+          "note": ""
+        },
+        {
+          "object": "units.front.egress[0]",
+          "status": "mapped",
+          "to": "links[1].protocol",
+          "note": "a link between two units: the transport is the link's protocol; no egress"
+        },
+        {
+          "object": "architecture.document.links[1]",
+          "status": "mapped",
+          "to": "links[1]",
+          "note": ""
+        },
+        {
+          "object": "units.catalog.index.egress[0]",
+          "status": "mapped",
+          "to": "links[2].protocol",
+          "note": "a link between two units: the transport is the link's protocol; no egress"
+        },
+        {
+          "object": "nested.sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4.document.links[0]",
+          "status": "mapped",
+          "to": "links[2]",
+          "note": ""
+        },
+        {
+          "object": "nested.sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4.document.links[1]",
+          "status": "mapped",
+          "to": "links[3]",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.border",
+          "status": "mapped",
+          "to": "border",
+          "note": ""
+        },
+        {
+          "object": "architecture.name",
+          "status": "mapped",
+          "to": "architecture",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.summary",
+          "status": "mapped",
+          "to": "summary",
+          "note": ""
+        },
+        {
+          "object": "packing",
+          "status": "mapped",
+          "note": "units and external parts, read through units[], external and the parts"
+        },
+        {
+          "object": "binding.document.target.isolation",
+          "status": "mapped",
+          "note": "what the target gives; each unit's isolation (what its parts need) is checked against it"
+        },
+        {
+          "object": "binding.document.claims",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.parts",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.packing",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "runtimes.sha256:3333333333333333333333333333333333333333333333333333333333333333",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "runtimes.sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "runtimes.sha256:5555555555555555555555555555555555555555555555555555555555555555",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "contract",
+          "status": "mapped_with_loss",
+          "note": "ports, protocols and invariants of the contract have no construct in this slice"
+        },
+        {
+          "object": "requirements",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "agents",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "units.catalog.index",
+          "status": "mapped_with_loss",
+          "to": "parts.catalog-index",
+          "note": "the unit name catalog.index is no RFC 1123 label (part_name_form): written as catalog-index (lower case, `_` and `.` to `-`), and every reference to it follows",
+          "renamed": {
+            "kind": "unit",
+            "original": "catalog.index",
+            "label": "catalog-index"
+          }
+        },
+        {
+          "object": "architecture.document.parts.catalog.source",
+          "status": "mapped_with_loss",
+          "to": "parts.catalog-source",
+          "note": "the part name catalog.source is no RFC 1123 label (part_name_form): written as catalog-source (lower case, `_` and `.` to `-`), and every reference to it follows",
+          "placement": "kept",
+          "renamed": {
+            "kind": "part",
+            "original": "catalog.source",
+            "label": "catalog-source"
+          }
+        },
+        {
+          "object": "units.catalog.store",
+          "status": "mapped_with_loss",
+          "to": "parts.catalog-store",
+          "note": "the unit name catalog.store is no RFC 1123 label (part_name_form): written as catalog-store (lower case, `_` and `.` to `-`), and every reference to it follows",
+          "renamed": {
+            "kind": "unit",
+            "original": "catalog.store",
+            "label": "catalog-store"
+          }
+        }
+      ]
+    },
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/2",
+        "digest": "sha256:40bd74c920459ebbc34a2b5e7c4c313ceeb3fcf5f117357b166ac13c74d37f93"
+      },
+      "counts": {
+        "mapped": 45,
+        "mapped_with_loss": 3,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "parts.pair",
+          "status": "mapped",
+          "to": "Namespace pair",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.front",
+          "status": "mapped",
+          "to": "Deployment pair/front",
+          "note": "a service"
+        },
+        {
+          "object": "parts.front.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.front.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.front.ports",
+          "status": "mapped",
+          "to": "containerPort and Service front",
+          "note": ""
+        },
+        {
+          "object": "parts.front.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.front.checks.ready",
+          "status": "mapped",
+          "to": "readinessProbe",
+          "note": ""
+        },
+        {
+          "object": "parts.front.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.front.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.front.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.user",
+          "status": "mapped_with_loss",
+          "note": "an actor outside the cluster has no Kubernetes form"
+        },
+        {
+          "object": "parts.catalog-index",
+          "status": "mapped",
+          "to": "Deployment pair/catalog-index",
+          "note": "a service"
+        },
+        {
+          "object": "parts.catalog-index.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.catalog-index.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.catalog-index.ports",
+          "status": "mapped",
+          "to": "containerPort and Service catalog-index",
+          "note": ""
+        },
+        {
+          "object": "parts.catalog-index.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.catalog-index.checks.ready",
+          "status": "mapped",
+          "to": "readinessProbe",
+          "note": ""
+        },
+        {
+          "object": "parts.catalog-index.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.catalog-index.egress",
+          "status": "mapped",
+          "to": "egress.cloudspec/destinations",
+          "note": "by destination, on the pod template"
+        },
+        {
+          "object": "parts.catalog-index.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.catalog-store",
+          "status": "mapped",
+          "to": "Deployment pair/catalog-store",
+          "note": "a service"
+        },
+        {
+          "object": "parts.catalog-store.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.catalog-store.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.catalog-store.ports",
+          "status": "mapped",
+          "to": "containerPort and Service catalog-store",
+          "note": ""
+        },
+        {
+          "object": "parts.catalog-store.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.catalog-store.checks.ready",
+          "status": "mapped",
+          "to": "readinessProbe",
+          "note": ""
+        },
+        {
+          "object": "parts.catalog-store.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.catalog-store.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.catalog-store.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.catalog-source",
+          "status": "mapped",
+          "note": "an external dependency: never deployed, no object written"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "to": "Service front",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[1]",
+          "status": "mapped",
+          "to": "Service catalog-index",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[2]",
+          "status": "mapped",
+          "to": "Service catalog-store",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[3]",
+          "status": "mapped_with_loss",
+          "note": "the target serves no port: no Service, the link has no Kubernetes form"
+        },
+        {
+          "object": "border.front",
+          "status": "mapped",
+          "to": "Service front",
+          "note": ""
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.pair.network",
+          "status": "mapped",
+          "to": "NetworkPolicy pair/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.catalog-index.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy pair/allow-catalog-index ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 7000"
+        },
+        {
+          "object": "parts.catalog-store.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy pair/allow-catalog-store ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 7100"
+        },
+        {
+          "object": "parts.front.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy pair/allow-front ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "links[0].network",
+          "status": "mapped",
+          "to": "NetworkPolicy pair/allow-front ingress[0]",
+          "note": "from outside the cluster: allowed by the target's declared ingress"
+        },
+        {
+          "object": "links[1].network",
+          "status": "mapped",
+          "to": "NetworkPolicy pair/allow-catalog-index ingress[1], NetworkPolicy pair/allow-front egress[0]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "links[2].network",
+          "status": "mapped",
+          "to": "NetworkPolicy pair/allow-catalog-store ingress[1], NetworkPolicy pair/allow-catalog-index egress[0]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "links[3].network",
+          "status": "mapped",
+          "note": "to a part that is no unit: no rule from the link; an egress entry of the source decides"
+        },
+        {
+          "object": "parts.catalog-index.egress[0]",
+          "status": "mapped_with_loss",
+          "note": "destination has no address: no rule written"
+        },
+        {
+          "object": "parts.catalog-index.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy pair/allow-catalog-index egress[1]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
+        },
+        {
+          "object": "parts.front.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy pair/allow-front egress[1]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
+        }
+      ]
+    }
+  ]
+}

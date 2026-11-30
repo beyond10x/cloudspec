@@ -1,0 +1,108 @@
+format: agenticspec-deployment/1
+generator: agenticspec 0.5.0
+architecture:
+  name: search
+  document:
+    format: agenticspec-architecture/1
+    architecture: search
+    summary: A front unit that a user queries and that looks up the index of a catalog, an architecture of its own nested here as one part pinned by its digest; the front reaches the index as catalog.index.
+    parts:
+      front: {block: runtime}
+      user: {block: principal, kind: human}
+      catalog: {block: architecture, ref: catalog.yaml, digest: "sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4"}
+    links:
+    - {from: user, to: front, carries: query}
+    - {from: front, to: catalog.index, carries: lookup}
+    border: [front]
+nested:
+  sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4:
+    architecture: catalog
+    parts: [catalog]
+    content_base64: Zm9ybWF0OiBhZ2VudGljc3BlYy1hcmNoaXRlY3R1cmUvMQphcmNoaXRlY3R1cmU6IGNhdGFsb2cKc3VtbWFyeTogQW4gaW5kZXggdGhhdCBzZXJ2ZXMgbG9va3VwcyBmcm9tIGl0cyBzdG9yZSBhbmQgcmVhZHMgb25lIHNvdXJjZSBvdXRzaWRlIHRoZSBkZXBsb3ltZW50LCBtYWRlIHRvIGJlIG5lc3RlZCBpbiBhbm90aGVyIGFyY2hpdGVjdHVyZS4KcGFydHM6CiAgaW5kZXg6IHtibG9jazogcnVudGltZX0KICBzdG9yZToge2Jsb2NrOiBydW50aW1lfQogIHNvdXJjZToge2Jsb2NrOiB0b29sfQpsaW5rczoKLSB7ZnJvbTogaW5kZXgsIHRvOiBzdG9yZSwgY2FycmllczogcmVhZH0KLSB7ZnJvbTogaW5kZXgsIHRvOiBzb3VyY2UsIGNhcnJpZXM6IHJlYWR9CmJvcmRlcjogW2luZGV4XQo=
+    sha256: sha256:00be3225d10f1957596d7093c6d71e5b4ecb592c69b45d7d3d5c594ea50e6b47
+    document:
+      format: agenticspec-architecture/1
+      architecture: catalog
+      summary: An index that serves lookups from its store and reads one source outside the deployment, made to be nested in another architecture.
+      parts:
+        index: {block: runtime}
+        store: {block: runtime}
+        source: {block: tool}
+      links:
+      - {from: index, to: store, carries: read}
+      - {from: index, to: source, carries: read}
+      border: [index]
+binding:
+  name: pair
+  document:
+    format: agenticspec-binding/1
+    binding: pair
+    architecture: search
+    target: {isolation: container}
+packing:
+  strategy: units
+  document:
+    units:
+    - {name: front, kind: service, parts: [front], replicas: 2}
+    - {name: catalog.index, kind: service, parts: [catalog.index], replicas: 1}
+    - {name: catalog.store, kind: service, parts: [catalog.store], replicas: 1}
+external:
+- {part: user, kind: human, reach: {name: user}}
+- {part: catalog.source, kind: tool, reach: {name: source}}
+units:
+- name: front
+  kind: service
+  parts: [front]
+  replicas: 2
+  code: {runtime: "sha256:3333333333333333333333333333333333333333333333333333333333333333"}
+  claims: {accelerators: 0, cpu_millis: 200, memory_mib: 128, volumes: []}
+  isolation: none
+  checks:
+    ready: {kind: http, path: /ready, port: 8080}
+  egress:
+  - {name: catalog.index, link: front -> catalog.index carries lookup, to: catalog.index, carries: lookup, unit: catalog.index, transport: http}
+  secrets: []
+  roles: []
+- name: catalog.index
+  kind: service
+  parts: [catalog.index]
+  replicas: 1
+  code: {runtime: "sha256:4444444444444444444444444444444444444444444444444444444444444444"}
+  claims: {accelerators: 0, cpu_millis: 500, memory_mib: 256, volumes: []}
+  isolation: none
+  checks:
+    ready: {kind: http, path: /ready, port: 7000}
+  egress:
+  - {name: catalog.store, link: catalog.index -> catalog.store carries read, to: catalog.store, carries: read, unit: catalog.store, transport: http}
+  - {name: source, link: catalog.index -> catalog.source carries read, to: catalog.source, carries: read, external: true}
+  secrets: []
+  roles: []
+- name: catalog.store
+  kind: service
+  parts: [catalog.store]
+  replicas: 1
+  code: {runtime: "sha256:5555555555555555555555555555555555555555555555555555555555555555"}
+  claims: {accelerators: 0, cpu_millis: 250, memory_mib: 256, volumes: []}
+  isolation: none
+  checks:
+    ready: {kind: http, path: /ready, port: 7100}
+  egress: []
+  secrets: []
+  roles: []
+ingress:
+- {unit: front, part: front, port: 8080, bind: all}
+- {unit: catalog.index, part: catalog.index, port: 7000, bind: all}
+- {unit: catalog.store, part: catalog.store, port: 7100, bind: all}
+requirements: []
+agents: {}
+runtimes:
+  sha256:3333333333333333333333333333333333333333333333333333333333333333:
+    image: registry.example/front
+    name: front
+  sha256:4444444444444444444444444444444444444444444444444444444444444444:
+    image: registry.example/index
+    name: catalog.index
+  sha256:5555555555555555555555555555555555555555555555555555555555555555:
+    image: registry.example/store
+    name: catalog.store
+digest: sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4

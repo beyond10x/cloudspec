@@ -1,0 +1,95 @@
+format: agenticspec-deployment/1
+generator: agenticspec 0.5.0
+architecture:
+  name: search
+  document:
+    format: agenticspec-architecture/1
+    architecture: search
+    summary: The architecture of nested.bundle.yaml written flat, its catalog's parts as parts of its own under the labels the nested ones are written under.
+    parts:
+      front: {block: runtime}
+      user: {block: principal, kind: human}
+      catalog-index: {block: runtime}
+      catalog-store: {block: runtime}
+      catalog-source: {block: tool}
+    links:
+    - {from: user, to: front, carries: query}
+    - {from: front, to: catalog-index, carries: lookup}
+    - {from: catalog-index, to: catalog-store, carries: read}
+    - {from: catalog-index, to: catalog-source, carries: read}
+    border: [front]
+nested: {}
+binding:
+  name: pair
+  document:
+    format: agenticspec-binding/1
+    binding: pair
+    architecture: search
+    target: {isolation: container}
+packing:
+  strategy: units
+  document:
+    units:
+    - {name: front, kind: service, parts: [front], replicas: 2}
+    - {name: catalog-index, kind: service, parts: [catalog-index], replicas: 1}
+    - {name: catalog-store, kind: service, parts: [catalog-store], replicas: 1}
+external:
+- {part: user, kind: human, reach: {name: user}}
+- {part: catalog-source, kind: tool, reach: {name: source}}
+units:
+- name: front
+  kind: service
+  parts: [front]
+  replicas: 2
+  code: {runtime: "sha256:3333333333333333333333333333333333333333333333333333333333333333"}
+  claims: {accelerators: 0, cpu_millis: 200, memory_mib: 128, volumes: []}
+  isolation: none
+  checks:
+    ready: {kind: http, path: /ready, port: 8080}
+  egress:
+  - {name: catalog-index, link: front -> catalog-index carries lookup, to: catalog-index, carries: lookup, unit: catalog-index, transport: http}
+  secrets: []
+  roles: []
+- name: catalog-index
+  kind: service
+  parts: [catalog-index]
+  replicas: 1
+  code: {runtime: "sha256:4444444444444444444444444444444444444444444444444444444444444444"}
+  claims: {accelerators: 0, cpu_millis: 500, memory_mib: 256, volumes: []}
+  isolation: none
+  checks:
+    ready: {kind: http, path: /ready, port: 7000}
+  egress:
+  - {name: catalog-store, link: catalog-index -> catalog-store carries read, to: catalog-store, carries: read, unit: catalog-store, transport: http}
+  - {name: source, link: catalog-index -> catalog-source carries read, to: catalog-source, carries: read, external: true}
+  secrets: []
+  roles: []
+- name: catalog-store
+  kind: service
+  parts: [catalog-store]
+  replicas: 1
+  code: {runtime: "sha256:5555555555555555555555555555555555555555555555555555555555555555"}
+  claims: {accelerators: 0, cpu_millis: 250, memory_mib: 256, volumes: []}
+  isolation: none
+  checks:
+    ready: {kind: http, path: /ready, port: 7100}
+  egress: []
+  secrets: []
+  roles: []
+ingress:
+- {unit: front, part: front, port: 8080, bind: all}
+- {unit: catalog-index, part: catalog-index, port: 7000, bind: all}
+- {unit: catalog-store, part: catalog-store, port: 7100, bind: all}
+requirements: []
+agents: {}
+runtimes:
+  sha256:3333333333333333333333333333333333333333333333333333333333333333:
+    image: registry.example/front
+    name: front
+  sha256:4444444444444444444444444444444444444444444444444444444444444444:
+    image: registry.example/index
+    name: catalog-index
+  sha256:5555555555555555555555555555555555555555555555555555555555555555:
+    image: registry.example/store
+    name: catalog-store
+digest: sha256:d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5
