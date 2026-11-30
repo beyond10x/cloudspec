@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: model
+  namespace: local
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: model
+  annotations:
+    cloudspec/part: model
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7
+    cloudspec/source-path: units.model
+spec:
+  selector:
+    app.kubernetes.io/name: model
+  ports:
+  - port: 8080
+    targetPort: 8080

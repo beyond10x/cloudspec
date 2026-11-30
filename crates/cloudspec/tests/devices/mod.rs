@@ -7,11 +7,16 @@
 //! (`devices.<kind>.resource`, `device_resource_unbound` without one), `generate systemd` refuses
 //! it by the port it does not serve (`port_not_served`, port `devices`) and `generate weft` passes
 //! it through. `architectures/model-gateway-host.yaml` runs a local model runtime `local-models`
-//! beside the hosted provider, each an upstream need of the gateway with its routes.
+//! beside the hosted provider, each an upstream need of the gateway with its routes. `translate
+//! agenticspec` writes a unit's `claims.accelerators` as `devices: [{kind: accelerator, count}]`
+//! on its service (`fixtures/agenticspec/accelerator/`, a model unit, end to end).
 
 use serde_json::Value;
 
-use super::{beside, cloudspec, coverage, entry, fx, scratch};
+use super::{
+    beside, cloudspec, coverage, entry, files, fixtures, fx, generate_with, ok, output, scratch,
+    variant_of, yaml_file, G, T,
+};
 
 const MINIMAL: &str = "architectures/minimal.yaml";
 const HOST: &str = "architectures/model-gateway-host.yaml";
@@ -19,6 +24,9 @@ const TARGET: &str = "architectures/model-gateway.yaml";
 const PROGRAMS: &str = "weft/model-gateway-host.binding.yaml";
 const CONTRACT: &str = "credential_pool.contract.yaml";
 const API_PORTS: &str = "    ports:\n    - 8080\n";
+const ACCELERATOR: &str = "agenticspec/accelerator/accelerator.bundle.yaml";
+const ACCELERATOR_BINDING: &str = "cloudspec/accelerator.binding.yaml";
+const CLAIMED: &str = "units.model.claims.accelerators";
 
 /// `cloudspec check --json` on one file: the exit code and its one report.
 fn check(file: &str) -> (Option<i32>, Value) {
@@ -509,5 +517,100 @@ fn generate_weft_maps_the_host_variant_with_its_device_passed_through() {
             "parts.local-models.command"
         )["source"],
         "binding"
+    );
+}
+
+#[test]
+fn a_unit_that_claims_accelerators_translates_to_a_service_asking_for_accelerator_devices() {
+    for (n, bundle) in [
+        (1, fx(ACCELERATOR)),
+        (
+            3,
+            variant_of(
+                ACCELERATOR,
+                "bundle-3",
+                "accelerators: 1",
+                "accelerators: 3",
+            ),
+        ),
+    ] {
+        let dir = scratch(&format!("accelerators-{n}"));
+        let out = dir.join("accelerator.yaml");
+        ok(&[
+            "translate",
+            "agenticspec",
+            "--from",
+            &bundle,
+            "--out",
+            out.to_str().unwrap(),
+        ]);
+        let arch = yaml_file(&out);
+        let model = &arch["parts"]["model"];
+        assert_eq!(model["kind"].as_str(), Some("service"), "{model:?}");
+        assert_eq!(
+            model["devices"],
+            yaml_value(&format!("[{{kind: accelerator, count: {n}}}]")),
+            "{model:?}"
+        );
+        let cov = coverage(&dir.join("accelerator.coverage.json"));
+        let e = entry(&cov, T, CLAIMED);
+        assert_eq!(e["status"], "mapped", "{e:#}");
+        assert_eq!(e["to"], "parts.model.devices", "{e:#}");
+        assert!(e.get("reason").is_none(), "{e:#}");
+        let (code, r) = check(out.to_str().unwrap());
+        assert_eq!(violations(&r), Vec::<(String, String)>::new(), "{r:#}");
+        assert_eq!(code, Some(0), "{r:#}");
+        if n == 1 {
+            assert_eq!(
+                files(&dir),
+                files(&fixtures().join("cloudspec/accelerator")),
+                "the golden translation"
+            );
+        }
+    }
+}
+
+#[test]
+fn generate_kubernetes_of_a_model_unit_requests_its_accelerator_as_a_resource_limit() {
+    let (run, out) = generate_with(
+        &fx(ACCELERATOR),
+        "accelerator-kubernetes",
+        &["--binding", &fx(ACCELERATOR_BINDING)],
+    );
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let cov = coverage(&beside(&out));
+    assert_eq!(entry(&cov, T, CLAIMED)["status"], "mapped");
+    let e = entry(&cov, G, "parts.model.devices[0]");
+    assert_eq!(e["status"], "mapped", "{e:#}");
+    assert_eq!(e["to"], "resources.limits.example.com/accelerator", "{e:#}");
+    assert_eq!(
+        entry(&cov, G, "binding.devices.accelerator")["status"],
+        "mapped"
+    );
+    let workloads: Vec<serde_norway::Value> = std::fs::read_dir(&out)
+        .unwrap()
+        .map(|f| f.unwrap().path())
+        .filter(|p| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("deployment-"))
+        })
+        .map(|p| yaml_file(&p))
+        .collect();
+    assert_eq!(workloads.len(), 1, "one workload");
+    let limits = &workloads[0]["spec"]["template"]["spec"]["containers"][0]["resources"]["limits"];
+    assert_eq!(
+        limits["example.com/accelerator"].as_str(),
+        Some("1"),
+        "{limits:?}"
+    );
+    assert_eq!(
+        output(&out),
+        output(&fixtures().join("kubernetes/accelerator")),
+        "the golden manifests"
     );
 }

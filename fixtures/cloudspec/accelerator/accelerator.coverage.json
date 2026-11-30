@@ -1,0 +1,163 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate agenticspec",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "agenticspec-deployment/1",
+        "digest": "sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7"
+      },
+      "counts": {
+        "mapped": 25,
+        "mapped_with_loss": 1,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "binding.name",
+          "status": "mapped",
+          "to": "parts.local",
+          "note": "the bundle declares no scope; its one scope (one namespace) takes the binding's name"
+        },
+        {
+          "object": "ingress[0]",
+          "status": "mapped",
+          "to": "parts.model.ports",
+          "note": "served on every address: a Service port"
+        },
+        {
+          "object": "units.model",
+          "status": "mapped",
+          "to": "parts.model",
+          "note": "a unit of kind core: a workload of kind service"
+        },
+        {
+          "object": "units.model.code.runtime",
+          "status": "mapped",
+          "to": "parts.model.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime; the tag from the runtime's `tag` field"
+        },
+        {
+          "object": "units.model.claims",
+          "status": "mapped",
+          "to": "parts.model.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.model.claims.accelerators",
+          "status": "mapped",
+          "to": "parts.model.devices",
+          "note": "1 accelerator device(s) of its node, kind accelerator"
+        },
+        {
+          "object": "units.model.isolation",
+          "status": "mapped",
+          "to": "parts.model.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.model.checks.ready",
+          "status": "mapped",
+          "to": "parts.model.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.model.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.model.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.model.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "architecture.document.parts.model",
+          "status": "mapped",
+          "to": "parts.model",
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
+        },
+        {
+          "object": "architecture.document.border",
+          "status": "mapped",
+          "to": "border",
+          "note": ""
+        },
+        {
+          "object": "architecture.name",
+          "status": "mapped",
+          "to": "architecture",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.summary",
+          "status": "mapped",
+          "to": "summary",
+          "note": ""
+        },
+        {
+          "object": "packing",
+          "status": "mapped",
+          "note": "units and external parts, read through units[], external and the parts"
+        },
+        {
+          "object": "binding.document.target.isolation",
+          "status": "mapped",
+          "note": "what the target gives; each unit's isolation (what its parts need) is checked against it"
+        },
+        {
+          "object": "binding.document.target.images",
+          "status": "mapped",
+          "note": "where the target pulls images from: a target fact, not in the architecture; read by generate kubernetes"
+        },
+        {
+          "object": "binding.document.claims",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.parts",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.packing",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "runtimes.sha256:7777777777777777777777777777777777777777777777777777777777777777",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "contract",
+          "status": "mapped_with_loss",
+          "note": "ports, protocols and invariants of the contract have no construct in this slice"
+        },
+        {
+          "object": "requirements",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "nested",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "agents",
+          "status": "mapped",
+          "note": "none declared"
+        }
+      ]
+    }
+  ]
+}

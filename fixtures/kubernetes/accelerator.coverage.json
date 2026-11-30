@@ -1,0 +1,275 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "translate agenticspec",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "agenticspec-deployment/1",
+        "digest": "sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7"
+      },
+      "counts": {
+        "mapped": 25,
+        "mapped_with_loss": 1,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "binding.name",
+          "status": "mapped",
+          "to": "parts.local",
+          "note": "the bundle declares no scope; its one scope (one namespace) takes the binding's name"
+        },
+        {
+          "object": "ingress[0]",
+          "status": "mapped",
+          "to": "parts.model.ports",
+          "note": "served on every address: a Service port"
+        },
+        {
+          "object": "units.model",
+          "status": "mapped",
+          "to": "parts.model",
+          "note": "a unit of kind core: a workload of kind service"
+        },
+        {
+          "object": "units.model.code.runtime",
+          "status": "mapped",
+          "to": "parts.model.image",
+          "note": "image name from runtimes.<digest>.image, digest from code.runtime; the tag from the runtime's `tag` field"
+        },
+        {
+          "object": "units.model.claims",
+          "status": "mapped",
+          "to": "parts.model.claims",
+          "note": "cpu and memory"
+        },
+        {
+          "object": "units.model.claims.accelerators",
+          "status": "mapped",
+          "to": "parts.model.devices",
+          "note": "1 accelerator device(s) of its node, kind accelerator"
+        },
+        {
+          "object": "units.model.isolation",
+          "status": "mapped",
+          "to": "parts.model.isolation",
+          "note": "the least level the unit's parts need (none); the target gives container"
+        },
+        {
+          "object": "units.model.checks.ready",
+          "status": "mapped",
+          "to": "parts.model.checks.ready",
+          "note": "probe target: the check's own port"
+        },
+        {
+          "object": "units.model.secrets",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.model.egress",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "units.model.roles",
+          "status": "mapped",
+          "note": "none declared; nothing granted"
+        },
+        {
+          "object": "architecture.document.parts.model",
+          "status": "mapped",
+          "to": "parts.model",
+          "note": "the part its unit is named after: a workload",
+          "placement": "kept"
+        },
+        {
+          "object": "architecture.document.border",
+          "status": "mapped",
+          "to": "border",
+          "note": ""
+        },
+        {
+          "object": "architecture.name",
+          "status": "mapped",
+          "to": "architecture",
+          "note": ""
+        },
+        {
+          "object": "architecture.document.summary",
+          "status": "mapped",
+          "to": "summary",
+          "note": ""
+        },
+        {
+          "object": "packing",
+          "status": "mapped",
+          "note": "units and external parts, read through units[], external and the parts"
+        },
+        {
+          "object": "binding.document.target.isolation",
+          "status": "mapped",
+          "note": "what the target gives; each unit's isolation (what its parts need) is checked against it"
+        },
+        {
+          "object": "binding.document.target.images",
+          "status": "mapped",
+          "note": "where the target pulls images from: a target fact, not in the architecture; read by generate kubernetes"
+        },
+        {
+          "object": "binding.document.claims",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.parts",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.packing",
+          "status": "mapped",
+          "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "runtimes.sha256:7777777777777777777777777777777777777777777777777777777777777777",
+          "status": "mapped",
+          "note": "the image of the units whose code names this digest"
+        },
+        {
+          "object": "contract",
+          "status": "mapped_with_loss",
+          "note": "ports, protocols and invariants of the contract have no construct in this slice"
+        },
+        {
+          "object": "requirements",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "nested",
+          "status": "mapped",
+          "note": "none declared"
+        },
+        {
+          "object": "agents",
+          "status": "mapped",
+          "note": "none declared"
+        }
+      ]
+    },
+    {
+      "step": "generate kubernetes",
+      "status": "mapped",
+      "source": {
+        "format": "cloudspec-architecture/2",
+        "digest": "sha256:30f2463120a95025deffa97c68bacb42cb97ba391e7d00077b0f000d6a4554ed"
+      },
+      "counts": {
+        "mapped": 17,
+        "mapped_with_loss": 0,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "binding.document.target.images",
+          "status": "mapped",
+          "to": "containers[].imagePullPolicy",
+          "note": "decided by the binding's target.images (local): local images are never pulled, registry images get no field"
+        },
+        {
+          "object": "binding.devices.accelerator",
+          "status": "mapped",
+          "note": "the resource of accelerator devices, for model"
+        },
+        {
+          "object": "parts.local",
+          "status": "mapped",
+          "to": "Namespace local",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.model",
+          "status": "mapped",
+          "to": "Deployment local/model",
+          "note": "a service"
+        },
+        {
+          "object": "parts.model.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.model.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "local images: name:tag, the tag from the image reference; the digest kept in cloudspec/image-digest"
+        },
+        {
+          "object": "parts.model.ports",
+          "status": "mapped",
+          "to": "containerPort and Service model",
+          "note": ""
+        },
+        {
+          "object": "parts.model.devices[0]",
+          "status": "mapped",
+          "to": "resources.limits.example.com/accelerator",
+          "note": "1 accelerator device(s), the resource the binding names (devices.accelerator.resource)"
+        },
+        {
+          "object": "parts.model.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.model.checks.ready",
+          "status": "mapped",
+          "to": "readinessProbe",
+          "note": ""
+        },
+        {
+          "object": "parts.model.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.model.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.model.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "border.model",
+          "status": "mapped",
+          "to": "Service model",
+          "note": ""
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.local.network",
+          "status": "mapped",
+          "to": "NetworkPolicy local/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.model.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy local/allow-model ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        }
+      ]
+    }
+  ]
+}

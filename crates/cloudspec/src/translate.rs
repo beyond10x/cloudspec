@@ -30,8 +30,11 @@
 //! a check's own `port`; an `address` on a part is never read as a port. An egress entry keeps
 //! `named`, `unresolved` and its `address`; `network: isolated` on a unit, or on one of its parts
 //! in the binding or the architecture, marks the unit's workload. Everything else is listed in the
-//! coverage report as mapped with loss or refused by name; a unit's `claims.accelerators` above 0
-//! as not expressed, the workload written with its other claims (`story:coverage-not-expressed`).
+//! coverage report as mapped with loss or refused by name. A unit's `claims.accelerators` above 0
+//! maps onto its workload's `devices` as `[{kind: accelerator, count}]` when the workload is a
+//! service; on an agent or a frontend, which hold no devices, it is listed as not expressed with
+//! a reason naming the kind, the workload written with its other claims
+//! (`story:coverage-not-expressed`).
 //!
 //! A unit with static code (`code: {kind: static, archive, digest}`) and a role whose `to` is
 //! frontend is a `frontend` workload: package `web_bundle`, its one ingress entry as `route`, its
@@ -2216,10 +2219,21 @@ fn workload(
     let accelerators = at(u, &["claims", "accelerators"])
         .and_then(Value::as_u64)
         .unwrap_or(0);
-    if accelerators > 0 {
+    // Only a service or a process asks for devices (docs/layers/workloads.md § Devices).
+    if accelerators > 0 && wkind == "service" {
+        let mut d = Mapping::new();
+        d.insert(s("kind"), s("accelerator"));
+        d.insert(s("count"), n(accelerators));
+        w.insert(s("devices"), list(vec![Value::Mapping(d)]));
+        step.mapped(
+            &format!("{cp}.accelerators"),
+            &format!("parts.{un}.devices"),
+            &format!("{accelerators} accelerator device(s) of its node, kind accelerator"),
+        );
+    } else if accelerators > 0 {
         step.not_expressed(
             &format!("{cp}.accelerators"),
-            "this translator writes no accelerator claim yet",
+            &format!("a workload of kind {wkind} holds no devices; only a service or a process asks for them"),
             None,
             &format!("{accelerators} accelerators: left out, the workload written with its cpu and memory claims"),
         );

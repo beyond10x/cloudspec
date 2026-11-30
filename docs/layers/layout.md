@@ -174,7 +174,8 @@ work on either side (`vision.md` § 15).
   `generated_with_refusal`, a column of its own in the panel "Coverage by layer"
   ([Rendering by layer](rendering.md)). A translator lists an object as `not_expressed` only
   when what it writes stays true without the object (`translate agenticspec`: a unit's
-  `claims.accelerators`, the workload written with its other claims); one it would have to write
+  `claims.accelerators` on an agent or a frontend, kinds that hold no devices, the workload
+  written with its other claims); one it would have to write
   as something else (a plain job unit, a schedule on a unit that is no agent) stays refused, and
   so does a kind `translate kubernetes` does not know (`foreign`). A refused entry of rule
   `port_not_served` names the runtime port in `port` (§ Derived runtime ports). An entry whose `object` is a

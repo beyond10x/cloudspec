@@ -267,6 +267,10 @@ The architecture names a device by its kind alone. The name a cluster schedules 
 the target and is the binding's: `devices: {<kind>: {resource: <name>}}`, as
 `devices: {gpu: {resource: example.com/gpu}}`.
 
+`translate agenticspec` writes a unit's `claims.accelerators` above 0 as
+`devices: [{kind: accelerator, count: <n>}]` on the service it becomes; on an agent or a frontend
+the claim is not expressed ([Layout](layout.md)).
+
 | target | a `devices` entry |
 |---|---|
 | Kubernetes | a resource limit of the container, `resources.limits.<resource>: <count>`, the resource the binding names for its kind; refused without one (`device_resource_unbound`). `memory` and `optional` are a loss: a pod spec counts devices of a resource, and a pod with the limit waits for a node that has the device. A process is refused as a whole (`process_no_kubernetes_form`) |

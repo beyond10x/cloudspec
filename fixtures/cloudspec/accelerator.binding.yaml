@@ -1,0 +1,4 @@
+binding: local
+architecture: inference
+devices:
+  accelerator: {resource: example.com/accelerator}
