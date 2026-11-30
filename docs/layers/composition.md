@@ -115,6 +115,80 @@ gateway; `architectures/model-gateway-host.yaml` the same with host processes, a
 the gateway's `provides` on it and a local model runtime inside the group.
 `architectures/broken/group_via_unknown.yaml` and `group_via_contract.yaml` are the broken architectures of the two rules.
 
+## Addresses of contract ports
+
+The parts of an architecture share one network, the private network of its formation
+(`cloud.architecture.Formation.internal_domain`, runtime port `network`). Every part on it has
+its internal name (`cloud.architecture.Component.internal_name`), and a link is what lets a
+caller resolve and reach it: no link, no reach. The network spans every scope of the
+architecture; a scope is an ownership boundary, not a network.
+
+```yaml
+gateway:
+  kind: service
+  ports:
+  - {name: models, direction: in, kind: session, contract: model_endpoint/1, tcp: 8080}
+  - {name: pool, direction: out, kind: use, contract: credential_pool/1}
+links:
+- {from: gateway, to: pool, carries: credential_pool/1, from_port: pool, to_port: sessions}
+```
+
+- **The address of an in port** of kind `session` or `command` is the part's internal name and
+  the port's number: its `published` number, else its `tcp` (`cloud.workloads.ServedPort`,
+  [Published ports](workloads.md#published-ports)). On an `ess_system` the number is the port
+  the runtime the binding gives it serves (`ess_runtime.<part>.port`), and the port takes no
+  `tcp` of its own. Each target writes the internal name its own way; the form is `host:port`
+  everywhere.
+- **A linked caller** gets the address of the port its link reaches as one variable,
+  `<PORT>_ADDRESS=<host>:<port>`, `PORT` the link's `from_port` (`cloud.architecture.Link.from_port`)
+  upper-cased with `-` as `_`: above, `POOL_ADDRESS`. A link to a group reaches the port its
+  `via` names (§ Groups that provide a contract). A link with no `from_port` gives no variable.
+- **An out port linked to an external part** is carried by the egress rule of that part's
+  reach, the rule an egress entry `{to: <part>}` writes ([`reach_pods_form`](../cli.md#rule-reach_pods_form),
+  the binding's `network.addresses`). Its address is the one the architecture writes: `reach.address`
+  when it is `host:port`, else its host and the link's numeric `to_port`; a CIDR, pods or no reach
+  give no address.
+
+`generate kubernetes` writes the host of an internal name as `<part>.<scope>.svc`, the part's
+Service in the namespace of its scope:
+
+- A contract in port of a service or an agent with a number is a containerPort and a Service port
+  named after the port, `port` the number callers name and `targetPort` the one it is served on;
+  its coverage entry `parts.<part>.ports[<i>]` names its address. One of kind `session`, `command`
+  or `public_channel` without a number is refused on its port, `contract_port_unnumbered`; an
+  `event` port is read from its stream and has no address.
+- An `ess_system`'s in ports are served by its runtime on `ess_runtime.<part>.port`, each entry
+  naming its address; a number on one is refused, `ess_port_number`. A link to the part is allowed
+  on that port, not on every port of the unit.
+- A contract in port is open to any source only when its part is on the border; any other is
+  reached by the peers of its links alone (default deny), and its coverage entry says so.
+- A service or an agent gets `<PORT>_ADDRESS` as an `env[].value` for each link that names its
+  out port, after the variables the generator writes itself and before the part's own `environment`,
+  each named in the coverage entry of its out port. An out port whose name makes no variable
+  name (`[A-Z_][A-Z0-9_]*`), one that gives the name of an earlier out port, and one carried by
+  two links are refused on that port, `address_variable_form`; a variable of that name the part
+  declares, or the binding's programs give it, is refused as one the generator writes itself,
+  `environment_reserved`. A link to a part that runs `per` a scope, to a port with no number, or
+  to an external part with no single host gives no variable, with loss. `check kubernetes
+  --declared` reads no text variable, so it holds the set as written; the Service of the far
+  part is an object the architecture needs.
+- A link that names an out port of a unit to an external part is that unit's egress entry
+  `{to: <part>}`: a rule to the part's reach, written once when the unit has that entry, its
+  coverage entry `links[<i>].network`; `check kubernetes --declared` holds it as declared. A link
+  that names no out port keeps its form: an egress entry of the source decides.
+
+`architectures/model-gateway.yaml` with the binding `fixtures/ess/model-gateway.binding.yaml`
+gives the gateway `POOL_ADDRESS=pool.platform.svc:8080` (the port the pool's runtime serves) and
+`LOCAL_ADDRESS=local-models.platform.svc:8080`; its hosted provider has no reach, so
+`HOSTED_ADDRESS` is lost by name (golden `fixtures/kubernetes/model-gateway`).
+
+`generate weft` serves no contract port yet and refuses each by name, `weft_network_unsupported`
+([§ 11](translation.md#11-weft-submission)), named with what it would be on the formation's
+network, the host being the part's internal name: an in port with its address `<part>:<n>`, or
+`no number`; an out port a link names with the variable its caller would get,
+`<PORT>_ADDRESS=<part>:<n>`, or why it has none; an out port linked to an external part with the
+egress to its reach; any other out port with its direction.
+
 ## Tiers
 
 An architecture may order its parts in logical **tiers**, top first, such as edge, application,

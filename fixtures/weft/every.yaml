@@ -43,6 +43,7 @@ parts:
     - 8080
     - {name: sock, unix: /run/api/api.sock, activation: none}
     - {name: store, direction: out, kind: use, contract: store-api/1, required: false}
+    - {name: orders, direction: in, kind: command, contract: orders/1, tcp: 9100}
     volumes:
     - {host_path: /srv/api, mount: same, mode: ro}
     egress:
@@ -62,6 +63,9 @@ parts:
     kind: agent
     shape: job
     in: shop
+    ports:
+    - {name: orders, direction: out, kind: use, contract: orders/1}
+    - {name: pay, direction: out, kind: need, contract: model_endpoint/1}
   web:
     kind: frontend
     in: shop
@@ -246,6 +250,15 @@ links:
   carries: logs
   protocol: http
   data: push
+- from: helper
+  to: api
+  carries: orders/1
+  from_port: orders
+  to_port: orders
+- from: helper
+  to: payments
+  carries: payments
+  from_port: pay
 border:
 - api
 - payments

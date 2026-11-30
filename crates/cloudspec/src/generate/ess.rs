@@ -191,6 +191,36 @@ pub(super) fn lower(
         );
         ok = false;
     }
+    // story:contract-port-addresses: the runtime serves every in port on its own port, the
+    // address of each on the network of the architecture; a number on an in port names another.
+    for (i, x) in seq(p.get("ports")).iter().enumerate() {
+        if str_at(x, &["direction"]) != Some("in") {
+            continue;
+        }
+        let name = str_at(x, &["name"]).unwrap_or("?");
+        let contract = str_at(x, &["contract"]).unwrap_or("?");
+        let obj = format!("{pp}.ports[{i}]");
+        let numbered = ["tcp", "port", "published", "udp", "tcp_udp", "udp_range"]
+            .iter()
+            .any(|k| x.get(*k).is_some());
+        if numbered {
+            step.refuse(
+                &obj,
+                "ess_port_number",
+                &format!("in port {name} of ess_system workload {pn} names a number: the runtime serves every in port on the port the binding gives it ({bp}.port), so an in port names none"),
+            );
+            ok = false;
+        } else if let Some(q) = port {
+            step.mapped(
+                &obj,
+                &format!("containerPort {q}"),
+                &format!(
+                    "contract in port {name} ({contract}): address {}:{q} on the network of the architecture, served by the runtime ({bp}.port)",
+                    super::service_host(pn, ns)
+                ),
+            );
+        }
+    }
     let sys = system_files(step, &pp, pn, p, b, &bp, base);
     ok &= sys.is_some();
     let caller = trusted_caller(step, pn, p, b, &bp, ns);

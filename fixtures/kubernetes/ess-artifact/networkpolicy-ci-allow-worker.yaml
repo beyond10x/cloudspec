@@ -22,6 +22,9 @@ spec:
     - podSelector:
         matchLabels:
           app.kubernetes.io/name: pool
+    ports:
+    - protocol: TCP
+      port: 8080
   - to:
     - podSelector:
         matchLabels:

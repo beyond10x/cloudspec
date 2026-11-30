@@ -138,6 +138,10 @@
           "field": "ports"
         },
         {
+          "part": "helper",
+          "field": "ports"
+        },
+        {
           "part": "daemon",
           "field": "ports"
         },
@@ -367,6 +371,14 @@
         {
           "part": "daemon",
           "field": "links[2].to"
+        },
+        {
+          "part": "helper",
+          "field": "links[5].to"
+        },
+        {
+          "part": "helper",
+          "field": "links[6].to"
         }
       ]
     }

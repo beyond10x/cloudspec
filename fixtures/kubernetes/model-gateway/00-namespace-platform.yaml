@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: platform
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: platform
+  annotations:
+    cloudspec/part: platform
+    cloudspec/source-format: cloudspec-architecture/2
+    cloudspec/source-digest: sha256:09bea24fb3ce5e0278d2edef124e1fa7c04d07a40e3f5dda11b0a7eecb79a947
+    cloudspec/source-path: parts.platform

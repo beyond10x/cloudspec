@@ -131,6 +131,7 @@ The composition and above:
 
 - [9. Composition, groups and journeys](layers/composition.md): [Groups](layers/composition.md#groups),
   [Groups that provide a contract](layers/composition.md#groups-that-provide-a-contract),
+  [Addresses of contract ports](layers/composition.md#addresses-of-contract-ports),
   [Tiers](layers/composition.md#tiers),
   [Journeys and single points of failure](layers/composition.md#journeys-and-single-points-of-failure),
   [Telemetry](layers/composition.md#telemetry).

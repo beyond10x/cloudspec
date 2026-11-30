@@ -1,0 +1,61 @@
+type: ess-scenario/6
+domain: cloud.architecture
+scenario: architecture-link-names-the-out-port-of-its-caller
+summary: A link that names the caller's out port (from_port) beside the target's in port is added, and the formation's links show that out port, which names the address variable a target gives the caller.
+arrange:
+  - instance: scope
+    entity: cloud.scope.Scope
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000a1
+      fields: {name: shop, platform: false}
+      state: Open
+  - instance: formation
+    entity: cloud.architecture.Formation
+    setup:
+      identity: 00000000-0000-4000-8000-0000000000f1
+      fields:
+        scope_id: 00000000-0000-4000-8000-0000000000a1
+        name: tools
+        internal_domain: tools.internal
+        quota_slice: []
+        zones: []
+        parity: []
+        journeys: []
+      state: Active
+  - instance: gateway
+    entity: cloud.architecture.Component
+    setup:
+      identity: 00000000-0000-4000-8000-000000000c01
+      fields:
+        formation_id: 00000000-0000-4000-8000-0000000000f1
+        name: gateway
+        internal_name: gateway.tools.internal
+        on_border: false
+      state: Declared
+  - instance: pool
+    entity: cloud.architecture.Component
+    setup:
+      identity: 00000000-0000-4000-8000-000000000c02
+      fields:
+        formation_id: 00000000-0000-4000-8000-0000000000f1
+        name: pool
+        internal_name: pool.tools.internal
+        on_border: false
+      state: Declared
+timeline:
+  - at: 2026-11-30T09:00:00Z
+    command: cloud.architecture.AddLink
+    actor: cloud.actors.Client
+    caller: {principal_id: 00000000-0000-4000-8000-0000000000b9, scope_id: {$instance: scope}}
+    input:
+      formation_id: {$instance: formation}
+      scope_id: {$instance: scope}
+      caller_component_id: {$instance: gateway}
+      target_component_id: {$instance: pool}
+      from_port: pool
+      to_port: sessions
+    outcome: added
+assert:
+  - view: cloud.architecture.FormationLinks
+    params: {formation_id: {$instance: formation}}
+    contains: {caller_name: gateway, target_name: pool, from_port: pool, to_port: sessions}
