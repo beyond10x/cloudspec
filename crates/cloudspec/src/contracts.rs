@@ -15,11 +15,11 @@
 //! object the caller header holds (each named once) and its form, what the secret header holds,
 //! the answer to a call without both (a 4xx status) and what the proxy in front of the player
 //! does with both headers. The header names are the binding's. `events` the delivery of
-//! published events to one consumer on loopback, `{request, body: {members, form}, success,
-//! retry, delivery, state}`: how each event is sent, the members of the one JSON object of its
-//! body (each named once) and its form, what counts as success, what is retried and in what
-//! order, the delivery promise, and what delivery needs of the state. The URL and the events are
-//! the binding's. `state` the durable state a player keeps, `{directory, one_runtime, components}`,
+//! published events to consumers on loopback, `{request, body: {members, form}, success,
+//! retry, delivery, state, consumers?}`: how each event is sent, the members of the one JSON
+//! object of its body (each named once) and its form, what counts as success, what is retried
+//! and in what order, the delivery promise, what delivery needs of the state, and how each of
+//! several consumers is delivered to (optional). The URLs and the events are the binding's. `state` the durable state a player keeps, `{directory, one_runtime, components}`,
 //! each a sentence: what it keeps in the state directory it is given, that one player holds one
 //! directory, and who decides which components are durable. The directory is the deployment's.
 
@@ -53,7 +53,15 @@ const FIELDS: [&str; 12] = [
 const TRUSTED_CALLER: [&str; 4] = ["caller", "secret", "refusal", "proxy"];
 const CALLER: [&str; 3] = ["required", "optional", "form"];
 const REFUSAL: [&str; 2] = ["status", "summary"];
-const EVENTS: [&str; 6] = ["request", "body", "success", "retry", "delivery", "state"];
+const EVENTS: [&str; 7] = [
+    "request",
+    "body",
+    "success",
+    "retry",
+    "delivery",
+    "state",
+    "consumers",
+];
 const BODY: [&str; 2] = ["members", "form"];
 const STATE: [&str; 3] = ["directory", "one_runtime", "components"];
 /// The checks a contract's `probes` may name: liveness, readiness, startup.
@@ -264,7 +272,7 @@ impl Form {
     }
 
     /// The delivery of published events: `{request, body: {members, form}, success, retry,
-    /// delivery, state}`. The members of the body when the field is given.
+    /// delivery, state, consumers?}`. The members of the body when the field is given.
     fn events(&mut self, v: Option<&Value>) -> Option<Vec<String>> {
         let v = v?;
         if v.as_mapping().is_none() {
@@ -301,6 +309,9 @@ impl Form {
         }
         for k in ["request", "success", "retry", "delivery", "state"] {
             self.sentence(&format!("events.{k}"), v.get(k));
+        }
+        if let Some(c) = v.get("consumers") {
+            self.sentence("events.consumers", Some(c));
         }
         Some(members)
     }

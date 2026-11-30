@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: ci
     cloudspec/source-format: cloudspec-architecture/2
-    cloudspec/source-digest: sha256:1ab83cda6b1cc182b70848bd75315c497848d09150a4740b07bc7d62ac2734be
+    cloudspec/source-digest: sha256:87c55d9bb676dbd35ebd4c1011266a5a2aad3bdf605fed2d735b7050594ea069
     cloudspec/source-path: parts.ci
 spec:
   podSelector: {}
