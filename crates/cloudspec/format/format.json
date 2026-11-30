@@ -732,7 +732,7 @@
             },
             "environment": {
               "from": "cloud.workloads.Workload.environment",
-              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue); the runtime serves the one key granted to the variable (cloud.secrets.SecretGrant.key)",
+              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue); the runtime serves the one key granted to the variable (cloud.secrets.SecretGrant.key, its event cloud.secrets.SecretGranted.key)",
               "ports_note": "a text value needs nothing; a value from a secret needs secret-store",
               "value_needs": {
                 "secret": {
@@ -854,7 +854,7 @@
             },
             "secrets": {
               "from": "cloud.secrets.Secret.name",
-              "note": "every key of the secret at start, by name, never a value; the runtime serves each key as one grant of that one key (cloud.secrets.SecretGrant.key) to one variable or file",
+              "note": "every key of the secret at start, by name, never a value; the runtime serves each key as one grant of that one key (cloud.secrets.SecretGrant.key, its event cloud.secrets.SecretGranted.key) to one variable or file; a version holds at most 64 keys and 983040 bytes of values together (cloud.secrets.AddSecretVersion too-many-keys, values-too-large)",
               "needs": [
                 "secret-store"
               ]
@@ -1125,7 +1125,7 @@
             },
             "secrets": {
               "from": "cloud.secrets.Secret.name",
-              "note": "every key of the secret at start, by name, never a value; the runtime serves each key as one grant of that one key (cloud.secrets.SecretGrant.key) to one variable or file",
+              "note": "every key of the secret at start, by name, never a value; the runtime serves each key as one grant of that one key (cloud.secrets.SecretGrant.key, its event cloud.secrets.SecretGranted.key) to one variable or file; a version holds at most 64 keys and 983040 bytes of values together (cloud.secrets.AddSecretVersion too-many-keys, values-too-large)",
               "needs": [
                 "secret-store"
               ]
@@ -1196,7 +1196,7 @@
             },
             "environment": {
               "from": "cloud.workloads.Workload.environment",
-              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue); the runtime serves the one key granted to the variable (cloud.secrets.SecretGrant.key)",
+              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue); the runtime serves the one key granted to the variable (cloud.secrets.SecretGrant.key, its event cloud.secrets.SecretGranted.key)",
               "ports_note": "a text value needs nothing; a value from a secret needs secret-store",
               "value_needs": {
                 "secret": {
@@ -1312,7 +1312,7 @@
             },
             "secrets": {
               "from": "cloud.secrets.Secret.name",
-              "note": "every key of the secret at start, by name, never a value; the runtime serves each key as one grant of that one key (cloud.secrets.SecretGrant.key) to one variable or file",
+              "note": "every key of the secret at start, by name, never a value; the runtime serves each key as one grant of that one key (cloud.secrets.SecretGrant.key, its event cloud.secrets.SecretGranted.key) to one variable or file; a version holds at most 64 keys and 983040 bytes of values together (cloud.secrets.AddSecretVersion too-many-keys, values-too-large)",
               "needs": [
                 "secret-store"
               ]
@@ -1447,7 +1447,7 @@
             },
             "environment": {
               "from": "cloud.workloads.Workload.environment",
-              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue); the runtime serves the one key granted to the variable (cloud.secrets.SecretGrant.key)",
+              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue); the runtime serves the one key granted to the variable (cloud.secrets.SecretGrant.key, its event cloud.secrets.SecretGranted.key)",
               "ports_note": "a text value needs nothing; a value from a secret needs secret-store",
               "value_needs": {
                 "secret": {
@@ -1584,7 +1584,7 @@
             },
             "secrets": {
               "from": "cloud.secrets.Secret.name",
-              "note": "every key of the secret at start, by name, never a value; the runtime serves each key as one grant of that one key (cloud.secrets.SecretGrant.key) to one variable or file",
+              "note": "every key of the secret at start, by name, never a value; the runtime serves each key as one grant of that one key (cloud.secrets.SecretGrant.key, its event cloud.secrets.SecretGranted.key) to one variable or file; a version holds at most 64 keys and 983040 bytes of values together (cloud.secrets.AddSecretVersion too-many-keys, values-too-large)",
               "needs": [
                 "secret-store"
               ]

@@ -278,7 +278,7 @@ pub const TABLE: [Row; 87] = [
         runs: Runs::Yes("cloud.workloads.Process.command"),
     },
     Row {
-        what: "a variable of a host process's environment from a secret: a grant of the secret to the part (grants), the variable its target, which the runtime writes at each start into a file of its own, mode 0600, read after every environment file and removed when the process ends",
+        what: "a variable of a host process's environment from a secret: a grant of the secret to the part (grants), its key the variable's name and the variable its target, which the runtime writes at each start into a file of its own, mode 0600, read after every environment file and removed when the process ends",
         runs: Runs::Yes("cloud.secrets.SecretGrant mode EnvVar"),
     },
     Row {
@@ -452,7 +452,7 @@ pub const TABLE: [Row; 87] = [
         runs: Runs::No("weft_secret_variable_unsupported"),
     },
     Row {
-        what: "a variable of a host process's environment from one key of a secret: the runtime must serve that one key granted to the variable (cloud.secrets.SecretGrant key), and weft's secret holds one value, which the grant delivers whole",
+        what: "a variable of a host process's environment from one key of a secret: the grant names that key (cloud.secrets.SecretGrant key), which the runtime must serve to the variable, and weft's secret holds one value, which the grant delivers whole",
         runs: Runs::Loss,
     },
     Row {

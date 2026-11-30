@@ -68,12 +68,13 @@ secrets. Its units are in `fixtures/systemd/host-secrets/build-node/`.
 On weft the port `secret-store` is served by the runtime's own secret store. The operator enters
 a value under the secret's name, and the runtime delivers it to the parts it is granted to; no
 value is written into the submission. Each variable of a host process from a secret becomes one
-grant on its part in the submission, `{secret, mode: EnvVar, target, pin: Latest}`: the secret
-by its name, the variable as the target, the latest version. The variable leaves the part's
+grant on its part in the submission, `{secret, key, mode: EnvVar, target, pin: Latest}`: the
+secret by its name, the key the variable names (the variable's name when it names none), the
+variable as the target, the latest version. The variable leaves the part's
 `environment`. When the process starts, the runtime writes the value into a file of its own,
 mode 0600, read after every environment file of the part, and removes the file when the process
 ends ([Programs](layers/hosts.md#programs)). weft's secret holds one value, so a variable that
-names a `key` maps with loss: the grant delivers the whole value. A secret file and an entry of
+names a `key` maps with loss: the grant names the key, and weft delivers the whole value. A secret file and an entry of
 `secrets` have no form on weft, and a process that has either is refused as a whole. What the
 runtime must serve to take them is the block's grant: one key of a secret granted to one
 variable or file (`cloud.secrets.SecretGrant.key`), one grant per key.
@@ -116,13 +117,22 @@ key the platform grants (§ A member's secret). `AddSecretVersion` refuses, by n
 | `keys-values-mismatch` | a number of keys other than the number of values |
 | `key-not-admitted` | a key outside the form of `secret_key_form` |
 | `key-twice` | a key named twice |
-| `empty-value`, `value-too-large` | an empty value, or one over 65536 bytes, under any key; the size holds each value, not their sum |
+| `empty-value`, `value-too-large` | an empty value, or one over 65536 bytes, under any key |
+| `too-many-keys` | more than 64 keys |
+| `values-too-large` | values over 983040 bytes (960 KiB) together |
 | `granted-key-missing` | a value without a key that an active grant following `latest` delivers |
+
+The two bounds keep a version within one secret object of its target. The smallest such object
+is 1 MiB: a Kubernetes Secret, or the credentials of one systemd unit. 960 KiB of values leaves
+64 KiB for the keys (64 keys of at most 253 bytes each, under 16 KiB) and the object's own data.
+ESS cannot sum a list in a guard, so `values-too-large` is decided by the runtime that stores the
+value. The specification names it as an external outcome.
 
 `GrantSecret` refuses a key outside the form (`key-not-admitted`), and a key the version it
 delivers lacks: the pinned version (`key-not-in-pinned`), or the newest one (`key-not-in-latest`).
 A secret with no version yet takes a grant of any key in the form; its first value then holds that
-key. A version stored before keys existed holds one value, and a runtime carries it over under
+key. The event of a grant, `SecretGranted`, names the key (`key`). An event emitted before keys
+existed has no key and reads as before; its grant delivered the key `value`. A version stored before keys existed holds one value, and a runtime carries it over under
 the key `value`, as it carries a grant stored before keys over as a grant of that key.
 
 A secret of the platform itself, such as a provider's token (a model credential, a cloud machine
@@ -160,10 +170,12 @@ platform grants them:
    how that part takes a secret (`File` or `EnvVar`) and where, and the identity of the grant to
    write (`DeliverMemberSecret`). The target is derived from the member id: as a file
    `/etc/credential-pool/members/<member id>`, as a variable `CREDENTIAL_` and the 32 hex digits
-   of the member id upper-case, without `-`. `DeliverMemberSecret` refuses a secret that is not
-   an active Platform secret of the platform's scope (`secret-not-platform`), a part that is not
-   a defined workload of that scope (`grantee-not-platform-part`), and a target the grant would
-   refuse.
+   of the member id upper-case, without `-`. The record names the key the grant delivers
+   (`MemberDelivery.key`), always `value`, the key `GrantPlatformSecret` grants; a record stored
+   before keys has none and names the same key. `DeliverMemberSecret` refuses a secret that is
+   not an active Platform secret of the platform's scope (`secret-not-platform`), a part that is
+   not a defined workload of that scope (`grantee-not-platform-part`), a secret whose latest
+   version holds no key `value` (`key-not-in-latest`), and a target the grant would refuse.
 2. While the member is `Active` and its provider, when it has one, is `Ready`, a level step of
    component `credential-pool` sends `GrantPlatformSecret` as the control plane: the grant
    follows `latest`, so a replaced value reaches the part at its next start. A member of a

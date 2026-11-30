@@ -254,3 +254,7 @@ scenarios:
   - scenarios/secrets-grant-key-not-in-pinned.yaml
   - scenarios/secrets-platform-grant-by-platform-key-value.yaml
   - scenarios/secrets-platform-grant-by-platform-key-not-in-latest.yaml
+  - scenarios/secrets-add-version-too-many-keys.yaml
+  - scenarios/secrets-add-version-key-bound.yaml
+  - scenarios/secrets-add-version-values-too-large.yaml
+  - scenarios/credentials-deliver-member-secret-key-not-in-latest.yaml
