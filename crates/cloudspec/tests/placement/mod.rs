@@ -2,22 +2,37 @@
 //! (`architecture.document.parts.<id>`): `packed_in` with `unit`, the target part whose workload
 //! runs it, or `kept`, the part written under its own id (the part a unit is named after, an
 //! external part, a volume), or `nested` with `digest`, a part that nests another architecture,
-//! whose parts `<id>.<part>` are source parts too. Entries for other objects carry none.
+//! whose parts `nested.<digest>.document.parts.<part>` are source parts too. Entries for other
+//! objects carry none.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use super::{coverage, entry, fixtures, T};
 
 const PART: &str = "architecture.document.parts.";
 
-/// Whether an object is a source part itself, not a field of one: an id with no `.`, or
-/// `<module>.<part>` under a module the report places `nested`.
-fn source_part<'a>(object: &'a str, modules: &BTreeSet<&str>) -> Option<&'a str> {
-    let id = object.strip_prefix(PART)?;
-    match id.rsplit_once('.') {
-        None => Some(id),
-        Some((m, _)) => modules.contains(m).then_some(id),
+/// The digest and part of a part of a nested document, `nested.<digest>.document.parts.<part>`.
+fn nested_part(object: &str) -> Option<(&str, &str)> {
+    object
+        .strip_prefix("nested.")?
+        .split_once(".document.parts.")
+}
+
+/// The id of a source part itself, not of a field of one: an id with no `.` under
+/// `architecture.document.parts.`, or `<module>.<part>` for a part of the nested document of a
+/// module the report places `nested` with that digest (`modules`, digest to module).
+fn source_part(object: &str, modules: &BTreeMap<String, String>) -> Option<String> {
+    let (module, id) = match object.strip_prefix(PART) {
+        Some(id) => (None, id),
+        None => {
+            let (digest, part) = nested_part(object)?;
+            (Some(modules.get(digest)?), part)
+        }
+    };
+    if id.contains('.') {
+        return None;
     }
+    Some(module.map_or_else(|| id.to_owned(), |m| format!("{m}.{id}")))
 }
 
 #[test]
@@ -93,12 +108,19 @@ fn every_source_part_entry_of_every_fixture_coverage_is_placed() {
                 Some((r["original"].as_str()?, r["label"].as_str()?))
             })
             .collect();
-        let modules: BTreeSet<&str> = steps
+        // Each nesting part by the digest it pins, outermost first, so an inner one is named
+        // after the module whose document holds it.
+        let mut modules: BTreeMap<String, String> = BTreeMap::new();
+        for e in steps
             .iter()
             .flat_map(|s| s["entries"].as_array().unwrap())
             .filter(|e| e["placement"] == "nested")
-            .filter_map(|e| e["object"].as_str()?.strip_prefix(PART))
-            .collect();
+        {
+            let object = e["object"].as_str().unwrap_or_default();
+            if let Some(id) = source_part(object, &modules) {
+                modules.insert(e["digest"].as_str().unwrap_or_default().to_owned(), id);
+            }
+        }
         for e in steps.iter().flat_map(|s| s["entries"].as_array().unwrap()) {
             let object = e["object"].as_str().unwrap();
             let Some(id) = source_part(object, &modules).filter(|_| e["status"] != "refused")
@@ -110,7 +132,7 @@ fn every_source_part_entry_of_every_fixture_coverage_is_placed() {
             placed += 1;
             match e["placement"].as_str() {
                 Some("kept") => {
-                    let written = labels.get(id).copied().unwrap_or(id);
+                    let written = labels.get(id.as_str()).copied().unwrap_or(id.as_str());
                     assert_eq!(
                         e["to"],
                         format!("parts.{written}"),

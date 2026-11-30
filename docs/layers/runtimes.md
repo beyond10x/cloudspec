@@ -26,7 +26,7 @@ The binding fields these rules read:
 | `certificates` | the entry-point certificate of each public endpoint: `{<endpoint part>: <certificate>}`, `entry-point` or a certificate name; `entry-point`: the edge issues one for the endpoint; for one deployment, beside the endpoint's own `certificate` in the architecture (§ Endpoints below HTTP), which an architecture names once for every deployment | `{edge: entry-point}` |
 | `grants.host_network`, `image_build.images`, `local_images` | the parts they name (§ Hosts, § Image build, § 5 Frontends) | |
 | `programs` | the program of each process or snippet the architecture names none for, and the variables of a service or an agent that differ per install: `{<part>: {command, environment?, environment_files?}}`; a service or an agent takes `environment` alone (`docs/layers/hosts.md` § Programs, § Programs per target below) | `{pool: {command: [/usr/bin/true]}, api: {environment: {REGION: example-region}}}` |
-| `network.addresses` | the address each host name an egress entry names stands for in this deployment: `{<host name>: <IP, CIDR or cluster-host>}`, the key a DNS name (no IP), the value one IP, a CIDR that is not every address (prefix length above 0), or the token `cluster-host`: the address of the host the cluster runs on, which the apply step puts in place of the placeholder `<cluster-host:<host name>>` (`docs/cli.md` § [An address resolved at apply time](../cli.md#an-address-resolved-at-apply-time)). A NetworkPolicy holds no host name, so `generate kubernetes` writes an egress entry to a host name as an `ipBlock` rule to this address, with the entry's port, mapped with loss naming the host and the address; a host name with no entry gets no rule, its loss naming this field. `check kubernetes --binding` holds such a rule to the same field. It names no part | `{peer.example: 192.0.2.10}` |
+| `network.addresses` | the address each host name an egress entry names stands for in this deployment: `{<host name>: <IP, CIDR, cluster-host or {namespace, labels}>}`, the key a DNS name (no IP), the value one IP, a CIDR that is not every address (prefix length above 0), or the token `cluster-host`: the address of the host the cluster runs on, which the apply step puts in place of the placeholder `<cluster-host:<host name>>` (`docs/cli.md` § [An address resolved at apply time](../cli.md#an-address-resolved-at-apply-time)). A NetworkPolicy holds no host name, so `generate kubernetes` writes an egress entry to a host name as an `ipBlock` rule to this address, with the entry's port, mapped with loss naming the host and the address. The value may instead name pods, `{namespace, labels}` as a reach by pods names them ([`reach_pods_form`](../cli.md#rule-reach_pods_form)): an egress entry or an external part reached at the host name then gets a rule to those pods, mapped; a host name with no entry gets no rule, its loss naming this field. `check kubernetes --binding` holds such a rule to the same field. It names no part | `{peer.example: 192.0.2.10}` |
 
 A session port of the architecture may name `controls` (the control commands it handles) and
 `codecs` (the codecs it accepts). The transports a binding may pick, with the session blocks of
@@ -43,7 +43,7 @@ layer 0 each carries and its control commands (§ 0 Media sessions):
 |---|---|---|
 | `session_without_channel` | a required in `session` port of a deployed workload with no `sessions` entry, an entry with no transport or with one not in the table, a transport that does not carry the port's session block (a contract of the table's `carries` column), lacks a control command of `controls`, or serves none of the port's `codecs` (no common entry with the entry's `codecs`). A session port on a service contract (not a session block) names no session block yet, so every transport carries it | the part, the port, the contract, the transport and each thing it lacks |
 | `certificate_missing` | a required in `public_channel` port of a deployed workload reached by a public endpoint (a link to the part from a part of `kind: endpoint` with `visibility: public`, with no `to_port` or the port's name) whose own `certificate` and whose `certificates` entry in the binding are both missing or empty. An endpoint of `layer: l4` forwards packets and terminates no TLS, so it needs none | the part, the port and the endpoint |
-| `binding_address_form` | `network.addresses` that is no map, a key that is no DNS name (or is an IP), or a value that is no IP, no CIDR and not `cluster-host`, or a CIDR of every address (`0.0.0.0/0`, `::/0`) | the host name as the binding writes it, and in the message the value and the accepted forms; `network.addresses` when the field is no map |
+| `binding_address_form` | `network.addresses` that is no map, a key that is no DNS name (or is an IP), or a value that is no IP, no CIDR, not `cluster-host` and no pods of the form of a reach by pods ([`reach_pods_form`](../cli.md#rule-reach_pods_form)), or a CIDR of every address (`0.0.0.0/0`, `::/0`) | the host name as the binding writes it, and in the message the value and the accepted forms; `network.addresses` when the field is no map |
 | `binding_unknown_part` | a part the binding names that the architecture lacks (`sessions[].part`, a key of `certificates`, `image_build.images`, `local_images`, `programs` or `ess_runtime`, an entry of `grants.host_network`), and a `sessions[].port` the part declares no contract port of | the part as the binding names it; the port on a session entry |
 | `program_part_kind` | a program for a part that is no process, snippet, service or agent, or for an external part; environment files for a snippet; a `command` or `environment_files` for a service or an agent, which takes `environment` alone | the part and its kind; the field on a snippet, a service or an agent |
 | `program_command_empty` | a program of a process or a snippet with no command, or one that is no non-empty list of words with a non-empty first word | the part |
@@ -226,13 +226,19 @@ Deployment and no Service of the part's own; the coverage maps `parts.<part>` to
   peers of the links that reach it (a link to the part with no `to_port`, or one naming the
   range or a number inside it): the pods of a unit (`podSelector`, and `namespaceSelector` for
   another scope), and for an external part its `reach.address` as an `ipBlock` when that is an
-  IP or a CIDR, or a host name the binding's `network.addresses` gives an address (with loss). An
+  IP or a CIDR, or a host name the binding's `network.addresses` gives an address (with loss).
+  An external part reached as pods of the cluster outside the architecture, `reach: {pods:
+  {namespace: media, labels: {role: media-sender}}}` (at least one label; or a host name the
+  binding's `network.addresses` gives such pods), is a peer by `namespaceSelector` (the
+  namespace's name label) and `podSelector` (`matchLabels`), never an `ipBlock`, mapped; the
+  check refuses another form and pods beside an address (`reach_pods_form`). An
   external part with no such address is no peer, a loss that names it; with no peer left, no
   rule is written. With no link that reaches it, `generate kubernetes` refuses the range
   (`udp_range_unlinked`, at `parts.<part>.ports[<i>].udp_range`), unless the port says `from:
   any`: then the rule is open to any source, mapped with loss ("open to any source by the
   author's from: any"). A link from a unit keeps its own rule for the part's other ports, and
-  its egress rule carries the range.
+  its egress rule carries the range. A link from pods outside the architecture to any unit is
+  an ingress rule of the unit's pod from those pods on its served ports, as a link from a unit.
 - The part's `egress` entries are egress rules of `allow-<runtime part>`, after the runtime
   part's own and before the DNS rule, and its destinations join the runtime part's in the
   pod template's `egress.cloudspec/destinations`. The `ess_system` part takes `egress` entries
@@ -254,11 +260,18 @@ Deployment and no Service of the part's own; the coverage maps `parts.<part>` to
 
 The `ess_runtime` contract states event delivery in `events`
 (`contracts/core/ess_runtime.yaml`): the runtime POSTs each published event it is told to deliver,
-one event per request, to one loopback URL; the body is one JSON object with `format`, `event`,
-`component`, `log`, `position` and `fields`; any 2xx is success and the answer's body is not read;
-failures are retried without end, in commit order per component; writes are not held back;
-delivery is at least once, and a consumer de-duplicates on component, log and position. Delivery
-needs the component's state durable.
+one event per request, to the loopback URL of each consumer; the body is one JSON object with
+`format`, `event`, `component`, `log`, `position` and `fields`; any 2xx is success and the
+answer's body is not read; failures are retried without end, in commit order per component;
+writes are not held back; delivery is at least once, and a consumer de-duplicates on component,
+log and position. Delivery needs the component's state durable. Each consumer is delivered to on
+its own: its own commit order per component, its own retry and its own position, so a consumer
+that fails holds back only its own delivery; at least once per consumer.
+
+A consumer with no saved position, such as one added to a running system, receives from the start
+of its component's event log: every event committed there, then each new one. The state directory
+counts only where the runtime keeps its own store durable: it keeps the logs and positions of the
+components the runtime stores there, and nothing of a store the runtime does not keep itself.
 
 A binding names the consumer in `ess_runtime.<part>.events`:
 
@@ -273,18 +286,37 @@ ess_runtime:
 
 It gives the runtime `CLOUDSPEC_ESS_EVENTS_URL` (`http://127.0.0.1:<port><path>`),
 `CLOUDSPEC_ESS_EVENTS` (the names, comma-separated, or `*`) and, with a timeout,
-`CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS`, and the coverage maps the entry to them. It is accepted only
-with `state` beside it (§ Durable state). Refused by name, at `binding.ess_runtime.<part>.events`:
+`CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS`, and the coverage maps the entry to them.
+
+Several consumers are a list of such entries, one per part:
+
+```yaml
+    events:
+    - {to: {part: archive, port: 8095}, events: [ledger.entries.EntryPosted], timeout_ms: 2000}
+    - {to: {part: audit-log, port: inbox, path: /audit}, events: "*"}
+```
+
+It gives the runtime `CLOUDSPEC_ESS_EVENTS_CONSUMERS`, the part names of the consumers as written,
+in the list's order, joined by commas (`archive,audit-log`), and per consumer
+`CLOUDSPEC_ESS_EVENTS_<NAME>_URL`, `_EVENTS` and, with a timeout, `_TIMEOUT_MS`, where `NAME` is
+the part name in upper case with `-` as `_` (`AUDIT_LOG`). A list of one is the list form. The
+runtime is never given the single form and the list form together; it refuses both set at once.
+The coverage maps `events` to `CLOUDSPEC_ESS_EVENTS_CONSUMERS` and each `events[<i>]` to the
+variables of its consumer.
+
+Either form is accepted only with `state` beside it (§ Durable state). Refused by name, at
+`binding.ess_runtime.<part>.events`, or at `events[<i>]` for a consumer of a list:
 
 | rule | when |
 |---|---|
-| `ess_events_form` | the contract states no `events`; the entry is no map or holds another field; `to` is missing, names no part or port, or holds another field; `path` is not absolute; `events` is missing, an empty list, holds a name that is not qualified or a name twice; `timeout_ms` is not a whole number from 1 to 30000 |
-| `ess_events_consumer` | `to.part` is not beside this part; the part serves no TCP port by that name or number; the port is served on every address, not bound to loopback |
+| `ess_events_form` | the contract states no `events`; the list names no consumer; the entry is no map or holds another field; `to` is missing, names no part or port, or holds another field; `path` is not absolute; `events` is missing, an empty list, holds a name that is not qualified or a name twice; `timeout_ms` is not a whole number from 1 to 30000 |
+| `ess_events_consumer` | `to.part` is not beside this part; the part serves no TCP port by that name or number; the port is served on every address, not bound to loopback; a consumer of a list whose `NAME` an earlier one gives (two consumers on one part) |
 | `ess_events_unpublished` | a name the system files (the directory form) declare as no event of the domain or system the part runs; with the artifact form the names are not read, and the note says so |
 | `ess_events_state_not_durable` | every entry that passes the rest while the binding gives no `state`: without it these manifests keep no state of the runtime durable (no volume, no claim; a volume of the part is refused), so a restarted runtime would deliver new events under positions the consumer has seen. The note names the variables the runtime would be given and the field `binding.ess_runtime.<part>.state` that would allow them. |
 
 The goldens hold the second container and its Service port; the ledger's archive beside it takes
-the ledger's events (§ Durable state).
+the ledger's events (§ Durable state), the single form in `ess-directory`, and with the audit log
+beside it the list form in `ess-artifact`.
 
 ### Durable state
 

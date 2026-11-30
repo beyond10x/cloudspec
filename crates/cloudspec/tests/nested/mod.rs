@@ -108,7 +108,7 @@ fn the_parts_of_a_nested_architecture_are_parts_of_the_result_under_module_dash_
     assert_eq!(e["placement"], "nested", "{e}");
     assert_eq!(e["digest"], PIN, "{e}");
     for p in ["index", "store", "source"] {
-        let e = entry(&cov, T, &format!("architecture.document.parts.catalog.{p}"));
+        let e = entry(&cov, T, &format!("nested.{PIN}.document.parts.{p}"));
         assert_eq!(e["placement"], "kept", "{e}");
         assert_eq!(e["to"], format!("parts.catalog-{p}"), "{e}");
     }
@@ -237,6 +237,171 @@ fn a_dotted_name_that_names_no_nested_part_is_refused_naming_the_module_and_the_
         .find(|(o, rule, _)| o == "external[1]" && rule == "external_unknown")
         .unwrap_or_else(|| panic!("{r:?}"));
     assert!(note.contains("catalog") && note.contains("ghost"), "{note}");
+}
+
+#[test]
+fn a_link_to_a_nested_part_off_its_border_is_refused_naming_the_module_and_the_part() {
+    let b = variant(
+        "link",
+        &[
+            (
+                "- {from: front, to: catalog.index, carries: lookup}",
+                "- {from: front, to: catalog.store, carries: lookup}",
+            ),
+            (
+                "{name: catalog.index, link: front -> catalog.index carries lookup, to: catalog.index, carries: lookup, unit: catalog.index,",
+                "{name: catalog.store, link: front -> catalog.store carries lookup, to: catalog.store, carries: lookup, unit: catalog.store,",
+            ),
+        ],
+    );
+    let (code, cov, arch) = translate_variant(&b);
+    assert_eq!(code, Some(1), "{:?}", refused(&cov));
+    assert!(arch.is_none());
+    let r = refused(&cov);
+    let (_, _, note) = r
+        .iter()
+        .find(|(o, rule, _)| {
+            o == "architecture.document.links[1]" && rule == "nested_not_in_border"
+        })
+        .unwrap_or_else(|| panic!("{r:?}"));
+    assert!(
+        note.contains("catalog") && note.contains("store") && note.contains("border"),
+        "{note}"
+    );
+    assert_eq!(r.len(), 1, "the one error, named once: {r:?}");
+
+    let b = variant(
+        "border",
+        &[(
+            "    border: [front]\nnested:",
+            "    border: [front, catalog.store]\nnested:",
+        )],
+    );
+    let (code, cov, _) = translate_variant(&b);
+    assert_eq!(code, Some(1), "{:?}", refused(&cov));
+    let r = refused(&cov);
+    let (_, _, note) = r
+        .iter()
+        .find(|(o, rule, _)| {
+            o == "architecture.document.border[1]" && rule == "nested_not_in_border"
+        })
+        .unwrap_or_else(|| panic!("{r:?}"));
+    assert!(
+        note.contains("catalog") && note.contains("store") && note.contains("border"),
+        "{note}"
+    );
+}
+
+/// Every `source.path` of the parts and links of a translated architecture.
+fn source_paths(arch: &serde_norway::Value) -> Vec<String> {
+    let parts = arch["parts"].as_mapping().unwrap().values();
+    let links = arch["links"].as_sequence().unwrap().iter();
+    parts
+        .chain(links)
+        .filter_map(|x| x["source"]["path"].as_str().map(String::from))
+        .collect()
+}
+
+#[test]
+fn a_nested_part_is_named_by_the_path_its_bundle_holds() {
+    let (code, cov, arch) = translate_variant(&variant("paths", &[]));
+    assert_eq!(code, Some(0), "{:?}", refused(&cov));
+    let arch: serde_norway::Value = serde_norway::from_str(&arch.unwrap()).unwrap();
+    assert_eq!(
+        arch["parts"]["catalog-source"]["source"]["path"].as_str(),
+        Some(format!("nested.{PIN}.document.parts.source").as_str())
+    );
+    let paths = source_paths(&arch);
+    let stale: Vec<&String> = paths
+        .iter()
+        .filter(|p| p.starts_with("architecture.document.parts.catalog."))
+        .collect();
+    assert!(stale.is_empty(), "{stale:?}");
+    let objects: Vec<&str> = cov["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|s| s["entries"].as_array().unwrap())
+        .filter_map(|e| e["object"].as_str())
+        .filter(|o| o.starts_with("architecture.document.parts.catalog."))
+        .collect();
+    assert!(objects.is_empty(), "{objects:?}");
+}
+
+#[test]
+fn the_parts_and_border_of_a_nested_document_are_covered_as_a_flat_documents_are() {
+    let (code, cov, _) = translate_variant(&variant("covered", &[]));
+    assert_eq!(code, Some(0), "{:?}", refused(&cov));
+    let flat = std::fs::read_to_string(fx(FLAT)).unwrap();
+    let path = scratch("flat").join("bundle.yaml");
+    std::fs::write(&path, flat).unwrap();
+    let (code, flat, _) = translate_variant(path.to_str().unwrap());
+    assert_eq!(code, Some(0), "{:?}", refused(&flat));
+    let first = |e: &Value| (e["status"].clone(), e["placement"].clone(), e["to"].clone());
+    for p in ["index", "store", "source"] {
+        let nested = entry(&cov, T, &format!("nested.{PIN}.document.parts.{p}"));
+        let flat = entry(
+            &flat,
+            T,
+            &format!("architecture.document.parts.catalog-{p}"),
+        );
+        assert_eq!(first(nested), first(flat), "{p}: {nested} against {flat}");
+    }
+    let whole = entry(&flat, T, "architecture.document.border");
+    let e = entry(&cov, T, &format!("nested.{PIN}.document.border"));
+    assert_eq!(e["status"], whole["status"], "{e}");
+    let e = entry(&cov, T, &format!("nested.{PIN}.document.border[0]"));
+    assert_eq!(e["status"], whole["status"], "{e}");
+    assert!(e["note"].as_str().unwrap().contains("index"), "{e}");
+}
+
+/// The refused entries of a run, and the entries of the objects that depend on the nested
+/// document: the link into it and the external entry of its part `source`.
+fn followers(cov: &Value) -> Vec<&Value> {
+    cov["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|s| s["entries"].as_array().unwrap())
+        .filter(|e| e["object"] == "architecture.document.links[1]" || e["object"] == "external[1]")
+        .collect()
+}
+
+#[test]
+fn what_depends_on_a_refused_nested_document_is_not_refused_again() {
+    let zeros = "sha256:0000000000000000000000000000000000000000000000000000000000000000";
+    let cases = [
+        (
+            "mismatch",
+            "        store: {block: runtime}".to_owned(),
+            "        store: {block: runtime, replicas: 2}".to_owned(),
+            "nested_document_mismatch",
+        ),
+        (
+            "missing",
+            format!("digest: \"{PIN}\""),
+            format!("digest: \"{zeros}\""),
+            "nested_document_missing",
+        ),
+    ];
+    for (name, from, to, rule) in cases {
+        let (code, cov, _) = translate_variant(&variant(name, &[(&from, &to)]));
+        assert_eq!(code, Some(1), "{name}");
+        let r = refused(&cov);
+        assert_eq!(r.len(), 1, "{name}: the one error, named once: {r:?}");
+        assert_eq!(
+            (r[0].0.as_str(), r[0].1.as_str()),
+            ("architecture.document.parts.catalog", rule),
+            "{name}: {r:?}"
+        );
+        for e in followers(&cov) {
+            assert_ne!(e["status"], "refused", "{name}: {e}");
+            assert!(
+                e["note"].as_str().unwrap().contains(rule),
+                "{name}: names the first error: {e}"
+            );
+        }
+    }
 }
 
 #[test]

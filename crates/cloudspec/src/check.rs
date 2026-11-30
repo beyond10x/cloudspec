@@ -172,15 +172,16 @@ fn declared(arch: &Value, part: Option<&str>) -> Declared {
 
 /// The check of the manifests in `dir`, with the coverage report of the generate that wrote them
 /// at `cov`, and the addresses the binding gave host names (`network.addresses`, an `ipBlock` to
-/// one of them is declared by the binding alone). The placeholders of addresses resolved at apply
-/// time are held to the list at `list`; `applied`: the apply step has put the address in their
-/// place, so none may be left.
+/// one of them is declared by the binding alone, and the pods it gave host names). The
+/// placeholders of addresses resolved at apply time are held to the list at `list`; `applied`:
+/// the apply step has put the address in their place, so none may be left.
 pub fn check_dir(
     dir: &Path,
     cov: &Path,
     list: &Path,
     arch: &Value,
     addresses: &BTreeMap<String, String>,
+    host_pods: &BTreeMap<String, network::PodSet>,
     applied: bool,
 ) -> Result<Report, String> {
     let mut files = Vec::new();
@@ -246,7 +247,7 @@ pub fn check_dir(
                 manifest: &rel,
                 doc: i,
                 d: declared(arch, part),
-                net: network::allowed(arch, part, addresses),
+                net: network::allowed(arch, part, addresses, host_pods),
                 listed: listed.as_ref(),
                 applied,
                 placeholders: &mut placeholders,

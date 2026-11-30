@@ -78,7 +78,11 @@
 //! - `endpoint_host_form`: an endpoint `host` that is no DNS name, and
 //!   `endpoint_host_path_twice`: two endpoints of layer l7 on one host (the `host`, else the part
 //!   name) and one path (the route `path` of a part its links reach, else `/`)
-//!   (`story:endpoint-host`).
+//!   (`story:endpoint-host`);
+//! - `reach_pods_form`: a `reach.pods` that is no `{namespace, labels}` with a namespace name and
+//!   at least one label of a valid key and value, one beside another way of reaching the part
+//!   (`address`, `name`), or one on a part that is not external
+//!   (`story:udp-range-peer-by-pods`).
 
 use serde_norway::Value;
 
@@ -97,6 +101,37 @@ fn signal(s: &str) -> bool {
         && !s.starts_with("SIG")
         && s.chars()
             .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit())
+}
+
+/// `reach_pods_form`: an external part reached as pods of the cluster outside the architecture
+/// names them as [`crate::generate::network::pods_form`] takes them, and in no other way beside.
+pub(super) fn reach(c: &mut Checker, pn: &str, p: &Value) {
+    const RULE: &str = "reach_pods_form";
+    let Some(pods) = p.get("reach").and_then(|r| r.get("pods")) else {
+        return;
+    };
+    let at = format!("parts.{pn}.reach.pods");
+    let external = p.get("external").and_then(Value::as_bool) == Some(true);
+    let others: Vec<&str> = entries(p.get("reach"))
+        .into_iter()
+        .map(|(k, _)| k)
+        .filter(|k| *k != "pods")
+        .collect();
+    let why = if !external {
+        Some(format!(
+            "{pn} is no external part; pods outside the architecture reach an external part"
+        ))
+    } else if !others.is_empty() {
+        Some(format!(
+            "pods together with {} on one part; an external part is reached as pods or at an address, never both",
+            others.join(" and ")
+        ))
+    } else {
+        crate::generate::network::pods_form(pods).err()
+    };
+    if let Some(why) = why {
+        c.add(RULE, pn, &at, format!("{at}: {why}"));
+    }
 }
 
 /// The rules on one part whose block and kind the format knows.

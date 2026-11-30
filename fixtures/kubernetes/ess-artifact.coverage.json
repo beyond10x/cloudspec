@@ -6,11 +6,11 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/2",
-        "digest": "sha256:1ab83cda6b1cc182b70848bd75315c497848d09150a4740b07bc7d62ac2734be"
+        "digest": "sha256:2048f751bdfdd8cef06e299d2f21a795847a24763f7b9b03889e1e6db3a4bca6"
       },
       "counts": {
-        "mapped": 68,
-        "mapped_with_loss": 9,
+        "mapped": 77,
+        "mapped_with_loss": 10,
         "refused": 0
       },
       "entries": [
@@ -222,10 +222,22 @@
           "note": "an ess_system: the runtime the binding gives (binding.ess_runtime.pool) runs the domain pool from its system files, its replicas as a service's"
         },
         {
+          "object": "binding.ess_runtime.ledger.events[0]",
+          "status": "mapped",
+          "to": "env CLOUDSPEC_ESS_EVENTS_ARCHIVE_URL, CLOUDSPEC_ESS_EVENTS_ARCHIVE_EVENTS, CLOUDSPEC_ESS_EVENTS_ARCHIVE_TIMEOUT_MS",
+          "note": "the runtime POSTs each event it is told to deliver to archive, a container of its own pod, one event per request, CLOUDSPEC_ESS_EVENTS_ARCHIVE_URL=http://127.0.0.1:8095/, CLOUDSPEC_ESS_EVENTS_ARCHIVE_EVENTS=ledger.entries.EntryPosted, CLOUDSPEC_ESS_EVENTS_ARCHIVE_TIMEOUT_MS=2000; the names are not judged: the system files are an artifact this run does not read; at least once, in commit order per component, retried without end (the ess_runtime contract, events); its state is durable on the claim of binding.ess_runtime.ledger.state"
+        },
+        {
+          "object": "binding.ess_runtime.ledger.events[1]",
+          "status": "mapped",
+          "to": "env CLOUDSPEC_ESS_EVENTS_AUDIT_LOG_URL, CLOUDSPEC_ESS_EVENTS_AUDIT_LOG_EVENTS",
+          "note": "the runtime POSTs each event it is told to deliver to audit-log, a container of its own pod, one event per request, CLOUDSPEC_ESS_EVENTS_AUDIT_LOG_URL=http://127.0.0.1:8096/audit, CLOUDSPEC_ESS_EVENTS_AUDIT_LOG_EVENTS=*; every event the system publishes; at least once, in commit order per component, retried without end (the ess_runtime contract, events); its state is durable on the claim of binding.ess_runtime.ledger.state"
+        },
+        {
           "object": "binding.ess_runtime.ledger.events",
           "status": "mapped",
-          "to": "env CLOUDSPEC_ESS_EVENTS_URL, CLOUDSPEC_ESS_EVENTS, CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS",
-          "note": "the runtime POSTs each event it is told to deliver to archive, a container of its own pod, one event per request, CLOUDSPEC_ESS_EVENTS_URL=http://127.0.0.1:8095/, CLOUDSPEC_ESS_EVENTS=ledger.entries.EntryPosted, CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS=2000; the names are not judged: the system files are an artifact this run does not read; at least once, in commit order per component, retried without end (the ess_runtime contract, events); its state is durable on the claim of binding.ess_runtime.ledger.state"
+          "to": "env CLOUDSPEC_ESS_EVENTS_CONSUMERS",
+          "note": "the runtime delivers to each consumer on its own, CLOUDSPEC_ESS_EVENTS_CONSUMERS=archive,audit-log: each with its own URL, events and timeout, its own position, its own retry and its own commit order per component, so a consumer that fails holds back only its own delivery; at least once per consumer (the ess_runtime contract, events.consumers); the variables of a consumer are named by its part in upper case with - as _"
         },
         {
           "object": "parts.ledger.image",
@@ -298,6 +310,34 @@
           "note": "placed beside the ess_system part ledger: a further container of its runtime's pod, sharing its network (the runtime reaches its ports on loopback), its replicas and its node; no workload of its own"
         },
         {
+          "object": "parts.audit-log.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.audit-log.image",
+          "status": "mapped",
+          "to": "containers[2].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.audit-log.ports",
+          "status": "mapped",
+          "note": "no port served on every address: no containerPort, no Service port; on loopback alone (8096): no containerPort and no Service port, the runtime and every container of the pod reach it at 127.0.0.1"
+        },
+        {
+          "object": "parts.audit-log.claims",
+          "status": "mapped",
+          "to": "containers[2].resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.audit-log",
+          "status": "mapped",
+          "to": "Deployment ci/ledger containers[2]",
+          "note": "placed beside the ess_system part ledger: a further container of its runtime's pod, sharing its network (the runtime reaches its ports on loopback), its replicas and its node; no workload of its own"
+        },
+        {
           "object": "parts.ledger.ports",
           "status": "mapped",
           "to": "containerPort 9090",
@@ -365,6 +405,11 @@
           "note": "an actor outside the cluster has no Kubernetes form"
         },
         {
+          "object": "parts.senders",
+          "status": "mapped",
+          "note": "an external dependency: never deployed, no object written"
+        },
+        {
           "object": "links[0]",
           "status": "mapped",
           "to": "Service pool",
@@ -387,6 +432,11 @@
           "note": "to a range of UDP ports: a Service cannot carry a range; the caller reaches the target's pods at their own address (on the host network, the node's)"
         },
         {
+          "object": "links[4]",
+          "status": "mapped_with_loss",
+          "note": "to a range of UDP ports: a Service cannot carry a range; the caller reaches the target's pods at their own address (on the host network, the node's)"
+        },
+        {
           "object": "network_policy",
           "status": "mapped",
           "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
@@ -401,7 +451,7 @@
           "object": "parts.dialer.ports[0].udp_range",
           "status": "mapped",
           "to": "NetworkPolicy ci/allow-pool ingress[0]",
-          "note": "a range of UDP ports beside the runtime, in the pod of pool: open to the peers of the links that reach it (worker, trunk) on UDP ports 40000-40099, never to any source"
+          "note": "a range of UDP ports beside the runtime, in the pod of pool: open to the peers of the links that reach it (worker, trunk, senders) on UDP ports 40000-40099, never to any source; by pods: senders: namespace media, pods labelled role=media-sender"
         },
         {
           "object": "parts.relay.ports[0]",
@@ -432,6 +482,12 @@
           "status": "mapped",
           "to": "NetworkPolicy ci/allow-pool ingress[0]",
           "note": "from outside the cluster: allowed by the rule of the target's range of UDP ports"
+        },
+        {
+          "object": "links[4].network",
+          "status": "mapped",
+          "to": "NetworkPolicy ci/allow-pool ingress[0]",
+          "note": "from pods outside the architecture (namespace media, pods labelled role=media-sender): ingress on the target from those pods on the target's served ports"
         },
         {
           "object": "parts.pool.egress[0]",

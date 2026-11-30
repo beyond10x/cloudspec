@@ -1307,6 +1307,18 @@ fn the_ess_runtime_contract_states_event_delivery() {
             &["at least once", "component", "log", "position"][..],
         ),
         ("state", &["durable"][..]),
+        (
+            "consumers",
+            &[
+                "each consumer",
+                "on its own",
+                "commit order per component",
+                "its own retry",
+                "its own position",
+                "holds back only its own delivery",
+                "at least once per consumer",
+            ][..],
+        ),
     ] {
         let t = e[field]
             .as_str()
@@ -1361,6 +1373,19 @@ fn an_events_field_of_a_contract_document_has_its_form() {
             "unknown-field",
             good.replace("success:", "header: X-Made-Up, success:"),
             Some("events.header"),
+        ),
+        (
+            "consumers",
+            good.replace(
+                "state: durable",
+                "state: durable, consumers: each on its own",
+            ),
+            None,
+        ),
+        (
+            "consumers-no-sentence",
+            good.replace("state: durable", "state: durable, consumers: [a, b]"),
+            Some("events.consumers"),
         ),
         (
             "not-a-map",

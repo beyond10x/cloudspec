@@ -9,7 +9,7 @@
         "digest": "sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
       },
       "counts": {
-        "mapped": 55,
+        "mapped": 57,
         "mapped_with_loss": 4,
         "refused": 0
       },
@@ -25,6 +25,16 @@
           "object": "nested.sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4",
           "status": "mapped",
           "note": "the document of nested architecture catalog, read through its part"
+        },
+        {
+          "object": "nested.sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4.document.border",
+          "status": "mapped",
+          "note": "the border of nested architecture catalog: the parts a link from outside it may reach; written as nothing itself"
+        },
+        {
+          "object": "nested.sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4.document.border[0]",
+          "status": "mapped",
+          "note": "on the border of nested architecture catalog: a link from outside it may reach catalog.index"
         },
         {
           "object": "binding.name",
@@ -157,7 +167,7 @@
           "note": "none declared; nothing granted"
         },
         {
-          "object": "architecture.document.parts.catalog.index",
+          "object": "nested.sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4.document.parts.index",
           "status": "mapped",
           "to": "parts.catalog-index",
           "note": "the part its unit is named after: a workload",
@@ -209,14 +219,14 @@
           "note": "none declared; nothing granted"
         },
         {
-          "object": "architecture.document.parts.catalog.store",
+          "object": "nested.sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4.document.parts.store",
           "status": "mapped",
           "to": "parts.catalog-store",
           "note": "the part its unit is named after: a workload",
           "placement": "kept"
         },
         {
-          "object": "architecture.document.parts.catalog.source",
+          "object": "nested.sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4.document.parts.source",
           "status": "mapped",
           "to": "parts.catalog-source",
           "note": "an external dependency: never deployed, keeps the block of its source as its kind",
@@ -349,7 +359,7 @@
           }
         },
         {
-          "object": "architecture.document.parts.catalog.source",
+          "object": "nested.sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4.document.parts.source",
           "status": "mapped_with_loss",
           "to": "parts.catalog-source",
           "note": "the part name catalog.source is no RFC 1123 label (part_name_form): written as catalog-source (lower case, `_` and `.` to `-`), and every reference to it follows",

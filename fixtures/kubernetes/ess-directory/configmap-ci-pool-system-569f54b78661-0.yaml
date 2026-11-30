@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: pool
     cloudspec/source-format: cloudspec-architecture/2
-    cloudspec/source-digest: sha256:1ab83cda6b1cc182b70848bd75315c497848d09150a4740b07bc7d62ac2734be
+    cloudspec/source-digest: sha256:2048f751bdfdd8cef06e299d2f21a795847a24763f7b9b03889e1e6db3a4bca6
     cloudspec/source-path: parts.pool
     cloudspec/system-files-digest: sha256:569f54b78661c720f82858614928d8ab2d1a4d90c00a9300204629fb352bcb08
 immutable: true

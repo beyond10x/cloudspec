@@ -163,16 +163,17 @@ work on either side (`vision.md` § 15).
   status, to?, rule?, note, port?, placement?, unit?, digest?, source?}`: `status` is `mapped`, `mapped_with_loss` or
   `refused` (with its `rule`); `to` names what the object became. A refused entry of rule
   `port_not_served` names the runtime port in `port` (§ Derived runtime ports). An entry whose `object` is a
-  source part of a bundle (`architecture.document.parts.<id>`) and that is not refused carries
-  `placement`:
+  source part of a bundle (`architecture.document.parts.<id>`, or
+  `nested.<digest>.document.parts.<part>` for a part of a nested document) and that is not
+  refused carries `placement`:
   - `packed_in`, with `unit: <target part id>`: the part runs inside the workload of that unit,
     a part of another id (`to` is `parts.<unit>`);
   - `kept`: the part is written under its own id (`to` is `parts.<id>`): the part a unit is
     named after, now its workload, an external part, a volume;
   - `nested`, with `digest: <pin>`: the part nests another architecture, read from the bundle's
     `nested.<pin>` ([Nested architectures](../cli.md#nested-architectures)); it is written as
-    nothing itself, and each part of the nested document is a source part `<id>.<part>` of its
-    own, placed as above.
+    nothing itself, and each part of the nested document is a source part
+    `nested.<pin>.document.parts.<part>` of its own, placed as above.
 
   No other entry carries `placement`, `unit` or `digest`. An entry of a field a binding's
   `programs` gave a part (`parts.<part>.command`, `parts.<part>.environment.<NAME>`,

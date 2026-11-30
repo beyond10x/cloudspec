@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: ledger
     cloudspec/source-format: cloudspec-architecture/2
-    cloudspec/source-digest: sha256:1ab83cda6b1cc182b70848bd75315c497848d09150a4740b07bc7d62ac2734be
+    cloudspec/source-digest: sha256:2048f751bdfdd8cef06e299d2f21a795847a24763f7b9b03889e1e6db3a4bca6
     cloudspec/source-path: parts.ledger
 spec:
   replicas: 1
@@ -26,7 +26,7 @@ spec:
       annotations:
         cloudspec/part: ledger
         cloudspec/source-format: cloudspec-architecture/2
-        cloudspec/source-digest: sha256:1ab83cda6b1cc182b70848bd75315c497848d09150a4740b07bc7d62ac2734be
+        cloudspec/source-digest: sha256:2048f751bdfdd8cef06e299d2f21a795847a24763f7b9b03889e1e6db3a4bca6
         cloudspec/source-path: parts.ledger
         cloudspec/ess-repository: https://git.example/example/ledger.git
         cloudspec/ess-ref: 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c
@@ -58,12 +58,18 @@ spec:
               key: caller-token
         - name: CLOUDSPEC_ESS_STATE_DIR
           value: /var/lib/cloudspec/state
-        - name: CLOUDSPEC_ESS_EVENTS_URL
+        - name: CLOUDSPEC_ESS_EVENTS_CONSUMERS
+          value: archive,audit-log
+        - name: CLOUDSPEC_ESS_EVENTS_ARCHIVE_URL
           value: http://127.0.0.1:8095/
-        - name: CLOUDSPEC_ESS_EVENTS
+        - name: CLOUDSPEC_ESS_EVENTS_ARCHIVE_EVENTS
           value: ledger.entries.EntryPosted
-        - name: CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS
+        - name: CLOUDSPEC_ESS_EVENTS_ARCHIVE_TIMEOUT_MS
           value: '2000'
+        - name: CLOUDSPEC_ESS_EVENTS_AUDIT_LOG_URL
+          value: http://127.0.0.1:8096/audit
+        - name: CLOUDSPEC_ESS_EVENTS_AUDIT_LOG_EVENTS
+          value: '*'
         livenessProbe:
           httpGet:
             path: /livez
@@ -83,6 +89,8 @@ spec:
         args:
         - --listen
         - '8095'
+      - name: audit-log
+        image: registry.example/audit-log@sha256:9999999999999999999999999999999999999999999999999999999999999999
       volumes:
       - name: ess-system
         image:
