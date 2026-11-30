@@ -232,8 +232,9 @@ impl Bands {
             .collect()
     }
 
-    /// The panel "Tiers": each tier, top first, with its summary and the number of nodes in it.
-    pub fn panel(&self, nodes: &[(&str, &Value)]) -> Panel {
+    /// The panel "Tiers": each tier, top first, with its summary, the number of nodes in it and
+    /// the tiers a link from it may reach beside itself (`tiers::reach_text`).
+    pub fn panel(&self, arch: &Value, nodes: &[(&str, &Value)]) -> Panel {
         let rows = self
             .order
             .iter()
@@ -243,12 +244,19 @@ impl Bands {
                     .iter()
                     .filter(|(p, _)| self.tier.get(*p).copied().flatten() == Some(i))
                     .count();
-                vec![name.clone(), summary.clone(), n.to_string()]
+                vec![
+                    name.clone(),
+                    summary.clone(),
+                    n.to_string(),
+                    tiers::reach_text(arch, &self.order, i),
+                ]
             })
             .collect();
         Panel {
             title: "Tiers".into(),
-            columns: ["tier", "summary", "parts"].map(String::from).to_vec(),
+            columns: ["tier", "summary", "parts", "reaches"]
+                .map(String::from)
+                .to_vec(),
             rows,
             place: Place::Below,
         }

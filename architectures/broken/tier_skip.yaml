@@ -1,0 +1,60 @@
+format: cloudspec-architecture/2
+architecture: minimal
+summary: minimal.yaml in three strict tiers with one rule broken, the api in the edge tier links to the store in the data tier and skips the application tier, and the edge tier lists no reaches.
+tiers:
+- name: edge
+  summary: What faces the customer
+- name: application
+  summary: The pages and the requests they make
+- name: data
+  summary: Where the records are kept
+tiers_strict: true
+parts:
+  shop:
+    kind: scope
+  api:
+    kind: service
+    in: shop
+    tier: edge
+    replicas: 1
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+  store:
+    kind: service
+    in: shop
+    tier: data
+    replicas: 1
+    image: registry.example/store@sha256:2222222222222222222222222222222222222222222222222222222222222222
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8081
+  data:
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  customer:
+    kind: human
+    external: true
+    tier: edge
+links:
+- from: customer
+  to: api
+  carries: http
+  protocol: http
+- from: api
+  to: store
+  carries: http
+  protocol: http
+border:
+- api

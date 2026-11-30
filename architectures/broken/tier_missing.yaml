@@ -1,0 +1,41 @@
+format: cloudspec-architecture/2
+architecture: minimal
+summary: minimal.yaml in two tiers with one rule broken, the customer names no tier, so its link to the api has an end of no tier; a warning, refused with --strict.
+tiers:
+- name: edge
+  summary: What faces the customer
+- name: data
+  summary: Where the records are kept
+parts:
+  shop:
+    kind: scope
+  api:
+    kind: service
+    in: shop
+    tier: edge
+    replicas: 1
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+  data:
+    kind: volume
+    per: api
+    tier: data
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  customer:
+    kind: human
+    external: true
+links:
+- from: customer
+  to: api
+  carries: http
+  protocol: http
+border:
+- api

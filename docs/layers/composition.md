@@ -194,15 +194,16 @@ egress to its reach; any other out port with its direction.
 An architecture may order its parts in logical **tiers**, top first, such as edge, application,
 domain and data, so data flows one way: every link goes from a tier to the same tier or a lower
 one. A tier is layer 9 (`cloud.architecture.Tier` in `blocks/9-composition/architecture.yaml`,
-created by `CreateTier` and removed by `RemoveTier`): a name, a `summary` and its place in the
-order. Like a group, it has no runtime meaning. The name is `tier` because "layer" names the
-layers of the building blocks (§ The stack).
+created by `CreateTier` and removed by `RemoveTier`): a name, a `summary`, its place in the
+order and the tiers it `reaches`. Like a group, it has no runtime meaning. The name is `tier`
+because "layer" names the layers of the building blocks (§ The stack).
 
 ```yaml
 tiers:
 - {name: edge, summary: What faces the customer}
-- {name: application, summary: The pages and the requests they make}
+- {name: application, summary: The pages and the requests they make, reaches: [data]}
 - {name: data, summary: Where the records are kept}
+tiers_strict: true
 parts:
   shop: {kind: scope}
   storefront: {kind: group, summary: What a customer browses, in: shop, tier: application}
@@ -211,23 +212,35 @@ parts:
   search-index: {kind: service, in: storefront, tier: data, ...}
 ```
 
-- `tiers` is a list of `{name, summary}` (the format table's `tier`), top first. Another field of
-  an entry is `unknown_field`; `tiers` that is no list, an entry without a name or a summary, and
-  a name given before are `unknown_value`.
+- `tiers` is a list of `{name, summary, reaches?}` (the format table's `tier`), top first.
+  Another field of an entry is `unknown_field`; `tiers` that is no list, an entry without a name
+  or a summary, a name given before, a `reaches` that is no list or names no tier below its own,
+  and a `tiers_strict` (`cloud.architecture.Formation.tiers_strict`) that is no boolean or stands
+  without `tiers` are `unknown_value`.
 - A part names its tier with `tier`: a workload, a frontend, a volume, an actor, an external part,
   a contract need, a group. A part with no `tier` takes the tier of the nearest group above it
   that names one, so a group's tier is the default for the parts in it at any depth, and a part's
   own `tier` wins (`web` above is in application, `search-index` in data). A scope and a node pool
   take no `tier` (`unknown_field`): a scope holds parts of any tier. A `tier` that names no
   declared tier, or any `tier` in a document without `tiers`, is `unknown_value`.
-- `tier_direction`: a link whose `from` part sits in a lower tier than its `to` part goes up and
-  is refused at the link, naming both tiers: `links[3]: api (application) -> web (edge) goes up`.
-  A link between parts of one tier, down the tiers, or with an end of no tier passes. A link is
-  judged as written: a link to a group is judged by the group's tier.
+- A link is judged as written (a link to a group by the group's tier), by one rule at most, each
+  refused at the link naming both tiers. A link between parts of one tier passes.
+  - `tier_direction`: its `from` part sits in a lower tier than its `to` part, so it goes up:
+    `links[3]: api (application) -> web (edge) goes up`.
+  - `tier_reach`: its `from` tier lists `reaches` and the `to` tier is not in the list (`[]`
+    reaches no other tier): `links[1]: api (edge) -> store (data) reaches a tier edge does not
+    list`.
+  - `tier_skip`: the document sets `tiers_strict: true`, the `from` tier lists no `reaches`, and
+    the link passes the next tier down: `links[1]: api (edge) -> store (data) skips
+    application`. Without `tiers_strict` (absent is false) such a link passes.
+  - `tier_missing`: in a document with `tiers`, an end has no tier. A warning (`gate: false`), a
+    violation with `cloudspec check --strict`, so under `--strict` every end of a link sits in
+    a tier.
 - The generators ignore tiers. `generate kubernetes`, `generate systemd`, `generate weft` and
-  `check kubernetes --declared` read the architecture with its tiers stripped (`tiers` and each
-  `tier` removed, `crates/cloudspec/src/arch/tiers.rs`, `untiered`, applied by `ungrouped`), so
-  the output is the same as for the architecture written without them, the source digest aside.
+  `check kubernetes --declared` read the architecture with its tiers stripped (`tiers`,
+  `tiers_strict` and each `tier` removed, `crates/cloudspec/src/arch/tiers.rs`, `untiered`,
+  applied by `ungrouped`), so the output is the same as for the architecture written without
+  them, the source digest aside.
 - `render html` draws one band per tier in the declared order in place of the bands of the layers
   (§ Rendering by layer), and a last band "no tier" for the parts of none and a binding's node. A
   part sits in its tier's band and names its tier in the badge `tier`. Scopes and groups nest
@@ -235,11 +248,13 @@ parts:
   three tiers is a region in each of the three bands, the first (top first) under the scope's own
   name and each further one as `<scope>@<band id>`. A container with no workload in it is drawn
   once, in the band of its own tier, else in "no tier". The panel "Tiers" lists each tier with
-  its summary and the number of its parts. Without `tiers` the page is as before.
+  its summary, the number of its parts and what a link from it reaches beside itself: its
+  `reaches`, else the next tier down with `tiers_strict`, else "every tier below" ("none" for no
+  tier). Without `tiers` the page is as before.
 
-`architectures/tiers.yaml` is a neutral shop in four tiers, two groups that give their tier to
-their parts and two parts that name their own; `architectures/broken/tier_direction.yaml` is the
-broken architecture of the rule.
+`architectures/tiers.yaml` is a neutral shop in four strict tiers, one that lists what it reaches,
+two groups that give their tier to their parts and two parts that name their own;
+`architectures/broken/<rule>.yaml` is the broken architecture of each rule.
 
 ## Journeys and single points of failure
 
