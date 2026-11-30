@@ -18,6 +18,7 @@ mod binding;
 mod bundles;
 mod check;
 mod config;
+mod contract_ports;
 mod contracts;
 mod devices;
 mod egress_hosts;

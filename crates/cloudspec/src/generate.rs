@@ -298,13 +298,72 @@ fn container_image(
 }
 
 /// The entries of a workload that serve a port: its `ports` but the out ports (`direction: out`,
-/// a frontend's `use`), and a frontend's `route`.
+/// a frontend's `use`) and the contract in ports without a number (`story:contract-port-addresses`:
+/// [`contract_in_ports`] covers them), and a frontend's `route`.
 fn serving(p: &Value) -> Vec<&Value> {
     seq(p.get("ports"))
         .iter()
         .filter(|x| str_at(x, &["direction"]) != Some("out"))
+        .filter(|x| x.get("direction").is_none() || tcp(x).is_some())
         .chain(p.get("route"))
         .collect()
+}
+
+/// The number callers name of a served entry: its `published` number, else the number it is
+/// served on, for a served port and for a contract in port with a number alike.
+pub(crate) fn callers_number(x: &Value) -> Option<u64> {
+    if x.get("direction").is_some() {
+        let served = tcp(x)?;
+        return Some(x.get("published").and_then(Value::as_u64).unwrap_or(served));
+    }
+    crate::arch::published_port(x)
+}
+
+/// The kinds of a contract in port a part serves on a number of its own: a session, a command
+/// set, a protocol from outside. An `event` port reads from a stream and is served on no address.
+pub const ADDRESSED_KINDS: [&str; 3] = ["session", "command", "public_channel"];
+
+/// The host a Kubernetes target writes for the internal name of a part on the network of the
+/// architecture: the part's Service in the namespace of its scope.
+pub fn service_host(part: &str, ns: &str) -> String {
+    format!("{part}.{ns}.svc")
+}
+
+/// The contract in ports of a workload of kind service or agent (`story:contract-port-addresses`):
+/// one with a number is served there, as a Service port named after it, at its address on the
+/// network of the architecture; one of a kind the part serves ([`ADDRESSED_KINDS`]) without a
+/// number is refused by name (`contract_port_unnumbered`); an `event` port is read from its
+/// stream, on no address.
+fn contract_in_ports(step: &mut Step, pp: &str, pn: &str, ns: &str, p: &Value) {
+    for (i, x) in seq(p.get("ports")).iter().enumerate() {
+        if str_at(x, &["direction"]) != Some("in") {
+            continue;
+        }
+        let name = str_at(x, &["name"]).unwrap_or("?");
+        let contract = str_at(x, &["contract"]).unwrap_or("?");
+        let kind = str_at(x, &["kind"]).unwrap_or("?");
+        let obj = format!("{pp}.ports[{i}]");
+        match callers_number(x) {
+            Some(q) => step.mapped(
+                &obj,
+                &format!("containerPort {}", tcp(x).unwrap_or(q)),
+                &format!(
+                    "contract in port {name} ({kind}, {contract}): address {}:{q} on the network of the architecture",
+                    service_host(pn, ns)
+                ),
+            ),
+            None if ADDRESSED_KINDS.contains(&kind) => step.refuse(
+                &obj,
+                "contract_port_unnumbered",
+                &format!("contract in port {name} ({kind}, {contract}) of {pn}: a target that runs containers serves it on the number its program serves, `tcp: <n>` on the port (and `published: <n>` for the number callers name), and it names none"),
+            ),
+            None => step.mapped(
+                &obj,
+                "",
+                &format!("contract in port {name} ({kind}, {contract}): read from its stream, served on no address"),
+            ),
+        }
+    }
 }
 
 /// The TCP port of a served entry: `port`, `tcp` (`story:socket-ports`) or `tcp_udp`
@@ -395,7 +454,7 @@ fn service_ports(p: &Value, tcps: &[u64], udps: &[u64]) -> Vec<Value> {
             serving(p)
                 .into_iter()
                 .filter(|y| tcp(y) == Some(x))
-                .find_map(crate::arch::published_port)
+                .find_map(callers_number)
                 .unwrap_or(x)
         };
         let both = serving(p)
@@ -1436,6 +1495,7 @@ fn workload(
             );
         }
     }
+    contract_in_ports(step, &pp, pn, ns, p);
     let Some(sv) = served(p) else {
         step.refuse(
             &format!("{pp}.ports"),
@@ -1453,7 +1513,7 @@ fn workload(
     let published: Vec<String> = serving(p)
         .into_iter()
         .filter(|x| x.get("published").is_some())
-        .filter_map(|x| Some((tcp(x)?, crate::arch::published_port(x)?)))
+        .filter_map(|x| Some((tcp(x)?, callers_number(x)?)))
         .map(|(t, q)| format!("; port {t} published on {q}: Service port {q}, targetPort {t}"))
         .collect();
     // Ports below HTTP (`story:l4-media-endpoints`): UDP, and one port on TCP and UDP.

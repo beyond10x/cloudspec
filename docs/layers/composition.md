@@ -149,6 +149,20 @@ links:
   when it is `host:port`, else its host and the link's numeric `to_port`; a CIDR, pods or no reach
   give no address.
 
+`generate kubernetes` writes the host of an internal name as `<part>.<scope>.svc`, the part's
+Service in the namespace of its scope:
+
+- A contract in port of a service or an agent with a number is a containerPort and a Service port
+  named after the port, `port` the number callers name and `targetPort` the one it is served on;
+  its coverage entry `parts.<part>.ports[<i>]` names its address. One of kind `session`, `command`
+  or `public_channel` without a number is refused on its port, `contract_port_unnumbered`; an
+  `event` port is read from its stream and has no address.
+- An `ess_system`'s in ports are served by its runtime on `ess_runtime.<part>.port`, each entry
+  naming its address; a number on one is refused, `ess_port_number`. A link to the part is allowed
+  on that port, not on every port of the unit.
+- A contract in port is open to any source only when its part is on the border; any other is
+  reached by the peers of its links alone (default deny), and its coverage entry says so.
+
 ## Tiers
 
 An architecture may order its parts in logical **tiers**, top first, such as edge, application,

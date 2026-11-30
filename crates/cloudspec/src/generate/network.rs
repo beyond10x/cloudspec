@@ -78,6 +78,9 @@ pub struct Target {
     pub addresses: BTreeMap<String, String>,
     /// The pods the binding gives host names ([`host_pods`]).
     pub pods: BTreeMap<String, PodSet>,
+    /// The port the runtime of each `ess_system` part serves its in ports on, as the binding
+    /// gives it ([`ess_ports`]).
+    pub ess_ports: BTreeMap<String, u64>,
 }
 
 /// The binding field that gives a host name its address (`story:egress-host-names`).
@@ -178,6 +181,48 @@ fn given_address(name: &str, cidr: &str) -> String {
     }
 }
 
+/// The port the runtime of each `ess_system` part serves its in ports on: the binding's
+/// `ess_runtime.<part>.port`, when it is one of 1 to 65535.
+pub fn ess_ports(binding: Option<&Value>) -> BTreeMap<String, u64> {
+    entries(binding.and_then(|b| b.get("ess_runtime")))
+        .into_iter()
+        .filter_map(|(k, v)| {
+            let p = at(v, &["port"]).and_then(Value::as_u64)?;
+            (1..=65535).contains(&p).then(|| (k.to_owned(), p))
+        })
+        .collect()
+}
+
+/// The served ports of a unit as the rules of its links reach them: an `ess_system` with its
+/// runtime's port is served there, every in port on it ([`ess_ports`]); any other unit on its
+/// own served ports.
+fn served_at(net: &Target, unit: &str, p: &Value) -> super::Served {
+    match net.ess_ports.get(unit) {
+        Some(port) if crate::arch::ess::is(p) => super::Served {
+            all: vec![*port],
+            ..Default::default()
+        },
+        _ => served(p).unwrap_or_default(),
+    }
+}
+
+/// The numbers the contract in ports of a part are served on, with each port's index
+/// (`story:contract-port-addresses`).
+fn contract_numbers(p: &Value) -> Vec<(usize, u64)> {
+    seq(p.get("ports"))
+        .iter()
+        .enumerate()
+        .filter(|(_, x)| str_at(x, &["direction"]) == Some("in"))
+        .filter_map(|(i, x)| {
+            let n = x
+                .get("tcp")
+                .or_else(|| x.get("port"))
+                .and_then(Value::as_u64)?;
+            Some((i, n))
+        })
+        .collect()
+}
+
 /// The binding's `target.network_policy` of a bundle: `enforced`, `not_enforced`, or none.
 pub fn policy(b: &Value) -> Result<Option<Enforce>, String> {
     match at(b, &["binding", "document", "target", "network_policy"]) {
@@ -199,6 +244,7 @@ pub fn target(doc: &Value) -> Result<Target, String> {
             object: "network_policy".into(),
             addresses: BTreeMap::new(),
             pods: BTreeMap::new(),
+            ess_ports: BTreeMap::new(),
         });
     }
     let enforce =
@@ -213,6 +259,7 @@ pub fn target(doc: &Value) -> Result<Target, String> {
         object: object.into(),
         addresses: BTreeMap::new(),
         pods: BTreeMap::new(),
+        ess_ports: BTreeMap::new(),
     })
 }
 
@@ -1005,8 +1052,32 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
     let mut rules: BTreeMap<&str, Rules> = BTreeMap::new();
     let mut open: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     let mut ranged = Ranged::default();
+    let border: BTreeSet<&str> = seq(arch.get("border"))
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
     for (un, (ns, p)) in &units {
-        let all = served(p).unwrap_or_default().all;
+        let mut all = served(p).unwrap_or_default().all;
+        // A contract in port is reached by the peers of its links alone, unless its part faces
+        // outside (`story:contract-port-addresses`): no rule open to any source.
+        if !border.contains(un) {
+            let other: BTreeSet<u64> = seq(p.get("ports"))
+                .iter()
+                .filter(|x| x.get("direction").is_none())
+                .filter_map(super::tcp)
+                .collect();
+            for (i, q) in contract_numbers(p) {
+                if other.contains(&q) {
+                    continue;
+                }
+                all.retain(|x| *x != q);
+                step.mapped(
+                    &format!("parts.{un}.ports[{i}]"),
+                    "",
+                    &format!("contract in port on TCP port {q}: open only to the peers of its links (default deny), never to any source; the part is not on the border"),
+                );
+            }
+        }
         for (k, port) in all.iter().enumerate() {
             let r = rules.entry(pod_of(&units, un)).or_default();
             r.ingress
@@ -1087,7 +1158,7 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
             .flatten();
         match (units.get(from), units.get(to)) {
             (Some((fns, _)), Some((tns, tp))) => {
-                let sv = served(tp).unwrap_or_default();
+                let sv = served_at(net, to, tp);
                 let mut ps: Vec<Value> = sv
                     .all
                     .iter()
@@ -1153,7 +1224,7 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
                 let Some(p @ Peer::Pods { pods, host }) = &from_pods else {
                     continue;
                 };
-                let sv = served(tp).unwrap_or_default();
+                let sv = served_at(net, to, tp);
                 let mut ps: Vec<Value> = sv
                     .all
                     .iter()

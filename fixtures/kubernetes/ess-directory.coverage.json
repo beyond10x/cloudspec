@@ -9,8 +9,8 @@
         "digest": "sha256:2048f751bdfdd8cef06e299d2f21a795847a24763f7b9b03889e1e6db3a4bca6"
       },
       "counts": {
-        "mapped": 75,
-        "mapped_with_loss": 10,
+        "mapped": 77,
+        "mapped_with_loss": 9,
         "refused": 0
       },
       "entries": [
@@ -39,6 +39,12 @@
           "object": "parts.pool.provides[0]",
           "status": "mapped",
           "note": "provides job_queue/1 on port jobs: served by the objects of part pool; no object of its own"
+        },
+        {
+          "object": "parts.pool.ports[0]",
+          "status": "mapped",
+          "to": "containerPort 8080",
+          "note": "contract in port jobs (job_queue/1): address pool.ci.svc:8080 on the network of the architecture, served by the runtime (binding.ess_runtime.pool.port)"
         },
         {
           "object": "parts.pool.configuration",
@@ -449,9 +455,9 @@
         },
         {
           "object": "links[0].network",
-          "status": "mapped_with_loss",
+          "status": "mapped",
           "to": "NetworkPolicy ci/allow-pool ingress[2], NetworkPolicy ci/allow-worker egress[0]",
-          "note": "no served port: the rule allows the whole unit, every port"
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
         },
         {
           "object": "links[1].network",
