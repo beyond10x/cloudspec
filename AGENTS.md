@@ -315,12 +315,22 @@ path or a field below is a change for metaspec too.
   user, `findings/UXF-nnn.md` one record per problem with its regression asset (a test that failed
   before the fix), `baseline.json` the ratchet, `rounds/R-nn/` the measured rounds (report, key and
   failure shots and reviews; the contact sheets stay out of git). `task check:ui` runs the check
-  on `website/build` within 120 s, each test within 60 s, with no request beyond the local site
+  on `website/build`, each test within 60 s, with no request beyond the local site
   (the browser sends every other request to a closed proxy of the global setup); every page it
   loads is read once it has hydrated (`adapter.ready`); `pages.yml` runs it after the build. Its
   test step is `ux/test-step.sh` for the task and the workflow alike: 4 workers on 4 logical CPUs, 2
-  cores with their SMT siblings, as the forge's runner has, so a run near 120 s fails here as it
-  fails there. Two UI checks on one machine never share a core: each
+  cores with their SMT siblings, as the forge's runner has. In CI (`CI=true`, which the forge's
+  runner sets) the step fails past 120 s of wall time. Locally its work bounds it, held by the
+  ratchet: the instructions its processes retire in user space (`perf stat -e instructions:u`,
+  value `step work.instructions`, within 5 % both ways; the same tree moved by up to 2.0 % between
+  runs on one host at load 20 to 38) and per page the requests and bytes the page and its frames
+  load (`network.requests`, `network.bytes`, exact; read from the browser's resource timing, a
+  copy from the cache counted as the server sent it, a speculative prefetch left out). The wall
+  time and the load average are printed and bound nothing locally. A host without a counter (no
+  `perf`, or one that counts nothing; the build node `slot` sends jobs to has none) says
+  `instructions not counted` and skips that value, and so does CI; the network is always held. A
+  test over 60 s is killed and fails everywhere, and a hang guard ends the step after 480 s
+  (`UX_HANG_S`). Two UI checks on one machine never share a core: each
   holds its cores by an flock on a file per core in a runtime directory (`UX_CPU_LOCKS`, else
   `XDG_RUNTIME_DIR`), and one that finds no 4 free waits outside the step's time. The script's
   header lists what else differs from the runner. The regression assets of the findings are the
@@ -330,11 +340,13 @@ path or a field below is a change for metaspec too.
   test of their theme, in one describe named by the path, and read the page that test loaded and
   measured, so a page loads once per theme in a run. The assets of a page in a theme chosen through
   its address share one load of it (`check`). The local server lets the browser keep every file but a
-  page for the run (`ux/core/site.ts`), so a page loaded again takes its scripts, styles and fonts
-  from the cache. The keyboard walk reads the page L2 loaded: it tabs from the top, then
-  presses the skip link. A wait after a resize counts the frames the page
+  page and a font for the run (`ux/core/site.ts`), so a page loaded again takes its scripts and
+  styles from the cache; a font is fetched by each page that uses it, since a kept font is put into
+  every later page that declares it and its bytes would depend on the pages loaded before. The
+  keyboard walk reads the page L2 loaded: it tabs from the top, then presses the skip link. A wait after a resize counts the frames the page
   draws, not milliseconds, and L2 measures each size in one call into the page. The step prints its
-  ten slowest tests and the time per spec file. A value of the ratchet made worse needs a decision id
+  ten slowest tests, the time per spec file, its work and the ten heaviest pages. A value of the
+  ratchet made worse needs a decision id
   (`task ui:ratchet -- --update --decision <id>`). `task ui:round` measures a round at every
   viewport (not part of any gate).
 - A drawing on a page of the site is `cloudspec render html --embeddable`: in a frame it drops its

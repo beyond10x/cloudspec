@@ -1,5 +1,5 @@
 {
-  "about": "cloudspec documentation site (website/) ratchet, ui-iteration-loop § 6. Lower is better. Page scenarios: sums over the gating viewports 1440x900 and 1280x800 × light and dark; layout.scroll_containers counts the elements that scroll on their own other than code blocks, in the page and its frames; layout.scroll_containers_allowed counts those code blocks; layout.frame_overflow the frames whose document is larger than their box; layout_shift.after_ready is the max of the shifts after load and fonts. Task scenarios: the screen-only user at 1440x900 light. Update with `task ui:ratchet -- --update [--decision <id>]`.",
+  "about": "cloudspec documentation site (website/) ratchet, ui-iteration-loop § 6. Lower is better. Page scenarios: sums over the gating viewports 1440x900 and 1280x800 × light and dark; layout.scroll_containers counts the elements that scroll on their own other than code blocks, in the page and its frames; layout.scroll_containers_allowed counts those code blocks; layout.frame_overflow the frames whose document is larger than their box; layout_shift.after_ready is the max of the shifts after load and fonts; network.requests and network.bytes are what the page and its frames load (resource timing, a copy from the cache counted as the server sent it), summed over the loads in light and dark. Scenario step: work.instructions, the instructions the processes of the test step retire in user space (perf stat, test-step.sh), held within its tolerance both ways and skipped on a host without a counter. Task scenarios: the screen-only user at 1440x900 light. Update with `task ui:ratchet -- --update [--decision <id>]`.",
   "scenarios": {
     "page-docs": {
       "always_visible.misses": {
@@ -49,6 +49,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2219084,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-architectures": {
@@ -99,6 +107,15 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 5733672,
+        "tolerance": 0,
+        "decision": "docs-pr73-content-2026-11-30"
+      },
+      "network.requests": {
+        "value": 80,
+        "tolerance": 0
       }
     },
     "page-docs-blocks": {
@@ -149,6 +166,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2183318,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-blocks-0-protocols": {
@@ -199,6 +224,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2194764,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-blocks-1-contracts": {
@@ -249,6 +282,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2729812,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-blocks-1-contracts-2": {
@@ -299,6 +340,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2189272,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-blocks-11-translation": {
@@ -349,6 +398,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2358344,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-blocks-13-actors": {
@@ -399,6 +456,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2204580,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-blocks-2-infrastructure": {
@@ -449,6 +514,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2554180,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-blocks-3-scope": {
@@ -499,6 +572,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2201370,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-blocks-4-resources": {
@@ -549,6 +630,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2350252,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-blocks-5-workloads": {
@@ -599,6 +688,15 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2739234,
+        "tolerance": 0,
+        "decision": "docs-pr73-content-2026-11-30"
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-blocks-5-workloads-2": {
@@ -649,6 +747,15 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2433312,
+        "tolerance": 0,
+        "decision": "docs-pr73-content-2026-11-30"
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-blocks-6-platform": {
@@ -699,6 +806,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2686982,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-blocks-6-platform-2": {
@@ -749,6 +864,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2447656,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-blocks-7-edge": {
@@ -799,6 +922,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2253788,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-blocks-8-services": {
@@ -849,6 +980,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2561942,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-blocks-9-composition": {
@@ -899,6 +1038,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2582558,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-boundary": {
@@ -949,6 +1096,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2581830,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-cli": {
@@ -999,6 +1154,15 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2721660,
+        "tolerance": 0,
+        "decision": "docs-pr73-content-2026-11-30"
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-examples": {
@@ -1049,6 +1213,15 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2210170,
+        "tolerance": 0,
+        "decision": "docs-pr73-content-2026-11-30"
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-getting-started": {
@@ -1099,6 +1272,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2279658,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-layers": {
@@ -1149,6 +1330,15 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2212372,
+        "tolerance": 0,
+        "decision": "docs-pr73-content-2026-11-30"
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-layers-actors": {
@@ -1199,6 +1389,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2116436,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-layers-composition": {
@@ -1249,6 +1447,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2373498,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-layers-contracts": {
@@ -1299,6 +1505,15 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2543412,
+        "tolerance": 0,
+        "decision": "docs-pr73-content-2026-11-30"
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-layers-edge": {
@@ -1349,6 +1564,15 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2201182,
+        "tolerance": 0,
+        "decision": "docs-pr73-content-2026-11-30"
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-layers-evaluation": {
@@ -1399,6 +1623,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2340672,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-layers-hosts": {
@@ -1449,6 +1681,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2394422,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-layers-infrastructure": {
@@ -1499,6 +1739,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2192876,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-layers-kubernetes-manifests": {
@@ -1549,6 +1797,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2270674,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-layers-layout": {
@@ -1599,6 +1855,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2259794,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-layers-measured": {
@@ -1649,6 +1913,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2291096,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-layers-platform": {
@@ -1699,6 +1971,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2176348,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-layers-protocols": {
@@ -1749,6 +2029,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2139496,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-layers-rendering": {
@@ -1799,6 +2087,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2145436,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-layers-resources": {
@@ -1849,6 +2145,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2175932,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-layers-runtime-ports": {
@@ -1899,6 +2203,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2198812,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-layers-runtimes": {
@@ -1949,6 +2261,15 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2417720,
+        "tolerance": 0,
+        "decision": "docs-pr73-content-2026-11-30"
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-layers-services": {
@@ -1999,6 +2320,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2420780,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-layers-translation": {
@@ -2049,6 +2378,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2327722,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-layers-workload-ports": {
@@ -2099,6 +2436,15 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2416958,
+        "tolerance": 0,
+        "decision": "docs-pr73-content-2026-11-30"
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-docs-layers-workloads": {
@@ -2149,6 +2495,15 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2320662,
+        "tolerance": 0,
+        "decision": "docs-pr73-content-2026-11-30"
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-observability": {
@@ -2199,6 +2554,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2392928,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-platform-ports": {
@@ -2249,6 +2612,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2657742,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-secrets": {
@@ -2299,6 +2670,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2272750,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 30,
+        "tolerance": 0
       }
     },
     "page-docs-vision": {
@@ -2349,6 +2728,14 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2207254,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 28,
+        "tolerance": 0
       }
     },
     "page-home": {
@@ -2399,6 +2786,20 @@
       "layout_shift.after_ready": {
         "value": 0,
         "tolerance": 0.01
+      },
+      "network.bytes": {
+        "value": 2073780,
+        "tolerance": 0
+      },
+      "network.requests": {
+        "value": 18,
+        "tolerance": 0
+      }
+    },
+    "step": {
+      "work.instructions": {
+        "value": 994049919033,
+        "tolerance": "5%"
       }
     },
     "task-journeys-drawing": {
@@ -2460,6 +2861,7 @@
   "tolerances": {
     "counts": 0,
     "steps": "5%",
-    "layout_shift": 0.01
+    "layout_shift": 0.01,
+    "instructions": "5%"
   }
 }

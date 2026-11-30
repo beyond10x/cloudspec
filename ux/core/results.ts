@@ -40,6 +40,8 @@ export interface PageResult {
   shot?: string;
   /** Milliseconds per step of the test, summed up to this unit. */
   timing?: Record<string, number>;
+  /** The requests and bytes the page and its frames loaded (core/work.ts pageNetwork), on the unit where it loaded. */
+  network?: { requests: number; bytes: number };
 }
 
 export interface TaskResult {
@@ -109,6 +111,11 @@ export function toMeasured(results: Result[]): Measured {
         (r.keyboard.skipLinkFirst ? 0 : 1) + (r.keyboard.skipMovesFocus ? 0 : 1) + Object.values(r.keyboard.reached).filter((v) => !v).length;
     s['layout_shift.after_ready'] = Math.max(s['layout_shift.after_ready'], r.shift.afterReady);
     for (const i of IMPACTS) s[`axe.${i}`] += r.axe.counts[i] ?? 0;
+    // What the page loads, summed over its loads (one per theme).
+    if (r.network) {
+      s['network.requests'] = (s['network.requests'] ?? 0) + r.network.requests;
+      s['network.bytes'] = (s['network.bytes'] ?? 0) + r.network.bytes;
+    }
   }
   return m;
 }

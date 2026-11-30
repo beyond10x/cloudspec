@@ -7,6 +7,7 @@ import { adapter } from '../adapter.ts';
 import { loadFindings } from '../core/findings.ts';
 import { CLS_INIT } from '../core/layout.ts';
 import { loadScenarios } from '../core/scenarios.ts';
+import { NETWORK_INIT } from '../core/work.ts';
 
 export { expect } from '@playwright/test';
 
@@ -27,7 +28,8 @@ export function base(): string {
 /**
  * One page per system theme in a worker, kept from test to test: each test loads its address anew
  * in it, so a test pays for a page load and not for a browser context and a renderer of its own.
- * The context emulates the theme and reduced motion and records layout shifts (CLS_INIT); nothing
+ * The context emulates the theme and reduced motion, records layout shifts (CLS_INIT) and keeps every
+ * resource in the browser's timeline for the work count (NETWORK_INIT); nothing
  * the site keeps in storage is written by a test that only reads and tabs (the site writes its
  * theme only when the reader picks one). A test that sets a theme through the address, slows the
  * CPU or clicks through the site opens a context of its own.
@@ -46,6 +48,7 @@ export class Tabs {
     if (!page || page.isClosed()) {
       const context = await this.browser.newContext({ viewport: size, colorScheme: theme as 'light' | 'dark', reducedMotion: 'reduce' });
       await context.addInitScript(CLS_INIT);
+      await context.addInitScript(NETWORK_INIT);
       page = await context.newPage();
       this.pages.set(theme, page);
       return page;

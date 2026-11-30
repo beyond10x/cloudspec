@@ -1,11 +1,27 @@
 #!/bin/sh
 # The test step of the UI check, as `task check:ui` and the documentation-site workflow run it: the
 # Playwright specs with 4 workers on 4 logical CPUs that no other running UI check holds, the step's
-# wall time (`step check:ui:test`, ../scripts/step-time.sh; the run fails past 120 s,
-# playwright.config.ts), then the ten slowest tests and the time per spec file. Runs from any
-# directory. No build of its own.
+# wall time (`step check:ui:test`, ../scripts/step-time.sh), its work count, then the ten slowest
+# tests, the time per spec file and the heaviest pages. Runs from any directory. No build of its own.
+#
+# What bounds the step:
+#   - In CI (CI=true, as on the forge) its wall time: the step fails past 120 s (UX_STEP_BUDGET_S;
+#     Playwright's globalTimeout ends the run there, playwright.config.ts).
+#   - Elsewhere its work, which the ratchet holds against baseline.json (`node cli.ts ratchet`, next
+#     in `task check:ui`): the instructions its processes retire in user space, counted by
+#     `perf stat -e instructions:u` over the command and every process it starts (the runner, the
+#     server, the browsers) where the host has a counter (UX_PERF names perf), and the requests and
+#     bytes each page loads, which the tests read from the browser. A host without perf, or one where
+#     perf counts nothing (perf_event_paranoid, a machine without a hardware counter), says so and
+#     skips the instructions; CI skips them too. The wall time and the load average are printed and
+#     bound nothing there: on a loaded host the same tree runs longer, not heavier.
+#   - Everywhere a test over 60 s is killed and fails (playwright.config.ts), and the hang guard
+#     ends the whole step after UX_HANG_S seconds of wall time (480).
+# The count goes to <UX_OUT>/work/work.json (UX_OUT: .out/check).
 #
 #   test-step.sh                       the step
+#   test-step.sh --run command...      run the command as the step runs Playwright: its bounds and
+#                                      its work count, without taking CPUs
 #   test-step.sh --cpus [n]            print the first n logical CPUs in core order (default 4),
 #                                      whether held or not
 #   test-step.sh --take n [command...] take n logical CPUs as the step does, print them, and run
@@ -106,7 +122,81 @@ take() {
   [ -z "$said" ] || echo "check:ui:test: waited $(($(date +%s) - start)) s for free CPUs" >&2
 }
 
+# run command...: the command with the step's bounds and work count (header).
+run() {
+  out=${UX_OUT:-.out/check}
+  case $out in /*) ;; *) out=$here/$out ;; esac
+  work=$out/work
+  rm -rf "$work"
+  mkdir -p "$work" || return 1
+  budget=${UX_STEP_BUDGET_S:-120}
+  hang=${UX_HANG_S:-480}
+  perf=${UX_PERF:-perf}
+  ci=
+  case ${CI:-} in true | 1) ci=1 ;; esac
+  counter=
+  reason=
+  if [ -n "$ci" ]; then
+    reason='in CI the wall time bounds the step'
+  elif ! command -v "$perf" > /dev/null 2>&1; then
+    reason='no perf on this host'
+  elif "$perf" stat -e instructions:u -x, -o "$work/probe.csv" -- true > /dev/null 2>&1 &&
+    grep -q '^[0-9][0-9]*,' "$work/probe.csv" 2> /dev/null; then
+    counter=1
+  else
+    reason='perf refused to count the instructions of this user (perf_event_paranoid, or no hardware counter)'
+  fi
+  rm -f "$work/probe.csv"
+  echo "check:ui:test: load average $(cut -d' ' -f1-3 /proc/loadavg 2> /dev/null) at the start"
+  start=$(date +%s%N)
+  status=0
+  if [ -n "$counter" ]; then
+    "$perf" stat -e instructions:u -x, -o "$work/perf.csv" -- timeout -k 15 "$hang" "$@" || status=$?
+  else
+    timeout -k 15 "$hang" "$@" || status=$?
+  fi
+  wall=$(awk -v a="$start" -v b="$(date +%s%N)" 'BEGIN { printf "%.1f", (b - a) / 1e9 }')
+  echo "check:ui:test: load average $(cut -d' ' -f1-3 /proc/loadavg 2> /dev/null) at the end"
+  if [ "$status" = 124 ] || [ "$status" = 137 ]; then
+    echo "check:ui:test: ended by the hang guard after $hang s of wall time (UX_HANG_S)" >&2
+  fi
+  instructions=null
+  if [ -n "$counter" ]; then
+    n=$(awk -F, '!/^#/ && NF > 2 { print $1; exit }' "$work/perf.csv" 2> /dev/null)
+    case $n in
+      '' | *[!0-9]*) reason="perf counted nothing (${n:-no count})" ;;
+      *) instructions=$n ;;
+    esac
+  fi
+  if [ "$instructions" = null ]; then
+    echo "check:ui:test: instructions not counted: $reason"
+    json_reason="\"$reason\""
+  else
+    echo "check:ui:test: $instructions instructions retired"
+    json_reason=null
+  fi
+  if [ -n "$ci" ]; then
+    if awk -v w="$wall" -v b="$budget" 'BEGIN { exit !(w > b) }'; then
+      echo "check:ui:test: wall time $wall s, over its budget of $budget s in CI" >&2
+      [ "$status" != 0 ] || status=1
+    else
+      echo "check:ui:test: wall time $wall s, within its budget of $budget s in CI"
+    fi
+  else
+    echo "check:ui:test: wall time $wall s (no bound here: the work count and the hang guard bound the step, CI fails it past $budget s)"
+  fi
+  printf '{"instructions": %s, "reason": %s, "wall_s": %s, "ci": %s}\n' "$instructions" "$json_reason" "$wall" "$([ -n "$ci" ] && echo true || echo false)" > "$work/work.json"
+  return "$status"
+}
+
 case ${1:-} in
+  --run)
+    shift
+    [ "$#" -ge 1 ] || { echo "usage: test-step.sh --run <command...>" >&2; exit 2; }
+    cd "$here" || exit 1
+    run "$@"
+    exit "$?"
+    ;;
   --cpus)
     cpus "${2:-4}"
     exit 0
@@ -132,10 +222,13 @@ else
   echo "check:ui:test: no taskset, so the step runs on every CPU of this machine, unlike the runner's 4" >&2
   set --
 fi
-CHECK_STEPS=${CHECK_STEPS:-../target/check-steps.txt} sh ../scripts/step-time.sh check:ui:test "$@" npx playwright test --workers=4
+CHECK_STEPS=${CHECK_STEPS:-../target/check-steps.txt}
+export CHECK_STEPS
+run sh ../scripts/step-time.sh check:ui:test "$@" npx playwright test --workers=4
 s=$?
 for fd in 4 5 6 7 8 9; do
   eval "exec $fd>&-"
 done
 node cli.ts slowest
+node cli.ts work
 exit "$s"
