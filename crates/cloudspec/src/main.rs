@@ -768,6 +768,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         &net.addresses,
         &net.pods,
         false,
+        binding.as_ref(),
     )?)
 }
 
@@ -842,8 +843,9 @@ fn binding_file(args: &[String]) -> Result<Option<(String, Value)>, String> {
 
 /// The binding the generator reads: the `--binding` file, where the runtime of each role an agent
 /// workload names is taken from the bundle first (`runtimes.<role>`, else the binding's
-/// `runtimes.<role>`), with the member it came from as `source`, and the local image of each unit
-/// whose code names one by tag alone (`local_images.<unit>`). `None`: no binding at all.
+/// `runtimes.<role>`), with the member it came from as `source`, the local image of each unit
+/// whose code names one by tag alone (`local_images.<unit>`), and the bundle's
+/// `target.ingress` where the file states none. `None`: no binding at all.
 fn binding(source: &Value, file: Option<Value>, arch: &Value) -> Result<Option<Value>, String> {
     let had_file = file.is_some();
     let mut root = match file {
@@ -853,6 +855,16 @@ fn binding(source: &Value, file: Option<Value>, arch: &Value) -> Result<Option<V
     };
     let s = |x: &str| Value::String(x.to_owned());
     if yaml::str_at(source, &["format"]) == Some(translate::FORMAT) {
+        // How the cluster serves Ingress objects: the file's `target.ingress`, else the bundle's.
+        if let Some(v) = yaml::at(source, &["binding", "document", "target", "ingress"]) {
+            let target = root
+                .entry(s("target"))
+                .or_insert_with(|| Value::Mapping(Mapping::new()));
+            let Value::Mapping(target) = target else {
+                return Err("--binding: target is not a mapping".into());
+            };
+            target.entry(s("ingress")).or_insert_with(|| v.clone());
+        }
         let local = translate::local_images(source);
         if !local.is_empty() {
             let images = root
@@ -922,6 +934,9 @@ fn check_cmd(args: &[String]) -> Result<ExitCode, String> {
         },
     };
     let list = placeholders_path(&dir)?;
+    // The binding as `generate kubernetes` reads it: the file, and the bundle's target.
+    let source = yaml::load(Path::new(&declared))?.0;
+    let bound = binding(&source, file.map(|(_, b)| b), &arch)?;
     print_check(&check::check_dir(
         &dir,
         &cov,
@@ -930,6 +945,7 @@ fn check_cmd(args: &[String]) -> Result<ExitCode, String> {
         &addresses,
         &pods,
         applied.is_some(),
+        bound.as_ref(),
     )?)
 }
 

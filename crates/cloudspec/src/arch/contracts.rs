@@ -17,6 +17,9 @@
 //!   of its contract's guarantee `format`, that names none on a contract declaring that guarantee
 //!   (`package_registry`: one registry serves one package format), or that names one on a
 //!   contract declaring none;
+//! - `need_engine_conflict`: a need (a part whose block is a built-in contract, a `needs` entry
+//!   or a port of kind `need`) that names one engine both in `engines.required` and in
+//!   `engines.refused`, once per such engine, at its place in `refused`;
 //! - `unknown_value` for a `provides` that is no list of `{contract, port?, guarantees?}`, or whose
 //!   `port` names no port of the part.
 
@@ -374,11 +377,33 @@ fn need_format(c: &mut Checker, k: &Contract, pn: &str, np: &str, x: &Value) {
     }
 }
 
-/// The contract rules on one part: its needs, its need ports, its `provides`, and the floor of a
-/// part whose block is a built-in contract.
+/// The `engines` of the need `x` at `np`: an engine named both required and refused.
+fn need_engines(c: &mut Checker, pn: &str, np: &str, x: &Value) {
+    let Some(e) = x.get("engines") else { return };
+    let required: Vec<&str> = seq(e.get("required"))
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    for (i, r) in seq(e.get("refused")).iter().enumerate() {
+        let Some(name) = r.as_str().filter(|n| required.contains(n)) else {
+            continue;
+        };
+        let at = format!("{np}.engines.refused[{i}]");
+        c.add(
+            "need_engine_conflict",
+            pn,
+            &at,
+            format!("{at}: {name} is also required (engines.required); a need names an engine required or refused, never both"),
+        );
+    }
+}
+
+/// The contract rules on one part: its needs, its need ports, its `provides`, and the floor and
+/// engines of a part whose block is a built-in contract.
 pub(super) fn part(c: &mut Checker, named: &Named, pn: &str, p: &Value) {
     let pp = format!("parts.{pn}");
     let need = |c: &mut Checker, np: &str, x: &Value| {
+        need_engines(c, pn, np, x);
         let k = known(
             c,
             named,
@@ -403,6 +428,7 @@ pub(super) fn part(c: &mut Checker, named: &Named, pn: &str, p: &Value) {
         }
     }
     if let Some((_, k)) = block_of(p).and_then(|b| contracts::packs().get(b)) {
+        need_engines(c, pn, &pp, p);
         if let Some(f) = p.get("floor") {
             guarantees(c, k, pn, &format!("{pp}.floor"), f);
         }

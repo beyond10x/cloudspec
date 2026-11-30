@@ -59,7 +59,14 @@
 //! files}` a frontend is lowered as files instead ([`files`]): its bundle's files in ConfigMaps,
 //! one projected volume over them, and a Deployment of the static-file server
 //! `images.static_server`; the Service, the Ingress and the network rules stay the same. The
-//! coverage entry of the part says which lowering was written. An image need on `container_registry` is
+//! coverage entry of the part says which lowering was written. The binding's `target.ingress`
+//! says how the cluster serves Ingress objects ([`ingresses`]): `{class: <name>}` puts
+//! `ingressClassName` on every Ingress; `none` writes no Ingress, the frontend is served by its
+//! own Service, and each forward is carried by the static-file server when the binding marks it
+//! as able to forward (`frontend.forward_args`, its arguments and a network rule from the
+//! frontend's pods to the unit's), else refused by name (`forward_needs_ingress`); an endpoint
+//! that would be the host of an Ingress rule is refused (`endpoint_needs_ingress`). An image need
+//! on `container_registry` is
 //! resolved through the target's `target.registry`, else its local form, else refused
 //! (`registry_unbound`); an image address is resolved through `target.registry` when one is
 //! declared, its registry host dropped with loss. A workload the architecture gives no image runs
@@ -791,10 +798,28 @@ pub fn generate(
         .unwrap_or("");
     step.mapped(&pull.object, to, &pull.note);
     let lowering = files::lowering(&mut step, binding)?;
+    let ingresses = ingresses(binding)?;
+    let not_served = ingresses == Ingresses::NotServed;
+    match &ingresses {
+        Ingresses::Unstated => {}
+        Ingresses::Class(c) => step.mapped(
+            "binding.target.ingress",
+            "Ingress spec.ingressClassName",
+            &format!("the cluster serves Ingress objects of class {c}: every Ingress carries ingressClassName {c}"),
+        ),
+        Ingresses::NotServed => step.mapped(
+            "binding.target.ingress",
+            "",
+            "none: the cluster serves no Ingress, and none is written; a frontend is served by its own Service, and its forwards only by a static-file server that forwards (frontend.forward_args)",
+        ),
+    }
+    let forward = files::carried(binding)?;
     let src = Sources {
         binding,
         files,
         lowering,
+        ingresses,
+        forward,
     };
     let parts = entries(arch.get("parts"));
     for (u, _) in entries(binding.and_then(|b| b.get("systemd"))) {
@@ -897,6 +922,8 @@ pub fn generate(
     let mut hosted: BTreeMap<&str, String> = BTreeMap::new();
     // The ess_system parts written with a Service on the runtime's port.
     let mut ess_served: BTreeSet<&str> = BTreeSet::new();
+    // The forwards the frontends' static-file servers carry, on a cluster that serves no Ingress.
+    let mut forwards: Vec<network::Forward> = Vec::new();
 
     for (pn, p) in &parts {
         let pp = format!("parts.{pn}");
@@ -1031,7 +1058,23 @@ pub fn generate(
                 }
                 if str_at(p, &["kind"]) == Some("frontend") {
                     let links = seq(arch.get("links"));
-                    ingress(&mut step, &mut out, &parts, links, pn, p, ns, &prov);
+                    ingress(&mut step, &mut out, &parts, links, pn, p, ns, &prov, &src);
+                    if src.forward.is_some() {
+                        for (i, f) in seq(p.get("forward")).iter().enumerate() {
+                            if let (Some(to), Some(port)) = (
+                                str_at(f, &["to"]),
+                                at(f, &["port"]).and_then(Value::as_u64),
+                            ) {
+                                forwards.push(network::Forward {
+                                    frontend: (*pn).to_owned(),
+                                    index: i,
+                                    path: str_at(f, &["path"]).unwrap_or("").to_owned(),
+                                    to: to.to_owned(),
+                                    port,
+                                });
+                            }
+                        }
+                    }
                 }
             }
             Some("resources") => {
@@ -1067,6 +1110,16 @@ pub fn generate(
                 {
                     balancers.insert(pn, to);
                 }
+            }
+            Some("endpoints")
+                if not_served && !fronted(&parts, seq(arch.get("links")), pn).is_empty() =>
+            {
+                let host = crate::arch::endpoint_host(pn, p).unwrap_or(pn);
+                step.refuse(
+                    &pp,
+                    "endpoint_needs_ingress",
+                    &format!("a public endpoint before a frontend is the host {host} of its Ingress rule, and the binding says the cluster serves no Ingress (target.ingress: none)"),
+                );
             }
             Some("endpoints") if !fronted(&parts, seq(arch.get("links")), pn).is_empty() => {
                 let rules = fronted(&parts, seq(arch.get("links")), pn).join(", ");
@@ -1224,7 +1277,7 @@ pub fn generate(
             ),
         );
     }
-    network::rules(arch, digest, net, &mut step, &mut out);
+    network::rules(arch, digest, net, &forwards, &mut step, &mut out);
     out.sort_by(|a, b| a.file.cmp(&b.file));
     Ok((out, step))
 }
@@ -1394,6 +1447,42 @@ struct Sources<'a> {
     binding: Option<&'a Value>,
     files: Option<&'a Value>,
     lowering: files::Lowering,
+    ingresses: Ingresses,
+    /// The arguments of one forward, when the static-file server carries the forwards: the
+    /// binding's `frontend.forward_args`, under the files lowering on a cluster that serves no
+    /// Ingress.
+    forward: Option<Vec<String>>,
+}
+
+/// How the target serves Ingress objects: the binding's `target.ingress`
+/// (`story:frontend-forward-without-ingress`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Ingresses {
+    /// Not stated: every Ingress is written with no class.
+    Unstated,
+    /// `{class: <name>}`: every Ingress carries `ingressClassName: <name>`.
+    Class(String),
+    /// `none`: the cluster serves no Ingress, and none is written.
+    NotServed,
+}
+
+/// The binding's `target.ingress`: `none`, `{class: <name>}`, or absent. Another form is an error
+/// of the binding file.
+pub fn ingresses(binding: Option<&Value>) -> Result<Ingresses, String> {
+    let Some(v) = binding.and_then(|b| at(b, &["target", "ingress"])) else {
+        return Ok(Ingresses::Unstated);
+    };
+    if v.as_str() == Some("none") {
+        return Ok(Ingresses::NotServed);
+    }
+    v.as_mapping()
+        .filter(|m| m.len() == 1)
+        .and_then(|_| str_at(v, &["class"]))
+        .filter(|c| !c.is_empty() && !c.contains(char::is_whitespace))
+        .map(|c| Ingresses::Class(c.to_owned()))
+        .ok_or_else(|| {
+            "binding.target.ingress: none (the cluster serves no Ingress), or {class: <name>} (the class every Ingress carries)".into()
+        })
 }
 
 /// The part a `resources` volume is `in` when it is not `per` one. When that part is a
@@ -1620,6 +1709,11 @@ fn workload(
         return;
     };
     let image = image.as_str();
+    let edge = if src.ingresses == Ingresses::NotServed {
+        "the edge's route is its own Service (target.ingress: none)"
+    } else {
+        "the edge's route is an Ingress"
+    };
     if agent {
         step.loss(
             &pp,
@@ -1630,13 +1724,13 @@ fn workload(
         step.loss(
             &pp,
             Some(&format!("{kind} {ns}/{pn}")),
-            "lowering files: a frontend: its web bundle's files in ConfigMaps, served by the static-file server the binding names (images.static_server); the edge's route is an Ingress",
+            &format!("lowering files: a frontend: its web bundle's files in ConfigMaps, served by the static-file server the binding names (images.static_server); {edge}"),
         );
     } else if frontend {
         step.loss(
             &pp,
             Some(&format!("{kind} {ns}/{pn}")),
-            "lowering image: a frontend: a static server image holding its web bundle, built by the binding's image_build provider; the edge's route is an Ingress",
+            &format!("lowering image: a frontend: a static server image holding its web bundle, built by the binding's image_build provider; {edge}"),
         );
     } else {
         step.mapped(
@@ -1942,7 +2036,19 @@ fn workload(
             ("readOnly", Value::Bool(true)),
         ]));
         pod_volumes.push(f.volume.clone());
-        if let Some(args) = &f.args {
+        // On a cluster that serves no Ingress, the server forwards each forward itself.
+        let mut args = f.args.clone();
+        if let Some(t) = &src.forward {
+            let port = at(p, &["route", "port"])
+                .and_then(Value::as_u64)
+                .map(|x| x.to_string())
+                .unwrap_or_default();
+            for fw in seq(p.get("forward")) {
+                args.get_or_insert_with(Vec::new)
+                    .extend(files::forward_words(t, fw, &port, &f.root));
+            }
+        }
+        if let Some(args) = &args {
             container.insert(s("args"), list(args.iter().map(|a| s(a)).collect()));
         }
         let mut cm_prov = prov.to_vec();
@@ -3123,7 +3229,13 @@ fn fronted(parts: &[(&str, &Value)], links: &[Value], ep: &str) -> Vec<String> {
 /// port. A forward to a part that serves no such port on every address is refused
 /// (`forward_unserved`). Kubernetes routes by path prefix, the longest first. With no endpoint
 /// before it the Ingress has one rule with no host; else one rule per endpoint, on its host (its
-/// `host`, else its part name), each with the same paths (`story:endpoint-host`).
+/// `host`, else its part name), each with the same paths (`story:endpoint-host`). With the
+/// binding's `target.ingress: {class: <name>}` the Ingress carries `ingressClassName`.
+///
+/// With `target.ingress: none` (`story:frontend-forward-without-ingress`) no Ingress is written:
+/// the route is the frontend's own Service, and each forward is carried by the static-file server
+/// when the binding marks it as able to forward ([`files::forward_args`], under the files
+/// lowering), else refused by name (`forward_needs_ingress`).
 #[allow(clippy::too_many_arguments)]
 fn ingress(
     step: &mut Step,
@@ -3134,7 +3246,10 @@ fn ingress(
     p: &Value,
     ns: &str,
     prov: &[(String, String)],
+    src: &Sources,
 ) {
+    let not_served = src.ingresses == Ingresses::NotServed;
+    let forwarding = src.forward.is_some();
     let pp = format!("parts.{pn}");
     let route = p.get("route");
     let port = route.and_then(|r| at(r, &["port"])).and_then(Value::as_u64);
@@ -3194,6 +3309,30 @@ fn ingress(
             );
             return;
         };
+        if not_served && forwarding {
+            let kind = if parts
+                .iter()
+                .any(|(_, v)| block_of(v) == Some("resources") && str_at(v, &["per"]) == Some(pn))
+            {
+                "StatefulSet"
+            } else {
+                "Deployment"
+            };
+            step.mapped(
+                &obj,
+                &format!("{kind} {ns}/{pn} containers[0].args"),
+                &format!("the forward of {fpath} on the frontend's route to Service {to} port {fport}: the static-file server forwards it (frontend.forward_args); the cluster serves no Ingress (target.ingress: none)"),
+            );
+            continue;
+        }
+        if not_served {
+            step.refuse(
+                &obj,
+                "forward_needs_ingress",
+                &format!("frontend {pn}: the forward of {fpath} to Service {to} port {fport} is a path of an Ingress, and the binding says the cluster serves no Ingress (target.ingress: none); a static-file server that forwards would carry it (frontend: {{lowering: files, forward_args}})"),
+            );
+            continue;
+        }
         paths.push(path(fpath, to, fport));
         step.mapped(
             &obj,
@@ -3205,12 +3344,22 @@ fn ingress(
         if str_at(u, &["direction"]) != Some("out") {
             continue;
         }
-        let note = if str_at(u, &["exposed_by"]) == Some("forward") {
-            "an out use port, reached from the browser through the frontend's own forward: public by it; no pod-to-pod rule"
-        } else {
+        let note = if str_at(u, &["exposed_by"]) != Some("forward") {
             "an out use port, reached from the browser: no pod-to-pod rule; its provider is exposed by its own route"
+        } else if not_served {
+            "an out use port, reached from the browser through the frontend's own forward: public by it; the static-file server forwards it, by the network rule of the forward"
+        } else {
+            "an out use port, reached from the browser through the frontend's own forward: public by it; no pod-to-pod rule"
         };
         step.mapped(&format!("{pp}.ports[{i}]"), "", note);
+    }
+    if not_served {
+        step.mapped(
+            &format!("{pp}.route"),
+            &format!("Service {ns}/{pn}"),
+            "the frontend's route: its own Service on the route port; the cluster serves no Ingress (target.ingress: none), so no Ingress is written",
+        );
+        return;
     }
     paths.push(path("/", pn, port));
     step.mapped(
@@ -3228,13 +3377,18 @@ fn ingress(
             .map(|(_, h)| map([("host", s(h)), ("http", http.clone())]))
             .collect()
     };
+    let mut spec = Mapping::new();
+    if let Ingresses::Class(c) = &src.ingresses {
+        spec.insert(s("ingressClassName"), s(c));
+    }
+    spec.insert(s("rules"), list(rules));
     out.push(Manifest {
         file: format!("ingress-{ns}-{pn}.yaml"),
         doc: map([
             ("apiVersion", s("networking.k8s.io/v1")),
             ("kind", s("Ingress")),
             ("metadata", meta(pn, Some(ns), pn, prov, None)),
-            ("spec", map([("rules", list(rules))])),
+            ("spec", Value::Mapping(spec)),
         ]),
     });
 }

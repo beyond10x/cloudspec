@@ -2,12 +2,14 @@
 format: aep.planning-md/3
 id: story:shared-volume
 kind: story
-status: draft
+status: archived
 title: A volume shared by several workloads
 relations:
 - decomposes: epic:building-blocks
 - serves: vision:cloudspec
-revision: 1
+revision: 2
+transitions:
+- {from: "draft", to: "archived", at: "2026-11-30T13:30:45Z", actor: "human:operator", revision: 2}
 ---
 ## Epic
 

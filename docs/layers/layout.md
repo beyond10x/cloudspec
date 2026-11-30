@@ -249,7 +249,12 @@ work on either side (`vision.md` § 15).
     there is no list `<dir>.placeholders.json`; `manifest` names the list's path;
   - `placeholder_unlisted`: a placeholder that list does not hold with its host name;
   - `placeholder_unresolved`: with `--cluster-host <cidr>` (the check after the apply step), a
-    placeholder left in a manifest.
+    placeholder left in a manifest;
+  - `ingress_not_served`: with a binding whose `target.ingress` is `none` (the cluster serves no
+    Ingress, `docs/cli.md` § A cluster without an ingress controller), an Ingress in the
+    directory; a frontend then needs no Ingress;
+  - `forward_unrouted`: with that binding, a frontend's forward that no container of the frontend
+    carries by the arguments of the binding's `frontend.forward_args`, with its `part`.
 
   Every complete set under `fixtures/kubernetes/` checks valid against the source it was
   generated from; `fixtures/kubernetes/broken/<case>/` holds the files that, laid over

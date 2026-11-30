@@ -7,7 +7,7 @@ title: Link protocols for signalling, sockets and brokers
 relations:
 - decomposes: epic:building-blocks
 - serves: vision:cloudspec
-revision: 1
+revision: 2
 ---
 ## Epic
 
@@ -20,5 +20,5 @@ Decomposes `epic:building-blocks`.
 
 ## Acceptance
 
-- LinkProtocol gains websocket, sip, rtp, amqp, mqtt, nats, redis, memcached, mysql, postgresql, mongodb, kafka, and the extras a2a and schedule are declared; each value is a standard wire protocol, not a product.
+- LinkProtocol gains websocket, sip, rtp, amqp, mqtt, and the wire protocols of the common key-value, relational, document, log and messaging engines (named neutrally), and the extras a2a and schedule are declared; each value is a standard wire protocol, not a product.
 - The check accepts each; `generate kubernetes` maps each to the port protocol it needs (TCP or UDP; sip on both when declared so).

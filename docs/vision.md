@@ -193,7 +193,7 @@ specification, outbound generators write a target from one.
 - Exists: weft's translator model with coverage reports (`weft:docs/domain-sketch.md:354-366`,
   `weft:ess/6-delivery/deployments.yaml`), specified, not built. ESS's path for Kubernetes only:
   `infra-observation/1` to `infra-ir/1`, projected back with `ess generate project kubernetes`
-  (`ess:examples/k3d-dev-cluster/README.md:3`, `:13`, `:137`).
+  (ESS's local cluster example, its README lines 3, 13 and 137).
 - Exists in cloudspec: the architecture format (§ 4); `translate agenticspec` and `translate
   kubernetes` (a Helm chart rendered first); `generate kubernetes`, `generate systemd` and
   `generate weft`, each with its coverage report ([`cli.md`](cli.md)).

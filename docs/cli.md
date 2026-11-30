@@ -171,7 +171,9 @@ and must be replaced. The coverage report is read from `--coverage`, else from
 `<dir>.coverage.json`. An `ipBlock` egress rule to a host name's address is declared only by the
 binding that gave the address (`--binding <file>`, its `network.addresses`,
 [Bindings in the check](layers/runtimes.md#bindings-in-the-check)); without it the rule is refused
-(`egress_undeclared`).
+(`egress_undeclared`). A binding that says the cluster serves no Ingress (`target.ingress: none`)
+needs none, refuses an Ingress (`ingress_not_served`) and a frontend's forward nothing carries
+(`forward_unrouted`, [A cluster without an ingress controller](#a-cluster-without-an-ingress-controller)).
 
 A binding that gives a host name the token `cluster-host` gets a placeholder as the peer of its
 rule ([An address resolved at apply time](#an-address-resolved-at-apply-time)). The check accepts
@@ -277,6 +279,50 @@ cp -R manifests applied
 cp manifests.coverage.json applied.coverage.json
 cp manifests.placeholders.json applied.placeholders.json
 ```
+
+### A cluster without an ingress controller
+
+A frontend's route and its forwards (a UI unit's `upstream`) are written as an Ingress, which
+only an ingress controller on the cluster serves. The binding's `target.ingress` says how the
+cluster serves Ingress objects; a binding without it gets the Ingress with no class.
+
+```yaml
+target:
+  ingress: {class: <name>}   # every Ingress carries ingressClassName: <name>
+```
+
+A local cluster that runs no ingress controller says `none`. Then no Ingress is written, and a
+frontend is served by its own Service on its route port, which a port forward or whatever the
+target puts before the Service reaches from outside the cluster. Its forwards have no Ingress to route
+them, so the frontend's static-file server carries them: under the files lowering
+([The files lowering](layers/workload-ports.md#the-files-lowering)), `frontend.forward_args`
+marks the server as able to forward. These arguments follow `args` once per forward, with
+`${path}` (the forward's path), `${service}` (the Service of the unit it reaches),
+`${service_port}` (its port), `${port}` and `${root}` filled in. Which arguments a server takes is
+the binding's choice:
+
+```yaml
+target:
+  ingress: none
+frontend:
+  lowering: files
+  args: [--port, "${port}", --root, "${root}"]
+  forward_args: [--forward, "${path}=http://${service}:${service_port}"]
+images:
+  static_server: <ref>@sha256:<64 hex>
+```
+
+For the forward `/api/` to `api` on port 9000 the server gets `--forward /api/=http://api:9000`,
+and a network rule lets the frontend's pods reach `api` on 9000 (and the cluster's resolver).
+Without `forward_args`, or under the image lowering, each forward is refused by name,
+`forward_needs_ingress`, naming its path and unit; a public endpoint before a frontend, the host
+of an Ingress rule, is refused (`endpoint_needs_ingress`). `fixtures/kubernetes/web-bundle-no-ingress/`
+is the output for `fixtures/cloudspec/web-bundle.no-ingress.binding.yaml`.
+
+`check kubernetes --binding <file>` with `target.ingress: none` needs no Ingress, refuses one in
+the directory (`ingress_not_served`), and refuses a forward no container of its frontend carries
+by the arguments of `forward_args` (`forward_unrouted`). A directory written for a cluster with an
+ingress controller fails that check before it is applied to one without.
 
 ## generate systemd
 
@@ -687,7 +733,7 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 [`image`](#rule-image_digest_missing), [`instance`](#rule-instance_without_per),
 [`journey`](#rule-journey_broken), [`kpi`](#rule-kpi_binding_form),
 [`link`](#rule-link_declared_twice), [`load`](#rule-load_form), [`measured`](#rule-measured_form),
-[`metric`](#rule-metric_from_unknown), [`need`](#rule-need_format),
+[`metric`](#rule-metric_from_unknown), [`need`](#rule-need_engine_conflict),
 [`node`](#rule-node_address_without_host_network),
 [`package`](#rule-package_digest_missing), [`parity`](#rule-parity_form),
 [`part`](#rule-part_block_removed), [`placement`](#rule-placement_form),
@@ -740,8 +786,8 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 | <a id="rule-frontend_use_not_public"></a>`frontend_use_not_public` | a frontend's use port links to a service the browser cannot reach: not on the border and with no `public_channel` port | [frontend_use_not_public.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/frontend_use_not_public.yaml) |
 | <a id="rule-group_via_contract"></a>`group_via_contract` | a group's `provides` names a `via` port that serves another contract or major, or none | [group_via_contract.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/group_via_contract.yaml) |
 | <a id="rule-group_via_unknown"></a>`group_via_unknown` | a group's `provides` names a `via` that is no in port of a part inside the group | [group_via_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/group_via_unknown.yaml) |
-| <a id="rule-guarantee_unknown"></a>`guarantee_unknown` | a `provides` states a guarantee the contract does not declare | [guarantee_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/guarantee_unknown.yaml) |
-| <a id="rule-guarantee_value"></a>`guarantee_value` | a `provides` gives a guarantee a value outside the contract's list | [guarantee_value.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/guarantee_value.yaml) |
+| <a id="rule-guarantee_unknown"></a>`guarantee_unknown` | a `provides` or the floor of a need states a guarantee the contract does not declare | [guarantee_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/guarantee_unknown.yaml) |
+| <a id="rule-guarantee_value"></a>`guarantee_value` | a `provides` or the floor of a need gives a guarantee a value outside the contract's list | [guarantee_value.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/guarantee_value.yaml) |
 | <a id="rule-host_path_relative"></a>`host_path_relative` | a host directory is given by a relative path | [host_path_relative.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/host_path_relative.yaml) |
 | <a id="rule-image_digest_missing"></a>`image_digest_missing` | a workload image is named by tag alone, without its sha256 digest | [image_digest_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/image_digest_missing.yaml) |
 | <a id="rule-instance_without_per"></a>`instance_without_per` | a process names `${instance}` in its command but declares no `per` | [instance_without_per.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/instance_without_per.yaml) |
@@ -758,6 +804,7 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 | <a id="rule-measured_form"></a>`measured_form` | a measured snapshot has another form, such as a window that ends before it starts | [measured_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/measured_form.yaml) |
 | <a id="rule-metric_from_unknown"></a>`metric_from_unknown` | a metric port reads `from` a domain on a part that is no `ess_system`, in another form, or naming a view, field or event the domain lacks | [metric_from_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/metric_from_unknown.yaml) |
 | <a id="rule-metric_measure_unknown"></a>`metric_measure_unknown` | a metric port is measured other than `counter`, `gauge` or `histogram` | [metric_measure_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/metric_measure_unknown.yaml) |
+| <a id="rule-need_engine_conflict"></a>`need_engine_conflict` | a need names one engine both in `engines.required` and in `engines.refused` | [need_engine_conflict.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/need_engine_conflict.yaml) |
 | <a id="rule-need_format"></a>`need_format` | a need names a format its contract does not list, names none on a contract that lists formats (`package_registry`), or names one on a contract that lists none | [need_format.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/need_format.yaml) |
 | <a id="rule-node_address_without_host_network"></a>`node_address_without_host_network` | an endpoint of visibility `node_address` stands before a workload on its pod's own network, which no node address reaches | [node_address_without_host_network.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_address_without_host_network.yaml) |
 | <a id="rule-node_arch_unmet"></a>`node_arch_unmet` | a workload requires a CPU architecture its node pool does not have | [node_arch_unmet.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_arch_unmet.yaml) |
@@ -793,7 +840,9 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 | <a id="rule-secret_name_form"></a>`secret_name_form` | a secret is named by no DNS label: other than 1 to 63 lower-case letters, digits and `-`, or with `-` at either end ([Secrets](secrets.md#in-an-architecture)) | [secret_name_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/secret_name_form.yaml) |
 | <a id="rule-service_form"></a>`service_form` | a part's service figures have another form, such as a p99 below the median or a concurrency of 0 | [service_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/service_form.yaml) |
 | <a id="rule-session_block_mismatch"></a>`session_block_mismatch` | a session port on a session block names another block in `over` | [session_block_mismatch.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/session_block_mismatch.yaml) |
+| <a id="rule-session_block_not_session_port"></a>`session_block_not_session_port` | a port whose kind is not `session` names a session block in `over` | [session_block_not_session_port.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/session_block_not_session_port.yaml) |
 | <a id="rule-session_block_unknown"></a>`session_block_unknown` | a session port names in `over` no session block of layer 0 (`media_session`, `text_session`, `request_session`) | [session_block_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/session_block_unknown.yaml) |
+| <a id="rule-session_control_unknown"></a>`session_control_unknown` | a session port names in `controls` a control command its session block does not declare, or, on a service contract without `over`, one no session block declares; the message lists the controls of the block | [session_control_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/session_control_unknown.yaml) |
 | <a id="rule-session_without_channel"></a>`session_without_channel` | with `--binding`: a required session port gets no transport from the binding, or one that does not carry its session or lacks a control command or codec it needs | [session_without_channel.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/session_without_channel.yaml) |
 | <a id="rule-single_point_of_failure"></a>`single_point_of_failure` | a part whose failure fails a journey; a warning, a violation with `--strict` | [single_point_of_failure.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/single_point_of_failure.yaml) |
 | <a id="rule-socket_cross_scope"></a>`socket_cross_scope` | a link reaches a unix socket port from outside the socket's scope | [socket_cross_scope.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/socket_cross_scope.yaml) |

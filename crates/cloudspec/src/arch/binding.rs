@@ -51,7 +51,7 @@ use std::collections::BTreeSet;
 
 use serde_norway::Value;
 
-use super::ports::{contract_port, session_block};
+use super::ports::{contract_port, session_block, SESSIONS};
 use super::Checker;
 use crate::arch::format::block_of;
 use crate::yaml::{entries, seq, str_at, text};
@@ -69,56 +69,39 @@ pub const RULES: [&str; 9] = [
     "session_without_channel",
 ];
 
-/// A transport a binding may pick for a session port: the session blocks of layer 0 it carries
-/// and the control commands it carries on a live session (`docs/layers.md` § Media sessions).
+/// A transport a binding may pick for a session port: the session block of layer 0 it carries,
+/// with the control commands that block declares, which the transport carries on a live session
+/// (`docs/layers.md` § Media sessions).
 struct Transport {
     name: &'static str,
-    sessions: &'static [&'static str],
-    controls: &'static [&'static str],
+    /// An entry of [`SESSIONS`]: the block and its control commands.
+    session: (&'static str, &'static [&'static str]),
 }
 
-/// The control commands of a live media session: `hold` and `resume` (off hold), `record_start`
-/// and `record_stop`, `bridge` (to another session), `add_party` and `remove_party`,
-/// `set_variable` (a variable of the session).
-const MEDIA_CONTROLS: &[&str] = &[
-    "add_party",
-    "bridge",
-    "digits",
-    "hang_up",
-    "hold",
-    "record_start",
-    "record_stop",
-    "remove_party",
-    "resume",
-    "set_variable",
-    "transfer",
-];
+const MEDIA: (&str, &[&str]) = SESSIONS[0];
+const TEXT: (&str, &[&str]) = SESSIONS[1];
+const REQUEST: (&str, &[&str]) = SESSIONS[2];
 
 const TRANSPORTS: [Transport; 5] = [
     Transport {
         name: "sip+rtp",
-        sessions: &["media_session"],
-        controls: MEDIA_CONTROLS,
+        session: MEDIA,
     },
     Transport {
         name: "media_bridge",
-        sessions: &["media_session"],
-        controls: MEDIA_CONTROLS,
+        session: MEDIA,
     },
     Transport {
         name: "websocket",
-        sessions: &["text_session"],
-        controls: &["leave", "typing"],
+        session: TEXT,
     },
     Transport {
         name: "http",
-        sessions: &["request_session"],
-        controls: &[],
+        session: REQUEST,
     },
     Transport {
         name: "grpc",
-        sessions: &["request_session"],
-        controls: &[],
+        session: REQUEST,
     },
 ];
 
@@ -447,7 +430,7 @@ fn session(c: &mut Checker, pn: &str, xp: &str, x: &Value, sessions: &[Value]) {
     // The port's session block: its contract, or the block a port on a service contract names
     // in `over`; a service contract port that names none is carried by every transport.
     if let Some(block) = session_block(x) {
-        if !tr.sessions.contains(&block) {
+        if tr.session.0 != block {
             let over = if crate::contracts::reference(contract).0 == block {
                 String::new()
             } else {
@@ -455,23 +438,23 @@ fn session(c: &mut Checker, pn: &str, xp: &str, x: &Value, sessions: &[Value]) {
             };
             lacks.push(format!(
                 "it does not offer {block}{over} (it carries {})",
-                tr.sessions.join(", ")
+                tr.session.0
             ));
         }
     }
     let controls: Vec<String> = texts(x.get("controls"))
         .into_iter()
-        .filter(|k| !tr.controls.contains(&k.as_str()))
+        .filter(|k| !tr.session.1.contains(&k.as_str()))
         .collect();
     if !controls.is_empty() {
         lacks.push(format!(
             "it lacks the control command{} {} (it carries {})",
             if controls.len() == 1 { "" } else { "s" },
             controls.join(", "),
-            if tr.controls.is_empty() {
+            if tr.session.1.is_empty() {
                 "none".to_owned()
             } else {
-                tr.controls.join(", ")
+                tr.session.1.join(", ")
             }
         ));
     }

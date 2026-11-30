@@ -8,7 +8,7 @@ relations:
 - serves: vision:cloudspec
 - depends_on: epic:building-blocks
 - depends_on: epic:memory-runtime
-revision: 2
+revision: 3
 ---
 ## Order
 
@@ -67,7 +67,7 @@ source.
   - what a reader cannot express is kept verbatim as a `foreign` element of the specification and
     listed as a refusal in the coverage report.
 - Prior art, Kubernetes only: ESS's path `infra-observation/1` to `infra-ir/1` to
-  `ess generate project kubernetes` (`ess:examples/k3d-dev-cluster/README.md:3`, `:13`, `:137`).
+  `ess generate project kubernetes` (ESS's local cluster example, README line 3, `:13`, `:137`).
 
 ## Scope
 

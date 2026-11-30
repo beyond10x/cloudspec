@@ -8,7 +8,7 @@ relations:
 - serves: vision:cloudspec
 - depends_on: epic:building-blocks
 - informed_by: epic:translation
-revision: 2
+revision: 3
 ---
 ## Outcome
 
@@ -36,7 +36,7 @@ outside services it uses, each element citing the observed object it came from. 
   marked unknown in the architecture, and filed as ESS stories.
 - Remodelling: a diff between two architectures and its projection to Kubernetes changes, with
   the Kubernetes generator of `epic:translation` on top of `ess generate project kubernetes`.
-- Fixtures: sanitized recorded bundles only (ESS's `examples/k3d-dev-cluster` is the first).
+- Fixtures: sanitized recorded bundles only (ESS's local cluster example is the first).
 
 ## Out of Scope
 
@@ -45,7 +45,7 @@ outside services it uses, each element citing the observed object it came from. 
 
 ## Acceptance
 
-- On ESS's `examples/k3d-dev-cluster/observation.json`, the lifter writes an architecture that the
+- On the observation file of ESS's local cluster example, the lifter writes an architecture that the
   architecture check accepts, with one element per workload, service, ingress and claim of the
   IR, and the 4 unresolved references of the IR shown as unknowns.
 - The same input gives the same bytes twice.

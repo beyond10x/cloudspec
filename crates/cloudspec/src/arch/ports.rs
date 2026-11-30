@@ -12,6 +12,10 @@
 //! - `session_block_unknown`: a session port whose `over` (the session block of layer 0 a port
 //!   on a service contract runs over) is not one of [`SESSION_BLOCKS`];
 //! - `session_block_mismatch`: a session port on a session block whose `over` names another;
+//! - `session_block_not_session_port`: an `over` on a port whose kind is not `session`;
+//! - `session_control_unknown`: an entry of a session port's `controls` that its session block
+//!   does not declare ([`SESSIONS`]), or on a port that names no block (a service contract with
+//!   no `over`) that no session block declares;
 //! - `frontend_use_not_public`: a frontend's out `use` port linked to a provider that is not on
 //!   the border or declares no in port of kind `public_channel`. The frontend's own upstream
 //!   route (`exposed_by: forward`) exposes its provider through the frontend's endpoint and is
@@ -42,9 +46,41 @@ pub const IN_KINDS: [&str; 4] = ["session", "public_channel", "command", "event"
 /// The kinds of an out port.
 pub const OUT_KINDS: [&str; 6] = ["use", "publish", "need", "secret", "usage", "metric"];
 
+/// The control commands of a live media session: `hold` and `resume` (off hold), `record_start`
+/// and `record_stop`, `bridge` (to another session), `add_party` and `remove_party`,
+/// `set_variable` (a variable of the session), `digits`, `hang_up` and `transfer`.
+const MEDIA_CONTROLS: &[&str] = &[
+    "add_party",
+    "bridge",
+    "digits",
+    "hang_up",
+    "hold",
+    "record_start",
+    "record_stop",
+    "remove_party",
+    "resume",
+    "set_variable",
+    "transfer",
+];
+
+/// The control commands of a live text session.
+const TEXT_CONTROLS: &[&str] = &["leave", "typing"];
+
+/// The control commands of a request session: none.
+const REQUEST_CONTROLS: &[&str] = &[];
+
+/// The session blocks of layer 0, each with the control commands it declares: the one list of
+/// them that the check of `controls` (`session_control_unknown`) and the transports of the
+/// binding check (`binding.rs`) read.
+pub const SESSIONS: [(&str, &[&str]); 3] = [
+    ("media_session", MEDIA_CONTROLS),
+    ("text_session", TEXT_CONTROLS),
+    ("request_session", REQUEST_CONTROLS),
+];
+
 /// The session blocks of layer 0: the contract of a session port, or the block a session port
 /// on a service contract runs over (`over`).
-pub const SESSION_BLOCKS: [&str; 3] = ["media_session", "text_session", "request_session"];
+pub const SESSION_BLOCKS: [&str; 3] = [SESSIONS[0].0, SESSIONS[1].0, SESSIONS[2].0];
 
 /// The session block a session port runs over: its contract when that is a session block, else
 /// its `over` when that names one, else none.
@@ -55,6 +91,28 @@ pub fn session_block(x: &Value) -> Option<&'static str> {
         .into_iter()
         .find(|b| *b == contract)
         .or_else(|| SESSION_BLOCKS.into_iter().find(|b| Some(*b) == over))
+}
+
+/// The control commands `block` declares, or none for a name that is no session block.
+fn controls_of(block: &str) -> &'static [&'static str] {
+    SESSIONS
+        .into_iter()
+        .find(|(b, _)| *b == block)
+        .map_or(&[], |(_, c)| c)
+}
+
+/// The control commands of `block` as a message lists them: `the control commands of <block>:
+/// <names>`, `none` for an empty list.
+fn listed(block: &str) -> String {
+    let names = controls_of(block);
+    format!(
+        "the control commands of {block}: {}",
+        if names.is_empty() {
+            "none".to_owned()
+        } else {
+            names.join(", ")
+        }
+    )
 }
 
 /// The package kinds of a frontend: a static web bundle.
@@ -213,10 +271,60 @@ fn form(c: &mut Checker, pn: &str, xp: &str, x: &Value, frontend: bool) {
             format!("{xp}.transport: port {name} of {pn} names the transport {t}; the binding picks a port's transport per deployment, never the workload"),
         );
     }
-    if kind == "session" {
-        if let Some(o) = x.get("over") {
+    if let Some(o) = x.get("over") {
+        if kind == "session" {
             over(c, pn, name, xp, x, o);
+        } else {
+            let v = text(o).unwrap_or_else(|| "a value that is no name".to_owned());
+            let at = format!("{xp}.over");
+            c.add_port(
+                "session_block_not_session_port",
+                pn,
+                name,
+                &at,
+                format!("{at}: port {name} of {pn} is of kind {kind} and names {v} as the session block it runs over; only a port of kind session runs over a session block"),
+            );
         }
+    }
+    if kind == "session" {
+        controls(c, pn, name, xp, x);
+    }
+}
+
+/// Each entry of the session port `x`'s `controls` is a control command its session block
+/// declares ([`SESSIONS`]); a port that names no block (a service contract with no `over`)
+/// takes the control commands of every block.
+fn controls(c: &mut Checker, pn: &str, name: &str, xp: &str, x: &Value) {
+    let block = session_block(x);
+    for (i, k) in seq(x.get("controls")).iter().enumerate() {
+        let k = text(k);
+        let declared = k.as_deref().is_some_and(|k| match block {
+            Some(b) => controls_of(b).contains(&k),
+            None => SESSIONS.iter().any(|(_, c)| c.contains(&k)),
+        });
+        if declared {
+            continue;
+        }
+        let k = k.unwrap_or_else(|| "a value that is no name".to_owned());
+        let at = format!("{xp}.controls[{i}]");
+        let (which, lists) = match block {
+            Some(b) => (format!("which {b} does not declare"), listed(b)),
+            None => (
+                "which no session block declares".to_owned(),
+                SESSION_BLOCKS
+                    .into_iter()
+                    .map(listed)
+                    .collect::<Vec<_>>()
+                    .join("; "),
+            ),
+        };
+        c.add_port(
+            "session_control_unknown",
+            pn,
+            name,
+            &at,
+            format!("{at}: port {name} of {pn} handles the control command {k}, {which} ({lists})"),
+        );
     }
 }
 

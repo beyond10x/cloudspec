@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:blocks-skeleton
 kind: story
-status: draft
+status: archived
 title: 'The pack skeleton: the ESS system cloud in blocks/ with layers 0 and 1 and one block each'
 relations:
 - serves: vision:cloudspec
@@ -20,7 +20,9 @@ scope:
   path: blocks/ess-inputs.yaml
 - confidence: inferred
   path: blocks/system.yaml
-revision: 2
+revision: 3
+transitions:
+- {from: "draft", to: "archived", at: "2026-11-30T13:30:43Z", actor: "human:operator", revision: 3}
 ---
 ## Epic
 

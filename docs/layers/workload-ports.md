@@ -15,14 +15,10 @@ names; a sub-specification of any source brings them unchanged with its source n
 | required | `true` or `false`; an optional port that resolves to nothing is listed as unbound in the admit report and refuses nothing | `true` |
 | over | on a `session` port whose contract is a service contract: the session block of layer 0 it runs over, `media_session`, `text_session` or `request_session`; absent, every transport carries the port. A `session` port also takes `controls` and `codecs` (`docs/layers/runtimes.md` § Bindings in the check) | `media_session` |
 
-The format refuses an in port of an out-kind or the reverse (`port_kind_direction`), two ports of
-one workload with one name (`port_name_duplicate`), a port that names a transport
-(`port_transport_named`), an `over` that is no session block (`session_block_unknown`) and an
-`over` on a port on a session block that names another block (`session_block_mismatch`).
-
-`cloudspec check` runs these rules (`crates/cloudspec/src/arch/ports.rs`). A port of the table
-above is an entry of a workload's `ports` with `direction`; the other entries are served ports
-(§ Published ports). Each violation has `subject` the part and `port` the port's name:
+`cloudspec check` refuses a port by the rules below (`crates/cloudspec/src/arch/ports.rs`). A
+port of the table above is an entry of a workload's `ports` with `direction`; the other entries
+are served ports (§ Published ports). Each violation has `subject` the part and `port` the port's
+name:
 
 | rule | what it refuses | it names |
 |---|---|---|
@@ -31,13 +27,15 @@ above is an entry of a workload's `ports` with `direction`; the other entries ar
 | `port_transport_named` | a port with a `transport` field | the part, the port and the transport |
 | `session_block_unknown` | a `session` port whose `over` is not `media_session`, `text_session` or `request_session` | the part, the port and the value |
 | `session_block_mismatch` | a `session` port on a session block whose `over` names another block | the part, the port, its contract and the block it names |
+| `session_block_not_session_port` | a port of a kind other than `session` with an `over` | the part, the port, its kind and the block it names |
+| `session_control_unknown` | an entry of a `session` port's `controls` its session block (its contract or `over`) does not declare (§ In-kinds); on a service contract without `over`, one no session block declares | the part, the port, the control and the control commands of the block, or of every block |
 | `unknown_value` | a `direction` other than `in` or `out`, a `kind` of neither direction | the field's path and the value |
 
 ## In-kinds
 
 | kind | contract | what it accepts | layers |
 |---|---|---|---|
-| `session` | a session block of layer 0 (`media_session`, or a text or request session of the same form), or a service contract a workload provides over one (streaming speech-to-text over `media_session`) | one live session, transport-neutral: media both ways, text messages, or requests with responses; the control commands on the live session it handles (`controls`: on a media session `digits`, `hang_up`, `hold`, `resume`, `transfer`, `record_start`, `record_stop`, `bridge`, `add_party`, `remove_party`, `set_variable`; on a text session `leave`, `typing`) and the metadata it needs, as the session block declares them; a port on a service contract names its block in `over` | 0, 10 |
+| `session` | a session block of layer 0 (`media_session`, or a text or request session of the same form), or a service contract a workload provides over one (streaming speech-to-text over `media_session`) | one live session, transport-neutral: media both ways, text messages, or requests with responses; the control commands on the live session it handles (`controls`: on `media_session` `digits`, `hang_up`, `hold`, `resume`, `transfer`, `record_start`, `record_stop`, `bridge`, `add_party`, `remove_party`, `set_variable`; on `text_session` `leave`, `typing`; on `request_session` none) and the metadata it needs, as the session block declares them; a port on a service contract names its block in `over` | 0, 10 |
 | `public_channel` | a protocol block of layer 0 (`http`, `grpc`, `websocket`, `sip`) | traffic by protocol from outside the architecture. Only on an edge workload, a part on the border: it becomes an endpoint of layer 7 on that protocol's listener, and an endpoint open to the public needs an entry-point certificate (layer 7) | 0, 7 |
 | `command` | a command set by name and version, declared by the workload's own specification | typed commands from a gateway workload, grouped by caller role: each group names the roles that may call it | 5, 6 |
 | `event` | event names, each with its version | events read from a `stream` as a consumer group | 1 |
@@ -247,7 +245,9 @@ endpoint's host ([An endpoint's host](edge.md#an-endpoints-host)). A forward to 
 no such port on every address is refused
 (`forward_unserved`). Without the provider and the digest the frontend is refused,
 `image_build_unprovided`. An Ingress needs an ingress controller on the target; which one is the
-target's.
+target's. The binding's `target.ingress` names its class, or says `none`: then the static-file
+server of the files lowering carries the forwards (`frontend.forward_args`), else they are refused
+([A cluster without an ingress controller](../cli.md#a-cluster-without-an-ingress-controller)).
 
 ### The files lowering
 

@@ -2,7 +2,7 @@
 format: aep.planning-md/3
 id: story:translate-in-agenticspec
 kind: story
-status: active
+status: implemented
 title: Inbound translator of agenticspec-deployment/1 into a cloudspec architecture
 relations:
 - decomposes: epic:translation
@@ -16,10 +16,11 @@ scope:
   path: crates/cloudspec/src/
 - confidence: cited
   path: fixtures/
-revision: 8
+revision: 9
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-28T08:50:43Z", actor: "human:operator", revision: 6}
 - {from: "proposed", to: "active", at: "2026-11-28T08:50:43Z", actor: "human:operator", revision: 7}
+- {from: "active", to: "implemented", at: "2026-11-30T13:30:42Z", actor: "human:operator", revision: 9, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 
