@@ -252,3 +252,227 @@ fn the_check_refuses_a_binding_address_of_another_form() {
         assert_eq!(run.status.code(), Some(0), "{case}: {}", said(&run));
     }
 }
+
+// An address resolved at apply time (`story:binding-address-resolved-at-apply`): the binding
+// gives a host name the token `cluster-host`, the address of the host the cluster runs on, which
+// differs per machine. The rule's peer is the placeholder `<cluster-host:<host name>>`, listed
+// with its host in `<dir>.placeholders.json`, and the documented apply step replaces it.
+
+/// The token, and the placeholder `generate kubernetes` writes for `peer.example`.
+const TOKEN: &str = "cluster-host";
+const PLACEHOLDER: &str = "<cluster-host:peer.example>";
+
+/// A binding of the architecture that gives `peer.example` the value `value`, in the scratch
+/// directory `name`.
+fn binding_with(name: &str, value: &str) -> String {
+    let path = scratch(name).join("b.binding.yaml");
+    std::fs::write(
+        &path,
+        format!("binding: desk-a\narchitecture: egress-hosts\nnetwork:\n  addresses:\n    peer.example: {value}\n"),
+    )
+    .unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+/// The list of placeholders beside an output directory: `<dir>.placeholders.json`.
+fn placeholders(dir: &Path) -> PathBuf {
+    let name = dir.file_name().unwrap().to_string_lossy();
+    dir.with_file_name(format!("{name}.placeholders.json"))
+}
+
+/// Every `ipBlock` CIDR of the NetworkPolicies of a directory, ingress and egress.
+fn cidrs(dir: &Path) -> Vec<String> {
+    fn walk(v: &serde_norway::Value, out: &mut Vec<String>) {
+        match v {
+            serde_norway::Value::Mapping(m) => {
+                for (k, x) in m {
+                    if k.as_str() == Some("ipBlock") {
+                        out.push(x["cidr"].as_str().unwrap_or("").to_owned());
+                    }
+                    walk(x, out);
+                }
+            }
+            serde_norway::Value::Sequence(xs) => xs.iter().for_each(|x| walk(x, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for (name, bytes) in super::files(dir) {
+        if name.starts_with("networkpolicy-") {
+            walk(&serde_norway::from_slice(&bytes).unwrap(), &mut out);
+        }
+    }
+    out
+}
+
+/// The rules of the violations of a `check kubernetes` report.
+fn violations(o: &std::process::Output) -> Vec<String> {
+    let report: Value = serde_json::from_slice(&o.stdout).unwrap_or(Value::Null);
+    report["violations"]
+        .as_array()
+        .map(|vs| {
+            vs.iter()
+                .map(|v| v["rule"].as_str().unwrap().to_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// `check kubernetes` of `dir` against the architecture, with the binding and more arguments.
+fn check(dir: &Path, binding: Option<&str>, more: &[&str]) -> std::process::Output {
+    let arch = fx(ARCH);
+    let mut args = vec![
+        "check",
+        "kubernetes",
+        "--dir",
+        dir.to_str().unwrap(),
+        "--declared",
+    ];
+    args.push(&arch);
+    if let Some(b) = binding {
+        args.extend(["--binding", b]);
+    }
+    args.extend(more);
+    cloudspec(&args)
+}
+
+#[test]
+fn the_check_accepts_the_cluster_host_token_and_names_any_other_value() {
+    let arch = fx(ARCH);
+    let ok = binding_with("token", TOKEN);
+    let run = cloudspec(&["check", "--json", "--binding", &ok, &arch]);
+    assert_eq!(run.status.code(), Some(0), "{}", said(&run));
+    for (case, value) in [("other", "gateway-host"), ("upper", "Cluster-Host")] {
+        let b = binding_with(case, value);
+        let run = cloudspec(&["check", "--json", "--binding", &b, &arch]);
+        assert_eq!(run.status.code(), Some(1), "{case}: {}", said(&run));
+        let r: Value = serde_json::from_slice(&run.stdout).unwrap();
+        let vs = r[0]["violations"].as_array().unwrap();
+        assert_eq!(vs.len(), 1, "{case}: {r:#}");
+        assert_eq!(vs[0]["rule"], "binding_address_form", "{case}");
+        let message = vs[0]["message"].as_str().unwrap();
+        for word in [value, "IP", "CIDR", TOKEN] {
+            assert!(
+                message.contains(word),
+                "{case}: the refusal names the value and the accepted forms ({word}): {message}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_cluster_host_token_writes_a_placeholder_and_its_list_never_an_open_rule() {
+    let b = binding_with("binding", TOKEN);
+    let out = generate("token", Some(&b));
+    let rules = egress(&out);
+    assert_eq!(rules.len(), 2, "{rules:?}");
+    assert_eq!(
+        rules[0]["to"][0]["ipBlock"]["cidr"].as_str(),
+        Some(PLACEHOLDER)
+    );
+    assert_eq!(rules[0]["ports"][0]["port"].as_u64(), Some(5060));
+    assert!(is_resolver(&rules[1]), "{rules:?}");
+    let all = cidrs(&out);
+    assert!(!all.is_empty());
+    for c in &all {
+        assert!(
+            !c.ends_with("/0"),
+            "nothing generated opens a rule to every address: {all:?}"
+        );
+    }
+    let list: Value = serde_json::from_slice(
+        &std::fs::read(placeholders(&out)).expect("the list of placeholders beside the directory"),
+    )
+    .unwrap();
+    assert_eq!(list["format"], "cloudspec-placeholders/1");
+    assert_eq!(
+        list["placeholders"],
+        serde_json::json!([{"placeholder": PLACEHOLDER, "host": "peer.example", "token": TOKEN}])
+    );
+    let cov = coverage(&beside(&out));
+    let e = entry(&cov, "generate kubernetes", "parts.dialer.egress[0]");
+    assert_eq!(e["status"], "mapped_with_loss");
+    assert_eq!(e["to"], "NetworkPolicy desk/allow-dialer egress[0]");
+    let note = e["note"].as_str().unwrap();
+    assert!(
+        note.contains("peer.example") && note.contains("address resolved at apply time"),
+        "{note}"
+    );
+}
+
+/// The apply step of `docs/cli.md`: the one line that replaces each placeholder of `$dir` with
+/// `$CLUSTER_HOST_CIDR`.
+fn apply_step() -> String {
+    let doc =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/cli.md"))
+            .unwrap();
+    doc.lines()
+        .find(|l| l.contains("<cluster-host:") && l.contains("$CLUSTER_HOST_CIDR"))
+        .expect("docs/cli.md documents the apply step")
+        .to_owned()
+}
+
+#[test]
+fn the_manifest_check_accepts_the_placeholder_and_refuses_it_after_the_apply_step() {
+    let b = binding_with("binding", TOKEN);
+    let out = generate("token", Some(&b));
+    let run = check(&out, Some(&b), &[]);
+    assert!(run.status.success(), "{}", said(&run));
+    let run = check(&out, None, &[]);
+    assert_eq!(violations(&run), ["egress_undeclared"], "{}", said(&run));
+
+    // Left in place where an address is required after the apply step.
+    let run = check(&out, Some(&b), &["--cluster-host", "192.0.2.20/32"]);
+    assert_eq!(run.status.code(), Some(1), "{}", said(&run));
+    assert!(
+        violations(&run)
+            .iter()
+            .any(|r| r == "placeholder_unresolved"),
+        "{}",
+        said(&run)
+    );
+    for open in ["0.0.0.0/0", "::/0", "192.0.2.20", "cluster-host", ""] {
+        let run = check(&out, Some(&b), &["--cluster-host", open]);
+        assert_eq!(run.status.code(), Some(2), "{open}: {}", said(&run));
+    }
+
+    // The documented apply step, then the check with the address it put in place.
+    let applied = scratch("applied").join("manifests");
+    std::fs::create_dir_all(&applied).unwrap();
+    for (name, bytes) in super::files(&out) {
+        std::fs::write(applied.join(name), bytes).unwrap();
+    }
+    std::fs::copy(beside(&out), beside(&applied)).unwrap();
+    let step = std::process::Command::new("sh")
+        .args(["-c", &apply_step()])
+        .env("dir", &applied)
+        .env("CLUSTER_HOST_CIDR", "192.0.2.20/32")
+        .output()
+        .unwrap();
+    assert!(step.status.success(), "{}", said(&step));
+    assert_eq!(
+        egress(&applied)[0]["to"][0]["ipBlock"]["cidr"].as_str(),
+        Some("192.0.2.20/32")
+    );
+    let run = check(&applied, Some(&b), &["--cluster-host", "192.0.2.20/32"]);
+    assert!(run.status.success(), "{}", said(&run));
+    let run = check(&applied, Some(&b), &["--cluster-host", "192.0.2.30/32"]);
+    assert_eq!(violations(&run), ["egress_undeclared"], "{}", said(&run));
+
+    // A placeholder the list beside the directory does not hold.
+    std::fs::remove_file(placeholders(&out)).unwrap();
+    let run = check(&out, Some(&b), &[]);
+    assert_eq!(
+        violations(&run),
+        ["placeholder_list_missing"],
+        "{}",
+        said(&run)
+    );
+    std::fs::write(
+        placeholders(&out),
+        r#"{"format": "cloudspec-placeholders/1", "placeholders": []}"#,
+    )
+    .unwrap();
+    let run = check(&out, Some(&b), &[]);
+    assert_eq!(violations(&run), ["placeholder_unlisted"], "{}", said(&run));
+}

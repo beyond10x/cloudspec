@@ -13,7 +13,13 @@
 //!   (a host name's address only with the binding that gives it, `check kubernetes --binding`),
 //!   pods of a unit it has no link to or of a namespace and labels it does not declare, or the
 //!   cluster resolver for a part with no egress entry and no link;
-//! - `egress_unknown_key`: a key in the egress annotation namespace other than `destinations`.
+//! - `egress_unknown_key`: a key in the egress annotation namespace other than `destinations`;
+//! - `placeholder_unlisted`: a placeholder of an address resolved at apply time
+//!   (`<cluster-host:<host name>>`, `crate::generate::network::placeholder`) that the list beside
+//!   the directory (`<dir>.placeholders.json`) does not hold with its host name;
+//! - `placeholder_unresolved`: with the address the apply step put in place (`--cluster-host
+//!   <cidr>`), a placeholder left anywhere in a manifest
+//!   (`story:binding-address-resolved-at-apply`).
 //!
 //! A refusal names the manifest, the document, the object path and the rule, never the value.
 //! The part of an object is its `cloudspec/part` annotation; an object without one is held to the
@@ -24,6 +30,8 @@
 //! architecture. It refuses:
 //!
 //! - `coverage_missing`: no coverage report at that path, named as the violation's `manifest`;
+//! - `placeholder_list_missing`: a manifest holds a placeholder and no list of placeholders lies
+//!   beside the directory, its path named as the violation's `manifest`;
 //! - `generated_with_refusal`: each refused entry of the coverage report, its `object` and its
 //!   rule as `refusal` (a refused generate writes no manifest);
 //! - `object_missing`: an object the declared architecture needs, with its `part` and `kind`:
@@ -130,6 +138,12 @@ const MSG_SCRATCH: &str =
     "an emptyDir mount of this workload differs from the scratch directories declared for its part (a path added, removed or moved, its medium or size limit, or a read-only mount)";
 const MSG_SHARED: &str =
     "this workload does not mount a volume declared in its part (a pod volume of its PersistentVolumeClaim, mounted at the volume's mount)";
+const MSG_LIST_MISSING: &str =
+    "a manifest holds a placeholder of an address resolved at apply time, and no list of placeholders lies at this path";
+const MSG_UNLISTED: &str =
+    "a placeholder of an address resolved at apply time that the list of placeholders beside the directory does not hold with its host name";
+const MSG_UNRESOLVED: &str =
+    "a placeholder of an address resolved at apply time is left where the apply step puts the address";
 
 /// The kinds a `workload` need accepts.
 const WORKLOAD_KINDS: [&str; 5] = ["Deployment", "StatefulSet", "Job", "CronJob", "DaemonSet"];
@@ -158,18 +172,24 @@ fn declared(arch: &Value, part: Option<&str>) -> Declared {
 
 /// The check of the manifests in `dir`, with the coverage report of the generate that wrote them
 /// at `cov`, and the addresses the binding gave host names (`network.addresses`, an `ipBlock` to
-/// one of them is declared by the binding alone).
+/// one of them is declared by the binding alone). The placeholders of addresses resolved at apply
+/// time are held to the list at `list`; `applied`: the apply step has put the address in their
+/// place, so none may be left.
 pub fn check_dir(
     dir: &Path,
     cov: &Path,
+    list: &Path,
     arch: &Value,
     addresses: &BTreeMap<String, String>,
+    applied: bool,
 ) -> Result<Report, String> {
     let mut files = Vec::new();
     collect(dir, &mut files)?;
     files.sort();
     let mut out = Vec::new();
     coverage(cov, &mut out)?;
+    let listed = placeholder_list(list)?;
+    let mut placeholders = false;
     let mut found = BTreeSet::new();
     let mut sets = Vec::new();
     let mut pods = Vec::new();
@@ -227,10 +247,22 @@ pub fn check_dir(
                 doc: i,
                 d: declared(arch, part),
                 net: network::allowed(arch, part, addresses),
+                listed: listed.as_ref(),
+                applied,
+                placeholders: &mut placeholders,
                 out: &mut out,
             };
             c.document(&doc, kustomization);
         }
+    }
+    if placeholders && listed.is_none() && !applied {
+        out.push(Violation::new(
+            &list.to_string_lossy(),
+            0,
+            String::new(),
+            "placeholder_list_missing",
+            MSG_LIST_MISSING,
+        ));
     }
     for n in needed(arch) {
         let kinds: &[&str] = if n.kind == "workload" {
@@ -280,6 +312,36 @@ fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The list of placeholders at `path` (`cloudspec-placeholders/1`), each placeholder with the
+/// host name it serves; `None` when there is none.
+fn placeholder_list(path: &Path) -> Result<Option<BTreeMap<String, String>>, String> {
+    let name = path.to_string_lossy();
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("{name}: {e}")),
+    };
+    let list: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("{name}: {e}"))?;
+    if list["format"] != "cloudspec-placeholders/1" {
+        return Err(format!("{name}: not cloudspec-placeholders/1"));
+    }
+    let none = Vec::new();
+    Ok(Some(
+        list["placeholders"]
+            .as_array()
+            .unwrap_or(&none)
+            .iter()
+            .filter_map(|p| {
+                Some((
+                    p["placeholder"].as_str()?.to_owned(),
+                    p["host"].as_str()?.to_owned(),
+                ))
+            })
+            .collect(),
+    ))
 }
 
 /// The coverage report of the generate that wrote the directory, at `path`: `coverage_missing`
@@ -639,6 +701,12 @@ struct Ctx<'a> {
     doc: usize,
     d: Declared,
     net: Allowed,
+    /// The list of placeholders beside the directory, placeholder to host name.
+    listed: Option<&'a BTreeMap<String, String>>,
+    /// The apply step has put the address in place of every placeholder.
+    applied: bool,
+    /// Set when a manifest holds a placeholder.
+    placeholders: &'a mut bool,
     out: &'a mut Vec<Violation>,
 }
 
@@ -721,7 +789,26 @@ impl Ctx<'_> {
                     self.walk(x, &format!("{path}[{i}]"), parent);
                 }
             }
+            Value::String(x) => {
+                if let Some(host) = network::placeholder_host(x) {
+                    self.placeholder(x, host, path);
+                }
+            }
             _ => {}
+        }
+    }
+
+    /// A placeholder of an address resolved at apply time at `path`: left after the apply step,
+    /// or not in the list beside the directory.
+    fn placeholder(&mut self, x: &str, host: &str, path: &str) {
+        *self.placeholders = true;
+        if self.applied {
+            self.refuse(path.to_owned(), "placeholder_unresolved", MSG_UNRESOLVED);
+        } else if self
+            .listed
+            .is_some_and(|l| l.get(x).map(String::as_str) != Some(host))
+        {
+            self.refuse(path.to_owned(), "placeholder_unlisted", MSG_UNLISTED);
         }
     }
 

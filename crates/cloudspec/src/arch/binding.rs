@@ -12,10 +12,12 @@
 //!   `visibility: public`, to the part, with no `to_port` or the port's name) whose own
 //!   `certificate` (`entry-point` or a certificate's name) is missing or empty and for which the
 //!   binding's `certificates` names none;
-//! - `binding_address_form`: the binding's `network.addresses` (`{<host name>: <IP or CIDR>}`,
-//!   `story:egress-host-names`) that is no map, a key that is no DNS name or is an IP, or a value
-//!   that is no IP or CIDR, or one of every address (a prefix length of 0): the address
-//!   `generate kubernetes` writes an egress rule to a host name with. It names no part;
+//! - `binding_address_form`: the binding's `network.addresses` (`{<host name>: <IP, CIDR or
+//!   cluster-host>}`, `story:egress-host-names`) that is no map, a key that is no DNS name or is
+//!   an IP, or a value that is no IP, no CIDR and not the token `cluster-host`
+//!   (`story:binding-address-resolved-at-apply`), or one of every address (a prefix length of 0):
+//!   the address `generate kubernetes` writes an egress rule to a host name with. It names no
+//!   part; its message names the value and the accepted forms;
 //! - `binding_unknown_part`: a part the binding names that the architecture lacks (in
 //!   `sessions[].part`, `certificates`, `grants.host_network`, `image_build.images`,
 //!   `local_images`, `programs`, `ess_runtime`), or a port of `sessions[].port` the part does not
@@ -535,8 +537,10 @@ fn certificate(
 }
 
 /// `binding_address_form`: `network.addresses` is a map of host names, each a DNS name and no IP,
-/// to one IP or CIDR that is not every address (`crate::generate::network::address_block`).
+/// to one IP or CIDR that is not every address (`crate::generate::network::address_block`), or to
+/// the token of the address of the host the cluster runs on (`network::HOST_TOKEN`).
 fn addresses(c: &mut Checker, binding: &Value) {
+    use crate::generate::network::{address_value, HOST_TOKEN};
     const RULE: &str = "binding_address_form";
     let Some(given) = binding.get("network").and_then(|n| n.get("addresses")) else {
         return;
@@ -547,7 +551,7 @@ fn addresses(c: &mut Checker, binding: &Value) {
             RULE,
             "network.addresses",
             at,
-            format!("{at}: a map {{<host name>: <IP or CIDR>}}"),
+            format!("{at}: a map {{<host name>: <IP, CIDR or {HOST_TOKEN}>}}"),
         );
         return;
     }
@@ -555,9 +559,8 @@ fn addresses(c: &mut Checker, binding: &Value) {
         let host = text(k).unwrap_or_default();
         let p = format!("{at}.{host}");
         let name_ok = crate::config::dns_name(&host) && host.parse::<std::net::IpAddr>().is_err();
-        let address_ok = text(v)
-            .and_then(|x| crate::generate::network::address_block(&x))
-            .is_some();
+        let value = text(v).unwrap_or_else(|| serde_json::to_string(v).unwrap_or_default());
+        let address_ok = text(v).is_some_and(|x| address_value(&x));
         if !name_ok {
             c.add(
                 RULE,
@@ -570,7 +573,7 @@ fn addresses(c: &mut Checker, binding: &Value) {
                 RULE,
                 &host,
                 &p,
-                format!("{p}: the value is no IP or CIDR, or is every address (a prefix length of 0); a rule is never widened to any address"),
+                format!("{p}: {value} is no IP, no CIDR and not {HOST_TOKEN}, or is every address (a prefix length of 0); the accepted forms are an IP, a CIDR with a prefix length above 0, or {HOST_TOKEN} (the address of the host the cluster runs on, resolved at apply time); a rule is never widened to any address"),
             );
         }
     }
