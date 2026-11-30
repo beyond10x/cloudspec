@@ -68,6 +68,7 @@ parts:
     kind: agent
     shape: job
     in: shop
+    package: {agent: {digest: "sha256:5555555555555555555555555555555555555555555555555555555555555555"}, runtime: {image: "registry.example/agent-runtime@sha256:0000000000000000000000000000000000000000000000000000000000000002"}}
     ports:
     - {name: orders, direction: out, kind: use, contract: orders/1}
     - {name: pay, direction: out, kind: need, contract: model_endpoint/1}

@@ -193,7 +193,7 @@
         },
         {
           "name": "package",
-          "value": "shop-agent",
+          "value": "agent digest sha256:4444444444444444444444444444444444444444444444444444444444444444, runtime image registry.example/agent-runtime@sha256:5555555555555555555555555555555555555555555555555555555555555555",
           "on": "panel"
         },
         {

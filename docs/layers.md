@@ -96,7 +96,8 @@ Workloads:
 - [5. Workloads](layers/workloads.md):
   [One workload per identity](layers/workloads.md#one-workload-per-identity),
   [Container workloads](layers/workloads.md#container-workloads),
-  [Image by digest](layers/workloads.md#image-by-digest), [Checks](layers/workloads.md#checks),
+  [Image by digest](layers/workloads.md#image-by-digest),
+  [Agent package](layers/workloads.md#agent-package), [Checks](layers/workloads.md#checks),
   [Published ports](layers/workloads.md#published-ports),
   [Environment, arguments and secret files](layers/workloads.md#environment-arguments-and-secret-files),
   [Service shapes](layers/workloads.md#service-shapes),

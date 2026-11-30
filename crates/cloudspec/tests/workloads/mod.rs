@@ -194,13 +194,15 @@ fn limits_are_declared_on_a_service_and_an_agent_and_a_malformed_one_is_refused(
     ));
     valid(&arch(
         "limits-agent",
-        "  helper:
+        &format!(
+            "  helper:
     kind: agent
     shape: job
     in: shop
-    package: {runtime: {role: agent-runtime}}
-    limits: {memory_mib: 512}
-",
+    package: {{agent: {{digest: '{DIGEST}'}}, runtime: {{role: agent-runtime}}}}
+    limits: {{memory_mib: 512}}
+"
+        ),
     ));
     for (name, limits) in [
         ("zero", "{cpu_millis: 0}"),
@@ -337,12 +339,14 @@ fn a_workload_image_without_a_sha256_digest_is_refused_by_name() {
     refused(
         &arch(
             "digest-agent-runtime",
-            "  helper:
+            &format!(
+                "  helper:
     kind: agent
     shape: job
     in: shop
-    package: {runtime: {image: registry.example/agent-runtime:1.4}}
-",
+    package: {{agent: {{digest: '{DIGEST}'}}, runtime: {{image: registry.example/agent-runtime:1.4}}}}
+"
+            ),
         ),
         "image_digest_missing",
         "helper",

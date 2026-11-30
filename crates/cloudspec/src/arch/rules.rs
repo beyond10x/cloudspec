@@ -25,6 +25,9 @@
 //! - `image_digest_missing`: a workload's `image` or its package's `runtime.image` that does not
 //!   end in `@sha256:<64 hex>` (`story:image-digest-required`); a local image by tag is a matter
 //!   of the binding (`target.images: local`) or of the command line (`--image-tag`);
+//! - `agent_digest_missing`: an agent workload with no `package.agent.digest` of the form
+//!   `sha256:<64 hex>`, or with a `package.runtime` that names neither `image` nor `role`, one
+//!   finding per setting, named in its path (`story:agent-workload-kind`);
 //! - `check_form`: a check with a field its kind does not take: a `path` or a `command` on a
 //!   `tcp` check (`story:check-kind-tcp`); a kind outside `http`, `tcp`, `exec` and `role` is
 //!   `unknown_value`;
@@ -174,6 +177,9 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
     if block_of(p) == Some("workloads") && p.get("external").and_then(Value::as_bool) != Some(true)
     {
         images(c, pn, &pp, p);
+        if str_at(p, &["kind"]) == Some("agent") {
+            agent_digests(c, pn, &pp, p);
+        }
     }
     if block_of(p) == Some("workloads") {
         if let Some(v) = p.get("volumes") {
@@ -615,6 +621,55 @@ fn images(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
             );
         }
     }
+}
+
+/// `agent_digest_missing` (`story:agent-workload-kind`): an agent workload names its agent
+/// document by its sha256 digest (`package.agent.digest`, `sha256:<64 hex>`) and its runtime
+/// (`package.runtime`) by an image with its digest or by a role whose runtime the binding names by
+/// digest. One finding per missing setting, its path the setting. A runtime image by tag is
+/// `image_digest_missing` of [`images`].
+fn agent_digests(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
+    const RULE: &str = "agent_digest_missing";
+    let at = format!("{pp}.package.agent.digest");
+    match crate::yaml::at(p, &["package", "agent", "digest"])
+        .map(given)
+        .and_then(text)
+    {
+        Some(d) if sha256_digest(&d) => {}
+        Some(d) => c.add(
+            RULE,
+            pn,
+            &at,
+            format!("{at}: {d} is no sha256 digest; an agent workload names its agent document as sha256:<64 hex>"),
+        ),
+        None => c.add(
+            RULE,
+            pn,
+            &at,
+            format!("{at}: not given; an agent workload names its agent document by its digest, sha256:<64 hex>"),
+        ),
+    }
+    let runtime = crate::yaml::at(p, &["package", "runtime"]);
+    let named = |k: &str| runtime.and_then(|r| r.get(k)).is_some();
+    if !named("image") && !named("role") {
+        let at = format!("{pp}.package.runtime");
+        c.add(
+            RULE,
+            pn,
+            &at,
+            format!("{at}: names neither image nor role; an agent workload names its runtime by an image with its digest (<name>@sha256:<64 hex>) or by a role whose runtime the binding names by digest"),
+        );
+    }
+}
+
+/// `sha256:` and 64 lower-case hex digits.
+fn sha256_digest(d: &str) -> bool {
+    d.strip_prefix("sha256:").is_some_and(|hex| {
+        hex.len() == 64
+            && hex
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
 }
 
 /// The kinds of a check and the fields each takes beside `kind` (`story:check-kind-tcp`): `http`
