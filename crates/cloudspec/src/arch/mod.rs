@@ -46,6 +46,8 @@
 //! - `beside_target`: a part placed `beside` anything but a deployed `ess_system` part of its
 //!   scope (no part, another kind, an external part, a part itself beside another), or an
 //!   external part placed beside one, in `ess.rs`;
+//! - `reach_pods_form`: an external part reached as pods (`reach.pods`) of another form, beside
+//!   an address, or a part reached as pods that is not external, in `rules.rs`;
 //! - the rules on node pools (`node_pool_form`, `unknown_node_pool`, `node_arch_unmet`,
 //!   `node_taint_unmet`), in `pools.rs`;
 //! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`, and on a hosted
@@ -129,7 +131,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 104] = [
+pub const RULES: [&str; 105] = [
     "format_retired",
     "part_block_removed",
     "part_name_form",
@@ -202,6 +204,7 @@ pub const RULES: [&str; 104] = [
     "ess_configuration_value",
     "ess_configuration_secret",
     "beside_target",
+    "reach_pods_form",
     "contract_form",
     "contract_remote_unsupported",
     "contract_clone_missing",
@@ -656,6 +659,7 @@ fn check_document(
             service::figure(&mut c, pn, &format!("{pp}.service"), v);
         }
         rules::part(&mut c, pn, p, &parts);
+        rules::reach(&mut c, pn, p);
         ess::part(&mut c, pn, p);
         ess::beside(&mut c, pn, p, &parts);
         pools::part(&mut c, pn, p, &parts);

@@ -9,23 +9,28 @@
 //!   `endPort`).
 //! - A range of UDP ports of a part beside a runtime (`story:beside-udp-range`) is one rule of
 //!   the runtime pod's policy, never open to any source by default: open to the peers of the
-//!   links that reach it (a unit's pods; an external part's `reach.address`, an IP or a CIDR, or
-//!   the address `network.addresses` gives its host name, as an `ipBlock`; an external part with
-//!   neither is no peer, with loss), to any source when the port says `from: any` (with loss),
-//!   and refused when no link reaches it (`udp_range_unlinked`). A link's own ingress rule
-//!   leaves that range out.
+//!   links that reach it (a unit's pods; an external part's `reach.pods`, or the pods
+//!   `network.addresses` gives its host name, as a namespaceSelector and a podSelector; its
+//!   `reach.address`, an IP or a CIDR, or the address `network.addresses` gives its host name,
+//!   as an `ipBlock`; an external part with none is no peer, with loss), to any source when the
+//!   port says `from: any` (with loss), and refused when no link reaches it
+//!   (`udp_range_unlinked`). A link's own ingress rule leaves that range out.
+//! - A link from an external part reached as pods (`story:udp-range-peer-by-pods`) allows
+//!   ingress on the target from those pods on the target's served ports, as a link from a unit.
 //! - A link between two units (both `workloads` parts, neither external) allows ingress on the
 //!   target from the source's pods and egress on the source to the target's pods, on the target's
 //!   served ports (TCP, UDP, a range whole). A target that serves no port on every address gets
 //!   a rule for the whole unit, mapped with loss.
-//! - An egress entry with an address (its own `address`, the `reach.address` of the external part
-//!   its `to` names, or a destination name that is an address) allows egress to that address: an
-//!   IP or a CIDR becomes an `ipBlock`, with its port when one is written; `{namespace, labels}`
-//!   becomes a namespaceSelector and a podSelector. A host name has no NetworkPolicy form: the
-//!   binding's `network.addresses` ([`addresses`], `story:egress-host-names`) gives its address,
-//!   an `ipBlock` with the entry's port, and without one it gets no rule; a destination with no
-//!   address (`named: true` or `unresolved: true` without `address`, a reach by name, a bare name)
-//!   gets no rule. All three are mapped with loss. No rule is widened to any address.
+//! - An egress entry with an address (its own `address`, the `reach.address` or `reach.pods` of
+//!   the external part its `to` names, or a destination name that is an address) allows egress
+//!   to that address: an IP or a CIDR becomes an `ipBlock`, with its port when one is written;
+//!   `{namespace, labels}` becomes a namespaceSelector and a podSelector. A host name has no
+//!   NetworkPolicy form: the binding's `network.addresses` ([`addresses`],
+//!   `story:egress-host-names`) gives its address, an `ipBlock` with the entry's port, mapped
+//!   with loss, or its pods ([`host_pods`]), a namespaceSelector and a podSelector with the
+//!   entry's port, mapped; with neither it gets no rule, and neither does a destination with no
+//!   address (`named: true` or `unresolved: true` without `address`, a reach by name, a bare
+//!   name), both mapped with loss. No rule is widened to any address.
 //! - A unit with any egress entry or egress rule may also reach the cluster's resolver (kube-dns
 //!   in kube-system, UDP and TCP 53), so a name always resolves.
 //! - A link from outside the cluster is mapped by the target's declared ingress rules; to a
@@ -64,6 +69,8 @@ pub struct Target {
     pub object: String,
     /// The address of each host name the binding gives one ([`addresses`]), as a CIDR.
     pub addresses: BTreeMap<String, String>,
+    /// The pods the binding gives host names ([`host_pods`]).
+    pub pods: BTreeMap<String, PodSet>,
 }
 
 /// The binding field that gives a host name its address (`story:egress-host-names`).
@@ -107,6 +114,7 @@ pub fn target(doc: &Value) -> Result<Target, String> {
             enforce: None,
             object: "network_policy".into(),
             addresses: BTreeMap::new(),
+            pods: BTreeMap::new(),
         });
     }
     let enforce =
@@ -120,6 +128,7 @@ pub fn target(doc: &Value) -> Result<Target, String> {
         enforce,
         object: object.into(),
         addresses: BTreeMap::new(),
+        pods: BTreeMap::new(),
     })
 }
 
@@ -139,6 +148,113 @@ pub enum Dest {
     NoAddress,
     /// An `address` that is neither a string nor `{namespace, labels}`.
     Invalid,
+}
+
+/// Pods of the cluster outside the architecture: a namespace and labels, sorted by key.
+pub type PodSet = (String, Vec<(String, String)>);
+
+/// The name part of a label key, and a label value that is not empty: 1 to 63 letters, digits,
+/// `-`, `_` and `.`, a letter or a digit at either end.
+fn label_name(x: &str) -> bool {
+    let b = x.as_bytes();
+    (1..=63).contains(&b.len())
+        && b.iter()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.'))
+        && b[0].is_ascii_alphanumeric()
+        && b[b.len() - 1].is_ascii_alphanumeric()
+}
+
+/// A label key: a name ([`label_name`]), after a DNS subdomain prefix and `/` or not.
+fn label_key(x: &str) -> bool {
+    match x.split_once('/') {
+        Some((prefix, name)) => crate::config::dns_name(prefix) && label_name(name),
+        None => label_name(x),
+    }
+}
+
+/// Pods named by a reach or by the binding's `network.addresses`
+/// (`story:udp-range-peer-by-pods`): `{namespace, labels}` and nothing else, the namespace an
+/// RFC 1123 label, the labels a map of at least one label, each key a label key and each value a
+/// label value (empty, or a name of [`label_name`]). `Err` names what is not.
+pub fn pods_form(v: &Value) -> Result<PodSet, String> {
+    let Some(m) = v.as_mapping() else {
+        return Err("pods are {namespace, labels: {<key>: <value>}}".into());
+    };
+    if let Some(k) = m
+        .keys()
+        .map(|k| text(k).unwrap_or_default())
+        .find(|k| k != "namespace" && k != "labels")
+    {
+        return Err(format!(
+            "{k} is no field of pods, which take namespace and labels"
+        ));
+    }
+    let ns = match v.get("namespace").map(Value::as_str) {
+        Some(Some(ns)) if crate::config::rfc1123_label(ns) => ns,
+        Some(_) => return Err(format!(
+            "the namespace {} is no namespace name, an RFC 1123 label (1 to 63 lower-case letters, digits and -)",
+            v.get("namespace").and_then(text).unwrap_or_default()
+        )),
+        None => return Err("pods name their namespace".into()),
+    };
+    let Some(labels) = v.get("labels").and_then(Value::as_mapping) else {
+        return Err("pods name their labels, a map {<key>: <value>}".into());
+    };
+    if labels.is_empty() {
+        return Err(
+            "the labels are empty, which would select every pod of the namespace; name at least one"
+                .into(),
+        );
+    }
+    let mut out = Vec::new();
+    for (k, x) in labels {
+        let key = text(k).unwrap_or_default();
+        if !label_key(&key) {
+            return Err(format!("the label key {key} is no label key ([<DNS subdomain>/]<name>, the name 1 to 63 letters, digits, -, _ and ., a letter or a digit at either end)"));
+        }
+        match x.as_str() {
+            Some(val) if val.is_empty() || label_name(val) => {
+                out.push((key, val.to_owned()));
+            }
+            _ => return Err(format!("the value of the label {key}, {}, is no label value (empty, or 1 to 63 letters, digits, -, _ and ., a letter or a digit at either end)", text(x).unwrap_or_default())),
+        }
+    }
+    out.sort();
+    Ok((ns.to_owned(), out))
+}
+
+/// The pods the binding's `network.addresses` gives host names (`{<host name>: {namespace,
+/// labels}}`), by host name. An entry of another form is left out; the check refuses it first
+/// (`binding_address_form`).
+pub fn host_pods(binding: Option<&Value>) -> BTreeMap<String, PodSet> {
+    let given = binding.and_then(|b| at(b, &["network", "addresses"]));
+    entries(given)
+        .into_iter()
+        .filter(|(_, v)| v.is_mapping())
+        .filter_map(|(h, v)| Some((h.to_owned(), pods_form(v).ok()?)))
+        .collect()
+}
+
+/// The peer or destination of pods: their namespace by its name label and the pods by their
+/// labels, both always written.
+fn pods_selector((ns, labels): &PodSet) -> Value {
+    let mut sel = Mapping::new();
+    for (k, v) in labels {
+        sel.insert(s(k), s(v));
+    }
+    map([
+        (
+            "namespaceSelector",
+            map([("matchLabels", map([(NS_LABEL, s(ns))]))]),
+        ),
+        ("podSelector", map([("matchLabels", Value::Mapping(sel))])),
+    ])
+}
+
+/// Pods as a coverage note shows them: `namespace <ns>, pods labelled <k>=<v>,...`.
+fn pods_shown((ns, labels): &PodSet) -> String {
+    let shown: Vec<String> = labels.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    format!("namespace {ns}, pods labelled {}", shown.join(","))
 }
 
 /// An in-cluster address `{namespace, labels}`, both given, labels a non-empty map of strings.
@@ -180,6 +296,12 @@ pub fn destination(arch: &Value, e: &Value) -> Dest {
         return Dest::NoAddress;
     }
     if let Some(r) = str_at(e, &["to"]).and_then(|to| at(arch, &["parts", to, "reach"])) {
+        if let Some(p) = r.get("pods") {
+            return match pods_form(p) {
+                Ok((namespace, labels)) => Dest::Pods { namespace, labels },
+                Err(_) => Dest::Invalid,
+            };
+        }
         if let Some(a) = str_at(r, &["address"]) {
             return parse(a, true);
         }
@@ -322,7 +444,12 @@ pub struct Allowed {
     pub dns: bool,
 }
 
-pub fn allowed(arch: &Value, part: Option<&str>, addresses: &BTreeMap<String, String>) -> Allowed {
+pub fn allowed(
+    arch: &Value,
+    part: Option<&str>,
+    addresses: &BTreeMap<String, String>,
+    host_pods: &BTreeMap<String, PodSet>,
+) -> Allowed {
     let units = units(arch);
     let mut a = Allowed {
         blocks: BTreeSet::new(),
@@ -349,6 +476,8 @@ pub fn allowed(arch: &Value, part: Option<&str>, addresses: &BTreeMap<String, St
                 Dest::Host { name, .. } => {
                     if let Some(c) = addresses.get(&name) {
                         a.blocks.insert(c.clone());
+                    } else if let Some(p) = host_pods.get(&name) {
+                        a.pods.insert(p.clone());
                     }
                 }
                 _ => {}
@@ -508,29 +637,54 @@ fn reaches_range(x: &Value, (a, b): (u64, u64), l: &Value) -> bool {
     }
 }
 
-/// The address an external part is reached at, as an `ipBlock` CIDR: its `reach.address` when
-/// that is an IP or a CIDR, else the address the binding's `network.addresses` gives its host
-/// name (with that name). `Err` with why it has none: a reach by name, no reach, a host name the
-/// binding gives no address, every address.
-fn external_block(
-    arch: &Value,
-    part: &str,
-    net: &Target,
-) -> Result<(String, Option<String>), String> {
+/// How a rule names an external part as its peer.
+enum Peer {
+    /// An `ipBlock` CIDR, with the host name the binding gave it for.
+    Block { cidr: String, host: Option<String> },
+    /// Pods by namespace and labels (`story:udp-range-peer-by-pods`), with the host name the
+    /// binding gave them for.
+    Pods { pods: PodSet, host: Option<String> },
+}
+
+impl Peer {
+    fn value(&self) -> Value {
+        match self {
+            Peer::Block { cidr, .. } => map([("ipBlock", map([("cidr", s(cidr))]))]),
+            Peer::Pods { pods, .. } => pods_selector(pods),
+        }
+    }
+}
+
+/// How an external part is reached, as the peer of a rule: its `reach.pods` as pods; its
+/// `reach.address` as an `ipBlock` when that is an IP or a CIDR; else what the binding's
+/// `network.addresses` gives its host name, an address or pods (with that name). `Err` with why
+/// it has none: a reach by name, no reach, a host name the binding gives nothing, every address.
+fn external_peer(arch: &Value, part: &str, net: &Target) -> Result<Peer, String> {
     let p = at(arch, &["parts", part]);
     if !p.is_some_and(is_external) {
         return Err(format!(
             "{part} is no unit and no external part: it has no address"
         ));
     }
+    if let Some(v) = p.and_then(|p| at(p, &["reach", "pods"])) {
+        return pods_form(v)
+            .map(|pods| Peer::Pods { pods, host: None })
+            .map_err(|e| format!("{part} has reach.pods of another form: {e}"));
+    }
     let Some(a) = p.and_then(|p| str_at(p, &["reach", "address"])) else {
-        return Err(format!("{part} has no reach.address"));
+        return Err(format!("{part} has no reach.address and no reach.pods"));
     };
     let (cidr, host) = match parse(a, true) {
         Dest::Block { cidr, .. } => (cidr, None),
-        Dest::Host { name, .. } => match net.addresses.get(&name) {
-            Some(c) => (c.clone(), Some(name)),
-            None => {
+        Dest::Host { name, .. } => match (net.addresses.get(&name), net.pods.get(&name)) {
+            (Some(c), _) => (c.clone(), Some(name)),
+            (None, Some(pods)) => {
+                return Ok(Peer::Pods {
+                    pods: pods.clone(),
+                    host: Some(name),
+                })
+            }
+            (None, None) => {
                 return Err(format!(
                     "{part} is reached at a host name, {name}, that the binding's {ADDRESSES} gives no address"
                 ))
@@ -543,7 +697,7 @@ fn external_block(
             "{part} is reached at every address ({cidr}), which opens the range to any source"
         ));
     }
-    Ok((cidr, host))
+    Ok(Peer::Block { cidr, host })
 }
 
 /// The ingress rule of the range of UDP ports `(a, b)` at `ports[i]` (`x`) of the unit `un`,
@@ -585,6 +739,7 @@ fn beside_range<'a>(
     let mut peers: Vec<Value> = Vec::new();
     let mut names: Vec<&str> = Vec::new();
     let mut losses: Vec<String> = Vec::new();
+    let mut shown: Vec<String> = Vec::new();
     let mut given: Vec<usize> = Vec::new();
     if !any {
         for (li, l) in &reaching {
@@ -592,12 +747,20 @@ fn beside_range<'a>(
             let p = if let Some((fns, _)) = units.get(from) {
                 peer(pod_of(units, from), fns, ns)
             } else {
-                match external_block(arch, from, net) {
-                    Ok((cidr, host)) => {
-                        if let Some(h) = host {
-                            losses.push(format!("{from} is reached at a host name, {h}: a NetworkPolicy holds no host name; ipBlock {cidr}, the address the binding's {ADDRESSES} gives {h}"));
+                match external_peer(arch, from, net) {
+                    Ok(p) => {
+                        match &p {
+                            Peer::Block {
+                                cidr,
+                                host: Some(h),
+                            } => losses.push(format!("{from} is reached at a host name, {h}: a NetworkPolicy holds no host name; ipBlock {cidr}, the address the binding's {ADDRESSES} gives {h}")),
+                            Peer::Pods { pods, host } => shown.push(match host {
+                                None => format!("{from}: {}", pods_shown(pods)),
+                                Some(h) => format!("{from}, reached at {h}: {}, the pods the binding's {ADDRESSES} gives {h}", pods_shown(pods)),
+                            }),
+                            Peer::Block { host: None, .. } => {}
                         }
-                        map([("ipBlock", map([("cidr", s(&cidr))]))])
+                        p.value()
                     }
                     Err(why) => {
                         let why = format!("no peer for links[{li}]: {why}");
@@ -655,7 +818,12 @@ fn beside_range<'a>(
         );
         return;
     }
-    let note = format!("a range of UDP ports beside the runtime, in the pod of {pod}: open to the peers of the links that reach it ({}) on UDP ports {a}-{b}, never to any source", names.join(", "));
+    let by_pods = if shown.is_empty() {
+        String::new()
+    } else {
+        format!("; by pods: {}", shown.join("; "))
+    };
+    let note = format!("a range of UDP ports beside the runtime, in the pod of {pod}: open to the peers of the links that reach it ({}) on UDP ports {a}-{b}, never to any source{by_pods}", names.join(", "));
     let loss = (!losses.is_empty()).then(|| format!("{note}; {}", losses.join("; ")));
     written(step, net, &obj, &to, &note, loss.as_deref());
 }
@@ -830,6 +998,9 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
         let obj = format!("links[{i}].network");
         let from = str_at(l, &["from"]).unwrap_or("");
         let to = str_at(l, &["to"]).unwrap_or("");
+        let from_pods = (!units.contains_key(from) && units.contains_key(to))
+            .then(|| external_peer(arch, from, net).ok())
+            .flatten();
         match (units.get(from), units.get(to)) {
             (Some((fns, _)), Some((tns, tp))) => {
                 let sv = served(tp).unwrap_or_default();
@@ -891,6 +1062,59 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
                 "",
                 "to a part that is no unit: no rule from the link; an egress entry of the source decides",
             ),
+            (None, Some((tns, tp))) if matches!(from_pods, Some(Peer::Pods { .. })) => {
+                // Pods outside the architecture (`story:udp-range-peer-by-pods`): an ingress
+                // rule on the target from them, on its served ports, as from a unit; a range
+                // beside a runtime by the rule of the range.
+                let Some(p @ Peer::Pods { pods, host }) = &from_pods else {
+                    continue;
+                };
+                let sv = served(tp).unwrap_or_default();
+                let mut ps: Vec<Value> = sv
+                    .all
+                    .iter()
+                    .map(|p| map([("protocol", s("TCP")), ("port", n(*p))]))
+                    .collect();
+                ps.extend(
+                    sv.udp
+                        .iter()
+                        .map(|p| map([("protocol", s("UDP")), ("port", n(*p))])),
+                );
+                let beside_to = pod_of(&units, to) != to && !sv.ranges.is_empty();
+                if !beside_to {
+                    ps.extend(sv.ranges.iter().map(|(a, b)| udp_range_port(*a, *b)));
+                }
+                let tpod = pod_of(&units, to);
+                let mut tos = Vec::new();
+                let mut loss = None;
+                if !(beside_to && ps.is_empty()) {
+                    if ps.is_empty() {
+                        loss = Some("no served port: the rule allows the whole unit, every port");
+                    }
+                    let r = rules.entry(tpod).or_default();
+                    let ports = (!ps.is_empty()).then(|| list(ps));
+                    r.ingress
+                        .push(rule("from", list(vec![p.value()]), ports));
+                    tos.push(format!(
+                        "NetworkPolicy {tns}/{} ingress[{}]",
+                        policy_name(tpod),
+                        r.ingress.len() - 1
+                    ));
+                }
+                tos.extend(ranged.rules.get(&i).cloned().unwrap_or_default());
+                let at_host = host
+                    .as_ref()
+                    .map(|h| format!(", the pods the binding's {ADDRESSES} gives {h}"))
+                    .unwrap_or_default();
+                written(
+                    step,
+                    net,
+                    &obj,
+                    &tos.join(", "),
+                    &format!("from pods outside the architecture ({}{at_host}): ingress on the target from those pods on the target's served ports", pods_shown(pods)),
+                    loss,
+                );
+            }
             (None, Some(_)) => {
                 // A range beside a runtime admits the link by its own rule, from the source's
                 // address, or names why the source is no peer of it ([`beside_range`]).
@@ -1013,11 +1237,31 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
                             Some(&loss),
                         );
                     }
-                    None => step.loss(
-                        &obj,
-                        None,
-                        &format!("address is a host name, {name}: a NetworkPolicy holds no host name; no rule written: the binding's {ADDRESSES} would give {name} its address"),
-                    ),
+                    None => match net.pods.get(&name) {
+                        Some(pods) => {
+                            let r = rules.entry(un).or_default();
+                            r.egress.push(rule(
+                                "to",
+                                list(vec![pods_selector(pods)]),
+                                port.map(|x| ports("TCP", &[u64::from(x)])),
+                            ));
+                            let k = r.egress.len() - 1;
+                            let at_port = port.map(|x| format!(", TCP port {x}")).unwrap_or_default();
+                            written(
+                                step,
+                                net,
+                                &obj,
+                                &format!("NetworkPolicy {ns}/{} egress[{k}]", policy_name(un)),
+                                &format!("address is a host name, {name}: {}{at_port}, the pods the binding's {ADDRESSES} gives {name}", pods_shown(pods)),
+                                None,
+                            );
+                        }
+                        None => step.loss(
+                            &obj,
+                            None,
+                            &format!("address is a host name, {name}: a NetworkPolicy holds no host name; no rule written: the binding's {ADDRESSES} would give {name} its address"),
+                        ),
+                    },
                 },
                 Dest::NoAddress => {
                     step.loss(&obj, None, "destination has no address: no rule written")

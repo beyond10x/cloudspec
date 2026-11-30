@@ -701,6 +701,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
     )?;
     let binding = binding(&source, file, &arch)?;
     net.addresses = generate::network::addresses(binding.as_ref());
+    net.pods = generate::network::host_pods(binding.as_ref());
     let files = source
         .get("files")
         .filter(|_| yaml::str_at(&source, &["format"]) == Some(translate::FORMAT));
@@ -733,7 +734,13 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         std::fs::write(&path, yaml::to_string(&m.doc)?)
             .map_err(|e| format!("{}: {e}", path.display()))?;
     }
-    print_check(&check::check_dir(&out, &cov, &arch, &net.addresses)?)
+    print_check(&check::check_dir(
+        &out,
+        &cov,
+        &arch,
+        &net.addresses,
+        &net.pods,
+    )?)
 }
 
 /// `generate systemd`: the architecture check first (on a violation, or a refused translation of
@@ -872,7 +879,8 @@ fn check_cmd(args: &[String]) -> Result<ExitCode, String> {
     let arch = arch::groups::ungrouped(&marked::unmark(&arch));
     let file = binding_file(args)?;
     let addresses = generate::network::addresses(file.as_ref().map(|(_, b)| b));
-    print_check(&check::check_dir(&dir, &cov, &arch, &addresses)?)
+    let pods = generate::network::host_pods(file.as_ref().map(|(_, b)| b));
+    print_check(&check::check_dir(&dir, &cov, &arch, &addresses, &pods)?)
 }
 
 fn print_check(report: &check::Report) -> Result<ExitCode, String> {

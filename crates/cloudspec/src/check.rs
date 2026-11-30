@@ -158,12 +158,13 @@ fn declared(arch: &Value, part: Option<&str>) -> Declared {
 
 /// The check of the manifests in `dir`, with the coverage report of the generate that wrote them
 /// at `cov`, and the addresses the binding gave host names (`network.addresses`, an `ipBlock` to
-/// one of them is declared by the binding alone).
+/// one of them is declared by the binding alone, and the pods it gave host names).
 pub fn check_dir(
     dir: &Path,
     cov: &Path,
     arch: &Value,
     addresses: &BTreeMap<String, String>,
+    host_pods: &BTreeMap<String, network::PodSet>,
 ) -> Result<Report, String> {
     let mut files = Vec::new();
     collect(dir, &mut files)?;
@@ -226,7 +227,7 @@ pub fn check_dir(
                 manifest: &rel,
                 doc: i,
                 d: declared(arch, part),
-                net: network::allowed(arch, part, addresses),
+                net: network::allowed(arch, part, addresses, host_pods),
                 out: &mut out,
             };
             c.document(&doc, kustomization);

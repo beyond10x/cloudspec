@@ -14,8 +14,10 @@
 //!   binding's `certificates` names none;
 //! - `binding_address_form`: the binding's `network.addresses` (`{<host name>: <IP or CIDR>}`,
 //!   `story:egress-host-names`) that is no map, a key that is no DNS name or is an IP, or a value
-//!   that is no IP or CIDR, or one of every address (a prefix length of 0): the address
-//!   `generate kubernetes` writes an egress rule to a host name with. It names no part;
+//!   that is no IP or CIDR, or one of every address (a prefix length of 0), nor pods
+//!   `{namespace, labels}` of the form a reach names them in (`story:udp-range-peer-by-pods`):
+//!   the address or the pods `generate kubernetes` writes a rule to a host name with. It names
+//!   no part;
 //! - `binding_unknown_part`: a part the binding names that the architecture lacks (in
 //!   `sessions[].part`, `certificates`, `grants.host_network`, `image_build.images`,
 //!   `local_images`, `programs`, `ess_runtime`), or a port of `sessions[].port` the part does not
@@ -535,7 +537,8 @@ fn certificate(
 }
 
 /// `binding_address_form`: `network.addresses` is a map of host names, each a DNS name and no IP,
-/// to one IP or CIDR that is not every address (`crate::generate::network::address_block`).
+/// to one IP or CIDR that is not every address (`crate::generate::network::address_block`), or to
+/// pods `{namespace, labels}` (`crate::generate::network::pods_form`).
 fn addresses(c: &mut Checker, binding: &Value) {
     const RULE: &str = "binding_address_form";
     let Some(given) = binding.get("network").and_then(|n| n.get("addresses")) else {
@@ -547,7 +550,7 @@ fn addresses(c: &mut Checker, binding: &Value) {
             RULE,
             "network.addresses",
             at,
-            format!("{at}: a map {{<host name>: <IP or CIDR>}}"),
+            format!("{at}: a map {{<host name>: <IP or CIDR> | {{namespace, labels}}}}"),
         );
         return;
     }
@@ -558,6 +561,9 @@ fn addresses(c: &mut Checker, binding: &Value) {
         let address_ok = text(v)
             .and_then(|x| crate::generate::network::address_block(&x))
             .is_some();
+        let pods = v
+            .is_mapping()
+            .then(|| crate::generate::network::pods_form(v));
         if !name_ok {
             c.add(
                 RULE,
@@ -565,12 +571,19 @@ fn addresses(c: &mut Checker, binding: &Value) {
                 &p,
                 format!("{p}: the key is no DNS name (lower-case labels joined by dots, no IP): an egress entry names a host by it"),
             );
-        } else if !address_ok {
+        } else if let Some(Err(why)) = pods {
             c.add(
                 RULE,
                 &host,
                 &p,
-                format!("{p}: the value is no IP or CIDR, or is every address (a prefix length of 0); a rule is never widened to any address"),
+                format!("{p}: the value names pods of another form: {why}"),
+            );
+        } else if !address_ok && pods.is_none() {
+            c.add(
+                RULE,
+                &host,
+                &p,
+                format!("{p}: the value is no IP or CIDR nor pods {{namespace, labels}}, or is every address (a prefix length of 0); a rule is never widened to any address"),
             );
         }
     }

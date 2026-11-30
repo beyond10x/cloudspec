@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: pool
     cloudspec/source-format: cloudspec-architecture/2
-    cloudspec/source-digest: sha256:1ab83cda6b1cc182b70848bd75315c497848d09150a4740b07bc7d62ac2734be
+    cloudspec/source-digest: sha256:4409aec7605379b4221573057a7e373a43c6cf81ee93aa6e7ac3f45060ab5cf8
     cloudspec/source-path: parts.pool
 spec:
   podSelector:
@@ -25,6 +25,12 @@ spec:
           app.kubernetes.io/name: worker
     - ipBlock:
         cidr: 192.0.2.0/24
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: media
+      podSelector:
+        matchLabels:
+          role: media-sender
     ports:
     - protocol: UDP
       port: 40000
