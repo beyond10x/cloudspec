@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model
+  namespace: local
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: model
+  annotations:
+    cloudspec/part: model
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7
+    cloudspec/source-path: units.model
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: model
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: model
+      annotations:
+        cloudspec/part: model
+        cloudspec/source-format: agenticspec-deployment/1
+        cloudspec/source-digest: sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7
+        cloudspec/source-path: units.model
+        cloudspec/image-digest: sha256:7777777777777777777777777777777777777777777777777777777777777777
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: model
+        image: model:dev
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 8080
+        resources:
+          requests:
+            cpu: 2000m
+            memory: 4096Mi
+          limits:
+            cpu: 2000m
+            memory: 4096Mi
+            example.com/accelerator: '1'
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8080

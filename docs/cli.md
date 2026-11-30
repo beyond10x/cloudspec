@@ -462,8 +462,12 @@ From agenticspec 033f7f9 a bundle carries three more forms:
 - a UI unit's `upstream.secret`: refused (`upstream_secret_unsupported`), because a frontend holds
   no secret. See [Frontends](layers/workload-ports.md#frontends).
 
-A unit's `claims.accelerators` above 0 is not expressed yet: the coverage lists it as
-`not_expressed`, the workload is written with its cpu and memory claims, and the run goes on.
+A unit's `claims.accelerators` above 0 becomes the devices its service asks of its node,
+`devices: [{kind: accelerator, count: <n>}]` (see [Devices](layers/workloads.md#devices)), and
+the coverage lists it as `mapped`. `generate kubernetes` then needs the binding to name the
+resource of the kind, `devices: {accelerator: {resource: <name>}}`. An agent or a frontend holds
+no devices: there the coverage lists the claim as `not_expressed`, its reason naming the
+workload's kind, the workload is written with its cpu and memory claims, and the run goes on.
 
 ### Nested architectures
 

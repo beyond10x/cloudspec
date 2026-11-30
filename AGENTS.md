@@ -178,7 +178,8 @@ new code is written before the specification of what it implements.
   (the architectures `translate agenticspec` and `translate kubernetes` wrote,
   `<case>/<stem>.yaml` with `<stem>.coverage.json`, and the
   `--binding` files of the bundles, `<name>.binding.yaml`: the runtime of role
-  `agent-runtime`, an `image_build` provider with its built images, the target's registry),
+  `agent-runtime`, an `image_build` provider with its built images, the target's registry, the
+  resource of a device kind),
   `ess/` (the bindings `directory.binding.yaml` and `artifact.binding.yaml` of
   `architectures/ess-system.yaml` for `generate kubernetes`, and the made-up system files
   `pool/` and `ledger/` the first names, relative to it),

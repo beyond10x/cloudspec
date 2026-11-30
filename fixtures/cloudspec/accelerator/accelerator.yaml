@@ -1,0 +1,42 @@
+format: cloudspec-architecture/2
+architecture: inference
+summary: A model unit that claims one accelerator, served on a public port by an image built on the target.
+source:
+  format: agenticspec-deployment/1
+  digest: sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7
+  path: architecture.document
+parts:
+  local:
+    kind: scope
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7
+      path: binding.name
+  model:
+    kind: service
+    in: local
+    replicas: 1
+    image: model:dev@sha256:7777777777777777777777777777777777777777777777777777777777777777
+    claims:
+      cpu_millis: 2000
+      memory_mib: 4096
+    devices:
+    - kind: accelerator
+      count: 1
+    isolation: none
+    ports:
+    - 8080
+    checks:
+      ready:
+        kind: http
+        path: /ready
+        port: 8080
+    secrets: []
+    egress: []
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7
+      path: units.model
+links: []
+border:
+- model
