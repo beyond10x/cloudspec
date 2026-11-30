@@ -2,14 +2,15 @@
 format: aep.planning-md/3
 id: story:ess-runtime-companion
 kind: story
-status: active
+status: implemented
 title: Parts beside an ess_system runtime share its pod, Service and network rules
 relations:
 - serves: vision:cloudspec
-revision: 3
+revision: 4
 transitions:
 - {from: "draft", to: "proposed", at: "2026-11-30T00:19:59Z", actor: "human:operator", revision: 2}
 - {from: "proposed", to: "active", at: "2026-11-30T00:19:59Z", actor: "human:operator", revision: 3}
+- {from: "active", to: "implemented", at: "2026-11-30T02:04:37Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"test_result":2}}}
 ---
 ## Outcome
 

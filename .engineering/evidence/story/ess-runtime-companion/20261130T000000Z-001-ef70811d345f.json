@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-30T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:ess-runtime-companion",
+  "kind": "story",
+  "revision": 3,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "integ/70 c403f35: task check 754 passed, check:spec 277, check:ui 249 in 90.7 s, ratchet clean"
+  }
+}
