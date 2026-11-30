@@ -1,13 +1,19 @@
 // Regression assets of findings that the generic L2 contract does not measure, or measures only in
-// part (ui-iteration-loop § 5). One test per finding and size; each failed before its fix.
+// part (ui-iteration-loop § 5). One test per finding and size; each failed before its fix. A module,
+// not a spec: l2-layout.spec.ts registers its tests, so a finding test is named
+// `ux/tests/l2-findings.ts::UXF-nnn` in its record and runs in that spec.
 //
-// One page load serves every check of a page: the checks of one page and site theme (`check`, and
-// `checkThemes` for one that reads every system theme) run in one worker, in order (a describe of
-// mode default), on one page per system theme, loaded once at the first size its checks name. Before
-// each check the page is resized to the check's size if it differs (as L2 measures its second size)
-// and scrolled to the top. A check leaves the page as it found it. A failed check ends its worker, and
-// the next check of the page loads it again. A page that takes no theme from its address loads in the
-// worker's page of its system theme (`Tabs`, env.ts), as L2's pages do.
+// One page load serves L2 and every check of a page: the checks of one page and site theme (`check`,
+// and `checkThemes` for one that reads every system theme) run in one worker, in order (a describe of
+// mode default), on one page per system theme. A page that takes no theme from its address is a page
+// of L2: its checks of a system theme follow L2's test of that page and theme in the same describe
+// (`registerAfterL2`) and read the page that test loaded and measured (`adopt`), in the worker's page
+// of the theme (`Tabs`, env.ts); a check that reads every theme follows the last of them. The other
+// pages (a theme chosen through the address) are loaded once at the first size their checks name
+// (`registerFindings`). Before each check the page is resized to the check's size if it differs (as L2
+// measures its second size) and scrolled to the top; after L2 the checks at the size L2 left come
+// first. A check leaves the page as it found it. A failed test ends its worker, and the next check of
+// the page loads it again.
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -60,49 +66,75 @@ type PageIn = (theme: string) => Promise<Page>;
 interface PageGroup {
   path: string;
   siteTheme?: string;
-  checks: { title: string; width: number; height: number; run: (pageIn: PageIn) => Promise<void> }[];
+  /** Each check with the system themes it reads. */
+  checks: { title: string; width: number; height: number; themes: string[]; run: (pageIn: PageIn) => Promise<void> }[];
 }
 
 const groups = new Map<string, PageGroup>();
 
-function addCheck(title: string, at: At, run: (pageIn: PageIn) => Promise<void>): void {
-  const key = `${at.path}|${at.siteTheme ?? ''}`;
+const keyOf = (path: string, siteTheme?: string) => `${path}|${siteTheme ?? ''}`;
+
+function addCheck(title: string, at: At, themes: string[], run: (pageIn: PageIn) => Promise<void>): void {
+  for (const t of themes) if (!adapter.themes.includes(t)) throw new Error(`${title}: system theme ${t} is not one of the adapter's`);
+  const key = keyOf(at.path, at.siteTheme);
   let g = groups.get(key);
   if (!g) {
     g = { path: at.path, siteTheme: at.siteTheme, checks: [] };
     groups.set(key, g);
   }
-  g.checks.push({ title, width: at.width, height: at.height, run });
+  g.checks.push({ title, width: at.width, height: at.height, themes, run });
 }
 
 /** A test that reads the page at `at` (system theme light unless named), on the page its group loaded once. */
 function check(title: string, at: At, body: (page: Page) => Promise<void>): void {
-  addCheck(title, at, async (pageIn) => body(await pageIn(at.theme ?? 'light')));
+  const theme = at.theme ?? 'light';
+  addCheck(title, at, [theme], async (pageIn) => body(await pageIn(theme)));
 }
 
 /** A test that reads the page at `at` in every system theme the adapter names, each page loaded once for its group. */
 function checkThemes(title: string, at: At, body: (pageIn: PageIn) => Promise<void>): void {
-  addCheck(title, at, body);
+  addCheck(title, at, adapter.themes, body);
 }
+
+/** The paths L2 loads, one test per path and system theme. */
+const L2_PATHS = new Set(SCENARIOS.filter((s) => s.page).map((s) => s.page!.path));
+
+/** Whether a group reads the pages of L2: no theme chosen through the address, a path L2 loads. */
+const afterL2 = (g: PageGroup) => !g.siteTheme && L2_PATHS.has(g.path);
 
 /** The pages the checks of one group share in this worker, one per system theme. */
 let held: { key: string; pages: Map<string, Page>; tabs: Tabs } | null = null;
 
 /** Close the group's own contexts; the worker's pages (`tabs`) stay open for the next test. */
-async function release(): Promise<void> {
+export async function release(): Promise<void> {
   for (const page of held?.pages.values() ?? []) if (!held!.tabs.has(page)) await page.context().close();
   held = null;
 }
 
-async function sharedPage(browser: Browser, tabs: Tabs, key: string, g: PageGroup, theme: string, width: number, height: number): Promise<Page> {
+async function hold(tabs: Tabs, key: string): Promise<NonNullable<typeof held>> {
   if (held?.key !== key) {
     await release();
     held = { key, pages: new Map(), tabs };
   }
-  let page = held.pages.get(theme);
+  return held;
+}
+
+/** L2's test of `path` in `theme` loaded and measured `page`, the worker's page of the theme: the checks of the page that follow it read it. */
+export async function adopt(tabs: Tabs, path: string, theme: string, page: Page): Promise<void> {
+  (await hold(tabs, keyOf(path))).pages.set(theme, page);
+}
+
+/** The path of an address without its query, hash and trailing slash. */
+const pathOf = (url: string) => new URL(url).pathname.replace(/\/$/, '');
+
+async function sharedPage(browser: Browser, tabs: Tabs, key: string, g: PageGroup, theme: string, width: number, height: number): Promise<Page> {
+  const h = await hold(tabs, key);
+  let page = h.pages.get(theme);
+  // A page that holds another address now (no test of this group has navigated it, so this is a guard) is loaded again.
+  if (page && (page.isClosed() || pathOf(page.url()) !== pathOf(base() + g.path))) page = undefined;
   if (!page) {
     page = await open(browser, g.path, width, height, theme, g.siteTheme, undefined, tabs);
-    held.pages.set(theme, page);
+    h.pages.set(theme, page);
     return page;
   }
   const size = page.viewportSize();
@@ -117,20 +149,48 @@ async function sharedPage(browser: Browser, tabs: Tabs, key: string, g: PageGrou
   return page;
 }
 
-/** The tests of every check, one describe per page group, the checks of each size together in the order of the gating sizes. */
-function registerChecks(): void {
-  const rank = (w: number, h: number) => {
-    const i = gating.findIndex((v) => v.width === w && v.height === h);
-    return i < 0 ? gating.length : i;
-  };
+const rank = (w: number, h: number) => {
+  const i = gating.findIndex((v) => v.width === w && v.height === h);
+  return i < 0 ? gating.length : i;
+};
+
+/** The tests of `checks` of group `key`, the checks of each size together: first those at `first` if given, then in the order of the gating sizes. */
+function registerTests(key: string, g: PageGroup, checks: PageGroup['checks'], first?: { width: number; height: number }): void {
+  const at = (c: PageGroup['checks'][number]) => (first && c.width === first.width && c.height === first.height ? -1 : rank(c.width, c.height));
+  const ordered = checks.map((c, i) => ({ c, i })).sort((a, b) => at(a.c) - at(b.c) || a.i - b.i);
+  for (const { c } of ordered) test(c.title, async ({ browser, tabs }) => c.run((theme) => sharedPage(browser, tabs, key, g, theme, c.width, c.height)));
+}
+
+/** Whether a check of the page reads L2's page of `path`: the describe of L2's tests of the path then holds them. */
+export function readsAfterL2(path: string): boolean {
+  const g = groups.get(keyOf(path));
+  return !!g && afterL2(g);
+}
+
+/**
+ * Inside the describe of `path` (`readsAfterL2`), right after L2's test of the path in `theme`, which
+ * left the page at `leftAt`: the tests of the checks whose last system theme (in the adapter's order)
+ * is `theme`.
+ */
+export function registerAfterL2(path: string, theme: string, leftAt: { width: number; height: number }): void {
+  const key = keyOf(path);
+  const g = groups.get(key);
+  if (!g || !afterL2(g)) return;
+  const last = (c: PageGroup['checks'][number]) => adapter.themes[Math.max(...c.themes.map((t) => adapter.themes.indexOf(t)))];
+  registerTests(key, g, g.checks.filter((c) => last(c) === theme), leftAt);
+}
+
+/** The tests of every group that does not read L2's pages, one describe per group, and the tests with a context of their own. */
+export function registerFindings(): void {
   for (const [key, g] of groups) {
+    if (afterL2(g)) continue;
     test.describe(g.path + (g.siteTheme ? ` (site theme ${g.siteTheme})` : ''), () => {
       test.describe.configure({ mode: 'default' });
       test.afterAll(release);
-      const ordered = g.checks.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c.width, a.c.height) - rank(b.c.width, b.c.height) || a.i - b.i);
-      for (const { c } of ordered) test(c.title, async ({ browser, tabs }) => c.run((theme) => sharedPage(browser, tabs, key, g, theme, c.width, c.height)));
+      registerTests(key, g, g.checks);
     });
   }
+  registerOwnContexts();
 }
 
 // UXF-001: nothing on a page that embeds drawings scrolls on its own: no pane in the page or in a
@@ -721,76 +781,79 @@ for (const path of COLUMN_PAGES) {
   }
 }
 
-// UXF-024: a check reads the page as the reader uses it, hydrated, however slow the machine. Docusaurus
-// renders a sidebar category without a page of its own with the link of its first page until the page
-// hydrates ("Workloads" links /docs/layers/workloads) and with "#" after, so a check that read the page
-// before hydration gave another answer under load (here, unloaded, it hydrated about 280 ms after `load`,
-// the check read at 250 ms). The browser runs the page's scripts 8 times slower (hydrated about 1.1 s
-// after `load`), and the page `open` returns is hydrated and passes UXF-009.
-test('UXF-024 a check reads the hydrated page on a CPU 8 times slower: UXF-009 on /cloudspec/docs/blocks', async ({ browser }) => {
-  const page = await open(browser, '/cloudspec/docs/blocks', 1440, 900, 'light', undefined, 8);
-  expect(await page.locator(adapter.ready).count(), 'the page is hydrated when open returns').toBe(1);
-  expect(await page.evaluate(sharedLabels)).toEqual([]);
-  await page.context().close();
-});
+/** The tests that open a context of their own: a CPU slowed down, a click through the site, rows added to a page. */
+function registerOwnContexts(): void {
+  // UXF-024: a check reads the page as the reader uses it, hydrated, however slow the machine. Docusaurus
+  // renders a sidebar category without a page of its own with the link of its first page until the page
+  // hydrates ("Workloads" links /docs/layers/workloads) and with "#" after, so a check that read the page
+  // before hydration gave another answer under load (here, unloaded, it hydrated about 280 ms after `load`,
+  // the check read at 250 ms). The browser runs the page's scripts 8 times slower (hydrated about 1.1 s
+  // after `load`), and the page `open` returns is hydrated and passes UXF-009.
+  test('UXF-024 a check reads the hydrated page on a CPU 8 times slower: UXF-009 on /cloudspec/docs/blocks', async ({ browser }) => {
+    const page = await open(browser, '/cloudspec/docs/blocks', 1440, 900, 'light', undefined, 8);
+    expect(await page.locator(adapter.ready).count(), 'the page is hydrated when open returns').toBe(1);
+    expect(await page.evaluate(sharedLabels)).toEqual([]);
+    await page.context().close();
+  });
 
-// UXF-025: the "Secrets" link of the index of Building blocks opens its page with the heading Secrets
-// in view at 1440x900. It landed scrolled past it: Docusaurus scrolled the heading into view, then
-// website/src/table-fit.ts fitted the tables above it, the page grew 2258 px shorter and the heading
-// lay 583 px above the screen. Secrets is the last block of layer 6, so it lies on whichever page of
-// the layer comes last (6-platform, 6-platform-2, ...), below the tables of the blocks before it.
-test('UXF-025 the Secrets link on /cloudspec/docs/blocks lands with #secrets in view at 1440x900', async ({ browser }) => {
-  const page = await open(browser, '/cloudspec/docs/blocks', 1440, 900);
-  await page.locator('.markdown a[href*="/6-platform"][href$="#secrets"]').first().click();
-  await page.waitForURL(/\/6-platform(-[0-9]+)?#secrets$/);
-  await page.waitForTimeout(adapter.settleMs);
-  await loadFrames(page);
-  const at = await page.evaluate(() => {
-    const r = document.getElementById('secrets')!.getBoundingClientRect();
-    return { top: Math.round(r.top), bottom: Math.round(r.bottom), height: innerHeight, scrollY: Math.round(scrollY) };
+  // UXF-025: the "Secrets" link of the index of Building blocks opens its page with the heading Secrets
+  // in view at 1440x900. It landed scrolled past it: Docusaurus scrolled the heading into view, then
+  // website/src/table-fit.ts fitted the tables above it, the page grew 2258 px shorter and the heading
+  // lay 583 px above the screen. Secrets is the last block of layer 6, so it lies on whichever page of
+  // the layer comes last (6-platform, 6-platform-2, ...), below the tables of the blocks before it.
+  test('UXF-025 the Secrets link on /cloudspec/docs/blocks lands with #secrets in view at 1440x900', async ({ browser }) => {
+    const page = await open(browser, '/cloudspec/docs/blocks', 1440, 900);
+    await page.locator('.markdown a[href*="/6-platform"][href$="#secrets"]').first().click();
+    await page.waitForURL(/\/6-platform(-[0-9]+)?#secrets$/);
+    await page.waitForTimeout(adapter.settleMs);
+    await loadFrames(page);
+    const at = await page.evaluate(() => {
+      const r = document.getElementById('secrets')!.getBoundingClientRect();
+      return { top: Math.round(r.top), bottom: Math.round(r.bottom), height: innerHeight, scrollY: Math.round(scrollY) };
+    });
+    expect(at.top >= 0 && at.bottom <= at.height, `#secrets at ${at.top}..${at.bottom} in a viewport ${at.height} high (scrollY ${at.scrollY})`).toBe(true);
+    await page.context().close();
   });
-  expect(at.top >= 0 && at.bottom <= at.height, `#secrets at ${at.top}..${at.bottom} in a viewport ${at.height} high (scrollY ${at.scrollY})`).toBe(true);
-  await page.context().close();
-});
 
-// UXF-026: the screen-only user reaches a rule's row on /cloudspec/docs/cli at a cost that does not
-// grow with the rule table. It scrolled down the table one PageDown per screen of rows, so each new
-// rule before part_block_removed could cost one action more. In the browser 30 rows are added to the
-// rule table, sorted where a family `dummy` goes, before the bot of L3 runs the card
-// task-rule-part-block: its actions, looks and steps are those of ux/baseline.json, which the ratchet
-// holds to the run of L3 on the page as it is built.
-test('UXF-026 a rule row costs the screen-only user as much with 30 more rules in the table', async ({ browser }) => {
-  const name = 'task-rule-part-block';
-  const task = SCENARIOS.find((s) => s.name === name)?.task;
-  if (!task) throw new Error(`no task card ${name}`);
-  const vp = gating.find((v) => v.name === adapter.screenOnly.viewport)!;
-  const context = await browser.newContext({
-    viewport: { width: vp.width, height: vp.height },
-    colorScheme: adapter.screenOnly.theme as 'light' | 'dark',
-    reducedMotion: 'reduce',
+  // UXF-026: the screen-only user reaches a rule's row on /cloudspec/docs/cli at a cost that does not
+  // grow with the rule table. It scrolled down the table one PageDown per screen of rows, so each new
+  // rule before part_block_removed could cost one action more. In the browser 30 rows are added to the
+  // rule table, sorted where a family `dummy` goes, before the bot of L3 runs the card
+  // task-rule-part-block: its actions, looks and steps are those of ux/baseline.json, which the ratchet
+  // holds to the run of L3 on the page as it is built.
+  test('UXF-026 a rule row costs the screen-only user as much with 30 more rules in the table', async ({ browser }) => {
+    const name = 'task-rule-part-block';
+    const task = SCENARIOS.find((s) => s.name === name)?.task;
+    if (!task) throw new Error(`no task card ${name}`);
+    const vp = gating.find((v) => v.name === adapter.screenOnly.viewport)!;
+    const context = await browser.newContext({
+      viewport: { width: vp.width, height: vp.height },
+      colorScheme: adapter.screenOnly.theme as 'light' | 'dark',
+      reducedMotion: 'reduce',
+    });
+    await context.addInitScript(addRules, { family: 'dummy', count: 30 });
+    const page = await context.newPage();
+    const result = await runScreenOnly(page, task.card, task.truth, {
+      base: base(),
+      primary: adapter.primaryRegion,
+      hubWords: adapter.hubWords,
+      maxActions: adapter.screenOnly.maxActions,
+      maxScrolls: adapter.screenOnly.maxScrolls,
+      settleMs: adapter.settleMs,
+      ready: adapter.ready,
+    });
+    const added = await page.evaluate(() => document.querySelectorAll('tr[data-added-rule]').length);
+    await context.close();
+    const trace = result.trace.map((s) => `${s.action} -> ${s.url}`).join(' | ');
+    expect(added, `rows added to the rule table (${trace})`).toBe(30);
+    expect(result.reached, `${result.reason ?? ''} (${trace})`).toBe(true);
+    const want = (JSON.parse(readFileSync(resolve(UX, adapter.dirs.baseline), 'utf8')) as Baseline).scenarios[name];
+    expect(
+      { actions: result.actions, looks: result.looks, steps: result.steps },
+      `the counts of ${name} in ux/baseline.json (${trace})`,
+    ).toEqual({ actions: want['screen_only.actions'].value, looks: want['screen_only.looks'].value, steps: want['screen_only.steps'].value });
   });
-  await context.addInitScript(addRules, { family: 'dummy', count: 30 });
-  const page = await context.newPage();
-  const result = await runScreenOnly(page, task.card, task.truth, {
-    base: base(),
-    primary: adapter.primaryRegion,
-    hubWords: adapter.hubWords,
-    maxActions: adapter.screenOnly.maxActions,
-    maxScrolls: adapter.screenOnly.maxScrolls,
-    settleMs: adapter.settleMs,
-    ready: adapter.ready,
-  });
-  const added = await page.evaluate(() => document.querySelectorAll('tr[data-added-rule]').length);
-  await context.close();
-  const trace = result.trace.map((s) => `${s.action} -> ${s.url}`).join(' | ');
-  expect(added, `rows added to the rule table (${trace})`).toBe(30);
-  expect(result.reached, `${result.reason ?? ''} (${trace})`).toBe(true);
-  const want = (JSON.parse(readFileSync(resolve(UX, adapter.dirs.baseline), 'utf8')) as Baseline).scenarios[name];
-  expect(
-    { actions: result.actions, looks: result.looks, steps: result.steps },
-    `the counts of ${name} in ux/baseline.json (${trace})`,
-  ).toEqual({ actions: want['screen_only.actions'].value, looks: want['screen_only.looks'].value, steps: want['screen_only.steps'].value });
-});
+}
 
 /**
  * Runs in the page: whenever the rule table of the command page (header `rule`, `refused when`) is in
@@ -825,5 +888,3 @@ function addRules({ family, count }: { family: string; count: number }): void {
   };
   new MutationObserver(add).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-has-hydrated'] });
 }
-
-registerChecks();
