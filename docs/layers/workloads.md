@@ -145,7 +145,7 @@ the scope's namespace). `fixtures/agenticspec/served-names/` has one.
 
 | target | `environment`: text | `environment`: secret | `args` | `secret_files` |
 |---|---|---|---|---|
-| Kubernetes | `env[].value`, in document order, after the variables the generator writes itself (an agent's document path and digest); then each variable of the binding's `programs.<part>.environment`, in name order | `env[].valueFrom.secretKeyRef` with the name and the key | `args` of the container | a `secret` volume mounted read-only at `path`; with `key`, `items: [{key, path: <key>}]` and `subPath: <key>`, so that one key is the file `path` |
+| Kubernetes | `env[].value`, in document order, after the variables the generator writes itself (an agent's document path and digest, then the address of each linked out port, `<PORT>_ADDRESS`, [Addresses of contract ports](composition.md#addresses-of-contract-ports)); then each variable of the binding's `programs.<part>.environment`, in name order | `env[].valueFrom.secretKeyRef` with the name and the key | `args` of the container | a `secret` volume mounted read-only at `path`; with `key`, `items: [{key, path: <key>}]` and `subPath: <key>`, so that one key is the file `path` |
 | systemd (process) | one `Environment=` line per variable | refused, `environment_secret_no_systemd_form` | (no field: a process's arguments are its `command`) | with `key`, `LoadCredential=` from the host's credential store and `BindReadOnlyPaths=` at `path`; without `key`, refused, `secret_file_no_systemd_form` ([Secrets](../secrets.md#delivery-per-target)) |
 | weft | `Process.environment`, the text variables (a number or a Boolean as its text) | on a process, a grant of the secret to the part, the variable its target, delivered at each start ([Secrets](../secrets.md#delivery-per-target)); on a service or an agent refused, `weft_secret_variable_unsupported` | `Process.command` after the program | refused, `weft_secret_file_unsupported` (on a process, the part too) |
 
@@ -154,7 +154,7 @@ the scope's namespace). `fixtures/agenticspec/served-names/` has one.
   (key <key>) before the roll`, or `(every key it holds)` for a secret file without `key`. The
   manifest check (`cloudspec check kubernetes`) counts a secret named in `environment` or
   `secret_files` as declared for the part. A declared variable the generator writes itself
-  (`CLOUDSPEC_AGENT_DOCUMENT`, `CLOUDSPEC_AGENT_DIGEST` on an agent) is refused
+  (`CLOUDSPEC_AGENT_DOCUMENT`, `CLOUDSPEC_AGENT_DIGEST` on an agent, `<PORT>_ADDRESS`) is refused
   (`environment_reserved`). A Secret in `secrets` becomes an `envFrom` `secretRef`, unless the
   workload also mounts it as a file through `secret_files`: then it is that file alone, with no
   `envFrom`, so its keys never reach the process as environment variables. The coverage lists

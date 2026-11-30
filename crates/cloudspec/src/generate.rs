@@ -329,6 +329,221 @@ pub fn service_host(part: &str, ns: &str) -> String {
     format!("{part}.{ns}.svc")
 }
 
+/// The name of the variable that gives a caller the address its out port `port` reaches
+/// (`story:contract-port-addresses`): the port's name upper-cased, `-` as `_`, and `_ADDRESS`;
+/// `None` when that is no variable name (`[A-Z_][A-Z0-9_]*`).
+pub fn address_variable(port: &str) -> Option<String> {
+    let name = format!("{}_ADDRESS", port.to_uppercase().replace('-', "_"));
+    let mut chars = name.chars();
+    let first = chars
+        .next()
+        .is_some_and(|c| c.is_ascii_uppercase() || c == '_');
+    (first && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
+        .then_some(name)
+}
+
+/// The address the reach of an external part writes, as a caller names it: `reach.address` when
+/// it is `host:port` (a scheme and a path dropped), else its host, or `reach.name`, with the
+/// link's numeric `to_port`. `Err` names why there is none: no reach, pods, a CIDR, no port.
+fn reach_address(part: &str, p: &Value, link: &Value) -> Result<String, String> {
+    let Some(r) = p.get("reach") else {
+        return Err(format!("{part} has no reach: no address to give"));
+    };
+    if r.get("pods").is_some() {
+        return Err(format!("{part} is reached as pods: no single host to give"));
+    }
+    let written = str_at(r, &["address"]).or_else(|| str_at(r, &["name"]));
+    let Some(a) = written else {
+        return Err(format!("{part} has no address in its reach"));
+    };
+    let (scheme, rest) = match a.split_once("://") {
+        Some((_, r)) => (true, r),
+        None => (false, a),
+    };
+    if !scheme && rest.contains('/') {
+        return Err(format!(
+            "{part} is reached at {a}, a CIDR: no single host to give"
+        ));
+    }
+    let rest = rest.split('/').next().unwrap_or_default();
+    if let Some((host, port)) = rest.rsplit_once(':') {
+        if !host.is_empty() && port.parse::<u16>().is_ok() {
+            return Ok(rest.to_owned());
+        }
+    }
+    match at(link, &["to_port"]).and_then(Value::as_u64) {
+        Some(q) if !rest.is_empty() => Ok(format!("{rest}:{q}")),
+        _ => Err(format!(
+            "{part} is reached at {a}, which names no port, and the link names no numeric to_port"
+        )),
+    }
+}
+
+/// The address a link reaches on a part of the architecture, `host:port`: the port its
+/// `to_port` names (by name, or by the number callers name), else the part's one served
+/// number; an `ess_system` on the port its runtime serves; a part beside a runtime through that
+/// runtime's Service. `Err` names why there is none.
+fn far_address(
+    parts: &[(&str, &Value)],
+    to: &str,
+    tp: &Value,
+    link: &Value,
+    binding: Option<&Value>,
+) -> Result<(String, String), String> {
+    if block_of(tp) != Some("workloads") {
+        return Err(format!("{to} is no workload: no address on the network"));
+    }
+    if str_at(tp, &["per"]).is_some() {
+        return Err(format!(
+            "{to} runs per instance of a scope: no single address"
+        ));
+    }
+    let host_part = served_by(parts, to);
+    let Some(ns) = parts
+        .iter()
+        .find(|(n, _)| *n == host_part)
+        .and_then(|(_, x)| str_at(x, &["in"]))
+    else {
+        return Err(format!("{to} is in no scope"));
+    };
+    let host = service_host(host_part, ns);
+    let to_port = link.get("to_port");
+    if crate::arch::ess::is(tp) {
+        let Some(q) = binding
+            .and_then(|b| at(b, &["ess_runtime", to, "port"]))
+            .and_then(Value::as_u64)
+        else {
+            return Err(format!(
+                "the binding gives the runtime of {to} no port (binding.ess_runtime.{to}.port)"
+            ));
+        };
+        let name = to_port.and_then(Value::as_str).unwrap_or("its in ports");
+        return Ok((format!("{host}:{q}"), format!("{to}.{name}")));
+    }
+    let served: Vec<&Value> = serving(tp)
+        .into_iter()
+        .filter(|x| str_at(x, &["bind"]) != Some("loopback"))
+        .collect();
+    let found = match to_port {
+        Some(Value::String(n)) => served
+            .iter()
+            .find(|x| str_at(x, &["name"]) == Some(n.as_str()))
+            .copied(),
+        Some(v) => served
+            .iter()
+            .find(|x| v.as_u64().is_some() && callers_number(x) == v.as_u64())
+            .copied(),
+        None if served.len() == 1 => Some(served[0]),
+        None => None,
+    };
+    let Some(x) = found else {
+        return Err(format!(
+            "{to} serves no port on every address that the link reaches"
+        ));
+    };
+    let Some(q) = callers_number(x) else {
+        return Err(format!("the port of {to} the link reaches has no number"));
+    };
+    let name = str_at(x, &["name"])
+        .map(String::from)
+        .unwrap_or_else(|| q.to_string());
+    Ok((format!("{host}:{q}"), format!("{to}.{name}")))
+}
+
+/// The variables that give a service or an agent the address each of its linked out ports
+/// reaches (`story:contract-port-addresses`): `<PORT>_ADDRESS=<host>:<port>` for each link from
+/// the part that names its out port (`from_port`), in the order of the links, as `env` entries.
+/// A port whose name makes no variable name, or that gives the name of an earlier port, is
+/// refused by name (`address_variable_form`); a link whose far end has no single address gives
+/// no variable, with loss.
+fn address_variables(
+    step: &mut Step,
+    parts: &[(&str, &Value)],
+    links: &[Value],
+    pn: &str,
+    p: &Value,
+    binding: Option<&Value>,
+) -> Vec<Value> {
+    let pp = format!("parts.{pn}");
+    let mut out = Vec::new();
+    let mut given: BTreeMap<String, String> = BTreeMap::new();
+    for l in links {
+        if str_at(l, &["from"]) != Some(pn) {
+            continue;
+        }
+        let Some(port) = str_at(l, &["from_port"]) else {
+            continue;
+        };
+        let Some(i) = seq(p.get("ports")).iter().position(|x| {
+            str_at(x, &["direction"]) == Some("out") && str_at(x, &["name"]) == Some(port)
+        }) else {
+            continue;
+        };
+        let obj = format!("{pp}.ports[{i}]");
+        let Some(var) = address_variable(port) else {
+            step.refuse(
+                &obj,
+                "address_variable_form",
+                &format!("out port {port} of {pn}: the variable that gives it the address it reaches is its name upper-cased with - as _ and _ADDRESS, and {port} makes no variable name ([A-Z_][A-Z0-9_]*)"),
+            );
+            continue;
+        };
+        if let Some(earlier) = given.get(&var) {
+            if earlier != port {
+                step.refuse(
+                    &obj,
+                    "address_variable_form",
+                    &format!("out port {port} of {pn} gives the variable {var}, which its out port {earlier} gives already"),
+                );
+            } else {
+                step.refuse(
+                    &obj,
+                    "address_variable_form",
+                    &format!("out port {port} of {pn} is carried by two links: the variable {var} holds one address"),
+                );
+            }
+            continue;
+        }
+        given.insert(var.clone(), port.to_owned());
+        let to = str_at(l, &["to"]).unwrap_or_default();
+        let Some(tp) = parts.iter().find(|(n, _)| *n == to).map(|(_, x)| *x) else {
+            continue;
+        };
+        let external = tp.get("external").and_then(Value::as_bool) == Some(true);
+        let found = if external {
+            reach_address(to, tp, l).map(|a| {
+                (
+                    a,
+                    format!("the address the reach of the external part {to} writes"),
+                )
+            })
+        } else {
+            far_address(parts, to, tp, l, binding).map(|(a, far)| {
+                (
+                    a,
+                    format!("the address of {far} on the network of the architecture"),
+                )
+            })
+        };
+        match found {
+            Ok((address, what)) => {
+                step.mapped(
+                    &obj,
+                    &format!("env[{var}]"),
+                    &format!("{var}={address}: {what}"),
+                );
+                out.push(map([("name", s(&var)), ("value", s(&address))]));
+            }
+            Err(why) => step.loss(
+                &obj,
+                None,
+                &format!("out port {port} of {pn}: no {var}: {why}"),
+            ),
+        }
+    }
+    out
+}
+
 /// The contract in ports of a workload of kind service or agent (`story:contract-port-addresses`):
 /// one with a number is served there, as a Service port named after it, at its address on the
 /// network of the architecture; one of a kind the part serves ([`ADDRESSED_KINDS`]) without a
@@ -782,9 +997,16 @@ pub fn generate(
                         );
                     }
                 } else {
+                    // The address each linked out port reaches, a variable of a service or an
+                    // agent (`story:contract-port-addresses`).
+                    let addresses = if matches!(str_at(p, &["kind"]), Some("service" | "agent")) {
+                        address_variables(&mut step, &parts, seq(arch.get("links")), pn, p, binding)
+                    } else {
+                        Vec::new()
+                    };
                     workload(
                         &mut step, &mut out, pn, p, ns, &vols, &shared, &wprov, pull, &src,
-                        placement, pool,
+                        placement, pool, addresses,
                     );
                 }
                 if str_at(p, &["kind"]) == Some("frontend") {
@@ -1258,6 +1480,7 @@ fn workload(
     src: &Sources,
     placement: Option<&Value>,
     pool: Option<(&str, crate::arch::pools::Chosen, &str)>,
+    addresses: Vec<Value>,
 ) {
     let binding = src.binding;
     let pp = format!("parts.{pn}");
@@ -1791,6 +2014,7 @@ fn workload(
         }
         agent_digest = Some(d.clone());
     }
+    env.extend(addresses);
     if !environment(step, &pp, pn, p, ns, &mut env) {
         return;
     }
@@ -2361,7 +2585,7 @@ fn environment(
         step.refuse(
             &format!("{pp}.environment.{k}"),
             "environment_reserved",
-            &format!("{k} is a variable the generator writes for {pn} itself (the agent document's path or digest); a declared value would replace it"),
+            &format!("{k} is a variable the generator writes for {pn} itself (the agent document's path or digest, or the address a linked out port reaches, <PORT>_ADDRESS); a declared value would replace it"),
         );
     }
     if !reserved.is_empty() {

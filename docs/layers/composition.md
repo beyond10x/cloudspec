@@ -162,6 +162,16 @@ Service in the namespace of its scope:
   on that port, not on every port of the unit.
 - A contract in port is open to any source only when its part is on the border; any other is
   reached by the peers of its links alone (default deny), and its coverage entry says so.
+- A service or an agent gets `<PORT>_ADDRESS` as an `env[].value` for each link that names its
+  out port, after the variables the generator writes itself and before the part's own `environment`,
+  each named in the coverage entry of its out port. An out port whose name makes no variable
+  name (`[A-Z_][A-Z0-9_]*`), one that gives the name of an earlier out port, and one carried by
+  two links are refused on that port, `address_variable_form`; a variable of that name the part
+  declares, or the binding's programs give it, is refused as one the generator writes itself,
+  `environment_reserved`. A link to a part that runs `per` a scope, to a port with no number, or
+  to an external part with no single host gives no variable, with loss. `check kubernetes
+  --declared` reads no text variable, so it holds the set as written; the Service of the far
+  part is an object the architecture needs.
 
 ## Tiers
 

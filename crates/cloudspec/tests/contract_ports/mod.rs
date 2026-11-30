@@ -4,7 +4,8 @@
 //! architecture. `generate kubernetes` writes it as a Service port named after the port, opens it
 //! to any source only on a border part (every other part is reached by the peers of its links
 //! alone), refuses one without a number by name, and reaches an `ess_system`'s in ports on the
-//! port its runtime serves.
+//! port its runtime serves. A caller whose out port a link carries (`from_port`) gets the address
+//! of the far port as `<PORT>_ADDRESS`, the address an external part's reach writes included.
 
 use std::path::{Path, PathBuf};
 
@@ -12,6 +13,8 @@ use serde_json::Value;
 use serde_norway::Value as Y;
 
 use super::{beside, cloudspec, coverage, fx, scratch, G};
+
+mod variables;
 
 /// An architecture of two services in one scope: `front` on the border with a contract in port
 /// `api` on 8080 and an out port `models`, linked to `back`'s contract in port `models`, which
