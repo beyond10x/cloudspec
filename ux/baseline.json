@@ -109,9 +109,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 5733672,
+        "value": 5738276,
         "tolerance": 0,
-        "decision": "docs-pr73-content-2026-11-30"
+        "decision": "docs-pod-peer-2026-11-30"
       },
       "network.requests": {
         "value": 80,
@@ -1156,9 +1156,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2721660,
+        "value": 2729094,
         "tolerance": 0,
-        "decision": "docs-pr73-content-2026-11-30"
+        "decision": "docs-pod-peer-2026-11-30"
       },
       "network.requests": {
         "value": 28,
@@ -2263,9 +2263,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2417720,
+        "value": 2424828,
         "tolerance": 0,
-        "decision": "docs-pr73-content-2026-11-30"
+        "decision": "docs-pod-peer-2026-11-30"
       },
       "network.requests": {
         "value": 30,
