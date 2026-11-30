@@ -177,6 +177,20 @@ fn a_bundle_name_that_is_no_label_is_written_under_its_label_and_generates() {
             note.contains(original) && note.contains("agent-callers"),
             "{case}: the note names the source and the label: {note}"
         );
+        let object = format!("units.{original}");
+        let listed: Vec<&Value> = entries(&cov)
+            .into_iter()
+            .filter(|e| e["object"] == object.as_str())
+            .collect();
+        assert_eq!(
+            listed.len(),
+            1,
+            "{case}: the unit has one entry, its rename a field of it: {listed:#?}"
+        );
+        assert!(
+            note.starts_with("a unit of kind service: a workload of kind service; "),
+            "{case}: the entry keeps what the unit maps to, the rename after it: {note}"
+        );
 
         let out = scratch(&format!("{case}-generate")).join("out");
         let run = cloudspec(&[
@@ -227,6 +241,10 @@ fn two_bundle_names_of_one_label_are_refused_naming_both() {
         .map(|e| e["object"].as_str().unwrap())
         .collect();
     assert_eq!(objects, ["units.agent.callers", "units.agent_callers"]);
+    for o in objects {
+        let listed = entries(&cov).iter().filter(|e| e["object"] == o).count();
+        assert_eq!(listed, 1, "{o}: refused in its one entry: {cov:#}");
+    }
     for e in refused {
         let note = e["note"].as_str().unwrap();
         assert!(

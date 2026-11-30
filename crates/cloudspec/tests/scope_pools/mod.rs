@@ -331,16 +331,24 @@ fn translate_reads_the_pools_of_one_namespace_back_to_the_scope() {
     let (code, r) = check(&file);
     assert_eq!(code, Some(0), "{r:#}");
     let cov = coverage(&std::path::Path::new(&file).with_file_name("arch.coverage.json"));
+    // The pools are said on the namespace's one entry (`story:coverage-rename-one-entry`).
     let found: Vec<&Value> = cov["steps"]
         .as_array()
         .unwrap()
         .iter()
         .flat_map(|s| s["entries"].as_array().unwrap())
-        .filter(|e| e["to"] == "parts.shop.placement.pools")
+        .filter(|e| {
+            e["note"]
+                .as_str()
+                .is_some_and(|n| n.contains("the scope allows those pools"))
+        })
         .collect();
     assert_eq!(found.len(), 1, "{cov:#}");
     assert_eq!(found[0]["object"], "Namespace shop", "{}", found[0]);
+    assert_eq!(found[0]["to"], "parts.shop", "{}", found[0]);
     assert_eq!(found[0]["status"], "mapped", "{}", found[0]);
+    let note = found[0]["note"].as_str().unwrap();
+    assert!(note.contains("pools, general, arm,"), "{note}");
     // A namespace one of whose workloads names no pool gets no placement: a placement would put
     // that workload on a pool its manifest does not name.
     let media = yaml_file(&fixtures().join("cloudspec/kubernetes-media/media.yaml"));

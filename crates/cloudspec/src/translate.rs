@@ -1673,7 +1673,8 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
 /// The part names of the translated architecture as RFC 1123 labels
 /// (`story:agenticspec-part-names-lowered`), by the rule `translate kubernetes` lowers a workload
 /// name by ([`crate::config::label_of`]): a unit or part name that is no label is written under
-/// its label, its source mapped with loss with `renamed`, and every reference follows it (`in`,
+/// its label, its source's one coverage entry mapped with loss with `renamed`
+/// (`story:coverage-rename-one-entry`), and every reference follows it (`in`,
 /// `per`, an egress entry's `to` and a `name` that names the part, a forward's and a use port's
 /// `to`, the links, the border, and the `to` and `placement` of every coverage entry). Two names
 /// of one label, one of them renamed, are refused by name (`part_name_collision`) and neither is
@@ -1697,7 +1698,7 @@ fn lower_names(arch: &mut Value, step: &mut Step) {
         if named.len() > 1 {
             let names: Vec<&str> = named.iter().map(|(n, _)| n.as_str()).collect();
             for (_, path) in &named {
-                step.refuse(
+                step.refuse_listed(
                     path,
                     "part_name_collision",
                     &format!(
@@ -1716,20 +1717,23 @@ fn lower_names(arch: &mut Value, step: &mut Step) {
         } else {
             "part"
         };
-        step.loss(
+        // The source's one entry: the rename is a field of it (`story:coverage-rename-one-entry`).
+        let at = step.lowered(
             path,
-            Some(&format!("parts.{label}")),
+            &format!("parts.{label}"),
             &format!("the {kind} name {name} is no RFC 1123 label (part_name_form): written as {label} (lower case, `_` and `.` to `-`), and every reference to it follows"),
+            crate::cover::Renamed {
+                kind: kind.into(),
+                original: name.clone(),
+                label: label.clone(),
+            },
         );
-        step.rename(crate::cover::Renamed {
-            kind: kind.into(),
-            original: name.clone(),
-            label: label.clone(),
-        });
         // A source part (an external part, a nested one) is kept, under its label.
         let nested_part = path.starts_with("nested.") && path.contains(".document.parts.");
         if path.starts_with("architecture.document.parts.") || nested_part {
-            step.place(Placement::Kept);
+            if let Some(e) = at.and_then(|i| step.entries.get_mut(i)) {
+                e.placement.get_or_insert(Placement::Kept);
+            }
         }
         renames.insert(name.clone(), label);
     }

@@ -19,9 +19,15 @@
 //!
 //! An entry of a name the translation wrote under another one (`translate kubernetes`: a Secret
 //! name that is no DNS label, `story:translate-secret-names`; a workload name that is no RFC 1123
-//! label, `story:part-name-form`) carries `renamed: {kind, original,
+//! label, `story:part-name-form`; `translate agenticspec`: a unit or part name that is no RFC 1123
+//! label, `story:agenticspec-part-names-lowered`) carries `renamed: {kind, original,
 //! label}`: the source kind, the name in the source and the name written. It is mapped with loss;
 //! no other entry carries one. Additive within `cloudspec-coverage/1` too.
+//!
+//! A translate step lists each object of its source once (`story:coverage-rename-one-entry`): a
+//! rename, a refusal or a second target found later goes into the object's entry
+//! ([`Step::lowered`], [`Step::refuse_listed`], [`Step::mapped_also`]), never into an entry of its
+//! own.
 
 use std::path::Path;
 
@@ -245,6 +251,91 @@ impl Step {
     pub fn rename(&mut self, renamed: Renamed) {
         if let Some(e) = self.entries.last_mut() {
             e.renamed = Some(renamed);
+        }
+    }
+
+    /// The index of the entry of `object`, the first when there are several.
+    fn listed(&self, object: &str) -> Option<usize> {
+        self.entries.iter().position(|e| e.object == object)
+    }
+
+    /// `object` written under the label of `renamed`, to `to`, `note` the loss
+    /// (`story:coverage-rename-one-entry`): a step lists each object once, so the entry the step
+    /// has for it already, mapped or mapped with loss, becomes mapped with loss, maps to `to`,
+    /// carries `renamed` and has `note` after its own. With no entry yet, one is pushed. A
+    /// refused entry is left as it is. The index of the entry, `None` when it is refused.
+    pub fn lowered(
+        &mut self,
+        object: &str,
+        to: &str,
+        note: &str,
+        renamed: Renamed,
+    ) -> Option<usize> {
+        let Some(at) = self.listed(object) else {
+            self.loss(object, Some(to), note);
+            self.rename(renamed);
+            return Some(self.entries.len() - 1);
+        };
+        let e = &mut self.entries[at];
+        match e.status {
+            Status::Refused => return None,
+            Status::Mapped => {
+                self.counts.mapped -= 1;
+                self.counts.mapped_with_loss += 1;
+            }
+            Status::MappedWithLoss => {}
+        }
+        self.status = self.status.max(Status::MappedWithLoss);
+        e.status = Status::MappedWithLoss;
+        e.to = Some(to.into());
+        e.renamed = Some(renamed);
+        e.note = match e.note.as_str() {
+            "" => note.into(),
+            own => format!("{own}; {note}"),
+        };
+        Some(at)
+    }
+
+    /// Refuse `object` by `rule`: the entry the step has for it already becomes refused, `note`
+    /// its note, with no target, placement or rename left; with no entry yet, one is pushed. A
+    /// step lists each object once (`story:coverage-rename-one-entry`).
+    pub fn refuse_listed(&mut self, object: &str, rule: &str, note: &str) {
+        let Some(at) = self.listed(object) else {
+            self.refuse(object, rule, note);
+            return;
+        };
+        let e = &mut self.entries[at];
+        match e.status {
+            Status::Refused => {
+                e.note = format!("{}; {note}", e.note);
+                return;
+            }
+            Status::Mapped => self.counts.mapped -= 1,
+            Status::MappedWithLoss => self.counts.mapped_with_loss -= 1,
+        }
+        self.counts.refused += 1;
+        self.status = Status::Refused;
+        e.status = Status::Refused;
+        e.rule = Some(rule.into());
+        e.note = note.into();
+        e.to = None;
+        e.placement = None;
+        e.renamed = None;
+    }
+
+    /// `note` on the entry of `object`, after its own note, its status and target kept; with no
+    /// entry yet, `object` is mapped to `to` with `note`. A step lists each object once
+    /// (`story:coverage-rename-one-entry`).
+    pub fn mapped_also(&mut self, object: &str, to: &str, note: &str) {
+        match self.listed(object) {
+            Some(at) => {
+                let e = &mut self.entries[at];
+                e.note = match e.note.as_str() {
+                    "" => note.into(),
+                    own => format!("{own}; {note}"),
+                };
+            }
+            None => self.mapped(object, to, note),
         }
     }
 

@@ -9,7 +9,7 @@
         "digest": "sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1"
       },
       "counts": {
-        "mapped": 39,
+        "mapped": 38,
         "mapped_with_loss": 2,
         "refused": 0
       },
@@ -81,9 +81,14 @@
         },
         {
           "object": "units.agent_callers",
-          "status": "mapped",
+          "status": "mapped_with_loss",
           "to": "parts.agent-callers",
-          "note": "a unit of kind service: a workload of kind service"
+          "note": "a unit of kind service: a workload of kind service; the unit name agent_callers is no RFC 1123 label (part_name_form): written as agent-callers (lower case, `_` and `.` to `-`), and every reference to it follows",
+          "renamed": {
+            "kind": "unit",
+            "original": "agent_callers",
+            "label": "agent-callers"
+          }
         },
         {
           "object": "units.agent_callers.code.runtime",
@@ -240,17 +245,6 @@
           "object": "agents",
           "status": "mapped",
           "note": "none declared"
-        },
-        {
-          "object": "units.agent_callers",
-          "status": "mapped_with_loss",
-          "to": "parts.agent-callers",
-          "note": "the unit name agent_callers is no RFC 1123 label (part_name_form): written as agent-callers (lower case, `_` and `.` to `-`), and every reference to it follows",
-          "renamed": {
-            "kind": "unit",
-            "original": "agent_callers",
-            "label": "agent-callers"
-          }
         }
       ]
     }

@@ -345,7 +345,18 @@ fn the_parts_and_border_of_a_nested_document_are_covered_as_a_flat_documents_are
             T,
             &format!("architecture.document.parts.catalog-{p}"),
         );
-        assert_eq!(first(nested), first(flat), "{p}: {nested} against {flat}");
+        // The part `source`, written as a part of its own, is renamed from `catalog.source`: its
+        // one entry carries the rename and its loss (`story:coverage-rename-one-entry`), the
+        // flat document's `catalog-source` neither.
+        let mut want = first(flat);
+        if p == "source" {
+            assert_eq!(nested["renamed"]["label"], "catalog-source", "{nested}");
+            assert_eq!(flat.get("renamed"), None, "{flat}");
+            want.0 = Value::from("mapped_with_loss");
+        } else {
+            assert_eq!(nested.get("renamed"), None, "{p}: {nested}");
+        }
+        assert_eq!(first(nested), want, "{p}: {nested} against {flat}");
     }
     let whole = entry(&flat, T, "architecture.document.border");
     let e = entry(&cov, T, &format!("nested.{PIN}.document.border"));
