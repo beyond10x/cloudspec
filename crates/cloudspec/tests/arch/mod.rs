@@ -16,7 +16,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-pub(crate) const RULES: [&str; 110] = [
+pub(crate) const RULES: [&str; 111] = [
     "activation_form",
     "beside_target",
     "binding_address_form",
@@ -73,6 +73,7 @@ pub(crate) const RULES: [&str; 110] = [
     "need_engine_conflict",
     "need_format",
     "node_address_without_host_network",
+    "node_apart_unmet",
     "node_arch_unmet",
     "node_pool_form",
     "node_pool_outside_scope",
@@ -156,7 +157,7 @@ fn measured(k: &str) -> bool {
 }
 
 /// The rules whose findings are warnings: a refusal only with `--strict`.
-const WARNINGS: [&str; 1] = ["single_point_of_failure"];
+const WARNINGS: [&str; 2] = ["node_apart_unmet", "single_point_of_failure"];
 
 /// The rules that read a binding (`--binding`), sorted: their broken architecture is valid
 /// without it and refused with `broken/<rule>.binding.yaml`.

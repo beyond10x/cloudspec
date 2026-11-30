@@ -11,6 +11,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 mod agents;
+mod apart;
 mod arch;
 mod batch;
 mod beside_media;
@@ -54,6 +55,7 @@ mod remote;
 mod render;
 mod runtime_ports;
 mod scope_pools;
+mod scope_tolerations;
 mod scratchdirs;
 mod secrets;
 mod simulate;

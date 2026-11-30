@@ -236,6 +236,8 @@ a workload; with several such scopes and no `--scope` the run stops (exit 2), as
 different hosts. A part of another scope is listed as not selected. The scope's `placement` is
 only noted (loss): systemd does not choose the host its units are installed on. Of a scope of
 several `pools` it notes the default, where every process runs (a process takes no `node`).
+The classes of a workload's `node.apart` are a loss: the units of a scope are installed on one
+host.
 `fixtures/systemd/host-daemon/<scope>` holds the units of `architectures/host-daemon.yaml`
 for each of its scopes. `fixtures/systemd/host-pool/<scope>` holds those of
 `architectures/host-pool.yaml` with its binding: the units a build-pool daemon runs with,

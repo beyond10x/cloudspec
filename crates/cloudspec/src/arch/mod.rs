@@ -36,7 +36,8 @@
 //!   (`secret_name_form`, `secret_key_form`), on a
 //!   workload's scratch directories (`scratch_path_form`, `scratch_path_twice`,
 //!   `scratch_path_overlaps`), and on a workload's spread (`spread_single_instance`) and its
-//!   node requirement (`node_pool_outside_scope`), and on a `node_address` endpoint
+//!   node requirement (`node_pool_outside_scope`, and `unknown_value` for a class of
+//!   `node.apart`), and on a `node_address` endpoint
 //!   (`node_address_without_host_network`), in `rules.rs`;
 //! - the rules on a workload of kind `ess_system`, its package (`ess_package_form`,
 //!   `ess_package_ref_form`, `ess_package_path_form`) and its runtime need on `ess_runtime`
@@ -50,6 +51,8 @@
 //!   an address, or a part reached as pods that is not external, in `rules.rs`;
 //! - the rules on node pools (`node_pool_form`, `unknown_node_pool`, `node_arch_unmet`,
 //!   `node_taint_unmet`), in `pools.rs`;
+//! - `node_apart_unmet`: a class of `node.apart` with more instances on one host or pool than it
+//!   holds nodes, a warning (`gate: false`), a violation with `--strict`, in `apart.rs`;
 //! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`, and on a hosted
 //!   contract read from its clone (`--repositories <dir>`) and held to its ESS domain
 //!   (`contract_clone_missing`, `contract_revision_missing`, `contract_domain_missing`,
@@ -95,6 +98,7 @@
 //! `kpis` counts the findings per rule; on an architecture it also holds the measured KPIs,
 //! `requested_cpu`, `requested_memory` and `spread_headroom` (`measured.rs`).
 
+pub mod apart;
 mod binding;
 mod contracts;
 pub mod devices;
@@ -133,7 +137,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 110] = [
+pub const RULES: [&str; 111] = [
     "format_retired",
     "part_block_removed",
     "part_name_form",
@@ -172,6 +176,7 @@ pub const RULES: [&str; 110] = [
     "scratch_path_overlaps",
     "spread_single_instance",
     "node_pool_outside_scope",
+    "node_apart_unmet",
     "node_pool_form",
     "unknown_node_pool",
     "node_arch_unmet",
@@ -785,6 +790,7 @@ fn check_document(
     rules::endpoint_hosts(&mut c, doc, &parts);
     ports::resolve(&mut c, doc, &parts);
     rules::parity(&mut c, name, doc, &parts);
+    apart::document(&mut c, &parts);
     telemetry::document(&mut c, name, doc, &parts);
     let resilience = doc.get("journeys").map(|_| {
         let valid = journeys::check(&mut c, name, doc, &parts);

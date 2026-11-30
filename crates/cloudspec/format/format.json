@@ -615,6 +615,11 @@
           "from": "cloud.observability.TelemetryPolicy",
           "note": "{logs?, metrics?, traces?}, each a route {to, retention_days?} (traces also sampling?, keep_errors?) of that signal of the parts in the scope, winning over the document's: to a store part of the signal (log_store, metric_store, trace_store) or a collector of it (a workload with a need on that store), else telemetry_route_kind, to no part telemetry_route_unknown; another form is unknown_value",
           "ports_note": "unclear: a routed signal needs the port that collects and forwards it (telemetry, docs/observability.md section 4), not in ports.yaml yet; a store part names its own need"
+        },
+        "tolerations": {
+          "from": "cloud.scope.Scope.tolerations",
+          "note": "[{key, value?, effect?: no_schedule | prefer_no_schedule | no_execute}] (cloud.scope.Toleration, cloud.shared.TaintEffect): the taints of node pools every workload of the scope runs despite, counted as each workload's own tolerations; another form is unknown_value; generate kubernetes writes them into the pod template of each workload of the scope, or, under the binding's scope_tolerations: admission, leaves them to the cluster's admission",
+          "ports_note": "unclear: the taints of a node pool are met by the scheduling of the runtime; no port is named for them"
         }
       },
       "ports_note": "none: a scope holds parts; its placement names its needs"
@@ -825,8 +830,8 @@
             },
             "node": {
               "from": "cloud.workloads.Workload.node",
-              "note": "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, another pool, a pool not among its pools) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool",
-              "ports_note": "unclear: a node requirement (arch, pool) is met by the scheduling of the runtime from node facts and the machines of a pool; no port is named for it"
+              "note": "{arch?: amd64 | arm64, pool?: <name>, apart?: [<class>, ...]}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); apart names classes, each 1 to 57 lower-case letters, digits and -: no two instances of workloads that share a class on one node; another form is unknown_value, a pool the scope does not allow (a host placement, another pool, a pool not among its pools) node_pool_outside_scope, a class with more instances than its host or pool holds nodes node_apart_unmet (a warning); generate kubernetes writes a node selector on kubernetes.io/arch, a required node affinity on cloudspec/pool, and per class the pod label cloudspec/apart-<class> with a required pod anti-affinity on kubernetes.io/hostname against it",
+              "ports_note": "unclear: a node requirement (arch, pool, apart) is met by the scheduling of the runtime from node facts and the machines of a pool; no port is named for it"
             },
             "package": {
               "from": "cloud.workloads.Workload.package_kind",
@@ -1104,8 +1109,8 @@
             },
             "node": {
               "from": "cloud.workloads.Workload.node",
-              "note": "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, another pool, a pool not among its pools) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool",
-              "ports_note": "unclear: a node requirement (arch, pool) is met by the scheduling of the runtime from node facts and the machines of a pool; no port is named for it"
+              "note": "{arch?: amd64 | arm64, pool?: <name>, apart?: [<class>, ...]}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); apart names classes, each 1 to 57 lower-case letters, digits and -: no two instances of workloads that share a class on one node; another form is unknown_value, a pool the scope does not allow (a host placement, another pool, a pool not among its pools) node_pool_outside_scope, a class with more instances than its host or pool holds nodes node_apart_unmet (a warning); generate kubernetes writes a node selector on kubernetes.io/arch, a required node affinity on cloudspec/pool, and per class the pod label cloudspec/apart-<class> with a required pod anti-affinity on kubernetes.io/hostname against it",
+              "ports_note": "unclear: a node requirement (arch, pool, apart) is met by the scheduling of the runtime from node facts and the machines of a pool; no port is named for it"
             },
             "package": {
               "from": "cloud.workloads.WebBundle",
@@ -1546,8 +1551,8 @@
             },
             "node": {
               "from": "cloud.workloads.Workload.node",
-              "note": "{arch?: amd64 | arm64, pool?: <name>}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); another form is unknown_value, a pool the scope does not allow (a host placement, another pool, a pool not among its pools) node_pool_outside_scope; generate kubernetes writes a node selector on kubernetes.io/arch and a required node affinity on cloudspec/pool",
-              "ports_note": "unclear: a node requirement (arch, pool) is met by the scheduling of the runtime from node facts and the machines of a pool; no port is named for it"
+              "note": "{arch?: amd64 | arm64, pool?: <name>, apart?: [<class>, ...]}, at least one (cloud.workloads.NodeRequirement, cloud.shared.CpuArch); apart names classes, each 1 to 57 lower-case letters, digits and -: no two instances of workloads that share a class on one node; another form is unknown_value, a pool the scope does not allow (a host placement, another pool, a pool not among its pools) node_pool_outside_scope, a class with more instances than its host or pool holds nodes node_apart_unmet (a warning); generate kubernetes writes a node selector on kubernetes.io/arch, a required node affinity on cloudspec/pool, and per class the pod label cloudspec/apart-<class> with a required pod anti-affinity on kubernetes.io/hostname against it",
+              "ports_note": "unclear: a node requirement (arch, pool, apart) is met by the scheduling of the runtime from node facts and the machines of a pool; no port is named for it"
             },
             "package": {
               "from": "cloud.workloads.Workload.package_kind",

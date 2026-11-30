@@ -17,7 +17,8 @@
 //! claim or as the link it names, each `${instance}` of its command or environment and each
 //! `${home}` or `${runtime_dir}` of its command, environment, host directories, socket paths or
 //! environment file paths, unless weft would run it otherwise than written ([`process_row`]); a
-//! scope's placement maps (its lease with loss), a placement of several `pools` is refused by
+//! scope's placement maps (its lease with loss, and with loss the classes of a workload's
+//! `node.apart` in a scope placed on a host), a placement of several `pools` is refused by
 //! name (weft reads one pool of a scope); a parity maps (weft places by the named facts); a link
 //! maps on the served port that carries it ([`carrier`]), a data link with loss (weft records it
 //! and moves no data); a border part maps; the text variables of an environment and the
@@ -1009,6 +1010,22 @@ fn grants(p: &Value) -> Vec<Grant<'_>> {
         .collect()
 }
 
+/// The classes of a workload's `node.apart` (`story:workload-node-separation`) in a scope placed
+/// on one host: every workload of the scope runs there, so a loss. Elsewhere weft runs no
+/// service, agent or frontend yet, and the part is refused as a whole.
+fn apart(step: &mut Step, pp: &str, pn: &str, p: &Value, parts: &[(&str, &Value)]) {
+    let classes = crate::arch::apart::classes(p);
+    let host = crate::arch::apart::one_host(parts, pn);
+    if let (false, Some(h)) = (classes.is_empty(), host) {
+        cover(
+            step,
+            runs::NODE_APART_ONE_HOST,
+            &format!("{pp}.node.apart"),
+            &format!("{pn}: classes {}, on host {h}", classes.join(", ")),
+        );
+    }
+}
+
 /// Whether a part is a host process weft runs: a workload of kind `process` that is not external.
 fn host_process(p: &Value) -> bool {
     block_of(p) == Some("workloads")
@@ -1398,6 +1415,7 @@ pub fn coverage(arch: &Value, binding: Option<&Value>, digest: &str) -> Result<S
                 };
                 environment(&mut step, env, &pp, p);
                 config(&mut step, &pp, p, k == "process");
+                apart(&mut step, &pp, pn, p, &parts);
                 if k == "process" {
                     without_refused_members(&mut step, at, &pp);
                 }

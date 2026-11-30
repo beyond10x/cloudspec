@@ -5,6 +5,8 @@
 //! workload. A part in another scope is listed as not selected; the scope's `placement` is only
 //! noted (systemd does not choose the host its units are installed on); of a scope of several
 //! `pools`, the default, the first, on which every process runs (a process takes no `node`).
+//! The classes of a workload's `node.apart` are a loss: the units of a scope are installed on
+//! one host (`story:workload-node-separation`).
 //!
 //! A `workloads` part of kind `process` becomes `<part>.service`: a user unit under `user/` when
 //! `run_as.user` is `deployer` (installed in the deploying user's `systemd --user`), else a system
@@ -564,6 +566,7 @@ pub fn generate(
                         &format!("a workload of kind {} has no systemd form", k.unwrap_or("(none)")),
                     ),
                 }
+                apart_loss(&mut step, &pp, p, sel.unwrap_or(""));
             }
             Some("resources") => step.refuse(
                 &pp,
@@ -641,6 +644,23 @@ pub fn generate(
     }
     out.sort_by(|a, b| a.file.cmp(&b.file));
     Ok((out, step))
+}
+
+/// The classes of a workload's `node.apart` (`story:workload-node-separation`): the units of a
+/// scope are installed on one host, so a loss; nothing is written for them.
+fn apart_loss(step: &mut Step, pp: &str, p: &Value, scope: &str) {
+    let classes = crate::arch::apart::classes(p);
+    if classes.is_empty() {
+        return;
+    }
+    step.loss(
+        &format!("{pp}.node.apart"),
+        None,
+        &format!(
+            "classes {}: the units of scope {scope} are installed on one host, so no workload is kept on a node of its own; ignored",
+            classes.join(", ")
+        ),
+    );
 }
 
 /// The placement of the selected scope: noted only.

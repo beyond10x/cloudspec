@@ -112,6 +112,9 @@ format `cloudspec-weft-submission/1`:
   the node's identity until a node has a name. A host or a pool weft does not know is weft's
   `422` at apply (`UnknownPlacementHost`, `UnknownPlacementPool`). A placement of several
   `pools` is refused by name (`weft_scope_pools_unsupported`): weft reads one pool of a scope.
+  The classes of a workload's `node.apart` in a scope placed on a host are a loss
+  (`parts.<part>.node.apart`): every workload of the scope runs on that host
+  ([Workloads kept apart](infrastructure.md#workloads-kept-apart)).
 - A process's host directories map when each is seen at its own path (`mount: same`, isolation
   `None` sees the host without a mount), and so does each `${home}` or `${runtime_dir}` of its
   `command`, its `environment` values, a `host_path` or a `mount`: weft writes the home and the

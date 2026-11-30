@@ -7,6 +7,7 @@ prints this usage and exits 2:
 cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
 cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
     [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools]
+    [--scope-tolerations <pods|admission>]
     [--fail-on <rule>]...
 cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
     [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
@@ -92,11 +93,13 @@ architectures/journeys.yaml: cart [single_point_of_failure] warning: journeys[1]
   of [KPIs of the check](#kpis-of-the-check), and `kpi_notes` names the workloads a KPI counted 0
   for want of a claim. On an architecture, `ports` lists the runtime ports it needs, as
   [ports](#ports) answers them. A file that cannot be read gives `{file, format, valid: false, error}`.
+  A part name given twice under `parts` is such an error, and it names each declaration by its
+  line and its kind: part names are one namespace, whatever the block.
 - A value a search may change, written `{value, vary}` (`vary` a list or `{min, max, step}`), is
   checked as its `value`, and each entry of a list against the values of an enum field;
   `simulate` and `generate` read `value` ([The architecture format](layers/layout.md)).
-- `--strict` makes warnings violations. The only rule whose findings are warnings is
-  `single_point_of_failure`.
+- `--strict` makes warnings violations. The rules whose findings are warnings are
+  `node_apart_unmet` and `single_point_of_failure`.
 - `--load <profile>` also checks a load profile (`cloudspec-load/1`) against each architecture.
 - `--binding <file>` checks each architecture against one binding as well, the file that says
   for one deployment which transport carries a session port, which certificate an endpoint
@@ -324,6 +327,17 @@ the directory (`ingress_not_served`), and refuses a forward no container of its 
 by the arguments of `forward_args` (`forward_unrouted`). A directory written for a cluster with an
 ingress controller fails that check before it is applied to one without.
 
+### A cluster that adds a scope's tolerations
+
+A scope's `tolerations` are written into the pod template of each workload of the scope. A
+cluster whose admission adds them to every pod of the namespace says so in the binding, and then
+no pod template carries them; the coverage lists `parts.<scope>.tolerations` with
+`source: binding`:
+
+```yaml
+scope_tolerations: admission   # pods, the default, writes them into each pod template
+```
+
 ## generate systemd
 
 ```text
@@ -484,6 +498,7 @@ beside it, the same architecture written flat; goldens `fixtures/cloudspec/neste
 ```text
 cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
     [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools]
+    [--scope-tolerations <pods|admission>]
     [--fail-on <rule>]...
 ```
 
@@ -509,6 +524,10 @@ and the run says both.
   the workload, the label and the value, so a typo in a selector exits 3
   ([Node pools](layers/kubernetes-manifests.md#node-pools)). It implies
   `--fail-on pool_undeclared`.
+- `--scope-tolerations <pods|admission>` says where a scope's tolerations are read. `pods`, the
+  default, makes a toleration every workload of a namespace carries the scope's. `admission`
+  (with `--pools`) takes them from the scope of that name in `--pools`, for a cluster that adds
+  them to each pod at admission, so the rendered pods carry none.
 - `--fail-on <rule>` (repeatable) makes a refusal by that rule exit 3, so a gate fails on the
   refusals it is strict about without reading the coverage, while the refusals every run has
   (`foreign`, say) still exit 1. The rule is one translate kubernetes refuses with: one of its
@@ -807,6 +826,7 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 | <a id="rule-need_engine_conflict"></a>`need_engine_conflict` | a need names one engine both in `engines.required` and in `engines.refused` | [need_engine_conflict.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/need_engine_conflict.yaml) |
 | <a id="rule-need_format"></a>`need_format` | a need names a format its contract does not list, names none on a contract that lists formats (`package_registry`), or names one on a contract that lists none | [need_format.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/need_format.yaml) |
 | <a id="rule-node_address_without_host_network"></a>`node_address_without_host_network` | an endpoint of visibility `node_address` stands before a workload on its pod's own network, which no node address reaches | [node_address_without_host_network.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_address_without_host_network.yaml) |
+| <a id="rule-node_apart_unmet"></a>`node_apart_unmet` | a class of `node.apart` has more instances on one host or node pool than it holds nodes; a warning, a violation with `--strict` | [node_apart_unmet.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_apart_unmet.yaml) |
 | <a id="rule-node_arch_unmet"></a>`node_arch_unmet` | a workload requires a CPU architecture its node pool does not have | [node_arch_unmet.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_arch_unmet.yaml) |
 | <a id="rule-node_pool_form"></a>`node_pool_form` | a node pool has another form, such as an autoscaled pool that names no instance family | [node_pool_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_pool_form.yaml) |
 | <a id="rule-node_pool_outside_scope"></a>`node_pool_outside_scope` | a workload names a node pool its scope does not allow | [node_pool_outside_scope.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_pool_outside_scope.yaml) |

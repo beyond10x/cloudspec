@@ -4,6 +4,7 @@
 //! cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
 //! cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
 //!     [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools]
+//!     [--scope-tolerations <pods|admission>]
 //!     [--fail-on <rule>]...
 //! cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
 //!     [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
@@ -184,6 +185,7 @@ const USAGE: &str = "usage:
   cloudspec translate agenticspec --from <bundle> --out <architecture.yaml> [--coverage <file>]
   cloudspec translate kubernetes --from <directory> --out <architecture.yaml> [--coverage <file>]
       [--namespace <name>] [--node-group-label <key>]... [--pools <architecture>] [--strict-pools]
+      [--scope-tolerations <pods|admission>]
       [--fail-on <rule>]...
   cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
       [--image-pull <always|if-not-present|never>] [--image-tag <unit>=<tag>]... [--binding <file>]
@@ -425,6 +427,20 @@ fn translate_kubernetes_cmd(args: &[String]) -> Result<ExitCode, String> {
         opts.strict_pools = true;
         fail_on.push("pool_undeclared".into());
     }
+    if args.iter().any(|a| a == "--scope-tolerations") {
+        match flag(args, "--scope-tolerations").as_deref() {
+            Some("pods") => {}
+            Some("admission") => {
+                let Some(file) = flag(args, "--pools") else {
+                    return Err(format!(
+                        "--scope-tolerations admission needs --pools <architecture>: the scope's tolerations are those of its scope there\n{USAGE}"
+                    ));
+                };
+                opts.site_tolerations = Some(site_tolerations(&file)?);
+            }
+            _ => return Err(format!("--scope-tolerations <pods|admission>\n{USAGE}")),
+        }
+    }
     let (objs, digest) = translate::kubernetes::read(&from, &opts)?;
     let name = from
         .canonicalize()
@@ -460,6 +476,20 @@ fn label_values(file: &str) -> Result<Vec<(String, String)>, String> {
         .into_iter()
         .filter(|(_, p)| arch::pools::is_pool(p))
         .map(|(n, p)| (arch::pools::label_of(n, p).to_owned(), n.to_owned()))
+        .collect())
+}
+
+/// The tolerations of each scope part of the architecture `--pools` names, by scope name
+/// (`--scope-tolerations admission`, `story:scope-tolerations`): a scope without any is left out.
+/// [`label_values`] has checked the architecture.
+fn site_tolerations(file: &str) -> Result<Vec<(String, Vec<Value>)>, String> {
+    let (doc, _) = yaml::load(Path::new(file))?;
+    let doc = marked::unmark(&doc);
+    Ok(yaml::entries(doc.get("parts"))
+        .into_iter()
+        .filter(|(_, p)| arch::format::block_of(p) == Some("scope"))
+        .map(|(n, p)| (n.to_owned(), yaml::seq(p.get("tolerations")).to_vec()))
+        .filter(|(_, t)| !t.is_empty())
         .collect())
 }
 

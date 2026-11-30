@@ -28,6 +28,38 @@ The Kubernetes generator writes, in the pod template:
 The coverage entries `parts.<part>.node.arch` and `parts.<part>.node.pool` name what was written.
 The systemd generator and the weft submission refuse a service, an agent and a frontend as before.
 
+### Workloads kept apart
+
+`node: {apart: [<class>, ...]}` names classes of workloads: no two instances of workloads that
+share a class run on one node, two instances of one such workload included. It suits workloads of
+one instance each that would slow one another down on a shared node, which `spread` (the instances
+of one workload) cannot say. A class is a plain name, 1 to 57 lower-case letters, digits and `-`,
+a letter or a digit at either end, and no label of a target; a requirement may name `apart` alone.
+The checker refuses `apart` that is no list of one or more distinct classes (`unknown_value`, at
+`parts.<part>.node.apart`). It warns (`node_apart_unmet`, a violation with `--strict`) when a
+class has more instances on one host or one node pool than that holds nodes, where the
+architecture states the count: a scope placed on a host is one node, a pool holds at most its
+`max_size`, else the `desired_size` of a fixed pool; a scope with no placement and an autoscaled
+pool without `max_size` state none.
+
+The Kubernetes generator writes, per class, the pod label `cloudspec/apart-<class>: <class>` on
+the pod template and a required pod anti-affinity term against it:
+
+```yaml
+podAntiAffinity:
+  requiredDuringSchedulingIgnoredDuringExecution:
+  - labelSelector: {matchLabels: {cloudspec/apart-cpu-heavy: cpu-heavy}}
+    namespaceSelector: {}
+    topologyKey: kubernetes.io/hostname
+```
+
+The empty `namespaceSelector` reaches the pods of every namespace, so a class holds across scopes.
+The terms follow a required spread's own; the coverage entry `parts.<part>.node.apart[<i>]` names
+each. `translate kubernetes` reads such a term back
+([Rendered Kubernetes manifests](kubernetes-manifests.md)). The systemd generator installs the
+units of a scope on one host, and the weft submission records a class in a scope placed on a
+host: both record `parts.<part>.node.apart` as a loss and write nothing for it.
+
 ## Node pools
 
 A part of `kind: node_pool` (`cloud.infrastructure.NodePool`, layer 2) is a pool of the target's
@@ -52,7 +84,10 @@ its scope's default, the one pool of `pool` or the first of `pools`.
 A workload of kind `service`, `agent` or `frontend` may declare `tolerations: [{key, value?,
 effect?}]` (`cloud.workloads.Workload.tolerations`, `cloud.workloads.Toleration`): the taints of
 its pool it runs despite. A toleration meets a taint of its key, of its value (any value when it
-names none) and of its effect (any effect when it names none).
+names none) and of its effect (any effect when it names none). A scope may declare `tolerations`
+of the same form (`cloud.scope.Scope.tolerations`, `cloud.scope.Toleration`): each counts as a
+toleration of every workload in the scope, so a pool tainted for one environment takes the
+environment's workloads without a toleration on each.
 
 The checker refuses:
 
@@ -70,16 +105,21 @@ The checker refuses:
   `parts.<part>.node.arch`): the pool it names, or, with no `node.pool`, when no pool its scope
   allows is of that arch;
 - a taint of the workload's pool of effect `no_schedule` or `no_execute` that none of its
-  tolerations meets (`node_taint_unmet`, at `parts.<part>.tolerations`); a taint of effect
-  `prefer_no_schedule` only steers the scheduler;
-- `tolerations` of another form (`unknown_value`).
+  tolerations or its scope's meets (`node_taint_unmet`, at `parts.<part>.tolerations`); a taint
+  of effect `prefer_no_schedule` only steers the scheduler;
+- `tolerations` of another form, of a workload or of a scope (`unknown_value`).
 
 The pool's zones and the workload's spread are its failure domains (§ Journeys and single points
 of failure). The Kubernetes generator writes no object for a pool, with loss: the target makes its
 nodes and labels them `cloudspec/pool: <label value>` (its `label_value`, else its name), which
 the pool affinity of a scope or a workload selects: the affinity names the label value. It writes a workload's tolerations as the pod's `tolerations`, each with operator
 `Equal` (a value) or `Exists` (none) and the effect `NoSchedule`, `PreferNoSchedule` or
-`NoExecute`; the coverage entry `parts.<part>.tolerations` names them.
+`NoExecute`; the coverage entry `parts.<part>.tolerations` names them. It writes a scope's
+tolerations into the pod template of each workload of the scope, after the workload's own and
+each once; the entry `parts.<scope>.tolerations` names them. When the cluster adds them at
+admission, the binding says so with `scope_tolerations: admission` (`pods`, the default, says
+the other): no pod template carries them, and the entry is mapped with `source: binding`. Any
+other value stops the run.
 `translate kubernetes --pools <architecture>` (§ Rendered Kubernetes manifests) reads the
 `node_pool` parts of a `cloudspec-architecture/2` document, a whole architecture or one that
 holds only its pools, after the architecture check passes on it (a violation stops the run,

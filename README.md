@@ -63,6 +63,7 @@ moved from weft. The first code is `crates/cloudspec-sim/` and a first slice of
 | cloudspec | building blocks, architecture documents, KPIs, translation in and out, the in-memory runtime, simulation and search, ingestion, ports |
 | [weft](https://github.com/beyond10x/weft) | the runtime that realizes a cloudspec specification on a placement through ports and adapters; its first example specification is the enterprise multi-tenant cloud, whose tenancy, access, catalog, metering and consoles are the example's, not weft's core |
 | [codespec](https://github.com/beyond10x/codespec) | the same intermediate-representation approach for code: source to `cir/1` to source, checked by running both |
+| [topospec](https://github.com/beyond10x/topospec) | the composition of systems at repository scale (repositories, packages, contracts, build edges); it references a cloudspec architecture and part for where a system runs, and does not model infrastructure itself |
 
 ## To try
 

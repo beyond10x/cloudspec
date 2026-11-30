@@ -64,7 +64,8 @@
 //! - `node_pool_outside_scope`: a `node.pool` on a service, an agent or a frontend that its scope
 //!   does not allow: any pool in a scope placed on a host, another pool in a scope placed on a
 //!   pool, a pool not among a scope's `pools`; a node requirement that is no `{arch?: amd64 | arm64, pool?: <name>}` (at least one) is
-//!   `unknown_value` (`story:workload-node-requirements`);
+//!   `unknown_value` (`story:workload-node-requirements`), and so is a `node.apart` that is no
+//!   list of distinct classes (`apart.rs`, `story:workload-node-separation`);
 //! - `unknown_value` also for a port below HTTP (`udp`, `tcp_udp`, `udp_range`) with a number
 //!   outside 1-65535, a range that is no `[first, last]` with `first <= last`, or a `bind` or a
 //!   `published`, for a `from` other than `any` or on a port that is no `udp_range`
@@ -490,12 +491,19 @@ pub struct Node<'a> {
     pub pool: Option<&'a str>,
 }
 
-/// The node requirement of a part: `{arch?: amd64 | arm64, pool?: <name>}`, at least one; `None`
-/// when absent or of another form.
+/// The node requirement of a part: `{arch?: amd64 | arm64, pool?: <name>, apart?: [<class>,
+/// ...]}`, at least one; `None` when absent or of another form. Its classes are
+/// [`super::apart::classes`].
 pub fn node(p: &Value) -> Option<Node<'_>> {
     let v = p.get("node")?;
+    super::apart::form(v.get("apart")).ok()?;
+    requirement(v)
+}
+
+/// The form of a node requirement but for its classes: the keys, `arch` and `pool`.
+fn requirement(v: &Value) -> Option<Node<'_>> {
     let k = keys(v)?;
-    if k.is_empty() || !k.iter().all(|k| matches!(*k, "arch" | "pool")) {
+    if k.is_empty() || !k.iter().all(|k| matches!(*k, "arch" | "pool" | "apart")) {
         return None;
     }
     let arch = match v.get("arch") {
@@ -519,18 +527,27 @@ pub fn scope_placement<'a>(parts: &[(&'a str, &'a Value)], pn: &'a str) -> Optio
         .filter(|v| placement_fault(v).is_none())
 }
 
-/// `unknown_value` for a node requirement of another form; `node_pool_outside_scope` for a pool
-/// the workload's scope does not allow: any pool under a host placement, another pool under a
-/// pool placement, a pool not among the scope's `pools`.
+/// `unknown_value` for a node requirement of another form (at `node.apart` for its classes);
+/// `node_pool_outside_scope` for a pool the workload's scope does not allow: any pool under a host
+/// placement, another pool under a pool placement, a pool not among the scope's `pools`.
 fn node_rule(c: &mut Checker, pn: &str, pp: &str, p: &Value, parts: &[(&str, &Value)]) {
     let np = format!("{pp}.node");
-    let Some(n) = node(p) else {
+    let v = p.get("node");
+    if let Err(why) = super::apart::form(v.and_then(|v| v.get("apart"))) {
+        c.add(
+            "unknown_value",
+            pn,
+            &format!("{np}.apart"),
+            format!("{np}.apart: {why}"),
+        );
+    }
+    let Some(n) = v.and_then(requirement) else {
         c.add(
             "unknown_value",
             pn,
             &np,
             format!(
-                "{np}: {{arch?: amd64 | arm64, pool?: <name>}}, at least one, and nothing else"
+                "{np}: {{arch?: amd64 | arm64, pool?: <name>, apart?: [<class>, ...]}}, at least one, and nothing else"
             ),
         );
         return;

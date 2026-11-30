@@ -621,7 +621,7 @@ pub(super) fn lower(
     place(&mut pod, placement, pool);
     node_place(step, &mut pod, &pp, p, placement, pool);
     spread(step, &mut pod, &pp, p, &selector);
-    tolerate(step, &mut pod, &pp, p);
+    tolerate(step, &mut pod, &pp, p, None);
     pod.insert(s("volumes"), list(pod_volumes));
     let template = map([
         (

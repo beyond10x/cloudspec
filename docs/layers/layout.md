@@ -90,8 +90,8 @@ work on either side (`vision.md` § 15).
 - `architectures/broken/<rule_id>.yaml`: one architecture per rule, valid except for that rule and
   refused for it alone; a contract document it names lies beside it as
   `<rule_id>.contract.yaml`. The file of a rule whose findings are warnings
-  (`single_point_of_failure`) is valid with warnings of that rule alone and refused for it alone
-  with `--strict`. A rule of the load profile has a broken profile here instead,
+  (`node_apart_unmet`, `single_point_of_failure`) is valid with warnings of that rule alone and
+  refused for it alone with `--strict`. A rule of the load profile has a broken profile here instead,
   `<rule_id>.load.yaml`, checked with `architectures/journeys.yaml` and refused for that rule
   alone beside what that architecture counts by itself. A rule of a KPI binding or a measured
   snapshot (`kpi_binding_form`, `measured_form`, `kpi_unknown`, `kpi_unit_mismatch`) has such a
@@ -179,7 +179,9 @@ work on either side (`vision.md` § 15).
   `programs` gave a part (`parts.<part>.command`, `parts.<part>.environment.<NAME>`,
   `parts.<part>.environment_files[<i>]`, `docs/layers/hosts.md`
   § Programs), and of a contract need or contract part whose player the binding names
-  (`generate weft`, `docs/layers/translation.md` § 11), carries `source: binding`; no other
+  (`generate weft`, `docs/layers/translation.md` § 11), and of a scope's tolerations a binding's
+  `scope_tolerations: admission` leaves to the cluster (`generate kubernetes`,
+  `docs/layers/infrastructure.md` § Node pools), carries `source: binding`; no other
   entry carries `source`. A translate step lists each object of its source once. An object
   whose name the translator wrote under a label (a unit or part name that is no RFC 1123
   label, a Kubernetes workload or Secret name, `docs/layers/translation.md`) has that one
