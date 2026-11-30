@@ -266,15 +266,16 @@ pack, or one the architecture names (§ Contract documents and packs). It carrie
   met when the bound value is the same or later in that order. A floor that names a guarantee its
   contract does not declare, or a value outside the contract's list, is refused by name
   (`guarantee_unknown`, `guarantee_value`; § Contract documents and packs).
-- An engine named both required and refused is refused by name.
+- An engine named both required and refused is refused by name (`need_engine_conflict`, § Contract
+  documents and packs).
 - In an architecture (layer 9) a need is a part whose block is a contract, with `engines` and
   `floor` as fields; the parts that use it link to it with the contract's operations
   (`carries: store.put`), and `per: <part>` gives each instance of that part a need of its own. A
   workload's image (layer 5) is a need on `container_registry` with the image's digest.
 - Translation (layer 11) keeps every need with its contract, constraints and floor unchanged. A
   translator writes no binding and names no engine the source did not name as a constraint. A
-  source that deploys an engine itself (a StatefulSet of `engine-a` in a chart) yields a workload, not a
-  need.
+  source that deploys an engine itself (a StatefulSet of a key-value engine in a chart) yields a
+  workload, not a need.
 - Services (layer 8): an offering or a service instance names the contracts it fulfils and, per
   contract, the guarantee values it meets, and its engine by name.
 - Runtimes (layer 10): a runtime declares, per contract, the engines and offerings it can bind,
@@ -363,6 +364,7 @@ object.
 | `contract_version` | a major (in a need, a `provides` or a `contracts` entry's `version`) other than the document's; so a `provides` whose major differs from a need's is refused |
 | `guarantee_unknown` | a setting of a `provides` entry's `guarantees` or of a floor that the contract does not declare |
 | `guarantee_value` | a value of such a setting outside the contract's list |
+| `need_engine_conflict` | a need (a part whose kind is a contract, a `needs` entry or a port of kind `need`) that names one engine both in `engines.required` and in `engines.refused`, once per engine |
 | `need_format` | a need whose `format` is no value of its contract's guarantee `format`, a need that names none on a contract declaring one (`package_registry`, § Package registries), or a `format` on a contract that declares none |
 
 Given a contract document, `cloudspec check` checks its form alone and reports `contract` in

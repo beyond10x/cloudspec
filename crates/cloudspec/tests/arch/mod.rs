@@ -16,7 +16,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-pub(crate) const RULES: [&str; 107] = [
+pub(crate) const RULES: [&str; 108] = [
     "activation_form",
     "beside_target",
     "binding_address_form",
@@ -70,6 +70,7 @@ pub(crate) const RULES: [&str; 107] = [
     "measured_form",
     "metric_from_unknown",
     "metric_measure_unknown",
+    "need_engine_conflict",
     "need_format",
     "node_address_without_host_network",
     "node_arch_unmet",

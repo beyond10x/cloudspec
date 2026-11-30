@@ -16,7 +16,7 @@ parts:
     ports:
     - 8080
     needs:
-    - contract: build_pool
+    - contract: no_such_pool
     provides:
     - contract: job_queue
   data:
