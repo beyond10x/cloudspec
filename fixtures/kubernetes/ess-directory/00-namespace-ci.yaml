@@ -8,5 +8,5 @@ metadata:
   annotations:
     cloudspec/part: ci
     cloudspec/source-format: cloudspec-architecture/2
-    cloudspec/source-digest: sha256:1ed14ebc4ee8e7a4396733dbbadbbc73d36d20622f0469badc789e5b452e1cd5
+    cloudspec/source-digest: sha256:1b9032041501001fb249b4850b047acb37da6d2f8ec10861da8f8ba8888de142
     cloudspec/source-path: parts.ci

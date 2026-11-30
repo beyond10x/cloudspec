@@ -7,9 +7,12 @@
 //!   image of the binding, a `container_registry` need or the image an `image_build` provider
 //!   built), its arguments, environment, claims and limits, its `checks` as probes, its secrets
 //!   by name (`envFrom`, a Secret it mounts as a file excepted), its secret files and scratch
-//!   directories as pod volumes named `<part>-<volume>`, mounted in its container alone;
+//!   directories as pod volumes named `<part>-<volume>`, mounted in its container alone; a local
+//!   image of the binding is never pulled, `imagePullPolicy: Never` on this container alone;
 //! - each port it serves on every address a `containerPort`, and a port of the Service of the
 //!   part it is beside, named `<part>-<port name or number>`; a port bound to loopback neither;
+//!   a range of UDP ports neither, with loss: its rule in the runtime pod's NetworkPolicy is
+//!   written with the others (`network.rs`);
 //! - a field of the pod (`replicas`, `scale`, `spread`, `node`, `tolerations`, `network: host`,
 //!   host directories, a `cluster_api` need) has no form of its own: the pod is the runtime's
 //!   (a loss each); a shape other than `service` is refused (`shape_unknown`), a level of
@@ -18,8 +21,8 @@
 use serde_norway::{Mapping, Value};
 
 use super::{
-    built, container_image, environment, need_image, probes, registry_need, resources,
-    secret_files, served, service_ports, Pull, CLUSTER_API,
+    built, container_image, environment, local_image, local_pull, need_image, probes,
+    registry_need, resources, secret_files, served, service_ports, Pull, CLUSTER_API,
 };
 use crate::cover::Step;
 use crate::translate::level;
@@ -111,22 +114,16 @@ pub(super) fn container(
         }
     }
 
-    // The image, resolved as a service's.
+    // The image, resolved as a service's; the binding's local image is pulled as its own.
+    let mut local = None;
     let (image, digest) = if str_at(p, &["package", "kind"]) == Some("build_context") {
         let b = built(step, &pp, bn, p, false, binding)?;
         container_image(step, &pp, bn, &b.image, pull)
     } else if let Some(i) = str_at(p, &["image"]) {
         container_image(step, &pp, bn, i, pull)
     } else if let Some(i) = binding.and_then(|b| str_at(b, &["local_images", bn])) {
-        if pull.policy != Some("Never") {
-            step.refuse(
-                &format!("{pp}.image"),
-                "image_missing",
-                &format!("the binding's local image of {bn} (local_images.{bn}), {i}, is named by tag alone, and the images are pulled ({}): a pulled image is named by its digest", pull.object),
-            );
-            return None;
-        }
-        container_image(step, &pp, bn, i, pull)
+        let l = local.insert(local_image(step, &pp, bn, i, pull)?);
+        container_image(step, &pp, bn, i, l)
     } else if let Some(need) = registry_need(p) {
         need_image(step, &pp, bn, &need, pull)?
     } else {
@@ -140,7 +137,7 @@ pub(super) fn container(
     let mut c = Mapping::new();
     c.insert(s("name"), s(bn));
     c.insert(s("image"), s(&image));
-    if let Some(policy) = pull.policy {
+    if let Some(policy) = local.as_ref().unwrap_or(pull).policy {
         c.insert(s("imagePullPolicy"), s(policy));
     }
     if p.get("args").is_some() {
@@ -167,13 +164,12 @@ pub(super) fn container(
             );
             return None;
         }
-        if crate::arch::udp_range(x).is_some() {
-            step.refuse(
+        if let Some((a, b)) = crate::arch::udp_range(x) {
+            step.loss(
                 &format!("{pp}.ports[{i}]"),
-                "port_form",
-                &format!("{bn} runs beside {host}, and its ports are ports of the Service of {host}; a Service carries no range of UDP ports"),
+                None,
+                &format!("UDP ports {a}-{b}: no containerPort and no Service port, neither holds a range; {bn} receives them at the address of the pod of {host}, and the rule of NetworkPolicy allow-{host} decides who reaches them ({pp}.ports[{i}].udp_range)"),
             );
-            return None;
         }
     }
     let Some(sv) = served(p) else {
@@ -335,6 +331,9 @@ pub(super) fn container(
             }
             *to = t;
         }
+    }
+    if local.is_some() {
+        local_pull(step, bn, &format!("Deployment {ns}/{host} {here}"), pull);
     }
     step.mapped(
         &pp,

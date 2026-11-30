@@ -6,11 +6,11 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/2",
-        "digest": "sha256:1ed14ebc4ee8e7a4396733dbbadbbc73d36d20622f0469badc789e5b452e1cd5"
+        "digest": "sha256:1b9032041501001fb249b4850b047acb37da6d2f8ec10861da8f8ba8888de142"
       },
       "counts": {
-        "mapped": 52,
-        "mapped_with_loss": 4,
+        "mapped": 60,
+        "mapped_with_loss": 9,
         "refused": 0
       },
       "entries": [
@@ -148,6 +148,45 @@
           "note": "placed beside the ess_system part pool: a further container of its runtime's pod, sharing its network (the runtime reaches its ports on loopback), its replicas and its node; no workload of its own"
         },
         {
+          "object": "parts.dialer.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.dialer.image",
+          "status": "mapped_with_loss",
+          "to": "containers[2].image",
+          "note": "local images: name:tag, the binding's local image (local_images.dialer), the tag from the image reference; no digest pins its bytes"
+        },
+        {
+          "object": "parts.dialer.ports[0]",
+          "status": "mapped_with_loss",
+          "note": "UDP ports 40000-40099: no containerPort and no Service port, neither holds a range; dialer receives them at the address of the pod of pool, and the rule of NetworkPolicy allow-pool decides who reaches them (parts.dialer.ports[0].udp_range)"
+        },
+        {
+          "object": "parts.dialer.ports",
+          "status": "mapped",
+          "note": "no port served on every address: no containerPort, no Service port"
+        },
+        {
+          "object": "parts.dialer.claims",
+          "status": "mapped",
+          "to": "containers[2].resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "binding.local_images.dialer",
+          "status": "mapped",
+          "to": "Deployment ci/pool containers[2].imagePullPolicy",
+          "note": "Never: the binding's local image of dialer is never pulled; on this container alone, every other container keeps the pod-wide policy, no field written (image_pull)"
+        },
+        {
+          "object": "parts.dialer",
+          "status": "mapped",
+          "to": "Deployment ci/pool containers[2]",
+          "note": "placed beside the ess_system part pool: a further container of its runtime's pod, sharing its network (the runtime reaches its ports on loopback), its replicas and its node; no workload of its own"
+        },
+        {
           "object": "parts.pool.egress",
           "status": "mapped",
           "to": "egress.cloudspec/destinations",
@@ -275,6 +314,11 @@
           "note": "cluster API token not mounted: the part declares no cluster_api need"
         },
         {
+          "object": "parts.trunk",
+          "status": "mapped_with_loss",
+          "note": "an actor outside the cluster has no Kubernetes form"
+        },
+        {
           "object": "links[0]",
           "status": "mapped",
           "to": "Service pool",
@@ -285,6 +329,16 @@
           "status": "mapped",
           "to": "Service pool",
           "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[2]",
+          "status": "mapped_with_loss",
+          "note": "to a range of UDP ports: a Service cannot carry a range; the caller reaches the target's pods at their own address (on the host network, the node's)"
+        },
+        {
+          "object": "links[3]",
+          "status": "mapped_with_loss",
+          "note": "to a range of UDP ports: a Service cannot carry a range; the caller reaches the target's pods at their own address (on the host network, the node's)"
         },
         {
           "object": "network_policy",
@@ -298,22 +352,40 @@
           "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
         },
         {
-          "object": "parts.relay.ports[0]",
+          "object": "parts.dialer.ports[0].udp_range",
           "status": "mapped",
           "to": "NetworkPolicy ci/allow-pool ingress[0]",
+          "note": "a range of UDP ports beside the runtime, in the pod of pool: open to the peers of the links that reach it (worker, trunk) on UDP ports 40000-40099, never to any source"
+        },
+        {
+          "object": "parts.relay.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy ci/allow-pool ingress[1]",
           "note": "declared ingress: served on every address, open to any source on TCP port 8081"
         },
         {
           "object": "links[0].network",
           "status": "mapped_with_loss",
-          "to": "NetworkPolicy ci/allow-pool ingress[1], NetworkPolicy ci/allow-worker egress[0]",
+          "to": "NetworkPolicy ci/allow-pool ingress[2], NetworkPolicy ci/allow-worker egress[0]",
           "note": "no served port: the rule allows the whole unit, every port"
         },
         {
           "object": "links[1].network",
           "status": "mapped",
-          "to": "NetworkPolicy ci/allow-pool ingress[2], NetworkPolicy ci/allow-worker egress[1]",
+          "to": "NetworkPolicy ci/allow-pool ingress[3], NetworkPolicy ci/allow-worker egress[1]",
           "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "links[2].network",
+          "status": "mapped",
+          "to": "NetworkPolicy ci/allow-pool ingress[0], NetworkPolicy ci/allow-worker egress[2]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports; the target's range of UDP ports by the rule of the range"
+        },
+        {
+          "object": "links[3].network",
+          "status": "mapped",
+          "to": "NetworkPolicy ci/allow-pool ingress[0]",
+          "note": "from outside the cluster: allowed by the rule of the target's range of UDP ports"
         },
         {
           "object": "parts.pool.egress[0]",
@@ -336,7 +408,7 @@
         {
           "object": "parts.worker.network.dns",
           "status": "mapped",
-          "to": "NetworkPolicy ci/allow-worker egress[2]",
+          "to": "NetworkPolicy ci/allow-worker egress[3]",
           "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
         }
       ]

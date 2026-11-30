@@ -7,6 +7,13 @@
 //!   port (TCP). A port bound to loopback gets no rule. A UDP port (`udp`, the UDP half of
 //!   `tcp_udp`) is open the same way on UDP, and a range of UDP ports whole (`port` and
 //!   `endPort`).
+//! - A range of UDP ports of a part beside a runtime (`story:beside-udp-range`) is one rule of
+//!   the runtime pod's policy, never open to any source by default: open to the peers of the
+//!   links that reach it (a unit's pods; an external part's `reach.address`, an IP or a CIDR, or
+//!   the address `network.addresses` gives its host name, as an `ipBlock`; an external part with
+//!   neither is no peer, with loss), to any source when the port says `from: any` (with loss),
+//!   and refused when no link reaches it (`udp_range_unlinked`). A link's own ingress rule
+//!   leaves that range out.
 //! - A link between two units (both `workloads` parts, neither external) allows ingress on the
 //!   target from the source's pods and egress on the source to the target's pods, on the target's
 //!   served ports (TCP, UDP, a range whole). A target that serves no port on every address gets
@@ -483,6 +490,176 @@ struct Rules {
     egress: Vec<Value>,
 }
 
+/// What the rules of the ranges of UDP ports beside a runtime gave each link, by its index: the
+/// rules it reaches the range by, and why its source is no peer of one.
+#[derive(Default)]
+struct Ranged {
+    rules: BTreeMap<usize, Vec<String>>,
+    none: BTreeMap<usize, String>,
+}
+
+/// Whether the link `l` reaches the range `(a, b)` of the port `x`: it names no `to_port` (it
+/// reaches the whole part), or names that port or a number inside the range.
+fn reaches_range(x: &Value, (a, b): (u64, u64), l: &Value) -> bool {
+    match l.get("to_port") {
+        None => true,
+        Some(Value::String(name)) => str_at(x, &["name"]) == Some(name.as_str()),
+        Some(v) => v.as_u64().is_some_and(|n| (a..=b).contains(&n)),
+    }
+}
+
+/// The address an external part is reached at, as an `ipBlock` CIDR: its `reach.address` when
+/// that is an IP or a CIDR, else the address the binding's `network.addresses` gives its host
+/// name (with that name). `Err` with why it has none: a reach by name, no reach, a host name the
+/// binding gives no address, every address.
+fn external_block(
+    arch: &Value,
+    part: &str,
+    net: &Target,
+) -> Result<(String, Option<String>), String> {
+    let p = at(arch, &["parts", part]);
+    if !p.is_some_and(is_external) {
+        return Err(format!(
+            "{part} is no unit and no external part: it has no address"
+        ));
+    }
+    let Some(a) = p.and_then(|p| str_at(p, &["reach", "address"])) else {
+        return Err(format!("{part} has no reach.address"));
+    };
+    let (cidr, host) = match parse(a, true) {
+        Dest::Block { cidr, .. } => (cidr, None),
+        Dest::Host { name, .. } => match net.addresses.get(&name) {
+            Some(c) => (c.clone(), Some(name)),
+            None => {
+                return Err(format!(
+                    "{part} is reached at a host name, {name}, that the binding's {ADDRESSES} gives no address"
+                ))
+            }
+        },
+        _ => return Err(format!("{part} has no address in reach.address ({a})")),
+    };
+    if cidr.ends_with("/0") {
+        return Err(format!(
+            "{part} is reached at every address ({cidr}), which opens the range to any source"
+        ));
+    }
+    Ok((cidr, host))
+}
+
+/// The ingress rule of the range of UDP ports `(a, b)` at `ports[i]` (`x`) of the unit `un`,
+/// which runs beside a runtime in that runtime's pod (`story:beside-udp-range`): open to the
+/// peers of the links that reach it, to any source with `from: any`, and refused when no link
+/// reaches it. Each link it gives a rule to, or no peer for, lands in `ranged`.
+#[allow(clippy::too_many_arguments)]
+fn beside_range<'a>(
+    arch: &Value,
+    units: &BTreeMap<&'a str, (&'a str, &'a Value)>,
+    net: &Target,
+    step: &mut Step,
+    rules: &mut BTreeMap<&'a str, Rules>,
+    ranged: &mut Ranged,
+    un: &'a str,
+    i: usize,
+    x: &Value,
+    (a, b): (u64, u64),
+) {
+    let (Some(ns), pod) = (units.get(un).map(|(ns, _)| *ns), pod_of(units, un)) else {
+        return;
+    };
+    let obj = format!("parts.{un}.ports[{i}].udp_range");
+    let port = str_at(x, &["name"]).map_or(format!("{a}-{b}"), |n| format!("{n} ({a}-{b})"));
+    let reaching: Vec<(usize, &Value)> = seq(arch.get("links"))
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| str_at(l, &["to"]) == Some(un) && reaches_range(x, (a, b), l))
+        .collect();
+    let any = str_at(x, &["from"]) == Some("any");
+    if reaching.is_empty() && !any {
+        step.refuse(
+            &obj,
+            "udp_range_unlinked",
+            &format!("port {port} of {un}, which runs beside {pod} in its pod: a range of UDP ports beside the runtime is open only to the peers of the links that reach it, and no link reaches it; a link to it, or from: any on the port, is missing"),
+        );
+        return;
+    }
+    let mut peers: Vec<Value> = Vec::new();
+    let mut names: Vec<&str> = Vec::new();
+    let mut losses: Vec<String> = Vec::new();
+    let mut given: Vec<usize> = Vec::new();
+    if !any {
+        for (li, l) in &reaching {
+            let from = str_at(l, &["from"]).unwrap_or("");
+            let p = if let Some((fns, _)) = units.get(from) {
+                peer(pod_of(units, from), fns, ns)
+            } else {
+                match external_block(arch, from, net) {
+                    Ok((cidr, host)) => {
+                        if let Some(h) = host {
+                            losses.push(format!("{from} is reached at a host name, {h}: a NetworkPolicy holds no host name; ipBlock {cidr}, the address the binding's {ADDRESSES} gives {h}"));
+                        }
+                        map([("ipBlock", map([("cidr", s(&cidr))]))])
+                    }
+                    Err(why) => {
+                        let why = format!("no peer for links[{li}]: {why}");
+                        losses.push(why.clone());
+                        ranged.none.insert(*li, why);
+                        continue;
+                    }
+                }
+            };
+            given.push(*li);
+            if !names.contains(&from) {
+                names.push(from);
+            }
+            if !peers.contains(&p) {
+                peers.push(p);
+            }
+        }
+        if peers.is_empty() {
+            step.loss(
+                &obj,
+                None,
+                &format!("UDP ports {a}-{b} of {un}: no link that reaches the range has a peer a rule can name; no rule written, the default deny blocks it; {}", losses.join("; ")),
+            );
+            return;
+        }
+    }
+    let entry = list(vec![udp_range_port(a, b)]);
+    let r = rules.entry(pod).or_default();
+    r.ingress.push(if any {
+        map([("ports", entry)])
+    } else {
+        rule("from", list(peers), Some(entry))
+    });
+    let to = format!(
+        "NetworkPolicy {ns}/{} ingress[{}]",
+        policy_name(pod),
+        r.ingress.len() - 1
+    );
+    let reached = if any {
+        reaching.iter().map(|(li, _)| *li).collect()
+    } else {
+        given
+    };
+    for li in reached {
+        ranged.rules.entry(li).or_default().push(to.clone());
+    }
+    if any {
+        written(
+            step,
+            net,
+            &obj,
+            &to,
+            "",
+            Some(&format!("open to any source by the author's from: any: UDP ports {a}-{b} of {un}, which runs beside {pod} in its pod")),
+        );
+        return;
+    }
+    let note = format!("a range of UDP ports beside the runtime, in the pod of {pod}: open to the peers of the links that reach it ({}) on UDP ports {a}-{b}, never to any source", names.join(", "));
+    let loss = (!losses.is_empty()).then(|| format!("{note}; {}", losses.join("; ")));
+    written(step, net, &obj, &to, &note, loss.as_deref());
+}
+
 /// A rule written: mapped, or mapped with loss when it has a loss of its own or the target does
 /// not enforce network rules.
 fn written(step: &mut Step, net: &Target, object: &str, to: &str, note: &str, loss: Option<&str>) {
@@ -575,6 +752,7 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
 
     let mut rules: BTreeMap<&str, Rules> = BTreeMap::new();
     let mut open: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    let mut ranged = Ranged::default();
     for (un, (ns, p)) in &units {
         let all = served(p).unwrap_or_default().all;
         for (k, port) in all.iter().enumerate() {
@@ -597,9 +775,25 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
             open.entry(un).or_default().push(to);
         }
         // UDP ports and ranges (`story:l4-media-endpoints`), each open to any source; a range
-        // whole, `port` to `endPort`.
+        // whole, `port` to `endPort`. A range beside a runtime is open to the peers of the links
+        // that reach it ([`beside_range`]).
         for (i, x) in seq(p.get("ports")).iter().enumerate() {
             let (obj, entry, what) = if let Some((a, b)) = crate::arch::udp_range(x) {
+                if pod_of(&units, un) != *un {
+                    beside_range(
+                        arch,
+                        &units,
+                        net,
+                        step,
+                        &mut rules,
+                        &mut ranged,
+                        un,
+                        i,
+                        x,
+                        (a, b),
+                    );
+                    continue;
+                }
                 (
                     format!("parts.{un}.ports[{i}].udp_range"),
                     udp_range_port(a, b),
@@ -649,29 +843,46 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
                         .iter()
                         .map(|p| map([("protocol", s("UDP")), ("port", n(*p))])),
                 );
+                // A range of a part beside a runtime has its own rule, open to the peers of the
+                // links that reach it ([`beside_range`]): the link's ingress rule leaves it out.
+                let beside_to = pod_of(&units, to) != to && !sv.ranges.is_empty();
+                let ips = (!beside_to || !ps.is_empty()).then(|| ps.clone());
                 ps.extend(sv.ranges.iter().map(|(a, b)| udp_range_port(*a, *b)));
                 let ps = (!ps.is_empty()).then(|| list(ps));
                 let loss = ps.is_none().then_some(
                     "no served port: the rule allows the whole unit, every port",
                 );
                 let (fpod, tpod) = (pod_of(&units, from), pod_of(&units, to));
-                let r = rules.entry(tpod).or_default();
-                r.ingress
-                    .push(rule("from", list(vec![peer(fpod, fns, tns)]), ps.clone()));
-                let ti = r.ingress.len() - 1;
+                let mut ins = Vec::new();
+                if let Some(ips) = ips {
+                    let ips = if beside_to { Some(list(ips)) } else { ps.clone() };
+                    let r = rules.entry(tpod).or_default();
+                    r.ingress
+                        .push(rule("from", list(vec![peer(fpod, fns, tns)]), ips));
+                    ins.push(format!(
+                        "NetworkPolicy {tns}/{} ingress[{}]",
+                        policy_name(tpod),
+                        r.ingress.len() - 1
+                    ));
+                }
+                ins.extend(ranged.rules.get(&i).cloned().unwrap_or_default());
                 let r = rules.entry(fpod).or_default();
                 r.egress.push(rule("to", list(vec![peer(tpod, tns, fns)]), ps));
-                let fi = r.egress.len() - 1;
+                ins.push(format!(
+                    "NetworkPolicy {fns}/{} egress[{}]",
+                    policy_name(fpod),
+                    r.egress.len() - 1
+                ));
                 written(
                     step,
                     net,
                     &obj,
-                    &format!(
-                        "NetworkPolicy {tns}/{} ingress[{ti}], NetworkPolicy {fns}/{} egress[{fi}]",
-                        policy_name(tpod),
-                        policy_name(fpod)
-                    ),
-                    "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports",
+                    &ins.join(", "),
+                    if beside_to {
+                        "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports; the target's range of UDP ports by the rule of the range"
+                    } else {
+                        "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+                    },
                     loss,
                 );
             }
@@ -680,21 +891,39 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
                 "",
                 "to a part that is no unit: no rule from the link; an egress entry of the source decides",
             ),
-            (None, Some(_)) => match open.get(to) {
-                Some(tos) => written(
-                    step,
-                    net,
-                    &obj,
-                    &tos.join(", "),
-                    "from outside the cluster: allowed by the target's declared ingress",
-                    None,
-                ),
-                None => step.loss(
-                    &obj,
-                    None,
-                    "from outside the cluster: the target declares no ingress; no rule written, the default deny blocks it",
-                ),
-            },
+            (None, Some(_)) => {
+                // A range beside a runtime admits the link by its own rule, from the source's
+                // address, or names why the source is no peer of it ([`beside_range`]).
+                let mut tos = open.get(to).cloned().unwrap_or_default();
+                let by_range = ranged.rules.get(&i);
+                tos.extend(by_range.into_iter().flatten().cloned());
+                let note = match (open.contains_key(to), by_range.is_some()) {
+                    (true, true) => "from outside the cluster: allowed by the target's declared ingress and by the rule of its range of UDP ports",
+                    (false, true) => "from outside the cluster: allowed by the rule of the target's range of UDP ports",
+                    _ => "from outside the cluster: allowed by the target's declared ingress",
+                };
+                match (tos.is_empty(), ranged.none.get(&i)) {
+                    (false, None) => written(step, net, &obj, &tos.join(", "), note, None),
+                    (false, Some(why)) => written(
+                        step,
+                        net,
+                        &obj,
+                        &tos.join(", "),
+                        "",
+                        Some(&format!("{note}; the range of UDP ports is not: {why}")),
+                    ),
+                    (true, Some(why)) => step.loss(
+                        &obj,
+                        None,
+                        &format!("from outside the cluster: {why}; no rule written, the default deny blocks it"),
+                    ),
+                    (true, None) => step.loss(
+                        &obj,
+                        None,
+                        "from outside the cluster: the target declares no ingress; no rule written, the default deny blocks it",
+                    ),
+                }
+            }
             (None, None) => step.mapped(&obj, "", "neither end is a unit: no network rule"),
         }
     }

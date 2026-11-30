@@ -67,7 +67,8 @@
 //!   `unknown_value` (`story:workload-node-requirements`);
 //! - `unknown_value` also for a port below HTTP (`udp`, `tcp_udp`, `udp_range`) with a number
 //!   outside 1-65535, a range that is no `[first, last]` with `first <= last`, or a `bind` or a
-//!   `published`, and for an endpoint `layer` other than `l4` or `l7` or a `dedicated` that is no
+//!   `published`, for a `from` other than `any` or on a port that is no `udp_range`
+//!   (`story:beside-udp-range`), and for an endpoint `layer` other than `l4` or `l7` or a `dedicated` that is no
 //!   bool (`story:l4-media-endpoints`), and for a `node_address` endpoint whose `layer`
 //!   is not `l4` or that is `dedicated`;
 //! - `node_address_without_host_network`: a `node_address` endpoint (callers reach the
@@ -1297,6 +1298,20 @@ fn ports(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
                 Some(
                     "published is the TCP port callers name, a whole number from 1 to 65535".into(),
                 )
+            } else {
+                None
+            }
+        });
+        // story:beside-udp-range: `from: any` opens a range of UDP ports to any source.
+        let fault = fault.or_else(|| {
+            let v = x.get("from")?;
+            if x.get("udp_range").is_none() {
+                Some(
+                    "from applies to a udp_range port: from: any opens the range to any source"
+                        .into(),
+                )
+            } else if v.as_str() != Some("any") {
+                Some("from takes one value, any: the range is open to any source".into())
             } else {
                 None
             }

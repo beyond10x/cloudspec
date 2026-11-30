@@ -822,7 +822,7 @@
             },
             "ports": {
               "from": "cloud.workloads.Workload.ports",
-              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?}, {name, udp: <n>}, {name, tcp_udp: <n>} (one name, TCP and UDP) or {name, udp_range: [<first>, <last>]} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/",
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?}, {name, udp: <n>}, {name, tcp_udp: <n>} (one name, TCP and UDP) or {name, udp_range: [<first>, <last>], from?: any} (cloud.workloads.ServedPort; from: any opens a range beside an ess_system runtime to any source); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/",
               "needs": [
                 "endpoints"
               ]
@@ -1262,7 +1262,7 @@
             },
             "ports": {
               "from": "cloud.workloads.Workload.ports",
-              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?}, {name, udp: <n>}, {name, tcp_udp: <n>} (one name, TCP and UDP) or {name, udp_range: [<first>, <last>]} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/",
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?}, {name, udp: <n>}, {name, tcp_udp: <n>} (one name, TCP and UDP) or {name, udp_range: [<first>, <last>], from?: any} (cloud.workloads.ServedPort; from: any opens a range beside an ess_system runtime to any source); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/",
               "needs": [
                 "endpoints"
               ]
@@ -1541,7 +1541,7 @@
             },
             "ports": {
               "from": "cloud.workloads.Workload.ports",
-              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?}, {name, udp: <n>}, {name, tcp_udp: <n>} (one name, TCP and UDP) or {name, udp_range: [<first>, <last>]} (cloud.workloads.ServedPort); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/",
+              "note": "served ports: a number (TCP), {port | tcp: <n>, bind, name, protocol, published?}, {name, unix: <path>, activation?} or {name, fifo: <path>, activation?}, {name, udp: <n>}, {name, tcp_udp: <n>} (one name, TCP and UDP) or {name, udp_range: [<first>, <last>], from?: any} (cloud.workloads.ServedPort; from: any opens a range beside an ess_system runtime to any source); published is the number callers name (port_published_twice); contract ports, docs/layers.md section 5, are not in blocks/",
               "needs": [
                 "endpoints"
               ]

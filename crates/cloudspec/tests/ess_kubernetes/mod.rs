@@ -789,8 +789,8 @@ fn a_part_beside_the_runtime_is_a_further_container_of_its_pod() {
         let names: Vec<&str> = cs.iter().map(|c| c["name"].as_str().unwrap()).collect();
         assert_eq!(
             names,
-            ["pool", "relay"],
-            "{case}: the runtime, then the part beside it"
+            ["pool", "relay", "dialer"],
+            "{case}: the runtime, then the parts beside it in their order"
         );
         let c = &cs[1];
         assert_eq!(c["image"].as_str(), Some(RELAY), "{case}");
