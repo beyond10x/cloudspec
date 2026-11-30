@@ -911,23 +911,56 @@ fn published(read: &BTreeMap<String, Vec<u8>>, domain: Option<&str>) -> BTreeSet
 const EVENTS_URL_VAR: &str = "CLOUDSPEC_ESS_EVENTS_URL";
 const EVENTS_VAR: &str = "CLOUDSPEC_ESS_EVENTS";
 const EVENTS_TIMEOUT_VAR: &str = "CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS";
+/// The list form: the consumers' part names as written, in the list's order, joined by commas;
+/// each consumer's variables are `CLOUDSPEC_ESS_EVENTS_<NAME>_URL`, `_EVENTS`, `_TIMEOUT_MS`
+/// ([`consumer_name`]).
+const EVENTS_CONSUMERS_VAR: &str = "CLOUDSPEC_ESS_EVENTS_CONSUMERS";
 /// The bounds of `timeout_ms` of an `events` entry, in milliseconds.
 const EVENTS_TIMEOUT: std::ops::RangeInclusive<u64> = 1..=30_000;
+/// The form of an `events` entry, named in each refusal of one.
+const EVENTS_FORM: &str = "{to: {part, port, path?}, events: [<qualified event name>, ...] | \"*\", timeout_ms?: 1 to 30000}: the part beside the runtime that takes the events and its port bound to loopback, an absolute path (default /), the events the runtime delivers, and how long it waits for an answer; events is one such entry, or a list of them, one per consumer part";
+
+/// A consumer of an `events` entry that passed its checks.
+struct Consumer<'a> {
+    /// The entry: `<binding path>.events`, or `.events[<i>]` in a list.
+    at: String,
+    part: &'a str,
+    url: String,
+    /// The names joined by commas, or `*`.
+    events: String,
+    timeout: Option<u64>,
+    /// How the names were judged.
+    judged: &'static str,
+}
+
+/// An entry refused at `at`, the note naming [`EVENTS_FORM`].
+fn refuse_events<T>(step: &mut Step, pn: &str, at: &str, rule: &str, why: String) -> Option<T> {
+    step.refuse(
+        at,
+        rule,
+        &format!("ess_system workload {pn}: {why}; {at} is {EVENTS_FORM}"),
+    );
+    None
+}
 
 /// The event delivery the binding names for a part (`ess_runtime.<part>.events`, the form the
-/// `ess_runtime` contract states in `events`): the consumer, a part beside the runtime and one of
-/// its ports bound to loopback, and the events. The variables the runtime is given (none without
-/// an entry); `None` after a refusal.
+/// `ess_runtime` contract states in `events`): a consumer, or a list of them, each a part beside
+/// the runtime, one of its ports bound to loopback, and its events. The variables the runtime is
+/// given (none without an entry); `None` after a refusal. The single form gives
+/// `CLOUDSPEC_ESS_EVENTS_URL`, `_EVENTS` and `_TIMEOUT_MS`; the list form
+/// [`EVENTS_CONSUMERS_VAR`] and each consumer's variables, never the single form beside it.
 ///
 /// Refused, the entry named and never a value of another field: `ess_events_form` (another
 /// form, an empty list, a timeout outside [`EVENTS_TIMEOUT`]), `ess_events_consumer` (a part
-/// not beside the runtime, a port it does not serve or serves on every address),
+/// not beside the runtime, a port it does not serve or serves on every address; in a list, a
+/// consumer whose [`consumer_name`] an earlier one gives, so two on one part),
 /// `ess_events_unpublished` (a name the system files declare as no event of the system the part
 /// runs; with the artifact form the names are not read) and `ess_events_state_not_durable`:
 /// delivery needs the component's state durable, and these manifests keep none (no volume, no
 /// claim; a volume of the part is refused) unless the binding gives `state` (`durable`), so
 /// without it every entry that passes the rest is refused, its note naming the variables the
-/// runtime would be given and the `state` field that would allow them.
+/// runtime would be given and the `state` field that would allow them. A consumer of a list is
+/// refused at its own index.
 fn events(
     step: &mut Step,
     pn: &str,
@@ -941,25 +974,112 @@ fn events(
         return Some(Vec::new());
     };
     let ep = format!("{bp}.events");
-    let form = "{to: {part, port, path?}, events: [<qualified event name>, ...] | \"*\", timeout_ms?: 1 to 30000}: the part beside the runtime that takes the events and its port bound to loopback, an absolute path (default /), the events the runtime delivers, and how long it waits for an answer";
-    let refuse = |step: &mut Step, rule: &str, why: String| {
-        step.refuse(
-            &ep,
-            rule,
-            &format!("ess_system workload {pn}: {why}; {ep} is {form}"),
-        );
-        None
-    };
+    let sp = format!("{bp}.state");
     let stated = crate::contracts::packs()
         .get(crate::arch::ess::RUNTIME)
         .is_some_and(|(_, k)| k.events.is_some());
     if !stated {
-        return refuse(
+        return refuse_events(
             step,
+            pn,
+            &ep,
             "ess_events_form",
             "the ess_runtime contract states no event delivery (events)".into(),
         );
     }
+    let Some(list) = e.as_sequence() else {
+        let c = consumer(step, pn, e, &ep, companions, published)?;
+        let mut vars = vec![
+            (EVENTS_URL_VAR.to_owned(), c.url.clone()),
+            (EVENTS_VAR.to_owned(), c.events.clone()),
+        ];
+        if let Some(t) = c.timeout {
+            vars.push((EVENTS_TIMEOUT_VAR.to_owned(), t.to_string()));
+        }
+        return deliver(step, pn, &sp, &c, &vars, None, durable).then_some(vars);
+    };
+    if list.is_empty() {
+        return refuse_events(
+            step,
+            pn,
+            &ep,
+            "ess_events_form",
+            "the list names no consumer: the runtime would deliver to none; name one entry per consumer, or leave events out".into(),
+        );
+    }
+    let mut consumers = Vec::new();
+    let mut ok = true;
+    for (i, x) in list.iter().enumerate() {
+        match consumer(step, pn, x, &format!("{ep}[{i}]"), companions, published) {
+            Some(c) => consumers.push(c),
+            None => ok = false,
+        }
+    }
+    if !ok {
+        return None;
+    }
+    let mut seen: BTreeMap<String, (usize, &str)> = BTreeMap::new();
+    for (i, c) in consumers.iter().enumerate() {
+        let name = consumer_name(c.part);
+        if let Some((j, other)) = seen.get(&name) {
+            refuse_events::<()>(
+                step,
+                pn,
+                &c.at,
+                "ess_events_consumer",
+                format!(
+                    "{} would be given the variables CLOUDSPEC_ESS_EVENTS_{name}_*, as {other} is at {ep}[{j}]: the runtime tells its consumers apart by these names, so a part takes the events once; name each part in one entry",
+                    c.part
+                ),
+            );
+            ok = false;
+        } else {
+            seen.insert(name, (i, c.part));
+        }
+    }
+    if !ok {
+        return None;
+    }
+    let parts: Vec<&str> = consumers.iter().map(|c| c.part).collect();
+    let head = (EVENTS_CONSUMERS_VAR.to_owned(), parts.join(","));
+    let mut out = vec![head.clone()];
+    for c in &consumers {
+        let name = consumer_name(c.part);
+        let var = |k: &str| format!("CLOUDSPEC_ESS_EVENTS_{name}_{k}");
+        let mut vars = vec![
+            (var("URL"), c.url.clone()),
+            (var("EVENTS"), c.events.clone()),
+        ];
+        if let Some(t) = c.timeout {
+            vars.push((var("TIMEOUT_MS"), t.to_string()));
+        }
+        ok &= deliver(step, pn, &sp, c, &vars, Some(&head), durable);
+        out.extend(vars);
+    }
+    if !ok {
+        return None;
+    }
+    step.mapped(
+        &ep,
+        &format!("env {EVENTS_CONSUMERS_VAR}"),
+        &format!(
+            "the runtime delivers to each consumer on its own, {}={}: each with its own URL, events and timeout, its own position, its own retry and its own commit order per component, so a consumer that fails holds back only its own delivery; at least once per consumer (the ess_runtime contract, events.consumers); the variables of a consumer are named by its part in upper case with - as _",
+            head.0, head.1
+        ),
+    );
+    Some(out)
+}
+
+/// One `events` entry at `ep`, checked: its consumer, or `None` after a refusal.
+fn consumer<'a>(
+    step: &mut Step,
+    pn: &str,
+    e: &'a Value,
+    ep: &str,
+    companions: &[(&str, &Value)],
+    published: Option<&BTreeSet<String>>,
+) -> Option<Consumer<'a>> {
+    let refuse = |step: &mut Step, rule: &str, why: String| refuse_events(step, pn, ep, rule, why);
     if !e.is_mapping() {
         return refuse(step, "ess_events_form", "the entry is no map".into());
     }
@@ -1092,7 +1212,7 @@ fn events(
                 .collect();
             if !unknown.is_empty() {
                 step.refuse(
-                    &ep,
+                    ep,
                     "ess_events_unpublished",
                     &format!(
                         "ess_system workload {pn}: {} {} no event the system files of {pn} declare ({} declared); the runtime delivers published events of the system it runs alone",
@@ -1110,42 +1230,65 @@ fn events(
         }
         (None, _) => "every event the system publishes",
     };
-    let mut vars = vec![
-        (
-            EVENTS_URL_VAR.to_owned(),
-            format!("http://127.0.0.1:{number}{path}"),
-        ),
-        (
-            EVENTS_VAR.to_owned(),
-            names.as_ref().map_or("*".to_owned(), |l| l.join(",")),
-        ),
-    ];
-    if let Some(t) = timeout {
-        vars.push((EVENTS_TIMEOUT_VAR.to_owned(), t.to_string()));
-    }
-    let shown: Vec<String> = vars.iter().map(|(k, v)| format!("{k}={v}")).collect();
-    let sp = format!("{bp}.state");
+    Some(Consumer {
+        at: ep.to_owned(),
+        part,
+        url: format!("http://127.0.0.1:{number}{path}"),
+        events: names.as_ref().map_or("*".to_owned(), |l| l.join(",")),
+        timeout,
+        judged,
+    })
+}
+
+/// The variable part of a consumer's variables in the list form: its part name in upper case,
+/// `-` as `_` (`audit-log` is `AUDIT_LOG`).
+fn consumer_name(part: &str) -> String {
+    part.to_ascii_uppercase().replace('-', "_")
+}
+
+/// The variables `vars` of the consumer `c` mapped at its entry, or with `durable` false the
+/// entry refused (`ess_events_state_not_durable`), its note naming `head` (the list form's
+/// consumers) and `vars`. Whether it was mapped.
+fn deliver(
+    step: &mut Step,
+    pn: &str,
+    sp: &str,
+    c: &Consumer,
+    vars: &[(String, String)],
+    head: Option<&(String, String)>,
+    durable: bool,
+) -> bool {
+    let shown = |head: Option<&(String, String)>| -> String {
+        head.into_iter()
+            .chain(vars)
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let Consumer {
+        at, part, judged, ..
+    } = c;
     if !durable {
         step.refuse(
-            &ep,
+            at,
             "ess_events_state_not_durable",
             &format!(
                 "ess_system workload {pn}: the binding asks the runtime to deliver events to {part} ({}; {judged}), and delivery needs the component's state durable (the ess_runtime contract, events.state): without {sp} ({STATE_FORM}) these manifests keep no state of the runtime durable, no volume and no claim (a volume of the part is refused), so a restarted runtime would deliver new events under positions the consumer has seen; give {sp} and the runtime keeps its state on a claim",
-                shown.join(", ")
+                shown(head)
             ),
         );
-        return None;
+        return false;
     }
     let names_to: Vec<&str> = vars.iter().map(|(k, _)| k.as_str()).collect();
     step.mapped(
-        &ep,
+        at,
         &format!("env {}", names_to.join(", ")),
         &format!(
             "the runtime POSTs each event it is told to deliver to {part}, a container of its own pod, one event per request, {}; {judged}; at least once, in commit order per component, retried without end (the ess_runtime contract, events); its state is durable on the claim of {sp}",
-            shown.join(", ")
+            shown(None)
         ),
     );
-    Some(vars)
+    true
 }
 
 /// The durable state the binding names for a part (`ess_runtime.<part>.state`, the form the

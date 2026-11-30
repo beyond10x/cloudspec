@@ -260,11 +260,13 @@ Deployment and no Service of the part's own; the coverage maps `parts.<part>` to
 
 The `ess_runtime` contract states event delivery in `events`
 (`contracts/core/ess_runtime.yaml`): the runtime POSTs each published event it is told to deliver,
-one event per request, to one loopback URL; the body is one JSON object with `format`, `event`,
-`component`, `log`, `position` and `fields`; any 2xx is success and the answer's body is not read;
-failures are retried without end, in commit order per component; writes are not held back;
-delivery is at least once, and a consumer de-duplicates on component, log and position. Delivery
-needs the component's state durable.
+one event per request, to the loopback URL of each consumer; the body is one JSON object with
+`format`, `event`, `component`, `log`, `position` and `fields`; any 2xx is success and the
+answer's body is not read; failures are retried without end, in commit order per component;
+writes are not held back; delivery is at least once, and a consumer de-duplicates on component,
+log and position. Delivery needs the component's state durable. Each consumer is delivered to on
+its own: its own commit order per component, its own retry and its own position, so a consumer
+that fails holds back only its own delivery; at least once per consumer.
 
 A binding names the consumer in `ess_runtime.<part>.events`:
 
@@ -279,18 +281,37 @@ ess_runtime:
 
 It gives the runtime `CLOUDSPEC_ESS_EVENTS_URL` (`http://127.0.0.1:<port><path>`),
 `CLOUDSPEC_ESS_EVENTS` (the names, comma-separated, or `*`) and, with a timeout,
-`CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS`, and the coverage maps the entry to them. It is accepted only
-with `state` beside it (§ Durable state). Refused by name, at `binding.ess_runtime.<part>.events`:
+`CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS`, and the coverage maps the entry to them.
+
+Several consumers are a list of such entries, one per part:
+
+```yaml
+    events:
+    - {to: {part: archive, port: 8095}, events: [ledger.entries.EntryPosted], timeout_ms: 2000}
+    - {to: {part: audit-log, port: inbox, path: /audit}, events: "*"}
+```
+
+It gives the runtime `CLOUDSPEC_ESS_EVENTS_CONSUMERS`, the part names of the consumers as written,
+in the list's order, joined by commas (`archive,audit-log`), and per consumer
+`CLOUDSPEC_ESS_EVENTS_<NAME>_URL`, `_EVENTS` and, with a timeout, `_TIMEOUT_MS`, where `NAME` is
+the part name in upper case with `-` as `_` (`AUDIT_LOG`). A list of one is the list form. The
+runtime is never given the single form and the list form together; it refuses both set at once.
+The coverage maps `events` to `CLOUDSPEC_ESS_EVENTS_CONSUMERS` and each `events[<i>]` to the
+variables of its consumer.
+
+Either form is accepted only with `state` beside it (§ Durable state). Refused by name, at
+`binding.ess_runtime.<part>.events`, or at `events[<i>]` for a consumer of a list:
 
 | rule | when |
 |---|---|
-| `ess_events_form` | the contract states no `events`; the entry is no map or holds another field; `to` is missing, names no part or port, or holds another field; `path` is not absolute; `events` is missing, an empty list, holds a name that is not qualified or a name twice; `timeout_ms` is not a whole number from 1 to 30000 |
-| `ess_events_consumer` | `to.part` is not beside this part; the part serves no TCP port by that name or number; the port is served on every address, not bound to loopback |
+| `ess_events_form` | the contract states no `events`; the list names no consumer; the entry is no map or holds another field; `to` is missing, names no part or port, or holds another field; `path` is not absolute; `events` is missing, an empty list, holds a name that is not qualified or a name twice; `timeout_ms` is not a whole number from 1 to 30000 |
+| `ess_events_consumer` | `to.part` is not beside this part; the part serves no TCP port by that name or number; the port is served on every address, not bound to loopback; a consumer of a list whose `NAME` an earlier one gives (two consumers on one part) |
 | `ess_events_unpublished` | a name the system files (the directory form) declare as no event of the domain or system the part runs; with the artifact form the names are not read, and the note says so |
 | `ess_events_state_not_durable` | every entry that passes the rest while the binding gives no `state`: without it these manifests keep no state of the runtime durable (no volume, no claim; a volume of the part is refused), so a restarted runtime would deliver new events under positions the consumer has seen. The note names the variables the runtime would be given and the field `binding.ess_runtime.<part>.state` that would allow them. |
 
 The goldens hold the second container and its Service port; the ledger's archive beside it takes
-the ledger's events (§ Durable state).
+the ledger's events (§ Durable state), the single form in `ess-directory`, and with the audit log
+beside it the list form in `ess-artifact`.
 
 ### Durable state
 

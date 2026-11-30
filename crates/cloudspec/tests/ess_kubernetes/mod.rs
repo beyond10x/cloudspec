@@ -91,7 +91,12 @@ fn env(c: &Y) -> Vec<(String, String)> {
 /// directory the replacement leaves as it was is named by its absolute path under
 /// `fixtures/ess/`, so the copy reads the same files.
 fn binding_variant(dir: &Path, from: &str, to: &str) -> String {
-    let text = std::fs::read_to_string(fx(DIRECTORY)).unwrap();
+    variant_of(DIRECTORY, dir, from, to)
+}
+
+/// [`binding_variant`] of the binding `base` (`DIRECTORY` or `ARTIFACT`).
+fn variant_of(base: &str, dir: &Path, from: &str, to: &str) -> String {
+    let text = std::fs::read_to_string(fx(base)).unwrap();
     assert!(text.contains(from), "{from}");
     let mut text = text.replacen(from, to, 1);
     for d in ["pool", "ledger"] {
@@ -1425,12 +1430,19 @@ fn with_state_the_runtime_keeps_its_state_on_a_claim_mounted_read_write_in_one_p
     }
 }
 
+/// The ledger's list of two consumers in the artifact-form binding.
+const LEDGER_LIST: &str = "    events:\n    - {to: {part: archive, port: 8095}, events: [ledger.entries.EntryPosted], timeout_ms: 2000}\n    - {to: {part: audit-log, port: inbox, path: /audit}, events: \"*\"}\n";
+/// The single form of the ledger's first consumer.
+const LEDGER_SINGLE: &str = "    events: {to: {part: archive, port: 8095}, events: [ledger.entries.EntryPosted], timeout_ms: 2000}\n";
+
 #[test]
 fn with_state_an_events_entry_gives_the_runtime_its_consumer_and_its_events() {
+    let dir = scratch("events-single");
+    let art_single = variant_of(ARTIFACT, &dir, LEDGER_LIST, LEDGER_SINGLE);
     for (case, binding, want, absent) in [
         (
             "events-dir",
-            DIRECTORY,
+            fx(DIRECTORY),
             &[
                 ("CLOUDSPEC_ESS_EVENTS_URL", "http://127.0.0.1:8095/events"),
                 ("CLOUDSPEC_ESS_EVENTS", "*"),
@@ -1439,7 +1451,7 @@ fn with_state_an_events_entry_gives_the_runtime_its_consumer_and_its_events() {
         ),
         (
             "events-art",
-            ARTIFACT,
+            art_single,
             &[
                 ("CLOUDSPEC_ESS_EVENTS_URL", "http://127.0.0.1:8095/"),
                 ("CLOUDSPEC_ESS_EVENTS", "ledger.entries.EntryPosted"),
@@ -1448,7 +1460,7 @@ fn with_state_an_events_entry_gives_the_runtime_its_consumer_and_its_events() {
             None,
         ),
     ] {
-        let (r, out) = run(&fx(ARCH), &fx(binding), case);
+        let (r, out) = run(&fx(ARCH), &binding, case);
         assert!(
             r.status.success(),
             "{case}: {}",
@@ -1480,7 +1492,197 @@ fn with_state_an_events_entry_gives_the_runtime_its_consumer_and_its_events() {
         ] {
             assert!(note.contains(w), "{case}: {w:?}: {note}");
         }
+        // The single form writes no variable of the list form.
+        assert!(
+            !got.iter()
+                .any(|(n, _)| n.starts_with("CLOUDSPEC_ESS_EVENTS_")
+                    && !matches!(
+                        n.as_str(),
+                        "CLOUDSPEC_ESS_EVENTS_URL" | "CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS"
+                    )),
+            "{case}: {got:?}"
+        );
     }
+}
+
+/// The variables of the event delivery a container is given, in their order.
+fn events_env(c: &Y) -> Vec<(String, String)> {
+    env(c)
+        .into_iter()
+        .filter(|(n, _)| n.starts_with("CLOUDSPEC_ESS_EVENTS"))
+        .collect()
+}
+
+/// What the ledger of the artifact-form binding is given for its two consumers.
+const LEDGER_LIST_ENV: [(&str, &str); 6] = [
+    ("CLOUDSPEC_ESS_EVENTS_CONSUMERS", "archive,audit-log"),
+    ("CLOUDSPEC_ESS_EVENTS_ARCHIVE_URL", "http://127.0.0.1:8095/"),
+    (
+        "CLOUDSPEC_ESS_EVENTS_ARCHIVE_EVENTS",
+        "ledger.entries.EntryPosted",
+    ),
+    ("CLOUDSPEC_ESS_EVENTS_ARCHIVE_TIMEOUT_MS", "2000"),
+    (
+        "CLOUDSPEC_ESS_EVENTS_AUDIT_LOG_URL",
+        "http://127.0.0.1:8096/audit",
+    ),
+    ("CLOUDSPEC_ESS_EVENTS_AUDIT_LOG_EVENTS", "*"),
+];
+
+#[test]
+fn a_list_of_consumers_gives_each_its_own_variables_and_never_the_single_form() {
+    let (r, out) = run(&fx(ARCH), &fx(ARTIFACT), "events-list");
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let d = yaml(&out.join("deployment-ci-ledger.yaml"));
+    // Exactly these, in this order: the consumers, then each consumer's variables; no variable
+    // of the single form, and no timeout for the consumer that gives none.
+    assert_eq!(
+        events_env(container_named(&d, "ledger")),
+        LEDGER_LIST_ENV.map(|(k, v)| (k.to_owned(), v.to_owned())),
+    );
+    // Both consumers are further containers of the ledger's pod.
+    for c in ["archive", "audit-log"] {
+        container_named(&d, c);
+    }
+    let cov = coverage(&beside(&out));
+    let e = entry(&cov, G, "binding.ess_runtime.ledger.events");
+    assert_eq!(e["status"], "mapped", "{e:#}");
+    assert_eq!(e["to"], "env CLOUDSPEC_ESS_EVENTS_CONSUMERS", "{e:#}");
+    let note = e["note"].as_str().unwrap();
+    for w in [
+        "archive,audit-log",
+        "on its own",
+        "at least once per consumer",
+    ] {
+        assert!(note.contains(w), "{w:?}: {note}");
+    }
+    for (i, part, name, vars) in [
+        (
+            0,
+            "archive",
+            "ARCHIVE",
+            &["URL", "EVENTS", "TIMEOUT_MS"][..],
+        ),
+        (1, "audit-log", "AUDIT_LOG", &["URL", "EVENTS"][..]),
+    ] {
+        let e = entry(&cov, G, &format!("binding.ess_runtime.ledger.events[{i}]"));
+        assert_eq!(e["status"], "mapped", "{i}: {e:#}");
+        let want: Vec<String> = vars
+            .iter()
+            .map(|v| format!("CLOUDSPEC_ESS_EVENTS_{name}_{v}"))
+            .collect();
+        assert_eq!(e["to"], format!("env {}", want.join(", ")), "{i}");
+        let note = e["note"].as_str().unwrap();
+        for w in [part, "at least once", "binding.ess_runtime.ledger.state"] {
+            assert!(note.contains(w), "{i}: {w:?}: {note}");
+        }
+    }
+    ok(&[
+        "check",
+        "kubernetes",
+        "--dir",
+        out.to_str().unwrap(),
+        "--declared",
+        &fx(ARCH),
+    ]);
+}
+
+#[test]
+fn a_list_of_consumers_is_refused_by_name_at_the_consumer_for_each_fault() {
+    let dir = scratch("events-list-faults");
+    let sys = system_with_event(&dir);
+    let good = "{to: {part: relay, port: inbox, path: /inbox}, events: \"*\"}";
+    // The list itself.
+    for (case, events) in [("no-consumer", "[]"), ("not-a-map", "[relay]")] {
+        let b = events_binding(&dir, events, Some(&sys));
+        let (object, rule, note) = one_refusal(&b, &format!("list-{case}"));
+        let want = if case == "no-consumer" {
+            "binding.ess_runtime.pool.events"
+        } else {
+            "binding.ess_runtime.pool.events[0]"
+        };
+        assert_eq!(object, want, "{case}");
+        assert_eq!(rule, "ess_events_form", "{case}: {note}");
+    }
+    // Each consumer is checked as the single form is, and refused at its own index.
+    for (case, second, want) in [
+        (
+            "consumer-not-beside",
+            "{to: {part: worker, port: inbox}, events: \"*\"}",
+            "ess_events_consumer",
+        ),
+        (
+            "port-on-every-address",
+            "{to: {part: relay, port: feed}, events: \"*\"}",
+            "ess_events_consumer",
+        ),
+        (
+            "port-not-served",
+            "{to: {part: relay, port: 9999}, events: \"*\"}",
+            "ess_events_consumer",
+        ),
+        (
+            "empty-list",
+            "{to: {part: relay, port: inbox}, events: []}",
+            "ess_events_form",
+        ),
+        (
+            "timeout-zero",
+            "{to: {part: relay, port: inbox}, events: \"*\", timeout_ms: 0}",
+            "ess_events_form",
+        ),
+        (
+            "timeout-over",
+            "{to: {part: relay, port: inbox}, events: \"*\", timeout_ms: 30001}",
+            "ess_events_form",
+        ),
+        (
+            "unknown-field",
+            "{to: {part: relay, port: inbox}, events: \"*\", retries: 3}",
+            "ess_events_form",
+        ),
+        (
+            "unpublished",
+            "{to: {part: relay, port: inbox}, events: [example.pool.JobLost]}",
+            "ess_events_unpublished",
+        ),
+        // Two consumers on one part would be given one set of variables.
+        (
+            "same-part",
+            "{to: {part: relay, port: 8091, path: /other}, events: \"*\"}",
+            "ess_events_consumer",
+        ),
+    ] {
+        let b = events_binding(&dir, &format!("[{good}, {second}]"), Some(&sys));
+        let (object, rule, note) = one_refusal(&b, &format!("list-{case}"));
+        assert_eq!(object, "binding.ess_runtime.pool.events[1]", "{case}");
+        assert_eq!(rule, want, "{case}: {note}");
+        if case == "same-part" {
+            for w in ["CLOUDSPEC_ESS_EVENTS_RELAY_", "events[0]"] {
+                assert!(note.contains(w), "{case}: {w:?}: {note}");
+            }
+        }
+    }
+    // A consumer that passes the rest without state: refused at its index, the note naming its
+    // variables in the list form and never the single form.
+    let b = events_binding(
+        &dir,
+        "[{to: {part: relay, port: inbox, path: /inbox}, events: [example.pool.JobQueued], timeout_ms: 2000}]",
+        Some(&sys),
+    );
+    let (object, rule, note) = one_refusal(&b, "list-durable");
+    assert_eq!(object, "binding.ess_runtime.pool.events[0]");
+    assert_eq!(rule, "ess_events_state_not_durable", "{note}");
+    for w in [
+        "CLOUDSPEC_ESS_EVENTS_CONSUMERS=relay",
+        "CLOUDSPEC_ESS_EVENTS_RELAY_URL=http://127.0.0.1:8091/inbox",
+        "CLOUDSPEC_ESS_EVENTS_RELAY_EVENTS=example.pool.JobQueued",
+        "CLOUDSPEC_ESS_EVENTS_RELAY_TIMEOUT_MS=2000",
+        "binding.ess_runtime.pool.state",
+    ] {
+        assert!(note.contains(w), "{w:?}: {note}");
+    }
+    assert!(!note.contains("CLOUDSPEC_ESS_EVENTS_URL"), "{note}");
 }
 
 #[test]
@@ -1498,8 +1700,6 @@ fn the_goldens_show_the_claim_the_mount_the_strategy_and_the_variables() {
             "claimName: ledger-state",
             STATE_DIR,
             "CLOUDSPEC_ESS_STATE_DIR",
-            "CLOUDSPEC_ESS_EVENTS_URL",
-            "CLOUDSPEC_ESS_EVENTS\n",
         ] {
             assert!(d.contains(want), "{set}: {want:?}");
         }
@@ -1510,26 +1710,68 @@ fn the_goldens_show_the_claim_the_mount_the_strategy_and_the_variables() {
         );
         let st = entry(&cov, G, "binding.ess_runtime.ledger.state");
         let ev = entry(&cov, G, "binding.ess_runtime.ledger.events");
-        let text = format!("{st} {ev}");
+        let mut text = format!("{st} {ev}");
+        // The directory form keeps the single consumer; the artifact form names two.
+        let events: &[&str] = if set == "ess-directory" {
+            &["CLOUDSPEC_ESS_EVENTS_URL", "CLOUDSPEC_ESS_EVENTS="]
+        } else {
+            for i in 0..2 {
+                let e = entry(&cov, G, &format!("binding.ess_runtime.ledger.events[{i}]"));
+                text.push_str(&format!(" {e}"));
+            }
+            &[
+                "CLOUDSPEC_ESS_EVENTS_CONSUMERS=archive,audit-log",
+                "CLOUDSPEC_ESS_EVENTS_ARCHIVE_URL=",
+                "CLOUDSPEC_ESS_EVENTS_AUDIT_LOG_URL=",
+            ]
+        };
         for want in [
             "PersistentVolumeClaim ci/ledger-state",
             STATE_DIR,
             "Recreate",
             "CLOUDSPEC_ESS_STATE_DIR",
-            "CLOUDSPEC_ESS_EVENTS_URL",
-            "CLOUDSPEC_ESS_EVENTS=",
-        ] {
+        ]
+        .iter()
+        .chain(events)
+        {
             assert!(
                 text.contains(want),
                 "{set}: the coverage names {want:?}: {text}"
             );
         }
     }
+    let dir = std::fs::read_to_string(
+        fixtures().join("kubernetes/ess-directory/deployment-ci-ledger.yaml"),
+    )
+    .unwrap();
+    let names = |d: &str| -> Vec<String> {
+        d.lines()
+            .filter_map(|l| l.trim().strip_prefix("- name: CLOUDSPEC_ESS_EVENTS"))
+            .map(|n| format!("CLOUDSPEC_ESS_EVENTS{n}"))
+            .collect()
+    };
+    assert_eq!(
+        names(&dir),
+        ["CLOUDSPEC_ESS_EVENTS_URL", "CLOUDSPEC_ESS_EVENTS"],
+        "the single form alone"
+    );
+    // Each of the two consumers, and nothing of the single form.
     let art = std::fs::read_to_string(
         fixtures().join("kubernetes/ess-artifact/deployment-ci-ledger.yaml"),
     )
     .unwrap();
-    assert!(art.contains("CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS"));
+    assert_eq!(
+        names(&art),
+        LEDGER_LIST_ENV.map(|(k, _)| k.to_owned()),
+        "the list form alone"
+    );
+    for (k, v) in LEDGER_LIST_ENV {
+        assert!(
+            art.contains(&format!("- name: {k}\n          value: {v}\n"))
+                || art.contains(&format!("- name: {k}\n          value: '{v}'\n")),
+            "{k}={v}: {art}"
+        );
+    }
     let pvc = std::fs::read_to_string(
         fixtures().join("kubernetes/ess-artifact/persistentvolumeclaim-ci-ledger-state.yaml"),
     )

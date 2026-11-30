@@ -6,10 +6,10 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/2",
-        "digest": "sha256:4409aec7605379b4221573057a7e373a43c6cf81ee93aa6e7ac3f45060ab5cf8"
+        "digest": "sha256:2048f751bdfdd8cef06e299d2f21a795847a24763f7b9b03889e1e6db3a4bca6"
       },
       "counts": {
-        "mapped": 70,
+        "mapped": 75,
         "mapped_with_loss": 10,
         "refused": 0
       },
@@ -295,6 +295,34 @@
           "object": "parts.archive",
           "status": "mapped",
           "to": "Deployment ci/ledger containers[1]",
+          "note": "placed beside the ess_system part ledger: a further container of its runtime's pod, sharing its network (the runtime reaches its ports on loopback), its replicas and its node; no workload of its own"
+        },
+        {
+          "object": "parts.audit-log.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.audit-log.image",
+          "status": "mapped",
+          "to": "containers[2].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.audit-log.ports",
+          "status": "mapped",
+          "note": "no port served on every address: no containerPort, no Service port; on loopback alone (8096): no containerPort and no Service port, the runtime and every container of the pod reach it at 127.0.0.1"
+        },
+        {
+          "object": "parts.audit-log.claims",
+          "status": "mapped",
+          "to": "containers[2].resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.audit-log",
+          "status": "mapped",
+          "to": "Deployment ci/ledger containers[2]",
           "note": "placed beside the ess_system part ledger: a further container of its runtime's pod, sharing its network (the runtime reaches its ports on loopback), its replicas and its node; no workload of its own"
         },
         {

@@ -13,6 +13,8 @@ ess_runtime:
     files: {image: registry.example/ledger-system@sha256:00000000000000000000000000000000000000000000000000000000000000f2}
     trusted_caller: {caller_header: X-Ledger-Caller, secret_header: X-Ledger-Secret, secret: ledger-trusted-caller, key: caller-token}
     state: {size: 2Gi, storage_class: fast-local}
-    events: {to: {part: archive, port: 8095}, events: [ledger.entries.EntryPosted], timeout_ms: 2000}
+    events:
+    - {to: {part: archive, port: 8095}, events: [ledger.entries.EntryPosted], timeout_ms: 2000}
+    - {to: {part: audit-log, port: inbox, path: /audit}, events: "*"}
 local_images:
   dialer: dialer:dev
