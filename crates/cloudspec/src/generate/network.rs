@@ -599,9 +599,9 @@ pub fn between_units(arch: &Value, l: &Value) -> bool {
 
 /// The egress a declared architecture allows, for one part or for every part: the CIDRs of its
 /// addressed destinations (for a host name, the address the binding gives it, [`addresses`]),
-/// the units it links to or, for a frontend, forwards to (with their namespace), and whether it
-/// may reach the cluster's resolver
-/// (when it has any egress entry or any egress rule).
+/// the units it links to or, for a frontend whose static-file server carries its forwards
+/// (`forwarded`), forwards to (with their namespace), and whether it may reach the cluster's
+/// resolver (when it has any egress entry or any egress rule).
 pub struct Allowed {
     pub blocks: BTreeSet<String>,
     pub units: BTreeSet<(String, String)>,
@@ -614,6 +614,7 @@ pub fn allowed(
     part: Option<&str>,
     addresses: &BTreeMap<String, String>,
     host_pods: &BTreeMap<String, PodSet>,
+    forwarded: bool,
 ) -> Allowed {
     let units = units(arch);
     let mut a = Allowed {
@@ -667,10 +668,11 @@ pub fn allowed(
                 .insert((pod_of(&units, to).to_owned(), (*ns).to_owned()));
         }
     }
-    // A frontend's forward declares that its route reaches the unit: the frontend's own pods
-    // reach it when its static-file server carries the forward (`target.ingress: none`).
+    // A frontend's pods reach the units its forwards name only when its static-file server
+    // carries them (`forwarded`, [`super::files::carried`]); in every other mode such a rule
+    // stays undeclared (default deny).
     for (un, (_, p)) in &units {
-        if !of_part(un) || str_at(p, &["kind"]) != Some("frontend") {
+        if !forwarded || !of_part(un) || str_at(p, &["kind"]) != Some("frontend") {
             continue;
         }
         for f in seq(p.get("forward")) {

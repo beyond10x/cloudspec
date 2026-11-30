@@ -135,6 +135,16 @@ pub fn forward_args(binding: Option<&Value>) -> Result<Option<Vec<String>>, Stri
     }
 }
 
+/// The arguments of one forward when the static-file server carries the forwards: the binding
+/// says the cluster serves no Ingress (`target.ingress: none`), lowers frontends as files and
+/// gives [`forward_args`]. `None` in every other case: then no frontend's pods reach a unit by a
+/// forward, and neither the generator nor the check writes or accepts such a rule.
+pub fn carried(binding: Option<&Value>) -> Result<Option<Vec<String>>, String> {
+    let not_served = super::ingresses(binding)? == super::Ingresses::NotServed;
+    let files = binding.and_then(|b| str_at(b, &["frontend", "lowering"])) == Some("files");
+    Ok(forward_args(binding)?.filter(|_| not_served && files))
+}
+
 /// Where the static-file server serves the files from: `frontend.root`, else [`ROOT`].
 pub fn root(binding: Option<&Value>) -> String {
     binding

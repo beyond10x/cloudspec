@@ -60,6 +60,11 @@
 //! - `ingress_not_served`: an Ingress in the directory, at its `kind`;
 //! - `forward_unrouted`: a forward of a frontend that no container of the frontend carries (the
 //!   arguments of the binding's `frontend.forward_args` for it), with its `part`.
+//!
+//! An egress rule from a frontend's pods to a unit its forwards name is declared only with such
+//! a binding that also lowers frontends as files and gives `frontend.forward_args`
+//! ([`crate::generate::files::carried`], the one case `generate kubernetes` writes it); in every
+//! other mode it is `egress_undeclared`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -200,7 +205,9 @@ pub fn check_dir(
     binding: Option<&Value>,
 ) -> Result<Report, String> {
     let not_served = crate::generate::ingresses(binding)? == crate::generate::Ingresses::NotServed;
-    let forward_args = crate::generate::files::forward_args(binding)?;
+    // The arguments of a forward when the static-file server carries the forwards; then, and only
+    // then, a frontend's pods may reach the units its forwards name.
+    let carried = crate::generate::files::carried(binding)?;
     let mut files = Vec::new();
     collect(dir, &mut files)?;
     files.sort();
@@ -273,7 +280,7 @@ pub fn check_dir(
                 manifest: &rel,
                 doc: i,
                 d: declared(arch, part),
-                net: network::allowed(arch, part, addresses, host_pods),
+                net: network::allowed(arch, part, addresses, host_pods, carried.is_some()),
                 listed: listed.as_ref(),
                 applied,
                 placeholders: &mut placeholders,
@@ -323,7 +330,7 @@ pub fn check_dir(
     }
     if not_served {
         let root = crate::generate::files::root(binding);
-        unrouted(arch, &pods, forward_args.as_deref(), &root, &mut out);
+        unrouted(arch, &pods, carried.as_deref(), &root, &mut out);
     }
     Ok(Report {
         format: "cloudspec-check/1",
@@ -594,7 +601,8 @@ fn scratch_mounts(arch: &Value, pod: &Pod, out: &mut Vec<Violation>) {
 /// a frontend part whose route is served on every address and that no workload object of the
 /// frontend carries, as `generate kubernetes` writes it: the arguments of the binding's
 /// `frontend.forward_args` for that forward ([`crate::generate::files::forward_words`]), in order,
-/// among the arguments of a container. Without `forward_args` no forward is carried.
+/// among the arguments of a container. Without `forward_args` under the files lowering
+/// ([`crate::generate::files::carried`]) no forward is carried.
 fn unrouted(
     arch: &Value,
     pods: &[Pod],

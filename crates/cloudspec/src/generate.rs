@@ -813,8 +813,7 @@ pub fn generate(
             "none: the cluster serves no Ingress, and none is written; a frontend is served by its own Service, and its forwards only by a static-file server that forwards (frontend.forward_args)",
         ),
     }
-    let forward =
-        files::forward_args(binding)?.filter(|_| not_served && lowering == files::Lowering::Files);
+    let forward = files::carried(binding)?;
     let src = Sources {
         binding,
         files,

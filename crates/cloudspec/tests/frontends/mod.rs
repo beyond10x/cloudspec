@@ -1044,14 +1044,27 @@ fn the_check_refuses_an_ingress_and_an_unrouted_forward_when_the_cluster_serves_
         );
         assert_eq!((code, v), (Some(0), vec![]), "{declared}");
     }
+    // Without the binding the frontend also has no server that forwards, so its rule to api and
+    // the resolver is undeclared.
     let (code, v) = check_with(&fx("kubernetes/web-bundle-no-ingress"), &fx(BUNDLE), &[]);
     assert_eq!(code, Some(1));
     assert_eq!(
         v,
-        vec![("object_missing".to_owned(), "parts.web.route".to_owned())]
+        vec![
+            (
+                "egress_undeclared".to_owned(),
+                "spec.egress[0].to[0]".to_owned()
+            ),
+            (
+                "egress_undeclared".to_owned(),
+                "spec.egress[1].to[0]".to_owned()
+            ),
+            ("object_missing".to_owned(), "parts.web.route".to_owned())
+        ]
     );
 
-    // A binding whose server does not forward leaves the forward unrouted.
+    // A binding whose server does not forward leaves the forward unrouted, and the frontend's
+    // rule to api and the resolver undeclared.
     let text = std::fs::read_to_string(fx(NO_INGRESS)).unwrap();
     let cut: String = text
         .lines()
@@ -1067,10 +1080,20 @@ fn the_check_refuses_an_ingress_and_an_unrouted_forward_when_the_cluster_serves_
     assert_eq!(code, Some(1));
     assert_eq!(
         v,
-        vec![(
-            "forward_unrouted".to_owned(),
-            "parts.web.forward[0]".to_owned()
-        )]
+        vec![
+            (
+                "egress_undeclared".to_owned(),
+                "spec.egress[0].to[0]".to_owned()
+            ),
+            (
+                "egress_undeclared".to_owned(),
+                "spec.egress[1].to[0]".to_owned()
+            ),
+            (
+                "forward_unrouted".to_owned(),
+                "parts.web.forward[0]".to_owned()
+            )
+        ]
     );
 }
 
@@ -1118,4 +1141,53 @@ fn the_bundles_binding_may_say_the_cluster_serves_no_ingress() {
         &["--binding", &b],
     );
     assert_eq!((code, v), (Some(0), vec![]));
+}
+
+#[test]
+fn a_rule_from_a_frontend_to_its_forward_unit_is_refused_unless_its_server_carries_the_forward() {
+    // The Ingress-served set with the network rule of the forwarding set laid over it: the
+    // frontend's pods reach api and the resolver, which only a forwarding server needs.
+    let dir = scratch("web-forward-rule").join("out");
+    std::fs::create_dir_all(&dir).unwrap();
+    let golden = fixtures().join("kubernetes/web-bundle");
+    for (name, bytes) in files(&golden) {
+        std::fs::write(dir.join(&name), bytes).unwrap();
+    }
+    std::fs::copy(beside(&golden), beside(&dir)).unwrap();
+    let rule = "networkpolicy-local-allow-web.yaml";
+    std::fs::copy(
+        fixtures()
+            .join("kubernetes/web-bundle-no-ingress")
+            .join(rule),
+        dir.join(rule),
+    )
+    .unwrap();
+    let dir = dir.to_str().unwrap();
+    let no_forward = binding_file(
+        "web-forward-rule-binding",
+        &format!("binding: local\narchitecture: shop\ntarget:\n  ingress: none\n{IMAGE_BUILD}"),
+    );
+    for (name, extra) in [
+        ("no binding", vec![]),
+        (
+            "files lowering, Ingress served",
+            vec!["--binding", &fx(BINDING)],
+        ),
+        (
+            "no Ingress, no forward_args",
+            vec!["--binding", no_forward.as_str()],
+        ),
+    ] {
+        let (code, v) = check_with(dir, &fx(BUNDLE), &extra);
+        assert_eq!(code, Some(1), "{name}");
+        for path in ["spec.egress[0].to[0]", "spec.egress[1].to[0]"] {
+            assert!(
+                v.contains(&("egress_undeclared".to_owned(), path.to_owned())),
+                "{name}: {path}: {v:?}"
+            );
+        }
+    }
+    // With the binding whose server carries the forward the same rule is declared.
+    let (_, v) = check_with(dir, &fx(BUNDLE), &["--binding", &fx(NO_INGRESS)]);
+    assert!(v.iter().all(|(r, _)| r != "egress_undeclared"), "{v:?}");
 }
