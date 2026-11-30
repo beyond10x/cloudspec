@@ -73,7 +73,12 @@
 //! writes each under its label `<module>-<part>`. A document whose canonical digest
 //! ([`nested_digest`]) is not its pin is refused (`nested_document_mismatch`), a pin with no
 //! document too (`nested_document_missing`); a dotted name under a nested module that names no part
-//! of it is `unknown_link_parts` on a link and `external_unknown` on an external entry.
+//! of it is `unknown_link_parts` on a link and `external_unknown` on an external entry. A link or
+//! border entry of a document reaches a part of a document it nests only when that part is on the
+//! nested document's border (`nested_not_in_border`). A nested part's coverage object and source
+//! is the path the bundle holds it at, `nested.<digest>.document.parts.<part>`. What names a part
+//! of a refused nested document, or crosses along a refused link, is not refused again: mapped with
+//! loss, its note naming the refusal it follows from.
 
 pub mod kinds;
 pub mod kubernetes;
@@ -423,6 +428,53 @@ struct Flat {
     link_paths: Vec<String>,
     /// The nested modules whose document was read, by dotted name.
     modules: BTreeSet<String>,
+    /// The coverage object of each part of `doc` by its name: the path the bundle holds it at,
+    /// `nested.<digest>.document.parts.<part>` for a nested part.
+    part_paths: BTreeMap<String, String>,
+    /// Each nested module whose document was refused, by dotted name: its coverage object and
+    /// rule.
+    refused: BTreeMap<String, (String, &'static str)>,
+    /// The coverage objects of the links and border entries refused already
+    /// (`nested_not_in_border`).
+    skip: BTreeSet<String>,
+}
+
+impl Flat {
+    /// The coverage object of a part of `doc`.
+    fn part_path(&self, pn: &str) -> String {
+        self.part_paths
+            .get(pn)
+            .cloned()
+            .unwrap_or_else(|| format!("architecture.document.parts.{pn}"))
+    }
+
+    /// When `name` lies in a nested module whose document was refused: the note of an object
+    /// that names it, which follows from that refusal and is not refused again.
+    fn follows(&self, name: &str) -> Option<String> {
+        let (m, (obj, rule)) = self
+            .refused
+            .iter()
+            .filter(|(m, _)| {
+                name.strip_prefix(m.as_str())
+                    .is_some_and(|t| t.is_empty() || t.starts_with('.'))
+            })
+            .max_by_key(|(m, _)| m.len())?;
+        Some(format!(
+            "follows from {rule} of {obj}: {name} lies in nested architecture {m}, whose document is refused; not translated"
+        ))
+    }
+}
+
+/// What [`nest`] gathers over every level.
+#[derive(Default)]
+struct Gathered<'a> {
+    parts: Mapping,
+    links: Vec<(Value, String)>,
+    modules: BTreeSet<String>,
+    pinned: BTreeSet<&'a str>,
+    part_paths: BTreeMap<String, String>,
+    refused: BTreeMap<String, (String, &'static str)>,
+    skip: BTreeSet<String>,
 }
 
 /// `doc` with each part of block `architecture` replaced by the parts of the document the bundle
@@ -430,21 +482,14 @@ struct Flat {
 /// them; recursively, so a nested document nested in one is `<module>.<inner>.<part>`. A pin with
 /// no document is refused (`nested_document_missing`), a document whose digest is not its pin
 /// (`nested_document_mismatch`); both name the module and the digests, and leave its parts out.
+/// A document reaches a part of a document it nests only through that document's border: a link
+/// or border entry that names `<module>.<part>` of a part not on the border is refused
+/// (`nested_not_in_border`).
 fn flatten(b: &Value, doc: &Value, step: &mut Step) -> Flat {
-    let mut parts = Mapping::new();
-    let mut links = Vec::new();
-    let mut modules = BTreeSet::new();
-    let mut pinned = BTreeSet::new();
-    nest(
-        b,
-        doc,
-        ("", "architecture.document"),
-        step,
-        (&mut parts, &mut links),
-        (&mut modules, &mut pinned),
-    );
+    let mut g = Gathered::default();
+    nest(b, doc, ("", "architecture.document"), step, &mut g);
     for (pin, _) in entries(b.get("nested")) {
-        if !pinned.contains(pin) {
+        if !g.pinned.contains(pin) {
             step.loss(
                 &format!("nested.{pin}"),
                 None,
@@ -455,31 +500,33 @@ fn flatten(b: &Value, doc: &Value, step: &mut Step) -> Flat {
     let mut out = doc.clone();
     if let Value::Mapping(m) = &mut out {
         if m.contains_key("parts") {
-            m.insert(s("parts"), Value::Mapping(parts));
+            m.insert(s("parts"), Value::Mapping(g.parts));
         }
         if m.contains_key("links") {
             m.insert(
                 s("links"),
-                Value::Sequence(links.iter().map(|(l, _)| l.clone()).collect()),
+                Value::Sequence(g.links.iter().map(|(l, _)| l.clone()).collect()),
             );
         }
     }
     Flat {
         doc: out,
-        link_paths: links.into_iter().map(|(_, p)| p).collect(),
-        modules,
+        link_paths: g.links.into_iter().map(|(_, p)| p).collect(),
+        modules: g.modules,
+        part_paths: g.part_paths,
+        refused: g.refused,
+        skip: g.skip,
     }
 }
 
 /// One level of [`flatten`]: the parts and links of `doc`, each name after `prefix`, the coverage
-/// objects of its links under `base`.
+/// objects of its parts, links and border under `base`.
 fn nest<'a>(
     b: &'a Value,
     doc: &Value,
     (prefix, base): (&str, &str),
     step: &mut Step,
-    (parts, links): (&mut Mapping, &mut Vec<(Value, String)>),
-    (modules, pinned): (&mut BTreeSet<String>, &mut BTreeSet<&'a str>),
+    g: &mut Gathered<'a>,
 ) {
     for (i, l) in seq(doc.get("links")).iter().enumerate() {
         let mut l = l.clone();
@@ -490,15 +537,18 @@ fn nest<'a>(
                 }
             }
         }
-        links.push((l, format!("{base}.links[{i}]")));
+        g.links.push((l, format!("{base}.links[{i}]")));
     }
+    // The border of each nested document read at this level, by its part's name here.
+    let mut borders: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for (pn, p) in entries(doc.get("parts")) {
         let name = format!("{prefix}{pn}");
+        let pp = format!("{base}.parts.{pn}");
+        g.part_paths.insert(name.clone(), pp.clone());
         if str_at(p, &["block"]) != Some(NESTED_BLOCK) {
-            parts.insert(s(&name), p.clone());
+            g.parts.insert(s(&name), p.clone());
             continue;
         }
-        let pp = format!("architecture.document.parts.{name}");
         let pin = str_at(p, &["digest"]).unwrap_or("");
         let Some((key, carried)) = entries(b.get("nested"))
             .into_iter()
@@ -509,6 +559,7 @@ fn nest<'a>(
                 "nested_document_missing",
                 &format!("nested architecture {name} pins {pin}; the bundle's nested carries no document of that digest"),
             );
+            g.refused.insert(name, (pp, "nested_document_missing"));
             continue;
         };
         let inner = carried.get("document").unwrap_or(&Value::Null);
@@ -519,6 +570,7 @@ fn nest<'a>(
                 "nested_document_mismatch",
                 &format!("nested architecture {name} is pinned at {pin}; the document the bundle carries under that digest has digest {actual}"),
             );
+            g.refused.insert(name, (pp, "nested_document_mismatch"));
             continue;
         }
         let label = crate::config::label_of(&name);
@@ -530,22 +582,64 @@ fn nest<'a>(
         step.place(Placement::Nested {
             digest: pin.to_owned(),
         });
-        if pinned.insert(key) {
+        let inner_base = format!("nested.{key}.document");
+        let border: Vec<String> = seq(inner.get("border"))
+            .iter()
+            .filter_map(|x| x.as_str().map(String::from))
+            .collect();
+        if g.pinned.insert(key) {
             step.mapped(
                 &format!("nested.{key}"),
                 "",
                 &format!("the document of nested architecture {name}, read through its part"),
             );
+            step.mapped(
+                &format!("{inner_base}.border"),
+                "",
+                &format!("the border of nested architecture {name}: the parts a link from outside it may reach; written as nothing itself"),
+            );
+            for (i, x) in border.iter().enumerate() {
+                step.mapped(
+                    &format!("{inner_base}.border[{i}]"),
+                    "",
+                    &format!("on the border of nested architecture {name}: a link from outside it may reach {name}.{x}"),
+                );
+            }
         }
-        modules.insert(name.clone());
-        nest(
-            b,
-            inner,
-            (&format!("{name}."), &format!("nested.{key}.document")),
-            step,
-            (parts, links),
-            (modules, pinned),
-        );
+        borders.insert(pn, border);
+        g.modules.insert(name.clone());
+        nest(b, inner, (&format!("{name}."), &inner_base), step, g);
+    }
+    // The names this level writes that reach into a document it nests: each a part of its border.
+    let off = |x: &str| -> Option<String> {
+        let (head, rest) = x.split_once('.')?;
+        let border = borders.get(head)?;
+        let part = g.parts.contains_key(format!("{prefix}{x}").as_str());
+        (part && !border.iter().any(|b| b == rest)).then(|| {
+            format!(
+                "{x}: part {rest} of nested architecture {prefix}{head} is not on its border [{}]; only its border parts are reached from outside it",
+                border.join(", ")
+            )
+        })
+    };
+    let mut refusals = Vec::new();
+    for (i, l) in seq(doc.get("links")).iter().enumerate() {
+        let why: Vec<String> = ["from", "to"]
+            .iter()
+            .filter_map(|k| Some(format!("{k} {}", off(str_at(l, &[k])?)?)))
+            .collect();
+        if !why.is_empty() {
+            refusals.push((format!("{base}.links[{i}]"), why.join("; ")));
+        }
+    }
+    for (i, x) in seq(doc.get("border")).iter().enumerate() {
+        if let Some(why) = x.as_str().and_then(off) {
+            refusals.push((format!("{base}.border[{i}]"), format!("border {why}")));
+        }
+    }
+    for (obj, why) in refusals {
+        step.refuse(&obj, "nested_not_in_border", &why);
+        g.skip.insert(obj);
     }
 }
 
@@ -911,6 +1005,10 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
     for u in units {
         let un = str_at(u, &["name"]).unwrap_or("");
         if newer.is_none() && !arch_parts.iter().any(|(pn, _)| *pn == un) {
+            if let Some(why) = flat.follows(un) {
+                step.loss(&format!("units.{un}"), None, &why);
+                continue;
+            }
             step.refuse(
                 &format!("units.{un}"),
                 "unit_without_part",
@@ -942,7 +1040,9 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
         }
     }
     for (pn, (_, ep)) in &external {
-        if let Some((m, rest)) = unknown_nested(pn, &arch_parts, &flat.modules) {
+        if let Some(why) = flat.follows(pn) {
+            step.loss(ep, None, &why);
+        } else if let Some((m, rest)) = unknown_nested(pn, &arch_parts, &flat.modules) {
             step.refuse(
                 ep,
                 "external_unknown",
@@ -973,7 +1073,7 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
                 at(binding, &["parts", p, "network"]),
             ));
             places.push((
-                format!("architecture.document.parts.{p}.network"),
+                format!("{}.network", flat.part_path(p)),
                 at(doc, &["parts", p, "network"]),
             ));
         }
@@ -994,7 +1094,7 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
     }
 
     for (pn, p) in &arch_parts {
-        let pp = format!("architecture.document.parts.{pn}");
+        let pp = flat.part_path(pn);
         for (k, _) in entries(Some(p)) {
             if k == "network" && !owner.contains_key(pn) {
                 step.loss(
@@ -1078,7 +1178,7 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             }
             None => match external.get(pn) {
                 Some((e, ep)) => {
-                    let x = external_part(&mut step, digest, pn, p, *e, ep);
+                    let x = external_part(&mut step, digest, (pn, &pp), p, *e, ep);
                     parts.insert(s(pn), x);
                 }
                 None => step.refuse(
@@ -1187,12 +1287,33 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
     // Whether each link of `links` had an end moved onto the unit that packs it.
     let mut moved_links: Vec<bool> = Vec::new();
     let mut used = vec![false; crossings.len()];
+    // The links not translated, by their text, with the note of an egress entry that crosses
+    // along one: it follows from the link's refusal.
+    let mut dropped: BTreeMap<String, String> = BTreeMap::new();
     for (i, l) in seq(doc.get("links")).iter().enumerate() {
         let lp = flat
             .link_paths
             .get(i)
             .cloned()
             .unwrap_or_else(|| format!("architecture.document.links[{i}]"));
+        let txt = format!(
+            "{} -> {} carries {}",
+            str_at(l, &["from"]).unwrap_or(""),
+            str_at(l, &["to"]).unwrap_or(""),
+            str_at(l, &["carries"]).unwrap_or("")
+        );
+        if flat.skip.contains(&lp) {
+            dropped.insert(txt, format!("follows from nested_not_in_border of {lp}: an egress entry along a link that is refused; not translated"));
+            continue;
+        }
+        if let Some(why) = ["from", "to"]
+            .iter()
+            .find_map(|k| flat.follows(str_at(l, &[k])?))
+        {
+            step.loss(&lp, None, &why);
+            dropped.insert(txt, why);
+            continue;
+        }
         let unknown: Vec<String> = ["from", "to"]
             .iter()
             .filter_map(|k| {
@@ -1205,6 +1326,7 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             .collect();
         if !unknown.is_empty() {
             step.refuse(&lp, "unknown_link_parts", &unknown.join("; "));
+            dropped.insert(txt, format!("follows from unknown_link_parts of {lp}: an egress entry along a link that is refused; not translated"));
             continue;
         }
         let field = |k: &str| at(l, &[k]).cloned().unwrap_or(Value::Null);
@@ -1242,12 +1364,6 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
                 );
             }
         }
-        let txt = format!(
-            "{} -> {} carries {}",
-            str_at(l, &["from"]).unwrap_or(""),
-            str_at(l, &["to"]).unwrap_or(""),
-            str_at(l, &["carries"]).unwrap_or("")
-        );
         for (j, c) in crossings.iter().enumerate() {
             if !used[j] && str_at(c, &["link"]) == Some(txt.as_str()) {
                 used[j] = true;
@@ -1293,6 +1409,10 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             continue;
         }
         let obj = str_at(c, &["object"]).unwrap_or("");
+        if let Some(why) = str_at(c, &["link"]).and_then(|t| dropped.get(t)) {
+            step.loss(obj, None, why);
+            continue;
+        }
         step.mapped(
             obj,
             &format!("links[{}]", links.len()),
@@ -1319,6 +1439,13 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             border.push(x.clone());
             continue;
         };
+        if flat.skip.contains(&bp) {
+            continue;
+        }
+        if let Some(why) = flat.follows(pn) {
+            step.loss(&bp, None, &why);
+            continue;
+        }
         let to = end(pn);
         let present = border.iter().position(|b| b.as_str() == Some(to.as_str()));
         if to == pn {
@@ -1600,7 +1727,8 @@ fn lower_names(arch: &mut Value, step: &mut Step) {
             label: label.clone(),
         });
         // A source part (an external part, a nested one) is kept, under its label.
-        if path.starts_with("architecture.document.parts.") {
+        let nested_part = path.starts_with("nested.") && path.contains(".document.parts.");
+        if path.starts_with("architecture.document.parts.") || nested_part {
             step.place(Placement::Kept);
         }
         renames.insert(name.clone(), label);
@@ -1873,16 +2001,16 @@ pub fn images(b: &Value) -> Result<Option<&str>, String> {
 /// An external part, never deployed: a principal becomes an actor, its kind the principal's when
 /// that is a kind of block `actors` (none otherwise, which the check refuses as `unknown_block`);
 /// any other part keeps the block of its source as its kind and the kind of its source as its
-/// `variant`. Both carry `external: true` and the entry's `reach` when it declares one.
+/// `variant`. Both carry `external: true` and the entry's `reach` when it declares one. `pp` is
+/// the part's coverage object and source: the path the bundle holds the part at.
 fn external_part(
     step: &mut Step,
     digest: &str,
-    pn: &str,
+    (pn, pp): (&str, &str),
     p: &Value,
     e: Option<&Value>,
     ep: &str,
 ) -> Value {
-    let pp = format!("architecture.document.parts.{pn}");
     let principal = str_at(p, &["block"]) == Some("principal");
     // In `packing.document.external` an entry's `kind` is the part's block, not a kind.
     let entry_kind = e
@@ -1907,7 +2035,7 @@ fn external_part(
     }
     a.insert(s("external"), Value::Bool(true));
     step.mapped(
-        &pp,
+        pp,
         &format!("parts.{pn}"),
         if principal {
             "an external principal: an actor"
@@ -1938,7 +2066,7 @@ fn external_part(
             _ => step.refuse(ep, "external_reach", "reach is `{address}` or `{name}`"),
         },
     }
-    a.insert(s("source"), source(digest, &pp));
+    a.insert(s("source"), source(digest, pp));
     Value::Mapping(a)
 }
 

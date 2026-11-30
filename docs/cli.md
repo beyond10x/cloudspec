@@ -409,15 +409,23 @@ the part pins:
   part by that dotted name. A dotted name under a nested module that names no part of it is
   refused, naming the module and the part: `unknown_link_parts` on a link, `external_unknown` on
   an external entry.
+- The nested document's `border` is its interface: a link or a border entry of the document that
+  nests it reaches only a part on that border. One that names another part of it is refused,
+  naming the module, the part and the border (`nested_not_in_border`). An external entry, a unit
+  and an ingress entry place a part of the flattened architecture and may name any part.
+- What names a part of a refused nested document (a link, an external entry, a unit, a border
+  entry), and an egress entry along a refused link, is not refused again: it is mapped with loss,
+  its note naming the refusal it follows from, and not translated.
 - A dotted name is no RFC 1123 label, so each nested part is written under its label
   `<module>-<part>` by the rule above, and a label another part has is refused by name
   (`part_name_collision`). A link across the boundary then gives the network rules a link between
   two parts of a flat architecture gives.
 
 The coverage places the nesting part `nested`, with its `digest`
-([Layout](layers/layout.md)), names a nested part `architecture.document.parts.<module>.<part>`,
-as the units name it, and a nested link `nested.<digest>.document.links[<i>]`; a document under
-`nested` that no part pins is a loss. Fixture: `fixtures/agenticspec/nested/nested.bundle.yaml`, and `flat.bundle.yaml`
+([Layout](layers/layout.md)), and names a nested part `nested.<digest>.document.parts.<part>`,
+a nested link `nested.<digest>.document.links[<i>]` and a nested border entry
+`nested.<digest>.document.border[<i>]`, the paths the bundle holds them at; a nested part's
+`source.path` is that path too. A document under `nested` that no part pins is a loss. Fixture: `fixtures/agenticspec/nested/nested.bundle.yaml`, and `flat.bundle.yaml`
 beside it, the same architecture written flat; goldens `fixtures/cloudspec/nested` and
 `fixtures/kubernetes/nested`.
 
