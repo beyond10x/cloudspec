@@ -338,6 +338,36 @@ From agenticspec 033f7f9 a bundle carries three more forms:
 - a UI unit's `upstream.secret`: refused (`upstream_secret_unsupported`), because a frontend holds
   no secret. See [Frontends](layers/workload-ports.md#frontends).
 
+### Nested architectures
+
+An architecture may nest another one as one part, `{block: architecture, ref, digest}`; the
+bundle carries the nested document under `nested.<digest>`. The translation reads the document
+the part pins:
+
+- The digest is `sha256:` and the SHA-256 of the canonical JSON of the nested document's
+  `border`, `links` and `parts` (keys sorted at every level, no white space), so a reformatted
+  file keeps its pin. A document whose digest is not its pin is refused
+  (`nested_document_mismatch`), and so is a pin the bundle carries no document of
+  (`nested_document_missing`); each refusal names the nesting part (the module) and the digests.
+- Each part of the nested document becomes a part of the result named `<module>.<part>`, and each
+  of its links a link between those parts. A nested document that nests another one is read the
+  same way, `<module>.<inner module>.<part>`.
+- A link's `from` and `to`, an external entry, a unit's parts and an ingress entry name a nested
+  part by that dotted name. A dotted name under a nested module that names no part of it is
+  refused, naming the module and the part: `unknown_link_parts` on a link, `external_unknown` on
+  an external entry.
+- A dotted name is no RFC 1123 label, so each nested part is written under its label
+  `<module>-<part>` by the rule above, and a label another part has is refused by name
+  (`part_name_collision`). A link across the boundary then gives the network rules a link between
+  two parts of a flat architecture gives.
+
+The coverage places the nesting part `nested`, with its `digest`
+([Layout](layers/layout.md)), names a nested part `architecture.document.parts.<module>.<part>`,
+as the units name it, and a nested link `nested.<digest>.document.links[<i>]`; a document under
+`nested` that no part pins is a loss. Fixture: `fixtures/agenticspec/nested/nested.bundle.yaml`, and `flat.bundle.yaml`
+beside it, the same architecture written flat; goldens `fixtures/cloudspec/nested` and
+`fixtures/kubernetes/nested`.
+
 ## translate kubernetes
 
 ```text

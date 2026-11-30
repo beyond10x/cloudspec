@@ -114,4 +114,6 @@ translators:
       unit_image_mismatch: a binding's `packing.units[].image` or `parts.<part>.image` of a core or service unit whose digest differs from the digest of the unit's code.runtime
       archive_digest_mismatch: a `files` entry whose digest differs from the digest of the unit that names its archive
       agent_digest_mismatch: the sha256 of an agent's content_base64 differs from its digest
+      nested_document_missing: a part of block architecture whose digest names no document under the bundle's nested
+      nested_document_mismatch: a nested architecture whose document's canonical digest (sha256 of the canonical JSON of its border, links and parts) differs from the digest its part pins
       agent_runtime_unbound: an agent unit whose runtime role neither the bundle's runtimes nor the binding names

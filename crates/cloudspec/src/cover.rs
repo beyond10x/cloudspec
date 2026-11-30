@@ -5,8 +5,10 @@
 //!
 //! An entry whose `object` is a source part of a bundle (`architecture.document.parts.<id>`) and
 //! that is not refused carries `placement`: `packed_in` with `unit`, the target part whose
-//! workload runs the part, or `kept`, the part written under its own id. No other entry carries
-//! one. The field is additive within `cloudspec-coverage/1` (`docs/layers.md` § Layout).
+//! workload runs the part, or `kept`, the part written under its own id, or `nested` with
+//! `digest`, a part that nests another architecture, whose parts `<id>.<part>` are source parts
+//! of their own. No other entry carries one. The field is additive within `cloudspec-coverage/1`
+//! (`docs/layers.md` § Layout).
 //!
 //! An entry of a field the binding gave a part (its `programs`: `parts.<part>.command`,
 //! `parts.<part>.environment.<NAME>`, `parts.<part>.environment_files[<i>]`), and of a contract
@@ -24,12 +26,14 @@ use std::path::Path;
 
 use serde::Serialize;
 
-/// Where a source part went: packed in a unit's workload, or kept as a part of its own id.
+/// Where a source part went: packed in a unit's workload, kept as a part of its own id, or, for a
+/// part that nests another architecture, replaced by the parts of the document of that digest.
 #[derive(Serialize, Clone, PartialEq, Eq, Debug)]
 #[serde(tag = "placement", rename_all = "snake_case")]
 pub enum Placement {
     PackedIn { unit: String },
     Kept,
+    Nested { digest: String },
 }
 
 /// Ordered from best to worst, so a step's status is the maximum of its entries'.

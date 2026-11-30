@@ -13,7 +13,7 @@ use super::{beside, cloudspec, coverage, fixtures, fx, ok, scratch, REFS, REFUSE
 /// Each complete golden set under `fixtures/kubernetes/` and the source it was generated from. A
 /// source under `architectures/` with a binding beside it is checked with that binding
 /// (`check kubernetes --binding`), which declares the address it gives a host name.
-const SETS: [(&str, &str); 38] = [
+const SETS: [(&str, &str); 40] = [
     ("neutral", "agenticspec/neutral/neutral.bundle.yaml"),
     ("external", "agenticspec/external/external.bundle.yaml"),
     ("crossing", "agenticspec/crossing/crossing.bundle.yaml"),
@@ -79,6 +79,8 @@ const SETS: [(&str, &str); 38] = [
     ("part-names", "cloudspec/part-names/part-names.yaml"),
     ("egress-hosts", "architectures/egress-hosts.yaml"),
     ("egress-hosts-unbound", "architectures/egress-hosts.yaml"),
+    ("nested", "agenticspec/nested/nested.bundle.yaml"),
+    ("nested", "cloudspec/nested/nested.yaml"),
 ];
 
 /// The sets that are the output of a refused generate (coverage only), with their source.

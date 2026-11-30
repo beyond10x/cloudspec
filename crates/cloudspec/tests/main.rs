@@ -37,6 +37,7 @@ mod l4;
 mod load;
 mod marked;
 mod measured;
+mod nested;
 mod nodeaddr;
 mod nodes;
 mod packing;
@@ -324,7 +325,7 @@ fn entry<'a>(cov: &'a Value, step: &str, object: &str) -> &'a Value {
 /// The bundles with golden outputs: the case directory, the bundle file and the stem of the
 /// translated architecture under `fixtures/cloudspec/<case>/`. `neutral` is the older bundle
 /// format (no `external`, no `mount`, no `bind`).
-const CASES: [(&str, &str, &str); 10] = [
+const CASES: [(&str, &str, &str); 11] = [
     ("neutral", BUNDLE, "control-plane-server"),
     (
         "external",
@@ -363,6 +364,7 @@ const CASES: [(&str, &str, &str); 10] = [
         "agenticspec/part-names/part-names.bundle.yaml",
         "part-names",
     ),
+    ("nested", "agenticspec/nested/nested.bundle.yaml", "nested"),
 ];
 const EXTERNAL: &str = "agenticspec/external/external.bundle.yaml";
 const CROSSING: &str = "agenticspec/crossing/crossing.bundle.yaml";
@@ -386,7 +388,7 @@ fn input_fixtures_match_their_sha256sums() {
             n += 1;
         }
     }
-    assert_eq!(n, 19);
+    assert_eq!(n, 21);
 }
 
 #[test]
