@@ -9,7 +9,7 @@
         "digest": "sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7"
       },
       "counts": {
-        "mapped": 25,
+        "mapped": 26,
         "mapped_with_loss": 1,
         "refused": 0
       },
@@ -33,10 +33,10 @@
           "note": "a unit of kind model: a workload of kind service"
         },
         {
-          "object": "units.model.code.runtime",
+          "object": "units.model.code.role",
           "status": "mapped",
           "to": "parts.model.image",
-          "note": "image name from runtimes.<digest>.image, digest from code.runtime; the tag from the runtime's `tag` field"
+          "note": "the image bound to role model-server in the bundle's binding.document.runtimes (runtimes.model-server), by digest; grants: the unit serves a model from the image it runs, a stateless service workload; its accelerators are the devices it asks of its node"
         },
         {
           "object": "units.model.claims",
@@ -60,7 +60,7 @@
           "object": "units.model.checks.ready",
           "status": "mapped",
           "to": "parts.model.checks.ready",
-          "note": "probe target: the check's own port"
+          "note": "the check the runtime bound to role model-server declares as step ready; resolved from the binding at generation"
         },
         {
           "object": "units.model.secrets",
@@ -134,6 +134,11 @@
           "note": "the same values as units[]; read from there"
         },
         {
+          "object": "binding.document.runtimes.model-server",
+          "status": "mapped",
+          "note": "read through the bundle's runtimes, keyed by digest"
+        },
+        {
           "object": "runtimes.sha256:7777777777777777777777777777777777777777777777777777777777777777",
           "status": "mapped",
           "note": "the image of the units whose code names this digest"
@@ -165,10 +170,10 @@
       "status": "mapped",
       "source": {
         "format": "cloudspec-architecture/2",
-        "digest": "sha256:30f2463120a95025deffa97c68bacb42cb97ba391e7d00077b0f000d6a4554ed"
+        "digest": "sha256:b15ca7074f4e05b0a2054be255d1fa1158a7cf61846d1e95ab0f8ded9b74b905"
       },
       "counts": {
-        "mapped": 17,
+        "mapped": 18,
         "mapped_with_loss": 0,
         "refused": 0
       },
@@ -178,6 +183,11 @@
           "status": "mapped",
           "to": "containers[].imagePullPolicy",
           "note": "decided by the binding's target.images (local): local images are never pulled, registry images get no field"
+        },
+        {
+          "object": "binding.roles.model-server",
+          "status": "mapped",
+          "note": "the runtime of role model-server, for model"
         },
         {
           "object": "binding.devices.accelerator",
@@ -229,7 +239,7 @@
           "object": "parts.model.checks.ready",
           "status": "mapped",
           "to": "readinessProbe",
-          "note": ""
+          "note": "the check ready the runtime bound to role model-server declares"
         },
         {
           "object": "parts.model.secrets",

@@ -17,6 +17,8 @@ binding:
     binding: local
     architecture: inference
     target: {isolation: container, images: local}
+    runtimes:
+      model-server: {image: model, tag: dev, digest: "sha256:7777777777777777777777777777777777777777777777777777777777777777"}
 packing:
   strategy: units
   document:
@@ -28,7 +30,7 @@ units:
   kind: model
   parts: [model]
   replicas: 1
-  code: {runtime: "sha256:7777777777777777777777777777777777777777777777777777777777777777"}
+  code: {role: model-server}
   claims:
     accelerators: 1
     cpu_millis: 2000
@@ -36,7 +38,7 @@ units:
     volumes: []
   isolation: none
   checks:
-    ready: {kind: http, path: /ready, port: 8080}
+    ready: {kind: role, role: model-server, step: ready}
   egress: []
   secrets: []
   roles: [model-server]
@@ -49,5 +51,6 @@ runtimes:
   sha256:7777777777777777777777777777777777777777777777777777777777777777:
     image: model
     tag: dev
-    name: model
+    name: model-server
+    digest: "sha256:7777777777777777777777777777777777777777777777777777777777777777"
 digest: sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7

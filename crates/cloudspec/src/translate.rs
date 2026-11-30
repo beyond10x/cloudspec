@@ -42,7 +42,9 @@
 //! export) is served on the port `binding.document.ui.<key>.port` gives it, `<key>` from its
 //! role's `ui.key`. A core or service unit's image is its own `code.runtime`; the binding's
 //! `packing.units[].image` or `parts.<part>.image` it came from is listed as that image's source,
-//! and refused (`unit_image_mismatch`) when its digest differs. A scheduled unit's `schedule` is its cron rule; a
+//! and refused (`unit_image_mismatch`) when its digest differs. A unit whose code names a role that
+//! maps to the image (`model-server`) and no `code.runtime` runs the image the bundle binds to
+//! that role ([`role_runtime`]), refused without one (`role_runtime_unbound`). A scheduled unit's `schedule` is its cron rule; a
 //! `clock` without one is refused (`schedule_not_cron`). The older runtime key `runtimes.agent` is
 //! refused (`runtime_role_renamed`). On a local target (`target.images: local`) an image by
 //! `name:tag` keeps the `sha256:` digest a runtime of the bundle or of the binding states for it
@@ -2166,6 +2168,8 @@ fn workload(
         package(step, b, u, &up, un, &mut w);
     } else if frontend {
         web_bundle(step, u, &up, un, &mut w);
+    } else if let Some((r, role)) = image_role(u) {
+        role_image(step, b, &up, un, &r, &role, &mut w);
     } else {
         match image(b, u) {
             Ok((r, _, _)) if crate::generate::split_image(&r).2.is_none() => step.loss(
@@ -3169,6 +3173,52 @@ fn local_digest<'a>(b: &'a Value, image: &str) -> Option<(&'a str, String)> {
 /// the bundle's `runtimes` entry of the unit's digest; on a local target (`target.images: local`)
 /// also `name:tag`, with the digest a runtime of the bundle states for it ([`local_digest`]), else
 /// without one, with loss. The note, and whether it is a loss.
+/// The role a unit's code names (`code: {role}`, no `code.runtime`) when the accepted list maps
+/// that role to the workload's image (`to: image`, as `model-server`). Any other unit, a core or
+/// service unit among them, keeps its image from `code.runtime` ([`image`]).
+fn image_role(u: &Value) -> Option<(String, accepts::Role)> {
+    if u.get("code").and_then(|c| c.get("runtime")).is_some() {
+        return None;
+    }
+    let r = str_at(u, &["code", "role"])?;
+    accepts::role(r)
+        .filter(|role| role.to == "image")
+        .map(|role| (r.to_owned(), role))
+}
+
+/// The image of a unit whose code names a role: the runtime the bundle binds to that role
+/// ([`role_runtime`]), by digest; refused when neither the bundle nor its binding binds one
+/// with a sha256 digest (`role_runtime_unbound`).
+fn role_image(
+    step: &mut Step,
+    b: &Value,
+    up: &str,
+    un: &str,
+    r: &str,
+    role: &accepts::Role,
+    w: &mut Mapping,
+) {
+    let obj = format!("{up}.code.role");
+    match role_runtime(b, r) {
+        Some((image, from, _)) => {
+            w.insert(s("image"), s(&image));
+            step.mapped(
+                &obj,
+                &format!("parts.{un}.image"),
+                &format!(
+                    "the image bound to role {r} in {from} (runtimes.{r}), by digest; grants: {}",
+                    role.grants
+                ),
+            );
+        }
+        None => step.refuse(
+            &obj,
+            "role_runtime_unbound",
+            &format!("unit {un} runs the runtime bound to role {r}; neither the bundle's runtimes nor its binding's runtimes bind {r} to an image with a sha256 digest"),
+        ),
+    }
+}
+
 fn image(b: &Value, u: &Value) -> Result<(String, String, bool), String> {
     let code = str_at(u, &["code", "runtime"]).ok_or("the unit names no code.runtime")?;
     if let Some((_, d)) = code.split_once('@') {

@@ -908,9 +908,14 @@ fn binding(source: &Value, file: Option<Value>, arch: &Value) -> Result<Option<V
                 images.insert(s(&unit), s(&image));
             }
         }
+        // The roles a workload runs by (`package.runtime.role`) and those its role checks name.
         let roles: std::collections::BTreeSet<&str> = yaml::entries(arch.get("parts"))
             .into_iter()
-            .filter_map(|(_, p)| yaml::str_at(p, &["package", "runtime", "role"]))
+            .flat_map(|(_, p)| {
+                yaml::str_at(p, &["package", "runtime", "role"])
+                    .into_iter()
+                    .chain(generate::check_roles(p))
+            })
             .collect();
         for role in roles {
             let Some((image, from, entry)) = translate::role_runtime(source, role) else {

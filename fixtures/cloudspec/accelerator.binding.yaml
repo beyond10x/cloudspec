@@ -2,3 +2,7 @@ binding: local
 architecture: inference
 devices:
   accelerator: {resource: example.com/accelerator}
+roles:
+  model-server:
+    checks:
+      ready: {kind: http, path: /ready, port: 8080}

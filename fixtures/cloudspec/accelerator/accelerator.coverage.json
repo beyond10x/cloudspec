@@ -9,7 +9,7 @@
         "digest": "sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7"
       },
       "counts": {
-        "mapped": 25,
+        "mapped": 26,
         "mapped_with_loss": 1,
         "refused": 0
       },
@@ -33,10 +33,10 @@
           "note": "a unit of kind model: a workload of kind service"
         },
         {
-          "object": "units.model.code.runtime",
+          "object": "units.model.code.role",
           "status": "mapped",
           "to": "parts.model.image",
-          "note": "image name from runtimes.<digest>.image, digest from code.runtime; the tag from the runtime's `tag` field"
+          "note": "the image bound to role model-server in the bundle's binding.document.runtimes (runtimes.model-server), by digest; grants: the unit serves a model from the image it runs, a stateless service workload; its accelerators are the devices it asks of its node"
         },
         {
           "object": "units.model.claims",
@@ -60,7 +60,7 @@
           "object": "units.model.checks.ready",
           "status": "mapped",
           "to": "parts.model.checks.ready",
-          "note": "probe target: the check's own port"
+          "note": "the check the runtime bound to role model-server declares as step ready; resolved from the binding at generation"
         },
         {
           "object": "units.model.secrets",
@@ -132,6 +132,11 @@
           "object": "binding.document.packing",
           "status": "mapped",
           "note": "the same values as units[]; read from there"
+        },
+        {
+          "object": "binding.document.runtimes.model-server",
+          "status": "mapped",
+          "note": "read through the bundle's runtimes, keyed by digest"
         },
         {
           "object": "runtimes.sha256:7777777777777777777777777777777777777777777777777777777777777777",
