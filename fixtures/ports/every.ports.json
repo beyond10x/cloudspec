@@ -61,6 +61,10 @@
           "field": "shape"
         },
         {
+          "part": "crunch",
+          "field": "shape"
+        },
+        {
           "part": "web",
           "field": "kind"
         },
@@ -184,6 +188,10 @@
       "needed_by": [
         {
           "part": "api",
+          "field": "image"
+        },
+        {
+          "part": "crunch",
           "field": "image"
         },
         {

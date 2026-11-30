@@ -50,6 +50,11 @@
 //! - `spread`: a required or preferred pod anti-affinity on `kubernetes.io/hostname` against the
 //!   workload's own pods is `{over: node}`, a topology spread constraint on
 //!   `topology.kubernetes.io/zone` `{over: zone}`, required with `DoNotSchedule`;
+//! - `node.apart` (`story:workload-node-separation`): a required pod anti-affinity on
+//!   `kubernetes.io/hostname` whose selector requires one label (one `matchLabels` pair, or one
+//!   `In` of one value) that the pods of another workload carry, in the namespaces the term
+//!   reaches, or that is the label `cloudspec/apart-<class>: <class>` `generate kubernetes`
+//!   writes, is the class named by the label's value; a value that is no class is a loss;
 //! - a Service adds its ports to the workloads it selects: the number the pod serves (its
 //!   `targetPort`), the Service port as `published` when it differs, its name and its
 //!   `appProtocol`; a UDP port as `udp`, a number on TCP and UDP as `tcp_udp` (named `<n>` from
@@ -289,6 +294,52 @@ fn selects(selector: &[(String, String)], labels: &[(String, String)]) -> bool {
     selector.iter().all(|p| labels.contains(p))
 }
 
+/// The pod template of a workload object of a shape: whether the object is a bare Pod (its own
+/// template), the path of the template and the template.
+fn pod_template<'o>(o: &'o Obj, shape: &str) -> (bool, &'static str, Option<&'o Value>) {
+    let spec = o.doc.get("spec");
+    let bare = shape == "service"
+        && spec.is_some_and(|x| x.get("containers").is_some() && x.get("template").is_none());
+    if bare {
+        (true, "", Some(&o.doc))
+    } else if shape == "schedule" {
+        (
+            false,
+            "spec.jobTemplate.spec.template",
+            spec.and_then(|x| at(x, &["jobTemplate", "spec", "template"])),
+        )
+    } else {
+        (false, "spec.template", spec.and_then(|x| x.get("template")))
+    }
+}
+
+/// The one label a pod selector of a class requires (`story:workload-node-separation`): one pair
+/// of `matchLabels`, or one `matchExpressions` term of operator `In` with one value, and nothing
+/// else.
+fn class_label(sel: Option<&Value>) -> Option<(String, String)> {
+    let sel = sel?;
+    let mut pairs = labels(sel.get("matchLabels"));
+    for (k, _) in entries(Some(sel)) {
+        if !matches!(k, "matchLabels" | "matchExpressions") {
+            return None;
+        }
+    }
+    for e in seq(sel.get("matchExpressions")) {
+        match (
+            str_at(e, &["key"]),
+            str_at(e, &["operator"]),
+            seq(e.get("values")),
+        ) {
+            (Some(k), Some("In"), [v]) => pairs.push((k.to_owned(), text(v)?)),
+            _ => return None,
+        }
+    }
+    match pairs.as_slice() {
+        [one] => Some(one.clone()),
+        _ => None,
+    }
+}
+
 /// A served port of a workload as the architecture writes it: TCP, UDP or both on one number, or
 /// a range of UDP ports from `port` to `end`.
 #[derive(Default)]
@@ -432,6 +483,24 @@ enum Label {
 // name by. A name that is a DNS label already is its own label.
 use crate::config::label_of;
 
+/// The pod template labels of a workload object, read before any workload is built: an
+/// anti-affinity term of one workload is a class when it selects the pods of another
+/// (`story:workload-node-separation`).
+struct Pod {
+    id: String,
+    ns: String,
+    name: String,
+    labels: Vec<(String, String)>,
+}
+
+/// A class a pod anti-affinity term keeps apart: the label its selector requires, the workloads
+/// whose pods carry it, and whether the term reaches every namespace.
+struct Class {
+    label: (String, String),
+    others: Vec<String>,
+    wide: bool,
+}
+
 /// Who reads a ConfigMap, a Secret, a ServiceAccount or a claim: `(kind, namespace, name)` to the
 /// workloads and how.
 type Uses = BTreeMap<(String, String, String), Vec<(String, String)>>;
@@ -468,6 +537,8 @@ struct Tr<'a> {
     secret_objects: BTreeSet<(String, String)>,
     /// What each workload's name is written as, by object (`story:part-name-form`).
     part_labels: BTreeMap<String, Label>,
+    /// The pod template labels of every workload object.
+    pods: Vec<Pod>,
 }
 
 /// The architecture of the objects and the coverage step. `name` is the architecture's name.
@@ -499,6 +570,7 @@ pub fn translate(
         secret_labels: BTreeMap::new(),
         secret_objects: BTreeSet::new(),
         part_labels: BTreeMap::new(),
+        pods: Vec::new(),
     };
     let table = kinds::get()?;
     t.step.mapped(
@@ -604,6 +676,19 @@ pub fn translate(
         t.scope(&o.name, Some(o));
     }
     let workloads = by.get("workloads.service").cloned().unwrap_or_default();
+    t.pods = workloads
+        .iter()
+        .map(|(o, shape)| Pod {
+            id: o.id(),
+            ns: o.ns.clone().unwrap_or_else(|| "default".into()),
+            name: o.name.clone(),
+            labels: labels(
+                pod_template(o, shape.unwrap_or("service"))
+                    .2
+                    .and_then(|x| at(x, &["metadata", "labels"])),
+            ),
+        })
+        .collect();
     t.part_names(workloads.iter().map(|(o, _)| *o));
     for (o, shape) in workloads {
         t.workload(o, shape.unwrap_or("service"));
@@ -917,19 +1002,7 @@ impl<'a> Tr<'a> {
         let id = o.id();
         let ns = o.ns.clone().unwrap_or_else(|| "default".into());
         let spec = o.doc.get("spec");
-        // A bare Pod: the object is its own template.
-        let bare = shape == "service"
-            && spec.is_some_and(|x| x.get("containers").is_some() && x.get("template").is_none());
-        let (tpath, template) = if bare {
-            ("", Some(&o.doc))
-        } else if shape == "schedule" {
-            (
-                "spec.jobTemplate.spec.template",
-                spec.and_then(|x| at(x, &["jobTemplate", "spec", "template"])),
-            )
-        } else {
-            ("spec.template", spec.and_then(|x| x.get("template")))
-        };
+        let (bare, tpath, template) = pod_template(o, shape);
         let Some(pod) = template.and_then(|x| x.get("spec")) else {
             self.step.refuse(
                 &id,
@@ -1357,9 +1430,13 @@ impl<'a> Tr<'a> {
                 }
             }
         }
+        // The classes the pod's anti-affinity named ([`Tr::apart`]) stay beside them.
+        if let Some(a) = w.m.get("node").and_then(|x| x.get("apart")) {
+            node.insert(s("apart"), a.clone());
+        }
         if !node.is_empty() {
             let mut sorted = Mapping::new();
-            for k in ["arch", "pool"] {
+            for k in ["arch", "pool", "apart"] {
                 if let Some(v) = node.get(k) {
                     sorted.insert(s(k), v.clone());
                 }
@@ -2028,6 +2105,96 @@ impl<'a> Tr<'a> {
         w.volumes.push((name, v));
     }
 
+    /// The class a required pod anti-affinity term on the host name keeps apart
+    /// (`story:workload-node-separation`): its selector requires one label ([`class_label`]) that
+    /// the pods of another workload carry, in the namespaces the term reaches (its own; those of
+    /// `namespaces`; every one with an empty `namespaceSelector`). `None` for any other term.
+    fn class_of(&self, t: &Value, ns: &str, id: &str) -> Option<Class> {
+        if !entries(Some(t)).iter().all(|(k, _)| {
+            matches!(
+                *k,
+                "labelSelector" | "topologyKey" | "namespaceSelector" | "namespaces"
+            )
+        }) {
+            return None;
+        }
+        let wide = match t.get("namespaceSelector") {
+            None => false,
+            Some(Value::Mapping(m)) if m.is_empty() => true,
+            Some(_) => return None,
+        };
+        let listed: Vec<String> = seq(t.get("namespaces")).iter().filter_map(text).collect();
+        let label = class_label(t.get("labelSelector"))?;
+        let reached =
+            |n: &str| wide || (listed.is_empty() && n == ns) || listed.iter().any(|l| l == n);
+        let others: Vec<String> = self
+            .pods
+            .iter()
+            .filter(|p| p.id != id && reached(&p.ns) && p.labels.contains(&label))
+            .map(|p| p.name.clone())
+            .collect();
+        // The label generate kubernetes writes names its class, whoever else carries it.
+        let ours = label.0 == format!("{}{}", crate::arch::apart::LABEL_PREFIX, label.1);
+        (ours || !others.is_empty()).then_some(Class {
+            label,
+            others,
+            wide,
+        })
+    }
+
+    /// `node.apart` from the terms [`Tr::class_of`] found, one class per label value, written
+    /// beside the node requirement [`Tr::node`] reads.
+    fn apart(&mut self, w: &mut Workload, classes: Vec<(String, Class)>, id: &str, pp: &str) {
+        let mut out: Vec<String> = Vec::new();
+        for (path, c) in classes {
+            let obj = format!("{id}: {path}");
+            let (k, v) = &c.label;
+            let who = if c.others.is_empty() {
+                format!("the label {k}: {v} generate kubernetes writes for class {v}")
+            } else {
+                format!(
+                    "the pods of {} carry the label {k}: {v} too",
+                    c.others.join(", ")
+                )
+            };
+            if !crate::arch::apart::class(v) {
+                self.step.loss(
+                    &obj,
+                    None,
+                    &format!(
+                        "{who}, and {v} is no class ({}): not written",
+                        crate::arch::apart::CLASS_FORM
+                    ),
+                );
+                continue;
+            }
+            if let Some(i) = out.iter().position(|x| x == v) {
+                self.step
+                    .mapped(&obj, &format!("{pp}.node.apart[{i}]"), "the same again");
+                continue;
+            }
+            out.push(v.clone());
+            let scope = if c.wide {
+                String::new()
+            } else {
+                format!(
+                    "; the source keeps them apart within namespace {} (or those it names), node.apart holds across scopes",
+                    w.ns
+                )
+            };
+            self.step.mapped(
+                &obj,
+                &format!("{pp}.node.apart[{}]", out.len() - 1),
+                &format!("{who}: no two pods of workloads of class {v} on one node{scope}"),
+            );
+        }
+        if out.is_empty() {
+            return;
+        }
+        let list: Vec<Value> = out.iter().map(|c| s(c)).collect();
+        w.m.insert(s("node"), map([("apart", Value::Sequence(list))]));
+    }
+
     /// `spread` from a pod anti-affinity on the host name or a topology spread on the zone,
     /// against the workload's own pods.
     fn spread(&mut self, w: &mut Workload, pod: &Value, id: &str, pp: &str) {
@@ -2038,6 +2205,7 @@ impl<'a> Tr<'a> {
             keys == ["matchLabels"] && !l.is_empty() && selects(&l, &w.labels)
         };
         let mut found: Vec<(String, &str, bool)> = Vec::new();
+        let mut classes: Vec<(String, Class)> = Vec::new();
         let mut other = Vec::new();
         for (k, v) in entries(pod.get("affinity")) {
             if k == "nodeAffinity" {
@@ -2057,6 +2225,15 @@ impl<'a> Tr<'a> {
                         term.get("podAffinityTerm")
                     };
                     match term {
+                        Some(t) if required && str_at(t, &["topologyKey"]) == Some(HOST_LABEL) => {
+                            match self.class_of(t, &w.ns, &w.id) {
+                                Some(c) => classes.push((path, c)),
+                                None if own(t.get("labelSelector")) => {
+                                    found.push((path, "node", required))
+                                }
+                                None => other.push(path),
+                            }
+                        }
                         Some(t)
                             if str_at(t, &["topologyKey"]) == Some(HOST_LABEL)
                                 && own(t.get("labelSelector")) =>
@@ -2086,9 +2263,10 @@ impl<'a> Tr<'a> {
             self.step.loss(
                 &format!("{id}: {path}"),
                 None,
-                "a scheduling constraint that is no spread of the workload's own pods over nodes or zones",
+                "a scheduling constraint that is no spread of the workload's own pods over nodes or zones, and no class of workloads kept apart",
             );
         }
+        self.apart(w, classes, id, pp);
         let instances = w.m.get("replicas").and_then(Value::as_u64).unwrap_or(1);
         for (k, (path, over, required)) in found.into_iter().enumerate() {
             let obj = format!("{id}: {path}");

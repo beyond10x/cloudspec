@@ -31,6 +31,8 @@
 //! one (`device_resource_unbound`); its `memory` and `optional` are a loss ([`devices`]). A
 //! `spread` over `node` is pod anti-affinity on the host name, required or preferred; over `zone` a
 //! topology spread constraint on the zone, `DoNotSchedule` or `ScheduleAnyway` ([`spread`]).
+//! Each class of `node.apart` is the pod label `cloudspec/apart-<class>: <class>` and a required
+//! pod anti-affinity on the host name against it in every namespace ([`apart`]).
 //!
 //! A `workloads` part of kind `agent` is lowered with loss to a container of its runtime image:
 //! a Deployment or StatefulSet for shape `service`, a Job for `job`, a CronJob for `schedule`.
@@ -2280,10 +2282,14 @@ fn workload(
     if !pod_volumes.is_empty() {
         pod.insert(s("volumes"), list(pod_volumes));
     }
+    let classes = apart(step, &mut pod, &pp, p);
     let template = map([
         (
             "metadata",
-            meta("", None, pn, &template_prov, egress.as_deref()),
+            labelled(
+                meta("", None, pn, &template_prov, egress.as_deref()),
+                &classes,
+            ),
         ),
         ("spec", Value::Mapping(pod)),
     ]);
@@ -3738,6 +3744,66 @@ fn spread(step: &mut Step, pod: &mut Mapping, pp: &str, p: &Value, selector: &Va
             &format!("the pods of the workload spread evenly over the zones of the nodes ({ZONE_LABEL}), at most one more in one zone than in another"),
         );
     }
+}
+
+/// A workload's classes (`story:workload-node-separation`) in its pod spec: per class a required
+/// pod anti-affinity on the host name against the pods that carry the class's label
+/// (`cloudspec/apart-<class>: <class>`) in every namespace, after the spread's term when the
+/// spread is required. The labels are returned, for the pod template.
+fn apart(step: &mut Step, pod: &mut Mapping, pp: &str, p: &Value) -> Vec<(String, String)> {
+    use crate::arch::apart::{classes, LABEL_PREFIX};
+    const REQUIRED: &str = "requiredDuringSchedulingIgnoredDuringExecution";
+    let labels: Vec<(String, String)> = classes(p)
+        .into_iter()
+        .map(|c| (format!("{LABEL_PREFIX}{c}"), c.to_owned()))
+        .collect();
+    if labels.is_empty() {
+        return labels;
+    }
+    let mut terms = Vec::new();
+    for (i, (key, class)) in labels.iter().enumerate() {
+        terms.push(map([
+            (
+                "labelSelector",
+                map([("matchLabels", map([(key.as_str(), s(class))]))]),
+            ),
+            ("namespaceSelector", Value::Mapping(Mapping::new())),
+            ("topologyKey", s(HOST_LABEL)),
+        ]));
+        step.mapped(
+            &format!("{pp}.node.apart[{i}]"),
+            &format!("pod label {key}: {class}; affinity.podAntiAffinity.{REQUIRED} on {HOST_LABEL} against it"),
+            &format!("no pod of a workload of class {class}, in any namespace, runs on the node of a pod of this one, nor do two of its own pods share a node"),
+        );
+    }
+    // In place: the spread's terms and the keys of the pod keep their order.
+    let mut at = &mut *pod;
+    for key in ["affinity", "podAntiAffinity"] {
+        if !matches!(at.get(key), Some(Value::Mapping(_))) {
+            at.insert(s(key), Value::Mapping(Mapping::new()));
+        }
+        let Some(Value::Mapping(next)) = at.get_mut(key) else {
+            unreachable!("{key} was made a mapping above")
+        };
+        at = next;
+    }
+    match at.get_mut(REQUIRED) {
+        Some(Value::Sequence(xs)) => xs.extend(terms),
+        _ => {
+            at.insert(s(REQUIRED), list(terms));
+        }
+    }
+    labels
+}
+
+/// Pod template metadata with further labels after its own.
+fn labelled(mut metadata: Value, more: &[(String, String)]) -> Value {
+    if let Some(Value::Mapping(l)) = metadata.get_mut("labels") {
+        for (k, v) in more {
+            l.insert(s(k), s(v));
+        }
+    }
+    metadata
 }
 
 /// The source of a part: its own `source`, or the architecture document itself.

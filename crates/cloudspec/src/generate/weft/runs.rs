@@ -105,8 +105,9 @@ pub const SECRET_ENVIRONMENT_CONTAINER: usize = 83;
 pub const SECRET_ENVIRONMENT_KEY: usize = 84;
 pub const PORT_ADDRESS: usize = 85;
 pub const EXTERNAL_PORT: usize = 86;
+pub const NODE_APART_ONE_HOST: usize = 87;
 
-pub const TABLE: [Row; 87] = [
+pub const TABLE: [Row; 88] = [
     Row {
         what: "one bounded command on the local placement, package kind snippet",
         runs: Runs::Yes("cloud.workloads.Workload package_kind Snippet"),
@@ -462,6 +463,10 @@ pub const TABLE: [Row; 87] = [
     Row {
         what: "an out port linked to an external part: egress to its reach",
         runs: Runs::No("weft_network_unsupported"),
+    },
+    Row {
+        what: "a class of workloads kept on distinct nodes (node.apart) in a scope placed on one host: every workload of the scope runs on that host, so none is kept apart",
+        runs: Runs::Loss,
     },
 ];
 

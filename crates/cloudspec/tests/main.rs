@@ -11,6 +11,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 mod agents;
+mod apart;
 mod arch;
 mod batch;
 mod beside_media;

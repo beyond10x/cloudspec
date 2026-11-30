@@ -95,8 +95,8 @@ architectures/journeys.yaml: cart [single_point_of_failure] warning: journeys[1]
 - A value a search may change, written `{value, vary}` (`vary` a list or `{min, max, step}`), is
   checked as its `value`, and each entry of a list against the values of an enum field;
   `simulate` and `generate` read `value` ([The architecture format](layers/layout.md)).
-- `--strict` makes warnings violations. The only rule whose findings are warnings is
-  `single_point_of_failure`.
+- `--strict` makes warnings violations. The rules whose findings are warnings are
+  `node_apart_unmet` and `single_point_of_failure`.
 - `--load <profile>` also checks a load profile (`cloudspec-load/1`) against each architecture.
 - `--binding <file>` checks each architecture against one binding as well, the file that says
   for one deployment which transport carries a session port, which certificate an endpoint
@@ -807,6 +807,7 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 | <a id="rule-need_engine_conflict"></a>`need_engine_conflict` | a need names one engine both in `engines.required` and in `engines.refused` | [need_engine_conflict.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/need_engine_conflict.yaml) |
 | <a id="rule-need_format"></a>`need_format` | a need names a format its contract does not list, names none on a contract that lists formats (`package_registry`), or names one on a contract that lists none | [need_format.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/need_format.yaml) |
 | <a id="rule-node_address_without_host_network"></a>`node_address_without_host_network` | an endpoint of visibility `node_address` stands before a workload on its pod's own network, which no node address reaches | [node_address_without_host_network.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_address_without_host_network.yaml) |
+| <a id="rule-node_apart_unmet"></a>`node_apart_unmet` | a class of `node.apart` has more instances on one host or node pool than it holds nodes; a warning, a violation with `--strict` | [node_apart_unmet.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_apart_unmet.yaml) |
 | <a id="rule-node_arch_unmet"></a>`node_arch_unmet` | a workload requires a CPU architecture its node pool does not have | [node_arch_unmet.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_arch_unmet.yaml) |
 | <a id="rule-node_pool_form"></a>`node_pool_form` | a node pool has another form, such as an autoscaled pool that names no instance family | [node_pool_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_pool_form.yaml) |
 | <a id="rule-node_pool_outside_scope"></a>`node_pool_outside_scope` | a workload names a node pool its scope does not allow | [node_pool_outside_scope.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_pool_outside_scope.yaml) |

@@ -28,6 +28,38 @@ The Kubernetes generator writes, in the pod template:
 The coverage entries `parts.<part>.node.arch` and `parts.<part>.node.pool` name what was written.
 The systemd generator and the weft submission refuse a service, an agent and a frontend as before.
 
+### Workloads kept apart
+
+`node: {apart: [<class>, ...]}` names classes of workloads: no two instances of workloads that
+share a class run on one node, two instances of one such workload included. It suits workloads of
+one instance each that would slow one another down on a shared node, which `spread` (the instances
+of one workload) cannot say. A class is a plain name, 1 to 57 lower-case letters, digits and `-`,
+a letter or a digit at either end, and no label of a target; a requirement may name `apart` alone.
+The checker refuses `apart` that is no list of one or more distinct classes (`unknown_value`, at
+`parts.<part>.node.apart`). It warns (`node_apart_unmet`, a violation with `--strict`) when a
+class has more instances on one host or one node pool than that holds nodes, where the
+architecture states the count: a scope placed on a host is one node, a pool holds at most its
+`max_size`, else the `desired_size` of a fixed pool; a scope with no placement and an autoscaled
+pool without `max_size` state none.
+
+The Kubernetes generator writes, per class, the pod label `cloudspec/apart-<class>: <class>` on
+the pod template and a required pod anti-affinity term against it:
+
+```yaml
+podAntiAffinity:
+  requiredDuringSchedulingIgnoredDuringExecution:
+  - labelSelector: {matchLabels: {cloudspec/apart-cpu-heavy: cpu-heavy}}
+    namespaceSelector: {}
+    topologyKey: kubernetes.io/hostname
+```
+
+The empty `namespaceSelector` reaches the pods of every namespace, so a class holds across scopes.
+The terms follow a required spread's own; the coverage entry `parts.<part>.node.apart[<i>]` names
+each. `translate kubernetes` reads such a term back
+([Rendered Kubernetes manifests](kubernetes-manifests.md)). The systemd generator installs the
+units of a scope on one host, and the weft submission records a class in a scope placed on a
+host: both record `parts.<part>.node.apart` as a loss and write nothing for it.
+
 ## Node pools
 
 A part of `kind: node_pool` (`cloud.infrastructure.NodePool`, layer 2) is a pool of the target's
