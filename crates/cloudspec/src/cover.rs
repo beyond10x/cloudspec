@@ -3,11 +3,12 @@
 //! rule named). A refused object stops the run. Each step has a `status`, the worst of its
 //! entries: `refused`, else `mapped_with_loss`, else `mapped`.
 //!
-//! An entry whose `object` is a source part of a bundle (`architecture.document.parts.<id>`) and
-//! that is not refused carries `placement`: `packed_in` with `unit`, the target part whose
-//! workload runs the part, or `kept`, the part written under its own id, or `nested` with
-//! `digest`, a part that nests another architecture, whose parts `<id>.<part>` are source parts
-//! of their own. No other entry carries one. The field is additive within `cloudspec-coverage/1`
+//! An entry whose `object` is a source part of a bundle (`architecture.document.parts.<id>`, or
+//! `nested.<digest>.document.parts.<part>` for a part of a nested document) and that is not
+//! refused carries `placement`: `packed_in` with `unit`, the target part whose workload runs the
+//! part, or `kept`, the part written under its own id, or `nested` with `digest`, a part that
+//! nests another architecture, whose parts are source parts of their own under `nested.<digest>`.
+//! No other entry carries one. The field is additive within `cloudspec-coverage/1`
 //! (`docs/layers.md` § Layout).
 //!
 //! An entry of a field the binding gave a part (its `programs`: `parts.<part>.command`,

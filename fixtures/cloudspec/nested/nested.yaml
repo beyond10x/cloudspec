@@ -100,7 +100,7 @@ parts:
     source:
       format: agenticspec-deployment/1
       digest: sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
-      path: architecture.document.parts.catalog.source
+      path: nested.sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4.document.parts.source
 links:
 - from: user
   to: front

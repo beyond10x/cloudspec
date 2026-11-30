@@ -116,4 +116,5 @@ translators:
       agent_digest_mismatch: the sha256 of an agent's content_base64 differs from its digest
       nested_document_missing: a part of block architecture whose digest names no document under the bundle's nested
       nested_document_mismatch: a nested architecture whose document's canonical digest (sha256 of the canonical JSON of its border, links and parts) differs from the digest its part pins
+      nested_not_in_border: a link or border entry that names a part of a nested architecture that is not on the nested document's border
       agent_runtime_unbound: an agent unit whose runtime role neither the bundle's runtimes nor the binding names
