@@ -84,8 +84,8 @@
 //! - with `--binding <file>`, the rules that read a binding (`binding_unknown_part`,
 //!   `binding_address_form`, `certificate_missing`, `session_without_channel`, and on its `programs`
 //!   `program_part_kind`, `program_command_empty`, `program_environment_name`,
-//!   `program_file_relative`, `program_given_twice`), in `binding.rs`; without it they do not
-//!   run and the report lists them in `not_run`;
+//!   `program_file_relative`, `program_given_twice`, and on its `roles` `runtime_digest_missing`),
+//!   in `binding.rs`; without it they do not run and the report lists them in `not_run`;
 //! - with `--known <file>`, a list of accepted violations each report is held to: a listed
 //!   finding is `known`, a listed entry no longer found `stale` (`known.rs`);
 //! - with `--load <profile>`, the rules of the load profile against each architecture
@@ -143,7 +143,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 115] = [
+pub const RULES: [&str; 116] = [
     "format_retired",
     "part_block_removed",
     "part_name_form",
@@ -255,6 +255,7 @@ pub const RULES: [&str; 115] = [
     "program_environment_name",
     "program_file_relative",
     "program_given_twice",
+    "runtime_digest_missing",
     "kpi_binding_form",
     "measured_form",
     "kpi_unknown",

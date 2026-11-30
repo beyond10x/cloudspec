@@ -114,7 +114,38 @@ translators:
       unit_image_mismatch: a binding's `packing.units[].image` or `parts.<part>.image` of a core or service unit whose digest differs from the digest of the unit's code.runtime
       archive_digest_mismatch: a `files` entry whose digest differs from the digest of the unit that names its archive
       agent_digest_mismatch: the sha256 of an agent's content_base64 differs from its digest
+      agent_digest_missing: an agent unit's agent named by something other than its sha256 digest
+      agent_content_form: an agent's content_base64 that is not standard base64
+      agent_document_missing: an agent unit that names no agent document, or a digest with no agents entry holding a document or content_base64
+      agents_per_unit: an agent unit that names more than one agent document
       nested_document_missing: a part of block architecture whose digest names no document under the bundle's nested
       nested_document_mismatch: a nested architecture whose document's canonical digest (sha256 of the canonical JSON of its border, links and parts) differs from the digest its part pins
       nested_not_in_border: a link or border entry that names a part of a nested architecture that is not on the nested document's border
       agent_runtime_unbound: an agent unit whose runtime role neither the bundle's runtimes nor the binding names
+      runtime_digest_missing: a unit's code.runtime, or an entry of the bundle's runtimes, that names an image without its sha256 digest (a local image by tag under target.images local is a loss)
+      schedule_unsupported: a schedule on a unit that is no agent unit
+      unit_without_part: a unit whose name is no part of the architecture
+      unit_config_form: a unit's config that is no {env?, args?, secret_files?}, an env that is no map, or a variable name that is no letter or _ followed by letters, digits and _
+      unit_scratch_form: a unit's scratch that is no list of {mount, size?}, an entry with another field or no mount, or a size that is no whole number with Ki, Mi, Gi or Ti
+      part_unpacked: a part in no unit that is not listed as external
+      part_name_collision: two names written as one part name (lower case, `_` and `.` to `-`); neither is written
+      scope_name_taken: the binding's name, and <architecture>-<binding>, that are also the names of parts or units, or a unit named like the binding
+      unknown_link_parts: a link of the architecture whose ends name no part
+      external_form: an external entry that is neither a part name nor has `part`
+      external_unknown: an external entry that names no part of the architecture, or no part of the nested architecture it names
+      external_reach: an external part's reach that is neither {address} nor {name}
+      ingress_form: an ingress entry without an integer `port` and `unit` or `part`
+      ingress_target: an ingress entry whose part is not packed in its unit, or names a part that is no unit's workload
+      ingress_bind: an ingress entry's or a UI's bind other than loopback or all
+      egress_form: an egress entry that is no name, no object with `name`, no object with `to` and `external` true and none with `unit` and `transport`
+      network_form: a part's network other than isolated
+      isolation_unknown: a unit's isolation that is no known level
+      isolation_unmet: a unit whose isolation is above the level the target gives
+      images_unknown: a binding's target.images other than registry or local
+      network_policy_unknown: a binding's target.network_policy other than enforced or not_enforced
+      secrets_form: a secrets entry that is neither a name nor has one
+      volume_form: a volume claim without `name` or `per_instance`, or with writers that are no list of part names
+      volume_mount_missing: a volume claim without `mount`
+      volume_mount_relative: a volume claim whose mount is not an absolute path
+      volume_name_taken: a volume claim named like a unit or a part its unit does not pack
+      volume_writer_outside: a volume's writer that is not packed in the unit that mounts the volume

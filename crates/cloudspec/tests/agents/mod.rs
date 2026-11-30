@@ -5,6 +5,7 @@
 mod bundle;
 mod written;
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -377,6 +378,109 @@ fn the_shapes_job_and_schedule_lower_to_a_job_and_a_cronjob() {
             "units.builds.schedule".to_owned(),
             "schedule_unsupported".to_owned()
         )]
+    );
+}
+
+/// The refusal names the agenticspec translator writes, read from its source
+/// (`src/translate.rs`): the rule of each `refuse` and `refuse_listed` call, a string literal. A
+/// call whose rule is no literal is returned apart, as written.
+fn translator_refusals() -> (BTreeSet<String>, Vec<String>) {
+    let src =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/translate.rs"))
+            .unwrap();
+    let mut names = BTreeSet::new();
+    let mut other = Vec::new();
+    for call in [".refuse(", ".refuse_listed("] {
+        for (at, _) in src.match_indices(call) {
+            let args = &src[at + call.len()..];
+            // The second argument starts after the first comma outside brackets and strings.
+            let (mut depth, mut quoted, mut escaped, mut second) = (0i32, false, false, None);
+            for (i, c) in args.char_indices() {
+                if quoted {
+                    match c {
+                        _ if escaped => escaped = false,
+                        '\\' => escaped = true,
+                        '"' => quoted = false,
+                        _ => {}
+                    }
+                    continue;
+                }
+                match c {
+                    '"' => quoted = true,
+                    '(' | '[' | '{' => depth += 1,
+                    ')' | ']' | '}' => depth -= 1,
+                    ',' if depth == 0 => {
+                        second = Some(&args[i + 1..]);
+                        break;
+                    }
+                    _ => {}
+                }
+                assert!(
+                    depth >= 0,
+                    "a call {call} with one argument: {}",
+                    &args[..i]
+                );
+            }
+            let second = second.expect("a second argument").trim_start();
+            match second.strip_prefix('"') {
+                Some(rest) => {
+                    names.insert(rest[..rest.find('"').unwrap()].to_owned());
+                }
+                None => other.push(second[..second.find(',').unwrap()].to_owned()),
+            }
+        }
+    }
+    (names, other)
+}
+
+/// `story:agent-coverage-follow-ups`: every refusal name the translator can write is listed under
+/// `translators.agenticspec.refusals` of `translation/accepts.yaml`, so a new name fails here
+/// until it is listed; so is each `refused` name of the list's own source kinds, the one rule the
+/// translator takes from the list rather than writing it.
+#[test]
+fn every_refusal_name_the_translator_writes_is_listed_in_the_accepted_list() {
+    let list: serde_norway::Value = serde_norway::from_slice(
+        &std::fs::read(fixtures().join("../translation/accepts.yaml")).unwrap(),
+    )
+    .unwrap();
+    let translator = &list["translators"]["agenticspec"];
+    let listed: BTreeSet<String> = translator["refusals"]
+        .as_mapping()
+        .expect("translators.agenticspec.refusals is a map")
+        .keys()
+        .map(|k| k.as_str().unwrap().to_owned())
+        .collect();
+    let (written, other) = translator_refusals();
+    assert!(
+        written.len() > 40,
+        "the source scan finds the translator's refusals: {written:?}"
+    );
+    assert!(written.contains("agent_digest_missing"), "{written:?}");
+    // The rule of a unit kind the list refuses comes from the list itself (`accepts::unit_kind`).
+    assert_eq!(
+        other,
+        ["&rule"],
+        "a refusal whose rule is no literal names its source here"
+    );
+    let from_list: BTreeSet<String> = translator
+        .as_mapping()
+        .unwrap()
+        .values()
+        .filter_map(serde_norway::Value::as_mapping)
+        .flat_map(|m| m.values())
+        .filter_map(|v| v.get("refused").and_then(serde_norway::Value::as_str))
+        .map(Into::into)
+        .collect();
+    assert!(from_list.contains("unit_kind"), "{from_list:?}");
+    let missing: Vec<&String> = written
+        .iter()
+        .chain(&from_list)
+        .filter(|n| !listed.contains(*n))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "refusal names the translator writes and translation/accepts.yaml does not list: \
+         {missing:?}"
     );
 }
 

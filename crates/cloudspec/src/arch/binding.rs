@@ -24,7 +24,12 @@
 //!   `sessions[].part`, `certificates`, `grants.host_network`, `image_build.images`,
 //!   `local_images`, `programs`, `ess_runtime`), or a port of `sessions[].port` the part does not
 //!   declare. An `ess_runtime` entry of a part that is no `ess_system` part is no unknown part:
-//!   `generate kubernetes` reports it as a loss.
+//!   `generate kubernetes` reports it as a loss;
+//! - `runtime_digest_missing`: an agent workload whose runtime is given by role
+//!   (`package.runtime.role`) that the binding maps to an image (`roles.<role>.image`) without its
+//!   sha256 digest (`<name>@sha256:<64 hex>`), the rule generation refuses it by
+//!   (`story:agent-coverage-follow-ups`); its path is the part's `package.runtime.role` and its
+//!   message names the role and the image.
 //!
 //! The program of a part (`programs: {<part>: {command: [<argv>...], environment?: {<NAME>:
 //! <string>}, environment_files?: [<path>...]}}`, `docs/layers/hosts.md` § Programs), each entry
@@ -57,7 +62,7 @@ use crate::arch::format::block_of;
 use crate::yaml::{entries, seq, str_at, text};
 
 /// The rules that read a binding, sorted, as `not_run` lists them.
-pub const RULES: [&str; 9] = [
+pub const RULES: [&str; 10] = [
     "binding_address_form",
     "binding_unknown_part",
     "certificate_missing",
@@ -66,6 +71,7 @@ pub const RULES: [&str; 9] = [
     "program_file_relative",
     "program_given_twice",
     "program_part_kind",
+    "runtime_digest_missing",
     "session_without_channel",
 ];
 
@@ -151,6 +157,38 @@ pub(super) fn check(c: &mut Checker, doc: &Value, parts: &[(&str, &Value)], bind
         }
     }
     programs(c, parts, binding);
+    for (pn, p) in parts {
+        if workload(p) && str_at(p, &["kind"]) == Some("agent") {
+            runtime_digest(c, pn, p, binding);
+        }
+    }
+}
+
+/// `runtime_digest_missing`: an agent workload whose runtime is given by role
+/// (`package.runtime.role`) that the binding maps to an image (`roles.<role>.image`) without its
+/// sha256 digest, the rule generation refuses it by. A role the binding does not map is left to
+/// generation (`agent_runtime_unbound`).
+fn runtime_digest(c: &mut Checker, pn: &str, p: &Value, binding: &Value) {
+    let Some(role) = str_at(p, &["package", "runtime", "role"]) else {
+        return;
+    };
+    let Some(image) = binding
+        .get("roles")
+        .and_then(|r| r.get(role))
+        .and_then(|r| str_at(r, &["image"]))
+    else {
+        return;
+    };
+    if super::rules::digested(image) {
+        return;
+    }
+    let at = format!("parts.{pn}.package.runtime.role");
+    c.add(
+        "runtime_digest_missing",
+        pn,
+        &at,
+        format!("{at}: the binding's runtime for role {role} (binding.roles.{role}.image: {image}) names no digest; a runtime by role is an image <name>@sha256:<64 hex>"),
+    );
 }
 
 /// The fields of a program the binding may give a part, as the part names them.

@@ -8,12 +8,12 @@
 ## Bindings in the check
 
 `cloudspec check [--json] [--strict] [--load <profile>] --binding <file> <architecture>...`
-checks each architecture against one binding (layer 10) as well, and runs nine rules that read
+checks each architecture against one binding (layer 10) as well, and runs ten rules that read
 it (`crates/cloudspec/src/arch/binding.rs`). Without `--binding` they do not run: the report of an
 architecture lists them in `not_run` (`["binding_address_form", "binding_unknown_part", "certificate_missing",
 "program_command_empty", "program_environment_name", "program_file_relative",
-"program_given_twice", "program_part_kind", "session_without_channel"]`) and their counts in
-`kpis` stay 0; with it the report names the binding in `binding` and has no `not_run`. A binding
+"program_given_twice", "program_part_kind", "runtime_digest_missing", "session_without_channel"]`)
+and their counts in `kpis` stay 0; with it the report names the binding in `binding` and has no `not_run`. A binding
 that cannot be read, is not YAML or is not a mapping gives each file the error object, with
 `binding`. Admission has no code of its own for these rules in this repository; the checker's are
 the one implementation.
@@ -26,6 +26,7 @@ The binding fields these rules read:
 | `certificates` | the entry-point certificate of each public endpoint: `{<endpoint part>: <certificate>}`, `entry-point` or a certificate name; `entry-point`: the edge issues one for the endpoint; for one deployment, beside the endpoint's own `certificate` in the architecture (§ Endpoints below HTTP), which an architecture names once for every deployment | `{edge: entry-point}` |
 | `grants.host_network`, `image_build.images`, `local_images` | the parts they name (§ Hosts, § Image build, § 5 Frontends) | |
 | `programs` | the program of each process or snippet the architecture names none for, and the variables of a service or an agent that differ per install: `{<part>: {command, environment?, environment_files?}}`; a service or an agent takes `environment` alone (`docs/layers/hosts.md` § Programs, § Programs per target below) | `{pool: {command: [/usr/bin/true]}, api: {environment: {REGION: example-region}}}` |
+| `roles` | the runtime image of each role an agent names by role (`package.runtime.role`): `{<role>: {image, checks?}}`, the image with its digest | `{agent-runtime: {image: registry.example/agent-runtime@sha256:<64 hex>}}` |
 | `network.addresses` | the address each host name an egress entry names stands for in this deployment: `{<host name>: <IP, CIDR, cluster-host or {namespace, labels}>}`, the key a DNS name (no IP), the value one IP, a CIDR that is not every address (prefix length above 0), or the token `cluster-host`: the address of the host the cluster runs on, which the apply step puts in place of the placeholder `<cluster-host:<host name>>` (`docs/cli.md` § [An address resolved at apply time](../cli.md#an-address-resolved-at-apply-time)). A NetworkPolicy holds no host name, so `generate kubernetes` writes an egress entry to a host name as an `ipBlock` rule to this address, with the entry's port, mapped with loss naming the host and the address. The value may instead name pods, `{namespace, labels}` as a reach by pods names them ([`reach_pods_form`](../cli.md#rule-reach_pods_form)): an egress entry or an external part reached at the host name then gets a rule to those pods, mapped; a host name with no entry gets no rule, its loss naming this field. `check kubernetes --binding` holds such a rule to the same field. It names no part | `{peer.example: 192.0.2.10}` |
 
 A session port of the architecture may name `controls` (the control commands it handles),
@@ -54,6 +55,7 @@ commands that block declares, which the transport carries (§ 0 Media sessions):
 | `program_file_relative` | an environment file of a program that is no absolute path, nor one under `${home}/` or `${runtime_dir}/` of a process run as `deployer` | the part and the path |
 | `program_environment_name` | an `environment` of a program that is no map, a variable name outside the POSIX form `[A-Z_][A-Z0-9_]*`, or a value that is no literal string | the part and the name |
 | `program_given_twice` | a `command` or `environment_files` the part names and the binding's program gives too, or a variable of `environment` the part sets as well | the part and the field or the variable |
+| `runtime_digest_missing` | an agent workload whose runtime is given by role (`package.runtime.role`) that the binding maps to an image (`roles.<role>.image`) without its sha256 digest (`<name>@sha256:<64 hex>`); a role the binding does not map is left to generation (`agent_runtime_unbound`) | the part, the role and the image |
 
 With `--batch` a binding is read beside each architecture, never one for every entry: generated
 architectures differ in their parts, so one binding would name parts most of them lack. `cloudspec

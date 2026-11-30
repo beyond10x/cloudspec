@@ -16,7 +16,7 @@ use super::{
     architectures, cloudspec, coverage, entry, fixtures, fx, scratch, variant_of, yaml_file, T,
 };
 
-pub(crate) const RULES: [&str; 115] = [
+pub(crate) const RULES: [&str; 116] = [
     "activation_form",
     "agent_digest_missing",
     "beside_target",
@@ -97,6 +97,7 @@ pub(crate) const RULES: [&str; 115] = [
     "reach_pods_form",
     "route_upstream_unknown",
     "run_as_missing",
+    "runtime_digest_missing",
     "scale_signal_unknown",
     "scratch_path_form",
     "scratch_path_overlaps",
@@ -169,7 +170,7 @@ const WARNINGS: [&str; 3] = [
 
 /// The rules that read a binding (`--binding`), sorted: their broken architecture is valid
 /// without it and refused with `broken/<rule>.binding.yaml`.
-const BINDING_RULES: [&str; 9] = [
+const BINDING_RULES: [&str; 10] = [
     "binding_address_form",
     "binding_unknown_part",
     "certificate_missing",
@@ -178,6 +179,7 @@ const BINDING_RULES: [&str; 9] = [
     "program_file_relative",
     "program_given_twice",
     "program_part_kind",
+    "runtime_digest_missing",
     "session_without_channel",
 ];
 

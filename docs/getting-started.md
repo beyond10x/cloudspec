@@ -31,10 +31,10 @@ cargo run -p cloudspec -- check architectures/minimal.yaml
 
 ```text
 architectures/minimal.yaml: valid
-architectures/minimal.yaml: not run without --binding: binding_address_form, binding_unknown_part, certificate_missing, program_command_empty, program_environment_name, program_file_relative, program_given_twice, program_part_kind, session_without_channel
+architectures/minimal.yaml: not run without --binding: binding_address_form, binding_unknown_part, certificate_missing, program_command_empty, program_environment_name, program_file_relative, program_given_twice, program_part_kind, runtime_digest_missing, session_without_channel
 ```
 
-Eight rules read a binding, the deployment-specific file beside an architecture; they run only
+Ten rules read a binding, the deployment-specific file beside an architecture; they run only
 when `--binding <file>` names one.
 
 Each file under `architectures/broken/` is that example with one rule broken. The check names the
@@ -46,7 +46,7 @@ cargo run -p cloudspec -- check architectures/broken/unknown_block.yaml
 
 ```text
 architectures/broken/unknown_block.yaml: relay [unknown_block]: parts.relay.kind: relay is no kind of the format, so the part has no block
-architectures/broken/unknown_block.yaml: not run without --binding: binding_address_form, binding_unknown_part, certificate_missing, program_command_empty, program_environment_name, program_file_relative, program_given_twice, program_part_kind, session_without_channel
+architectures/broken/unknown_block.yaml: not run without --binding: binding_address_form, binding_unknown_part, certificate_missing, program_command_empty, program_environment_name, program_file_relative, program_given_twice, program_part_kind, runtime_digest_missing, session_without_channel
 ```
 
 `--json` prints one object per file, with each violation and a count per rule. The rules are

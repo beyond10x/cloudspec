@@ -216,3 +216,85 @@ fn an_agent_without_the_digest_of_its_document_or_its_runtime_is_refused_naming_
     let (code, report) = check(path.to_str().unwrap());
     assert_eq!(code, Some(0), "{report}");
 }
+
+/// `cloudspec check --json --binding <binding>` on one file: the exit code and the parsed report.
+fn check_bound(file: &str, binding: &str) -> (Option<i32>, Value) {
+    let run = cloudspec(&["check", "--json", "--binding", binding, file]);
+    let report = serde_json::from_slice(&run.stdout).unwrap_or_else(|e| {
+        panic!(
+            "{e}: {}{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        )
+    });
+    (run.status.code(), report)
+}
+
+/// `story:agent-coverage-follow-ups`: with a binding, the check refuses an agent whose runtime,
+/// given by role, the binding maps to an image without a digest (`runtime_digest_missing`, the
+/// rule generation refuses it by), naming the part and the role; with a digest it passes, and
+/// without `--binding` the check is as before.
+#[test]
+fn the_check_with_a_binding_refuses_a_runtime_role_bound_to_an_image_without_a_digest() {
+    let arch = helper(
+        "runtime-role-arch",
+        &format!("{{agent: {{digest: {DOCUMENT}}}, runtime: {{role: agent-runtime}}}}"),
+    );
+    let dir = scratch("runtime-role-bindings");
+    let bind = |name: &str, image: &str| {
+        let path = dir.join(format!("{name}.binding.yaml"));
+        std::fs::write(
+            &path,
+            format!("binding: desk\narchitecture: agents\nroles:\n  agent-runtime:\n    image: {image}\n"),
+        )
+        .unwrap();
+        path.to_string_lossy().into_owned()
+    };
+
+    for (name, image) in [
+        ("by-tag", "registry.example/agent-runtime:1.4"),
+        ("bare", "registry.example/agent-runtime"),
+        ("short-digest", "registry.example/agent-runtime@sha256:abc"),
+    ] {
+        let (code, report) = check_bound(&arch, &bind(name, image));
+        assert_eq!(code, Some(1), "{name}: {report}");
+        assert_eq!(report[0]["valid"], false, "{name}");
+        let v = violations(&report[0]);
+        assert_eq!(v.len(), 1, "{name}: the rule alone: {v:?}");
+        let (rule, subject, message) = &v[0];
+        assert_eq!(rule, "runtime_digest_missing", "{name}");
+        assert_eq!(subject, "helper", "{name}: the part");
+        assert!(
+            message.starts_with("parts.helper.package.runtime.role:")
+                && message.contains("role agent-runtime")
+                && message.contains(image),
+            "{name}: the message names the setting, the role and the image: {message}"
+        );
+        assert_eq!(report[0]["kpis"]["runtime_digest_missing"], 1, "{name}");
+    }
+
+    // With the digest, the binding passes.
+    let (code, report) = check_bound(&arch, &bind("digest", RUNTIME));
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report[0]["valid"], true, "{report}");
+    assert_eq!(report[0]["kpis"]["runtime_digest_missing"], 0, "{report}");
+
+    // A role the binding does not map is none of this rule's: generation names it.
+    let other = dir.join("other.binding.yaml");
+    std::fs::write(&other, "binding: desk\narchitecture: agents\n").unwrap();
+    let (code, report) = check_bound(&arch, other.to_str().unwrap());
+    assert_eq!(code, Some(0), "{report}");
+
+    // Without --binding the check is as before: valid, the rule not run.
+    let (code, report) = check(&arch);
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report[0]["valid"], true, "{report}");
+    assert!(
+        report[0]["not_run"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r == "runtime_digest_missing"),
+        "{report}"
+    );
+}
