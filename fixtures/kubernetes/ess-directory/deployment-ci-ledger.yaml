@@ -9,13 +9,15 @@ metadata:
   annotations:
     cloudspec/part: ledger
     cloudspec/source-format: cloudspec-architecture/2
-    cloudspec/source-digest: sha256:1ed14ebc4ee8e7a4396733dbbadbbc73d36d20622f0469badc789e5b452e1cd5
+    cloudspec/source-digest: sha256:1ab83cda6b1cc182b70848bd75315c497848d09150a4740b07bc7d62ac2734be
     cloudspec/source-path: parts.ledger
 spec:
   replicas: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: ledger
+  strategy:
+    type: Recreate
   template:
     metadata:
       labels:
@@ -24,7 +26,7 @@ spec:
       annotations:
         cloudspec/part: ledger
         cloudspec/source-format: cloudspec-architecture/2
-        cloudspec/source-digest: sha256:1ed14ebc4ee8e7a4396733dbbadbbc73d36d20622f0469badc789e5b452e1cd5
+        cloudspec/source-digest: sha256:1ab83cda6b1cc182b70848bd75315c497848d09150a4740b07bc7d62ac2734be
         cloudspec/source-path: parts.ledger
         cloudspec/ess-repository: https://git.example/example/ledger.git
         cloudspec/ess-ref: 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c
@@ -54,6 +56,12 @@ spec:
             secretKeyRef:
               name: ledger-trusted-caller
               key: caller-token
+        - name: CLOUDSPEC_ESS_STATE_DIR
+          value: /var/lib/cloudspec/state
+        - name: CLOUDSPEC_ESS_EVENTS_URL
+          value: http://127.0.0.1:8095/events
+        - name: CLOUDSPEC_ESS_EVENTS
+          value: '*'
         livenessProbe:
           httpGet:
             path: /livez
@@ -67,6 +75,13 @@ spec:
           mountPath: /etc/cloudspec/ess-system/system.yaml
           subPath: system.yaml
           readOnly: true
+        - name: state
+          mountPath: /var/lib/cloudspec/state
+      - name: archive
+        image: registry.example/archive@sha256:8888888888888888888888888888888888888888888888888888888888888888
+        args:
+        - --listen
+        - '8095'
       volumes:
       - name: ess-system
         projected:
@@ -76,3 +91,6 @@ spec:
               items:
               - key: 0000-system.yaml
                 path: system.yaml
+      - name: state
+        persistentVolumeClaim:
+          claimName: ledger-state

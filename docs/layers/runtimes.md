@@ -123,9 +123,10 @@ Service. Its pod holds:
   `CLOUDSPEC_ESS_SYSTEM` (what the package names), `CLOUDSPEC_ESS_PORT`,
   `CLOUDSPEC_ESS_CALLER_HEADER` and `CLOUDSPEC_ESS_SECRET_HEADER` (the two header names),
   `CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN` (a `secretKeyRef` to the trusted-caller Secret's key,
-  default `token`), then each entry of the
-  part's `configuration` under its name, in document order: the binding's value, else the part's;
-  an entry not required and given neither is not written.
+  default `token`), with `state` `CLOUDSPEC_ESS_STATE_DIR` (§ Durable state), with `events` the
+  event variables (§ Parts beside the runtime), then each entry of the part's `configuration`
+  under its name, in document order: the binding's value, else the part's; an entry not required
+  and given neither is not written.
 - the part's other `secrets` as `envFrom` by name. The trusted-caller Secret is one of the part's
   `secrets` (the architecture declares every Secret its manifests name) and reaches the runtime
   as its one key only. No value of a Secret is written.
@@ -157,7 +158,8 @@ them itself, and the coverage entry of `binding.ess_runtime.<part>.trusted_calle
 The package (repository, revision, path, domain or system) is provenance in annotations of the
 pod template (`cloudspec/ess-*`): cloudspec fetches no repository and does not check that the
 files are the package's (a loss). `scale` is a loss: no HorizontalPodAutoscaler is written. A
-volume of the part is refused (`resource_unmapped`). An entry of `ess_runtime` for no `ess_system`
+volume of the part is refused (`resource_unmapped`): the runtime keeps its state on the claim the
+binding names in `state` (§ Durable state). An entry of `ess_runtime` for no `ess_system`
 part is a loss; `cloudspec check --binding` also refuses one for a part the architecture lacks
 (`binding_unknown_part`).
 
@@ -218,6 +220,19 @@ Deployment and no Service of the part's own; the coverage maps `parts.<part>` to
   pod, and a link to the part reaches that Service, its rules those of the runtime's pod: the
   pod has one NetworkPolicy, `allow-<runtime part>`, and the part none of its own.
 - A port bound to loopback gets no container port, no Service port and no rule.
+- A range of UDP ports (`udp_range`) gets no container port and no Service port (neither holds
+  a range; the coverage entry `parts.<part>.ports[<i>]` names the range, mapped with loss). It
+  is one ingress rule of `allow-<runtime part>` on UDP, `port` to `endPort`, open only to the
+  peers of the links that reach it (a link to the part with no `to_port`, or one naming the
+  range or a number inside it): the pods of a unit (`podSelector`, and `namespaceSelector` for
+  another scope), and for an external part its `reach.address` as an `ipBlock` when that is an
+  IP or a CIDR, or a host name the binding's `network.addresses` gives an address (with loss). An
+  external part with no such address is no peer, a loss that names it; with no peer left, no
+  rule is written. With no link that reaches it, `generate kubernetes` refuses the range
+  (`udp_range_unlinked`, at `parts.<part>.ports[<i>].udp_range`), unless the port says `from:
+  any`: then the rule is open to any source, mapped with loss ("open to any source by the
+  author's from: any"). A link from a unit keeps its own rule for the part's other ports, and
+  its egress rule carries the range.
 - The part's `egress` entries are egress rules of `allow-<runtime part>`, after the runtime
   part's own and before the DNS rule, and its destinations join the runtime part's in the
   pod template's `egress.cloudspec/destinations`. The `ess_system` part takes `egress` entries
@@ -229,8 +244,13 @@ Deployment and no Service of the part's own; the coverage maps `parts.<part>` to
   `cluster_api` need of the part are each a loss, named.
 - Refused by name: a `shape` other than `service` (`shape_unknown`), an isolation above a
   container's (`isolation_unmet`), no image (`image_missing`), a unix socket or FIFO port
-  (`socket_no_kubernetes_form`), a UDP range (`port_form`), and a volume `per` or `in` the part
-  (`resource_unmapped`).
+  (`socket_no_kubernetes_form`), a UDP range no link reaches without `from: any`
+  (`udp_range_unlinked`), and a volume `per` or `in` the part (`resource_unmapped`).
+- Each container pulls as its own image requires: a part whose image is the binding's local
+  image (`local_images.<part>`) gets `imagePullPolicy: Never` on its container alone, the
+  coverage entry `binding.local_images.<part>` naming `containers[<n>].imagePullPolicy`; the
+  runtime's container and every other keep the pod-wide policy (`--image-pull`, else the
+  binding's `target.images`, else none written).
 
 The `ess_runtime` contract states event delivery in `events`
 (`contracts/core/ess_runtime.yaml`): the runtime POSTs each published event it is told to deliver,
@@ -253,14 +273,60 @@ ess_runtime:
 
 It gives the runtime `CLOUDSPEC_ESS_EVENTS_URL` (`http://127.0.0.1:<port><path>`),
 `CLOUDSPEC_ESS_EVENTS` (the names, comma-separated, or `*`) and, with a timeout,
-`CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS`. Refused by name, at `binding.ess_runtime.<part>.events`:
+`CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS`, and the coverage maps the entry to them. It is accepted only
+with `state` beside it (§ Durable state). Refused by name, at `binding.ess_runtime.<part>.events`:
 
 | rule | when |
 |---|---|
 | `ess_events_form` | the contract states no `events`; the entry is no map or holds another field; `to` is missing, names no part or port, or holds another field; `path` is not absolute; `events` is missing, an empty list, holds a name that is not qualified or a name twice; `timeout_ms` is not a whole number from 1 to 30000 |
 | `ess_events_consumer` | `to.part` is not beside this part; the part serves no TCP port by that name or number; the port is served on every address, not bound to loopback |
 | `ess_events_unpublished` | a name the system files (the directory form) declare as no event of the domain or system the part runs; with the artifact form the names are not read, and the note says so |
-| `ess_events_state_not_durable` | every entry that passes the rest: these manifests keep no state of the runtime durable (no volume, no claim; a volume of the part is refused), so a restarted runtime would deliver new events under positions the consumer has seen. The note names the three variables the runtime would be given. |
+| `ess_events_state_not_durable` | every entry that passes the rest while the binding gives no `state`: without it these manifests keep no state of the runtime durable (no volume, no claim; a volume of the part is refused), so a restarted runtime would deliver new events under positions the consumer has seen. The note names the variables the runtime would be given and the field `binding.ess_runtime.<part>.state` that would allow them. |
 
-The goldens hold the second container and its Service port; they hold no event variables, since
-no form keeps the runtime's state durable yet.
+The goldens hold the second container and its Service port; the ledger's archive beside it takes
+the ledger's events (§ Durable state).
+
+### Durable state
+
+The `ess_runtime` contract states durable state in `state` (`contracts/core/ess_runtime.yaml`):
+given a state directory, the runtime keeps there the state of every component bound to durable
+storage and reads it back when it starts; one runtime holds one directory, and a second runtime
+started on it is refused by the runtime. Which components are durable is the configuration of
+the system and of the runtime, not the deployment's.
+
+A binding gives the directory in `ess_runtime.<part>.state`:
+
+```yaml
+ess_runtime:
+  ledger:
+    state:
+      size: 1Gi                   # a Kubernetes quantity above zero
+      storage_class: fast-local   # optional, a DNS subdomain; default: the cluster's default class
+```
+
+`generate kubernetes` then writes:
+
+- a PersistentVolumeClaim `<part>-state` in the part's namespace, `ReadWriteOnce`, requesting
+  `size`, with `storageClassName` when `storage_class` is given;
+- a pod volume `state` of that claim, mounted read-write at `/var/lib/cloudspec/state` in the
+  runtime's container alone (a part beside the runtime does not mount it), and
+  `CLOUDSPEC_ESS_STATE_DIR=/var/lib/cloudspec/state` in the runtime's environment;
+- the Deployment with one replica and `strategy: {type: Recreate}`: the old pod is gone before a
+  new one starts, so two pods never hold the directory.
+
+The path is fixed: the runtime reads it from `CLOUDSPEC_ESS_STATE_DIR`. The coverage maps
+`binding.ess_runtime.<part>.state` to the claim, the volume and its mount, the variable and the
+strategy. With `state`, an `events` entry is accepted (§ Parts beside the runtime).
+
+Refused by name, at `binding.ess_runtime.<part>.state` but the last:
+
+| rule | when |
+|---|---|
+| `ess_state_form` | the contract states no `state`; the entry is no map, holds a field other than `size` and `storage_class`, or names no `size` |
+| `ess_state_size` | a `size` that is no Kubernetes quantity above zero: a number with no sign (digits and at most one `.`), then no suffix, `Ki` to `Ei`, `n`, `u`, `m`, `k`, `M` to `E`, or an exponent (`e3`, `E-2`) |
+| `ess_state_storage_class` | a `storage_class` that is no DNS subdomain (RFC 1123 labels joined by dots, at most 253 characters) |
+| `ess_state_replicas` | at `parts.<part>.replicas` or `parts.<part>.scale`: the part runs more than one replica, a scale rule runs it above one, or a search may change its replicas (`{value, vary}`) |
+
+In the goldens the ledger has `state` and `events`: `fixtures/ess/directory.binding.yaml` a claim
+of the default class and every event to the archive's port by name, `fixtures/ess/artifact.binding.yaml`
+a claim of a named class and one event by name with a timeout.

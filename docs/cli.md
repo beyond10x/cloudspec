@@ -196,7 +196,8 @@ before the objects in it ([The order of the written files](layers/kubernetes-man
   device kind is scheduled by (`devices: {gpu: {resource: <name>}}`,
   [Devices](layers/workloads.md#devices)), and the runtime of an ESS system with its system files
   (`ess_runtime`, [ESS systems on Kubernetes](layers/runtimes.md#ess-systems-on-kubernetes); a
-  directory it names is relative to the binding file). Its `programs` gives a service or an
+  directory it names is relative to the binding file) and its durable state (`state`, a claim of
+  a size, [Durable state](layers/runtimes.md#durable-state)). Its `programs` gives a service or an
   agent the variables that differ per install: each variable of `programs.<part>.environment` is
   an `env[].value` after the variables the architecture sets, in name order, listed in the
   coverage with `source: binding` ([Programs](layers/hosts.md#programs)). The check runs against
@@ -206,7 +207,10 @@ before the objects in it ([The order of the written files](layers/kubernetes-man
   port, mapped with loss; a host name it gives none gets no rule, and its loss names the field.
   A unit with any egress entry may reach the cluster's resolver (UDP and TCP 53).
 - `--image-pull` sets `imagePullPolicy` on every container. Without it, a bundle whose binding
-  says `target.images: local` gets `Never`.
+  says `target.images: local` gets `Never`. A container whose image is the binding's local
+  image (`local_images.<part>`) gets `Never` on its own, and the other containers of its pod
+  keep the policy; `--image-pull always` or `if-not-present` refuses such a part
+  (`image_missing`).
 - `--image-tag <unit>=<tag>` (repeatable) names the tag of a locally built image, which a local
   cluster finds by `name:tag` only. A registry image is always written as `name@sha256:<digest>`.
 

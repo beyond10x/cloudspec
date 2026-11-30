@@ -789,8 +789,8 @@ fn a_part_beside_the_runtime_is_a_further_container_of_its_pod() {
         let names: Vec<&str> = cs.iter().map(|c| c["name"].as_str().unwrap()).collect();
         assert_eq!(
             names,
-            ["pool", "relay"],
-            "{case}: the runtime, then the part beside it"
+            ["pool", "relay", "dialer"],
+            "{case}: the runtime, then the parts beside it in their order"
         );
         let c = &cs[1];
         assert_eq!(c["image"].as_str(), Some(RELAY), "{case}");
@@ -1111,7 +1111,12 @@ fn system_with_event(dir: &Path) -> PathBuf {
 
 /// The one refusal of a run: its object, rule and note; nothing is written.
 fn one_refusal(b: &str, name: &str) -> (String, String, String) {
-    let (r, out) = run(&fx(ARCH), b, name);
+    one_refusal_in(&fx(ARCH), b, name)
+}
+
+/// [`one_refusal`] of the architecture `arch`.
+fn one_refusal_in(arch: &str, b: &str, name: &str) -> (String, String, String) {
+    let (r, out) = run(arch, b, name);
     assert_eq!(r.status.code(), Some(1), "{name}");
     assert_eq!(
         std::fs::read_dir(&out).map(|d| d.count()).unwrap_or(0),
@@ -1129,7 +1134,7 @@ fn one_refusal(b: &str, name: &str) -> (String, String, String) {
 }
 
 #[test]
-fn an_events_entry_is_refused_while_the_form_keeps_no_state_durable() {
+fn without_state_an_events_entry_is_refused_naming_the_state_field() {
     let dir = scratch("events-durable");
     let sys = system_with_event(&dir);
     for (case, events, list) in [
@@ -1155,6 +1160,8 @@ fn an_events_entry_is_refused_while_the_form_keeps_no_state_durable() {
             "CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS=2000".to_owned(),
             "durable".to_owned(),
             "no volume".to_owned(),
+            "binding.ess_runtime.pool.state".to_owned(),
+            "{size, storage_class?}".to_owned(),
         ] {
             assert!(note.contains(&want), "{case}: {want:?}: {note}");
         }
@@ -1257,4 +1264,392 @@ fn an_events_entry_is_refused_by_name_for_each_fault() {
         let (_, rule, _) = one_refusal(&b, &format!("timeout-{t}"));
         assert_eq!(rule, "ess_events_state_not_durable", "{t}");
     }
+}
+
+/// The fixed path the runtime's state directory is mounted at.
+const STATE_DIR: &str = "/var/lib/cloudspec/state";
+
+/// The container of a Deployment's pod by name.
+fn container_named<'a>(d: &'a Y, name: &str) -> &'a Y {
+    d["spec"]["template"]["spec"]["containers"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"].as_str() == Some(name))
+        .unwrap_or_else(|| panic!("no container {name}"))
+}
+
+/// The mounts of a container as `(volume, mountPath, readOnly)`.
+fn mounts(c: &Y) -> Vec<(String, String, bool)> {
+    c["volumeMounts"]
+        .as_sequence()
+        .map(|ms| {
+            ms.iter()
+                .map(|m| {
+                    (
+                        m["name"].as_str().unwrap().to_owned(),
+                        m["mountPath"].as_str().unwrap().to_owned(),
+                        m.get("readOnly") == Some(&Y::Bool(true)),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn with_state_the_runtime_keeps_its_state_on_a_claim_mounted_read_write_in_one_pod() {
+    for (case, binding, size, class) in [
+        ("state-dir", DIRECTORY, "1Gi", None),
+        ("state-art", ARTIFACT, "2Gi", Some("fast-local")),
+    ] {
+        let (r, out) = run(&fx(ARCH), &fx(binding), case);
+        assert!(
+            r.status.success(),
+            "{case}: {}",
+            String::from_utf8_lossy(&r.stderr)
+        );
+        // One claim of the size (and class when given), read-write once, named after the part.
+        let pvc = yaml(&out.join("persistentvolumeclaim-ci-ledger-state.yaml"));
+        assert_eq!(
+            pvc["kind"].as_str(),
+            Some("PersistentVolumeClaim"),
+            "{case}"
+        );
+        assert_eq!(pvc["metadata"]["name"].as_str(), Some("ledger-state"));
+        assert_eq!(pvc["metadata"]["namespace"].as_str(), Some("ci"));
+        assert_eq!(
+            pvc["spec"]["accessModes"],
+            Y::Sequence(vec![Y::from("ReadWriteOnce")]),
+            "{case}"
+        );
+        assert_eq!(
+            pvc["spec"]["resources"]["requests"]["storage"].as_str(),
+            Some(size),
+            "{case}"
+        );
+        assert_eq!(
+            pvc["spec"].get("storageClassName").and_then(Y::as_str),
+            class,
+            "{case}"
+        );
+        // One replica, replaced and never rolled, so two pods never hold the directory.
+        let d = yaml(&out.join("deployment-ci-ledger.yaml"));
+        assert_eq!(d["spec"]["replicas"], Y::from(1u64), "{case}");
+        assert_eq!(
+            d["spec"]["strategy"]["type"].as_str(),
+            Some("Recreate"),
+            "{case}"
+        );
+        let vol = d["spec"]["template"]["spec"]["volumes"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .find(|v| v.get("persistentVolumeClaim").is_some())
+            .unwrap_or_else(|| panic!("{case}: no claim volume"));
+        assert_eq!(
+            vol["persistentVolumeClaim"]["claimName"].as_str(),
+            Some("ledger-state"),
+            "{case}"
+        );
+        let vname = vol["name"].as_str().unwrap().to_owned();
+        let runtime = container_named(&d, "ledger");
+        let at: Vec<_> = mounts(runtime)
+            .into_iter()
+            .filter(|(n, ..)| *n == vname)
+            .collect();
+        assert_eq!(
+            at,
+            [(vname.clone(), STATE_DIR.to_owned(), false)],
+            "{case}: mounted read-write at the fixed path"
+        );
+        assert!(
+            env(runtime).contains(&("CLOUDSPEC_ESS_STATE_DIR".into(), STATE_DIR.into())),
+            "{case}: {:?}",
+            env(runtime)
+        );
+        // The part beside the runtime does not mount the state.
+        assert!(
+            !mounts(container_named(&d, "archive"))
+                .iter()
+                .any(|(n, ..)| *n == vname),
+            "{case}"
+        );
+        // A part without state keeps its replicas and strategy and gets no claim.
+        let p = yaml(&out.join("deployment-ci-pool.yaml"));
+        assert_eq!(p["spec"]["replicas"], Y::from(2u64), "{case}");
+        assert!(p["spec"].get("strategy").is_none(), "{case}");
+        assert!(
+            !env(container(&p))
+                .iter()
+                .any(|(k, _)| k == "CLOUDSPEC_ESS_STATE_DIR"),
+            "{case}"
+        );
+        assert!(!out
+            .join("persistentvolumeclaim-ci-pool-state.yaml")
+            .exists());
+        // The coverage names the claim, the mount, the variable and the strategy.
+        let cov = coverage(&beside(&out));
+        let e = entry(&cov, G, "binding.ess_runtime.ledger.state");
+        assert_eq!(e["status"], "mapped", "{case}: {e:#}");
+        let to = e["to"].as_str().unwrap();
+        for want in [
+            "PersistentVolumeClaim ci/ledger-state",
+            "CLOUDSPEC_ESS_STATE_DIR",
+            "Recreate",
+        ] {
+            assert!(to.contains(want), "{case}: {want:?}: {to}");
+        }
+        let note = e["note"].as_str().unwrap();
+        for want in [
+            STATE_DIR,
+            "ReadWriteOnce",
+            "one replica",
+            size,
+            "read-write",
+        ] {
+            assert!(note.contains(want), "{case}: {want:?}: {note}");
+        }
+        if let Some(c) = class {
+            assert!(note.contains(c), "{case}: {note}");
+        }
+        // The manifest check accepts the set against the architecture.
+        ok(&[
+            "check",
+            "kubernetes",
+            "--dir",
+            out.to_str().unwrap(),
+            "--declared",
+            &fx(ARCH),
+        ]);
+    }
+}
+
+#[test]
+fn with_state_an_events_entry_gives_the_runtime_its_consumer_and_its_events() {
+    for (case, binding, want, absent) in [
+        (
+            "events-dir",
+            DIRECTORY,
+            &[
+                ("CLOUDSPEC_ESS_EVENTS_URL", "http://127.0.0.1:8095/events"),
+                ("CLOUDSPEC_ESS_EVENTS", "*"),
+            ][..],
+            Some("CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS"),
+        ),
+        (
+            "events-art",
+            ARTIFACT,
+            &[
+                ("CLOUDSPEC_ESS_EVENTS_URL", "http://127.0.0.1:8095/"),
+                ("CLOUDSPEC_ESS_EVENTS", "ledger.entries.EntryPosted"),
+                ("CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS", "2000"),
+            ][..],
+            None,
+        ),
+    ] {
+        let (r, out) = run(&fx(ARCH), &fx(binding), case);
+        assert!(
+            r.status.success(),
+            "{case}: {}",
+            String::from_utf8_lossy(&r.stderr)
+        );
+        let d = yaml(&out.join("deployment-ci-ledger.yaml"));
+        let got = env(container_named(&d, "ledger"));
+        for (k, v) in want {
+            assert!(
+                got.contains(&((*k).to_owned(), (*v).to_owned())),
+                "{case}: {k}={v}: {got:?}"
+            );
+        }
+        if let Some(k) = absent {
+            assert!(!got.iter().any(|(n, _)| n == k), "{case}: {got:?}");
+        }
+        let cov = coverage(&beside(&out));
+        let e = entry(&cov, G, "binding.ess_runtime.ledger.events");
+        assert_eq!(e["status"], "mapped", "{case}: {e:#}");
+        let to = e["to"].as_str().unwrap();
+        for (k, _) in want {
+            assert!(to.contains(k), "{case}: {k}: {to}");
+        }
+        let note = e["note"].as_str().unwrap();
+        for w in [
+            "archive",
+            "at least once",
+            "binding.ess_runtime.ledger.state",
+        ] {
+            assert!(note.contains(w), "{case}: {w:?}: {note}");
+        }
+    }
+}
+
+#[test]
+fn the_goldens_show_the_claim_the_mount_the_strategy_and_the_variables() {
+    for set in ["ess-directory", "ess-artifact"] {
+        let dir = fixtures().join("kubernetes").join(set);
+        assert!(
+            dir.join("persistentvolumeclaim-ci-ledger-state.yaml")
+                .exists(),
+            "{set}: the claim"
+        );
+        let d = std::fs::read_to_string(dir.join("deployment-ci-ledger.yaml")).unwrap();
+        for want in [
+            "type: Recreate",
+            "claimName: ledger-state",
+            STATE_DIR,
+            "CLOUDSPEC_ESS_STATE_DIR",
+            "CLOUDSPEC_ESS_EVENTS_URL",
+            "CLOUDSPEC_ESS_EVENTS\n",
+        ] {
+            assert!(d.contains(want), "{set}: {want:?}");
+        }
+        let cov = coverage(
+            &fixtures()
+                .join("kubernetes")
+                .join(format!("{set}.coverage.json")),
+        );
+        let st = entry(&cov, G, "binding.ess_runtime.ledger.state");
+        let ev = entry(&cov, G, "binding.ess_runtime.ledger.events");
+        let text = format!("{st} {ev}");
+        for want in [
+            "PersistentVolumeClaim ci/ledger-state",
+            STATE_DIR,
+            "Recreate",
+            "CLOUDSPEC_ESS_STATE_DIR",
+            "CLOUDSPEC_ESS_EVENTS_URL",
+            "CLOUDSPEC_ESS_EVENTS=",
+        ] {
+            assert!(
+                text.contains(want),
+                "{set}: the coverage names {want:?}: {text}"
+            );
+        }
+    }
+    let art = std::fs::read_to_string(
+        fixtures().join("kubernetes/ess-artifact/deployment-ci-ledger.yaml"),
+    )
+    .unwrap();
+    assert!(art.contains("CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS"));
+    let pvc = std::fs::read_to_string(
+        fixtures().join("kubernetes/ess-artifact/persistentvolumeclaim-ci-ledger-state.yaml"),
+    )
+    .unwrap();
+    assert!(pvc.contains("storageClassName: fast-local"), "{pvc}");
+}
+
+/// The directory-form binding with the ledger's `state` written `state`.
+fn state_binding(dir: &Path, state: &str) -> String {
+    binding_variant(dir, "state: {size: 1Gi}", &format!("state: {state}"))
+}
+
+#[test]
+fn a_state_entry_is_refused_by_name_for_each_fault() {
+    let dir = scratch("state-faults");
+    for (case, state, want) in [
+        ("size-words", "{size: ten}", "ess_state_size"),
+        ("size-unit", "{size: 10GB}", "ess_state_size"),
+        ("size-signed", "{size: -1Gi}", "ess_state_size"),
+        ("size-zero", "{size: 0Gi}", "ess_state_size"),
+        ("size-two-points", "{size: 1.5.0Gi}", "ess_state_size"),
+        ("size-space", "{size: 1 Gi}", "ess_state_size"),
+        (
+            "class-case",
+            "{size: 1Gi, storage_class: Fast_Local}",
+            "ess_state_storage_class",
+        ),
+        (
+            "class-empty-label",
+            "{size: 1Gi, storage_class: fast..local}",
+            "ess_state_storage_class",
+        ),
+        ("no-size", "{storage_class: fast-local}", "ess_state_form"),
+        ("unknown-field", "{size: 1Gi, mode: rw}", "ess_state_form"),
+        ("not-a-map", "[1Gi]", "ess_state_form"),
+    ] {
+        let b = state_binding(&dir, state);
+        let (object, rule, note) = one_refusal(&b, case);
+        assert_eq!(object, "binding.ess_runtime.ledger.state", "{case}");
+        assert_eq!(rule, want, "{case}: {note}");
+        assert!(note.contains("{size, storage_class?}"), "{case}: {note}");
+    }
+    // Each Kubernetes quantity form is a size.
+    for (case, size) in [
+        ("binary", "500Mi"),
+        ("fraction", "1.5Gi"),
+        ("decimal", "10G"),
+        ("exponent", "'1e9'"),
+        ("plain", "1073741824"),
+    ] {
+        let b = state_binding(&dir, &format!("{{size: {size}}}"));
+        let (r, out) = run(&fx(ARCH), &b, &format!("size-{case}"));
+        assert!(
+            r.status.success(),
+            "{case}: {}",
+            String::from_utf8_lossy(&r.stderr)
+        );
+        let pvc = yaml(&out.join("persistentvolumeclaim-ci-ledger-state.yaml"));
+        assert_eq!(
+            pvc["spec"]["resources"]["requests"]["storage"].as_str(),
+            Some(size.trim_matches('\'')),
+            "{case}"
+        );
+    }
+}
+
+/// `architectures/ess-system.yaml` with one text replaced, written into `dir` beside the
+/// contract document it names.
+fn arch_variant(dir: &Path, from: &str, to: &str) -> String {
+    let text = std::fs::read_to_string(fx(ARCH)).unwrap();
+    assert!(text.contains(from), "{from}");
+    std::fs::write(dir.join("arch.yaml"), text.replacen(from, to, 1)).unwrap();
+    std::fs::copy(
+        fx("architectures/job_queue.contract.yaml"),
+        dir.join("job_queue.contract.yaml"),
+    )
+    .unwrap();
+    dir.join("arch.yaml").to_string_lossy().into_owned()
+}
+
+#[test]
+fn a_part_with_state_runs_one_replica_and_never_varies_them() {
+    let dir = scratch("state-replicas");
+    // The pool runs two replicas and scales: with state it is refused at its replicas.
+    let b = binding_variant(
+        &dir,
+        POOL_CALLER,
+        &format!("{POOL_CALLER}    state: {{size: 1Gi}}\n"),
+    );
+    let (object, rule, note) = one_refusal(&b, "pool-two");
+    assert_eq!(object, "parts.pool.replicas");
+    assert_eq!(rule, "ess_state_replicas", "{note}");
+    for want in ["2", "scale", "one runtime"] {
+        assert!(note.contains(want), "{want:?}: {note}");
+    }
+    let ledger = "    needs:\n    - contract: ess_runtime\n    secrets: [ledger-trusted-caller]\n";
+    for (case, add, object) in [
+        ("three", "    replicas: 3\n", "parts.ledger.replicas"),
+        (
+            "varied",
+            "    replicas: {value: 1, vary: [1, 2]}\n",
+            "parts.ledger.replicas",
+        ),
+        (
+            "scaled",
+            "    scale: {min: 1, max: 3, signal: cloud.requests_per_second}\n",
+            "parts.ledger.scale",
+        ),
+    ] {
+        let sub = scratch(&format!("state-{case}"));
+        let arch = arch_variant(&sub, ledger, &format!("{ledger}{add}"));
+        let (got, rule, note) = one_refusal_in(&arch, &fx(DIRECTORY), case);
+        assert_eq!(got, object, "{case}");
+        assert_eq!(rule, "ess_state_replicas", "{case}: {note}");
+    }
+    // One replica written out is accepted.
+    let sub = scratch("state-one");
+    let arch = arch_variant(&sub, ledger, &format!("{ledger}    replicas: 1\n"));
+    let (r, out) = run(&arch, &fx(DIRECTORY), "one");
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let d = yaml(&out.join("deployment-ci-ledger.yaml"));
+    assert_eq!(d["spec"]["replicas"], Y::from(1u64));
 }

@@ -613,7 +613,7 @@
         "digest": "sha256:21655a73884e328194a2b73e5e8df9ec97f67d9afdcc2a227fdd83379b569b5c"
       },
       "counts": {
-        "mapped": 27,
+        "mapped": 28,
         "mapped_with_loss": 21,
         "refused": 0
       },
@@ -728,6 +728,12 @@
           "status": "mapped_with_loss",
           "to": "containers[0].image",
           "note": "local images: name:tag, the binding's local image (local_images.core), the tag from the image reference; no digest pins its bytes"
+        },
+        {
+          "object": "binding.local_images.core",
+          "status": "mapped",
+          "to": "Deployment jobs/core containers[0].imagePullPolicy",
+          "note": "Never: the binding's local image of core is never pulled; on this container alone, every other container keeps the pod-wide policy, Never (binding.document.target.images)"
         },
         {
           "object": "parts.core.ports",

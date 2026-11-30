@@ -6,11 +6,11 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/2",
-        "digest": "sha256:1ed14ebc4ee8e7a4396733dbbadbbc73d36d20622f0469badc789e5b452e1cd5"
+        "digest": "sha256:1ab83cda6b1cc182b70848bd75315c497848d09150a4740b07bc7d62ac2734be"
       },
       "counts": {
-        "mapped": 52,
-        "mapped_with_loss": 4,
+        "mapped": 68,
+        "mapped_with_loss": 9,
         "refused": 0
       },
       "entries": [
@@ -148,6 +148,45 @@
           "note": "placed beside the ess_system part pool: a further container of its runtime's pod, sharing its network (the runtime reaches its ports on loopback), its replicas and its node; no workload of its own"
         },
         {
+          "object": "parts.dialer.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.dialer.image",
+          "status": "mapped_with_loss",
+          "to": "containers[2].image",
+          "note": "local images: name:tag, the binding's local image (local_images.dialer), the tag from the image reference; no digest pins its bytes"
+        },
+        {
+          "object": "parts.dialer.ports[0]",
+          "status": "mapped_with_loss",
+          "note": "UDP ports 40000-40099: no containerPort and no Service port, neither holds a range; dialer receives them at the address of the pod of pool, and the rule of NetworkPolicy allow-pool decides who reaches them (parts.dialer.ports[0].udp_range)"
+        },
+        {
+          "object": "parts.dialer.ports",
+          "status": "mapped",
+          "note": "no port served on every address: no containerPort, no Service port"
+        },
+        {
+          "object": "parts.dialer.claims",
+          "status": "mapped",
+          "to": "containers[2].resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "binding.local_images.dialer",
+          "status": "mapped",
+          "to": "Deployment ci/pool containers[2].imagePullPolicy",
+          "note": "Never: the binding's local image of dialer is never pulled; on this container alone, every other container keeps the pod-wide policy, no field written (image_pull)"
+        },
+        {
+          "object": "parts.dialer",
+          "status": "mapped",
+          "to": "Deployment ci/pool containers[2]",
+          "note": "placed beside the ess_system part pool: a further container of its runtime's pod, sharing its network (the runtime reaches its ports on loopback), its replicas and its node; no workload of its own"
+        },
+        {
           "object": "parts.pool.egress",
           "status": "mapped",
           "to": "egress.cloudspec/destinations",
@@ -183,6 +222,12 @@
           "note": "an ess_system: the runtime the binding gives (binding.ess_runtime.pool) runs the domain pool from its system files, its replicas as a service's"
         },
         {
+          "object": "binding.ess_runtime.ledger.events",
+          "status": "mapped",
+          "to": "env CLOUDSPEC_ESS_EVENTS_URL, CLOUDSPEC_ESS_EVENTS, CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS",
+          "note": "the runtime POSTs each event it is told to deliver to archive, a container of its own pod, one event per request, CLOUDSPEC_ESS_EVENTS_URL=http://127.0.0.1:8095/, CLOUDSPEC_ESS_EVENTS=ledger.entries.EntryPosted, CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS=2000; the names are not judged: the system files are an artifact this run does not read; at least once, in commit order per component, retried without end (the ess_runtime contract, events); its state is durable on the claim of binding.ess_runtime.ledger.state"
+        },
+        {
           "object": "parts.ledger.image",
           "status": "mapped",
           "to": "containers[0].image",
@@ -213,6 +258,46 @@
           "note": "system files artifact: the image registry.example/ledger-system@sha256:00000000000000000000000000000000000000000000000000000000000000f2 by digest (binding.ess_runtime.ledger.files.image), mounted read-only as an image volume at /etc/cloudspec/ess-system; an image volume needs Kubernetes 1.33 or later with the feature gate ImageVolume on, and a container runtime that mounts images; the package (https://git.example/example/ledger.git at 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c, path .) is provenance in the pod template's annotations: cloudspec does not fetch it nor check that the files are its own"
         },
         {
+          "object": "binding.ess_runtime.ledger.state",
+          "status": "mapped",
+          "to": "PersistentVolumeClaim ci/ledger-state, volumes.state mounted at /var/lib/cloudspec/state, env CLOUDSPEC_ESS_STATE_DIR, strategy Recreate",
+          "note": "the runtime keeps the state of every component bound to durable storage in the state directory it is given, one runtime per directory (the ess_runtime contract, state): a claim of 2Gi in storage class fast-local, ReadWriteOnce, mounted read-write at /var/lib/cloudspec/state in the runtime's container alone and named in CLOUDSPEC_ESS_STATE_DIR; the Deployment runs one replica with the Recreate strategy, so the old pod is gone before a new one starts and two pods never hold the directory; which components are durable is the configuration of the system and of the runtime"
+        },
+        {
+          "object": "parts.archive.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.archive.image",
+          "status": "mapped",
+          "to": "containers[1].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.archive.args",
+          "status": "mapped",
+          "to": "containers[1].args",
+          "note": "the arguments of the image's entrypoint, in order (2)"
+        },
+        {
+          "object": "parts.archive.ports",
+          "status": "mapped",
+          "note": "no port served on every address: no containerPort, no Service port; on loopback alone (8095): no containerPort and no Service port, the runtime and every container of the pod reach it at 127.0.0.1"
+        },
+        {
+          "object": "parts.archive.claims",
+          "status": "mapped",
+          "to": "containers[1].resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.archive",
+          "status": "mapped",
+          "to": "Deployment ci/ledger containers[1]",
+          "note": "placed beside the ess_system part ledger: a further container of its runtime's pod, sharing its network (the runtime reaches its ports on loopback), its replicas and its node; no workload of its own"
+        },
+        {
           "object": "parts.ledger.ports",
           "status": "mapped",
           "to": "containerPort 9090",
@@ -228,7 +313,7 @@
           "object": "parts.ledger",
           "status": "mapped",
           "to": "Deployment ci/ledger",
-          "note": "an ess_system: the runtime the binding gives (binding.ess_runtime.ledger) runs the whole system ledger from its system files, its replicas as a service's"
+          "note": "an ess_system: the runtime the binding gives (binding.ess_runtime.ledger) runs the whole system ledger from its system files, one replica with the Recreate strategy, its state durable (binding.ess_runtime.ledger.state)"
         },
         {
           "object": "parts.worker",
@@ -275,6 +360,11 @@
           "note": "cluster API token not mounted: the part declares no cluster_api need"
         },
         {
+          "object": "parts.trunk",
+          "status": "mapped_with_loss",
+          "note": "an actor outside the cluster has no Kubernetes form"
+        },
+        {
           "object": "links[0]",
           "status": "mapped",
           "to": "Service pool",
@@ -285,6 +375,16 @@
           "status": "mapped",
           "to": "Service pool",
           "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[2]",
+          "status": "mapped_with_loss",
+          "note": "to a range of UDP ports: a Service cannot carry a range; the caller reaches the target's pods at their own address (on the host network, the node's)"
+        },
+        {
+          "object": "links[3]",
+          "status": "mapped_with_loss",
+          "note": "to a range of UDP ports: a Service cannot carry a range; the caller reaches the target's pods at their own address (on the host network, the node's)"
         },
         {
           "object": "network_policy",
@@ -298,22 +398,40 @@
           "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
         },
         {
-          "object": "parts.relay.ports[0]",
+          "object": "parts.dialer.ports[0].udp_range",
           "status": "mapped",
           "to": "NetworkPolicy ci/allow-pool ingress[0]",
+          "note": "a range of UDP ports beside the runtime, in the pod of pool: open to the peers of the links that reach it (worker, trunk) on UDP ports 40000-40099, never to any source"
+        },
+        {
+          "object": "parts.relay.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy ci/allow-pool ingress[1]",
           "note": "declared ingress: served on every address, open to any source on TCP port 8081"
         },
         {
           "object": "links[0].network",
           "status": "mapped_with_loss",
-          "to": "NetworkPolicy ci/allow-pool ingress[1], NetworkPolicy ci/allow-worker egress[0]",
+          "to": "NetworkPolicy ci/allow-pool ingress[2], NetworkPolicy ci/allow-worker egress[0]",
           "note": "no served port: the rule allows the whole unit, every port"
         },
         {
           "object": "links[1].network",
           "status": "mapped",
-          "to": "NetworkPolicy ci/allow-pool ingress[2], NetworkPolicy ci/allow-worker egress[1]",
+          "to": "NetworkPolicy ci/allow-pool ingress[3], NetworkPolicy ci/allow-worker egress[1]",
           "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "links[2].network",
+          "status": "mapped",
+          "to": "NetworkPolicy ci/allow-pool ingress[0], NetworkPolicy ci/allow-worker egress[2]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports; the target's range of UDP ports by the rule of the range"
+        },
+        {
+          "object": "links[3].network",
+          "status": "mapped",
+          "to": "NetworkPolicy ci/allow-pool ingress[0]",
+          "note": "from outside the cluster: allowed by the rule of the target's range of UDP ports"
         },
         {
           "object": "parts.pool.egress[0]",
@@ -336,7 +454,7 @@
         {
           "object": "parts.worker.network.dns",
           "status": "mapped",
-          "to": "NetworkPolicy ci/allow-worker egress[2]",
+          "to": "NetworkPolicy ci/allow-worker egress[3]",
           "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
         }
       ]

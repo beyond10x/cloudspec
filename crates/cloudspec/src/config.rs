@@ -143,6 +143,29 @@ pub fn dns_name(x: &str) -> bool {
     x.len() <= 253 && x.split('.').all(rfc1123_label)
 }
 
+/// A size as Kubernetes writes a quantity, above zero: a decimal number with no sign (digits and
+/// at most one `.`), then no suffix, a binary one (`Ki`, `Mi`, `Gi`, `Ti`, `Pi`, `Ei`), a decimal
+/// one (`n`, `u`, `m`, `k`, `M`, `G`, `T`, `P`, `E`) or an exponent (`e` or `E`, then a whole
+/// number, signed or not).
+pub fn quantity(x: &str) -> bool {
+    let end = x
+        .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .unwrap_or(x.len());
+    let (number, suffix) = x.split_at(end);
+    let points = number.bytes().filter(|b| *b == b'.').count();
+    if points > 1 || !number.bytes().any(|b| matches!(b, b'1'..=b'9')) {
+        return false;
+    }
+    const SUFFIXES: [&str; 16] = [
+        "", "Ki", "Mi", "Gi", "Ti", "Pi", "Ei", "n", "u", "m", "k", "M", "G", "T", "P", "E",
+    ];
+    let exponent = suffix
+        .strip_prefix(['e', 'E'])
+        .map(|e| e.strip_prefix(['+', '-']).unwrap_or(e))
+        .is_some_and(|e| !e.is_empty() && e.bytes().all(|b| b.is_ascii_digit()));
+    SUFFIXES.contains(&suffix) || exponent
+}
+
 /// A secret name (`cloud.secrets.SecretName`, `story:secrets-refined`): an RFC 1123 label.
 pub fn secret_name(x: &str) -> bool {
     rfc1123_label(x)
