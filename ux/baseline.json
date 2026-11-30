@@ -168,8 +168,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2183318,
-        "tolerance": 0
+        "value": 2183334,
+        "tolerance": 0,
+        "decision": "reference-contract-fields-2026-11-30"
       },
       "network.requests": {
         "value": 28,
@@ -284,8 +285,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2729812,
-        "tolerance": 0
+        "value": 2768856,
+        "tolerance": 0,
+        "decision": "reference-contract-fields-2026-11-30"
       },
       "network.requests": {
         "value": 30,
@@ -342,8 +344,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2189272,
-        "tolerance": 0
+        "value": 2220504,
+        "tolerance": 0,
+        "decision": "reference-contract-fields-2026-11-30"
       },
       "network.requests": {
         "value": 30,
@@ -1156,9 +1159,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2775968,
+        "value": 2776366,
         "tolerance": 0,
-        "decision": "docs-nested-border-2026-11-30"
+        "decision": "reference-contract-fields-2026-11-30"
       },
       "network.requests": {
         "value": 28,
@@ -2731,8 +2734,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2207254,
-        "tolerance": 0
+        "value": 2222264,
+        "tolerance": 0,
+        "decision": "reference-contract-fields-2026-11-30"
       },
       "network.requests": {
         "value": 28,

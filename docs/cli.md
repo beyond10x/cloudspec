@@ -651,9 +651,10 @@ to every block of the layer. Each block lists the kinds an
 architecture names it by, with their fields (from the format table), its actors, its entities with
 fields and types, lifecycle states and moves, its commands with actor and outcomes, its events,
 types and views (from the compiled blocks, `ess specify compile --format json`). Each contract of
-`--contracts` lists its kinds, operations, guarantees and KPIs, and the probes (each check and its
-path) and the trusted caller (the caller form, the secret, the refusal and the proxy) it states,
-if any. `--source-base` is the URL each
+`--contracts` lists its kinds and every field its document declares: its format, operations,
+refusals, guarantees and KPIs, and the probes (each check and its path), the trusted caller (the
+caller form, the secret, the refusal and the proxy), the event delivery and the durable state it
+states, if any. `--source-base` is the URL each
 page links its source files under. It refuses a domain whose file lies outside a numbered
 directory and a kind whose block has neither a domain of the compiled blocks nor a contract,
 writing nothing. `scripts/site.sh` runs it for the documentation site; a user does not need it.

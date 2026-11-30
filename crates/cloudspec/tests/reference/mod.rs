@@ -1,6 +1,7 @@
 //! `cloudspec reference` on the small system of `fixtures/reference/`: one page per layer and an
 //! index, each block with its entities, lifecycles, commands, events, types, views and kinds, each
-//! contract with its operations, guarantees and KPIs and the probes and trusted caller it states;
+//! contract with every field its document declares (operations, refusals, guarantees, KPIs, and the
+//! probes, trusted caller, event delivery and durable state it states);
 //! the pages are the golden bytes; a kind with no home and a domain outside a numbered directory
 //! are refused by name.
 
@@ -182,7 +183,7 @@ fn the_kinds_of_a_block_come_from_the_format_table_with_their_fields() {
 fn a_contract_lists_its_operations_guarantees_and_kpis() {
     let contracts = page(&pages("contract"), "1-contracts.md");
     assert!(contracts.contains(
-        "Pack `core`, version 1, [`contracts/core/queue.yaml`](https://example.org/demo/tree/main/contracts/core/queue.yaml).\n\nA queue hands each message to one of its consumers.\n"
+        "Pack `core`, version 1, written as `cloudspec-contract/1` in [`contracts/core/queue.yaml`](https://example.org/demo/tree/main/contracts/core/queue.yaml).\n\nA queue hands each message to one of its consumers.\n"
     ));
     assert_eq!(
         row(&contracts, "`enqueue`"),
@@ -260,6 +261,166 @@ fn a_contract_shows_its_probes_and_its_trusted_caller_and_one_without_them_nothi
             "a contract without probes and trusted_caller shows no {absent}: {queue}"
         );
     }
+}
+
+#[test]
+fn a_contract_shows_its_refusals_its_event_delivery_and_its_state() {
+    let contracts = page(&pages("delivery"), "1-contracts.md");
+    let runner = entry(&contracts, "runner");
+    assert!(
+        runner.contains("\n### Refusals\n\nThe refusals a player answers by name: `busy`.\n"),
+        "{runner}"
+    );
+    assert!(
+        runner.contains(
+            "\n### Events\n\nA player delivers the events it publishes by this protocol; the \
+             binding names the consumers and the events.\n\n| field | what |\n|---|---|\n\
+             | `request` | The runner POSTs each event of a finished job to the URL of its \
+             consumer. |\n"
+        ),
+        "the fields in the document's order: {runner}"
+    );
+    assert_eq!(
+        row(runner, "`body`"),
+        "| `body` | members `job`, `status`. The body is one JSON object with job and status, \
+         for example {\"job\": \"j-1\", \"status\": \"done\"}. |"
+    );
+    assert_eq!(
+        row(runner, "`state`"),
+        "| `state` | Delivery needs the runner's state to be durable. |"
+    );
+    assert!(
+        runner.contains(
+            "\n### State\n\nA player keeps durable state by this protocol; the binding names \
+             the state directory.\n\n| field | what |\n|---|---|\n\
+             | `directory` | Given a state directory, the runner keeps its jobs there across a \
+             restart. |\n\
+             | `one_runtime` | One runner per directory; a second one started on it is refused. |\n\
+             | `components` | Which jobs are durable is the runner's configuration. |\n"
+        ),
+        "{runner}"
+    );
+    let queue = entry(&contracts, "queue");
+    for absent in ["### Events", "### State"] {
+        assert!(
+            !queue.contains(absent),
+            "a contract without events and state shows no {absent}: {queue}"
+        );
+    }
+}
+
+/// The pages of a run whose contracts are the given directory, the rest the fixture's.
+fn pages_of(name: &str, contracts: &Path) -> PathBuf {
+    let dir = fixtures().join("reference");
+    let out = scratch(name).join("out");
+    let mut a = args(&dir.join("blocks"), &dir.join("format.json"), &out);
+    let at = a.iter().position(|x| x == "--contracts").unwrap() + 1;
+    a[at] = contracts.to_string_lossy().into_owned();
+    let a: Vec<&str> = a.iter().map(String::as_str).collect();
+    let run = cloudspec(&a);
+    assert!(
+        run.status.success(),
+        "cloudspec reference failed:\n{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    out
+}
+
+/// Every scalar of a value, as text, at any depth.
+fn leaves(v: &serde_norway::Value, out: &mut Vec<String>) {
+    use serde_norway::Value as Y;
+    match v {
+        Y::String(s) => out.push(s.clone()),
+        Y::Number(n) => out.push(n.to_string()),
+        Y::Bool(b) => out.push(b.to_string()),
+        Y::Sequence(xs) => xs.iter().for_each(|x| leaves(x, out)),
+        Y::Mapping(m) => m.values().for_each(|x| leaves(x, out)),
+        _ => {}
+    }
+}
+
+/// Every top-level field of every contract document, in the fixture's contracts and in each pack
+/// of `contracts/`, is on the page of its contract: a field that holds a map or a list under a
+/// heading of its own name (`trusted_caller`: `### Trusted caller`), each key of a map as a code
+/// span, and every value at any depth with its text, as prose or as code.
+#[test]
+fn every_field_of_every_contract_document_is_on_its_page() {
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut missing = Vec::new();
+    for (name, dir) in [
+        ("fixture", fixtures().join("reference/contracts")),
+        ("packs", repo.join("contracts")),
+    ] {
+        let out = pages_of(name, &dir);
+        let pages: Vec<String> = files(&out)
+            .into_iter()
+            .filter(|(f, _)| f.starts_with("1-contracts"))
+            .map(|(_, b)| String::from_utf8(b).unwrap())
+            .collect();
+        let mut docs: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flat_map(|p| std::fs::read_dir(p.unwrap().path()).unwrap())
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|x| x == "yaml"))
+            .collect();
+        docs.sort();
+        assert!(!docs.is_empty(), "no contract document under {dir:?}");
+        for doc in &docs {
+            let v: serde_norway::Value =
+                serde_norway::from_str(&std::fs::read_to_string(doc).unwrap()).unwrap();
+            let contract = v["contract"].as_str().unwrap();
+            let head = format!("\n## `{contract}`\n");
+            let entry: String = pages
+                .iter()
+                .filter(|p| p.contains(&head))
+                .map(|p| entry(p, contract))
+                .collect();
+            assert!(!entry.is_empty(), "{contract}: no entry on any page");
+            for (key, value) in v.as_mapping().unwrap() {
+                let key = key.as_str().unwrap();
+                let at = format!(
+                    "{name}: {}: {key}",
+                    doc.strip_prefix(&repo).unwrap_or(doc).display()
+                );
+                if value.is_mapping() || value.is_sequence() {
+                    let words = key.replace('_', " ");
+                    if !entry.lines().any(|l| {
+                        l.strip_prefix("### ")
+                            .is_some_and(|h| h.eq_ignore_ascii_case(&words))
+                    }) {
+                        missing.push(format!("{at}: no heading ### {words}"));
+                    }
+                }
+                if let Some(m) = value.as_mapping() {
+                    for k in m.keys().filter_map(|k| k.as_str()) {
+                        if !entry.contains(&format!("`{k}`")) {
+                            missing.push(format!("{at}: key {k} not named"));
+                        }
+                    }
+                }
+                let mut texts = Vec::new();
+                leaves(value, &mut texts);
+                for t in texts {
+                    let prose = t
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                        .replace('|', "\\|")
+                        .replace('<', "&lt;")
+                        .replace('>', "&gt;");
+                    let code = t.replace('|', "\\|");
+                    if !entry.contains(&prose) && !entry.contains(&code) {
+                        missing.push(format!("{at}: text {t:?} not shown"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "declared fields missing from their pages:\n{}",
+        missing.join("\n")
+    );
 }
 
 #[test]
