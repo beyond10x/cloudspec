@@ -179,7 +179,9 @@ work on either side (`vision.md` § 15).
   `programs` gave a part (`parts.<part>.command`, `parts.<part>.environment.<NAME>`,
   `parts.<part>.environment_files[<i>]`, `docs/layers/hosts.md`
   § Programs), and of a contract need or contract part whose player the binding names
-  (`generate weft`, `docs/layers/translation.md` § 11), carries `source: binding`; no other
+  (`generate weft`, `docs/layers/translation.md` § 11), and of a scope's tolerations a binding's
+  `scope_tolerations: admission` leaves to the cluster (`generate kubernetes`,
+  `docs/layers/infrastructure.md` § Node pools), carries `source: binding`; no other
   entry carries `source`. A translate step lists each object of its source once. An object
   whose name the translator wrote under a label (a unit or part name that is no RFC 1123
   label, a Kubernetes workload or Secret name, `docs/layers/translation.md`) has that one

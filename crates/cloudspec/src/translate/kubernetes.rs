@@ -42,7 +42,10 @@
 //!   no pool declares a loss naming it, refused as `pool_undeclared` under `--strict-pools`), the
 //!   pool of the first `--node-group-label` in the order given whose value a pool declares
 //!   (`story:translate-strict-pools`), any other node label (a provider's node group) a loss; its
-//!   tolerations as `tolerations`;
+//!   tolerations as `tolerations`, but a toleration every workload of the namespace carries as
+//!   the scope's `tolerations` (`story:scope-tolerations`); under `--scope-tolerations admission`
+//!   the scope's tolerations are those of the scope of that name in `--pools` instead, and each
+//!   workload keeps its pods' own;
 //!   `hostNetwork: true` as `network: host`, the binding grant it needs listed once in the
 //!   coverage (`binding: grants.host_network`, with loss: no binding is written);
 //!   `automountServiceAccountToken: true` (on the pod, else on its ServiceAccount) as a need on
@@ -125,12 +128,15 @@ pub const REFUSALS: [&str; 9] = [
 /// What the command line adds to a run: the namespace of an object that names none (`default`
 /// when not given), the node labels whose value is a pool (`--node-group-label`), and the node
 /// pools of `--pools <architecture>` as (label value, pool name) (`story:pool-label-value`), and
-/// whether a value no pool declares is refused (`--strict-pools`, `story:translate-strict-pools`).
+/// whether a value no pool declares is refused (`--strict-pools`, `story:translate-strict-pools`),
+/// and under `--scope-tolerations admission` the tolerations of each scope of that architecture,
+/// by scope name (`story:scope-tolerations`).
 pub struct Options {
     pub namespace: String,
     pub node_group_labels: Vec<String>,
     pub pools: Option<Vec<(String, String)>>,
     pub strict_pools: bool,
+    pub site_tolerations: Option<Vec<(String, Vec<Value>)>>,
 }
 
 impl Default for Options {
@@ -140,6 +146,7 @@ impl Default for Options {
             node_group_labels: Vec::new(),
             pools: None,
             strict_pools: false,
+            site_tolerations: None,
         }
     }
 }
@@ -460,6 +467,8 @@ struct Tr<'a> {
     pools: Option<Vec<(String, String)>>,
     /// A pool label value no pool of `--pools` declares is refused (`--strict-pools`).
     strict_pools: bool,
+    /// The tolerations of each scope of `--pools`, under `--scope-tolerations admission`.
+    site_tolerations: Option<Vec<(String, Vec<Value>)>>,
     /// The namespace of the objects that name none.
     namespace: String,
     /// What each Secret a workload names is written as, by namespace and name.
@@ -482,6 +491,7 @@ pub fn translate(
         groups: opts.node_group_labels.clone(),
         pools: opts.pools.clone(),
         strict_pools: opts.strict_pools,
+        site_tolerations: opts.site_tolerations.clone(),
         namespace: opts.namespace.clone(),
         step: Step::new(STEP, FORMAT, digest),
         taken: BTreeMap::new(),
@@ -2889,6 +2899,103 @@ impl<'a> Tr<'a> {
         (!out.is_empty()).then_some(out)
     }
 
+    /// The tolerations of each scope (`story:scope-tolerations`), said on the namespace's one
+    /// entry. Under `--scope-tolerations admission` they are those of the scope of that name in
+    /// `--pools`, and each workload keeps its pods' own. Else a toleration every workload of the
+    /// namespace carries is the scope's: each workload keeps the rest, and the coverage entry of
+    /// each pod toleration names where it went.
+    fn scope_tolerations(&mut self) -> BTreeMap<String, Vec<Value>> {
+        let mut out = BTreeMap::new();
+        let names: Vec<String> = self.scopes.iter().map(|(sn, _)| sn.clone()).collect();
+        for sn in names {
+            let id = self
+                .taken
+                .get(&sn)
+                .cloned()
+                .unwrap_or_else(|| format!("namespace {sn}"));
+            let to = format!("parts.{sn}.tolerations");
+            if let Some(site) = &self.site_tolerations {
+                let Some((_, given)) = site.iter().find(|(n, _)| *n == sn) else {
+                    continue;
+                };
+                let given = given.clone();
+                self.step.mapped_also(
+                    &id,
+                    &to,
+                    &format!("the scope's tolerations, {}, are those of scope {sn} of --pools (--scope-tolerations admission): the cluster adds them to each pod of the namespace at admission, so no pod carries them; each workload keeps its pods' own", given.len()),
+                );
+                out.insert(sn, given);
+                continue;
+            }
+            let ws: Vec<usize> = (0..self.workloads.len())
+                .filter(|&i| self.workloads[i].ns == sn)
+                .collect();
+            let lists: Vec<Vec<Value>> = ws
+                .iter()
+                .map(|&i| seq(self.workloads[i].m.get("tolerations")).to_vec())
+                .collect();
+            let Some(first) = lists.first() else {
+                continue;
+            };
+            let mut common: Vec<Value> = Vec::new();
+            for t in first {
+                if lists.iter().all(|l| l.contains(t)) && !common.contains(t) {
+                    common.push(t.clone());
+                }
+            }
+            if common.is_empty() {
+                continue;
+            }
+            for &i in &ws {
+                let w = &mut self.workloads[i];
+                let own = seq(w.m.get("tolerations")).to_vec();
+                let mut kept: Vec<Value> = Vec::new();
+                let mut moved: Vec<(String, String, bool)> = Vec::new();
+                for (k, t) in own.iter().enumerate() {
+                    let from = format!("parts.{}.tolerations[{k}]", w.part);
+                    match common.iter().position(|c| c == t) {
+                        Some(c) => moved.push((from, format!("{to}[{c}]"), true)),
+                        None => {
+                            moved.push((
+                                from,
+                                format!("parts.{}.tolerations[{}]", w.part, kept.len()),
+                                false,
+                            ));
+                            kept.push(t.clone());
+                        }
+                    }
+                }
+                for e in &mut self.step.entries {
+                    let Some((_, new, lifted)) = moved
+                        .iter()
+                        .find(|(old, _, _)| e.to.as_deref() == Some(old))
+                    else {
+                        continue;
+                    };
+                    e.to = Some(new.clone());
+                    if *lifted {
+                        e.note = format!(
+                            "{}; every workload of namespace {sn} carries it: the scope's",
+                            e.note
+                        );
+                    }
+                }
+                if kept.is_empty() {
+                    w.m.shift_remove("tolerations");
+                } else {
+                    w.m.insert(s("tolerations"), list(kept));
+                }
+            }
+            self.step.mapped_also(
+                &id,
+                &to,
+                &format!("every workload of the namespace carries {} toleration(s): the scope's tolerations; each workload keeps the rest", common.len()),
+            );
+            out.insert(sn, common);
+        }
+        out
+    }
+
     fn finish(mut self, name: &str) -> (Value, Step) {
         self.node_addresses();
         for (sn, _) in &self.scopes {
@@ -2939,6 +3046,20 @@ impl<'a> Tr<'a> {
                 }
             }
             parts.insert(s(sn), Value::Mapping(m));
+        }
+        // A scope's tolerations go before its source (`story:scope-tolerations`).
+        for (sn, given) in self.scope_tolerations() {
+            let Some(Value::Mapping(m)) = parts.get_mut(sn.as_str()) else {
+                continue;
+            };
+            let mut out = Mapping::new();
+            for (k, x) in std::mem::take(m) {
+                if k.as_str() == Some("source") {
+                    out.insert(s("tolerations"), list(given.clone()));
+                }
+                out.insert(k, x);
+            }
+            *m = out;
         }
         for w in &mut self.workloads {
             for p in &mut w.ports {

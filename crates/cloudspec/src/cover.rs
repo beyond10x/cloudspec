@@ -14,7 +14,9 @@
 //! An entry of a field the binding gave a part (its `programs`: `parts.<part>.command`,
 //! `parts.<part>.environment.<NAME>`, `parts.<part>.environment_files[<i>]`), and of a contract
 //! need or contract part whose player the binding names (`generate weft`, its
-//! `needs.<contract>.<name>.engine`), carries `source: binding`; no other entry carries one.
+//! `needs.<contract>.<name>.engine`), and of a scope's tolerations the binding leaves to the
+//! cluster's admission (`generate kubernetes`, `scope_tolerations: admission`), carries
+//! `source: binding`; no other entry carries one.
 //! The field is additive within `cloudspec-coverage/1` as well.
 //!
 //! An entry of a name the translation wrote under another one (`translate kubernetes`: a Secret
