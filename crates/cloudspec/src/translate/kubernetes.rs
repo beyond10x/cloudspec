@@ -2919,7 +2919,8 @@ impl<'a> Tr<'a> {
                 .get(sn)
                 .cloned()
                 .unwrap_or_else(|| format!("namespace {sn}"));
-            self.step.mapped(
+            // The pools are said on the namespace's one entry (`story:coverage-rename-one-entry`).
+            self.step.mapped_also(
                 &id,
                 &format!("parts.{sn}.placement.pools"),
                 &format!(

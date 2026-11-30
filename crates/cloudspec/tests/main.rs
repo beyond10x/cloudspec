@@ -20,6 +20,7 @@ mod check;
 mod config;
 mod contract_ports;
 mod contracts;
+mod coverage_objects;
 mod devices;
 mod egress_hosts;
 mod endpoint_hosts;
@@ -130,22 +131,63 @@ fn a_scratch_directory_lies_in_a_directory_of_its_own_test() {
 }
 
 /// Run the `cloudspec` binary. Every directory a `generate kubernetes` run writes is held to
-/// [`assert_apply_order`], so each directory a test generates is.
+/// [`assert_apply_order`], so each directory a test generates is; every coverage report a
+/// `translate` or `generate kubernetes` run writes beside its `--out` is held to
+/// [`assert_one_entry_per_object`].
 fn cloudspec(args: &[&str]) -> Output {
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_cloudspec"))
         .args(args)
         .output()
         .expect("the cloudspec binary runs");
+    let target = args
+        .windows(2)
+        .find(|w| w[0] == "--out")
+        .map(|w| PathBuf::from(w[1]));
     if args.starts_with(&["generate", "kubernetes"]) {
-        let dir = args
-            .windows(2)
-            .find(|w| w[0] == "--out")
-            .map(|w| PathBuf::from(w[1]));
-        if let Some(dir) = dir.filter(|d| d.is_dir()) {
-            assert_apply_order(&dir);
+        if let Some(dir) = target.as_ref().filter(|d| d.is_dir()) {
+            assert_apply_order(dir);
+        }
+    }
+    if args.first() == Some(&"translate") || args.starts_with(&["generate", "kubernetes"]) {
+        let cov = target.map(|t| t.with_extension("coverage.json"));
+        if let Some(text) = cov.as_ref().and_then(|c| std::fs::read(c).ok()) {
+            let cov: Value = serde_json::from_slice(&text).unwrap();
+            assert_one_entry_per_object(&cov, &format!("{args:?}"));
         }
     }
     out
+}
+
+/// The objects a translate step of the coverage report `cov` lists more than once, each with
+/// its step (`story:coverage-rename-one-entry`), and the number of translate steps read.
+fn listed_twice(cov: &Value) -> (Vec<String>, usize) {
+    let mut twice = Vec::new();
+    let mut steps = 0;
+    for s in cov["steps"].as_array().into_iter().flatten() {
+        let step = s["step"].as_str().unwrap_or("");
+        if !step.starts_with("translate ") {
+            continue;
+        }
+        steps += 1;
+        let mut seen = std::collections::BTreeSet::new();
+        for e in s["entries"].as_array().into_iter().flatten() {
+            let object = e["object"].as_str().unwrap_or("");
+            if !seen.insert(object) {
+                twice.push(format!("{step}: {object}"));
+            }
+        }
+    }
+    (twice, steps)
+}
+
+/// A translator lists each source object of its step once: a name it lowered is the `renamed`
+/// field of that object's entry, never an entry of its own.
+fn assert_one_entry_per_object(cov: &Value, what: &str) {
+    let (twice, _) = listed_twice(cov);
+    assert!(
+        twice.is_empty(),
+        "{what}: an object listed twice in one translate step: {twice:#?}"
+    );
 }
 
 /// `story:manifests-apply-order`: `kubectl apply -f <dir>` reads the files in byte order, so each

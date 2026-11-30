@@ -68,7 +68,7 @@ and `cloudspec simulate` once it runs ESS, run the same specification.
 | `Members`, `Sessions` | the views of both, each with its `state` (§ Reading the pool) |
 | `Capacity` | one row per model over its `Active` members, with the usable figures (§ Reading the pool) |
 | `PendingSessions` | the Pending sessions only, `session_id` and `model`: the view of the pool's level step |
-| `MemberDelivery`, `DeliverMemberSecret` | the operator names the part of the platform a member's secret is granted to: `grantee` (its workload identity), `delivery` (`File` or `EnvVar`), `target` and `grant_id`, the identity of the grant the platform writes (§ A member's secret) |
+| `MemberDelivery`, `DeliverMemberSecret` | the operator names the part of the platform a member's secret is granted to: `grantee` (its workload identity), `delivery` (`File` or `EnvVar`), `target` and `grant_id`, the identity of the grant the platform writes; the record names the key it grants, `key`, always `value` (§ A member's secret) |
 | `MemberDeliveries`, `UngrantedDeliveries`, `RetiredGrants` | every such record; the records the grant step works on; the records whose member is `Retired` and whose grant is still `Active`, which the revoke step works on |
 
 `BindSession` picks the member with an ordered related head inside the command, among the
@@ -131,13 +131,16 @@ platform does:
 
 - The operator sends `DeliverMemberSecret {delivery_id, grant_id, member_id, secret, grantee,
   delivery, target}` once per member and part: the part that holds the pool's sessions, how it
-  takes a secret and where. The target is derived from the member id: as a file
+  takes a secret and where; the record names the key `value`, the one key the grant delivers. The
+  target is derived from the member id: as a file
   `/etc/credential-pool/members/<member id>`, as a variable `CREDENTIAL_` and the 32 hex digits
   of the member id upper-case, without `-`. It is refused, by name, for a target the grant would
   not admit, a member never added (`NoSuchMember`) or `Retired`, a secret that is not the member's
   (`SecretNotMembers`), a secret that is not an active Platform secret of the platform's scope
   (`secret-not-platform`, `cloud.secrets.NotPlatformSecret`), a part that no defined workload of
-  that scope is (`grantee-not-platform-part`), a part or grant identity named already
+  that scope is (`grantee-not-platform-part`), a secret whose latest version holds no key `value`
+  (`key-not-in-latest`, `cloud.secrets.KeyNotInVersion`, as the grant refuses it), a part or
+  grant identity named already
   (`DeliveryTaken`), and a target another record or an active grant of the part delivers to
   (`cloud.secrets.TargetTaken`).
 - A level step of component `credential-pool` runs `cloud.secrets.GrantPlatformSecret` as

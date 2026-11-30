@@ -145,7 +145,8 @@ that of the object. Two workloads of one name that is a label already (in two na
 
 `translate agenticspec` lowers each unit and part name of a bundle by the same rule (one function,
 `crates/cloudspec/src/config.rs` `label_of`): every reference follows the label, the source's
-coverage entry maps with loss with `renamed` (kind `unit`, `part` or `binding`), and two names of
+one coverage entry maps with loss with `renamed` (kind `unit`, `part` or `binding`), its note
+what the source became and then the rename, and two names of
 one label, one of them renamed, are refused by name (`part_name_collision`). Fixture:
 `fixtures/agenticspec/part-names` (a part `agent_callers`, written as `agent-callers`), goldens
 `fixtures/cloudspec/part-names` and `fixtures/kubernetes/part-names`.

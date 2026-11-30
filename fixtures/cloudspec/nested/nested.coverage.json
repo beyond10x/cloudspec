@@ -9,7 +9,7 @@
         "digest": "sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
       },
       "counts": {
-        "mapped": 57,
+        "mapped": 54,
         "mapped_with_loss": 4,
         "refused": 0
       },
@@ -122,9 +122,14 @@
         },
         {
           "object": "units.catalog.index",
-          "status": "mapped",
+          "status": "mapped_with_loss",
           "to": "parts.catalog-index",
-          "note": "a unit of kind service: a workload of kind service"
+          "note": "a unit of kind service: a workload of kind service; the unit name catalog.index is no RFC 1123 label (part_name_form): written as catalog-index (lower case, `_` and `.` to `-`), and every reference to it follows",
+          "renamed": {
+            "kind": "unit",
+            "original": "catalog.index",
+            "label": "catalog-index"
+          }
         },
         {
           "object": "units.catalog.index.code.runtime",
@@ -175,9 +180,14 @@
         },
         {
           "object": "units.catalog.store",
-          "status": "mapped",
+          "status": "mapped_with_loss",
           "to": "parts.catalog-store",
-          "note": "a unit of kind service: a workload of kind service"
+          "note": "a unit of kind service: a workload of kind service; the unit name catalog.store is no RFC 1123 label (part_name_form): written as catalog-store (lower case, `_` and `.` to `-`), and every reference to it follows",
+          "renamed": {
+            "kind": "unit",
+            "original": "catalog.store",
+            "label": "catalog-store"
+          }
         },
         {
           "object": "units.catalog.store.code.runtime",
@@ -227,10 +237,15 @@
         },
         {
           "object": "nested.sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4.document.parts.source",
-          "status": "mapped",
+          "status": "mapped_with_loss",
           "to": "parts.catalog-source",
-          "note": "an external dependency: never deployed, keeps the block of its source as its kind",
-          "placement": "kept"
+          "note": "an external dependency: never deployed, keeps the block of its source as its kind; the part name catalog.source is no RFC 1123 label (part_name_form): written as catalog-source (lower case, `_` and `.` to `-`), and every reference to it follows",
+          "placement": "kept",
+          "renamed": {
+            "kind": "part",
+            "original": "catalog.source",
+            "label": "catalog-source"
+          }
         },
         {
           "object": "external[1]",
@@ -346,40 +361,6 @@
           "object": "agents",
           "status": "mapped",
           "note": "none declared"
-        },
-        {
-          "object": "units.catalog.index",
-          "status": "mapped_with_loss",
-          "to": "parts.catalog-index",
-          "note": "the unit name catalog.index is no RFC 1123 label (part_name_form): written as catalog-index (lower case, `_` and `.` to `-`), and every reference to it follows",
-          "renamed": {
-            "kind": "unit",
-            "original": "catalog.index",
-            "label": "catalog-index"
-          }
-        },
-        {
-          "object": "nested.sha256:da7c322fc5cde5ca865c9b3e65cb58c833b600ac70109e000704ebc4d53af5e4.document.parts.source",
-          "status": "mapped_with_loss",
-          "to": "parts.catalog-source",
-          "note": "the part name catalog.source is no RFC 1123 label (part_name_form): written as catalog-source (lower case, `_` and `.` to `-`), and every reference to it follows",
-          "placement": "kept",
-          "renamed": {
-            "kind": "part",
-            "original": "catalog.source",
-            "label": "catalog-source"
-          }
-        },
-        {
-          "object": "units.catalog.store",
-          "status": "mapped_with_loss",
-          "to": "parts.catalog-store",
-          "note": "the unit name catalog.store is no RFC 1123 label (part_name_form): written as catalog-store (lower case, `_` and `.` to `-`), and every reference to it follows",
-          "renamed": {
-            "kind": "unit",
-            "original": "catalog.store",
-            "label": "catalog-store"
-          }
         }
       ]
     }

@@ -4,8 +4,8 @@
   drift (`epic:translation`, `epic:ingestion`). A translator keeps every contract need, its
   constraints and its floor unchanged.
 - A name of a source the format does not admit is written under a name derived from it, the
-  same every time, and the coverage entry of that object maps with loss and carries `renamed:
-  {kind, original, label}`. Two names that would give one derived name are refused by name. A
+  same every time, and the one coverage entry of that object maps with loss and carries `renamed:
+  {kind, original, label}` ([Layout](layout.md)). Two names that would give one derived name are refused by name. A
   refused object is left out and the rest is written; only a result the check refuses as a whole
   writes nothing. Such mappings today, of rendered Kubernetes manifests: a Secret name
   ([Secret names](kubernetes-manifests.md#secret-names)) and a workload name, written as its
@@ -157,7 +157,8 @@ format `cloudspec-weft-submission/1`:
   granted to. A variable of a process from a secret, `<NAME>: {secret: <name>, key?: <key>}`,
   maps to a grant of the secret to its part (`cloud.secrets.SecretGrant`, layer 6): the
   submission writes it on the part in `architecture` as one entry of `grants`, `{secret:
-  <name>, mode: EnvVar, target: <NAME>, pin: Latest}`, and takes the variable out of the
+  <name>, key: <key>, mode: EnvVar, target: <NAME>, pin: Latest}`, the key the variable names
+  or else its name (`cloud.secrets.SecretGrant.key`), and takes the variable out of the
   part's `environment` (dropped when nothing is left), since weft passes each value of
   `environment` on as its text. The secret is named by its name, a DNS label
   (`cloud.secrets.SecretName`): one that is not is refused by the architecture check that runs
@@ -167,9 +168,9 @@ format `cloudspec-weft-submission/1`:
   and removes it when the process ends (`docs/layers/hosts.md` § Programs). The coverage entry
   `parts.<part>.environment.<NAME>` maps to `cloud.secrets.SecretGrant mode EnvVar` and names
   the secret and the grant's place, `grants[<i>]`. A variable that names a `key` maps with
-  loss: weft's secret holds one value, which the grant delivers whole, where the block grants
-  one key of a secret to one variable or file (`cloud.secrets.SecretGrant.key`). A variable of
-  a service or an agent from a secret stays refused (`weft_secret_variable_unsupported`), and
+  loss: the grant names the key, but weft's secret holds one value, which it delivers whole,
+  where the block grants one key of a secret to one variable or file. A variable of a service
+  or an agent from a secret stays refused (`weft_secret_variable_unsupported`), and
   so do an entry of `secrets` (`weft_secret_keys_unsupported`) and a secret file
   (`weft_secret_file_unsupported`); a process with either is refused as a part, below.
   `fixtures/weft/model-gateway-host-secrets.yaml`, the host gateway with the credential of each

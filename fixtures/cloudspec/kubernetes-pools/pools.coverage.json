@@ -9,7 +9,7 @@
         "digest": "sha256:71fcd613ea3527748f0c89933c42c49851b5707ac6076e5c9525e3375db30067"
       },
       "counts": {
-        "mapped": 30,
+        "mapped": 29,
         "mapped_with_loss": 3,
         "refused": 0
       },
@@ -58,7 +58,7 @@
           "object": "Namespace shop",
           "status": "mapped",
           "to": "parts.shop",
-          "note": "a namespace: one scope"
+          "note": "a namespace: one scope; every workload of the namespace runs on a pool its node affinity names: the scope allows those pools, general, fast, in the order its workloads first name them, the first its default; each workload keeps its node.pool"
         },
         {
           "object": "Namespace batch",
@@ -189,12 +189,6 @@
           "object": "Deployment batch/mixed: automountServiceAccountToken",
           "status": "mapped",
           "note": "the pod mounts no cluster API token: no need on cluster_api"
-        },
-        {
-          "object": "Namespace shop",
-          "status": "mapped",
-          "to": "parts.shop.placement.pools",
-          "note": "every workload of the namespace runs on a pool its node affinity names: the scope allows those pools, general, fast, in the order its workloads first name them, the first its default; each workload keeps its node.pool"
         }
       ]
     }
