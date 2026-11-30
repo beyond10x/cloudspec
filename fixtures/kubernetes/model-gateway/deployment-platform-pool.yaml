@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pool
+  namespace: platform
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: pool
+  annotations:
+    cloudspec/part: pool
+    cloudspec/source-format: cloudspec-architecture/2
+    cloudspec/source-digest: sha256:09bea24fb3ce5e0278d2edef124e1fa7c04d07a40e3f5dda11b0a7eecb79a947
+    cloudspec/source-path: parts.pool
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pool
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: pool
+      annotations:
+        cloudspec/part: pool
+        cloudspec/source-format: cloudspec-architecture/2
+        cloudspec/source-digest: sha256:09bea24fb3ce5e0278d2edef124e1fa7c04d07a40e3f5dda11b0a7eecb79a947
+        cloudspec/source-path: parts.pool
+        cloudspec/ess-repository: https://git.example/example/specification.git
+        cloudspec/ess-ref: 0123456789abcdef0123456789abcdef01234567
+        cloudspec/ess-path: blocks
+        cloudspec/ess-domain: credentials
+        cloudspec/system-files-image: registry.example/credentials-system@sha256:00000000000000000000000000000000000000000000000000000000000000f1
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: pool
+        image: registry.example/ess-runtime@sha256:00000000000000000000000000000000000000000000000000000000000000e5
+        ports:
+        - containerPort: 8080
+        env:
+        - name: CLOUDSPEC_ESS_SYSTEM_DIR
+          value: /etc/cloudspec/ess-system
+        - name: CLOUDSPEC_ESS_DOMAIN
+          value: credentials
+        - name: CLOUDSPEC_ESS_PORT
+          value: '8080'
+        - name: CLOUDSPEC_ESS_CALLER_HEADER
+          value: X-Example-Caller
+        - name: CLOUDSPEC_ESS_SECRET_HEADER
+          value: X-Example-Secret
+        - name: CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: pool-trusted-caller
+              key: token
+        livenessProbe:
+          httpGet:
+            path: /livez
+            port: 8080
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 8080
+        volumeMounts:
+        - name: ess-system
+          mountPath: /etc/cloudspec/ess-system
+          readOnly: true
+      volumes:
+      - name: ess-system
+        image:
+          reference: registry.example/credentials-system@sha256:00000000000000000000000000000000000000000000000000000000000000f1

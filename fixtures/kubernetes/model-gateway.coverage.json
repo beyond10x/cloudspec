@@ -1,0 +1,343 @@
+{
+  "format": "cloudspec-coverage/1",
+  "steps": [
+    {
+      "step": "generate kubernetes",
+      "status": "mapped_with_loss",
+      "source": {
+        "format": "cloudspec-architecture/2",
+        "digest": "sha256:09bea24fb3ce5e0278d2edef124e1fa7c04d07a40e3f5dda11b0a7eecb79a947"
+      },
+      "counts": {
+        "mapped": 49,
+        "mapped_with_loss": 8,
+        "refused": 0
+      },
+      "entries": [
+        {
+          "object": "image_pull",
+          "status": "mapped",
+          "note": "not declared (no --image-pull, no target.images): no imagePullPolicy written"
+        },
+        {
+          "object": "binding.ess_runtime.pool",
+          "status": "mapped",
+          "note": "the runtime of the ess_system part pool"
+        },
+        {
+          "object": "binding.devices.gpu",
+          "status": "mapped",
+          "note": "the resource of gpu devices, for local-models"
+        },
+        {
+          "object": "parts.platform",
+          "status": "mapped",
+          "to": "Namespace platform",
+          "note": "one namespace per scope"
+        },
+        {
+          "object": "parts.gateway.provides[0]",
+          "status": "mapped",
+          "note": "provides model_endpoint/1 on port models: served by the objects of part gateway; no object of its own"
+        },
+        {
+          "object": "parts.gateway.ports[1]",
+          "status": "mapped",
+          "to": "env[POOL_ADDRESS]",
+          "note": "POOL_ADDRESS=pool.platform.svc:8080: the address of pool.sessions on the network of the architecture"
+        },
+        {
+          "object": "parts.gateway.ports[2]",
+          "status": "mapped_with_loss",
+          "note": "out port hosted of gateway: no HOSTED_ADDRESS: provider has no reach: no address to give"
+        },
+        {
+          "object": "parts.gateway.ports[3]",
+          "status": "mapped",
+          "to": "env[LOCAL_ADDRESS]",
+          "note": "LOCAL_ADDRESS=local-models.platform.svc:8080: the address of local-models.models on the network of the architecture"
+        },
+        {
+          "object": "parts.gateway",
+          "status": "mapped",
+          "to": "Deployment platform/gateway",
+          "note": "a service"
+        },
+        {
+          "object": "parts.gateway.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.gateway.image",
+          "status": "mapped_with_loss",
+          "to": "containers[0].image",
+          "note": "local images: name:tag, the binding's local image (local_images.gateway), the tag from the image reference; no digest pins its bytes"
+        },
+        {
+          "object": "binding.local_images.gateway",
+          "status": "mapped",
+          "to": "Deployment platform/gateway containers[0].imagePullPolicy",
+          "note": "Never: the binding's local image of gateway is never pulled; on this container alone, every other container keeps the pod-wide policy, no field written (image_pull)"
+        },
+        {
+          "object": "parts.gateway.ports[0]",
+          "status": "mapped",
+          "to": "containerPort 8080",
+          "note": "contract in port models (session, model_endpoint/1): address gateway.platform.svc:8080 on the network of the architecture"
+        },
+        {
+          "object": "parts.gateway.ports",
+          "status": "mapped",
+          "to": "containerPort and Service gateway",
+          "note": ""
+        },
+        {
+          "object": "parts.gateway.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.gateway.secrets",
+          "status": "mapped",
+          "to": "envFrom[].secretRef",
+          "note": "by name, never a value"
+        },
+        {
+          "object": "parts.gateway.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.gateway.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.local-models.provides[0]",
+          "status": "mapped",
+          "note": "provides model_endpoint/1 on port models: served by the objects of part local-models; no object of its own"
+        },
+        {
+          "object": "parts.local-models",
+          "status": "mapped",
+          "to": "Deployment platform/local-models",
+          "note": "a service"
+        },
+        {
+          "object": "parts.local-models.isolation",
+          "status": "mapped",
+          "note": "needs none; a pod's container gives container"
+        },
+        {
+          "object": "parts.local-models.image",
+          "status": "mapped_with_loss",
+          "to": "containers[0].image",
+          "note": "local images: name:tag, the binding's local image (local_images.local-models), the tag from the image reference; no digest pins its bytes"
+        },
+        {
+          "object": "binding.local_images.local-models",
+          "status": "mapped",
+          "to": "Deployment platform/local-models containers[0].imagePullPolicy",
+          "note": "Never: the binding's local image of local-models is never pulled; on this container alone, every other container keeps the pod-wide policy, no field written (image_pull)"
+        },
+        {
+          "object": "parts.local-models.ports[0]",
+          "status": "mapped",
+          "to": "containerPort 8080",
+          "note": "contract in port models (session, model_endpoint/1): address local-models.platform.svc:8080 on the network of the architecture"
+        },
+        {
+          "object": "parts.local-models.ports",
+          "status": "mapped",
+          "to": "containerPort and Service local-models",
+          "note": ""
+        },
+        {
+          "object": "parts.local-models.devices[0]",
+          "status": "mapped",
+          "to": "resources.limits.example.com/gpu",
+          "note": "1 gpu device(s), the resource the binding names (devices.gpu.resource)"
+        },
+        {
+          "object": "parts.local-models.devices[0].optional",
+          "status": "mapped_with_loss",
+          "note": "an optional device: a pod spec has no optional resource, so the pod waits for a node with the device"
+        },
+        {
+          "object": "parts.local-models.claims",
+          "status": "mapped",
+          "to": "resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.local-models.secrets",
+          "status": "mapped",
+          "note": "none declared; no secret reference written"
+        },
+        {
+          "object": "parts.local-models.egress",
+          "status": "mapped",
+          "note": "none declared; no egress annotation written"
+        },
+        {
+          "object": "parts.local-models.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.pool.provides[0]",
+          "status": "mapped",
+          "note": "provides credential_pool/1 on port sessions: served by the objects of part pool; no object of its own"
+        },
+        {
+          "object": "parts.pool.ports[0]",
+          "status": "mapped",
+          "to": "containerPort 8080",
+          "note": "contract in port sessions (credential_pool/1): address pool.platform.svc:8080 on the network of the architecture, served by the runtime (binding.ess_runtime.pool.port)"
+        },
+        {
+          "object": "parts.pool.image",
+          "status": "mapped",
+          "to": "containers[0].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.pool.secrets[0]",
+          "status": "mapped",
+          "to": "env[CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN].valueFrom.secretKeyRef",
+          "note": "the trusted-caller Secret the binding names (binding.ess_runtime.pool.trusted_caller), its key token alone; no envFrom, so no other key of it reaches the runtime; by name, never a value; the cluster must hold Secret platform/pool-trusted-caller (key token) before the roll"
+        },
+        {
+          "object": "parts.pool.ports[1]",
+          "status": "mapped",
+          "to": "containers[0] (image, livenessProbe, readinessProbe)",
+          "note": "the runtime of its need on ess_runtime: the image binding.ess_runtime.pool.image by digest, serving the system on port 8080 (binding.ess_runtime.pool.port); livenessProbe GET /livez and readinessProbe GET /readyz on that port, the paths the ess_runtime contract states (probes), which need no caller"
+        },
+        {
+          "object": "binding.ess_runtime.pool.trusted_caller",
+          "status": "mapped",
+          "to": "env CLOUDSPEC_ESS_CALLER_HEADER, CLOUDSPEC_ESS_SECRET_HEADER, CLOUDSPEC_ESS_TRUSTED_CALLER_TOKEN",
+          "note": "the runtime accepts a call only with the header X-Example-Caller holding the caller as one JSON object {\"actor\": <qualified actor>, \"caller\"?: {<attribute>: <value>}} and the header X-Example-Secret holding the value of Secret platform/pool-trusted-caller (key token), referenced by name, never a value, in the form the ess_runtime contract states (trusted_caller); any other call is refused (403) and writes nothing; its probes need no caller; these manifests contain no proxy: whatever fronts the runtime must strip client-sent copies of both headers from every request and set them itself"
+        },
+        {
+          "object": "parts.pool.package",
+          "status": "mapped_with_loss",
+          "to": "volumes.ess-system (image)",
+          "note": "system files artifact: the image registry.example/credentials-system@sha256:00000000000000000000000000000000000000000000000000000000000000f1 by digest (binding.ess_runtime.pool.files.image), mounted read-only as an image volume at /etc/cloudspec/ess-system; an image volume needs Kubernetes 1.33 or later with the feature gate ImageVolume on, and a container runtime that mounts images; the package (https://git.example/example/specification.git at 0123456789abcdef0123456789abcdef01234567, path blocks) is provenance in the pod template's annotations: cloudspec does not fetch it nor check that the files are its own"
+        },
+        {
+          "object": "parts.pool.ports",
+          "status": "mapped",
+          "to": "containerPort 8080 and Service pool",
+          "note": "every in port (sessions) is served by the runtime on port 8080 (binding.ess_runtime.pool.port)"
+        },
+        {
+          "object": "parts.pool.needs",
+          "status": "mapped",
+          "to": "automountServiceAccountToken: false",
+          "note": "cluster API token not mounted: the part declares no cluster_api need"
+        },
+        {
+          "object": "parts.pool",
+          "status": "mapped",
+          "to": "Deployment platform/pool",
+          "note": "an ess_system: the runtime the binding gives (binding.ess_runtime.pool) runs the domain credentials from its system files, its replicas as a service's"
+        },
+        {
+          "object": "parts.provider",
+          "status": "mapped",
+          "note": "an external dependency: never deployed, no object written"
+        },
+        {
+          "object": "parts.client",
+          "status": "mapped_with_loss",
+          "note": "an actor outside the cluster has no Kubernetes form"
+        },
+        {
+          "object": "links[0]",
+          "status": "mapped",
+          "to": "Service gateway",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[1]",
+          "status": "mapped",
+          "to": "Service pool",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "links[2]",
+          "status": "mapped_with_loss",
+          "note": "the target serves no port: no Service, the link has no Kubernetes form"
+        },
+        {
+          "object": "links[3]",
+          "status": "mapped",
+          "to": "Service local-models",
+          "note": "reaches the target's served ports"
+        },
+        {
+          "object": "border.gateway",
+          "status": "mapped",
+          "to": "Service gateway",
+          "note": ""
+        },
+        {
+          "object": "network_policy",
+          "status": "mapped",
+          "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
+        },
+        {
+          "object": "parts.platform.network",
+          "status": "mapped",
+          "to": "NetworkPolicy platform/default-deny",
+          "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
+        },
+        {
+          "object": "parts.gateway.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy platform/allow-gateway ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8080"
+        },
+        {
+          "object": "parts.local-models.ports[0]",
+          "status": "mapped",
+          "note": "contract in port on TCP port 8080: open only to the peers of its links (default deny), never to any source; the part is not on the border"
+        },
+        {
+          "object": "links[0].network",
+          "status": "mapped",
+          "to": "NetworkPolicy platform/allow-gateway ingress[0]",
+          "note": "from outside the cluster: allowed by the target's declared ingress"
+        },
+        {
+          "object": "links[1].network",
+          "status": "mapped",
+          "to": "NetworkPolicy platform/allow-pool ingress[0], NetworkPolicy platform/allow-gateway egress[0]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "links[3].network",
+          "status": "mapped",
+          "to": "NetworkPolicy platform/allow-local-models ingress[0], NetworkPolicy platform/allow-gateway egress[1]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "links[2].network",
+          "status": "mapped_with_loss",
+          "note": "destination has no address: no rule written"
+        },
+        {
+          "object": "parts.gateway.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy platform/allow-gateway egress[2]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
+        }
+      ]
+    }
+  ]
+}

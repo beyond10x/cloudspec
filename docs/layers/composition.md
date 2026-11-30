@@ -177,6 +177,11 @@ Service in the namespace of its scope:
   coverage entry `links[<i>].network`; `check kubernetes --declared` holds it as declared. A link
   that names no out port keeps its form: an egress entry of the source decides.
 
+`architectures/model-gateway.yaml` with the binding `fixtures/ess/model-gateway.binding.yaml`
+gives the gateway `POOL_ADDRESS=pool.platform.svc:8080` (the port the pool's runtime serves) and
+`LOCAL_ADDRESS=local-models.platform.svc:8080`; its hosted provider has no reach, so
+`HOSTED_ADDRESS` is lost by name (golden `fixtures/kubernetes/model-gateway`).
+
 `generate weft` serves no contract port yet and refuses each by name, `weft_network_unsupported`
 ([§ 11](translation.md#11-weft-submission)), named with what it would be on the formation's
 network, the host being the part's internal name: an in port with its address `<part>:<n>`, or

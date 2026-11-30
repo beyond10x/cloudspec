@@ -1,0 +1,16 @@
+binding: model-gateway-example
+architecture: model-gateway
+ess_runtime:
+  pool:
+    image: registry.example/ess-runtime@sha256:00000000000000000000000000000000000000000000000000000000000000e5
+    port: 8080
+    files: {image: registry.example/credentials-system@sha256:00000000000000000000000000000000000000000000000000000000000000f1}
+    trusted_caller: {caller_header: X-Example-Caller, secret_header: X-Example-Secret, secret: pool-trusted-caller}
+local_images:
+  gateway: gateway:dev
+  local-models: local-models:dev
+sessions:
+- {part: gateway, port: models, transport: http}
+- {part: local-models, port: models, transport: http}
+devices:
+  gpu: {resource: example.com/gpu}
