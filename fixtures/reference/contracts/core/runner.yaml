@@ -16,3 +16,18 @@ trusted_caller:
   secret: The secret header holds the shared key of the runner and its gateway.
   refusal: {status: 401, summary: A call without both headers is refused and changes nothing.}
   proxy: The gateway in front of the runner strips both headers from each client request and sets them itself.
+events:
+  request: The runner POSTs each event of a finished job to the URL of its consumer.
+  body:
+    members: [job, status]
+    form: >-
+      The body is one JSON object with job and status, for example
+      {"job": "j-1", "status": "done"}.
+  success: Any 2xx status is success.
+  retry: A failed delivery is retried until it succeeds, in order.
+  delivery: At least once.
+  state: Delivery needs the runner's state to be durable.
+state:
+  directory: Given a state directory, the runner keeps its jobs there across a restart.
+  one_runtime: One runner per directory; a second one started on it is refused.
+  components: Which jobs are durable is the runner's configuration.

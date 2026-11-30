@@ -13,8 +13,9 @@
 //! entry: its domain and file, its summary, the kinds an architecture names it by with the fields
 //! of each, its entities with fields and types, lifecycle states and moves, its commands with the
 //! actors that may run them and their outcomes, its events, its types and its views. Each contract
-//! gets its operations, guarantees and KPIs, and the probes and the trusted caller it states, if
-//! any. A kind whose block is neither a domain of the IR nor a contract, and a domain whose file
+//! gets every field its document declares: its format, operations, refusals, guarantees and KPIs,
+//! and the probes, the trusted caller, the event delivery and the durable state it states, if any.
+//! A kind whose block is neither a domain of the IR nor a contract, and a domain whose file
 //! lies in no numbered directory, are refused by name: the reference then does not exist rather
 //! than miss a block.
 
@@ -49,15 +50,23 @@ struct Contract {
     name: String,
     pack: String,
     version: String,
+    /// The document's `format`.
+    format: String,
     summary: String,
     /// `[{name, summary, refusals, events}]`, or the ESS domain that declares the operations.
     operations: Vec<(String, String, Vec<String>, Vec<String>)>,
     domain: Option<String>,
+    /// The top-level `refusals`, in the document's order.
+    refusals: Vec<String>,
     guarantees: Vec<(String, Vec<String>)>,
     kpis: Vec<[String; 4]>,
     /// `(check, path)`, in the document's order.
     probes: Vec<(String, String)>,
     trusted_caller: Option<TrustedCaller>,
+    /// The event delivery, `(field, what)` in the document's order, `what` as Markdown.
+    events: Vec<(String, String)>,
+    /// The durable state, `(field, what)` in the document's order.
+    state: Vec<(String, String)>,
 }
 
 /// The `trusted_caller` of a contract document, as its form states it.
@@ -686,6 +695,24 @@ fn contracts(dir: &Path, refusals: &mut Vec<String>) -> Result<Vec<Contract>, St
                 proxy: s(t, "proxy"),
             }
         });
+        let events = crate::yaml::entries(doc.get("events"))
+            .into_iter()
+            .map(|(k, v)| {
+                let what = match k {
+                    "body" => format!(
+                        "members {}. {}",
+                        codes(names(v.get("members"))),
+                        self::text(&s(v, "form"))
+                    ),
+                    _ => self::text(v.as_str().unwrap_or_default()),
+                };
+                (k.to_owned(), what)
+            })
+            .collect();
+        let state = crate::yaml::entries(doc.get("state"))
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), self::text(v.as_str().unwrap_or_default())))
+            .collect();
         out.push(Contract {
             name: s(&doc, "contract"),
             pack: file
@@ -698,13 +725,17 @@ fn contracts(dir: &Path, refusals: &mut Vec<String>) -> Result<Vec<Contract>, St
                 .get("version")
                 .and_then(crate::yaml::text)
                 .unwrap_or_default(),
+            format: s(&doc, "format"),
             summary: s(&doc, "summary"),
             operations,
             domain,
+            refusals: names(doc.get("refusals")),
             guarantees,
             kpis,
             probes,
             trusted_caller,
+            events,
+            state,
         });
     }
     Ok(out)
@@ -897,8 +928,8 @@ fn index(layers: &[Layer], sheets: &[Vec<Sheet>], homes: &BTreeMap<String, Vec<K
     out.push_str(
         "Each block with the kinds a part of an architecture names it by, its entities with their \
          fields and lifecycles, its commands with the actors that may run them and their outcomes, its events, types and views; each \
-         contract with its operations, guarantees and KPIs, and the probes and trusted caller it \
-         states. `task site` writes them with \
+         contract with every field of its document: its operations, refusals, guarantees and KPIs, \
+         and the probes, trusted caller, event delivery and durable state it states. `task site` writes them with \
          `cloudspec reference` from the output of `ess specify compile`, the contract documents \
          and `crates/cloudspec/format/format.json`, so they never disagree with `blocks/`.\n\n",
     );
@@ -1181,9 +1212,10 @@ impl Page<'_> {
         let _ = writeln!(out, "## `{}`\n", c.name);
         let _ = writeln!(
             out,
-            "Pack `{}`, version {}, {}.\n\n{}\n",
+            "Pack `{}`, version {}, written as {} in {}.\n\n{}\n",
             c.pack,
             c.version,
+            code(&c.format),
             self.link(&format!("contracts/{}/{}.yaml", c.pack, c.name)),
             text(&c.summary)
         );
@@ -1212,6 +1244,13 @@ impl Page<'_> {
                 }
                 out.push('\n');
             }
+        }
+        if !c.refusals.is_empty() {
+            let _ = writeln!(
+                out,
+                "### Refusals\n\nThe refusals a player answers by name: {}.\n",
+                codes(&c.refusals)
+            );
         }
         if !c.guarantees.is_empty() {
             out.push_str("### Guarantees\n\n| setting | values, weakest first |\n|---|---|\n");
@@ -1263,6 +1302,26 @@ impl Page<'_> {
                 text(&t.refusal)
             );
             let _ = writeln!(out, "| `proxy` | {} |", text(&t.proxy));
+            out.push('\n');
+        }
+        if !c.events.is_empty() {
+            out.push_str(
+                "### Events\n\nA player delivers the events it publishes by this protocol; the \
+                 binding names the consumers and the events.\n\n| field | what |\n|---|---|\n",
+            );
+            for (field, what) in &c.events {
+                let _ = writeln!(out, "| {} | {what} |", code(field));
+            }
+            out.push('\n');
+        }
+        if !c.state.is_empty() {
+            out.push_str(
+                "### State\n\nA player keeps durable state by this protocol; the binding names \
+                 the state directory.\n\n| field | what |\n|---|---|\n",
+            );
+            for (field, what) in &c.state {
+                let _ = writeln!(out, "| {} | {what} |", code(field));
+            }
             out.push('\n');
         }
     }
