@@ -550,8 +550,9 @@ document as its example, checked alone ([Measured KPIs](layers/measured.md)).
 The row of a rule has the address `#rule-<rule>` on this page.
 
 By family, the first word of a rule's name: [`activation`](#rule-activation_form),
-[`binding`](#rule-binding_unknown_part), [`border`](#rule-border_without_part),
-[`certificate`](#rule-certificate_missing), [`check`](#rule-check_form),
+[`beside`](#rule-beside_target), [`binding`](#rule-binding_unknown_part),
+[`border`](#rule-border_without_part), [`certificate`](#rule-certificate_missing),
+[`check`](#rule-check_form),
 [`container`](#rule-container_cycle), [`contract`](#rule-contract_clone_missing),
 [`data`](#rule-data_protocol), [`deployer`](#rule-deployer_path_without_deployer),
 [`device`](#rule-device_count_invalid), [`endpoint`](#rule-endpoint_host_form),
@@ -578,6 +579,7 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 | rule | refused when | example |
 |---|---|---|
 | <a id="rule-activation_form"></a>`activation_form` | a port that is no unix socket or FIFO, such as a TCP port, asks for socket activation | [activation_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/activation_form.yaml) |
+| <a id="rule-beside_target"></a>`beside_target` | a part names in `beside` no deployed `ess_system` part of its own scope, names a part that is itself beside another, or is external, or names an external part | [beside_target.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/beside_target.yaml) |
 | <a id="rule-binding_unknown_part"></a>`binding_unknown_part` | with `--binding`: the binding names a part the architecture lacks, or a session port the part does not declare | [binding_unknown_part.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/binding_unknown_part.yaml) |
 | <a id="rule-border_without_part"></a>`border_without_part` | a name on the border is no part | [border_without_part.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/border_without_part.yaml) |
 | <a id="rule-certificate_missing"></a>`certificate_missing` | with `--binding`: a public endpoint reaches a `public_channel` port, and neither the endpoint nor the binding names its entry-point certificate | [certificate_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/certificate_missing.yaml) |

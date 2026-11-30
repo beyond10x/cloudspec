@@ -79,8 +79,9 @@ ess_runtime:
 ```
 
 It writes one Deployment of the runtime image, resolved as any container image (§ Image by
-digest), with the part's `replicas`, and a Service on `port` when the part has an in port; a link
-to the part reaches that Service. Its pod holds:
+digest), with the part's `replicas`, and a Service on `port` when the part has an in port (and on
+the ports of a part beside it, § Parts beside the runtime); a link to the part reaches that
+Service. Its pod holds:
 
 - the system files, read-only at `/etc/cloudspec/ess-system`, in one of two forms the coverage
   entry of `parts.<part>.package` names:
@@ -160,3 +161,89 @@ Refused by name, naming the part:
 The goldens `fixtures/kubernetes/ess-directory` and `fixtures/kubernetes/ess-artifact` are
 `architectures/ess-system.yaml` with `fixtures/ess/directory.binding.yaml` and
 `fixtures/ess/artifact.binding.yaml`.
+
+### Parts beside the runtime
+
+A workload of kind `service` may name an `ess_system` part in `beside`: it runs as a further
+container of that part's runtime pod, not in instances of its own. It shares the pod's network,
+so the runtime reaches it on loopback, and it has the replicas and the node of that pod.
+
+```yaml
+parts:
+  relay:
+    kind: service
+    in: ci
+    beside: pool                      # the ess_system part whose pod it runs in
+    image: registry.example/relay@sha256:<64 hex>
+    ports:
+      - {port: 8081, bind: all, name: feed}         # a port of the pool's Service
+      - {port: 8091, bind: loopback, name: inbox}   # inside the pod alone
+```
+
+Why a field of its own: `in` places a part in a scope or a host, and `per` gives a resource one
+copy per instance of a part; neither says that two parts share one pod.
+
+`cloudspec check` refuses `beside_target`, naming the part, when the part is external, or when
+`beside` names no part, an external part, a part that is no deployed `ess_system`, a part that
+is itself beside another, or a part of another scope.
+
+`generate kubernetes` writes the part into the runtime's Deployment as a further container after
+the runtime's own (`containers[1]` for the first), named after the part, with its image (§ Image by digest, the
+digest also in `cloudspec/image-digest.<part>` on the pod template), `args`, `environment`, the
+`envFrom` of its other `secrets`, its `secret_files` and `scratch` (pod volumes named
+`<part>-<volume>`, mounted in its container alone), its resources and its probes. It writes no
+Deployment and no Service of the part's own; the coverage maps `parts.<part>` to
+`Deployment <scope>/<runtime part> containers[<n>]`.
+
+- A port the part serves on every address (`bind: all`, or no bind) is a further port of the
+  runtime part's Service, named `<part>-<port name>` (or `<part>-<port>` without a name); the
+  runtime's own port is then named after the runtime part. It is declared ingress of the runtime's
+  pod, and a link to the part reaches that Service, its rules those of the runtime's pod: the
+  pod has one NetworkPolicy, `allow-<runtime part>`, and the part none of its own.
+- A port bound to loopback gets no container port, no Service port and no rule.
+- The part's `egress` entries are egress rules of `allow-<runtime part>`, after the runtime
+  part's own and before the DNS rule, and its destinations join the runtime part's in the
+  pod template's `egress.cloudspec/destinations`. The `ess_system` part takes `egress` entries
+  as a workload does ([generate kubernetes](../cli.md#generate-kubernetes)).
+- The part's egress, its secrets and its scratch are checked against the runtime's pod by
+  `cloudspec check kubernetes --declared`.
+- What belongs to a pod, not to a container, is the runtime part's: `replicas`, `scale`,
+  `spread`, `node`, `tolerations`, host directories (`volumes`), `network: host` and a
+  `cluster_api` need of the part are each a loss, named.
+- Refused by name: a `shape` other than `service` (`shape_unknown`), an isolation above a
+  container's (`isolation_unmet`), no image (`image_missing`), a unix socket or FIFO port
+  (`socket_no_kubernetes_form`), a UDP range (`port_form`), and a volume `per` or `in` the part
+  (`resource_unmapped`).
+
+The `ess_runtime` contract states event delivery in `events`
+(`contracts/core/ess_runtime.yaml`): the runtime POSTs each published event it is told to deliver,
+one event per request, to one loopback URL; the body is one JSON object with `format`, `event`,
+`component`, `log`, `position` and `fields`; any 2xx is success and the answer's body is not read;
+failures are retried without end, in commit order per component; writes are not held back;
+delivery is at least once, and a consumer de-duplicates on component, log and position. Delivery
+needs the component's state durable.
+
+A binding names the consumer in `ess_runtime.<part>.events`:
+
+```yaml
+ess_runtime:
+  pool:
+    events:
+      to: {part: relay, port: inbox, path: /events}  # port by name or number; path default /
+      events: [example.pool.JobQueued]               # or "*" for every published event
+      timeout_ms: 2000                               # optional, 1 to 30000
+```
+
+It gives the runtime `CLOUDSPEC_ESS_EVENTS_URL` (`http://127.0.0.1:<port><path>`),
+`CLOUDSPEC_ESS_EVENTS` (the names, comma-separated, or `*`) and, with a timeout,
+`CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS`. Refused by name, at `binding.ess_runtime.<part>.events`:
+
+| rule | when |
+|---|---|
+| `ess_events_form` | the contract states no `events`; the entry is no map or holds another field; `to` is missing, names no part or port, or holds another field; `path` is not absolute; `events` is missing, an empty list, holds a name that is not qualified or a name twice; `timeout_ms` is not a whole number from 1 to 30000 |
+| `ess_events_consumer` | `to.part` is not beside this part; the part serves no TCP port by that name or number; the port is served on every address, not bound to loopback |
+| `ess_events_unpublished` | a name the system files (the directory form) declare as no event of the domain or system the part runs; with the artifact form the names are not read, and the note says so |
+| `ess_events_state_not_durable` | every entry that passes the rest: these manifests keep no state of the runtime durable (no volume, no claim; a volume of the part is refused), so a restarted runtime would deliver new events under positions the consumer has seen. The note names the three variables the runtime would be given. |
+
+The goldens hold the second container and its Service port; they hold no event variables, since
+no form keeps the runtime's state durable yet.

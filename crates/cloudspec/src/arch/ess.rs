@@ -20,7 +20,10 @@
 //!   and `ess_configuration_secret` (type `secret`, or a value `{secret: <name>}`: a secret
 //!   reaches the system by name through `secrets`, never as a configuration value).
 //!
-//! An external part is never deployed and is not checked here.
+//! - `beside_target`: a part placed `beside` anything but a deployed `ess_system` part of its own
+//!   scope, or an external part placed beside one ([`beside`]).
+//!
+//! An external part is never deployed and is not checked here, but for `beside_target`.
 
 use serde_norway::Value;
 
@@ -155,6 +158,64 @@ fn package(c: &mut Checker, pn: &str, at: &str, v: Option<&Value>) {
             pn,
             at,
             format!("{at}: {what}; the package names exactly one of them, the domain or the whole system it runs"),
+        );
+    }
+}
+
+/// The part a part names in `beside`, when it names one by a text.
+pub fn beside_of(p: &Value) -> Option<&str> {
+    str_at(p, &["beside"])
+}
+
+/// The parts placed beside the part `host`, in document order.
+pub fn beside_parts<'a>(parts: &[(&'a str, &'a Value)], host: &str) -> Vec<(&'a str, &'a Value)> {
+    parts
+        .iter()
+        .filter(|(_, p)| beside_of(p) == Some(host))
+        .copied()
+        .collect()
+}
+
+/// `beside_target`: a part placed `beside` anything but a deployed `ess_system` part of its own
+/// scope (a name of no part, a part of another kind, an external part, a part itself beside
+/// another), or an external part placed beside one: a part beside another runs as a further
+/// container of that part's runtime pod.
+pub(super) fn beside(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)]) {
+    let Some(v) = p.get("beside") else { return };
+    let at = format!("parts.{pn}.beside");
+    let target = v.as_str().unwrap_or_default();
+    let found = parts.iter().find(|(n, _)| *n == target).map(|(_, t)| *t);
+    let why = match found {
+        _ if p.get("external").and_then(Value::as_bool) == Some(true) => Some(format!(
+            "{pn} is external, never deployed, so it runs beside no part"
+        )),
+        None => Some(format!("{target:?} is no part")),
+        Some(t) if t.get("external").and_then(Value::as_bool) == Some(true) => Some(format!(
+            "{target} is external, never deployed, so nothing runs beside it"
+        )),
+        Some(t) if !is(t) => Some(format!(
+            "{target} is a {}, and a part runs beside a workload of kind {KIND} alone",
+            str_at(t, &["kind"]).unwrap_or("part of no kind")
+        )),
+        Some(t) if t.get("beside").is_some() => Some(format!(
+            "{target} is itself beside {}; a part runs beside the runtime's part, never beside a part beside it",
+            beside_of(t).unwrap_or("another part")
+        )),
+        Some(_) if super::scope_of(parts, pn) != super::scope_of(parts, target) => {
+            Some(format!(
+                "{pn} sits in scope {} and {target} in scope {}; a part beside another runs in its pod, in its scope",
+                super::scope_of(parts, pn).unwrap_or("(none)"),
+                super::scope_of(parts, target).unwrap_or("(none)")
+            ))
+        }
+        Some(_) => None,
+    };
+    if let Some(why) = why {
+        c.add(
+            "beside_target",
+            pn,
+            &at,
+            format!("{at}: {why}; a part placed beside another runs as a further container of the pod of a deployed {KIND} part in its scope"),
         );
     }
 }

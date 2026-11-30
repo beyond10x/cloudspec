@@ -933,6 +933,13 @@
               "note": "[{name, type, required, value?}] (cloud.workloads.EssConfigurationType: string, integer, number, boolean, duration as <n>ms, s, m or h): name unique within the part, required true or false, value of the type, absent or given whether required or not; another form is ess_configuration_form, a name given twice ess_configuration_name_twice, another type ess_configuration_type, a value of another type ess_configuration_value, a secret (type secret, or a value {secret}) ess_configuration_secret: a secret goes through secrets",
               "ports_note": "none: values the runtime gives the system; a secret goes through secrets"
             },
+            "egress": {
+              "from": "cloud.claims.Claim.egress_allow",
+              "note": "as a service: rules of the NetworkPolicy of the runtime pod, which the parts beside it share",
+              "needs": [
+                "network"
+              ]
+            },
             "logs": {
               "from": "cloud.observability.LogStream",
               "note": "named log streams beyond the defaults (one stream per process and one of the runtime's events per instance, cloud.observability.LogStreamKind): [{stream, process?, format?: text | json}]; another form is unknown_value (docs/observability.md section 3)",
@@ -1381,6 +1388,11 @@
               "from": "cloud.workloads.Workload.args",
               "note": "the arguments of the container program, a list of strings",
               "ports_note": "none: in the spec the port of its shape takes"
+            },
+            "beside": {
+              "from": "cloud.architecture.Component.beside_component_id",
+              "note": "the ess_system part this one runs beside, a further container of its runtime's pod in the same scope, sharing its loopback, its replicas and its node; its ports on every address are ports of that part's Service. Beside anything but a deployed part of that kind, beside a part that is itself beside another, in another scope, or external, it is beside_target (layer Runtimes, section Parts beside the runtime)",
+              "ports_note": "none: runs in the instances of the part it is beside, whose kind names the needs"
             },
             "calendar": {
               "from": "cloud.workloads.ScheduleSettings.calendar",

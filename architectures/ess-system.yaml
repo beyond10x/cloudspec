@@ -1,6 +1,6 @@
 format: cloudspec-architecture/2
 architecture: ess-system
-summary: A hand-written architecture with two workloads of kind ess_system, each run by the runtime the binding gives to its contract need on ess_runtime. The pool runs the domain pool of an example repository at a full revision, with two replicas, a scale rule, two secrets by name (one the trusted caller the runtime checks) and its configuration, and provides the hosted contract job_queue on its in port jobs; the ledger runs a whole system and names its trusted-caller secret; the worker uses the pool's port.
+summary: A hand-written architecture with two workloads of kind ess_system, each run by the runtime the binding gives to its contract need on ess_runtime. The pool runs the domain pool of an example repository at a full revision, with two replicas, a scale rule, two secrets by name (one the trusted caller the runtime checks) and its configuration, and provides the hosted contract job_queue on its in port jobs; the ledger runs a whole system and names its trusted-caller secret; the worker uses the pool's port. A relay runs beside the pool, a further container of its pod; it serves one port on every address, which the worker reaches through the pool's Service, and one on loopback alone.
 contracts:
 - {name: job_queue, version: 1, from: job_queue.contract.yaml}
 parts:
@@ -17,6 +17,7 @@ parts:
     replicas: 2
     scale: {min: 2, max: 6, signal: cloud.requests_per_second}
     secrets: [pool-db-password, pool-trusted-caller]
+    egress: ['198.51.100.0/24:443']
     configuration:
     - {name: queue_limit, type: integer, required: false, value: 100}
     - {name: region, type: string, required: true}
@@ -40,6 +41,25 @@ parts:
     needs:
     - contract: ess_runtime
     secrets: [ledger-trusted-caller]
+  relay:
+    kind: service
+    in: ci
+    beside: pool
+    image: registry.example/relay@sha256:6666666666666666666666666666666666666666666666666666666666666666
+    isolation: container
+    args: [--inbox, "8091"]
+    environment:
+      RELAY_MODE: forward
+      RELAY_KEY: {secret: relay-key, key: key}
+    secrets: [relay-key]
+    egress: ['203.0.113.10:8443']
+    secret_files:
+    - {secret: relay-tls, path: /etc/relay/tls}
+    ports:
+    - {port: 8081, bind: all, name: feed}
+    - {port: 8091, bind: loopback, name: inbox}
+    checks:
+      ready: {kind: http, path: /ready, port: 8081}
   worker:
     kind: service
     in: ci
@@ -50,4 +70,5 @@ parts:
     - {name: jobs, direction: out, kind: use, contract: job_queue/1}
 links:
 - {from: worker, to: pool, carries: job_queue/1, from_port: jobs, to_port: jobs}
+- {from: worker, to: relay, carries: http, protocol: http, to_port: feed}
 border: []
