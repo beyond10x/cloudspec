@@ -19,6 +19,7 @@ mod check;
 mod config;
 mod contracts;
 mod devices;
+mod egress_hosts;
 mod endpoint_hosts;
 mod ess_kubernetes;
 mod esssystem;
@@ -125,11 +126,116 @@ fn a_scratch_directory_lies_in_a_directory_of_its_own_test() {
     );
 }
 
+/// Run the `cloudspec` binary. Every directory a `generate kubernetes` run writes is held to
+/// [`assert_apply_order`], so each directory a test generates is.
 fn cloudspec(args: &[&str]) -> Output {
-    std::process::Command::new(env!("CARGO_BIN_EXE_cloudspec"))
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_cloudspec"))
         .args(args)
         .output()
-        .expect("the cloudspec binary runs")
+        .expect("the cloudspec binary runs");
+    if args.starts_with(&["generate", "kubernetes"]) {
+        let dir = args
+            .windows(2)
+            .find(|w| w[0] == "--out")
+            .map(|w| PathBuf::from(w[1]));
+        if let Some(dir) = dir.filter(|d| d.is_dir()) {
+            assert_apply_order(&dir);
+        }
+    }
+    out
+}
+
+/// `story:manifests-apply-order`: `kubectl apply -f <dir>` reads the files in byte order, so each
+/// Namespace's file sorts before every file of an object in that namespace, and no two files
+/// sort as equal (not even with case folded). Returns the number of Namespaces seen.
+fn assert_apply_order(dir: &Path) -> usize {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".yaml") || n.ends_with(".yml") || n.ends_with(".json"))
+        .collect();
+    names.sort();
+    let folded: std::collections::BTreeSet<String> =
+        names.iter().map(|n| n.to_lowercase()).collect();
+    assert_eq!(
+        folded.len(),
+        names.len(),
+        "{}: two files sort as equal",
+        dir.display()
+    );
+    // The namespace of each file's objects, and the file of each Namespace.
+    let mut of_file: Vec<(String, Vec<String>)> = Vec::new();
+    let mut namespace_file: BTreeMap<String, String> = BTreeMap::new();
+    for n in &names {
+        let text = std::fs::read_to_string(dir.join(n)).unwrap();
+        let mut nss = Vec::new();
+        for doc in serde_norway::Deserializer::from_str(&text) {
+            let Ok(v) = <serde_norway::Value as serde::Deserialize>::deserialize(doc) else {
+                continue;
+            };
+            let kind = v.get("kind").and_then(serde_norway::Value::as_str);
+            let meta = |k: &str| {
+                v.get("metadata")
+                    .and_then(|m| m.get(k))
+                    .and_then(serde_norway::Value::as_str)
+                    .map(String::from)
+            };
+            if kind == Some("Namespace") {
+                if let Some(ns) = meta("name") {
+                    assert!(
+                        namespace_file.insert(ns.clone(), n.clone()).is_none(),
+                        "{}: Namespace {ns} twice",
+                        dir.display()
+                    );
+                }
+            } else if let Some(ns) = meta("namespace") {
+                nss.push(ns);
+            }
+        }
+        of_file.push((n.clone(), nss));
+    }
+    for (file, nss) in &of_file {
+        for ns in nss {
+            if let Some(nf) = namespace_file.get(ns) {
+                assert!(
+                    nf.as_bytes() < file.as_bytes(),
+                    "{}: Namespace {ns} is in {nf}, which sorts after {file}, a file of an object in it",
+                    dir.display()
+                );
+            }
+        }
+    }
+    namespace_file.len()
+}
+
+#[test]
+fn every_golden_namespace_file_sorts_before_the_objects_of_its_namespace() {
+    let mut dirs = 0;
+    let mut namespaces = 0;
+    for set in std::fs::read_dir(fixtures().join("kubernetes")).unwrap() {
+        let set = set.unwrap().path();
+        if !set.is_dir() {
+            continue;
+        }
+        let nested: Vec<PathBuf> = if set.file_name().unwrap() == "broken" {
+            std::fs::read_dir(&set)
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .collect()
+        } else {
+            vec![set]
+        };
+        for d in nested {
+            namespaces += assert_apply_order(&d);
+            dirs += 1;
+        }
+    }
+    assert!(dirs >= 30, "{dirs} golden directories");
+    assert!(namespaces >= 30, "{namespaces} Namespaces");
+    // The file name itself: `00-namespace-<ns>.yaml`.
+    let refs = fixtures().join("kubernetes/refs");
+    assert!(refs.join("00-namespace-shop.yaml").is_file());
+    assert!(!refs.join("namespace-shop.yaml").exists());
 }
 
 fn ok(args: &[&str]) -> Output {
@@ -217,7 +323,7 @@ fn entry<'a>(cov: &'a Value, step: &str, object: &str) -> &'a Value {
 /// The bundles with golden outputs: the case directory, the bundle file and the stem of the
 /// translated architecture under `fixtures/cloudspec/<case>/`. `neutral` is the older bundle
 /// format (no `external`, no `mount`, no `bind`).
-const CASES: [(&str, &str, &str); 9] = [
+const CASES: [(&str, &str, &str); 10] = [
     ("neutral", BUNDLE, "control-plane-server"),
     (
         "external",
@@ -251,6 +357,11 @@ const CASES: [(&str, &str, &str); 9] = [
         "agenticspec/unit-files/unit-files.bundle.yaml",
         "unit-files",
     ),
+    (
+        "part-names",
+        "agenticspec/part-names/part-names.bundle.yaml",
+        "part-names",
+    ),
 ];
 const EXTERNAL: &str = "agenticspec/external/external.bundle.yaml";
 const CROSSING: &str = "agenticspec/crossing/crossing.bundle.yaml";
@@ -274,7 +385,7 @@ fn input_fixtures_match_their_sha256sums() {
             n += 1;
         }
     }
-    assert_eq!(n, 18);
+    assert_eq!(n, 19);
 }
 
 #[test]

@@ -238,7 +238,7 @@ export function writeRound(i: RoundInput): void {
       passed: assets.filter((a) => a.ok).length,
       failed: assets.filter((a) => !a.ok).length,
       failing: assets.filter((a) => !a.ok).map((a) => `${a.file}::${a.title}`),
-      findings_tests: assets.filter((a) => a.file === 'l2-findings.spec.ts').map((a) => ({ title: a.title, ok: a.ok })),
+      findings_tests: assets.filter((a) => a.finding).map((a) => ({ title: a.title, ok: a.ok })),
     },
     findings: findings.map((f) => ({ id: f.header.id, severity: f.header.severity, status: f.header.status, title: f.header.title })),
     missing_inputs: [
@@ -310,10 +310,10 @@ export function writeRound(i: RoundInput): void {
   }
   L.push('');
   L.push('## Regression assets', '');
-  L.push(`L1 and \`l2-findings.spec.ts\` in this run: ${round.regression_assets.passed} passed, ${round.regression_assets.failed} failed.`, '');
+  L.push(`L1 and the finding tests (UXF-nnn) in this run: ${round.regression_assets.passed} passed, ${round.regression_assets.failed} failed.`, '');
   L.push('| finding test | result |', '|---|---|');
   for (const a of round.regression_assets.findings_tests) L.push(`| ${a.title} | ${a.ok ? 'pass' : '**fail**'} |`);
-  for (const a of round.regression_assets.failing.filter((x) => !x.startsWith('l2-findings'))) L.push(`| ${a} | **fail** |`);
+  for (const a of round.regression_assets.failing.filter((x) => !/::(.* › )?UXF-\d{3}\b/.test(x))) L.push(`| ${a} | **fail** |`);
   L.push('');
   L.push('## Findings', '', '| id | severity | status | title |', '|---|---|---|---|');
   for (const f of round.findings) L.push(`| ${f.id} | ${f.severity} | ${f.status} | ${f.title} |`);

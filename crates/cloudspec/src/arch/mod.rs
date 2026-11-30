@@ -69,7 +69,7 @@
 //!   `trace_sampling_missing`, `scale_signal_unknown`, and `unknown_value` for another form of
 //!   `logs`, `traces`, a route or a link's `trace`), in `telemetry.rs`;
 //! - with `--binding <file>`, the rules that read a binding (`binding_unknown_part`,
-//!   `certificate_missing`, `session_without_channel`, and on its `programs`
+//!   `binding_address_form`, `certificate_missing`, `session_without_channel`, and on its `programs`
 //!   `program_part_kind`, `program_command_empty`, `program_environment_name`,
 //!   `program_file_relative`, `program_given_twice`), in `binding.rs`; without it they do not
 //!   run and the report lists them in `not_run`;
@@ -129,7 +129,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 102] = [
+pub const RULES: [&str; 104] = [
     "format_retired",
     "part_block_removed",
     "part_name_form",
@@ -212,6 +212,7 @@ pub const RULES: [&str; 102] = [
     "contract_version",
     "guarantee_unknown",
     "guarantee_value",
+    "need_format",
     "journey_broken",
     "single_point_of_failure",
     "service_form",
@@ -221,6 +222,7 @@ pub const RULES: [&str; 102] = [
     "load_unknown_part",
     "load_rate_not_positive",
     "binding_unknown_part",
+    "binding_address_form",
     "session_without_channel",
     "certificate_missing",
     "program_part_kind",

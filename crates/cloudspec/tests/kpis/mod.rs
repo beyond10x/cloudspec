@@ -203,7 +203,7 @@ fn every_kpi_of_a_catalogued_contract_has_its_row_and_each_row_its_kpi() {
         }
     }
     let named: BTreeSet<&str> = by_contract.keys().map(String::as_str).collect();
-    for c in ["credential_pool", "model_endpoint"] {
+    for c in ["credential_pool", "model_endpoint", "package_registry"] {
         assert!(
             named.contains(c),
             "{c}: its KPIs are rows of kpis/catalogue.yaml"

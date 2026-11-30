@@ -131,7 +131,7 @@ part named:
 | the name in the manifests | the part's name |
 |---|---|
 | an RFC 1123 label | the name itself |
-| a name with a dot | its label: each `.` becomes `-` |
+| a name with a dot, an `_` or an upper-case letter | its label: lower case, each `.` and `_` becomes `-` |
 | a name still over 63 characters | its label cut to 54 characters, then `-` and the first 8 hex digits of the SHA-256 of the original name |
 | two workloads that give one part name, one of them renamed (`api.v1`, `api-v1`) | refused, each by name (`part_name_collision`), the note listing both; neither part is written |
 | a name whose label is still no RFC 1123 label | refused by name (`part_name_form`); no part is written |
@@ -142,6 +142,23 @@ workload's coverage entry maps with loss and carries `renamed: {kind, original, 
 that of the object. Two workloads of one name that is a label already (in two namespaces) stay
 `part_name_taken`, the second refused. Fixture: `fixtures/kubernetes-in/part-names`, golden
 `fixtures/cloudspec/kubernetes-part-names`.
+
+`translate agenticspec` lowers each unit and part name of a bundle by the same rule (one function,
+`crates/cloudspec/src/config.rs` `label_of`): every reference follows the label, the source's
+coverage entry maps with loss with `renamed` (kind `unit`, `part` or `binding`), and two names of
+one label, one of them renamed, are refused by name (`part_name_collision`). Fixture:
+`fixtures/agenticspec/part-names` (a part `agent_callers`, written as `agent-callers`), goldens
+`fixtures/cloudspec/part-names` and `fixtures/kubernetes/part-names`.
+
+## The order of the written files
+
+`kubectl apply -f <dir>` applies the files of a directory in byte order of their names, and
+refuses an object whose namespace does not exist yet. `generate kubernetes` therefore names each
+Namespace's file `00-namespace-<namespace>.yaml`, which sorts before every other file it writes
+(`<kind>-…`, all lower case), so one apply on an empty cluster creates each namespace before the
+objects in it. No other file name carries a prefix. A test holds every golden directory and every
+directory a test generates to that order (`crates/cloudspec/tests/main.rs`,
+`assert_apply_order`).
 
 ## The kinds table
 

@@ -30,7 +30,7 @@ plays a contract on a placement. A part that uses a contract holds a **contract 
 | # | layer | blocks | may depend on | epic |
 |---|---|---|---|---|
 | 0 | protocols | `shared`, `tcp`, `udp`, `http`, `grpc`, `websocket`, `sip`, `rtp`, `media_bridge`, `media_session` | layer 0 only | `epic:protocols` |
-| 1 | contracts | the packs of `contracts/`: `core` (`record_store`, `key_value_store`, `artifact_store`, `container_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `cluster_api`, `ess_runtime`, `log_store`, `metric_store`, `trace_store`); `ci` (`job_runner`, `compile_cache`, `artifact_cache`, `build_pool`, `source_repository`, `change_review`, `mirror`) | 0-1 | `epic:service-contracts` |
+| 1 | contracts | the packs of `contracts/`: `core` (`record_store`, `key_value_store`, `artifact_store`, `container_registry`, `package_registry`, `semantic_store`, `graph_store`, `queue`, `pubsub`, `stream`, `model_endpoint`, `sip_registrar`, `sip_outbound_proxy`, `cluster_api`, `ess_runtime`, `log_store`, `metric_store`, `trace_store`); `ci` (`job_runner`, `compile_cache`, `artifact_cache`, `build_pool`, `source_repository`, `change_review`, `mirror`) | 0-1 | `epic:service-contracts` |
 | 2 | infrastructure | `infrastructure` (placement, zones, node pools, nodes, priority classes), `inventory`, `topology` | 0-2 | `epic:building-blocks`; placements: `epic:realization` |
 | 3 | scope | `scope` (D1 A) | 0-3 | `epic:building-blocks` |
 | 4 | resources | `resources` (volumes, snapshots, filesystems, buckets), `artifacts` | 0-4 | `epic:building-blocks` |
@@ -162,7 +162,8 @@ Sources, targets and outputs:
   [Socket ports](layers/hosts.md#socket-ports), [Data links](layers/hosts.md#data-links),
   [Scope parity](layers/hosts.md#scope-parity), [systemd units](layers/hosts.md#systemd-units).
 - [Rendered Kubernetes manifests](layers/kubernetes-manifests.md): what `translate kubernetes`
-  reads; [The kinds table](layers/kubernetes-manifests.md#the-kinds-table).
+  reads; [The kinds table](layers/kubernetes-manifests.md#the-kinds-table),
+  [The order of the written files](layers/kubernetes-manifests.md#the-order-of-the-written-files).
 - [Rendering by layer](layers/rendering.md): the page `render html` draws.
 - [Derived runtime ports](layers/runtime-ports.md): the ports a runtime must serve for an
   architecture, derived from the format table, and the ports each generate target serves;

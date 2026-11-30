@@ -260,7 +260,7 @@
         "digest": "sha256:ae035cceab6447078361f44fcf1c805f595aee7447cb58872c6fc393e31cd7c4"
       },
       "counts": {
-        "mapped": 22,
+        "mapped": 23,
         "mapped_with_loss": 3,
         "refused": 0
       },
@@ -404,7 +404,13 @@
         {
           "object": "parts.assistant.egress[0]",
           "status": "mapped_with_loss",
-          "note": "address is a host name: a NetworkPolicy holds no host name; no rule written"
+          "note": "address is a host name, models.example: a NetworkPolicy holds no host name; no rule written: the binding's network.addresses would give models.example its address"
+        },
+        {
+          "object": "parts.assistant.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy desk/allow-assistant egress[0]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
         }
       ]
     }

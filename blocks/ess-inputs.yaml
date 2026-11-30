@@ -133,10 +133,16 @@ scenarios:
   - scenarios/providers-verify-no-such-provider.yaml
   - scenarios/providers-verify-registered.yaml
   - scenarios/providers-verify-retired.yaml
+  - scenarios/services-publish-offering-container-registry.yaml
+  - scenarios/services-publish-offering-crate-registry.yaml
   - scenarios/services-publish-offering-data.yaml
+  - scenarios/services-publish-offering-go-proxy.yaml
+  - scenarios/services-publish-offering-helm-repository.yaml
   - scenarios/services-publish-offering-identity.yaml
   - scenarios/services-publish-offering-knowledge.yaml
+  - scenarios/services-publish-offering-maven-repository.yaml
   - scenarios/services-publish-offering-messaging.yaml
+  - scenarios/services-publish-offering-npm-registry.yaml
   - scenarios/services-publish-offering-operations.yaml
   - scenarios/services-publish-provider-offering-no-such-provider.yaml
   - scenarios/services-publish-provider-offering-not-offerings.yaml

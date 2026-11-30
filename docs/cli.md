@@ -14,7 +14,8 @@ cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
 cloudspec generate weft --from <bundle-or-architecture> [--binding <file>] --out <submission.json>
 cloudspec generate systemd --from <bundle-or-architecture> --out <dir> [--scope <scope>]
     [--binding <file>] [--coverage <file>]
-cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--coverage <file>]
+cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--binding <file>]
+    [--coverage <file>]
 cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
     [--embeddable]
@@ -99,8 +100,9 @@ architectures/journeys.yaml: cart [single_point_of_failure] warning: journeys[1]
 - `--load <profile>` also checks a load profile (`cloudspec-load/1`) against each architecture.
 - `--binding <file>` checks each architecture against one binding as well, the file that says
   for one deployment which transport carries a session port, which certificate an endpoint
-  has and which program a process runs. Eight rules read it: `session_without_channel`,
-  `certificate_missing`, `binding_unknown_part`, and on its `programs` `program_part_kind`,
+  has, which program a process runs and which address a host name stands for. Nine rules read
+  it: `session_without_channel`, `certificate_missing`, `binding_unknown_part`,
+  `binding_address_form` (on `network.addresses`), and on its `programs` `program_part_kind`,
   `program_command_empty`, `program_environment_name`, `program_file_relative` and
   `program_given_twice`. Without `--binding` they do not run: each report lists them in
   `not_run`, and the text form prints a line `not run without --binding`.
@@ -156,7 +158,8 @@ On `architectures/journeys.yaml`, the replicas of search at 3 give `requested_cp
 ## check kubernetes
 
 ```text
-cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--coverage <file>]
+cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--binding <file>]
+    [--coverage <file>]
 ```
 
 The manifest check holds a directory of manifests to the architecture it was generated from. It
@@ -165,7 +168,10 @@ rule, message}`), and exits 0 when valid, 1 otherwise. It refuses a secret or an
 the architecture does not declare and a secret value, an object the architecture needs that is
 missing, a refused entry in the coverage report, and a StatefulSet whose claim templates changed
 and must be replaced. The coverage report is read from `--coverage`, else from
-`<dir>.coverage.json`.
+`<dir>.coverage.json`. An `ipBlock` egress rule to a host name's address is declared only by the
+binding that gave the address (`--binding <file>`, its `network.addresses`,
+[Bindings in the check](layers/runtimes.md#bindings-in-the-check)); without it the rule is refused
+(`egress_undeclared`).
 
 ```console
 cargo run -p cloudspec -- check kubernetes --dir manifests --declared architectures/minimal.yaml
@@ -181,7 +187,9 @@ cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
 
 Writes plain Kubernetes manifests, one file per object, into `<dir>`, and the coverage report at
 `--coverage`, else beside the directory as `<dir>.coverage.json`. Then it runs the manifest check
-on its own output and prints its report. Network rules are NetworkPolicies, default deny.
+on its own output and prints its report. Network rules are NetworkPolicies, default deny. A
+Namespace's file is `00-namespace-<namespace>.yaml`, so `kubectl apply -f <dir>` creates it
+before the objects in it ([The order of the written files](layers/kubernetes-manifests.md#the-order-of-the-written-files)).
 
 - `--binding <file>` names, for one deployment, the runtime of a role, the engine of a contract
   need, the images an image build provider built, the target's registry and the resource a
@@ -193,7 +201,10 @@ on its own output and prints its report. Network rules are NetworkPolicies, defa
   an `env[].value` after the variables the architecture sets, in name order, listed in the
   coverage with `source: binding` ([Programs](layers/hosts.md#programs)). The check runs against
   the binding first; a `command` or `environment_files` for a service or an agent is refused
-  (`program_part_kind`).
+  (`program_part_kind`). Its `network.addresses` (`{<host name>: <IP or CIDR>}`) gives the
+  address a host name of an egress entry stands for: the entry becomes an `ipBlock` rule with its
+  port, mapped with loss; a host name it gives none gets no rule, and its loss names the field.
+  A unit with any egress entry may reach the cluster's resolver (UDP and TCP 53).
 - `--image-pull` sets `imagePullPolicy` on every container. Without it, a bundle whose binding
   says `target.images: local` gets `Never`.
 - `--image-tag <unit>=<tag>` (repeatable) names the tag of a locally built image, which a local
@@ -303,6 +314,13 @@ cargo run -p cloudspec -- translate agenticspec \
 
 What a bundle's parts become: [Frontends](layers/workload-ports.md#frontends) and
 [Workload ports](layers/workload-ports.md).
+
+A unit or part name that is no RFC 1123 label (`agent_callers`, `Desk`) is written under its
+label (`agent-callers`, `desk`), by the rule `translate kubernetes` lowers a workload name by
+([Part names](layers/kubernetes-manifests.md#part-names)); every link, the border, `in`, `per`,
+egress `to` and forward `to` follow it, and so does the bundle's `local_images` key. The coverage
+lists each such name as mapped with loss with `renamed`; two names of one label are refused, each
+by name (`part_name_collision`).
 
 From agenticspec 033f7f9 a bundle carries three more forms:
 
@@ -557,7 +575,7 @@ document as its example, checked alone ([Measured KPIs](layers/measured.md)).
 The row of a rule has the address `#rule-<rule>` on this page.
 
 By family, the first word of a rule's name: [`activation`](#rule-activation_form),
-[`beside`](#rule-beside_target), [`binding`](#rule-binding_unknown_part),
+[`beside`](#rule-beside_target), [`binding`](#rule-binding_address_form),
 [`border`](#rule-border_without_part), [`certificate`](#rule-certificate_missing),
 [`check`](#rule-check_form),
 [`container`](#rule-container_cycle), [`contract`](#rule-contract_clone_missing),
@@ -569,7 +587,8 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 [`image`](#rule-image_digest_missing), [`instance`](#rule-instance_without_per),
 [`journey`](#rule-journey_broken), [`kpi`](#rule-kpi_binding_form),
 [`link`](#rule-link_declared_twice), [`load`](#rule-load_form), [`measured`](#rule-measured_form),
-[`metric`](#rule-metric_from_unknown), [`node`](#rule-node_address_without_host_network),
+[`metric`](#rule-metric_from_unknown), [`need`](#rule-need_format),
+[`node`](#rule-node_address_without_host_network),
 [`package`](#rule-package_digest_missing), [`parity`](#rule-parity_form),
 [`part`](#rule-part_block_removed), [`placement`](#rule-placement_form),
 [`port`](#rule-port_kind_direction), [`program`](#rule-program_command_empty),
@@ -587,6 +606,7 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 |---|---|---|
 | <a id="rule-activation_form"></a>`activation_form` | a port that is no unix socket or FIFO, such as a TCP port, asks for socket activation | [activation_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/activation_form.yaml) |
 | <a id="rule-beside_target"></a>`beside_target` | a part names in `beside` no deployed `ess_system` part of its own scope, names a part that is itself beside another, or is external, or names an external part | [beside_target.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/beside_target.yaml) |
+| <a id="rule-binding_address_form"></a>`binding_address_form` | with `--binding`: an entry of the binding's `network.addresses` is not a DNS name mapped to one IP or CIDR, or maps to every address | [binding_address_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/binding_address_form.yaml) |
 | <a id="rule-binding_unknown_part"></a>`binding_unknown_part` | with `--binding`: the binding names a part the architecture lacks, or a session port the part does not declare | [binding_unknown_part.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/binding_unknown_part.yaml) |
 | <a id="rule-border_without_part"></a>`border_without_part` | a name on the border is no part | [border_without_part.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/border_without_part.yaml) |
 | <a id="rule-certificate_missing"></a>`certificate_missing` | with `--binding`: a public endpoint reaches a `public_channel` port, and neither the endpoint nor the binding names its entry-point certificate | [certificate_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/certificate_missing.yaml) |
@@ -637,6 +657,7 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 | <a id="rule-measured_form"></a>`measured_form` | a measured snapshot has another form, such as a window that ends before it starts | [measured_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/measured_form.yaml) |
 | <a id="rule-metric_from_unknown"></a>`metric_from_unknown` | a metric port reads `from` a domain on a part that is no `ess_system`, in another form, or naming a view, field or event the domain lacks | [metric_from_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/metric_from_unknown.yaml) |
 | <a id="rule-metric_measure_unknown"></a>`metric_measure_unknown` | a metric port is measured other than `counter`, `gauge` or `histogram` | [metric_measure_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/metric_measure_unknown.yaml) |
+| <a id="rule-need_format"></a>`need_format` | a need names a format its contract does not list, names none on a contract that lists formats (`package_registry`), or names one on a contract that lists none | [need_format.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/need_format.yaml) |
 | <a id="rule-node_address_without_host_network"></a>`node_address_without_host_network` | an endpoint of visibility `node_address` stands before a workload on its pod's own network, which no node address reaches | [node_address_without_host_network.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_address_without_host_network.yaml) |
 | <a id="rule-node_arch_unmet"></a>`node_arch_unmet` | a workload requires a CPU architecture its node pool does not have | [node_arch_unmet.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_arch_unmet.yaml) |
 | <a id="rule-node_pool_form"></a>`node_pool_form` | a node pool has another form, such as an autoscaled pool that names no instance family | [node_pool_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/node_pool_form.yaml) |

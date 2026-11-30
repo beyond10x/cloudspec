@@ -9,7 +9,7 @@
         "digest": "sha256:02343929a330249b62e605640b1fb0dfc77a24cda77c7b8708923c45ab153d02"
       },
       "counts": {
-        "mapped": 18,
+        "mapped": 19,
         "mapped_with_loss": 2,
         "refused": 0
       },
@@ -127,7 +127,13 @@
         {
           "object": "parts.api.egress[0]",
           "status": "mapped_with_loss",
-          "note": "address is a host name: a NetworkPolicy holds no host name; no rule written"
+          "note": "address is a host name, payments.example: a NetworkPolicy holds no host name; no rule written: the binding's network.addresses would give payments.example its address"
+        },
+        {
+          "object": "parts.api.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy shop/allow-api egress[0]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
         }
       ]
     }

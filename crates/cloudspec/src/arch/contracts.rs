@@ -13,6 +13,10 @@
 //!   of one contract never differ in major;
 //! - `guarantee_unknown`: a setting of a `provides` entry's `guarantees` or of a need's `floor`
 //!   that the contract does not declare; `guarantee_value`: a value outside its list;
+//! - `need_format`: a need (a `needs` entry or a port of kind `need`) whose `format` is no value
+//!   of its contract's guarantee `format`, that names none on a contract declaring that guarantee
+//!   (`package_registry`: one registry serves one package format), or that names one on a
+//!   contract declaring none;
 //! - `unknown_value` for a `provides` that is no list of `{contract, port?, guarantees?}`, or whose
 //!   `port` names no port of the part.
 
@@ -324,6 +328,52 @@ fn guarantees(c: &mut Checker, k: &Contract, pn: &str, at: &str, v: &Value) {
     }
 }
 
+/// The guarantee a need names one value of, apart from its floor: the format a player serves.
+const FORMAT: &str = "format";
+
+/// The `format` of the need `x` at `np` against the contract's guarantee `format`.
+fn need_format(c: &mut Checker, k: &Contract, pn: &str, np: &str, x: &Value) {
+    let declared = k.guarantees.get(FORMAT);
+    match (declared, x.get(FORMAT)) {
+        (None, None) => {}
+        (Some(values), None) => c.add(
+            "need_format",
+            pn,
+            np,
+            format!(
+                "{np}: a need on contract {} names no format; one player serves one format, so the need names one of {}",
+                k.name,
+                values.join(", ")
+            ),
+        ),
+        (Some(values), Some(v)) => {
+            let t = text(v).unwrap_or_default();
+            if !values.contains(&t) {
+                c.add(
+                    "need_format",
+                    pn,
+                    &format!("{np}.format"),
+                    format!(
+                        "{np}.format: {t} is no format of contract {} (its formats: {})",
+                        k.name,
+                        values.join(", ")
+                    ),
+                );
+            }
+        }
+        (None, Some(v)) => c.add(
+            "need_format",
+            pn,
+            &format!("{np}.format"),
+            format!(
+                "{np}.format: contract {} declares no format, so a need on it names none (given: {})",
+                k.name,
+                text(v).unwrap_or_default()
+            ),
+        ),
+    }
+}
+
 /// The contract rules on one part: its needs, its need ports, its `provides`, and the floor of a
 /// part whose block is a built-in contract.
 pub(super) fn part(c: &mut Checker, named: &Named, pn: &str, p: &Value) {
@@ -336,6 +386,9 @@ pub(super) fn part(c: &mut Checker, named: &Named, pn: &str, p: &Value) {
             &format!("{np}.contract"),
             str_at(x, &["contract"]),
         );
+        if let Some(k) = k {
+            need_format(c, k, pn, np, x);
+        }
         if let (Some(k), Some(f)) = (k, x.get("floor")) {
             guarantees(c, k, pn, &format!("{np}.floor"), f);
         }

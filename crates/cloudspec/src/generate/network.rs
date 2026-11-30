@@ -14,11 +14,13 @@
 //! - An egress entry with an address (its own `address`, the `reach.address` of the external part
 //!   its `to` names, or a destination name that is an address) allows egress to that address: an
 //!   IP or a CIDR becomes an `ipBlock`, with its port when one is written; `{namespace, labels}`
-//!   becomes a namespaceSelector and a podSelector. A host name has no NetworkPolicy form; a
-//!   destination with no address (`named: true` or `unresolved: true` without `address`, a reach
-//!   by name, a bare name) gets no rule. Both are mapped with loss.
-//! - A unit with any egress rule may also reach the cluster's resolver (kube-dns in kube-system,
-//!   UDP and TCP 53).
+//!   becomes a namespaceSelector and a podSelector. A host name has no NetworkPolicy form: the
+//!   binding's `network.addresses` ([`addresses`], `story:egress-host-names`) gives its address,
+//!   an `ipBlock` with the entry's port, and without one it gets no rule; a destination with no
+//!   address (`named: true` or `unresolved: true` without `address`, a reach by name, a bare name)
+//!   gets no rule. All three are mapped with loss. No rule is widened to any address.
+//! - A unit with any egress entry or egress rule may also reach the cluster's resolver (kube-dns
+//!   in kube-system, UDP and TCP 53), so a name always resolves.
 //! - A link from outside the cluster is mapped by the target's declared ingress rules; to a
 //!   target with none it gets no rule: the default deny blocks it, mapped with loss.
 //!
@@ -53,6 +55,29 @@ pub enum Enforce {
 pub struct Target {
     pub enforce: Option<Enforce>,
     pub object: String,
+    /// The address of each host name the binding gives one ([`addresses`]), as a CIDR.
+    pub addresses: BTreeMap<String, String>,
+}
+
+/// The binding field that gives a host name its address (`story:egress-host-names`).
+pub const ADDRESSES: &str = "network.addresses";
+
+/// An address `network.addresses` may give a host name, as a CIDR: one IP (`/32`, `/128`) or a
+/// CIDR, never every address (a prefix length of 0). `None` for any other text.
+pub fn address_block(x: &str) -> Option<String> {
+    let c = block(x).or_else(|| x.parse::<IpAddr>().ok().map(host))?;
+    (!c.ends_with("/0")).then_some(c)
+}
+
+/// The addresses the binding's `network.addresses` (`{<host name>: <IP or CIDR>}`) gives host
+/// names, by host name, each as a CIDR ([`address_block`]). An entry of another form is left
+/// out; the check refuses it first (`binding_address_form`).
+pub fn addresses(binding: Option<&Value>) -> BTreeMap<String, String> {
+    let given = binding.and_then(|b| at(b, &["network", "addresses"]));
+    entries(given)
+        .into_iter()
+        .filter_map(|(h, v)| Some((h.to_owned(), address_block(&text(v)?)?)))
+        .collect()
 }
 
 /// The binding's `target.network_policy` of a bundle: `enforced`, `not_enforced`, or none.
@@ -74,6 +99,7 @@ pub fn target(doc: &Value) -> Result<Target, String> {
         return Ok(Target {
             enforce: None,
             object: "network_policy".into(),
+            addresses: BTreeMap::new(),
         });
     }
     let enforce =
@@ -86,6 +112,7 @@ pub fn target(doc: &Value) -> Result<Target, String> {
     Ok(Target {
         enforce,
         object: object.into(),
+        addresses: BTreeMap::new(),
     })
 }
 
@@ -99,8 +126,8 @@ pub enum Dest {
         namespace: String,
         labels: Vec<(String, String)>,
     },
-    /// A host name: a NetworkPolicy holds none.
-    Host,
+    /// A host name, lower case, with its port when one is written: a NetworkPolicy holds none.
+    Host { name: String, port: Option<u16> },
     /// A name only, no address.
     NoAddress,
     /// An `address` that is neither a string nor `{namespace, labels}`.
@@ -205,11 +232,13 @@ fn parse(x: &str, explicit: bool) -> Dest {
             port: None,
         };
     }
-    let port = hostport
-        .rsplit_once(':')
-        .is_some_and(|(_, p)| p.parse::<u16>().is_ok());
-    if explicit || scheme || port || hostport.contains('.') {
-        Dest::Host
+    let (name, port) = match hostport.rsplit_once(':') {
+        Some((h, p)) if p.parse::<u16>().is_ok() => (h, p.parse::<u16>().ok()),
+        _ => (hostport, None),
+    };
+    if explicit || scheme || port.is_some() || hostport.contains('.') {
+        let name = name.split('/').next().unwrap_or("").to_lowercase();
+        Dest::Host { name, port }
     } else {
         Dest::NoAddress
     }
@@ -276,8 +305,9 @@ pub fn between_units(arch: &Value, l: &Value) -> bool {
 }
 
 /// The egress a declared architecture allows, for one part or for every part: the CIDRs of its
-/// addressed destinations, the units it links to (with their namespace), and whether it may
-/// reach the cluster's resolver (when it has any egress rule).
+/// addressed destinations (for a host name, the address the binding gives it, [`addresses`]),
+/// the units it links to (with their namespace), and whether it may reach the cluster's resolver
+/// (when it has any egress entry or any egress rule).
 pub struct Allowed {
     pub blocks: BTreeSet<String>,
     pub units: BTreeSet<(String, String)>,
@@ -285,7 +315,7 @@ pub struct Allowed {
     pub dns: bool,
 }
 
-pub fn allowed(arch: &Value, part: Option<&str>) -> Allowed {
+pub fn allowed(arch: &Value, part: Option<&str>, addresses: &BTreeMap<String, String>) -> Allowed {
     let units = units(arch);
     let mut a = Allowed {
         blocks: BTreeSet::new(),
@@ -295,17 +325,24 @@ pub fn allowed(arch: &Value, part: Option<&str>) -> Allowed {
     };
     // A unit beside another runs in that unit's pod: its egress and its links are the pod's.
     let of_part = |u: &str| part.is_none_or(|x| x == u || pod_of(&units, u) == x);
+    let mut any_egress = false;
     for (un, (_, p)) in &units {
         if !of_part(un) {
             continue;
         }
         for e in seq(p.get("egress")) {
+            any_egress = true;
             match destination(arch, e) {
                 Dest::Block { cidr, .. } => {
                     a.blocks.insert(cidr);
                 }
                 Dest::Pods { namespace, labels } => {
                     a.pods.insert((namespace, labels));
+                }
+                Dest::Host { name, .. } => {
+                    if let Some(c) = addresses.get(&name) {
+                        a.blocks.insert(c.clone());
+                    }
                 }
                 _ => {}
             }
@@ -323,7 +360,7 @@ pub fn allowed(arch: &Value, part: Option<&str>) -> Allowed {
                 .insert((pod_of(&units, to).to_owned(), (*ns).to_owned()));
         }
     }
-    a.dns = !a.blocks.is_empty() || !a.units.is_empty() || !a.pods.is_empty();
+    a.dns = any_egress || !a.blocks.is_empty() || !a.units.is_empty() || !a.pods.is_empty();
     a
 }
 
@@ -726,11 +763,33 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
                     "egress_address",
                     "an address is a CIDR, an IP, host:port, or {namespace, labels}",
                 ),
-                Dest::Host => step.loss(
-                    &obj,
-                    None,
-                    "address is a host name: a NetworkPolicy holds no host name; no rule written",
-                ),
+                Dest::Host { name, port } => match net.addresses.get(&name) {
+                    Some(cidr) => {
+                        let peers = list(vec![map([("ipBlock", map([("cidr", s(cidr))]))])]);
+                        let r = rules.entry(un).or_default();
+                        r.egress.push(rule(
+                            "to",
+                            peers,
+                            port.map(|x| ports("TCP", &[u64::from(x)])),
+                        ));
+                        let k = r.egress.len() - 1;
+                        let at_port = port.map(|x| format!(", TCP port {x}")).unwrap_or_default();
+                        let loss = format!("address is a host name, {name}: a NetworkPolicy holds no host name; ipBlock {cidr}{at_port}, the address the binding's {ADDRESSES} gives {name}");
+                        written(
+                            step,
+                            net,
+                            &obj,
+                            &format!("NetworkPolicy {ns}/{} egress[{k}]", policy_name(un)),
+                            "",
+                            Some(&loss),
+                        );
+                    }
+                    None => step.loss(
+                        &obj,
+                        None,
+                        &format!("address is a host name, {name}: a NetworkPolicy holds no host name; no rule written: the binding's {ADDRESSES} would give {name} its address"),
+                    ),
+                },
                 Dest::NoAddress => {
                     step.loss(&obj, None, "destination has no address: no rule written")
                 }
@@ -738,7 +797,11 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
             }
         }
         let (un, pp) = (host, format!("parts.{host}"));
-        if let Some(r) = rules.get_mut(un).filter(|r| !r.egress.is_empty()) {
+        // Any egress entry of a unit of the pod, whether or not it got a rule, needs a resolver
+        // to reach its peer.
+        let declared = pod.iter().any(|(_, p)| !seq(p.get("egress")).is_empty());
+        if declared || rules.get(un).is_some_and(|r| !r.egress.is_empty()) {
+            let r = rules.entry(un).or_default();
             r.egress.push(dns_rule());
             let k = r.egress.len() - 1;
             written(

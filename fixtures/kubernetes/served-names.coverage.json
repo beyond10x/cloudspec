@@ -860,7 +860,7 @@
         "digest": "sha256:9c152fd09e759e78c8ac6c0aae29acf98edc9db70742aaaef56afc89c0c06568"
       },
       "counts": {
-        "mapped": 60,
+        "mapped": 61,
         "mapped_with_loss": 32,
         "refused": 0
       },
@@ -1343,12 +1343,18 @@
         {
           "object": "parts.gateway.egress[0]",
           "status": "mapped_with_loss",
-          "note": "address is a host name: a NetworkPolicy holds no host name; no rule written"
+          "note": "address is a host name, models.example: a NetworkPolicy holds no host name; no rule written: the binding's network.addresses would give models.example its address"
+        },
+        {
+          "object": "parts.gateway.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy served-names/allow-gateway egress[0]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
         },
         {
           "object": "parts.operator.egress[0]",
           "status": "mapped_with_loss",
-          "note": "address is a host name: a NetworkPolicy holds no host name; no rule written"
+          "note": "address is a host name, chat-relay.example: a NetworkPolicy holds no host name; no rule written: the binding's network.addresses would give chat-relay.example its address"
         },
         {
           "object": "parts.operator.egress[1]",
