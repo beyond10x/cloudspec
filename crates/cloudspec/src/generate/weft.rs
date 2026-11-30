@@ -113,8 +113,16 @@ fn cover(step: &mut Step, row: usize, object: &str, name: &str) {
 /// `${runtime_dir}` of a path; each egress maps as a claim or as the link it names, or is refused
 /// as weft would answer it ([`egress_row`]). Every other port, a socket's `activation: socket`,
 /// each port and egress of a container workload and each secret is refused by name. Each host
-/// directory maps on a process at its own path, else is refused.
-fn host_and_network(step: &mut Step, pp: &str, p: &Value, process: bool, links: &[String]) {
+/// directory maps on a process at its own path, else is refused. A contract port is refused
+/// named with what it is on the formation's network ([`contract_port`]).
+fn host_and_network(
+    step: &mut Step,
+    pp: &str,
+    p: &Value,
+    process: bool,
+    links: &[String],
+    net: &Formation,
+) {
     for (i, x) in seq(p.get("ports")).iter().enumerate() {
         let xp = format!("{pp}.ports[{i}]");
         let named = |what: &str| match str_at(x, &["name"]) {
@@ -149,13 +157,8 @@ fn host_and_network(step: &mut Step, pp: &str, p: &Value, process: bool, links: 
             }
             cover(step, runs::SERVED_PORT, &xp, &named(&what));
         } else if x.get("direction").is_some() {
-            let dir = x.get("direction").and_then(text).unwrap_or_default();
-            cover(
-                step,
-                runs::CONTRACT_PORT,
-                &xp,
-                &named(&format!("direction {dir}")),
-            );
+            let (row, what) = contract_port(x, p, net);
+            cover(step, row, &xp, &named(&what));
         } else if let Some(k) = crate::arch::L4_ADDRESS.iter().find(|k| x.get(*k).is_some()) {
             // A port below HTTP (`story:l4-media-endpoints`), named with its address.
             let at = match crate::arch::udp_range(x) {
@@ -201,6 +204,72 @@ fn host_and_network(step: &mut Step, pp: &str, p: &Value, process: bool, links: 
             deployer_path(step, &format!("{pp}.volumes[{i}].{k}"), &v, process);
         }
     }
+}
+
+/// The architecture around the part a contract port is on: the part's name, the parts, the links
+/// and the binding.
+struct Formation<'a> {
+    pn: &'a str,
+    parts: &'a [(&'a str, &'a Value)],
+    links: &'a [Value],
+    binding: Option<&'a Value>,
+}
+
+/// The row and the name of a contract port of the part `p` on the formation's network
+/// (`docs/layers/composition.md` § Addresses of contract ports). An in port is named with its
+/// address, `<part>:<n>` (the number callers name; an `ess_system`'s the port the binding gives
+/// its runtime), or `no number`. An out port a link names as its `from_port` is named with the
+/// variable its caller would get, `<PORT>_ADDRESS=<part>:<n>`, or why it has no address; to an
+/// external part, with the egress to its reach. Any other out port keeps the row of a contract
+/// port, named with its direction.
+fn contract_port(x: &Value, p: &Value, net: &Formation) -> (usize, String) {
+    let dir = str_at(x, &["direction"]).unwrap_or_default();
+    let name = str_at(x, &["name"]).unwrap_or_default();
+    if dir == "in" {
+        let q = if crate::arch::ess::is(p) {
+            net.binding
+                .and_then(|b| yaml::at(b, &["ess_runtime", net.pn, "port"]))
+                .and_then(Value::as_u64)
+        } else {
+            super::callers_number(x)
+        };
+        let at = match q {
+            Some(q) => format!("address {}:{q}", net.pn),
+            None => "no number".to_owned(),
+        };
+        return (runs::CONTRACT_PORT, format!("direction in, {at}"));
+    }
+    let far = net
+        .links
+        .iter()
+        .filter(|l| str_at(l, &["from"]) == Some(net.pn) && str_at(l, &["from_port"]) == Some(name))
+        .find_map(|l| {
+            let to = str_at(l, &["to"])?;
+            let tp = net.parts.iter().find(|(n, _)| *n == to)?.1;
+            Some((l, to, tp))
+        });
+    let Some((l, to, tp)) = far else {
+        return (runs::CONTRACT_PORT, format!("direction {dir}"));
+    };
+    if tp.get("external").and_then(Value::as_bool) == Some(true) {
+        let reach = match tp.get("reach") {
+            None => ", which has no reach".to_owned(),
+            Some(r) => match str_at(r, &["address"]).or_else(|| str_at(r, &["name"])) {
+                Some(a) => format!(" at {a}"),
+                None if r.get("pods").is_some() => " at its pods".to_owned(),
+                None => ", which has no address in its reach".to_owned(),
+            },
+        };
+        return (runs::EXTERNAL_PORT, format!("egress to {to}{reach}"));
+    }
+    let Some(var) = super::address_variable(name) else {
+        return (runs::PORT_ADDRESS, format!("{name} makes no variable name"));
+    };
+    let what = match super::far_port(net.parts, to, tp, l, net.binding) {
+        Ok((host, q, _)) => format!("{var}={host}:{q}"),
+        Err(why) => format!("{var}, no address: {why}"),
+    };
+    (runs::PORT_ADDRESS, what)
 }
 
 /// Whether a `volumes` entry is seen at its own path (`mount: same`), the one form weft's apply
@@ -1282,7 +1351,13 @@ pub fn coverage(arch: &Value, binding: Option<&Value>, digest: &str) -> Result<S
                     &pp,
                     &format!("{pn}, workload kind {k}"),
                 );
-                host_and_network(&mut step, &pp, p, false, &links);
+                let net = Formation {
+                    pn,
+                    parts: &parts,
+                    links: all_links,
+                    binding,
+                };
+                host_and_network(&mut step, &pp, p, false, &links, &net);
                 contract_needs(&mut step, &pp, pn, p, &parts, all_links, binding);
             }
             (Some("workloads"), Some(k @ ("service" | "agent" | "frontend" | "process"))) => {
@@ -1302,7 +1377,13 @@ pub fn coverage(arch: &Value, binding: Option<&Value>, digest: &str) -> Result<S
                     &pp,
                     &format!("{pn}, workload kind {k}{shape}{more}"),
                 );
-                host_and_network(&mut step, &pp, p, k == "process", &links);
+                let net = Formation {
+                    pn,
+                    parts: &parts,
+                    links: all_links,
+                    binding,
+                };
+                host_and_network(&mut step, &pp, p, k == "process", &links, &net);
                 deployer_words(&mut step, &pp, p, k == "process");
                 let env = if k == "process" {
                     process_fields(&mut step, &pp, pn, p);

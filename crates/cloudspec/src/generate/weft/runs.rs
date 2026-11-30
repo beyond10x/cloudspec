@@ -103,8 +103,10 @@ pub const ENVIRONMENT_FILE_INSTANCE: usize = 81;
 pub const DEVICE: usize = 82;
 pub const SECRET_ENVIRONMENT_CONTAINER: usize = 83;
 pub const SECRET_ENVIRONMENT_KEY: usize = 84;
+pub const PORT_ADDRESS: usize = 85;
+pub const EXTERNAL_PORT: usize = 86;
 
-pub const TABLE: [Row; 85] = [
+pub const TABLE: [Row; 87] = [
     Row {
         what: "one bounded command on the local placement, package kind snippet",
         runs: Runs::Yes("cloud.workloads.Workload package_kind Snippet"),
@@ -152,7 +154,7 @@ pub const TABLE: [Row; 85] = [
         runs: Runs::No("weft_network_unsupported"),
     },
     Row {
-        what: "a contract port of a workload",
+        what: "a contract port of a workload: an in port, served at its address on the formation's network; an out port no link names as its from_port",
         runs: Runs::No("weft_network_unsupported"),
     },
     Row {
@@ -452,6 +454,14 @@ pub const TABLE: [Row; 85] = [
     Row {
         what: "a variable of a host process's environment from one key of a secret: weft's secret holds one value, which the grant delivers whole",
         runs: Runs::Loss,
+    },
+    Row {
+        what: "an out port linked to a contract in port: the variable <PORT>_ADDRESS on the caller",
+        runs: Runs::No("weft_network_unsupported"),
+    },
+    Row {
+        what: "an out port linked to an external part: egress to its reach",
+        runs: Runs::No("weft_network_unsupported"),
     },
 ];
 

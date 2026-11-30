@@ -379,10 +379,8 @@ fn reach_address(part: &str, p: &Value, link: &Value) -> Result<String, String> 
     }
 }
 
-/// The address a link reaches on a part of the architecture, `host:port`: the port its
-/// `to_port` names (by name, or by the number callers name), else the part's one served
-/// number; an `ess_system` on the port its runtime serves; a part beside a runtime through that
-/// runtime's Service. `Err` names why there is none.
+/// The address a link reaches on a part of the architecture on a Kubernetes target,
+/// `<part>.<scope>.svc:<n>` ([`far_port`]), with `<part>.<port>`.
 fn far_address(
     parts: &[(&str, &Value)],
     to: &str,
@@ -390,6 +388,29 @@ fn far_address(
     link: &Value,
     binding: Option<&Value>,
 ) -> Result<(String, String), String> {
+    let (host_part, q, far) = far_port(parts, to, tp, link, binding)?;
+    let Some(ns) = parts
+        .iter()
+        .find(|(n, _)| *n == host_part.as_str())
+        .and_then(|(_, x)| str_at(x, &["in"]))
+    else {
+        return Err(format!("{to} is in no scope"));
+    };
+    Ok((format!("{}:{q}", service_host(&host_part, ns)), far))
+}
+
+/// The far end a link reaches on a part of the architecture: the part whose internal name is
+/// its host (the part itself, or the runtime a part beside a runtime is served by), the number
+/// callers name and `<part>.<port>`. The port is the one its `to_port` names (by name, or by the
+/// number callers name), else the part's one served number; an `ess_system` is reached on the
+/// port its runtime serves. `Err` names why there is none.
+fn far_port(
+    parts: &[(&str, &Value)],
+    to: &str,
+    tp: &Value,
+    link: &Value,
+    binding: Option<&Value>,
+) -> Result<(String, u64, String), String> {
     if block_of(tp) != Some("workloads") {
         return Err(format!("{to} is no workload: no address on the network"));
     }
@@ -398,15 +419,14 @@ fn far_address(
             "{to} runs per instance of a scope: no single address"
         ));
     }
-    let host_part = served_by(parts, to);
-    let Some(ns) = parts
+    let serving_part = served_by(parts, to);
+    let Some(host) = parts
         .iter()
-        .find(|(n, _)| *n == host_part)
-        .and_then(|(_, x)| str_at(x, &["in"]))
+        .map(|(n, _)| n.to_string())
+        .find(|n| n == serving_part)
     else {
-        return Err(format!("{to} is in no scope"));
+        return Err(format!("{to} is served by no part of the architecture"));
     };
-    let host = service_host(host_part, ns);
     let to_port = link.get("to_port");
     if crate::arch::ess::is(tp) {
         let Some(q) = binding
@@ -418,7 +438,7 @@ fn far_address(
             ));
         };
         let name = to_port.and_then(Value::as_str).unwrap_or("its in ports");
-        return Ok((format!("{host}:{q}"), format!("{to}.{name}")));
+        return Ok((host, q, format!("{to}.{name}")));
     }
     let served: Vec<&Value> = serving(tp)
         .into_iter()
@@ -447,7 +467,7 @@ fn far_address(
     let name = str_at(x, &["name"])
         .map(String::from)
         .unwrap_or_else(|| q.to_string());
-    Ok((format!("{host}:{q}"), format!("{to}.{name}")))
+    Ok((host, q, format!("{to}.{name}")))
 }
 
 /// The variables that give a service or an agent the address each of its linked out ports

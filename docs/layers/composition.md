@@ -177,6 +177,13 @@ Service in the namespace of its scope:
   coverage entry `links[<i>].network`; `check kubernetes --declared` holds it as declared. A link
   that names no out port keeps its form: an egress entry of the source decides.
 
+`generate weft` serves no contract port yet and refuses each by name, `weft_network_unsupported`
+([§ 11](translation.md#11-weft-submission)), named with what it would be on the formation's
+network, the host being the part's internal name: an in port with its address `<part>:<n>`, or
+`no number`; an out port a link names with the variable its caller would get,
+`<PORT>_ADDRESS=<part>:<n>`, or why it has none; an out port linked to an external part with the
+egress to its reach; any other out port with its direction.
+
 ## Tiers
 
 An architecture may order its parts in logical **tiers**, top first, such as edge, application,

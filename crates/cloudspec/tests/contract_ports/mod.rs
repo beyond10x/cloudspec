@@ -16,6 +16,7 @@ use super::{beside, cloudspec, coverage, fx, scratch, G};
 
 mod egress;
 mod variables;
+mod weft;
 
 /// An architecture of two services in one scope: `front` on the border with a contract in port
 /// `api` on 8080 and an out port `models`, linked to `back`'s contract in port `models`, which
