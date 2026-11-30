@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-30T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:ui-step-time",
+  "kind": "story",
+  "revision": 3,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "unit/ui-share b4c2408: findings checks run on the page load of their L2 test; six paired runs on one host, mean 5.3 s less (base 103.0/85.9/84.6/107.2/99.3/117.1, change 104.0/80.3/79.4/102.1/93.0/106.7); summed findings time 83.9 to 50.3 s"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-30T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:agenticspec-part-names-lowered",
+  "kind": "story",
+  "revision": 3,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "integ/69 local gate: check:spec 277 scenarios, task check 743 tests passed, check:ui 249 passed in 121.1 s (load 4.9/8.1/13.8), ratchet clean"
+  }
+}
