@@ -57,12 +57,14 @@ fn valid(file: &str) {
 }
 
 /// The rules of this module, each by the name `docs/layers.md` gives it.
-const PORT_RULES: [&str; 9] = [
+const PORT_RULES: [&str; 11] = [
     "port_kind_direction",
     "port_name_duplicate",
     "port_transport_named",
     "session_block_unknown",
     "session_block_mismatch",
+    "session_block_not_session_port",
+    "session_control_unknown",
     "frontend_use_not_public",
     "use_unresolved",
     "public_channel_off_edge",
@@ -236,6 +238,292 @@ fn a_port_on_a_session_block_that_names_another_block_is_refused_by_name() {
             &[(", over: text_session", to)],
         ));
     }
+}
+
+/// The session blocks of layer 0, in the order the check names them.
+pub(crate) const SESSION_BLOCKS: [&str; 3] = ["media_session", "text_session", "request_session"];
+
+/// The control names of `block` as a `session_control_unknown` message lists them, after `the
+/// control commands of <block>: ` up to `;` or `)`; `none` is the empty list.
+fn listed(message: &str, block: &str) -> Vec<String> {
+    let head = format!("the control commands of {block}: ");
+    let at = message
+        .find(&head)
+        .unwrap_or_else(|| panic!("{block} not listed: {message}"));
+    let rest = &message[at + head.len()..];
+    let end = rest.find([';', ')']).unwrap_or(rest.len());
+    match rest[..end].trim() {
+        "none" => Vec::new(),
+        names => names.split(", ").map(str::to_owned).collect(),
+    }
+}
+
+/// The control names of each session block as the check holds them: the lists the refusal of an
+/// unknown control on a port that names no block (a service contract with no `over`) prints,
+/// one per block, sorted.
+pub(crate) fn session_controls() -> std::collections::BTreeMap<String, Vec<String>> {
+    let file = variant_many(
+        &broken("session_control_unknown"),
+        "controls-of-the-code",
+        &[(
+            "contract: media_session/1, controls: [hold, typing]",
+            "contract: speech_to_text/1, controls: [no_such_control]",
+        )],
+    );
+    let (rule, _, message, _) = one(&file);
+    assert_eq!(rule, "session_control_unknown", "{message}");
+    SESSION_BLOCKS
+        .into_iter()
+        .map(|b| {
+            let mut names = listed(&message, b);
+            names.sort();
+            (b.to_owned(), names)
+        })
+        .collect()
+}
+
+#[test]
+fn a_control_its_session_block_does_not_declare_is_refused_by_name() {
+    let (rule, subject, message, port) = one(&fx(&broken("session_control_unknown")));
+    assert_eq!(rule, "session_control_unknown");
+    assert_eq!(subject, "api");
+    assert_eq!(port, "call");
+    assert!(
+        message.starts_with("parts.api.ports[1].controls[1]: "),
+        "{message}"
+    );
+    let code = session_controls();
+    assert!(
+        message.contains("port call of api")
+            && message.contains("typing")
+            && message.contains("media_session")
+            && !message.contains("text_session"),
+        "the control and the port's own block: {message}"
+    );
+    assert_eq!(
+        listed(&message, "media_session"),
+        code["media_session"],
+        "the block's controls are named: {message}"
+    );
+    valid(&variant_many(
+        &broken("session_control_unknown"),
+        "control-of-the-block",
+        &[("controls: [hold, typing]", "controls: [hold, resume]")],
+    ));
+    // A text session takes typing and refuses hold; a request session declares no control.
+    valid(&variant_many(
+        &broken("session_control_unknown"),
+        "text-typing",
+        &[(
+            "media_session/1, controls: [hold, typing]",
+            "text_session/1, controls: [leave, typing]",
+        )],
+    ));
+    for (contract, block) in [
+        ("text_session/1", "text_session"),
+        ("request_session/1", "request_session"),
+    ] {
+        let (rule, _, message, _) = one(&variant_many(
+            &broken("session_control_unknown"),
+            &format!("{block}-hold"),
+            &[(
+                "media_session/1, controls: [hold, typing]",
+                &format!("{contract}, controls: [hold]"),
+            )],
+        ));
+        assert_eq!(rule, "session_control_unknown", "{message}");
+        assert!(
+            message.starts_with("parts.api.ports[1].controls[0]: ")
+                && message.contains(&format!("which {block} does not declare")),
+            "{message}"
+        );
+        assert_eq!(listed(&message, block), code[block], "{message}");
+    }
+}
+
+#[test]
+fn a_service_contract_port_is_held_to_its_block_or_to_the_union_of_the_blocks() {
+    let variant = |name: &str, port: &str| {
+        variant_many(
+            &broken("session_control_unknown"),
+            name,
+            &[("contract: media_session/1, controls: [hold, typing]", port)],
+        )
+    };
+    // Without over, a control of any block passes.
+    valid(&variant(
+        "union-pass",
+        "contract: speech_to_text/1, controls: [hold, typing, leave, set_variable]",
+    ));
+    // A name no block declares is refused, the message naming the controls of every block.
+    let (rule, _, message, port) = one(&variant(
+        "union-refused",
+        "contract: speech_to_text/1, controls: [hold, beam]",
+    ));
+    assert_eq!(rule, "session_control_unknown");
+    assert_eq!(port, "call");
+    assert!(
+        message.starts_with("parts.api.ports[1].controls[1]: ")
+            && message.contains("beam")
+            && message.contains("no session block declares"),
+        "{message}"
+    );
+    for block in SESSION_BLOCKS {
+        assert!(
+            message.contains(&format!("the control commands of {block}: ")),
+            "{block}: {message}"
+        );
+    }
+    // With over, the port is held to that block alone.
+    let (rule, _, message, _) = one(&variant(
+        "over-text",
+        "contract: speech_to_text/1, over: text_session, controls: [typing, hold]",
+    ));
+    assert_eq!(rule, "session_control_unknown");
+    assert!(
+        message.contains("hold") && message.contains("which text_session does not declare"),
+        "{message}"
+    );
+    valid(&variant(
+        "over-media",
+        "contract: speech_to_text/1, over: media_session, controls: [hold, record_start]",
+    ));
+}
+
+#[test]
+fn over_on_a_port_that_is_no_session_port_is_refused_by_name() {
+    let (rule, subject, message, port) = one(&fx(&broken("session_block_not_session_port")));
+    assert_eq!(rule, "session_block_not_session_port");
+    assert_eq!(subject, "api");
+    assert_eq!(port, "web");
+    assert!(
+        message.starts_with("parts.api.ports[1].over: "),
+        "{message}"
+    );
+    assert!(
+        message.contains("port web of api")
+            && message.contains("public_channel")
+            && message.contains("request_session"),
+        "the port, its kind and the block it names: {message}"
+    );
+    valid(&variant_many(
+        &broken("session_block_not_session_port"),
+        "no-over",
+        &[(", over: request_session", "")],
+    ));
+}
+
+/// The code spans of `text`, in order.
+fn spans(text: &str) -> Vec<String> {
+    text.split('`')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_owned)
+        .collect()
+}
+
+fn sorted(mut v: Vec<String>) -> Vec<String> {
+    v.sort();
+    v
+}
+
+/// The control names `text` lists for `block` after `on <marker> `, up to `;` or `)`: code spans
+/// when `ticks`, else names separated by `, `; `none` is the empty list.
+fn after(text: &str, marker: &str, ticks: bool) -> Vec<String> {
+    let head = format!("on {marker} ");
+    let at = text
+        .find(&head)
+        .unwrap_or_else(|| panic!("{head:?} not in: {text}"));
+    let rest = &text[at + head.len()..];
+    let part = &rest[..rest.find([';', ')']).unwrap_or(rest.len())];
+    if part.trim() == "none" {
+        Vec::new()
+    } else if ticks {
+        sorted(spans(part))
+    } else {
+        sorted(part.split(", ").map(|s| s.trim().to_owned()).collect())
+    }
+}
+
+fn doc(rel: &str) -> String {
+    std::fs::read_to_string(architectures().join("..").join(rel))
+        .unwrap()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[test]
+fn the_docs_and_the_format_table_list_the_control_names_of_the_code() {
+    let code = session_controls();
+    assert!(
+        !code["media_session"].is_empty() && !code["text_session"].is_empty(),
+        "{code:?}"
+    );
+    // The format table's note on session_port.controls.
+    let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("format/format.json");
+    let f: Value = serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap();
+    let note = f["session_port"]["controls"]["note"]
+        .as_str()
+        .unwrap_or_default();
+    for (block, names) in &code {
+        assert_eq!(
+            &after(note, block, false),
+            names,
+            "format table, session_port.controls on {block}: {note}"
+        );
+    }
+    // The In-kinds row of a session port.
+    let ports = doc("docs/layers/workload-ports.md");
+    let row = ports
+        .split(" | ")
+        .find(|c| c.contains("(`controls`:"))
+        .unwrap_or_else(|| panic!("docs/layers/workload-ports.md: no list of `controls`"));
+    for (block, names) in &code {
+        assert_eq!(
+            &after(row, &format!("`{block}`"), true),
+            names,
+            "docs/layers/workload-ports.md, controls on {block}: {row}"
+        );
+    }
+    // The transport table of the binding: each transport's controls are its block's.
+    let runtimes =
+        std::fs::read_to_string(architectures().join("../docs/layers/runtimes.md")).unwrap();
+    let table: Vec<&str> = runtimes
+        .lines()
+        .skip_while(|l| !l.starts_with("| transport | carries | control commands |"))
+        .skip(2)
+        .take_while(|l| l.starts_with('|'))
+        .collect();
+    assert_eq!(
+        table.len(),
+        4,
+        "docs/layers/runtimes.md: the transport table"
+    );
+    for row in table {
+        let cells: Vec<&str> = row.split(" | ").collect();
+        let block = spans(cells[1]).remove(0);
+        let listed = if cells[2].trim_end_matches(" |") == "none" {
+            Vec::new()
+        } else {
+            sorted(spans(cells[2]))
+        };
+        assert_eq!(
+            listed, code[&block],
+            "docs/layers/runtimes.md, the row {row}"
+        );
+    }
+    // The media session block of layer 0.
+    let protocols = doc("docs/layers/protocols.md");
+    let at = protocols
+        .find("the control commands it handles (")
+        .expect("docs/layers/protocols.md: the control commands of media_session");
+    let rest = &protocols[at..];
+    assert_eq!(
+        sorted(spans(&rest[..rest.find(')').unwrap()])),
+        code["media_session"],
+        "docs/layers/protocols.md: {rest}"
+    );
 }
 
 #[test]

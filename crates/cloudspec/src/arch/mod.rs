@@ -56,6 +56,7 @@
 //!   `contract_operation_missing`), in `remote.rs`;
 //! - the rules on a workload's ports (`port_kind_direction`, `port_name_duplicate`,
 //!   `port_transport_named`, `session_block_unknown`, `session_block_mismatch`,
+//!   `session_block_not_session_port`, `session_control_unknown`,
 //!   `frontend_use_not_public`, `use_unresolved`,
 //!   `public_channel_off_edge`, `contract_not_accepted`, each naming the port in `port`) and on a
 //!   frontend's package (`package_digest_missing`: no `sha256:<64 hex>` digest), and
@@ -132,7 +133,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 107] = [
+pub const RULES: [&str; 109] = [
     "format_retired",
     "part_block_removed",
     "part_name_form",
@@ -183,6 +184,8 @@ pub const RULES: [&str; 107] = [
     "port_transport_named",
     "session_block_unknown",
     "session_block_mismatch",
+    "session_block_not_session_port",
+    "session_control_unknown",
     "frontend_use_not_public",
     "use_unresolved",
     "public_channel_off_edge",

@@ -30,8 +30,11 @@ The binding fields these rules read:
 
 A session port of the architecture may name `controls` (the control commands it handles),
 `codecs` (the codecs it accepts) and, on a service contract, `over` (the session block it runs
-over, [5. Workload ports](workload-ports.md)). The transports a binding may pick, with the
-session blocks of layer 0 each carries and its control commands (§ 0 Media sessions):
+over, [5. Workload ports](workload-ports.md)). Each entry of `controls` is a control command its
+session block declares, on a service contract without `over` one of any block
+([`session_control_unknown`](../cli.md#rule-session_control_unknown), without `--binding`). The
+transports a binding may pick, with the session block of layer 0 each carries and the control
+commands that block declares, which the transport carries (§ 0 Media sessions):
 
 | transport | carries | control commands |
 |---|---|---|
