@@ -218,6 +218,9 @@ before the objects in it ([The order of the written files](layers/kubernetes-man
   pods instead, and the rule names them, mapped; a host name it gives none gets no rule, and its
   loss names the field. The token `cluster-host` stands for the address of the host the cluster
   runs on, put in place when the manifests are applied ([An address resolved at apply time](#an-address-resolved-at-apply-time)).
+  A link that names an out port of a unit (`from_port`) to an external part is carried the same
+  way, as the egress entry `{to: <part>}` to the part's reach, written once when the unit has that
+  entry ([Addresses of contract ports](layers/composition.md#addresses-of-contract-ports)).
   A unit with any egress entry may reach the cluster's resolver (UDP and TCP 53).
 - `--image-pull` sets `imagePullPolicy` on every container. Without it, a bundle whose binding
   says `target.images: local` gets `Never`. A container whose image is the binding's local

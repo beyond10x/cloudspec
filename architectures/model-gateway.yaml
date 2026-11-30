@@ -1,6 +1,6 @@
 format: cloudspec-architecture/2
 architecture: model-gateway
-summary: A hand-written model gateway with a credential pool, the target model. The group llm provides model_endpoint on behalf of its parts, through the gateway's port models, so a caller outside reaches one model endpoint and nothing of its inside. The gateway is a service that routes each model to its upstream, a need on model_endpoint, with the model name the upstream expects; before it forwards, it binds the caller's session to a member of the pool and forwards with that member's credential. The pool is an ESS system, the domain credentials of the specification in blocks/ (members name their secrets, never values; the member is picked by an ordered related head), run by the runtime bound to its need on ess_runtime. Its upstreams are a hosted provider outside the architecture and a local model runtime inside the group, a service that provides model_endpoint and asks for one GPU of its node, optional, so it runs on the processor of a node that has none; the gateway routes chat and embed to the hosted provider and local-chat to the local model runtime. No program is named; a deployment binding outside this repository gives each part its program, and the package's repository and revision are placeholders a deployment replaces.
+summary: A hand-written model gateway with a credential pool, the target model. The group llm provides model_endpoint on behalf of its parts, through the gateway's port models, so a caller outside reaches one model endpoint and nothing of its inside. The gateway is a service that routes each model to its upstream, a need on model_endpoint, with the model name the upstream expects; before it forwards, it binds the caller's session to a member of the pool and forwards with that member's credential. The pool is an ESS system, the domain credentials of the specification in blocks/ (members name their secrets, never values; the member is picked by an ordered related head), run by the runtime bound to its need on ess_runtime. Its upstreams are a hosted provider outside the architecture and a local model runtime inside the group, a service that provides model_endpoint and asks for one GPU of its node, optional, so it runs on the processor of a node that has none; the gateway routes chat and embed to the hosted provider and local-chat to the local model runtime. The gateway and the local model runtime serve model_endpoint on TCP 8080, and the gateway is given the address of the pool and of the local model runtime by its links. No program is named; a deployment binding gives each part its program (fixtures/ess/model-gateway.binding.yaml is one for a cluster), and the package's repository and revision are placeholders a deployment replaces.
 contracts:
 - {name: credential_pool, version: 1, from: credential_pool.contract.yaml}
 parts:
@@ -18,7 +18,7 @@ parts:
     replicas: 1
     secrets: [provider-key-a, provider-key-b, provider-key-c]
     ports:
-    - {name: models, direction: in, kind: session, contract: model_endpoint/1}
+    - {name: models, direction: in, kind: session, contract: model_endpoint/1, tcp: 8080}
     - {name: pool, direction: out, kind: use, contract: credential_pool/1}
     - {name: hosted, direction: out, kind: need, contract: model_endpoint/1}
     - {name: local, direction: out, kind: need, contract: model_endpoint/1}
@@ -35,7 +35,7 @@ parts:
     devices:
     - {kind: gpu, count: 1, optional: true}
     ports:
-    - {name: models, direction: in, kind: session, contract: model_endpoint/1}
+    - {name: models, direction: in, kind: session, contract: model_endpoint/1, tcp: 8080}
     provides:
     - {contract: model_endpoint/1, port: models}
   pool:
@@ -47,6 +47,7 @@ parts:
       path: blocks
       domain: credentials
     replicas: 1
+    secrets: [pool-trusted-caller]
     ports:
     - {name: sessions, direction: in, kind: command, contract: credential_pool/1}
     - {name: runtime, direction: out, kind: need, contract: ess_runtime/1}

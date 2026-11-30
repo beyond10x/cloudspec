@@ -31,3 +31,6 @@ spec:
       containers:
       - name: worker
         image: registry.example/worker@sha256:5555555555555555555555555555555555555555555555555555555555555555
+        env:
+        - name: JOBS_ADDRESS
+          value: pool.ci.svc:8080

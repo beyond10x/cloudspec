@@ -18,6 +18,7 @@ mod binding;
 mod bundles;
 mod check;
 mod config;
+mod contract_ports;
 mod contracts;
 mod devices;
 mod egress_hosts;
@@ -636,6 +637,7 @@ fn every_generated_object_carries_its_source() {
         "kubernetes/web-bundle",
         "kubernetes/ess-directory",
         "kubernetes/ess-artifact",
+        "kubernetes/model-gateway",
     ] {
         for (name, bytes) in files(&fixtures().join(set)) {
             if !name.ends_with(".yaml") {

@@ -269,9 +269,9 @@ and draw each part's KPIs beside it. What a runtime's own console is, is unknown
 
 ## 6. Worked example: the model gateway
 
-`architectures/model-gateway.yaml`: a client calls the group `llm` (:62), which provides
-`model_endpoint` through the gateway (:13-14); the gateway binds a session in the pool (:63) and
-calls the hosted provider (:64) or the local model runtime (:65).
+`architectures/model-gateway.yaml`: a client calls the group `llm` (:63), which provides
+`model_endpoint` through the gateway (:13-14); the gateway binds a session in the pool (:64) and
+calls the hosted provider (:65) or the local model runtime (:66).
 
 **Gateway metrics.** With no writing, `cloud.requests`, `cloud.request_duration`, `cloud.busy`
 and `cloud.capacity` labelled `part: gateway`; capacity is `replicas: 1` (:18) times the

@@ -715,6 +715,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
     let binding = binding(&source, file, &arch)?;
     net.addresses = generate::network::addresses(binding.as_ref());
     net.pods = generate::network::host_pods(binding.as_ref());
+    net.ess_ports = generate::network::ess_ports(binding.as_ref());
     let files = source
         .get("files")
         .filter(|_| yaml::str_at(&source, &["format"]) == Some(translate::FORMAT));

@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: local-models
+  namespace: platform
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: local-models
+  annotations:
+    cloudspec/part: local-models
+    cloudspec/source-format: cloudspec-architecture/2
+    cloudspec/source-digest: sha256:09bea24fb3ce5e0278d2edef124e1fa7c04d07a40e3f5dda11b0a7eecb79a947
+    cloudspec/source-path: parts.local-models
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: local-models
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/managed-by: cloudspec
+        app.kubernetes.io/name: local-models
+      annotations:
+        cloudspec/part: local-models
+        cloudspec/source-format: cloudspec-architecture/2
+        cloudspec/source-digest: sha256:09bea24fb3ce5e0278d2edef124e1fa7c04d07a40e3f5dda11b0a7eecb79a947
+        cloudspec/source-path: parts.local-models
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: local-models
+        image: local-models:dev
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 8080
+        resources:
+          limits:
+            example.com/gpu: '1'

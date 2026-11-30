@@ -6,16 +6,19 @@
 //! `architectures/model-gateway-host.yaml` the same on one host, as host processes. The check
 //! refuses a `via` that names no in port of a part of the group (`group_via_unknown`), one whose
 //! contract differs (`group_via_contract`), and a route that names no upstream
-//! (`route_upstream_unknown`).
+//! (`route_upstream_unknown`). With its binding, `generate kubernetes` writes the target model,
+//! and the gateway gets the address of each port it is linked to (`docs/layers/composition.md` §
+//! Addresses of contract ports).
 
 use std::path::Path;
 
 use serde_json::Value;
 
-use super::{cloudspec, fx, scratch};
+use super::{beside, cloudspec, coverage, entry, fx, scratch, G};
 
 const TARGET: &str = "architectures/model-gateway.yaml";
 const HOST: &str = "architectures/model-gateway-host.yaml";
+const BINDING: &str = "ess/model-gateway.binding.yaml";
 const CONTRACT: &str = "credential_pool.contract.yaml";
 
 /// `cloudspec check --json` on one file: the exit code and its one report.
@@ -333,6 +336,87 @@ fn needed_by(answer: &Value) -> Vec<String> {
         .flat_map(|p| p["needed_by"].as_array().unwrap().iter())
         .map(|b| b["part"].as_str().unwrap().to_owned())
         .collect()
+}
+
+fn manifest(dir: &Path, name: &str) -> serde_norway::Value {
+    let path = dir.join(name);
+    serde_norway::from_slice(&std::fs::read(&path).unwrap())
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// The target model with its binding: `generate kubernetes` serves the gateway's and the local
+/// model runtime's `models` on 8080 and the pool's in port on the port its runtime serves, each as
+/// a Service. The gateway gets `POOL_ADDRESS` and `LOCAL_ADDRESS`; the hosted provider has no
+/// reach, so its `HOSTED_ADDRESS` is lost by name.
+#[test]
+fn generate_kubernetes_writes_the_target_model_and_gives_the_gateway_its_addresses() {
+    let out = scratch("kubernetes").join("out");
+    let run = cloudspec(&[
+        "generate",
+        "kubernetes",
+        "--from",
+        &fx(TARGET),
+        "--binding",
+        &fx(BINDING),
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    for part in ["gateway", "local-models", "pool"] {
+        let svc = manifest(&out, &format!("service-platform-{part}.yaml"));
+        let ports: Vec<u64> = svc["spec"]["ports"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .filter_map(|p| p["port"].as_u64())
+            .collect();
+        assert_eq!(ports, [8080], "{part}: {svc:?}");
+    }
+    let gateway = manifest(&out, "deployment-platform-gateway.yaml");
+    let env: Vec<(String, String)> = gateway["spec"]["template"]["spec"]["containers"][0]["env"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .filter_map(|e| {
+            Some((
+                e["name"].as_str()?.to_owned(),
+                e["value"].as_str()?.to_owned(),
+            ))
+        })
+        .filter(|(n, _)| n.ends_with("_ADDRESS"))
+        .collect();
+    assert_eq!(
+        env,
+        [
+            (
+                "POOL_ADDRESS".to_owned(),
+                "pool.platform.svc:8080".to_owned()
+            ),
+            (
+                "LOCAL_ADDRESS".to_owned(),
+                "local-models.platform.svc:8080".to_owned()
+            ),
+        ]
+    );
+    let cov = coverage(&beside(&out));
+    let hosted = entry(&cov, G, "parts.gateway.ports[2]");
+    assert_eq!(hosted["status"], "mapped_with_loss", "{hosted}");
+    assert!(
+        hosted["note"]
+            .as_str()
+            .unwrap()
+            .contains("no HOSTED_ADDRESS: provider has no reach"),
+        "{hosted}"
+    );
+    assert!(
+        super::output(&out) == super::output(Path::new(&fx("kubernetes/model-gateway"))),
+        "differs from fixtures/kubernetes/model-gateway (task fixtures)"
+    );
 }
 
 #[test]
