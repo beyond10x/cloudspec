@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: front
+  namespace: callers-desk
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: front
+  annotations:
+    cloudspec/part: front
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+    cloudspec/source-path: units.front
+spec:
+  selector:
+    app.kubernetes.io/name: front
+  ports:
+  - port: 8080
+    targetPort: 8080

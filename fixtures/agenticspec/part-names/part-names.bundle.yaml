@@ -1,0 +1,74 @@
+# Written by hand, not copied from agenticspec (no SOURCE file): a unit and part named
+# agent_callers, which is no RFC 1123 label; translate agenticspec writes it as agent-callers.
+format: agenticspec-deployment/1
+generator: agenticspec 0.5.0
+architecture:
+  name: callers
+  document:
+    format: agenticspec-architecture/1
+    architecture: callers
+    summary: A front unit that calls the agent_callers unit, which writes to an archive at an address.
+    parts:
+      front: {block: runtime}
+      agent_callers: {block: runtime}
+      archive: {block: store}
+    links:
+    - {from: front, to: agent_callers, carries: request}
+    - {from: agent_callers, to: archive, carries: write}
+    border: [front]
+binding:
+  name: callers-desk
+  document:
+    format: agenticspec-binding/1
+    binding: callers-desk
+    architecture: callers
+    target: {isolation: container, network_policy: enforced}
+packing:
+  strategy: units
+  document:
+    units:
+    - {name: front, kind: service, parts: [front], replicas: 1}
+    - {name: agent_callers, kind: service, parts: [agent_callers], replicas: 1}
+external:
+- {part: archive, kind: store, reach: {address: "198.51.100.9:5432"}}
+units:
+- name: front
+  kind: service
+  parts: [front]
+  replicas: 1
+  code: {runtime: "sha256:abababababababababababababababababababababababababababababababab"}
+  claims: {accelerators: 0, cpu_millis: 100, memory_mib: 64, volumes: []}
+  isolation: none
+  checks:
+    ready: {kind: http, path: /ready, port: 8080}
+  egress:
+  - {name: agent_callers, link: front -> agent_callers carries request, to: agent_callers, carries: request, unit: agent_callers, transport: http}
+  secrets: []
+  roles: []
+- name: agent_callers
+  kind: service
+  parts: [agent_callers]
+  replicas: 1
+  code: {runtime: "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"}
+  claims: {accelerators: 0, cpu_millis: 200, memory_mib: 128, volumes: []}
+  isolation: none
+  checks:
+    ready: {kind: http, path: /ready, port: 9000}
+  egress:
+  - {name: archive, link: agent_callers -> archive carries write, to: archive, carries: write, named: true, address: "198.51.100.9:5432"}
+  secrets: []
+  roles: []
+ingress:
+- {unit: front, part: front, port: 8080, bind: all}
+- {unit: agent_callers, part: agent_callers, port: 9000, bind: all}
+requirements: []
+nested: {}
+agents: {}
+runtimes:
+  sha256:abababababababababababababababababababababababababababababababab:
+    image: registry.example/front
+    name: front
+  sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd:
+    image: registry.example/agent-callers
+    name: agent_callers
+digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1

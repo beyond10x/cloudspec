@@ -431,7 +431,7 @@
         {
           "object": "parts.front.egress[0]",
           "status": "mapped_with_loss",
-          "note": "address is a host name: a NetworkPolicy holds no host name; no rule written"
+          "note": "address is a host name, metrics.example: a NetworkPolicy holds no host name; no rule written: the binding's network.addresses would give metrics.example its address"
         },
         {
           "object": "parts.front.network.dns",

@@ -1,0 +1,92 @@
+format: cloudspec-architecture/2
+architecture: callers
+summary: A front unit that calls the agent_callers unit, which writes to an archive at an address.
+source:
+  format: agenticspec-deployment/1
+  digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+  path: architecture.document
+parts:
+  callers-desk:
+    kind: scope
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+      path: binding.name
+  front:
+    kind: service
+    in: callers-desk
+    replicas: 1
+    image: registry.example/front@sha256:abababababababababababababababababababababababababababababababab
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: none
+    ports:
+    - 8080
+    checks:
+      ready:
+        kind: http
+        path: /ready
+        port: 8080
+    secrets: []
+    egress: []
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+      path: units.front
+  agent-callers:
+    kind: service
+    in: callers-desk
+    replicas: 1
+    image: registry.example/agent-callers@sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd
+    claims:
+      cpu_millis: 200
+      memory_mib: 128
+    isolation: none
+    ports:
+    - 9000
+    checks:
+      ready:
+        kind: http
+        path: /ready
+        port: 9000
+    secrets: []
+    egress:
+    - name: archive
+      to: archive
+      carries: write
+      link: agent_callers -> archive carries write
+      named: true
+      address: 198.51.100.9:5432
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+      path: units.agent_callers
+  archive:
+    kind: store
+    variant: store
+    external: true
+    reach:
+      address: 198.51.100.9:5432
+    source:
+      format: agenticspec-deployment/1
+      digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+      path: architecture.document.parts.archive
+links:
+- from: front
+  to: agent-callers
+  carries: request
+  protocol: http
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+    path: architecture.document.links[0]
+- from: agent-callers
+  to: archive
+  carries: write
+  source:
+    format: agenticspec-deployment/1
+    digest: sha256:e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1
+    path: architecture.document.links[1]
+border:
+- front

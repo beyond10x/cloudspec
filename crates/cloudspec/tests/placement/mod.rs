@@ -75,6 +75,16 @@ fn every_source_part_entry_of_every_fixture_coverage_is_placed() {
     for path in reports {
         let cov = coverage(&path);
         let steps = cov["steps"].as_array().unwrap();
+        // A part whose name is no RFC 1123 label is kept under its label: the entry that says so
+        // carries `renamed` (`story:agenticspec-part-names-lowered`).
+        let labels: std::collections::BTreeMap<&str, &str> = steps
+            .iter()
+            .flat_map(|s| s["entries"].as_array().unwrap())
+            .filter_map(|e| {
+                let r = e.get("renamed")?;
+                Some((r["original"].as_str()?, r["label"].as_str()?))
+            })
+            .collect();
         for e in steps.iter().flat_map(|s| s["entries"].as_array().unwrap()) {
             let object = e["object"].as_str().unwrap();
             let Some(id) = source_part(object).filter(|_| e["status"] != "refused") else {
@@ -85,7 +95,13 @@ fn every_source_part_entry_of_every_fixture_coverage_is_placed() {
             placed += 1;
             match e["placement"].as_str() {
                 Some("kept") => {
-                    assert_eq!(e["to"], format!("parts.{id}"), "{}: {e}", path.display());
+                    let written = labels.get(id).copied().unwrap_or(id);
+                    assert_eq!(
+                        e["to"],
+                        format!("parts.{written}"),
+                        "{}: {e}",
+                        path.display()
+                    );
                     assert!(e.get("unit").is_none(), "{}: {e}", path.display());
                 }
                 Some("packed_in") => {

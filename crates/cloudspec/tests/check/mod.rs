@@ -10,8 +10,10 @@ use serde_json::Value;
 
 use super::{beside, cloudspec, coverage, fixtures, fx, ok, scratch, REFS, REFUSED};
 
-/// Each complete golden set under `fixtures/kubernetes/` and the source it was generated from.
-const SETS: [(&str, &str); 34] = [
+/// Each complete golden set under `fixtures/kubernetes/` and the source it was generated from. A
+/// source under `architectures/` with a binding beside it is checked with that binding
+/// (`check kubernetes --binding`), which declares the address it gives a host name.
+const SETS: [(&str, &str); 38] = [
     ("neutral", "agenticspec/neutral/neutral.bundle.yaml"),
     ("external", "agenticspec/external/external.bundle.yaml"),
     ("crossing", "agenticspec/crossing/crossing.bundle.yaml"),
@@ -70,6 +72,13 @@ const SETS: [(&str, &str); 34] = [
         "operator-ui",
         "cloudspec/operator-ui/workstation.operator-ui.yaml",
     ),
+    (
+        "part-names",
+        "agenticspec/part-names/part-names.bundle.yaml",
+    ),
+    ("part-names", "cloudspec/part-names/part-names.yaml"),
+    ("egress-hosts", "architectures/egress-hosts.yaml"),
+    ("egress-hosts-unbound", "architectures/egress-hosts.yaml"),
 ];
 
 /// The sets that are the output of a refused generate (coverage only), with their source.
@@ -170,14 +179,18 @@ fn every_complete_golden_set_checks_valid_against_its_declared_source() {
         "every golden set has its coverage report beside it and names its source here"
     );
     for (set, declared) in SETS {
-        ok(&[
-            "check",
-            "kubernetes",
-            "--dir",
-            &fx(&format!("kubernetes/{set}")),
-            "--declared",
-            &fx(declared),
-        ]);
+        let dir = fx(&format!("kubernetes/{set}"));
+        let source = fx(declared);
+        let mut args = vec!["check", "kubernetes", "--dir", &dir, "--declared", &source];
+        let binding = declared
+            .strip_prefix("architectures/")
+            .and_then(|n| n.strip_suffix(".yaml"))
+            .map(|n| fx(&format!("architectures/{n}.binding.yaml")))
+            .filter(|b| Path::new(b).is_file());
+        if let Some(b) = &binding {
+            args.extend(["--binding", b]);
+        }
+        ok(&args);
     }
 }
 
