@@ -64,6 +64,15 @@
 //! `unit` it is the core unit's, with no `part` the control part's, a unit need not be named after
 //! a part, and a volume claim needs `mount`. In the older format a missing bind is every address and
 //! a volume is mounted at its part name.
+//!
+//! A part `{block: architecture, ref, digest}` nests another architecture, whose document the
+//! bundle carries under `nested.<digest>` ([`flatten`]): its parts become parts named
+//! `<module>.<part>` and its links links between them, so the units, links and external entries
+//! that name them by those dotted names read as in a flat architecture, and [`lower_names`]
+//! writes each under its label `<module>-<part>`. A document whose canonical digest
+//! ([`nested_digest`]) is not its pin is refused (`nested_document_mismatch`), a pin with no
+//! document too (`nested_document_missing`); a dotted name under a nested module that names no part
+//! of it is `unknown_link_parts` on a link and `external_unknown` on an external entry.
 
 pub mod kinds;
 pub mod kubernetes;
@@ -355,6 +364,211 @@ fn interface_ports(
     }
 }
 
+/// The block of a part that nests another architecture.
+const NESTED_BLOCK: &str = "architecture";
+
+/// The keys of an architecture document a nested architecture's pin covers.
+const DIGESTED: [&str; 3] = ["border", "links", "parts"];
+
+/// `sha256:` and the SHA-256 of the canonical JSON of a document's `border`, `links` and
+/// `parts` (keys sorted at every level, no white space): the pin a nesting part writes as its
+/// `digest`. Reformatting the document, its key order, summary and other members keep it.
+pub fn nested_digest(doc: &Value) -> String {
+    let covered: Mapping = DIGESTED
+        .iter()
+        .filter_map(|k| doc.get(*k).map(|v| (s(k), v.clone())))
+        .collect();
+    let json = serde_json::to_value(Value::Mapping(covered)).unwrap_or(serde_json::Value::Null);
+    let mut out = String::new();
+    canonical(&json, &mut out);
+    crate::yaml::sha256(out.as_bytes())
+}
+
+fn canonical(v: &serde_json::Value, out: &mut String) {
+    match v {
+        serde_json::Value::Object(o) => {
+            let mut keys: Vec<&String> = o.keys().collect();
+            keys.sort();
+            out.push('{');
+            for (i, k) in keys.into_iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push_str(&serde_json::Value::from(k.as_str()).to_string());
+                out.push(':');
+                canonical(&o[k], out);
+            }
+            out.push('}');
+        }
+        serde_json::Value::Array(xs) => {
+            out.push('[');
+            for (i, x) in xs.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                canonical(x, out);
+            }
+            out.push(']');
+        }
+        other => out.push_str(&other.to_string()),
+    }
+}
+
+/// The architecture document with every nested architecture in place of its part.
+struct Flat {
+    /// The document: its parts and links with the nested ones, named `<module>.<part>`.
+    doc: Value,
+    /// The coverage object of each link of `doc`, in its order.
+    link_paths: Vec<String>,
+    /// The nested modules whose document was read, by dotted name.
+    modules: BTreeSet<String>,
+}
+
+/// `doc` with each part of block `architecture` replaced by the parts of the document the bundle
+/// carries under `nested.<its digest>`, named `<module>.<part>`, and that document's links between
+/// them; recursively, so a nested document nested in one is `<module>.<inner>.<part>`. A pin with
+/// no document is refused (`nested_document_missing`), a document whose digest is not its pin
+/// (`nested_document_mismatch`); both name the module and the digests, and leave its parts out.
+fn flatten(b: &Value, doc: &Value, step: &mut Step) -> Flat {
+    let mut parts = Mapping::new();
+    let mut links = Vec::new();
+    let mut modules = BTreeSet::new();
+    let mut pinned = BTreeSet::new();
+    nest(
+        b,
+        doc,
+        ("", "architecture.document"),
+        step,
+        (&mut parts, &mut links),
+        (&mut modules, &mut pinned),
+    );
+    for (pin, _) in entries(b.get("nested")) {
+        if !pinned.contains(pin) {
+            step.loss(
+                &format!("nested.{pin}"),
+                None,
+                "a nested architecture no part pins: not deployed",
+            );
+        }
+    }
+    let mut out = doc.clone();
+    if let Value::Mapping(m) = &mut out {
+        if m.contains_key("parts") {
+            m.insert(s("parts"), Value::Mapping(parts));
+        }
+        if m.contains_key("links") {
+            m.insert(
+                s("links"),
+                Value::Sequence(links.iter().map(|(l, _)| l.clone()).collect()),
+            );
+        }
+    }
+    Flat {
+        doc: out,
+        link_paths: links.into_iter().map(|(_, p)| p).collect(),
+        modules,
+    }
+}
+
+/// One level of [`flatten`]: the parts and links of `doc`, each name after `prefix`, the coverage
+/// objects of its links under `base`.
+fn nest<'a>(
+    b: &'a Value,
+    doc: &Value,
+    (prefix, base): (&str, &str),
+    step: &mut Step,
+    (parts, links): (&mut Mapping, &mut Vec<(Value, String)>),
+    (modules, pinned): (&mut BTreeSet<String>, &mut BTreeSet<&'a str>),
+) {
+    for (i, l) in seq(doc.get("links")).iter().enumerate() {
+        let mut l = l.clone();
+        if let Value::Mapping(m) = &mut l {
+            for k in ["from", "to"] {
+                if let Some(Value::String(x)) = m.get_mut(k) {
+                    *x = format!("{prefix}{x}");
+                }
+            }
+        }
+        links.push((l, format!("{base}.links[{i}]")));
+    }
+    for (pn, p) in entries(doc.get("parts")) {
+        let name = format!("{prefix}{pn}");
+        if str_at(p, &["block"]) != Some(NESTED_BLOCK) {
+            parts.insert(s(&name), p.clone());
+            continue;
+        }
+        let pp = format!("architecture.document.parts.{name}");
+        let pin = str_at(p, &["digest"]).unwrap_or("");
+        let Some((key, carried)) = entries(b.get("nested"))
+            .into_iter()
+            .find(|(k, _)| *k == pin)
+        else {
+            step.refuse(
+                &pp,
+                "nested_document_missing",
+                &format!("nested architecture {name} pins {pin}; the bundle's nested carries no document of that digest"),
+            );
+            continue;
+        };
+        let inner = carried.get("document").unwrap_or(&Value::Null);
+        let actual = nested_digest(inner);
+        if actual != pin {
+            step.refuse(
+                &pp,
+                "nested_document_mismatch",
+                &format!("nested architecture {name} is pinned at {pin}; the document the bundle carries under that digest has digest {actual}"),
+            );
+            continue;
+        }
+        let label = crate::config::label_of(&name);
+        step.mapped(
+            &pp,
+            "",
+            &format!("a nested architecture pinned at {pin}: each of its parts is a part {name}.<part>, written under {label}-<part>"),
+        );
+        step.place(Placement::Nested {
+            digest: pin.to_owned(),
+        });
+        if pinned.insert(key) {
+            step.mapped(
+                &format!("nested.{key}"),
+                "",
+                &format!("the document of nested architecture {name}, read through its part"),
+            );
+        }
+        modules.insert(name.clone());
+        nest(
+            b,
+            inner,
+            (&format!("{name}."), &format!("nested.{key}.document")),
+            step,
+            (parts, links),
+            (modules, pinned),
+        );
+    }
+}
+
+/// The nested module a dotted name lies under and the rest of the name, when `name` names no part
+/// of `parts`: the longest module of `modules` that `name` starts with followed by `.`.
+fn unknown_nested<'a>(
+    name: &'a str,
+    parts: &[(&str, &Value)],
+    modules: &'a BTreeSet<String>,
+) -> Option<(&'a str, &'a str)> {
+    if parts.iter().any(|(pn, _)| *pn == name) {
+        return None;
+    }
+    modules
+        .iter()
+        .filter_map(|m| {
+            Some((
+                m.as_str(),
+                name.strip_prefix(m.as_str())?.strip_prefix('.')?,
+            ))
+        })
+        .max_by_key(|(m, _)| m.len())
+}
+
 fn source(digest: &str, path: &str) -> Value {
     map([
         ("format", s(FORMAT)),
@@ -379,6 +593,8 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
     let binding_name = str_at(b, &["binding", "name"]).ok_or("the bundle has no binding.name")?;
     let mut step = Step::new("translate agenticspec", FORMAT, digest);
     let mut parts = Mapping::new();
+    let flat = flatten(b, doc, &mut step);
+    let doc = &flat.doc;
 
     for (k, _) in entries(Some(b)) {
         if !MEMBERS.contains(&k) {
@@ -725,7 +941,13 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
         }
     }
     for (pn, (_, ep)) in &external {
-        if !arch_parts.iter().any(|(x, _)| x == pn) {
+        if let Some((m, rest)) = unknown_nested(pn, &arch_parts, &flat.modules) {
+            step.refuse(
+                ep,
+                "external_unknown",
+                &format!("an external entry names {pn}: no part {rest} of nested architecture {m}"),
+            );
+        } else if !arch_parts.iter().any(|(x, _)| x == pn) {
             step.refuse(
                 ep,
                 "external_unknown",
@@ -965,7 +1187,25 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
     let mut moved_links: Vec<bool> = Vec::new();
     let mut used = vec![false; crossings.len()];
     for (i, l) in seq(doc.get("links")).iter().enumerate() {
-        let lp = format!("architecture.document.links[{i}]");
+        let lp = flat
+            .link_paths
+            .get(i)
+            .cloned()
+            .unwrap_or_else(|| format!("architecture.document.links[{i}]"));
+        let unknown: Vec<String> = ["from", "to"]
+            .iter()
+            .filter_map(|k| {
+                let x = str_at(l, &[k])?;
+                let (m, rest) = unknown_nested(x, &arch_parts, &flat.modules)?;
+                Some(format!(
+                    "{k} {x} names no part {rest} of nested architecture {m}"
+                ))
+            })
+            .collect();
+        if !unknown.is_empty() {
+            step.refuse(&lp, "unknown_link_parts", &unknown.join("; "));
+            continue;
+        }
         let field = |k: &str| at(l, &[k]).cloned().unwrap_or(Value::Null);
         let n = links.len();
         let ends = ["from", "to"].map(|k| end(str_at(l, &[k]).unwrap_or("")));
@@ -1215,13 +1455,6 @@ pub fn translate(b: &Value) -> Result<(Value, Step), String> {
             "a requirement is not enforced by this slice",
         );
     }
-    for (e, _) in entries(b.get("nested")) {
-        step.refuse(
-            &format!("nested.{e}"),
-            "nested_unsupported",
-            "no mapping in this slice",
-        );
-    }
     // An agent document is mapped through the agent units that name it.
     for (d, _) in entries(b.get("agents")) {
         let users: Vec<&str> = units
@@ -1355,6 +1588,10 @@ fn lower_names(arch: &mut Value, step: &mut Step) {
             original: name.clone(),
             label: label.clone(),
         });
+        // A source part (an external part, a nested one) is kept, under its label.
+        if path.starts_with("architecture.document.parts.") {
+            step.place(Placement::Kept);
+        }
         renames.insert(name.clone(), label);
     }
     if renames.is_empty() {
@@ -1412,12 +1649,17 @@ fn lower_names(arch: &mut Value, step: &mut Step) {
         }
     }
     for e in &mut step.entries {
+        // A renamed name may hold `.` itself (`<module>.<part>`): the longest one `to` names.
         let moved = e.to.as_deref().and_then(|t| {
             let rest = t.strip_prefix("parts.")?;
-            let (head, tail) = rest.split_at(rest.find('.').unwrap_or(rest.len()));
             renames
-                .get(head)
-                .map(|label| format!("parts.{label}{tail}"))
+                .iter()
+                .filter(|(n, _)| {
+                    rest.strip_prefix(n.as_str())
+                        .is_some_and(|tail| tail.is_empty() || tail.starts_with('.'))
+                })
+                .max_by_key(|(n, _)| n.len())
+                .map(|(n, label)| format!("parts.{label}{}", &rest[n.len()..]))
         });
         if moved.is_some() {
             e.to = moved;

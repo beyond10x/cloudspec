@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalog-index
+  namespace: pair
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: catalog-index
+  annotations:
+    cloudspec/part: catalog-index
+    cloudspec/source-format: agenticspec-deployment/1
+    cloudspec/source-digest: sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4
+    cloudspec/source-path: units.catalog.index
+spec:
+  selector:
+    app.kubernetes.io/name: catalog-index
+  ports:
+  - port: 7000
+    targetPort: 7000
