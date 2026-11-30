@@ -4,8 +4,8 @@
   drift (`epic:translation`, `epic:ingestion`). A translator keeps every contract need, its
   constraints and its floor unchanged.
 - A name of a source the format does not admit is written under a name derived from it, the
-  same every time, and the coverage entry of that object maps with loss and carries `renamed:
-  {kind, original, label}`. Two names that would give one derived name are refused by name. A
+  same every time, and the one coverage entry of that object maps with loss and carries `renamed:
+  {kind, original, label}` ([Layout](layout.md)). Two names that would give one derived name are refused by name. A
   refused object is left out and the rest is written; only a result the check refuses as a whole
   writes nothing. Such mappings today, of rendered Kubernetes manifests: a Secret name
   ([Secret names](kubernetes-manifests.md#secret-names)) and a workload name, written as its

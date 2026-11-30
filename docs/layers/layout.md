@@ -160,7 +160,7 @@ work on either side (`vision.md` § 15).
 - The coverage report, format `cloudspec-coverage/1` (`crates/cloudspec/src/cover.rs`):
   `{format, steps}`, one step per translation or generation, `{step, status, source: {format,
   digest}, counts: {mapped, mapped_with_loss, refused}, entries}`. Each entry is `{object,
-  status, to?, rule?, note, port?, placement?, unit?, digest?, source?}`: `status` is `mapped`, `mapped_with_loss` or
+  status, to?, rule?, note, port?, placement?, unit?, digest?, source?, renamed?}`: `status` is `mapped`, `mapped_with_loss` or
   `refused` (with its `rule`); `to` names what the object became. A refused entry of rule
   `port_not_served` names the runtime port in `port` (§ Derived runtime ports). An entry whose `object` is a
   source part of a bundle (`architecture.document.parts.<id>`, or
@@ -180,8 +180,14 @@ work on either side (`vision.md` § 15).
   `parts.<part>.environment_files[<i>]`, `docs/layers/hosts.md`
   § Programs), and of a contract need or contract part whose player the binding names
   (`generate weft`, `docs/layers/translation.md` § 11), carries `source: binding`; no other
-  entry carries `source`. The fields
-  `placement`, `unit`, `digest`, `port` and `source` are additive within
+  entry carries `source`. A translate step lists each object of its source once. An object
+  whose name the translator wrote under a label (a unit or part name that is no RFC 1123
+  label, a Kubernetes workload or Secret name, `docs/layers/translation.md`) has that one
+  entry, mapped with loss, with `renamed: {kind, original, label}`: the kind of the source
+  object, the name in the source and the label written. Its note says what the object became,
+  then the rename. The rename is not an entry of its own: a reader that took it from a second
+  entry of the same `object` reads `renamed` of the object's one entry. The fields
+  `placement`, `unit`, `digest`, `port`, `source` and `renamed` are additive within
   `cloudspec-coverage/1`: no reader of the format in this repository refuses a field it does not
   know (`check kubernetes` and `render` read the report as untyped JSON and check `format`
   alone), so a reader of the earlier entries reads the same report.

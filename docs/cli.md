@@ -379,7 +379,8 @@ A unit or part name that is no RFC 1123 label (`agent_callers`, `Desk`) is writt
 label (`agent-callers`, `desk`), by the rule `translate kubernetes` lowers a workload name by
 ([Part names](layers/kubernetes-manifests.md#part-names)); every link, the border, `in`, `per`,
 egress `to` and forward `to` follow it, and so does the bundle's `local_images` key. The coverage
-lists each such name as mapped with loss with `renamed`; two names of one label are refused, each
+lists each such unit or part once, mapped with loss, the rename in its `renamed` field
+([Layout](layers/layout.md)); two names of one label are refused, each
 by name (`part_name_collision`).
 
 From agenticspec 033f7f9 a bundle carries three more forms:
