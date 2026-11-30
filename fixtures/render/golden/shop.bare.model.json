@@ -333,12 +333,12 @@
         },
         {
           "name": "engines required",
-          "value": "valkey",
+          "value": "engine-a",
           "on": "panel"
         },
         {
           "name": "engines refused",
-          "value": "memcached",
+          "value": "engine-b",
           "on": "panel"
         },
         {

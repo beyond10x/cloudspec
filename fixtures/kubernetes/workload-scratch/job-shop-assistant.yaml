@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: assistant
     cloudspec/source-format: cloudspec-architecture/2
-    cloudspec/source-digest: sha256:3a91e40a96f05628fc04c07309ff8d2282e2e2c71901c2b532ae6a6ec84f15ff
+    cloudspec/source-digest: sha256:446ff57960fbc83beefeac5c661593fe71fae7c1ef713c88426291f37e7456ab
     cloudspec/source-path: parts.assistant
 spec:
   parallelism: 1
@@ -22,7 +22,7 @@ spec:
       annotations:
         cloudspec/part: assistant
         cloudspec/source-format: cloudspec-architecture/2
-        cloudspec/source-digest: sha256:3a91e40a96f05628fc04c07309ff8d2282e2e2c71901c2b532ae6a6ec84f15ff
+        cloudspec/source-digest: sha256:446ff57960fbc83beefeac5c661593fe71fae7c1ef713c88426291f37e7456ab
         cloudspec/source-path: parts.assistant
         cloudspec/agent-digest: sha256:b184e49e5b48b8b7be4fd81f831eb374cfc373795c034d1cb8dc2bc3b0ad258e
     spec:

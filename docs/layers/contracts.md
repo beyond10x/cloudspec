@@ -142,7 +142,7 @@ it is acknowledged, pub/sub delivers each message once to each subscriber, and a
 record until its retention ends while each consumer group keeps its own offset, so a new group
 replays from the start of retention. A part that publishes events (`publish`, § 5 Workload ports)
 and a part that reads them (`event`) both link to one `stream` need. An engine that plays it is a
-binding (a Kafka or Redpanda cluster, for example).
+binding (a cluster of a streaming engine, for example).
 
 A `model_endpoint` need is bound to a runtime of the role `model-runtime` (`epic:runtimes`; a model
 server such as vLLM) or to a hosted service; the architecture names the model and version, never
@@ -253,8 +253,8 @@ pack, or one the architecture names (§ Contract documents and packs). It carrie
 | field | what | example |
 |---|---|---|
 | contract | the contract needed, by block name | `key_value_store` |
-| engines required | engine names of which the binding must pick one; empty means any | `[valkey]` |
-| engines refused | engine names the binding must not pick | `[memcached]` |
+| engines required | engine names of which the binding must pick one; empty means any | `[engine-a]` |
+| engines refused | engine names the binding must not pick | `[engine-b]` |
 | floor | the lowest value the part accepts for each guarantee the contract declares (durability, consistency, ordering, delivery, retention); a guarantee left out has no floor | `{durability: zone, consistency: strong}` |
 
 - The value type `contract_need` (layer 1) is the form of a need, not a contract: it has no
@@ -273,7 +273,7 @@ pack, or one the architecture names (§ Contract documents and packs). It carrie
   workload's image (layer 5) is a need on `container_registry` with the image's digest.
 - Translation (layer 11) keeps every need with its contract, constraints and floor unchanged. A
   translator writes no binding and names no engine the source did not name as a constraint. A
-  source that deploys an engine itself (a Valkey StatefulSet in a chart) yields a workload, not a
+  source that deploys an engine itself (a StatefulSet of `engine-a` in a chart) yields a workload, not a
   need.
 - Services (layer 8): an offering or a service instance names the contracts it fulfils and, per
   contract, the guarantee values it meets, and its engine by name.

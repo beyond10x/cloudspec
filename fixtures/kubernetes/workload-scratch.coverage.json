@@ -6,7 +6,7 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/2",
-        "digest": "sha256:3a91e40a96f05628fc04c07309ff8d2282e2e2c71901c2b532ae6a6ec84f15ff"
+        "digest": "sha256:446ff57960fbc83beefeac5c661593fe71fae7c1ef713c88426291f37e7456ab"
       },
       "counts": {
         "mapped": 38,
@@ -195,7 +195,7 @@
           "object": "parts.web.scratch[0]",
           "status": "mapped",
           "to": "volumes.scratch-0 (emptyDir)",
-          "note": "mounted read-write at /var/cache/nginx, in memory (tmpfs), counted against the container's memory limit; empty when the pod starts and removed with it, no claim"
+          "note": "mounted read-write at /var/cache/web, in memory (tmpfs), counted against the container's memory limit; empty when the pod starts and removed with it, no claim"
         },
         {
           "object": "parts.web.secrets",

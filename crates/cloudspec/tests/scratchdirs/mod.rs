@@ -179,8 +179,8 @@ fn the_check_refuses_each_malformed_or_colliding_scratch_entry_by_name() {
         (
             ARCH,
             "not-a-list",
-            "    scratch:\n    - {path: /var/cache/nginx, medium: memory}",
-            "    scratch: /var/cache/nginx",
+            "    scratch:\n    - {path: /var/cache/web, medium: memory}",
+            "    scratch: /var/cache/web",
             "scratch_path_form",
             "parts.web.scratch",
         ),
@@ -281,7 +281,7 @@ fn generate_kubernetes_lowers_each_scratch_entry_to_an_empty_dir_mounted_read_wr
     let web = pod(&yaml_file(&out.join("deployment-shop-web.yaml")));
     assert_eq!(
         web["containers"][0]["volumeMounts"],
-        serde_json::json!([{"name": "scratch-0", "mountPath": "/var/cache/nginx"}])
+        serde_json::json!([{"name": "scratch-0", "mountPath": "/var/cache/web"}])
     );
     assert_eq!(
         web["volumes"],
@@ -313,7 +313,7 @@ fn generate_kubernetes_lowers_each_scratch_entry_to_an_empty_dir_mounted_read_wr
         (
             "parts.web.scratch[0]",
             "volumes.scratch-0 (emptyDir)",
-            &["/var/cache/nginx", "memory"][..],
+            &["/var/cache/web", "memory"][..],
         ),
     ] {
         let e = entry(&cov, G, object);
@@ -534,7 +534,7 @@ fn check_kubernetes_refuses_an_empty_dir_mount_that_differs_from_the_declared_sc
         ),
         (
             "undeclared",
-            "    scratch:\n    - {path: /var/cache/nginx, medium: memory}\n",
+            "    scratch:\n    - {path: /var/cache/web, medium: memory}\n",
             "",
         ),
     ] {
