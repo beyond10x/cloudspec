@@ -30,7 +30,8 @@
 //! a check's own `port`; an `address` on a part is never read as a port. An egress entry keeps
 //! `named`, `unresolved` and its `address`; `network: isolated` on a unit, or on one of its parts
 //! in the binding or the architecture, marks the unit's workload. Everything else is listed in the
-//! coverage report as mapped with loss or refused by name.
+//! coverage report as mapped with loss or refused by name; a unit's `claims.accelerators` above 0
+//! as not expressed, the workload written with its other claims (`story:coverage-not-expressed`).
 //!
 //! A unit with static code (`code: {kind: static, archive, digest}`) and a role whose `to` is
 //! frontend is a `frontend` workload: package `web_bundle`, its one ingress entry as `route`, its
@@ -2212,15 +2213,15 @@ fn workload(
         "cpu and memory"
     };
     step.mapped(&cp, &format!("parts.{un}.claims"), note);
-    if at(u, &["claims", "accelerators"])
+    let accelerators = at(u, &["claims", "accelerators"])
         .and_then(Value::as_u64)
-        .unwrap_or(0)
-        > 0
-    {
-        step.refuse(
+        .unwrap_or(0);
+    if accelerators > 0 {
+        step.not_expressed(
             &format!("{cp}.accelerators"),
-            "accelerators_unsupported",
-            "no mapping in this slice",
+            "this translator writes no accelerator claim yet",
+            None,
+            &format!("{accelerators} accelerators: left out, the workload written with its cpu and memory claims"),
         );
     }
 

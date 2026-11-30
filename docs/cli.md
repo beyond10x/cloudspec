@@ -47,8 +47,11 @@ Build it as [Getting started](getting-started.md) shows; the examples below run 
   the architecture they write or read. On a violation they print the check's report and exit 1;
   a translation lists each violation as refused, by rule name.
 - **Coverage.** Every translation and generation writes a coverage report (`cloudspec-coverage/1`):
-  each object of the input, mapped, mapped with loss, or refused by rule. A refused object stops
-  the run with exit 1, and the report is still written and names the rule.
+  each object of the input, mapped, mapped with loss, refused by rule, or not expressed. A refused
+  object stops the run with exit 1, and the report is still written and names the rule. A not
+  expressed object (status `not_expressed`, with its `reason`) is one cloudspec does not express
+  yet: it is left out, counted apart, and the run goes on
+  ([The architecture format](layers/layout.md)).
 - **Runtime ports.** A generation also refuses, as `port_not_served`, each runtime port the
   architecture needs that its target does not serve, naming the port (`port`) and the part and
   field that need it (`object`, `parts.<part>.<field>`); see [ports](#ports).
@@ -171,7 +174,7 @@ rule, message}`), and exits 0 when valid, 1 otherwise. It refuses a secret or an
 the architecture does not declare and a secret value, an object the architecture needs that is
 missing, a refused entry in the coverage report, and a StatefulSet whose claim templates changed
 and must be replaced. The coverage report is read from `--coverage`, else from
-`<dir>.coverage.json`. An `ipBlock` egress rule to a host name's address is declared only by the
+`<dir>.coverage.json`; a `not_expressed` entry in it is left out, never refused. An `ipBlock` egress rule to a host name's address is declared only by the
 binding that gave the address (`--binding <file>`, its `network.addresses`,
 [Bindings in the check](layers/runtimes.md#bindings-in-the-check)); without it the rule is refused
 (`egress_undeclared`). A binding that says the cluster serves no Ingress (`target.ingress: none`)
@@ -454,6 +457,9 @@ From agenticspec 033f7f9 a bundle carries three more forms:
   [Environment, arguments and secret files](layers/workloads.md#environment-arguments-and-secret-files).
 - a UI unit's `upstream.secret`: refused (`upstream_secret_unsupported`), because a frontend holds
   no secret. See [Frontends](layers/workload-ports.md#frontends).
+
+A unit's `claims.accelerators` above 0 is not expressed yet: the coverage lists it as
+`not_expressed`, the workload is written with its cpu and memory claims, and the run goes on.
 
 ### Nested architectures
 

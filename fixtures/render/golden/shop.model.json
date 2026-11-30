@@ -763,7 +763,8 @@
         "parts",
         "mapped",
         "mapped_with_loss",
-        "refused"
+        "refused",
+        "not_expressed"
       ],
       "rows": [
         [
@@ -771,11 +772,13 @@
           "2",
           "0",
           "1",
+          "0",
           "0"
         ],
         [
           "3 scope",
           "3",
+          "0",
           "0",
           "0",
           "0"
@@ -785,11 +788,13 @@
           "4",
           "4",
           "1",
-          "1"
+          "1",
+          "0"
         ],
         [
           "7 edge",
           "1",
+          "0",
           "0",
           "0",
           "0"
@@ -799,7 +804,16 @@
           "1",
           "0",
           "0",
+          "0",
           "0"
+        ],
+        [
+          "no part",
+          "",
+          "0",
+          "0",
+          "0",
+          "1"
         ]
       ]
     },
@@ -877,6 +891,15 @@
           "links[5]",
           "",
           "a dependency on the cache: a link carrying key_value_store.put"
+        ],
+        [
+          "",
+          "translate compose",
+          "services.mail",
+          "not_expressed",
+          "",
+          "",
+          "a mail relay the source runs beside the shop; left out, the rest is written"
         ]
       ],
       "place": "below"
