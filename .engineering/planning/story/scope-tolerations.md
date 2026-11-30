@@ -2,12 +2,16 @@
 format: aep.planning-md/3
 id: story:scope-tolerations
 kind: story
-status: draft
+status: implemented
 title: Tolerations a scope gives every workload in it
 relations:
 - decomposes: epic:building-blocks
 - serves: vision:cloudspec
-revision: 1
+revision: 4
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-30T14:15:22Z", actor: "human:operator", revision: 2}
+- {from: "proposed", to: "active", at: "2026-11-30T14:15:22Z", actor: "human:operator", revision: 3}
+- {from: "active", to: "implemented", at: "2026-11-30T14:15:22Z", actor: "human:operator", revision: 4, decided_on: {"recorded":{"test_result":1}}}
 ---
 ## Epic
 
