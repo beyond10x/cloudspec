@@ -115,6 +115,40 @@ gateway; `architectures/model-gateway-host.yaml` the same with host processes, a
 the gateway's `provides` on it and a local model runtime inside the group.
 `architectures/broken/group_via_unknown.yaml` and `group_via_contract.yaml` are the broken architectures of the two rules.
 
+## Addresses of contract ports
+
+The parts of an architecture share one network, the private network of its formation
+(`cloud.architecture.Formation.internal_domain`, runtime port `network`). Every part on it has
+its internal name (`cloud.architecture.Component.internal_name`), and a link is what lets a
+caller resolve and reach it: no link, no reach. The network spans every scope of the
+architecture; a scope is an ownership boundary, not a network.
+
+```yaml
+gateway:
+  kind: service
+  ports:
+  - {name: models, direction: in, kind: session, contract: model_endpoint/1, tcp: 8080}
+  - {name: pool, direction: out, kind: use, contract: credential_pool/1}
+links:
+- {from: gateway, to: pool, carries: credential_pool/1, from_port: pool, to_port: sessions}
+```
+
+- **The address of an in port** of kind `session` or `command` is the part's internal name and
+  the port's number: its `published` number, else its `tcp` (`cloud.workloads.ServedPort`,
+  [Published ports](workloads.md#published-ports)). On an `ess_system` the number is the port
+  the runtime the binding gives it serves (`ess_runtime.<part>.port`), and the port takes no
+  `tcp` of its own. Each target writes the internal name its own way; the form is `host:port`
+  everywhere.
+- **A linked caller** gets the address of the port its link reaches as one variable,
+  `<PORT>_ADDRESS=<host>:<port>`, `PORT` the link's `from_port` (`cloud.architecture.Link.from_port`)
+  upper-cased with `-` as `_`: above, `POOL_ADDRESS`. A link to a group reaches the port its
+  `via` names (§ Groups that provide a contract). A link with no `from_port` gives no variable.
+- **An out port linked to an external part** is carried by the egress rule of that part's
+  reach, the rule an egress entry `{to: <part>}` writes ([`reach_pods_form`](../cli.md#rule-reach_pods_form),
+  the binding's `network.addresses`). Its address is the one the architecture writes: `reach.address`
+  when it is `host:port`, else its host and the link's numeric `to_port`; a CIDR, pods or no reach
+  give no address.
+
 ## Tiers
 
 An architecture may order its parts in logical **tiers**, top first, such as edge, application,

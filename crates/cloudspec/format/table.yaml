@@ -18,7 +18,7 @@ link:
     from: cloud.architecture.Link.data
     enum: cloud.architecture.DataDirection
     note: push, pull or both, of the data set the link carries; only on a protocol that moves data (data_protocol)
-  from_port: {note: "workload ports, docs/layers.md section 5; not in blocks/", ports_note: "none: a port of the caller; its ports name endpoints"}
+  from_port: {from: cloud.architecture.Link.from_port, note: "workload ports, docs/layers.md section 5: the out port of the caller the link carries; a target gives the caller the address of the far port under a name made of it (docs/layers.md section Addresses of contract ports)", ports_note: "none: a port of the caller; its ports name endpoints"}
   to_port: {from: cloud.architecture.Link.to_port, note: "workload ports, docs/layers.md section 5: a port by its name, a unix socket or a FIFO among them, or a TCP port by the number callers name (published, else served); a name is Link.to_port, a number Link.port, and a link holds one of the two", ports_note: "none: a port of the target; its ports name endpoints"}
   source: {note: "story:source-field; not in blocks/", ports_note: "none: where the link came from"}
   criticality:

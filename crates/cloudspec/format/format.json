@@ -65,7 +65,8 @@
       "ports_note": "none: the caller; the link names its need on to"
     },
     "from_port": {
-      "note": "workload ports, docs/layers.md section 5; not in blocks/",
+      "from": "cloud.architecture.Link.from_port",
+      "note": "workload ports, docs/layers.md section 5: the out port of the caller the link carries; a target gives the caller the address of the far port under a name made of it (docs/layers.md section Addresses of contract ports)",
       "ports_note": "none: a port of the caller; its ports name endpoints"
     },
     "on_failure": {
