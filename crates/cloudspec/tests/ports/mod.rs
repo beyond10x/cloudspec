@@ -57,10 +57,12 @@ fn valid(file: &str) {
 }
 
 /// The rules of this module, each by the name `docs/layers.md` gives it.
-const PORT_RULES: [&str; 7] = [
+const PORT_RULES: [&str; 9] = [
     "port_kind_direction",
     "port_name_duplicate",
     "port_transport_named",
+    "session_block_unknown",
+    "session_block_mismatch",
     "frontend_use_not_public",
     "use_unresolved",
     "public_channel_off_edge",
@@ -177,6 +179,93 @@ fn a_port_that_names_a_transport_is_refused() {
         "transport-left-to-binding",
         &[(", transport: sip", "")],
     ));
+}
+
+#[test]
+fn a_session_port_over_no_session_block_is_refused_by_name() {
+    let (rule, subject, message, port) = one(&fx(&broken("session_block_unknown")));
+    assert_eq!(rule, "session_block_unknown");
+    assert_eq!(subject, "api");
+    assert_eq!(port, "transcribe");
+    assert!(
+        message.starts_with("parts.api.ports[1].over: "),
+        "{message}"
+    );
+    assert!(
+        message.contains("port transcribe of api")
+            && message.contains("video_session")
+            && message.contains("media_session, text_session, request_session"),
+        "the value and the three blocks: {message}"
+    );
+    for block in ["media_session", "text_session", "request_session"] {
+        valid(&variant_many(
+            &broken("session_block_unknown"),
+            &format!("over-{block}"),
+            &[("over: video_session", &format!("over: {block}"))],
+        ));
+    }
+    // A port that names no block is checked as before.
+    valid(&variant_many(
+        &broken("session_block_unknown"),
+        "over-none",
+        &[(", over: video_session", "")],
+    ));
+}
+
+#[test]
+fn a_port_on_a_session_block_that_names_another_block_is_refused_by_name() {
+    let (rule, subject, message, port) = one(&fx(&broken("session_block_mismatch")));
+    assert_eq!(rule, "session_block_mismatch");
+    assert_eq!(subject, "api");
+    assert_eq!(port, "call");
+    assert!(
+        message.starts_with("parts.api.ports[1].over: "),
+        "{message}"
+    );
+    assert!(
+        message.contains("port call of api")
+            && message.contains("media_session/1")
+            && message.contains("text_session"),
+        "the contract and the block it names: {message}"
+    );
+    // Naming its own block, or none, is no mismatch.
+    for (name, to) in [("over-same", ", over: media_session"), ("over-none", "")] {
+        valid(&variant_many(
+            &broken("session_block_mismatch"),
+            name,
+            &[(", over: text_session", to)],
+        ));
+    }
+}
+
+#[test]
+fn the_format_table_declares_the_fields_of_a_session_port() {
+    let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("format/format.json");
+    let f: Value = serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap();
+    for field in ["controls", "codecs", "over"] {
+        let x = &f["session_port"][field];
+        assert!(
+            x.is_object(),
+            "session_port.{field}: declared in the format table"
+        );
+        assert!(
+            x["from"].is_string() || x["note"].is_string(),
+            "session_port.{field}: from or note"
+        );
+        assert!(
+            x["ports_note"].is_string() || x["needs"].is_array(),
+            "session_port.{field}: ports_note"
+        );
+    }
+    let over = f["session_port"]["over"]["note"]
+        .as_str()
+        .unwrap_or_default();
+    for block in ["media_session", "text_session", "request_session"] {
+        assert!(
+            over.contains(block),
+            "session_port.over names {block}: {over}"
+        );
+    }
 }
 
 #[test]

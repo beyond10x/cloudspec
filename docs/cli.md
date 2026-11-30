@@ -696,7 +696,7 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 [`route`](#rule-route_upstream_unknown),
 [`run`](#rule-run_as_missing), [`scale`](#rule-scale_signal_unknown),
 [`scratch`](#rule-scratch_path_form), [`secret`](#rule-secret_file_path_not_admitted),
-[`service`](#rule-service_form), [`session`](#rule-session_without_channel),
+[`service`](#rule-service_form), [`session`](#rule-session_block_mismatch),
 [`single`](#rule-single_point_of_failure), [`socket`](#rule-socket_cross_scope),
 [`spread`](#rule-spread_single_instance), [`telemetry`](#rule-telemetry_route_kind),
 [`tier`](#rule-tier_direction), [`trace`](#rule-trace_sampling_missing),
@@ -792,6 +792,8 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 | <a id="rule-secret_key_form"></a>`secret_key_form` | a key of a secret is no file name: other than 1 to 253 letters, digits, `-`, `_` and `.`, or `.` or `..` ([Secrets](secrets.md#in-an-architecture)) | [secret_key_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/secret_key_form.yaml) |
 | <a id="rule-secret_name_form"></a>`secret_name_form` | a secret is named by no DNS label: other than 1 to 63 lower-case letters, digits and `-`, or with `-` at either end ([Secrets](secrets.md#in-an-architecture)) | [secret_name_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/secret_name_form.yaml) |
 | <a id="rule-service_form"></a>`service_form` | a part's service figures have another form, such as a p99 below the median or a concurrency of 0 | [service_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/service_form.yaml) |
+| <a id="rule-session_block_mismatch"></a>`session_block_mismatch` | a session port on a session block names another block in `over` | [session_block_mismatch.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/session_block_mismatch.yaml) |
+| <a id="rule-session_block_unknown"></a>`session_block_unknown` | a session port names in `over` no session block of layer 0 (`media_session`, `text_session`, `request_session`) | [session_block_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/session_block_unknown.yaml) |
 | <a id="rule-session_without_channel"></a>`session_without_channel` | with `--binding`: a required session port gets no transport from the binding, or one that does not carry its session or lacks a control command or codec it needs | [session_without_channel.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/session_without_channel.yaml) |
 | <a id="rule-single_point_of_failure"></a>`single_point_of_failure` | a part whose failure fails a journey; a warning, a violation with `--strict` | [single_point_of_failure.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/single_point_of_failure.yaml) |
 | <a id="rule-socket_cross_scope"></a>`socket_cross_scope` | a link reaches a unix socket port from outside the socket's scope | [socket_cross_scope.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/socket_cross_scope.yaml) |

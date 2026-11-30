@@ -28,10 +28,13 @@ telephony platform opens a WebSocket to a workload and streams one call leg.
   security options none or SRTP. Negotiated by a `sip` dialog (session description).
 - `media_bridge`: a media session carried over one `websocket`: session start with call metadata
   (caller, callee, call id, codec and rate), audio frames in both directions, control messages
-  (hang-up, transfer, hold, digits), session end with a reason.
+  (the control commands of `media_session`), session end with a reason.
 - `media_session`: the abstract ingress a workload declares, "I accept a media session with
-  control commands": audio directions, codecs accepted, the control commands it handles, the
-  metadata it needs. It names no transport. The binding (layer 10) maps it onto a supported
+  control commands": audio directions, codecs accepted, the control commands it handles
+  (`digits`, `hang_up`, `hold`, `resume` off hold, `transfer`, `record_start`, `record_stop`,
+  `bridge`, `add_party`, `remove_party`, `set_variable`), the metadata it needs. A service
+  contract a workload provides over it (streaming speech-to-text) names it in its port's `over`.
+  It names no transport. The binding (layer 10) maps it onto a supported
   transport: `sip` + `rtp`, or `media_bridge`; a binding to a transport that lacks a control
   command or codec the workload needs is refused at admission, naming what is missing.
 - KPIs: setup time p99, sessions refused by class, one-way latency, jitter, packet or frame loss,

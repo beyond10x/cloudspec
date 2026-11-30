@@ -1,7 +1,8 @@
 //! What the architecture check knows about `cloudspec-architecture/2`: the fields of the document,
 //! of a part by block and kind, of a link, of a part's service figures (`service.rs`), of an entry
 //! of `tiers` (`tier`, `tiers.rs`) and of an
-//! out port of kind `metric` (`metric_port`, `telemetry.rs`), the
+//! out port of kind `metric` (`metric_port`, `telemetry.rs`) and of an in port of kind `session`
+//! (`session_port`, `ports.rs`, `binding.rs`), the
 //! values of each enum field, and the one kind vocabulary: every kind name with the block it
 //! belongs to (`kinds`), the block of a part being worked out from its `kind`.
 //!
@@ -180,6 +181,10 @@ pub struct Format {
     /// (`docs/layers/workload-ports.md` § Metric ports).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub metric_port: BTreeMap<String, Field>,
+    /// The fields a port of kind `session` takes besides those of every port
+    /// (`docs/layers/workload-ports.md`, `ports.rs`, the binding rule `session_without_channel`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub session_port: BTreeMap<String, Field>,
     /// The fields of one entry of the document's `tiers` (`docs/layers/composition.md` § Tiers,
     /// `tiers.rs`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -465,6 +470,10 @@ pub fn compile(ir_doc: &Json, table: &str, ports: &str) -> Result<String, String
     for (name, field) in &mut f.metric_port {
         resolve_field(&ir, &format!("metric_port.{name}"), field, &mut errors);
         check_field_needs(&format!("metric_port.{name}"), field, &names, &mut errors);
+    }
+    for (name, field) in &mut f.session_port {
+        resolve_field(&ir, &format!("session_port.{name}"), field, &mut errors);
+        check_field_needs(&format!("session_port.{name}"), field, &names, &mut errors);
     }
     for (name, field) in &mut f.tier {
         resolve_field(&ir, &format!("tier.{name}"), field, &mut errors);
