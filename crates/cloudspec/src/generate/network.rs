@@ -21,6 +21,9 @@
 //!   target from the source's pods and egress on the source to the target's pods, on the target's
 //!   served ports (TCP, UDP, a range whole). A target that serves no port on every address gets
 //!   a rule for the whole unit, mapped with loss.
+//! - A link from a unit that names its out port (`from_port`) to an external part stands for the
+//!   egress entry `{to: <part>}` of the unit (`story:contract-port-addresses`, [`link_egress`]),
+//!   unless the unit has that entry; its rule is the coverage entry `links[<i>].network`.
 //! - An egress entry with an address (its own `address`, the `reach.address` or `reach.pods` of
 //!   the external part its `to` names, or a destination name that is an address) allows egress
 //!   to that address: an IP or a CIDR becomes an `ipBlock`, with its port when one is written;
@@ -556,6 +559,34 @@ fn units(arch: &Value) -> BTreeMap<&str, (&str, &Value)> {
         .collect()
 }
 
+/// The egress entries the links of an architecture stand for (`story:contract-port-addresses`):
+/// each link from a unit that names its out port (`from_port`) to an external part, as the entry
+/// `{to: <part>}` (its destination the part's reach, [`destination`]), with the link's index and
+/// the unit; none where the unit has an egress entry to that part already, which is the rule.
+fn link_egress(
+    arch: &Value,
+    units: &BTreeMap<&str, (&str, &Value)>,
+) -> Vec<(usize, String, Value)> {
+    seq(arch.get("links"))
+        .iter()
+        .enumerate()
+        .filter_map(|(i, l)| {
+            let (from, to) = (str_at(l, &["from"])?, str_at(l, &["to"])?);
+            str_at(l, &["from_port"])?;
+            let (_, p) = units.get(from)?;
+            let tp = at(arch, &["parts", to])?;
+            if !is_external(tp)
+                || seq(p.get("egress"))
+                    .iter()
+                    .any(|e| str_at(e, &["to"]) == Some(to))
+            {
+                return None;
+            }
+            Some((i, from.to_owned(), map([("to", s(to))])))
+        })
+        .collect()
+}
+
 /// Whether both ends of a link are units.
 pub fn between_units(arch: &Value, l: &Value) -> bool {
     let units = units(arch);
@@ -595,7 +626,13 @@ pub fn allowed(
         if !of_part(un) {
             continue;
         }
-        for e in seq(p.get("egress")) {
+        // Its egress entries, and the links from it to external parts that name an out port.
+        let by_link: Vec<Value> = link_egress(arch, &units)
+            .into_iter()
+            .filter(|(_, f, _)| f.as_str() == *un)
+            .map(|(_, _, e)| e)
+            .collect();
+        for e in seq(p.get("egress")).iter().chain(by_link.iter()) {
             any_egress = true;
             match destination(arch, e) {
                 Dest::Block { cidr, .. } => {
@@ -1052,6 +1089,7 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
     let mut rules: BTreeMap<&str, Rules> = BTreeMap::new();
     let mut open: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     let mut ranged = Ranged::default();
+    let by_link = link_egress(arch, &units);
     let border: BTreeSet<&str> = seq(arch.get("border"))
         .iter()
         .filter_map(Value::as_str)
@@ -1212,6 +1250,9 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
                     loss,
                 );
             }
+            // An out port to an external part: the egress of its reach, written with the egress
+            // entries of the source below.
+            (Some(_), None) if by_link.iter().any(|(k, _, _)| *k == i) => {}
             (Some(_), None) => step.mapped(
                 &obj,
                 "",
@@ -1312,11 +1353,24 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
             continue;
         }
         let pod = members(&units, host);
-        for (un, p) in &pod {
-            let pp = format!("parts.{un}");
+        for (member, p) in &pod {
+            let pp = format!("parts.{member}");
             let un = host;
-            for (j, e) in seq(p.get("egress")).iter().enumerate() {
-                let obj = format!("{pp}.egress[{j}]");
+            // The egress entries of the unit, then the links from it that name an out port to an
+            // external part (`story:contract-port-addresses`), each as the entry `{to: <part>}`.
+            let mut items: Vec<(String, Value)> = seq(p.get("egress"))
+                .iter()
+                .enumerate()
+                .map(|(j, e)| (format!("{pp}.egress[{j}]"), e.clone()))
+                .collect();
+            items.extend(
+                by_link
+                    .iter()
+                    .filter(|(_, f, _)| f.as_str() == *member)
+                    .map(|(i, _, e)| (format!("links[{i}].network"), e.clone())),
+            );
+            for (obj, e) in &items {
+                let obj = obj.clone();
                 match destination(arch, e) {
                 Dest::Block { cidr, port } => {
                     let peers = list(vec![map([("ipBlock", map([("cidr", s(&cidr))]))])]);

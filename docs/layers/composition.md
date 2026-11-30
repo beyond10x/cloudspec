@@ -172,6 +172,10 @@ Service in the namespace of its scope:
   to an external part with no single host gives no variable, with loss. `check kubernetes
   --declared` reads no text variable, so it holds the set as written; the Service of the far
   part is an object the architecture needs.
+- A link that names an out port of a unit to an external part is that unit's egress entry
+  `{to: <part>}`: a rule to the part's reach, written once when the unit has that entry, its
+  coverage entry `links[<i>].network`; `check kubernetes --declared` holds it as declared. A link
+  that names no out port keeps its form: an egress entry of the source decides.
 
 ## Tiers
 

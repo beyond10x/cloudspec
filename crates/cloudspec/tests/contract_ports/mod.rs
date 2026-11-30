@@ -14,6 +14,7 @@ use serde_norway::Value as Y;
 
 use super::{beside, cloudspec, coverage, fx, scratch, G};
 
+mod egress;
 mod variables;
 
 /// An architecture of two services in one scope: `front` on the border with a contract in port
