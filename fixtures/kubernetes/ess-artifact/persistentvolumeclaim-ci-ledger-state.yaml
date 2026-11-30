@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ledger-state
+  namespace: ci
+  labels:
+    app.kubernetes.io/managed-by: cloudspec
+    app.kubernetes.io/name: ledger
+  annotations:
+    cloudspec/part: ledger
+    cloudspec/source-format: cloudspec-architecture/2
+    cloudspec/source-digest: sha256:946585f18b8a28ad60594366f4f201c8a53a8ad1fb02ec395f9124094494ef05
+    cloudspec/source-path: parts.ledger
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi
+  storageClassName: fast-local

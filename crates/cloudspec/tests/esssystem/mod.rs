@@ -643,11 +643,13 @@ fn a_part_is_placed_beside_an_ess_system_part_alone_and_refused_by_name_otherwis
             "    beside: pool\n    external: true\n".to_owned(),
             ("beside_target", "parts.relay.beside"),
         ),
+        // An ess_system part of its own, which no part runs beside: both example runtimes have
+        // a part beside them, which would be beside a part beside another.
         (
             "beside-on-an-ess-system",
-            "      system: ledger\n".to_owned(),
-            "      system: ledger\n    beside: pool\n".to_owned(),
-            ("unknown_field", "parts.ledger.beside"),
+            WORKER.to_owned(),
+            format!("  extra:\n    kind: ess_system\n    in: ci\n    beside: pool\n    package:\n      repository: https://git.example/example/ledger.git\n      ref: 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c\n      path: .\n      system: ledger\n    needs:\n    - contract: ess_runtime\n{WORKER}"),
+            ("unknown_field", "parts.extra.beside"),
         ),
     ] {
         let arch = arch_with(case, &from, &to);
