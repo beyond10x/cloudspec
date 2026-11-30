@@ -236,7 +236,13 @@ work on either side (`vision.md` § 15).
     `part` and `kind`;
   - `shared_volume_unmounted`: a workload object of a workload part that does not mount a volume
     `in` that part (§ Volumes of a workload): no pod volume whose `persistentVolumeClaim` names
-    the volume, or no container mount of it at the volume's `mount`. With its `part` and `kind`.
+    the volume, or no container mount of it at the volume's `mount`. With its `part` and `kind`;
+  - `placeholder_list_missing`: a manifest holds a placeholder of an address resolved at apply
+    time (`<cluster-host:<host name>>`, `docs/cli.md` § An address resolved at apply time) and
+    there is no list `<dir>.placeholders.json`; `manifest` names the list's path;
+  - `placeholder_unlisted`: a placeholder that list does not hold with its host name;
+  - `placeholder_unresolved`: with `--cluster-host <cidr>` (the check after the apply step), a
+    placeholder left in a manifest.
 
   Every complete set under `fixtures/kubernetes/` checks valid against the source it was
   generated from; `fixtures/kubernetes/broken/<case>/` holds the files that, laid over

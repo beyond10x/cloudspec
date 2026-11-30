@@ -15,7 +15,7 @@ cloudspec generate weft --from <bundle-or-architecture> [--binding <file>] --out
 cloudspec generate systemd --from <bundle-or-architecture> --out <dir> [--scope <scope>]
     [--binding <file>] [--coverage <file>]
 cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--binding <file>]
-    [--coverage <file>]
+    [--coverage <file>] [--cluster-host <cidr>]
 cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
     [--embeddable]
@@ -159,7 +159,7 @@ On `architectures/journeys.yaml`, the replicas of search at 3 give `requested_cp
 
 ```text
 cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--binding <file>]
-    [--coverage <file>]
+    [--coverage <file>] [--cluster-host <cidr>]
 ```
 
 The manifest check holds a directory of manifests to the architecture it was generated from. It
@@ -172,6 +172,16 @@ and must be replaced. The coverage report is read from `--coverage`, else from
 binding that gave the address (`--binding <file>`, its `network.addresses`,
 [Bindings in the check](layers/runtimes.md#bindings-in-the-check)); without it the rule is refused
 (`egress_undeclared`).
+
+A binding that gives a host name the token `cluster-host` gets a placeholder as the peer of its
+rule ([An address resolved at apply time](#an-address-resolved-at-apply-time)). The check accepts
+the placeholder when that binding gives the host the token and the list beside the directory,
+`<dir>.placeholders.json`, holds it with its host. It refuses a placeholder the list does not hold
+(`placeholder_unlisted`) and a directory with a placeholder and no list
+(`placeholder_list_missing`). `--cluster-host <cidr>` checks the directory after the apply step:
+each host name the binding gives the token stands for that CIDR, and a placeholder left anywhere is
+refused (`placeholder_unresolved`). A value that is no CIDR, or a CIDR of every address (prefix
+length 0), stops the check with exit 2.
 
 ```console
 cargo run -p cloudspec -- check kubernetes --dir manifests --declared architectures/minimal.yaml
@@ -202,9 +212,11 @@ before the objects in it ([The order of the written files](layers/kubernetes-man
   an `env[].value` after the variables the architecture sets, in name order, listed in the
   coverage with `source: binding` ([Programs](layers/hosts.md#programs)). The check runs against
   the binding first; a `command` or `environment_files` for a service or an agent is refused
-  (`program_part_kind`). Its `network.addresses` (`{<host name>: <IP or CIDR>}`) gives the
-  address a host name of an egress entry stands for: the entry becomes an `ipBlock` rule with its
-  port, mapped with loss; a host name it gives none gets no rule, and its loss names the field.
+  (`program_part_kind`). Its `network.addresses` (`{<host name>: <IP, CIDR or cluster-host>}`)
+  gives the address a host name of an egress entry stands for: the entry becomes an `ipBlock` rule
+  with its port, mapped with loss; a host name it gives none gets no rule, and its loss names the
+  field. The token `cluster-host` stands for the address of the host the cluster runs on, put in
+  place when the manifests are applied ([An address resolved at apply time](#an-address-resolved-at-apply-time)).
   A unit with any egress entry may reach the cluster's resolver (UDP and TCP 53).
 - `--image-pull` sets `imagePullPolicy` on every container. Without it, a bundle whose binding
   says `target.images: local` gets `Never`. A container whose image is the binding's local
@@ -221,6 +233,33 @@ cargo run -p cloudspec -- generate kubernetes \
 ```
 
 What each construct becomes: [Container workloads](layers/workloads.md#container-workloads).
+
+### An address resolved at apply time
+
+The host a local cluster runs on has an address that differs per machine. A binding that names it
+by the token `cluster-host` (`network.addresses: {peer.example: cluster-host}`) works on every
+machine unchanged. `generate kubernetes` writes the peer of the host's rule as the placeholder
+`<cluster-host:<host name>>`, here `<cluster-host:peer.example>`. The placeholder is no CIDR, so a
+cluster refuses a NetworkPolicy that still holds it; it never opens a rule. Beside the directory,
+`<dir>.placeholders.json` (`cloudspec-placeholders/1`) lists each placeholder written,
+`{placeholder, host, token}`. The coverage records the rule mapped with loss, "address resolved at
+apply time".
+
+The apply step: set `dir` to the output directory and `CLUSTER_HOST_CIDR` to the host's address as
+a CIDR (one address is `/32`, or `/128` for IPv6), replace each placeholder, check the result with
+that address and apply it only when the check passes:
+
+```sh
+dir=manifests
+CLUSTER_HOST_CIDR=192.0.2.10/32
+for f in "$dir"/*.yaml; do sed "s|<cluster-host:[^>]*>|$CLUSTER_HOST_CIDR|g" "$f" > "$f.next" && mv "$f.next" "$f" || exit 1; done
+cloudspec check kubernetes --dir "$dir" --declared app.yaml --binding app.binding.yaml \
+  --cluster-host "$CLUSTER_HOST_CIDR" && kubectl apply -f "$dir"
+```
+
+The check refuses a placeholder the step left in place (`placeholder_unresolved`), an address
+other than the one it names (`egress_undeclared`), and stops on a value that is no CIDR or is every
+address (`0.0.0.0/0`, `::/0`).
 
 ## generate systemd
 
@@ -640,7 +679,7 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 |---|---|---|
 | <a id="rule-activation_form"></a>`activation_form` | a port that is no unix socket or FIFO, such as a TCP port, asks for socket activation | [activation_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/activation_form.yaml) |
 | <a id="rule-beside_target"></a>`beside_target` | a part names in `beside` no deployed `ess_system` part of its own scope, names a part that is itself beside another, or is external, or names an external part | [beside_target.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/beside_target.yaml) |
-| <a id="rule-binding_address_form"></a>`binding_address_form` | with `--binding`: an entry of the binding's `network.addresses` is not a DNS name mapped to one IP or CIDR, or maps to every address | [binding_address_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/binding_address_form.yaml) |
+| <a id="rule-binding_address_form"></a>`binding_address_form` | with `--binding`: an entry of the binding's `network.addresses` is not a DNS name mapped to one IP, one CIDR or the token `cluster-host`, or maps to every address | [binding_address_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/binding_address_form.yaml) |
 | <a id="rule-binding_unknown_part"></a>`binding_unknown_part` | with `--binding`: the binding names a part the architecture lacks, or a session port the part does not declare | [binding_unknown_part.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/binding_unknown_part.yaml) |
 | <a id="rule-border_without_part"></a>`border_without_part` | a name on the border is no part | [border_without_part.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/border_without_part.yaml) |
 | <a id="rule-certificate_missing"></a>`certificate_missing` | with `--binding`: a public endpoint reaches a `public_channel` port, and neither the endpoint nor the binding names its entry-point certificate | [certificate_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/certificate_missing.yaml) |

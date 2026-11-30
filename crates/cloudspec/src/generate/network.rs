@@ -26,6 +26,13 @@
 //!   an `ipBlock` with the entry's port, and without one it gets no rule; a destination with no
 //!   address (`named: true` or `unresolved: true` without `address`, a reach by name, a bare name)
 //!   gets no rule. All three are mapped with loss. No rule is widened to any address.
+//! - A host name the binding gives the token `cluster-host` ([`HOST_TOKEN`],
+//!   `story:binding-address-resolved-at-apply`), the address of the host the cluster runs on,
+//!   gets the placeholder `<cluster-host:<host name>>` ([`placeholder`]) where its address goes:
+//!   no CIDR, so a cluster refuses a rule that still holds it, and never every address. The apply
+//!   step puts the address in its place (`docs/cli.md` § An address resolved at apply time);
+//!   [`placeholder_list`] lists each placeholder written with its host, and the rule is mapped
+//!   with loss, "address resolved at apply time".
 //! - A unit with any egress entry or egress rule may also reach the cluster's resolver (kube-dns
 //!   in kube-system, UDP and TCP 53), so a name always resolves.
 //! - A link from outside the cluster is mapped by the target's declared ingress rules; to a
@@ -76,15 +83,92 @@ pub fn address_block(x: &str) -> Option<String> {
     (!c.ends_with("/0")).then_some(c)
 }
 
-/// The addresses the binding's `network.addresses` (`{<host name>: <IP or CIDR>}`) gives host
-/// names, by host name, each as a CIDR ([`address_block`]). An entry of another form is left
-/// out; the check refuses it first (`binding_address_form`).
+/// The token `network.addresses` may give a host name instead of an address: the address of the
+/// host the cluster runs on, put in place when the manifests are applied.
+pub const HOST_TOKEN: &str = "cluster-host";
+
+/// What the apply step resolves, in the loss of a rule that holds a placeholder.
+pub const AT_APPLY: &str = "address resolved at apply time";
+
+/// The placeholder of the address of the host a cluster runs on, where a rule to `host` needs an
+/// address: `<cluster-host:<host>>`. It is no CIDR, so a cluster refuses a rule that holds it.
+pub fn placeholder(host: &str) -> String {
+    format!("<{HOST_TOKEN}:{host}>")
+}
+
+/// The host name of a placeholder ([`placeholder`]); `None` for any other text.
+pub fn placeholder_host(x: &str) -> Option<&str> {
+    x.strip_prefix('<')?
+        .strip_prefix(HOST_TOKEN)?
+        .strip_prefix(':')?
+        .strip_suffix('>')
+}
+
+/// Whether `x` is a value `network.addresses` accepts: an IP or CIDR ([`address_block`]) or the
+/// token ([`HOST_TOKEN`]).
+pub fn address_value(x: &str) -> bool {
+    x == HOST_TOKEN || address_block(x).is_some()
+}
+
+/// The addresses the binding's `network.addresses` (`{<host name>: <IP, CIDR or
+/// cluster-host>}`) gives host names, by host name, each as a CIDR ([`address_block`]), or for
+/// the token its placeholder ([`placeholder`]). An entry of another form is left out; the check
+/// refuses it first (`binding_address_form`).
 pub fn addresses(binding: Option<&Value>) -> BTreeMap<String, String> {
     let given = binding.and_then(|b| at(b, &["network", "addresses"]));
     entries(given)
         .into_iter()
-        .filter_map(|(h, v)| Some((h.to_owned(), address_block(&text(v)?)?)))
+        .filter_map(|(h, v)| {
+            let v = text(v)?;
+            let a = if v == HOST_TOKEN {
+                placeholder(h)
+            } else {
+                address_block(&v)?
+            };
+            Some((h.to_owned(), a))
+        })
         .collect()
+}
+
+/// The addresses after the apply step put `cidr` in place of each placeholder.
+pub fn resolved(addresses: &BTreeMap<String, String>, cidr: &str) -> BTreeMap<String, String> {
+    addresses
+        .iter()
+        .map(|(h, a)| {
+            let a = if placeholder_host(a).is_some() {
+                cidr.to_owned()
+            } else {
+                a.clone()
+            };
+            (h.clone(), a)
+        })
+        .collect()
+}
+
+/// The list of the placeholders the manifests `texts` hold (`cloudspec-placeholders/1`), each
+/// `{placeholder, host, token}` in host order; `None` when they hold none.
+pub fn placeholder_list<'a>(
+    addresses: &BTreeMap<String, String>,
+    texts: impl Iterator<Item = &'a str> + Clone,
+) -> Option<serde_json::Value> {
+    let listed: Vec<serde_json::Value> = addresses
+        .iter()
+        .filter(|(_, a)| placeholder_host(a).is_some())
+        .filter(|(_, a)| texts.clone().any(|t| t.contains(a.as_str())))
+        .map(|(h, a)| serde_json::json!({"placeholder": a, "host": h, "token": HOST_TOKEN}))
+        .collect();
+    (!listed.is_empty())
+        .then(|| serde_json::json!({"format": "cloudspec-placeholders/1", "placeholders": listed}))
+}
+
+/// The loss of a rule whose peer is the address `cidr` the binding gives the host name `name`:
+/// a placeholder is resolved at apply time.
+fn given_address(name: &str, cidr: &str) -> String {
+    if placeholder_host(cidr).is_some() {
+        format!("{AT_APPLY}: the binding's {ADDRESSES} gives {name} the token {HOST_TOKEN}, the address of the host the cluster runs on; the apply step puts it in place of {cidr}")
+    } else {
+        format!("the address the binding's {ADDRESSES} gives {name}")
+    }
 }
 
 /// The binding's `target.network_policy` of a bundle: `enforced`, `not_enforced`, or none.
@@ -389,7 +473,7 @@ pub fn peer_declared(a: &Allowed, peer: &Value, ns: &str) -> bool {
     let keys: BTreeSet<&str> = entries(Some(peer)).into_iter().map(|(k, _)| k).collect();
     if keys == BTreeSet::from(["ipBlock"]) {
         return str_at(peer, &["ipBlock", "cidr"])
-            .and_then(block)
+            .and_then(|c| block(c).or_else(|| placeholder_host(c).map(|_| c.to_owned())))
             .is_some_and(|c| a.blocks.contains(&c));
     }
     let pods = peer.get("podSelector").and_then(labels);
@@ -595,7 +679,7 @@ fn beside_range<'a>(
                 match external_block(arch, from, net) {
                     Ok((cidr, host)) => {
                         if let Some(h) = host {
-                            losses.push(format!("{from} is reached at a host name, {h}: a NetworkPolicy holds no host name; ipBlock {cidr}, the address the binding's {ADDRESSES} gives {h}"));
+                            losses.push(format!("{from} is reached at a host name, {h}: a NetworkPolicy holds no host name; ipBlock {cidr}, {}", given_address(&h, &cidr)));
                         }
                         map([("ipBlock", map([("cidr", s(&cidr))]))])
                     }
@@ -1003,7 +1087,7 @@ pub fn rules(arch: &Value, digest: &str, net: &Target, step: &mut Step, out: &mu
                         ));
                         let k = r.egress.len() - 1;
                         let at_port = port.map(|x| format!(", TCP port {x}")).unwrap_or_default();
-                        let loss = format!("address is a host name, {name}: a NetworkPolicy holds no host name; ipBlock {cidr}{at_port}, the address the binding's {ADDRESSES} gives {name}");
+                        let loss = format!("address is a host name, {name}: a NetworkPolicy holds no host name; ipBlock {cidr}{at_port}, {}", given_address(&name, cidr));
                         written(
                             step,
                             net,

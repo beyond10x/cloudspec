@@ -12,7 +12,7 @@
 //! cloudspec generate systemd --from <bundle-or-architecture> --out <dir> [--scope <scope>]
 //!     [--binding <file>] [--coverage <file>]
 //! cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--binding <file>]
-//!     [--coverage <file>]
+//!     [--coverage <file>] [--cluster-host <cidr>]
 //! cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
 //!     [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
 //!     [--embeddable]
@@ -154,7 +154,9 @@
 //! refused by rule; a refused object stops the run with exit 1. The output is deterministic: the
 //! same input gives the same bytes. `generate kubernetes` and `generate systemd` write it at
 //! `--coverage`, else beside the output directory as `<dir>.coverage.json`, and `check kubernetes`
-//! reads it there: `kubectl apply -f <dir>` applies every file of the directory.
+//! reads it there: `kubectl apply -f <dir>` applies every file of the directory. Beside it as
+//! `<dir>.placeholders.json`, `generate kubernetes` lists each placeholder of an address resolved
+//! at apply time it wrote (`cloudspec-placeholders/1`), and `check kubernetes` reads it there.
 
 mod accepts;
 mod arch;
@@ -190,7 +192,7 @@ const USAGE: &str = "usage:
   cloudspec generate systemd --from <bundle-or-architecture> --out <dir> [--scope <scope>]
       [--binding <file>] [--coverage <file>]
   cloudspec check kubernetes --dir <dir> --declared <bundle-or-architecture> [--binding <file>]
-      [--coverage <file>]
+      [--coverage <file>] [--cluster-host <cidr>]
   cloudspec render html --from <bundle-or-architecture> [--coverage <coverage.json>]
       [--check <check.json>] [--binding <file>] --out <page.html> [--model <model.json>]
       [--embeddable]
@@ -614,6 +616,17 @@ fn coverage_path(args: &[String], dir: &Path) -> Result<PathBuf, String> {
     if let Some(p) = flag(args, "--coverage") {
         return Ok(PathBuf::from(p));
     }
+    beside_dir(dir, ".coverage.json")
+}
+
+/// The list of placeholders of addresses resolved at apply time, beside the output directory:
+/// `<dir>.placeholders.json` (`story:binding-address-resolved-at-apply`).
+fn placeholders_path(dir: &Path) -> Result<PathBuf, String> {
+    beside_dir(dir, ".placeholders.json")
+}
+
+/// The file `<dir><suffix>` beside the directory `dir`.
+fn beside_dir(dir: &Path, suffix: &str) -> Result<PathBuf, String> {
     let dir = if dir.file_name().is_some() {
         dir.to_owned()
     } else {
@@ -627,7 +640,7 @@ fn coverage_path(args: &[String], dir: &Path) -> Result<PathBuf, String> {
             dir.display()
         ))?
         .to_owned();
-    file.push(".coverage.json");
+    file.push(suffix);
     Ok(dir.with_file_name(file))
 }
 
@@ -728,12 +741,31 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
     if cover::report_refused(&steps) {
         return Ok(ExitCode::from(1));
     }
+    let mut texts = Vec::new();
     for m in &manifests {
         let path = out.join(&m.file);
-        std::fs::write(&path, yaml::to_string(&m.doc)?)
-            .map_err(|e| format!("{}: {e}", path.display()))?;
+        let text = yaml::to_string(&m.doc)?;
+        std::fs::write(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
+        texts.push(text);
     }
-    print_check(&check::check_dir(&out, &cov, &arch, &net.addresses)?)
+    // The placeholders of addresses resolved at apply time, listed beside the directory.
+    let list = placeholders_path(&out)?;
+    match generate::network::placeholder_list(&net.addresses, texts.iter().map(String::as_str)) {
+        Some(l) => std::fs::write(
+            &list,
+            serde_json::to_string_pretty(&l).map_err(|e| e.to_string())? + "\n",
+        )
+        .map_err(|e| format!("{}: {e}", list.display()))?,
+        None => remove_coverage(&list)?,
+    }
+    print_check(&check::check_dir(
+        &out,
+        &cov,
+        &list,
+        &arch,
+        &net.addresses,
+        false,
+    )?)
 }
 
 /// `generate systemd`: the architecture check first (on a violation, or a refused translation of
@@ -872,7 +904,28 @@ fn check_cmd(args: &[String]) -> Result<ExitCode, String> {
     let arch = arch::groups::ungrouped(&marked::unmark(&arch));
     let file = binding_file(args)?;
     let addresses = generate::network::addresses(file.as_ref().map(|(_, b)| b));
-    print_check(&check::check_dir(&dir, &cov, &arch, &addresses)?)
+    // After the apply step: the address it put in place of each placeholder.
+    let applied = flag(args, "--cluster-host");
+    let addresses = match applied.as_deref() {
+        None => addresses,
+        Some(c) => match generate::network::block(c).filter(|b| !b.ends_with("/0")) {
+            Some(b) => generate::network::resolved(&addresses, &b),
+            None => {
+                return Err(format!(
+                    "--cluster-host: {c} is no CIDR, or is every address (a prefix length of 0): the address of the host the cluster runs on, as the apply step put it in place (192.0.2.10/32)"
+                ))
+            }
+        },
+    };
+    let list = placeholders_path(&dir)?;
+    print_check(&check::check_dir(
+        &dir,
+        &cov,
+        &list,
+        &arch,
+        &addresses,
+        applied.is_some(),
+    )?)
 }
 
 fn print_check(report: &check::Report) -> Result<ExitCode, String> {
