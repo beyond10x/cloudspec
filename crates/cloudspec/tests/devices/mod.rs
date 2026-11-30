@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use super::{
     beside, cloudspec, coverage, entry, files, fixtures, fx, generate_with, ok, output, scratch,
-    variant_of, yaml_file, G, T,
+    translate_variant, variant_many, variant_of, yaml_file, G, T,
 };
 
 const MINIMAL: &str = "architectures/minimal.yaml";
@@ -27,6 +27,27 @@ const API_PORTS: &str = "    ports:\n    - 8080\n";
 const ACCELERATOR: &str = "agenticspec/accelerator/accelerator.bundle.yaml";
 const ACCELERATOR_BINDING: &str = "cloudspec/accelerator.binding.yaml";
 const CLAIMED: &str = "units.model.claims.accelerators";
+const SEVENS: &str = "sha256:7777777777777777777777777777777777777777777777777777777777777777";
+/// The image the accelerator bundle binds to role model-server (a local image by tag and digest).
+const SERVER_IMAGE: &str =
+    "model:dev@sha256:7777777777777777777777777777777777777777777777777777777777777777";
+
+/// The refused entries of a coverage report, as (object, rule).
+fn refusals(cov: &Value) -> Vec<(String, String)> {
+    cov["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|s| s["entries"].as_array().unwrap())
+        .filter(|e| e["status"] == "refused")
+        .map(|e| {
+            (
+                e["object"].as_str().unwrap().into(),
+                e["rule"].as_str().unwrap().into(),
+            )
+        })
+        .collect()
+}
 
 /// `cloudspec check --json` on one file: the exit code and its one report.
 fn check(file: &str) -> (Option<i32>, Value) {
@@ -544,15 +565,38 @@ fn a_unit_that_claims_accelerators_translates_to_a_service_asking_for_accelerato
             "--out",
             out.to_str().unwrap(),
         ]);
+        // The shape agenticspec writes: code by role, no code.runtime, a role ready check.
+        let unit = &yaml_file(std::path::Path::new(&bundle))["units"][0];
+        assert_eq!(unit["kind"].as_str(), Some("model"), "{unit:?}");
+        assert_eq!(unit["code"], yaml_value("{role: model-server}"), "{unit:?}");
         let arch = yaml_file(&out);
         let model = &arch["parts"]["model"];
         assert_eq!(model["kind"].as_str(), Some("service"), "{model:?}");
+        assert_eq!(model["image"].as_str(), Some(SERVER_IMAGE), "{model:?}");
+        assert!(model.get("shape").is_none(), "shape service: {model:?}");
         assert_eq!(
             model["devices"],
             yaml_value(&format!("[{{kind: accelerator, count: {n}}}]")),
             "{model:?}"
         );
+        // Stateless: no volume of its own, nothing mounted.
+        assert!(model.get("volumes").is_none(), "{model:?}");
+        assert_eq!(arch["parts"].as_mapping().unwrap().len(), 2, "{arch:?}");
+        // Its readiness is the unit's `ready` check.
+        assert_eq!(model["checks"], unit["checks"], "{model:?}");
         let cov = coverage(&dir.join("accelerator.coverage.json"));
+        let e = entry(&cov, T, "units.model");
+        assert_eq!(e["status"], "mapped", "{e:#}");
+        assert_eq!(
+            e["note"], "a unit of kind model: a workload of kind service",
+            "{e:#}"
+        );
+        let e = entry(&cov, T, "units.model.roles[0]");
+        assert_eq!(e["status"], "mapped", "{e:#}");
+        assert_eq!(e["to"], "parts.model.image", "{e:#}");
+        let e = entry(&cov, T, "units.model.code.role");
+        assert_eq!(e["status"], "mapped", "{e:#}");
+        assert_eq!(e["to"], "parts.model.image", "{e:#}");
         let e = entry(&cov, T, CLAIMED);
         assert_eq!(e["status"], "mapped", "{e:#}");
         assert_eq!(e["to"], "parts.model.devices", "{e:#}");
@@ -568,6 +612,85 @@ fn a_unit_that_claims_accelerators_translates_to_a_service_asking_for_accelerato
             );
         }
     }
+}
+
+#[test]
+fn a_model_unit_with_an_explicit_code_runtime_runs_that_image_and_its_own_ready_check() {
+    let bundle = variant_many(
+        ACCELERATOR,
+        "explicit-runtime",
+        &[
+            (
+                "code: {role: model-server}",
+                &format!("code: {{runtime: \"{SEVENS}\"}}"),
+            ),
+            (
+                "ready: {kind: role, role: model-server, step: ready}",
+                "ready: {kind: http, path: /ready, port: 8080}",
+            ),
+        ],
+    );
+    let (code, cov, arch) = translate_variant(&bundle);
+    assert_eq!(refusals(&cov), Vec::<(String, String)>::new());
+    assert_eq!(code, Some(0));
+    let arch: serde_norway::Value = serde_norway::from_str(&arch.unwrap()).unwrap();
+    let model = &arch["parts"]["model"];
+    assert_eq!(model["image"].as_str(), Some(SERVER_IMAGE), "{model:?}");
+    assert_eq!(
+        model["checks"],
+        yaml_value("{ready: {kind: http, path: /ready, port: 8080}}"),
+        "{model:?}"
+    );
+    assert_eq!(
+        entry(&cov, T, "units.model.code.runtime")["to"],
+        "parts.model.image"
+    );
+}
+
+#[test]
+fn a_model_unit_whose_role_no_runtime_binds_is_refused_by_name() {
+    let bundle = variant_of(
+        ACCELERATOR,
+        "unbound",
+        &format!(
+            "    runtimes:\n      model-server: {{image: model, tag: dev, digest: \"{SEVENS}\"}}\n"
+        ),
+        "",
+    );
+    let (code, cov, arch) = translate_variant(&bundle);
+    assert_eq!(code, Some(1));
+    assert!(arch.is_none());
+    assert_eq!(
+        refusals(&cov),
+        vec![(
+            "units.model.code.role".to_owned(),
+            "role_runtime_unbound".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn generate_kubernetes_writes_no_readiness_probe_when_no_binding_gives_the_roles_ready_check() {
+    let binding = scratch("no-role-checks").join("binding.yaml");
+    std::fs::write(
+        &binding,
+        "binding: local\narchitecture: inference\ndevices:\n  accelerator: {resource: example.com/accelerator}\n",
+    )
+    .unwrap();
+    let (run, out) = generate_with(
+        &fx(ACCELERATOR),
+        "no-role-checks-out",
+        &["--binding", binding.to_str().unwrap()],
+    );
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let cov = coverage(&beside(&out));
+    let e = entry(&cov, G, "parts.model.checks.ready");
+    assert_eq!(e["status"], "mapped_with_loss", "{e:#}");
 }
 
 #[test]
@@ -608,6 +731,24 @@ fn generate_kubernetes_of_a_model_unit_requests_its_accelerator_as_a_resource_li
         Some("1"),
         "{limits:?}"
     );
+    let container = &workloads[0]["spec"]["template"]["spec"]["containers"][0];
+    // A local target runs it by name and tag, its digest in the annotation.
+    assert_eq!(container["image"].as_str(), Some("model:dev"));
+    assert_eq!(
+        workloads[0]["spec"]["template"]["metadata"]["annotations"]["cloudspec/image-digest"]
+            .as_str(),
+        Some(SEVENS)
+    );
+    assert_eq!(
+        container["readinessProbe"],
+        yaml_value("{httpGet: {path: /ready, port: 8080}}"),
+        "the ready check the binding gives role model-server: {container:?}"
+    );
+    let e = entry(&cov, G, "parts.model.checks.ready");
+    assert_eq!(e["status"], "mapped", "{e:#}");
+    assert_eq!(e["to"], "readinessProbe", "{e:#}");
+    let e = entry(&cov, G, "binding.roles.model-server");
+    assert_eq!(e["status"], "mapped", "{e:#}");
     assert_eq!(
         output(&out),
         output(&fixtures().join("kubernetes/accelerator")),
