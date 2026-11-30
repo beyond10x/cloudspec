@@ -1,0 +1,48 @@
+format: cloudspec-architecture/2
+architecture: minimal
+summary: minimal.yaml with one rule broken and an agent workload whose runtime is given by role, which its binding (runtime_digest_missing.binding.yaml) maps to an image by tag, without a digest. Valid without --binding.
+parts:
+  shop:
+    kind: scope
+  api:
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+  data:
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  reporter:
+    kind: agent
+    shape: job
+    in: shop
+    replicas: 1
+    package:
+      agent:
+        digest: sha256:3333333333333333333333333333333333333333333333333333333333333333
+      runtime:
+        role: agent-runtime
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+  customer:
+    kind: human
+    external: true
+links:
+- from: customer
+  to: api
+  carries: http
+  protocol: http
+border:
+- api

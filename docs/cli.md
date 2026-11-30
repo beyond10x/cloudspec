@@ -106,12 +106,16 @@ architectures/journeys.yaml: cart [single_point_of_failure] warning: journeys[1]
 - `--load <profile>` also checks a load profile (`cloudspec-load/1`) against each architecture.
 - `--binding <file>` checks each architecture against one binding as well, the file that says
   for one deployment which transport carries a session port, which certificate an endpoint
-  has, which program a process runs and which address a host name stands for. Nine rules read
-  it: `session_without_channel`, `certificate_missing`, `binding_unknown_part`,
-  `binding_address_form` (on `network.addresses`), and on its `programs` `program_part_kind`,
-  `program_command_empty`, `program_environment_name`, `program_file_relative` and
-  `program_given_twice`. Without `--binding` they do not run: each report lists them in
-  `not_run`, and the text form prints a line `not run without --binding`.
+  has, which program a process runs, which address a host name stands for and which image runs
+  a role. Ten rules read it: `session_without_channel`, `certificate_missing`,
+  `binding_unknown_part`, `binding_address_form` (on `network.addresses`), on its `programs`
+  `program_part_kind`, `program_command_empty`, `program_environment_name`,
+  `program_file_relative` and `program_given_twice`, and on its `roles`
+  [`runtime_digest_missing`](#rule-runtime_digest_missing): an agent whose runtime is given by
+  role (`package.runtime.role`) that the binding maps to an image (`roles.<role>.image`) without
+  its digest, the rule `generate kubernetes` refuses it by too. Without `--binding` they do not
+  run: each report lists them in `not_run`, and the text form prints a line `not run without
+  --binding`.
 - A binding's `programs` gives a process or a snippet the program the architecture leaves out:
   `programs: {<part>: {command: [<argv>...], environment?: {<NAME>: <string>},
   environment_files?: [<absolute path>...]}}`, and a service or an agent its `environment`
@@ -458,8 +462,12 @@ From agenticspec 033f7f9 a bundle carries three more forms:
 - a UI unit's `upstream.secret`: refused (`upstream_secret_unsupported`), because a frontend holds
   no secret. See [Frontends](layers/workload-ports.md#frontends).
 
-A unit's `claims.accelerators` above 0 is not expressed yet: the coverage lists it as
-`not_expressed`, the workload is written with its cpu and memory claims, and the run goes on.
+A unit's `claims.accelerators` above 0 becomes the devices its service asks of its node,
+`devices: [{kind: accelerator, count: <n>}]` (see [Devices](layers/workloads.md#devices)), and
+the coverage lists it as `mapped`. `generate kubernetes` then needs the binding to name the
+resource of the kind, `devices: {accelerator: {resource: <name>}}`. An agent or a frontend holds
+no devices: there the coverage lists the claim as `not_expressed`, its reason naming the
+workload's kind, the workload is written with its cpu and memory claims, and the run goes on.
 
 ### Nested architectures
 
@@ -645,11 +653,12 @@ Draws an architecture as one self-contained HTML page that loads nothing from th
 band per layer, scopes as regions inside the workload band, parts with their ports, and links
 labelled with what they carry. Given, it adds the refusals of a check result (`--check`), the
 transports a binding picks for session ports (`--binding`) and the coverage report
-(`--coverage`), totalled per layer. Without `--check` the page marks each required `use` port
-that no link leaves from as `use_unresolved` itself. `--model` also writes the page model as
-JSON. `--embeddable` makes a page for a frame of another page: shown in a frame, it drops its
-inner scroll panes (the graph fits the width, every table shows all its rows), hides the heading
-and summary its host already shows, follows the theme, canvas, surfaces, text and fonts of a host
+(`--coverage`), totalled per layer; a `not_expressed` entry shows its `reason` and, when it has
+one, its `gap` in its row of the panel "Coverage". Without `--check` the page marks each
+required `use` port that no link leaves from as `use_unresolved` itself. `--model` also writes
+the page model as JSON. `--embeddable` makes a page for a frame of another page: shown in a
+frame, it drops its inner scroll panes (the graph fits the width, every table shows all its
+rows), hides the heading and summary its host already shows, follows the theme, canvas, surfaces, text and fonts of a host
 of the same origin (its --b10x-color-* and --b10x-font-* tokens), and posts its
 height to the host (a message `{type: "cloudspec-drawing-height", height}`), so the host sizes
 the frame to the drawing and only the host page scrolls. Opened alone, the page is unchanged.
@@ -766,7 +775,8 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 [`port`](#rule-port_kind_direction), [`program`](#rule-program_command_empty),
 [`public`](#rule-public_channel_off_edge), [`reach`](#rule-reach_pods_form),
 [`route`](#rule-route_upstream_unknown),
-[`run`](#rule-run_as_missing), [`scale`](#rule-scale_signal_unknown),
+[`run`](#rule-run_as_missing), [`runtime`](#rule-runtime_digest_missing),
+[`scale`](#rule-scale_signal_unknown),
 [`scratch`](#rule-scratch_path_form), [`secret`](#rule-secret_file_path_not_admitted),
 [`service`](#rule-service_form), [`session`](#rule-session_block_mismatch),
 [`single`](#rule-single_point_of_failure), [`socket`](#rule-socket_cross_scope),
@@ -857,6 +867,7 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 | <a id="rule-reach_pods_form"></a>`reach_pods_form` | an external part reached as pods (`reach: {pods: {namespace, labels}}`) names a namespace that is no RFC 1123 label, no label or empty labels, a label key or value that is no Kubernetes label, a field beside the two, or is reached at an address or by name as well; or a part reached as pods is not external | [reach_pods_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/reach_pods_form.yaml) |
 | <a id="rule-route_upstream_unknown"></a>`route_upstream_unknown` | a route of a model gateway names an upstream that is no out need on `model_endpoint` of its part | [route_upstream_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/route_upstream_unknown.yaml) |
 | <a id="rule-run_as_missing"></a>`run_as_missing` | a process under isolation `none` names no host user to run as | [run_as_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/run_as_missing.yaml) |
+| <a id="rule-runtime_digest_missing"></a>`runtime_digest_missing` | with `--binding`: an agent workload names its runtime by role (`package.runtime.role`) and the binding maps that role to an image (`roles.<role>.image`) without its sha256 digest; the message names the part, the role and the image | [runtime_digest_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/runtime_digest_missing.yaml) |
 | <a id="rule-scale_signal_unknown"></a>`scale_signal_unknown` | a `scale.signal` names no metric the part emits, neither a default series nor one of its metric ports | [scale_signal_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/scale_signal_unknown.yaml) |
 | <a id="rule-scratch_path_form"></a>`scratch_path_form` | a scratch directory is given by a relative path | [scratch_path_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/scratch_path_form.yaml) |
 | <a id="rule-scratch_path_overlaps"></a>`scratch_path_overlaps` | a scratch directory lies inside the mount of a volume of the same workload | [scratch_path_overlaps.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/scratch_path_overlaps.yaml) |

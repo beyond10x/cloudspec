@@ -1,0 +1,53 @@
+format: agenticspec-deployment/1
+generator: agenticspec 0.5.0
+architecture:
+  name: inference
+  document:
+    format: agenticspec-architecture/1
+    architecture: inference
+    summary: A model unit that claims one accelerator, served on a public port by an image built on the target.
+    parts:
+      model: {block: runtime}
+    links: []
+    border: [model]
+binding:
+  name: local
+  document:
+    format: agenticspec-binding/1
+    binding: local
+    architecture: inference
+    target: {isolation: container, images: local}
+packing:
+  strategy: units
+  document:
+    units:
+    - {name: model, kind: core, parts: [model], replicas: 1}
+external: []
+units:
+- name: model
+  kind: core
+  parts: [model]
+  replicas: 1
+  code: {runtime: "sha256:7777777777777777777777777777777777777777777777777777777777777777"}
+  claims:
+    accelerators: 1
+    cpu_millis: 2000
+    memory_mib: 4096
+    volumes: []
+  isolation: none
+  checks:
+    ready: {kind: http, path: /ready, port: 8080}
+  egress: []
+  secrets: []
+  roles: []
+ingress:
+- {unit: model, part: model, port: 8080, bind: all}
+requirements: []
+nested: {}
+agents: {}
+runtimes:
+  sha256:7777777777777777777777777777777777777777777777777777777777777777:
+    image: model
+    tag: dev
+    name: model
+digest: sha256:e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7

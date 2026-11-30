@@ -63,8 +63,8 @@ registry) and is not this rule's. A frontend's package is no image: its digest i
 An agent workload names its agent document by digest, `package.agent.digest` (`sha256:<64
 hex>`), with its bytes (`content_base64`) or the document itself (`document`) beside it for a
 generator, and its runtime, `package.runtime`: an `image` by digest (§ Image by digest) or a
-`role` whose runtime the binding names by digest (`roles.<role>.image`, refused at generation as
-`runtime_digest_missing` without one). The checker refuses an agent workload without either, one
+`role` whose runtime the binding names by digest (`roles.<role>.image`, refused as
+`runtime_digest_missing` without one, by `check --binding` and at generation). The checker refuses an agent workload without either, one
 finding per missing setting, naming it in its path (`agent_digest_missing`); a runtime image by
 tag is `image_digest_missing`. The shapes are `service` (persistent, the default), `job` and
 `schedule` (a `calendar` rule); `architectures/agents.yaml` has one agent of each, written by
@@ -266,6 +266,10 @@ The checker refuses, each with its file under `architectures/broken/`:
 The architecture names a device by its kind alone. The name a cluster schedules it by belongs to
 the target and is the binding's: `devices: {<kind>: {resource: <name>}}`, as
 `devices: {gpu: {resource: example.com/gpu}}`.
+
+`translate agenticspec` writes a unit's `claims.accelerators` above 0 as
+`devices: [{kind: accelerator, count: <n>}]` on the service it becomes; on an agent or a frontend
+the claim is not expressed ([Layout](layout.md)).
 
 | target | a `devices` entry |
 |---|---|

@@ -826,6 +826,8 @@
         "status",
         "to",
         "rule",
+        "reason",
+        "gap",
         "note"
       ],
       "rows": [
@@ -836,6 +838,8 @@
           "mapped",
           "parts.api",
           "",
+          "",
+          "",
           "a service: a workload of kind service"
         ],
         [
@@ -844,6 +848,8 @@
           "services.api.deploy.replicas",
           "mapped",
           "parts.api.replicas",
+          "",
+          "",
           "",
           "replicas as declared"
         ],
@@ -854,6 +860,8 @@
           "mapped_with_loss",
           "parts.api",
           "",
+          "",
+          "",
           "the interval is not kept; the architecture has no probe interval"
         ],
         [
@@ -862,6 +870,8 @@
           "services.agent",
           "mapped",
           "parts.agent",
+          "",
+          "",
           "",
           "a service labelled as an agent: a workload of kind agent"
         ],
@@ -872,6 +882,8 @@
           "refused",
           "parts.agent",
           "privileged_container",
+          "",
+          "",
           "a privileged container is refused; isolation defaults to deny"
         ],
         [
@@ -880,6 +892,8 @@
           "services.cache",
           "mapped_with_loss",
           "parts.cache",
+          "",
+          "",
           "",
           "a cache engine deployed by the source becomes a need on key_value_store; the engine is kept as a required engine"
         ],
@@ -890,6 +904,8 @@
           "mapped",
           "links[5]",
           "",
+          "",
+          "",
           "a dependency on the cache: a link carrying key_value_store.put"
         ],
         [
@@ -899,6 +915,8 @@
           "not_expressed",
           "",
           "",
+          "the architecture has no construct for an outbound mail relay yet",
+          "G7",
           "a mail relay the source runs beside the shop; left out, the rest is written"
         ]
       ],
