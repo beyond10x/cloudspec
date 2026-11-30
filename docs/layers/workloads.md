@@ -38,11 +38,19 @@ hex>`, lower-case hex. The checker refuses any other reference, naming the part 
 - `target.images: local` (or `--image-pull never`) writes an image named by digest as
   `<name>:<tag>`, the tag from the reference or from `--image-tag <part>=<tag>`, the digest kept
   in `cloudspec/image-digest`;
-- a bundle unit whose code names an image by `name:tag` alone on a local target is translated
-  with no `image`, with loss; the image is the binding's `local_images: {<part>: <name>:<tag>}`,
-  which `generate kubernetes` reads from the bundle (or from a `--binding` file) and writes with
-  `imagePullPolicy: Never`, with loss; with images that are pulled it refuses the part
-  (`image_missing`).
+- a bundle unit whose code names an image by `name:tag` on a local target, and whose bundle
+  states a `sha256:` digest for that image, is translated with the image `<name>:<tag>@<digest>`:
+  a runtime of the bundle's `runtimes` or of the binding's `runtimes` whose image is that name and
+  tag (the tag in its image reference or its `tag`; a `runtimes` entry keyed by `<name>:<tag>`
+  too) states it as its key, its `digest` or its image reference. Translation maps it, and
+  `generate kubernetes` writes it as `<name>:<tag>` with `imagePullPolicy: Never` and the digest in
+  `cloudspec/image-digest` (`cloudspec/image-digest.<part>` for a part [beside the
+  runtime](runtimes.md#parts-beside-the-runtime));
+- a bundle unit whose code names an image by `name:tag` alone on a local target, with no digest
+  in its bundle, is translated with no `image`, with loss; the image is the binding's
+  `local_images: {<part>: <name>:<tag>}`, which `generate kubernetes` reads from the bundle (or
+  from a `--binding` file) and writes with `imagePullPolicy: Never`, with loss and no
+  `cloudspec/image-digest`; with images that are pulled it refuses the part (`image_missing`).
 
 A contract need on `container_registry` names its image and its digest apart (§ Container
 registry) and is not this rule's. A frontend's package is no image: its digest is

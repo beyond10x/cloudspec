@@ -1965,3 +1965,105 @@ fn a_local_runtime_with_image_tag_and_digest_gives_the_local_image_its_tag() {
         assert_eq!(e["status"], "mapped", "{case}");
     }
 }
+
+#[test]
+fn a_local_image_by_name_and_tag_keeps_the_digest_its_bundle_states() {
+    // The unit's code names the local image by name:tag; the bundle states its digest as the key
+    // of its runtime, as the runtime's `digest`, in the runtime's image reference, or in the
+    // binding's runtime of that image.
+    let code = (
+        format!("runtime: \"{FIVES}\""),
+        "runtime: \"worker:dev\"".to_owned(),
+    );
+    let keyed = format!("  {FIVES}:\n    image: worker\n    tag: dev\n    name: worker\n");
+    let by_tag = |fields: &str| format!("  worker:dev:\n{fields}");
+    let target = "    target: {isolation: container, images: local}\n".to_owned();
+    let cases = [
+        ("key", vec![code.clone()]),
+        (
+            "field",
+            vec![
+                code.clone(),
+                (
+                    keyed.clone(),
+                    by_tag(&format!("    image: worker\n    tag: dev\n    digest: \"{FIVES}\"\n")),
+                ),
+            ],
+        ),
+        (
+            "reference",
+            vec![
+                code.clone(),
+                (keyed.clone(), by_tag(&format!("    image: \"worker:dev@{FIVES}\"\n"))),
+            ],
+        ),
+        (
+            "binding",
+            vec![
+                code.clone(),
+                (keyed.clone(), by_tag("    image: worker\n    tag: dev\n    name: worker\n")),
+                (
+                    target,
+                    format!("    target: {{isolation: container, images: local}}\n    runtimes:\n      worker: {{image: worker, tag: dev, digest: \"{FIVES}\"}}\n"),
+                ),
+            ],
+        ),
+    ];
+    for (case, pairs) in cases {
+        let pairs: Vec<(&str, &str)> = pairs
+            .iter()
+            .map(|(a, b)| (a.as_str(), b.as_str()))
+            .collect();
+        let b = variant_many(WORKLOAD, case, &pairs);
+        let (run, out) = generate_with(&b, &format!("{case}-out"), &[]);
+        let err = String::from_utf8_lossy(&run.stderr);
+        assert_eq!(run.status.code(), Some(0), "{case}: {err}");
+        let (sts, e) = image_of(&out, "worker");
+        assert!(sts.contains("image: worker:dev\n"), "{case}: {sts}");
+        assert!(sts.contains("imagePullPolicy: Never"), "{case}: {sts}");
+        assert!(
+            sts.contains(&format!("cloudspec/image-digest: {FIVES}")),
+            "{case}: {sts}"
+        );
+        assert_eq!(e["status"], "mapped", "{case}");
+        let cov = coverage(&beside(&out));
+        let code = entry(&cov, T, "units.worker.code.runtime");
+        assert_eq!(code["status"], "mapped", "{case}: {code}");
+        let lost: Vec<&Value> = cov["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|s| s["step"] == T)
+            .flat_map(|s| s["entries"].as_array().unwrap())
+            .filter(|e| {
+                e["note"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains("without a digest")
+            })
+            .collect();
+        assert!(lost.is_empty(), "{case}: {lost:?}");
+    }
+
+    // A local image whose bundle states no digest keeps the loss and gets no annotation.
+    let b = variant_many(
+        WORKLOAD,
+        "no-digest",
+        &[
+            (code.0.as_str(), code.1.as_str()),
+            (
+                keyed.as_str(),
+                by_tag("    image: worker\n    tag: dev\n    name: worker\n").as_str(),
+            ),
+        ],
+    );
+    let (run, out) = generate_with(&b, "no-digest-out", &[]);
+    assert_eq!(run.status.code(), Some(0));
+    let (sts, _) = image_of(&out, "worker");
+    assert!(sts.contains("image: worker:dev\n") && sts.contains("imagePullPolicy: Never"));
+    assert!(!sts.contains("cloudspec/image-digest"), "{sts}");
+    let cov = coverage(&beside(&out));
+    let code = entry(&cov, T, "units.worker.code.runtime");
+    assert_eq!(code["status"], "mapped_with_loss");
+    assert!(code["note"].as_str().unwrap().contains("without a digest"));
+}
