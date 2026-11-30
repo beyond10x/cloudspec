@@ -1,0 +1,45 @@
+format: cloudspec-architecture/2
+architecture: minimal
+summary: minimal.yaml with one rule broken, a need on key_value_store that names one engine both required and refused.
+parts:
+  shop:
+    kind: scope
+  api:
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+  cache:
+    kind: key_value_store
+    in: shop
+    engines:
+      required: [engine-a]
+      refused: [engine-a]
+    floor:
+      durability: zone
+  data:
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  customer:
+    kind: human
+    external: true
+links:
+- from: customer
+  to: api
+  carries: http
+  protocol: http
+- from: api
+  to: cache
+  carries: key_value_store.put
+border:
+- api

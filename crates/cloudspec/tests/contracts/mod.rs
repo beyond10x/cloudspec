@@ -1512,6 +1512,262 @@ fn a_state_field_of_a_contract_document_has_its_form() {
     assert_eq!(code, Some(0));
 }
 
+/// minimal.yaml with `edit(text)` applied, in a scratch directory, checked: the exit code and the
+/// one report.
+fn with_minimal(name: &str, edit: impl Fn(&str) -> String) -> (Option<i32>, Value) {
+    let base = std::fs::read_to_string(fx("architectures/minimal.yaml")).unwrap();
+    let text = edit(&base);
+    assert_ne!(text, base, "{name}: the edit changed nothing");
+    let path = scratch(name).join("architecture.yaml");
+    std::fs::write(&path, text).unwrap();
+    let (code, mut reports) = check(&[path.to_str().unwrap()]);
+    (code, reports.remove(0))
+}
+
+/// minimal.yaml with the need part `cache` (its fields, each line indented four spaces) and, when
+/// `carries` is given, a link from the service to it carrying that operation.
+fn with_need_part(name: &str, fields: &str, carries: Option<&str>) -> (Option<i32>, Value) {
+    with_minimal(name, |base| {
+        let text = base.replacen(
+            "  data:\n",
+            &format!("  cache:\n    in: shop\n{fields}  data:\n"),
+            1,
+        );
+        match carries {
+            Some(op) => text.replacen(
+                "border:\n",
+                &format!("- {{from: api, to: cache, carries: {op}}}\nborder:\n"),
+                1,
+            ),
+            None => text,
+        }
+    })
+}
+
+/// The guarantees a floor is set on across contracts, each with its values weakest first
+/// (`docs/layers.md` § Contract needs).
+const FLOOR_ORDERS: [(&str, &[&str]); 5] = [
+    ("durability", &["none", "instance", "zone", "region"]),
+    (
+        "subscription_durability",
+        &["none", "instance", "zone", "region"],
+    ),
+    ("consistency", &["eventual", "strong"]),
+    ("delivery", &["at_most_once", "at_least_once"]),
+    ("order", &["none", "per_key", "total"]),
+];
+
+#[test]
+fn every_pack_contract_lists_the_values_of_a_shared_guarantee_weakest_first() {
+    let mut seen = 0;
+    for p in pack_documents() {
+        let doc: serde_norway::Value =
+            serde_norway::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        for (setting, order) in FLOOR_ORDERS {
+            let Some(values) = doc.get("guarantees").and_then(|g| g.get(setting)) else {
+                continue;
+            };
+            let ranks: Vec<usize> = strs(values)
+                .iter()
+                .filter_map(|v| order.iter().position(|o| *o == v.as_str()))
+                .collect();
+            assert!(!ranks.is_empty(), "{}: {setting}: {values:?}", p.display());
+            assert!(
+                ranks.windows(2).all(|w| w[0] < w[1]),
+                "{}: {setting}: {values:?}, weakest first is {order:?}",
+                p.display()
+            );
+            seen += 1;
+        }
+    }
+    assert!(seen >= 20, "{seen} shared guarantees read");
+}
+
+/// The form of a need part (`docs/layers.md` § Contract needs): every block of the format that is
+/// a contract is a pack contract, and a part of it carries `engines` and `floor`.
+#[test]
+fn every_contract_block_of_the_format_is_a_pack_contract_whose_part_carries_engines_and_floor() {
+    let format: Value = serde_json::from_slice(
+        &std::fs::read(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("format/format.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    let packs: Vec<String> = pack_documents()
+        .iter()
+        .map(|p| p.file_stem().unwrap().to_string_lossy().into_owned())
+        .collect();
+    let mut seen = 0;
+    for (b, block) in format["blocks"].as_object().unwrap() {
+        let note = block["note"].as_str().unwrap_or_default();
+        if !note.starts_with("contract of layer 1") {
+            continue;
+        }
+        assert!(
+            packs.contains(b),
+            "{b}: a contract block with no pack document"
+        );
+        for field in ["engines", "floor"] {
+            assert!(
+                block["fields"].get(field).is_some(),
+                "{b}: a need part carries {field}: {block}"
+            );
+        }
+        seen += 1;
+    }
+    assert!(seen >= 15, "{seen} contract blocks");
+}
+
+#[test]
+fn a_need_on_the_key_value_store_with_a_refused_engine_and_a_floor_linked_to_a_service_passes() {
+    let (code, report) = with_need_part(
+        "key-value-need",
+        "    kind: key_value_store\n    engines:\n      refused: [engine-b]\n    floor:\n      durability: zone\n",
+        Some("key_value_store.put"),
+    );
+    assert_eq!(violations(&report), [], "{report:#}");
+    assert_eq!(report["valid"], true, "{report:#}");
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn each_fault_of_a_contract_need_is_refused_by_its_own_rule_naming_the_part_and_the_item() {
+    let part = |fields: &'static str, carries: Option<&'static str>| {
+        move |name: &str| with_need_part(name, fields, carries)
+    };
+    let need = |entry: &'static str| {
+        move |name: &str| {
+            with_minimal(name, |base| {
+                base.replacen(
+                    "    ports:\n",
+                    &format!("    needs:\n    - {entry}\n    ports:\n"),
+                    1,
+                )
+            })
+        }
+    };
+    type Case<'a> = (
+        &'a str,
+        Box<dyn Fn(&str) -> (Option<i32>, Value)>,
+        &'a str,
+        &'a str,
+        &'a str,
+        &'a str,
+    );
+    // (case, architecture, rule, part, path, offending item named in the message)
+    let cases: Vec<Case> = vec![
+        (
+            "floor-guarantee-undeclared",
+            Box::new(part(
+                "    kind: queue\n    floor:\n      recall: high\n",
+                Some("queue.enqueue"),
+            )),
+            "guarantee_unknown",
+            "cache",
+            "parts.cache.floor.recall",
+            "recall",
+        ),
+        (
+            "floor-value-outside",
+            Box::new(part(
+                "    kind: key_value_store\n    floor:\n      durability: planet\n",
+                Some("key_value_store.put"),
+            )),
+            "guarantee_value",
+            "cache",
+            "parts.cache.floor.durability",
+            "planet",
+        ),
+        (
+            "engine-required-and-refused",
+            Box::new(part(
+                "    kind: key_value_store\n    engines:\n      required: [engine-a]\n      refused: [engine-b, engine-a]\n",
+                Some("key_value_store.put"),
+            )),
+            "need_engine_conflict",
+            "cache",
+            "parts.cache.engines.refused[1]",
+            "engine-a",
+        ),
+        (
+            "entry-engine-required-and-refused",
+            Box::new(need(
+                "{contract: key_value_store, engines: {required: [engine-c], refused: [engine-c]}}",
+            )),
+            "need_engine_conflict",
+            "api",
+            "parts.api.needs[0].engines.refused[0]",
+            "engine-c",
+        ),
+        (
+            "entry-floor-value-outside",
+            Box::new(need("{contract: queue, floor: {delivery: exactly_once}}")),
+            "guarantee_value",
+            "api",
+            "parts.api.needs[0].floor.delivery",
+            "exactly_once",
+        ),
+        (
+            "entry-contract-missing",
+            Box::new(need("{contract: no_such_store}")),
+            "unknown_contract",
+            "api",
+            "parts.api.needs[0].contract",
+            "no_such_store",
+        ),
+        (
+            "part-contract-missing",
+            Box::new(part(
+                "    kind: no_such_store\n    floor:\n      durability: zone\n",
+                None,
+            )),
+            "unknown_block",
+            "cache",
+            "parts.cache.kind",
+            "no_such_store",
+        ),
+    ];
+    for (case, arch, rule, part, path, item) in cases {
+        let (code, report) = arch(case);
+        let got = report["violations"].as_array().unwrap();
+        assert_eq!(got.len(), 1, "{case}: {report:#}");
+        let v = &got[0];
+        assert_eq!(v["rule"], rule, "{case}: {v:#}");
+        assert_eq!(v["subject"], part, "{case}: {v:#}");
+        let message = v["message"].as_str().unwrap();
+        assert!(
+            message.starts_with(&format!("{path}: ")),
+            "{case}: {message}"
+        );
+        assert!(message.contains(item), "{case}: {message}");
+        assert_eq!(report["valid"], false, "{case}");
+        assert_eq!(code, Some(1), "{case}");
+    }
+}
+
+#[test]
+fn an_engine_both_required_and_refused_is_refused_once_per_engine_on_a_need_port_too() {
+    let (code, report) = with_minimal("port-engine-conflict", |base| {
+        base.replacen(
+            "    - 8080\n",
+            "    - 8080\n    - {name: cache, direction: out, kind: need, contract: key_value_store/1, engines: {required: [engine-a, engine-b], refused: [engine-b, engine-a]}}\n",
+            1,
+        )
+    });
+    let got = violations(&report);
+    assert_eq!(got.len(), 2, "{got:?}");
+    for ((rule, message), (at, engine)) in got.iter().zip([
+        ("parts.api.ports[1].engines.refused[0]", "engine-b"),
+        ("parts.api.ports[1].engines.refused[1]", "engine-a"),
+    ]) {
+        assert_eq!(rule, "need_engine_conflict", "{message}");
+        assert!(
+            message.starts_with(&format!("{at}: {engine} ")),
+            "{message}"
+        );
+    }
+    assert_eq!(code, Some(1));
+}
+
 #[test]
 fn the_reserved_remote_form_is_refused_by_name_and_counts_as_named() {
     let (_, reports) = check(&[&fx("architectures/broken/contract_remote_unsupported.yaml")]);
