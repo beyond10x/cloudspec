@@ -160,9 +160,23 @@ work on either side (`vision.md` § 15).
   without `file`, exits 2 with nothing on stdout and the entry named on stderr.
 - The coverage report, format `cloudspec-coverage/1` (`crates/cloudspec/src/cover.rs`):
   `{format, steps}`, one step per translation or generation, `{step, status, source: {format,
-  digest}, counts: {mapped, mapped_with_loss, refused}, entries}`. Each entry is `{object,
-  status, to?, rule?, note, port?, placement?, unit?, digest?, source?, renamed?}`: `status` is `mapped`, `mapped_with_loss` or
-  `refused` (with its `rule`); `to` names what the object became. A refused entry of rule
+  digest}, counts: {mapped, mapped_with_loss, refused, not_expressed?}, entries}`. Each entry is
+  `{object, status, to?, rule?, reason?, gap?, note, port?, placement?, unit?, digest?, source?,
+  renamed?}`: `status` is `mapped`, `mapped_with_loss`, `refused` (with its `rule`) or
+  `not_expressed` (with its `reason` and, when one is known, the id of the `gap` that will
+  express it); `to` names what the object became. A refused entry stops the run.
+  A `not_expressed` entry is an object the source holds and cloudspec does not express yet: it
+  is left out of what the step writes, the rest is written and the run goes on. It never fails a
+  step: a step's `status` is the worst of its entries, `refused`, else `mapped_with_loss`, else
+  `mapped`, and a `not_expressed` entry counts there as a loss, so a step whose entries are all
+  `not_expressed` is `mapped_with_loss`. `counts.not_expressed` counts such entries apart; it is
+  absent when there is none. `check kubernetes` and `render` read such an entry as left out: no
+  `generated_with_refusal`, a column of its own in the panel "Coverage by layer"
+  ([Rendering by layer](rendering.md)). A translator lists an object as `not_expressed` only
+  when what it writes stays true without the object (`translate agenticspec`: a unit's
+  `claims.accelerators`, the workload written with its other claims); one it would have to write
+  as something else (a plain job unit, a schedule on a unit that is no agent) stays refused, and
+  so does a kind `translate kubernetes` does not know (`foreign`). A refused entry of rule
   `port_not_served` names the runtime port in `port` (§ Derived runtime ports). An entry whose `object` is a
   source part of a bundle (`architecture.document.parts.<id>`, or
   `nested.<digest>.document.parts.<part>` for a part of a nested document) and that is not
@@ -193,7 +207,14 @@ work on either side (`vision.md` § 15).
   `placement`, `unit`, `digest`, `port`, `source` and `renamed` are additive within
   `cloudspec-coverage/1`: no reader of the format in this repository refuses a field it does not
   know (`check kubernetes` and `render` read the report as untyped JSON and check `format`
-  alone), so a reader of the earlier entries reads the same report.
+  alone), so a reader of the earlier entries reads the same report. The status `not_expressed`,
+  its fields `reason` and `gap` and `counts.not_expressed` stay within `cloudspec-coverage/1`
+  too, because no reader misreads them: a report without such an entry keeps its bytes; a step's
+  `status` keeps its three values and reads as a loss, which the step has; a reader that decides
+  by `status: refused` (`check kubernetes`, `generate weft`, the exit of every command) reads such
+  an entry as not refused, which it is, and finds nothing of it in the output to apply. A reader
+  that holds an entry's `status` to the three earlier values refuses the report instead of
+  misreading it.
 - The output of `cloudspec generate kubernetes --from <bundle-or-architecture> --out <dir>
   [--coverage <file>]`: one manifest per object in `<dir>`, and the coverage report
   (`cloudspec-coverage/1`) at `--coverage`, else beside the directory as `<dir>.coverage.json`

@@ -384,7 +384,8 @@ fn placeholder_list(path: &Path) -> Result<Option<BTreeMap<String, String>>, Str
 
 /// The coverage report of the generate that wrote the directory, at `path`: `coverage_missing`
 /// without one, `generated_with_refusal` for each refused entry (and for a refused step that
-/// lists none). Each names the path as its `manifest`.
+/// lists none). Each names the path as its `manifest`. A `not_expressed` entry is left out by its
+/// step, never a refusal (`story:coverage-not-expressed`), and its step is never `refused` for it.
 fn coverage(path: &Path, out: &mut Vec<Violation>) -> Result<(), String> {
     let name = path.to_string_lossy().into_owned();
     let text = match std::fs::read_to_string(path) {

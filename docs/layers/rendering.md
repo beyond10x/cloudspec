@@ -16,7 +16,9 @@ table of block and `blocks/` directory (`crates/cloudspec/src/render/layers.rs`)
 `layer` names it in the model. Scope and group regions nest inside the workload band (inside a
 scope band when no workload is drawn; § Groups); a part of another layer in a scope names that
 scope in a badge. Links cross bands. The panel "Coverage by layer" totals the coverage entries per
-layer of the part they produced. A link with an end that is no node (a scope, a group, or a name
+layer of the part they produced, by status (`mapped`, `mapped_with_loss`, `refused`, then
+`not_expressed`), with a last row for the entries that produced none. A link with an end that
+is no node (a scope, a group, or a name
 of no part) is no edge: the renderer refuses such an end (`edge_end_unknown`), so the link is listed in the panel "Links not
 drawn" and no page is refused. Every edge end the page hands to the renderer is a node or a
 declared port of one (`node.port`); `cloudspec render html` runs the renderer's check

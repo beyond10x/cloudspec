@@ -11,7 +11,8 @@
       "counts": {
         "mapped": 4,
         "mapped_with_loss": 2,
-        "refused": 1
+        "refused": 1,
+        "not_expressed": 1
       },
       "entries": [
         {
@@ -56,6 +57,13 @@
           "status": "mapped",
           "to": "links[5]",
           "note": "a dependency on the cache: a link carrying key_value_store.put"
+        },
+        {
+          "object": "services.mail",
+          "status": "not_expressed",
+          "reason": "the architecture has no construct for an outbound mail relay yet",
+          "gap": "G7",
+          "note": "a mail relay the source runs beside the shop; left out, the rest is written"
         }
       ]
     }
