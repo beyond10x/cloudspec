@@ -195,6 +195,10 @@
           "field": "image"
         },
         {
+          "part": "helper",
+          "field": "package"
+        },
+        {
           "part": "web",
           "field": "package"
         }

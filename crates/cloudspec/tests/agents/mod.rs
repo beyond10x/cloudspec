@@ -3,6 +3,7 @@
 //! workload with no `agent-runtime` binding is refused, and a model route is a contract need.
 
 mod bundle;
+mod written;
 
 use std::path::{Path, PathBuf};
 

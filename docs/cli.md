@@ -740,6 +740,7 @@ document as its example, checked alone ([Measured KPIs](layers/measured.md)).
 The row of a rule has the address `#rule-<rule>` on this page.
 
 By family, the first word of a rule's name: [`activation`](#rule-activation_form),
+[`agent`](#rule-agent_digest_missing),
 [`beside`](#rule-beside_target), [`binding`](#rule-binding_address_form),
 [`border`](#rule-border_without_part), [`certificate`](#rule-certificate_missing),
 [`check`](#rule-check_form),
@@ -771,6 +772,7 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 | rule | refused when | example |
 |---|---|---|
 | <a id="rule-activation_form"></a>`activation_form` | a port that is no unix socket or FIFO, such as a TCP port, asks for socket activation | [activation_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/activation_form.yaml) |
+| <a id="rule-agent_digest_missing"></a>`agent_digest_missing` | an agent workload names no sha256 digest of its agent document (`package.agent.digest`), or no runtime (`package.runtime`, an image by digest or a role the binding gives one); the message names the missing setting, and a runtime image by tag is `image_digest_missing` | [agent_digest_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/agent_digest_missing.yaml) |
 | <a id="rule-beside_target"></a>`beside_target` | a part names in `beside` no deployed `ess_system` part of its own scope, names a part that is itself beside another, or is external, or names an external part | [beside_target.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/beside_target.yaml) |
 | <a id="rule-binding_address_form"></a>`binding_address_form` | with `--binding`: an entry of the binding's `network.addresses` is not a DNS name mapped to one IP, one CIDR, the token `cluster-host` or pods `{namespace, labels}` of the form of [`reach_pods_form`](#rule-reach_pods_form), or maps to every address | [binding_address_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/binding_address_form.yaml) |
 | <a id="rule-binding_unknown_part"></a>`binding_unknown_part` | with `--binding`: the binding names a part the architecture lacks, or a session port the part does not declare | [binding_unknown_part.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/binding_unknown_part.yaml) |

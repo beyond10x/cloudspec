@@ -116,7 +116,10 @@ fn content_whose_sha256_differs_from_the_digest_is_refused() {
     let (code, cov, arch) = translate_variant(&b);
     assert_eq!(code, Some(1));
     assert!(arch.is_none());
-    let want: Vec<(String, String)> = ["assistant", "digest", "nightly"]
+    // The translator refuses each document; the part it writes without one is then refused by
+    // the check for the missing setting (`agent_digest_missing`).
+    let units = ["assistant", "digest", "nightly"];
+    let want: Vec<(String, String)> = units
         .iter()
         .map(|u| {
             (
@@ -124,6 +127,12 @@ fn content_whose_sha256_differs_from_the_digest_is_refused() {
                 "agent_digest_mismatch".to_owned(),
             )
         })
+        .chain(units.iter().map(|u| {
+            (
+                format!("parts.{u}.package.agent.digest"),
+                "agent_digest_missing".to_owned(),
+            )
+        }))
         .collect();
     assert_eq!(refusals(&cov), want);
 

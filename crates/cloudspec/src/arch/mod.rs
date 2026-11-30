@@ -27,7 +27,9 @@
 //!   of the fields every part has (a group takes `kind`, `in` and `summary`);
 //! - `unknown_protocol`: a link `protocol` outside `LinkProtocol` (`blocks/9-composition/`);
 //! - `unknown_value`: an enum field with a value outside its list;
-//! - `image_digest_missing`: a workload image without `@sha256:<64 hex>`, and `check_form`: a
+//! - `image_digest_missing`: a workload image without `@sha256:<64 hex>`,
+//!   `agent_digest_missing`: an agent workload without the digest of its agent document or
+//!   without its runtime, and `check_form`: a
 //!   check with a field its kind does not take, and `port_published_twice`: two ports of one
 //!   workload callers reach on one number, in `rules.rs`;
 //! - the rules on the constructs of a host and its scopes, and on a workload's environment,
@@ -141,7 +143,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 114] = [
+pub const RULES: [&str; 115] = [
     "format_retired",
     "part_block_removed",
     "part_name_form",
@@ -163,6 +165,7 @@ pub const RULES: [&str; 114] = [
     "port_published_twice",
     "image_digest_missing",
     "package_digest_missing",
+    "agent_digest_missing",
     "socket_cross_scope",
     "data_protocol",
     "unknown_parity_scope",

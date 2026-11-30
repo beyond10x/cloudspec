@@ -408,7 +408,7 @@ fn the_page_shows_regions_parts_ports_transports_and_coverage() {
         "data-part=\"public\"",
         "aria-label=\"public, edge, kind endpoint, visibility public, border faces outside\"",
         "<tspan class=\"via\">sip + rtp</tspan>",
-        "<th scope=\"row\">agent</th><td>package</td><td>shop-agent</td>",
+        "<th scope=\"row\">agent</th><td>package</td><td title=\"agent digest sha256:4444444444444444444444444444444444444444444444444444444444444444, runtime image registry.example/agent-runtime@sha256:5555555555555555555555555555555555555555555555555555555555555555\"",
         "<td>mapped_with_loss</td>",
     ] {
         assert!(html.contains(s), "the page lacks {s}");

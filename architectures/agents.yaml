@@ -1,0 +1,52 @@
+format: cloudspec-architecture/2
+architecture: agents
+summary: An agent workload in each shape, written by hand. One keeps running, one starts on a calendar rule and one runs its task once; each names its agent document and its runtime image by digest.
+parts:
+  desk:
+    kind: scope
+  intake:
+    kind: agent
+    shape: service
+    in: desk
+    replicas: 1
+    package:
+      agent:
+        digest: sha256:f53cf98ceea02eed32f2e45e06c0f8f54679f6d28ffa2ea77718b0222a8d1775
+        content_base64: YWdlbnQ6CiAgaWQ6IGludGFrZQogIGJyaWVmOiBTb3J0IGVhY2ggaW5jb21pbmcgcmVxdWVzdCBpbnRvIGEgcXVldWUgYW5kIHNheSB3aHkuCg==
+      runtime:
+        image: registry.example/agent-runtime@sha256:0000000000000000000000000000000000000000000000000000000000000002
+    claims:
+      cpu_millis: 250
+      memory_mib: 256
+    isolation: container
+  summary:
+    kind: agent
+    shape: schedule
+    calendar: 0 6 * * *
+    in: desk
+    replicas: 1
+    package:
+      agent:
+        digest: sha256:30866f3d02e81e1023cdf7cc3d7042063b20b0602b3c288d93c268f7972343c7
+        content_base64: YWdlbnQ6CiAgaWQ6IHN1bW1hcnkKICBicmllZjogV3JpdGUgb25lIHN1bW1hcnkgb2YgdGhlIHJlcXVlc3RzIG9mIHRoZSBkYXkgYmVmb3JlLCB0aGVuIHN0b3AuCg==
+      runtime:
+        image: registry.example/agent-runtime@sha256:0000000000000000000000000000000000000000000000000000000000000002
+    claims:
+      cpu_millis: 250
+      memory_mib: 256
+    isolation: container
+  backfill:
+    kind: agent
+    shape: job
+    in: desk
+    replicas: 1
+    package:
+      agent:
+        digest: sha256:d68661b443eac9e7468ea13981da8e5a6c4e4ffed3fcee1ce92c9c4117f7001e
+        content_base64: YWdlbnQ6CiAgaWQ6IGJhY2tmaWxsCiAgYnJpZWY6IEFuc3dlciB0aGUgcmVxdWVzdHMgbGVmdCBvcGVuIGluIHRoZSBxdWV1ZSBvbmNlLCB0aGVuIHN0b3AuCg==
+      runtime:
+        image: registry.example/agent-runtime@sha256:0000000000000000000000000000000000000000000000000000000000000002
+    claims:
+      cpu_millis: 250
+      memory_mib: 256
+    isolation: container

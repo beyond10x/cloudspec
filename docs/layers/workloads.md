@@ -58,6 +58,18 @@ A contract need on `container_registry` names its image and its digest apart (§
 registry) and is not this rule's. A frontend's package is no image: its digest is
 `package_digest_missing`'s (§ Frontends).
 
+### Agent package
+
+An agent workload names its agent document by digest, `package.agent.digest` (`sha256:<64
+hex>`), with its bytes (`content_base64`) or the document itself (`document`) beside it for a
+generator, and its runtime, `package.runtime`: an `image` by digest (§ Image by digest) or a
+`role` whose runtime the binding names by digest (`roles.<role>.image`, refused at generation as
+`runtime_digest_missing` without one). The checker refuses an agent workload without either, one
+finding per missing setting, naming it in its path (`agent_digest_missing`); a runtime image by
+tag is `image_digest_missing`. The shapes are `service` (persistent, the default), `job` and
+`schedule` (a `calendar` rule); `architectures/agents.yaml` has one agent of each, written by
+hand.
+
 ### Checks
 
 `checks: {<name>: <check>}` on a workload (`cloud.workloads.Process.checks`,
