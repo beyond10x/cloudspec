@@ -240,3 +240,17 @@ scenarios:
   - scenarios/credentials-deliver-member-secret-not-platform-part.yaml
   - scenarios/secrets-platform-grant-by-platform-not-platform-secret.yaml
   - scenarios/secrets-platform-grant-by-platform-in-old-scope.yaml
+  - scenarios/secrets-add-version-two-keys.yaml
+  - scenarios/secrets-add-version-size-per-value.yaml
+  - scenarios/secrets-add-version-empty-map.yaml
+  - scenarios/secrets-add-version-keys-values-mismatch.yaml
+  - scenarios/secrets-add-version-key-not-admitted.yaml
+  - scenarios/secrets-add-version-key-twice.yaml
+  - scenarios/secrets-add-version-empty-value.yaml
+  - scenarios/secrets-add-version-granted-key-missing.yaml
+  - scenarios/secrets-grant-each-key.yaml
+  - scenarios/secrets-grant-key-not-admitted.yaml
+  - scenarios/secrets-grant-key-not-in-latest.yaml
+  - scenarios/secrets-grant-key-not-in-pinned.yaml
+  - scenarios/secrets-platform-grant-by-platform-key-value.yaml
+  - scenarios/secrets-platform-grant-by-platform-key-not-in-latest.yaml

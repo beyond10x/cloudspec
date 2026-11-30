@@ -731,7 +731,7 @@
             },
             "environment": {
               "from": "cloud.workloads.Workload.environment",
-              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue)",
+              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue); the runtime serves the one key granted to the variable (cloud.secrets.SecretGrant.key)",
               "ports_note": "a text value needs nothing; a value from a secret needs secret-store",
               "value_needs": {
                 "secret": {
@@ -846,13 +846,14 @@
             },
             "secret_files": {
               "from": "cloud.workloads.Workload.secret_files",
-              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice, a path outside the admitted paths (cloud.secrets.DeliveryTarget) secret_file_path_not_admitted, a secret that is no DNS label (cloud.secrets.SecretName) secret_name_form, a key that is no file name (cloud.secrets.SecretKey) secret_key_form",
+              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile), each key one grant of that key to one file (cloud.secrets.SecretGrant.key); a relative path is secret_file_relative, two on one path secret_file_path_twice, a path outside the admitted paths (cloud.secrets.DeliveryTarget) secret_file_path_not_admitted, a secret that is no DNS label (cloud.secrets.SecretName) secret_name_form, a key that is no file name (cloud.secrets.SecretKey) secret_key_form",
               "needs": [
                 "secret-store"
               ]
             },
             "secrets": {
               "from": "cloud.secrets.Secret.name",
+              "note": "every key of the secret at start, by name, never a value; the runtime serves each key as one grant of that one key (cloud.secrets.SecretGrant.key) to one variable or file",
               "needs": [
                 "secret-store"
               ]
@@ -1123,6 +1124,7 @@
             },
             "secrets": {
               "from": "cloud.secrets.Secret.name",
+              "note": "every key of the secret at start, by name, never a value; the runtime serves each key as one grant of that one key (cloud.secrets.SecretGrant.key) to one variable or file",
               "needs": [
                 "secret-store"
               ]
@@ -1193,7 +1195,7 @@
             },
             "environment": {
               "from": "cloud.workloads.Workload.environment",
-              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue)",
+              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue); the runtime serves the one key granted to the variable (cloud.secrets.SecretGrant.key)",
               "ports_note": "a text value needs nothing; a value from a secret needs secret-store",
               "value_needs": {
                 "secret": {
@@ -1302,13 +1304,14 @@
             },
             "secret_files": {
               "from": "cloud.workloads.Workload.secret_files",
-              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice, a path outside the admitted paths (cloud.secrets.DeliveryTarget) secret_file_path_not_admitted, a secret that is no DNS label (cloud.secrets.SecretName) secret_name_form, a key that is no file name (cloud.secrets.SecretKey) secret_key_form",
+              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile), each key one grant of that key to one file (cloud.secrets.SecretGrant.key); a relative path is secret_file_relative, two on one path secret_file_path_twice, a path outside the admitted paths (cloud.secrets.DeliveryTarget) secret_file_path_not_admitted, a secret that is no DNS label (cloud.secrets.SecretName) secret_name_form, a key that is no file name (cloud.secrets.SecretKey) secret_key_form",
               "needs": [
                 "secret-store"
               ]
             },
             "secrets": {
               "from": "cloud.secrets.Secret.name",
+              "note": "every key of the secret at start, by name, never a value; the runtime serves each key as one grant of that one key (cloud.secrets.SecretGrant.key) to one variable or file",
               "needs": [
                 "secret-store"
               ]
@@ -1443,7 +1446,7 @@
             },
             "environment": {
               "from": "cloud.workloads.Workload.environment",
-              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue)",
+              "note": "{<NAME>: <text> | {secret: <name>, key?: <key>}}, NAME a letter or _, then letters, digits and _; key defaults to the variable name; a secret by name, never a value (cloud.workloads.EnvironmentValue); the runtime serves the one key granted to the variable (cloud.secrets.SecretGrant.key)",
               "ports_note": "a text value needs nothing; a value from a secret needs secret-store",
               "value_needs": {
                 "secret": {
@@ -1573,13 +1576,14 @@
             },
             "secret_files": {
               "from": "cloud.workloads.Workload.secret_files",
-              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile); a relative path is secret_file_relative, two on one path secret_file_path_twice, a path outside the admitted paths (cloud.secrets.DeliveryTarget) secret_file_path_not_admitted, a secret that is no DNS label (cloud.secrets.SecretName) secret_name_form, a key that is no file name (cloud.secrets.SecretKey) secret_key_form",
+              "note": "[{secret: <name>, key?: <key>, path: <abs>}], mounted read-only: every key in the directory path, or one key as the file path (cloud.workloads.SecretFile), each key one grant of that key to one file (cloud.secrets.SecretGrant.key); a relative path is secret_file_relative, two on one path secret_file_path_twice, a path outside the admitted paths (cloud.secrets.DeliveryTarget) secret_file_path_not_admitted, a secret that is no DNS label (cloud.secrets.SecretName) secret_name_form, a key that is no file name (cloud.secrets.SecretKey) secret_key_form",
               "needs": [
                 "secret-store"
               ]
             },
             "secrets": {
               "from": "cloud.secrets.Secret.name",
+              "note": "every key of the secret at start, by name, never a value; the runtime serves each key as one grant of that one key (cloud.secrets.SecretGrant.key) to one variable or file",
               "needs": [
                 "secret-store"
               ]

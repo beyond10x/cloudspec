@@ -74,7 +74,9 @@ by its name, the variable as the target, the latest version. The variable leaves
 mode 0600, read after every environment file of the part, and removes the file when the process
 ends ([Programs](layers/hosts.md#programs)). weft's secret holds one value, so a variable that
 names a `key` maps with loss: the grant delivers the whole value. A secret file and an entry of
-`secrets` have no form on weft, and a process that has either is refused as a whole.
+`secrets` have no form on weft, and a process that has either is refused as a whole. What the
+runtime must serve to take them is the block's grant: one key of a secret granted to one
+variable or file (`cloud.secrets.SecretGrant.key`), one grant per key.
 `fixtures/weft/model-gateway-host-secrets.yaml` is the example: the credential of each member of
 the pool reaches the gateway as a variable from a secret.
 
@@ -87,12 +89,12 @@ The block declares each step as a command, each with a scenario for every outcom
 |---|---|---|---|
 | register a backend | `RegisterSecretBackend` | cluster operator | the cluster's store or an external vault. The vault's `address` is a locator only: the runtime that serves `secret-store` reaches the vault with credentials of its own, outside the specification |
 | create | `CreateSecret` | client | a DNS label, unique among the active secrets of its scope. The backend is named and active: there is no default backend |
-| write a value | `AddSecretVersion` | client | 1 to 65536 bytes of text. A binary value is written as base64 by its writer and decoded by its reader. A version never changes; the value is never returned |
-| grant | `GrantSecret` | client | one workload identity, one version or `latest`, as a file at an admitted path or as a variable with a variable name |
+| write a value | `AddSecretVersion` | client | a map from key to text with at least one entry, written as `keys` and, in the same order, `values`. Each key is one file name (the form of `secret_key_form`) and named once; each value is 1 to 65536 bytes of text. A binary value is written as base64 by its writer and decoded by its reader. A version never changes; it lists its keys, and no value is ever returned |
+| grant | `GrantSecret` | client | one key of the secret to one workload identity, one version or `latest`, as a file at an admitted path or as a variable with a variable name. The version it delivers holds the key: the pinned one, or the newest when there is one |
 | revoke | `RevokeSecretGrant` | client | an instance that starts after it gets nothing. A running instance keeps the value until it stops |
-| grant as the platform | `GrantPlatformSecret` | control plane | a Platform secret by its name, to a part of the platform, following `latest`, under the identity the caller names; the rules of `GrantSecret` for a Platform secret. Run by a level step, never by a client (§ A member's secret) |
+| grant as the platform | `GrantPlatformSecret` | control plane | a Platform secret by its name, its key `value`, to a part of the platform, following `latest`, under the identity the caller names; the rules of `GrantSecret` for a Platform secret. Run by a level step, never by a client (§ A member's secret) |
 | revoke as the platform | `RevokePlatformGrant` | control plane | a grant of a Platform secret only; any other grant answers like a missing one |
-| rotate | `AddSecretVersion`, then `SetVersionDeadline` on the old version | client | a grant that follows `latest` delivers the new value to every instance that starts after it. A running instance is not restarted |
+| rotate | `AddSecretVersion`, then `SetVersionDeadline` on the old version | client | a grant that follows `latest` delivers the new value to every instance that starts after it. The new value keeps every key such a grant names. A running instance is not restarted |
 | deadline | `DisableDueVersion` | control plane | once a version's deadline has passed, the version is disabled |
 | disable | `DisableSecretVersion` | client | delivery of that version stops at once. A disabled version is never enabled again |
 | destroy a value | `DestroySecretVersion` | client | the version must be disabled first; the backend removes the value |
@@ -102,6 +104,26 @@ The block declares each step as a command, each with a scenario for every outcom
 
 `latest` means the newest version. When the newest version is disabled, a grant that follows
 `latest` is refused. It is not served an older value.
+
+A secret holds the keys an architecture names. One version holds every key, so a certificate and
+its private key rotate together, and each grant delivers one key to one file or variable. A
+secret that holds one credential, such as a provider's token, holds it under the key `value`, the
+key the platform grants (§ A member's secret). `AddSecretVersion` refuses, by name:
+
+| outcome | refuses |
+|---|---|
+| `empty-map` | a value with no key |
+| `keys-values-mismatch` | a number of keys other than the number of values |
+| `key-not-admitted` | a key outside the form of `secret_key_form` |
+| `key-twice` | a key named twice |
+| `empty-value`, `value-too-large` | an empty value, or one over 65536 bytes, under any key; the size holds each value, not their sum |
+| `granted-key-missing` | a value without a key that an active grant following `latest` delivers |
+
+`GrantSecret` refuses a key outside the form (`key-not-admitted`), and a key the version it
+delivers lacks: the pinned version (`key-not-in-pinned`), or the newest one (`key-not-in-latest`).
+A secret with no version yet takes a grant of any key in the form; its first value then holds that
+key. A version stored before keys existed holds one value, and a runtime carries it over under
+the key `value`, as it carries a grant stored before keys over as a grant of that key.
 
 A secret of the platform itself, such as a provider's token (a model credential, a cloud machine
 account), has scope `Platform`. It lives in the platform's scope, where only the cluster operator
@@ -164,12 +186,10 @@ A compromised value is answered without deleting the secret:
 
 ## Open for the owner
 
-Three choices change the architecture. The block keeps each one as `OPEN (owner)`, with the
+Two choices change the architecture. The block keeps each one as `OPEN (owner)`, with the
 options and a recommendation:
 
 - Backends: A, per cluster, registered by the operator (recommended until a scope needs its own
   vault); B, a scope may bring its own vault.
 - Grants: A, each grant written by a client; B, derived from the secrets a revision's architecture
   names when it applies (recommended).
-- Keys: A, one secret per key, `<secret>-<key>`; B, a version's value is a map of keys and a grant
-  names one key (recommended: a certificate and its private key rotate together).
