@@ -37,7 +37,7 @@
 //! - the part's other `secrets`: `envFrom` by name. `replicas` as for a service; `scale` a loss.
 //!   A Service on the port when the part has an in port.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde_norway::{Mapping, Value};
@@ -92,6 +92,9 @@ enum Files {
         paths: Vec<String>,
         digest: String,
         note: String,
+        /// The qualified names of the events the domain files declare: of the one domain the
+        /// package names, else of every domain of the system.
+        published: BTreeSet<String>,
     },
     /// The artifact, by digest.
     Artifact { reference: String },
@@ -125,6 +128,7 @@ pub(super) fn lower(
     base: Option<&Path>,
     placement: Option<&Value>,
     pool: Option<(&str, crate::arch::pools::Chosen, &str)>,
+    companions: &[(&str, &Value)],
 ) -> bool {
     let pp = format!("parts.{pn}");
     let need = format!("{pp}.{}", need_object(p));
@@ -165,12 +169,17 @@ pub(super) fn lower(
         );
         ok = false;
     }
-    let sys = system_files(step, &pp, pn, b, &bp, base);
+    let sys = system_files(step, &pp, pn, p, b, &bp, base);
     ok &= sys.is_some();
     let caller = trusted_caller(step, pn, p, b, &bp, ns);
     ok &= caller.is_some();
     let config = configuration(step, &pp, pn, p, b, &bp);
     ok &= config.is_some();
+    let published = match &sys {
+        Some(Files::Directory { published, .. }) => Some(published),
+        _ => None,
+    };
+    ok &= events(step, pn, b, &bp, companions, published);
     let (Some(image), Some(port), Some(sys), Some(caller), Some(config), true) =
         (image, port, sys, caller, config, ok)
     else {
@@ -399,13 +408,58 @@ pub(super) fn lower(
         }
     }
 
+    // The parts beside the runtime: further containers of its pod, their ports on its Service.
+    let mut containers = vec![Value::Mapping(container)];
+    let mut beside_ports = Vec::new();
+    for (i, (bn, bp)) in companions.iter().enumerate() {
+        let Some(c) = super::beside::container(step, bn, bp, pn, i + 1, ns, pull, binding) else {
+            return false;
+        };
+        containers.push(c.container);
+        pod_volumes.extend(c.volumes);
+        beside_ports.extend(c.ports);
+        template_prov.extend(c.annotation);
+    }
+
+    // The egress of the runtime's part and of each part beside it: one annotation of the pod they
+    // share (its NetworkPolicy rules are written with the others, `network.rs`).
+    let mut egress: Vec<String> = Vec::new();
+    for (en, ep) in std::iter::once((pn, p)).chain(companions.iter().copied()) {
+        let Some(dests) = seq(ep.get("egress"))
+            .iter()
+            .map(crate::yaml::dest)
+            .collect::<Option<Vec<String>>>()
+        else {
+            step.refuse(
+                &format!("parts.{en}.egress"),
+                "egress_form",
+                "an egress entry is a name or an object with `name`",
+            );
+            return false;
+        };
+        if dests.is_empty() {
+            continue;
+        }
+        step.mapped(
+            &format!("parts.{en}.egress"),
+            super::EGRESS_KEY,
+            &format!("by destination, on the template of the pod of {pn}"),
+        );
+        for d in dests {
+            if !egress.contains(&d) {
+                egress.push(d);
+            }
+        }
+    }
+    let egress = (!egress.is_empty()).then(|| egress.join(","));
+
     let in_ports: Vec<&str> = seq(p.get("ports"))
         .iter()
         .filter(|x| str_at(x, &["direction"]) != Some("out"))
         .map(|x| str_at(x, &["name"]).unwrap_or("?"))
         .collect();
-    let service = !in_ports.is_empty();
-    if service {
+    let service = !in_ports.is_empty() || !beside_ports.is_empty();
+    if !in_ports.is_empty() {
         step.mapped(
             &format!("{pp}.ports"),
             &format!("containerPort {port} and Service {pn}"),
@@ -418,7 +472,11 @@ pub(super) fn lower(
         step.mapped(
             &format!("{pp}.ports"),
             &format!("containerPort {port}"),
-            "no in port: no Service; the port carries the probes",
+            if beside_ports.is_empty() {
+                "no in port: no Service; the port carries the probes"
+            } else {
+                "no in port: the port carries the probes alone; the Service carries the ports of the parts beside it"
+            },
         );
     }
     if let Some(sc) = p.get("scale") {
@@ -451,14 +509,17 @@ pub(super) fn lower(
         s("automountServiceAccountToken"),
         Value::Bool(cluster_api.is_some()),
     );
-    pod.insert(s("containers"), list(vec![Value::Mapping(container)]));
+    pod.insert(s("containers"), list(containers));
     place(&mut pod, placement, pool);
     node_place(step, &mut pod, &pp, p, placement, pool);
     spread(step, &mut pod, &pp, p, &selector);
     tolerate(step, &mut pod, &pp, p);
     pod.insert(s("volumes"), list(pod_volumes));
     let template = map([
-        ("metadata", meta("", None, pn, &template_prov, None)),
+        (
+            "metadata",
+            meta("", None, pn, &template_prov, egress.as_deref()),
+        ),
         ("spec", Value::Mapping(pod)),
     ]);
     let replicas = at(p, &["replicas"]).cloned().unwrap_or(n(1));
@@ -488,6 +549,19 @@ pub(super) fn lower(
             ),
         ]),
     });
+    // The runtime's port when the part has an in port, named after the part when the Service
+    // carries the ports of a part beside it too.
+    let mut service_ports = Vec::new();
+    if !in_ports.is_empty() {
+        let mut m = Mapping::new();
+        if !beside_ports.is_empty() {
+            m.insert(s("name"), s(pn));
+        }
+        m.insert(s("port"), n(port));
+        m.insert(s("targetPort"), n(port));
+        service_ports.push(Value::Mapping(m));
+    }
+    service_ports.extend(beside_ports);
     if service {
         out.push(Manifest {
             file: format!("service-{ns}-{pn}.yaml"),
@@ -497,13 +571,7 @@ pub(super) fn lower(
                 ("metadata", meta(pn, Some(ns), pn, prov, None)),
                 (
                     "spec",
-                    map([
-                        ("selector", selector),
-                        (
-                            "ports",
-                            list(vec![map([("port", n(port)), ("targetPort", n(port))])]),
-                        ),
-                    ]),
+                    map([("selector", selector), ("ports", list(service_ports))]),
                 ),
             ]),
         });
@@ -516,6 +584,7 @@ fn system_files(
     step: &mut Step,
     pp: &str,
     pn: &str,
+    p: &Value,
     b: &Value,
     bp: &str,
     base: Option<&Path>,
@@ -526,7 +595,15 @@ fn system_files(
     let image = f.and_then(|f| str_at(f, &["image"]));
     let one = f.is_some_and(|f| entries(Some(f)).len() == 1);
     match (dir, image, one) {
-        (Some(d), None, true) => directory(step, &obj, pn, d, bp, base),
+        (Some(d), None, true) => directory(
+            step,
+            &obj,
+            pn,
+            str_at(p, &["package", "domain"]),
+            d,
+            bp,
+            base,
+        ),
         (None, Some(i), true) if split_image(i).2.is_some_and(|d| d.starts_with("sha256:")) => {
             Some(Files::Artifact {
                 reference: i.to_owned(),
@@ -556,6 +633,7 @@ fn directory(
     step: &mut Step,
     obj: &str,
     pn: &str,
+    domain: Option<&str>,
     written: &str,
     bp: &str,
     base: Option<&Path>,
@@ -677,10 +755,12 @@ fn directory(
         configmaps.len(),
         files::CONFIGMAP_MAX
     );
+    let published = published(&read, domain);
     Some(Files::Directory {
         configmaps,
         volume,
         paths: read.into_keys().collect(),
+        published,
         digest,
         note,
     })
@@ -714,6 +794,255 @@ fn walk(dir: &Path, rel: &str, out: &mut BTreeMap<String, Vec<u8>>) -> Result<()
         }
     }
     Ok(())
+}
+
+/// The qualified names of the events the domain files among `read` declare (a YAML file with
+/// `domain: <system>.<domain>` and `events: [{name}]`): of the domain `domain` alone when the
+/// package names one, else of every domain.
+fn published(read: &BTreeMap<String, Vec<u8>>, domain: Option<&str>) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for bytes in read.values() {
+        let Ok(v) = serde_norway::from_slice::<Value>(bytes) else {
+            continue;
+        };
+        let Some(q) = str_at(&v, &["domain"]) else {
+            continue;
+        };
+        if domain.is_some_and(|d| q.split_once('.').map(|(_, x)| x) != Some(d)) {
+            continue;
+        }
+        for e in seq(v.get("events")) {
+            if let Some(name) = str_at(e, &["name"]) {
+                let name = if name.starts_with(&format!("{q}.")) {
+                    name.to_owned()
+                } else {
+                    format!("{q}.{name}")
+                };
+                out.insert(name);
+            }
+        }
+    }
+    out
+}
+
+const EVENTS_URL_VAR: &str = "CLOUDSPEC_ESS_EVENTS_URL";
+const EVENTS_VAR: &str = "CLOUDSPEC_ESS_EVENTS";
+const EVENTS_TIMEOUT_VAR: &str = "CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS";
+/// The bounds of `timeout_ms` of an `events` entry, in milliseconds.
+const EVENTS_TIMEOUT: std::ops::RangeInclusive<u64> = 1..=30_000;
+
+/// The event delivery the binding names for a part (`ess_runtime.<part>.events`, the form the
+/// `ess_runtime` contract states in `events`): the consumer, a part beside the runtime and one of
+/// its ports bound to loopback, and the events. Whether it may go on: true without an entry.
+///
+/// Refused, the entry named and never a value of another field: `ess_events_form` (another
+/// form, an empty list, a timeout outside [`EVENTS_TIMEOUT`]), `ess_events_consumer` (a part
+/// not beside the runtime, a port it does not serve or serves on every address),
+/// `ess_events_unpublished` (a name the system files declare as no event of the system the part
+/// runs; with the artifact form the names are not read) and `ess_events_state_not_durable`:
+/// delivery needs the component's state durable, and these manifests keep none (no volume, no
+/// claim; a volume of the part is refused), so every entry that passes the rest is refused, its
+/// note naming the variables the runtime would be given.
+fn events(
+    step: &mut Step,
+    pn: &str,
+    b: &Value,
+    bp: &str,
+    companions: &[(&str, &Value)],
+    published: Option<&BTreeSet<String>>,
+) -> bool {
+    let Some(e) = b.get("events") else {
+        return true;
+    };
+    let ep = format!("{bp}.events");
+    let form = "{to: {part, port, path?}, events: [<qualified event name>, ...] | \"*\", timeout_ms?: 1 to 30000}: the part beside the runtime that takes the events and its port bound to loopback, an absolute path (default /), the events the runtime delivers, and how long it waits for an answer";
+    let refuse = |step: &mut Step, rule: &str, why: String| {
+        step.refuse(
+            &ep,
+            rule,
+            &format!("ess_system workload {pn}: {why}; {ep} is {form}"),
+        );
+        false
+    };
+    let stated = crate::contracts::packs()
+        .get(crate::arch::ess::RUNTIME)
+        .is_some_and(|(_, k)| k.events.is_some());
+    if !stated {
+        return refuse(
+            step,
+            "ess_events_form",
+            "the ess_runtime contract states no event delivery (events)".into(),
+        );
+    }
+    if !e.is_mapping() {
+        return refuse(step, "ess_events_form", "the entry is no map".into());
+    }
+    let extra: Vec<&str> = entries(Some(e))
+        .into_iter()
+        .map(|(k, _)| k)
+        .filter(|k| !matches!(*k, "to" | "events" | "timeout_ms"))
+        .collect();
+    if !extra.is_empty() {
+        return refuse(
+            step,
+            "ess_events_form",
+            format!("it holds {}, which it does not take", extra.join(", ")),
+        );
+    }
+    let to = e.get("to").filter(|t| t.is_mapping());
+    let to_extra = to.is_some_and(|t| {
+        entries(Some(t))
+            .iter()
+            .any(|(k, _)| !matches!(*k, "part" | "port" | "path"))
+    });
+    let part = to.and_then(|t| str_at(t, &["part"]));
+    let port = to.and_then(|t| t.get("port")).filter(|x| {
+        x.as_u64().is_some_and(|n| (1..=65535).contains(&n))
+            || x.as_str().is_some_and(|s| !s.is_empty())
+    });
+    let (Some(part), Some(port), false) = (part, port, to_extra) else {
+        return refuse(
+            step,
+            "ess_events_form",
+            "to is missing, is no map, names no part or no port, or holds a field other than part, port and path".into(),
+        );
+    };
+    let path = match to.and_then(|t| t.get("path")) {
+        None => "/",
+        Some(x) => match x.as_str().filter(|p| {
+            p.starts_with('/') && !p.chars().any(|c| c.is_whitespace() || c == '?' || c == '#')
+        }) {
+            Some(p) => p,
+            None => {
+                return refuse(
+                    step,
+                    "ess_events_form",
+                    "to.path is no absolute path (it starts with /, with no white space, query or fragment)".into(),
+                )
+            }
+        },
+    };
+    let names: Option<Vec<&str>> = match e.get("events") {
+        Some(Value::String(x)) if x == "*" => None,
+        Some(Value::Sequence(xs)) if xs.is_empty() => {
+            return refuse(
+                step,
+                "ess_events_form",
+                "events is an empty list: the runtime would deliver nothing; name the events, or \"*\" for every event".into(),
+            )
+        }
+        Some(Value::Sequence(xs)) => {
+            let list: Vec<&str> = xs.iter().filter_map(Value::as_str).collect();
+            let qualified = |x: &&str| {
+                x.contains('.') && !x.starts_with('.') && !x.ends_with('.')
+                    && !x.chars().any(char::is_whitespace)
+            };
+            let distinct: BTreeSet<&&str> = list.iter().collect();
+            if list.len() != xs.len() || !list.iter().all(qualified) || distinct.len() != list.len()
+            {
+                return refuse(
+                    step,
+                    "ess_events_form",
+                    "events holds an entry that is no qualified event name (<system>.<domain>.<event>), or one name twice".into(),
+                );
+            }
+            Some(list)
+        }
+        _ => {
+            return refuse(
+                step,
+                "ess_events_form",
+                "events is missing, or neither a list of qualified event names nor \"*\"".into(),
+            )
+        }
+    };
+    let timeout = match e.get("timeout_ms") {
+        None => None,
+        Some(x) => match x.as_u64().filter(|t| EVENTS_TIMEOUT.contains(t)) {
+            Some(t) => Some(t),
+            None => {
+                return refuse(
+                    step,
+                    "ess_events_form",
+                    "timeout_ms is no whole number of milliseconds from 1 to 30000".into(),
+                )
+            }
+        },
+    };
+    let Some((_, consumer)) = companions.iter().find(|(n, _)| *n == part) else {
+        return refuse(
+            step,
+            "ess_events_consumer",
+            format!("{part} is no part beside {pn}: the runtime delivers on loopback, to a container of its own pod"),
+        );
+    };
+    let served = super::served(consumer).unwrap_or_default();
+    let entry = seq(consumer.get("ports")).iter().find(|x| match port {
+        Value::String(name) => str_at(x, &["name"]) == Some(name.as_str()),
+        _ => x.as_u64().or_else(|| super::tcp(x)) == port.as_u64(),
+    });
+    let number = entry.and_then(|x| x.as_u64().or_else(|| super::tcp(x)));
+    let shown = text(port).unwrap_or_default();
+    let Some(number) = number else {
+        return refuse(
+            step,
+            "ess_events_consumer",
+            format!("{part} serves no TCP port {shown}"),
+        );
+    };
+    if !served.lo.contains(&number) {
+        return refuse(
+            step,
+            "ess_events_consumer",
+            format!("{part} serves port {shown} ({number}) on every address, not bound to loopback: the events would be open to every caller of the pod; deliver to a port bound to loopback"),
+        );
+    }
+    let judged = match (&names, published) {
+        (Some(list), Some(set)) => {
+            let unknown: Vec<&str> = list
+                .iter()
+                .filter(|x| !set.contains(**x))
+                .copied()
+                .collect();
+            if !unknown.is_empty() {
+                step.refuse(
+                    &ep,
+                    "ess_events_unpublished",
+                    &format!(
+                        "ess_system workload {pn}: {} {} no event the system files of {pn} declare ({} declared); the runtime delivers published events of the system it runs alone",
+                        unknown.join(", "),
+                        if unknown.len() == 1 { "is" } else { "are" },
+                        set.len()
+                    ),
+                );
+                return false;
+            }
+            "each name is an event the system files declare"
+        }
+        (Some(_), None) => {
+            "the names are not judged: the system files are an artifact this run does not read"
+        }
+        (None, _) => "every event the system publishes",
+    };
+    let mut vars = vec![
+        format!("{EVENTS_URL_VAR}=http://127.0.0.1:{number}{path}"),
+        format!(
+            "{EVENTS_VAR}={}",
+            names.as_ref().map_or("*".to_owned(), |l| l.join(","))
+        ),
+    ];
+    if let Some(t) = timeout {
+        vars.push(format!("{EVENTS_TIMEOUT_VAR}={t}"));
+    }
+    step.refuse(
+        &ep,
+        "ess_events_state_not_durable",
+        &format!(
+            "ess_system workload {pn}: the binding asks the runtime to deliver events to {part} ({}; {judged}), and delivery needs the component's state durable (the ess_runtime contract, events.state): these manifests keep no state of the runtime durable, no volume and no claim (a volume of the part is refused), so a restarted runtime would deliver new events under positions the consumer has seen; no entry of events is written until the form keeps the state durable",
+            vars.join(", ")
+        ),
+    );
+    false
 }
 
 /// An HTTP field name (RFC 9110 token): letters, digits and ``!#$%&'*+-.^_`|~``.

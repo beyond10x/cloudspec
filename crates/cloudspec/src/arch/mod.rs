@@ -43,6 +43,9 @@
 //!   (`ess_runtime_need_missing`) and its configuration (`ess_configuration_form`,
 //!   `ess_configuration_name_twice`, `ess_configuration_type`, `ess_configuration_value`,
 //!   `ess_configuration_secret`), in `ess.rs`;
+//! - `beside_target`: a part placed `beside` anything but a deployed `ess_system` part of its
+//!   scope (no part, another kind, an external part, a part itself beside another), or an
+//!   external part placed beside one, in `ess.rs`;
 //! - the rules on node pools (`node_pool_form`, `unknown_node_pool`, `node_arch_unmet`,
 //!   `node_taint_unmet`), in `pools.rs`;
 //! - the rules on contracts (`contracts`, needs, `provides`), in `contracts.rs`, and on a hosted
@@ -126,7 +129,7 @@ use serde_norway::Value;
 use crate::cover::Step;
 use crate::yaml::{entries, seq, str_at, text};
 
-pub const RULES: [&str; 101] = [
+pub const RULES: [&str; 102] = [
     "format_retired",
     "part_block_removed",
     "part_name_form",
@@ -198,6 +201,7 @@ pub const RULES: [&str; 101] = [
     "ess_configuration_type",
     "ess_configuration_value",
     "ess_configuration_secret",
+    "beside_target",
     "contract_form",
     "contract_remote_unsupported",
     "contract_clone_missing",
@@ -651,6 +655,7 @@ fn check_document(
         }
         rules::part(&mut c, pn, p, &parts);
         ess::part(&mut c, pn, p);
+        ess::beside(&mut c, pn, p, &parts);
         pools::part(&mut c, pn, p, &parts);
         contracts::part(&mut c, &named, pn, p);
         ports::part(&mut c, pn, p);

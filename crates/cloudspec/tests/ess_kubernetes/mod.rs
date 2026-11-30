@@ -773,3 +773,488 @@ fn a_binding_entry_for_no_ess_system_part_is_a_loss() {
     let e = entry(&cov, G, "binding.ess_runtime.worker");
     assert_eq!(e["status"], "mapped_with_loss");
 }
+
+const RELAY: &str =
+    "registry.example/relay@sha256:6666666666666666666666666666666666666666666666666666666666666666";
+
+#[test]
+fn a_part_beside_the_runtime_is_a_further_container_of_its_pod() {
+    for (case, binding) in [("beside-dir", DIRECTORY), ("beside-art", ARTIFACT)] {
+        let (r, out) = run(&fx(ARCH), &fx(binding), case);
+        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+        let d = yaml(&out.join("deployment-ci-pool.yaml"));
+        let cs = d["spec"]["template"]["spec"]["containers"]
+            .as_sequence()
+            .unwrap();
+        let names: Vec<&str> = cs.iter().map(|c| c["name"].as_str().unwrap()).collect();
+        assert_eq!(
+            names,
+            ["pool", "relay"],
+            "{case}: the runtime, then the part beside it"
+        );
+        let c = &cs[1];
+        assert_eq!(c["image"].as_str(), Some(RELAY), "{case}");
+        let args: Vec<&str> = c["args"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .map(|a| a.as_str().unwrap())
+            .collect();
+        assert_eq!(args, ["--inbox", "8091"], "{case}");
+        assert_eq!(
+            env(c),
+            [
+                ("RELAY_MODE", "forward"),
+                ("RELAY_KEY", "secret relay-key key key"),
+            ]
+            .map(|(a, b)| (a.to_owned(), b.to_owned())),
+            "{case}"
+        );
+        assert_eq!(
+            c["readinessProbe"]["httpGet"]["path"].as_str(),
+            Some("/ready"),
+            "{case}"
+        );
+        assert_eq!(c["readinessProbe"]["httpGet"]["port"], Y::from(8081u64));
+        let ports: Vec<&Y> = c["ports"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .map(|p| &p["containerPort"])
+            .collect();
+        assert_eq!(
+            ports,
+            [&Y::from(8081u64)],
+            "{case}: no containerPort on loopback"
+        );
+        // The secret file: a pod volume of the part, mounted in its container alone.
+        let mount = c["volumeMounts"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .find(|m| m["mountPath"].as_str() == Some("/etc/relay/tls"))
+            .unwrap_or_else(|| panic!("{case}: {c:?}"));
+        let vol = mount["name"].as_str().unwrap();
+        let pod_vol = d["spec"]["template"]["spec"]["volumes"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .find(|v| v["name"].as_str() == Some(vol))
+            .unwrap_or_else(|| panic!("{case}: no pod volume {vol}"));
+        assert_eq!(pod_vol["secret"]["secretName"].as_str(), Some("relay-tls"));
+        assert!(
+            !container(&d)["volumeMounts"]
+                .as_sequence()
+                .unwrap()
+                .iter()
+                .any(|m| m["name"].as_str() == Some(vol)),
+            "{case}: the runtime does not mount the relay's secret"
+        );
+        // No workload or Service of its own.
+        for f in ["deployment-ci-relay.yaml", "service-ci-relay.yaml"] {
+            assert!(!out.join(f).exists(), "{case}: {f}");
+        }
+        let cov = coverage(&beside(&out));
+        let e = entry(&cov, G, "parts.relay");
+        assert_eq!(e["status"], "mapped", "{case}: {e:#}");
+        assert_eq!(e["to"], "Deployment ci/pool containers[1]", "{case}");
+        // The manifest check accepts the set against the architecture.
+        ok(&[
+            "check",
+            "kubernetes",
+            "--dir",
+            out.to_str().unwrap(),
+            "--declared",
+            &fx(ARCH),
+        ]);
+    }
+}
+
+#[test]
+fn a_port_the_beside_part_serves_on_every_address_is_a_port_of_the_runtimes_service() {
+    let (r, out) = run(&fx(ARCH), &fx(DIRECTORY), "beside-service");
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let s = yaml(&out.join("service-ci-pool.yaml"));
+    let ports: Vec<(&str, u64, u64)> = s["spec"]["ports"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            (
+                p["name"].as_str().unwrap(),
+                p["port"].as_u64().unwrap(),
+                p["targetPort"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        ports,
+        [("pool", 8080, 8080), ("relay-feed", 8081, 8081)],
+        "the runtime's port, then the relay's on every address, named after the part and the port; none for the port on loopback"
+    );
+    // The worker's link to the relay reaches the pool's Service and is allowed on that port.
+    let cov = coverage(&beside(&out));
+    assert_eq!(entry(&cov, G, "links[1]")["to"], "Service pool");
+    let np = yaml(&out.join("networkpolicy-ci-allow-pool.yaml"));
+    let ingress = np["spec"]["ingress"].as_sequence().unwrap();
+    let from_worker = ingress
+        .iter()
+        .find(|r| {
+            r["from"][0]["podSelector"]["matchLabels"]["app.kubernetes.io/name"].as_str()
+                == Some("worker")
+                && r["ports"]
+                    .as_sequence()
+                    .is_some_and(|ps| ps.iter().any(|p| p["port"].as_u64() == Some(8081)))
+        })
+        .unwrap_or_else(|| panic!("no rule from worker on 8081: {np:?}"));
+    assert_eq!(from_worker["ports"].as_sequence().unwrap().len(), 1);
+    let text = std::fs::read_to_string(out.join("networkpolicy-ci-allow-pool.yaml")).unwrap();
+    assert!(
+        !text.contains("8091"),
+        "no rule for the port on loopback: {text}"
+    );
+    assert!(
+        !out.join("networkpolicy-ci-allow-relay.yaml").exists(),
+        "the relay's rules are the pool's pod's"
+    );
+    let w = std::fs::read_to_string(out.join("networkpolicy-ci-allow-worker.yaml")).unwrap();
+    let w: Y = serde_norway::from_str(&w).unwrap();
+    assert!(
+        w["spec"]["egress"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .any(
+                |r| r["to"][0]["podSelector"]["matchLabels"]["app.kubernetes.io/name"].as_str()
+                    == Some("pool")
+                    && r["ports"][0]["port"].as_u64() == Some(8081)
+            ),
+        "the worker's egress to the relay goes to the pool's pods: {w:?}"
+    );
+}
+
+/// The egress rules of a NetworkPolicy as `(cidr, port)`, a rule to no `ipBlock` as `("", 0)`.
+fn egress_blocks(np: &Y) -> Vec<(String, u64)> {
+    np["spec"]["egress"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["to"][0]["ipBlock"]["cidr"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
+                r["ports"][0]["port"].as_u64().unwrap_or_default(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn the_egress_of_the_runtime_and_of_a_part_beside_it_are_rules_of_the_runtimes_pod() {
+    // The example gives the pool and the relay beside it one egress entry each.
+    let (r, out) = run(&fx(ARCH), &fx(DIRECTORY), "beside-egress");
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let np = yaml(&out.join("networkpolicy-ci-allow-pool.yaml"));
+    assert_eq!(
+        egress_blocks(&np),
+        [
+            ("198.51.100.0/24".to_owned(), 443),
+            ("203.0.113.10/32".to_owned(), 8443),
+            (String::new(), 53),
+        ],
+        "the pool's egress, then the relay's, then DNS, in the one policy of their pod: {np:?}"
+    );
+    assert!(
+        !out.join("networkpolicy-ci-allow-relay.yaml").exists(),
+        "the relay has no policy of its own"
+    );
+    let d = yaml(&out.join("deployment-ci-pool.yaml"));
+    assert_eq!(
+        d["spec"]["template"]["metadata"]["annotations"]["egress.cloudspec/destinations"].as_str(),
+        Some("198.51.100.0/24:443,203.0.113.10:8443"),
+        "the pod's egress annotation names both parts' destinations"
+    );
+    let cov = coverage(&beside(&out));
+    assert_eq!(
+        entry(&cov, G, "parts.pool.egress[0]")["to"],
+        "NetworkPolicy ci/allow-pool egress[0]"
+    );
+    assert_eq!(
+        entry(&cov, G, "parts.relay.egress[0]")["to"],
+        "NetworkPolicy ci/allow-pool egress[1]"
+    );
+    // The declared check of the directory accepts the policy and the annotation.
+    ok(&[
+        "check",
+        "kubernetes",
+        "--dir",
+        out.to_str().unwrap(),
+        "--declared",
+        &fx(ARCH),
+    ]);
+
+    // A port of the part beside with no bind is served on every address, as `bind: all`.
+    let dir = scratch("beside-no-bind");
+    let text = std::fs::read_to_string(fx(ARCH)).unwrap();
+    let from = "{port: 8081, bind: all, name: feed}";
+    assert!(text.contains(from), "{from}");
+    std::fs::write(
+        dir.join("arch.yaml"),
+        text.replacen(from, "{tcp: 8081, name: feed}", 1),
+    )
+    .unwrap();
+    std::fs::copy(
+        fx("architectures/job_queue.contract.yaml"),
+        dir.join("job_queue.contract.yaml"),
+    )
+    .unwrap();
+    let (r, out) = run(
+        dir.join("arch.yaml").to_str().unwrap(),
+        &fx(DIRECTORY),
+        "beside-no-bind-out",
+    );
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let s = yaml(&out.join("service-ci-pool.yaml"));
+    assert!(
+        s["spec"]["ports"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .any(|p| p["name"].as_str() == Some("relay-feed")),
+        "{s:?}"
+    );
+    let np = yaml(&out.join("networkpolicy-ci-allow-pool.yaml"));
+    assert!(
+        np["spec"]["ingress"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .any(|r| r.get("from").is_none() && r["ports"][0]["port"].as_u64() == Some(8081)),
+        "the port with no bind is open as declared ingress of the pool's pod: {np:?}"
+    );
+}
+
+#[test]
+fn an_egress_entry_of_the_runtime_with_no_destination_is_refused_by_name() {
+    let dir = scratch("ess-egress-form");
+    let text = std::fs::read_to_string(fx(ARCH)).unwrap();
+    let from = "'198.51.100.0/24:443'";
+    assert!(text.contains(from), "{from}");
+    std::fs::write(dir.join("arch.yaml"), text.replacen(from, "{port: 443}", 1)).unwrap();
+    std::fs::copy(
+        fx("architectures/job_queue.contract.yaml"),
+        dir.join("job_queue.contract.yaml"),
+    )
+    .unwrap();
+    let (r, out) = run(
+        dir.join("arch.yaml").to_str().unwrap(),
+        &fx(DIRECTORY),
+        "ess-egress-form-out",
+    );
+    assert!(!r.status.success());
+    let cov = coverage(&beside(&out));
+    assert!(
+        refused(&cov).contains(&("parts.pool.egress".to_owned(), "egress_form".to_owned())),
+        "{:?}",
+        refused(&cov)
+    );
+}
+
+/// The pool's trusted caller in the directory-form binding; an `events` entry goes after it.
+const POOL_CALLER: &str = "    trusted_caller: {caller_header: X-Example-Caller, secret_header: X-Example-Secret, secret: pool-trusted-caller}\n";
+
+/// A copy of the directory-form binding with `events` on the pool, the pool's system files
+/// those of `pool` (else the fixture's), each other directory by its absolute path.
+fn events_binding(dir: &Path, events: &str, pool: Option<&Path>) -> String {
+    let text = std::fs::read_to_string(fx(DIRECTORY)).unwrap();
+    let mut text = text.replacen(
+        POOL_CALLER,
+        &format!("{POOL_CALLER}    events: {events}\n"),
+        1,
+    );
+    for d in ["pool", "ledger"] {
+        let abs = match (d, pool) {
+            ("pool", Some(p)) => p.to_path_buf(),
+            _ => fixtures().join("ess").join(d),
+        };
+        text = text.replace(
+            &format!("{{directory: {d}}}"),
+            &format!("{{directory: {}}}", abs.display()),
+        );
+    }
+    let path = dir.join("binding.yaml");
+    std::fs::write(&path, text).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+/// System files of the domain pool that declare the event `example.pool.JobQueued`.
+fn system_with_event(dir: &Path) -> PathBuf {
+    let sys = dir.join("pool-events");
+    std::fs::create_dir_all(sys.join("domains")).unwrap();
+    std::fs::copy(
+        fixtures().join("ess/pool/system.yaml"),
+        sys.join("system.yaml"),
+    )
+    .unwrap();
+    let domain = std::fs::read_to_string(fixtures().join("ess/pool/domains/pool.yaml")).unwrap();
+    std::fs::write(
+        sys.join("domains/pool.yaml"),
+        format!(
+            "{domain}\nevents:\n  - name: example.pool.JobQueued\n    summary: A job was queued.\n"
+        ),
+    )
+    .unwrap();
+    sys
+}
+
+/// The one refusal of a run: its object, rule and note; nothing is written.
+fn one_refusal(b: &str, name: &str) -> (String, String, String) {
+    let (r, out) = run(&fx(ARCH), b, name);
+    assert_eq!(r.status.code(), Some(1), "{name}");
+    assert_eq!(
+        std::fs::read_dir(&out).map(|d| d.count()).unwrap_or(0),
+        0,
+        "{name}: nothing written"
+    );
+    let cov = coverage(&beside(&out));
+    let got = refused(&cov);
+    assert_eq!(got.len(), 1, "{name}: {got:?}");
+    let note = entry(&cov, G, &got[0].0)["note"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    (got[0].0.clone(), got[0].1.clone(), note)
+}
+
+#[test]
+fn an_events_entry_is_refused_while_the_form_keeps_no_state_durable() {
+    let dir = scratch("events-durable");
+    let sys = system_with_event(&dir);
+    for (case, events, list) in [
+        (
+            "named",
+            "{to: {part: relay, port: inbox, path: /inbox}, events: [example.pool.JobQueued], timeout_ms: 2000}",
+            "example.pool.JobQueued",
+        ),
+        (
+            "every",
+            "{to: {part: relay, port: 8091, path: /inbox}, events: \"*\", timeout_ms: 2000}",
+            "*",
+        ),
+    ] {
+        let b = events_binding(&dir, events, Some(&sys));
+        let (object, rule, note) = one_refusal(&b, &format!("durable-{case}"));
+        assert_eq!(object, "binding.ess_runtime.pool.events", "{case}");
+        assert_eq!(rule, "ess_events_state_not_durable", "{case}: {note}");
+        // The note names what the runtime would be told, and why it is not.
+        for want in [
+            "CLOUDSPEC_ESS_EVENTS_URL=http://127.0.0.1:8091/inbox".to_owned(),
+            format!("CLOUDSPEC_ESS_EVENTS={list}"),
+            "CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS=2000".to_owned(),
+            "durable".to_owned(),
+            "no volume".to_owned(),
+        ] {
+            assert!(note.contains(&want), "{case}: {want:?}: {note}");
+        }
+    }
+    // Without timeout_ms the variable is not named.
+    let b = events_binding(
+        &dir,
+        "{to: {part: relay, port: inbox}, events: \"*\"}",
+        Some(&sys),
+    );
+    let (_, rule, note) = one_refusal(&b, "durable-no-timeout");
+    assert_eq!(rule, "ess_events_state_not_durable");
+    assert!(
+        note.contains("CLOUDSPEC_ESS_EVENTS_URL=http://127.0.0.1:8091/"),
+        "the path defaults to /: {note}"
+    );
+    assert!(!note.contains("CLOUDSPEC_ESS_EVENTS_TIMEOUT_MS"), "{note}");
+}
+
+#[test]
+fn an_events_entry_is_refused_by_name_for_each_fault() {
+    let dir = scratch("events-faults");
+    let sys = system_with_event(&dir);
+    let good_to = "{part: relay, port: inbox, path: /inbox}";
+    for (case, events, want) in [
+        (
+            "consumer-not-beside",
+            "{to: {part: worker, port: inbox}, events: \"*\"}".to_owned(),
+            "ess_events_consumer",
+        ),
+        (
+            "consumer-no-part",
+            "{to: {part: nowhere, port: inbox}, events: \"*\"}".to_owned(),
+            "ess_events_consumer",
+        ),
+        (
+            "port-on-every-address",
+            "{to: {part: relay, port: feed}, events: \"*\"}".to_owned(),
+            "ess_events_consumer",
+        ),
+        (
+            "port-on-every-address-by-number",
+            "{to: {part: relay, port: 8081}, events: \"*\"}".to_owned(),
+            "ess_events_consumer",
+        ),
+        (
+            "port-not-served",
+            "{to: {part: relay, port: 9999}, events: \"*\"}".to_owned(),
+            "ess_events_consumer",
+        ),
+        (
+            "empty-list",
+            format!("{{to: {good_to}, events: []}}"),
+            "ess_events_form",
+        ),
+        ("no-events", format!("{{to: {good_to}}}"), "ess_events_form"),
+        ("no-to", "{events: \"*\"}".to_owned(), "ess_events_form"),
+        (
+            "timeout-zero",
+            format!("{{to: {good_to}, events: \"*\", timeout_ms: 0}}"),
+            "ess_events_form",
+        ),
+        (
+            "timeout-over",
+            format!("{{to: {good_to}, events: \"*\", timeout_ms: 30001}}"),
+            "ess_events_form",
+        ),
+        (
+            "path-not-absolute",
+            "{to: {part: relay, port: inbox, path: inbox}, events: \"*\"}".to_owned(),
+            "ess_events_form",
+        ),
+        (
+            "unknown-field",
+            format!("{{to: {good_to}, events: \"*\", retries: 3}}"),
+            "ess_events_form",
+        ),
+        (
+            "unpublished",
+            format!("{{to: {good_to}, events: [example.pool.JobQueued, example.pool.JobLost]}}"),
+            "ess_events_unpublished",
+        ),
+    ] {
+        let b = events_binding(&dir, &events, Some(&sys));
+        let (object, rule, note) = one_refusal(&b, case);
+        assert_eq!(object, "binding.ess_runtime.pool.events", "{case}");
+        assert_eq!(rule, want, "{case}: {note}");
+        if case == "unpublished" {
+            assert!(note.contains("example.pool.JobLost"), "{note}");
+            assert!(!note.contains("JobQueued is"), "{note}");
+        }
+    }
+    // Both bounds of the timeout are in range: the next refusal is the state's.
+    for t in [1, 30000] {
+        let b = events_binding(
+            &dir,
+            &format!("{{to: {good_to}, events: \"*\", timeout_ms: {t}}}"),
+            Some(&sys),
+        );
+        let (_, rule, _) = one_refusal(&b, &format!("timeout-{t}"));
+        assert_eq!(rule, "ess_events_state_not_durable", "{t}");
+    }
+}

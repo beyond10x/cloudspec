@@ -9,7 +9,7 @@ metadata:
   annotations:
     cloudspec/part: ledger
     cloudspec/source-format: cloudspec-architecture/2
-    cloudspec/source-digest: sha256:448af840b2905c54a6d90250767f442d8fba3763a14e745e7f725874b5853f37
+    cloudspec/source-digest: sha256:1ed14ebc4ee8e7a4396733dbbadbbc73d36d20622f0469badc789e5b452e1cd5
     cloudspec/source-path: parts.ledger
     cloudspec/system-files-digest: sha256:d4e8894b08909993f4b10e28ecce4e41b53da1c7e907e274944265e23d3f0112
 immutable: true

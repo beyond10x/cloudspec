@@ -1,0 +1,40 @@
+format: cloudspec-architecture/2
+architecture: minimal
+summary: minimal.yaml with one rule broken, a part placed beside the service api, which is no workload of kind ess_system.
+parts:
+  shop:
+    kind: scope
+  api:
+    kind: service
+    in: shop
+    replicas: 1
+    image: registry.example/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+    claims:
+      cpu_millis: 100
+      memory_mib: 64
+    isolation: container
+    ports:
+    - 8080
+  helper:
+    kind: service
+    in: shop
+    beside: api
+    image: registry.example/helper@sha256:2222222222222222222222222222222222222222222222222222222222222222
+    isolation: container
+  data:
+    kind: volume
+    per: api
+    access: read_write_once
+    size: 1Gi
+    sharing: exclusive
+    mount: /data
+  customer:
+    kind: human
+    external: true
+links:
+- from: customer
+  to: api
+  carries: http
+  protocol: http
+border:
+- api

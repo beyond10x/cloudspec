@@ -6,10 +6,10 @@
       "status": "mapped_with_loss",
       "source": {
         "format": "cloudspec-architecture/2",
-        "digest": "sha256:448af840b2905c54a6d90250767f442d8fba3763a14e745e7f725874b5853f37"
+        "digest": "sha256:1ed14ebc4ee8e7a4396733dbbadbbc73d36d20622f0469badc789e5b452e1cd5"
       },
       "counts": {
-        "mapped": 33,
+        "mapped": 52,
         "mapped_with_loss": 4,
         "refused": 0
       },
@@ -81,6 +81,83 @@
           "status": "mapped_with_loss",
           "to": "ConfigMap ci/pool-system-569f54b78661-0",
           "note": "system files directory pool (2 files, 630 bytes, sha256:569f54b78661c720f82858614928d8ab2d1a4d90c00a9300204629fb352bcb08) in 1 ConfigMaps of at most 1000000 bytes each, named pool-system-<12 hex of the digest>-<n>, immutable, the digest in cloudspec/system-files-digest; one projected volume, each file mounted read-only on its own at /etc/cloudspec/ess-system/<path> by subPath <path>, so the runtime reads a plain file, not a link into ..data/; a subPath mount does not follow an update of its ConfigMap: new files give ConfigMaps of a new name and a new digest on the pod template, which rolls the pods; each ConfigMap holds at most 262144 bytes, so a client-side apply takes it; the package (https://git.example/example/pool.git at 4b8d47c0e1f2a3b4c5d6e7f8091a2b3c4d5e6f70, path spec) is provenance in the pod template's annotations: cloudspec does not fetch it nor check that the files are its own"
+        },
+        {
+          "object": "parts.relay.isolation",
+          "status": "mapped",
+          "note": "needs container; a pod's container gives container"
+        },
+        {
+          "object": "parts.relay.image",
+          "status": "mapped",
+          "to": "containers[1].image",
+          "note": "name@digest"
+        },
+        {
+          "object": "parts.relay.args",
+          "status": "mapped",
+          "to": "containers[1].args",
+          "note": "the arguments of the image's entrypoint, in order (2)"
+        },
+        {
+          "object": "parts.relay.ports",
+          "status": "mapped",
+          "to": "containers[1].containerPort and Service pool ports relay-feed",
+          "note": "each port served on every address is a port of the Service of pool, the part it runs beside, named after the part and the port; a link to relay reaches it there; on loopback alone (8091): no containerPort and no Service port, the runtime and every container of the pod reach it at 127.0.0.1"
+        },
+        {
+          "object": "parts.relay.claims",
+          "status": "mapped",
+          "to": "containers[1].resources.requests and resources.limits",
+          "note": ""
+        },
+        {
+          "object": "parts.relay.checks.ready",
+          "status": "mapped",
+          "to": "containers[1].readinessProbe",
+          "note": ""
+        },
+        {
+          "object": "parts.relay.environment.RELAY_KEY",
+          "status": "mapped",
+          "to": "containers[1].env[RELAY_KEY].valueFrom.secretKeyRef",
+          "note": "by name, never a value; the cluster must hold Secret ci/relay-key (key key) before the roll"
+        },
+        {
+          "object": "parts.relay.environment",
+          "status": "mapped",
+          "to": "containers[1].env",
+          "note": "each text variable as env[].value, in document order (1)"
+        },
+        {
+          "object": "parts.relay.secret_files[0]",
+          "status": "mapped",
+          "to": "volumes.relay-secret-file-0 (secret)",
+          "note": "mounted read-only, every key as a file of the directory /etc/relay/tls; by name, never a value; the cluster must hold Secret ci/relay-tls (every key it holds) before the roll"
+        },
+        {
+          "object": "parts.relay.secrets",
+          "status": "mapped",
+          "to": "containers[1].envFrom[].secretRef",
+          "note": "by name, never a value"
+        },
+        {
+          "object": "parts.relay",
+          "status": "mapped",
+          "to": "Deployment ci/pool containers[1]",
+          "note": "placed beside the ess_system part pool: a further container of its runtime's pod, sharing its network (the runtime reaches its ports on loopback), its replicas and its node; no workload of its own"
+        },
+        {
+          "object": "parts.pool.egress",
+          "status": "mapped",
+          "to": "egress.cloudspec/destinations",
+          "note": "by destination, on the template of the pod of pool"
+        },
+        {
+          "object": "parts.relay.egress",
+          "status": "mapped",
+          "to": "egress.cloudspec/destinations",
+          "note": "by destination, on the template of the pod of pool"
         },
         {
           "object": "parts.pool.ports",
@@ -204,6 +281,12 @@
           "note": "reaches the target's served ports"
         },
         {
+          "object": "links[1]",
+          "status": "mapped",
+          "to": "Service pool",
+          "note": "reaches the target's served ports"
+        },
+        {
           "object": "network_policy",
           "status": "mapped",
           "note": "not declared (no target.network_policy): rules written; whether the target enforces them is not known"
@@ -215,15 +298,45 @@
           "note": "default deny: no ingress and no egress for any pod of the namespace but what a rule allows"
         },
         {
+          "object": "parts.relay.ports[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy ci/allow-pool ingress[0]",
+          "note": "declared ingress: served on every address, open to any source on TCP port 8081"
+        },
+        {
           "object": "links[0].network",
           "status": "mapped_with_loss",
-          "to": "NetworkPolicy ci/allow-pool ingress[0], NetworkPolicy ci/allow-worker egress[0]",
+          "to": "NetworkPolicy ci/allow-pool ingress[1], NetworkPolicy ci/allow-worker egress[0]",
           "note": "no served port: the rule allows the whole unit, every port"
+        },
+        {
+          "object": "links[1].network",
+          "status": "mapped",
+          "to": "NetworkPolicy ci/allow-pool ingress[2], NetworkPolicy ci/allow-worker egress[1]",
+          "note": "a link between two units: ingress on the target from the source's pods, egress on the source, on the target's served ports"
+        },
+        {
+          "object": "parts.pool.egress[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy ci/allow-pool egress[0]",
+          "note": "an address: ipBlock 198.51.100.0/24, TCP port 443"
+        },
+        {
+          "object": "parts.relay.egress[0]",
+          "status": "mapped",
+          "to": "NetworkPolicy ci/allow-pool egress[1]",
+          "note": "an address: ipBlock 203.0.113.10/32, TCP port 8443"
+        },
+        {
+          "object": "parts.pool.network.dns",
+          "status": "mapped",
+          "to": "NetworkPolicy ci/allow-pool egress[2]",
+          "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
         },
         {
           "object": "parts.worker.network.dns",
           "status": "mapped",
-          "to": "NetworkPolicy ci/allow-worker egress[1]",
+          "to": "NetworkPolicy ci/allow-worker egress[2]",
           "note": "the unit has egress: DNS to the cluster's resolver (kube-dns in kube-system), UDP and TCP 53"
         }
       ]

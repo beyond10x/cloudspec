@@ -312,6 +312,7 @@ revision; the runtime loads it from there.
 | `replicas` | the instances the runtime runs, as a service's (`cloud.workloads.Service.replicas`) | `2` |
 | `scale` | the bounds and signal the runtime scales it by, as a service's (`cloud.workloads.Service.scale_rule`) | `{min: 2, max: 6, signal: cloud.requests_per_second}` |
 | `secrets` | the secrets the runtime gives it, by name, as a service's (`cloud.secrets.Secret.name`) | `[pool-db-password]` |
+| `egress` | the destinations outside the architecture its instances reach, as a service's (`cloud.claims.Claim.egress_allow`): rules of the NetworkPolicy of the runtime's pod | `['198.51.100.0/24:443']` |
 | `configuration` | its settings, `[{name, type, required, value?}]` (`cloud.workloads.EssConfigurationEntry`): `name` unique within the part; `type` one of `string`, `integer`, `number`, `boolean`, `duration` (`<n>ms`, `s`, `m` or `h`; `cloud.workloads.EssConfigurationType`); `required` `true` when a deployment must give it; `value` the product's value, of that type, absent or given whether required or not | `{name: queue_limit, type: integer, required: false, value: 100}` |
 
 - The runtime that runs it is a contract need on `ess_runtime` (pack `core`): a `needs` entry
@@ -336,6 +337,11 @@ revision; the runtime loads it from there.
   | `ess_configuration_type` | a `type` outside the list |
   | `ess_configuration_value` | a `value` that is not of its type |
   | `ess_configuration_secret` | a `type: secret`, or a `value` `{secret: <name>}`: a secret goes through `secrets` |
+  | `beside_target` | on a `service` that names the part in `beside`: the service is external, the part is external, is itself beside another or is in another scope |
+
+- A `service` may run beside it (`beside: <part>`), a further container of the runtime's pod
+  that the runtime reaches on loopback
+  ([Parts beside the runtime](runtimes.md#parts-beside-the-runtime)).
 
 - `generate kubernetes` runs it with the runtime the binding gives its need
   ([ESS systems on Kubernetes](runtimes.md#ess-systems-on-kubernetes)) and refuses it without
@@ -344,7 +350,7 @@ revision; the runtime loads it from there.
 
 `architectures/ess-system.yaml` has two: one runs a domain and provides a hosted contract on its
 command port, which a service uses; one runs a whole system and names its runtime need in
-`needs`. Each names its trusted-caller Secret among its `secrets`.
+`needs`. Each names its trusted-caller Secret among its `secrets`. A service runs beside the first.
 
 `architectures/model-gateway.yaml` runs the credential pool of `blocks/` (§ Credential pool) as a
 domain: `{path: blocks, domain: credentials}`, its repository and revision placeholders a

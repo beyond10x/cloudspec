@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-30T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:ess-runtime-companion",
+  "kind": "story",
+  "revision": 3,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "integ/68 local gate: task check 733 tests passed, check:ui passed on its one rerun after 122.3 s at load 38, ratchet clean; events refused until durable state (story ess-durable-state)"
+  }
+}
