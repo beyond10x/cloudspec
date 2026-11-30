@@ -1,18 +1,19 @@
 // L1: the core's functions, the findings rule of § 5, and break-tests proving each layout check can fail.
 
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { adapter } from '../adapter.ts';
 import { findingProblems, glob, parseFinding, waiverFor } from '../core/findings.ts';
-import { checkAlwaysVisible, frameOverflows, keyboardWalk, loadFrames, measureOverflow, runAxe } from '../core/layout.ts';
-import { compare, update, type Baseline } from '../core/ratchet.ts';
+import { checkAlwaysVisible, frameOverflows, keyboardWalk, loadFrames, measureOverflow, runAxe, whenReady } from '../core/layout.ts';
+import { compare, toleranceFor, update, type Baseline } from '../core/ratchet.ts';
 import { atTruth, runScreenOnly, score, wordMatches } from '../core/screen-only.ts';
 import { resolveFile } from '../core/site.ts';
 import { assetResults, fileDurations, specPattern, testDurations } from '../core/specs.ts';
 import { gateCounts, toMeasured, type Result } from '../core/results.ts';
 import { changedFiles, scrollContainerPages, scrollContainerLines } from '../core/round.ts';
+import { INSTRUCTIONS, globalTimeoutMs, pageNetwork, parsePerf, workMeasured } from '../core/work.ts';
 import { FINDINGS, OUT, REPO, SITE_ROOT, UX, base, expect, test } from './env.ts';
 
 test.describe('core', () => {
@@ -31,12 +32,14 @@ test.describe('core', () => {
     expect(resolveFile(SITE_ROOT, '/cloudspec/', '/cloudspec/../../etc/passwd')).toBeNull();
   });
 
-  test('the served site lets the browser keep every file but a page for the run', async () => {
+  test('the served site lets the browser keep every file but a page and a font for the run', async () => {
     const cache = async (p: string) => (await fetch(base() + p)).headers.get('cache-control');
     expect(await cache(adapter.site.home)).toBeNull();
     expect(await cache(adapter.site.basePath + 'docs/cli')).toBeNull();
     expect(await cache(adapter.site.basePath + 'no-such-page')).toBeNull();
     expect(await cache(adapter.site.basePath + adapter.site.sitemap)).toBe('public, max-age=31536000, immutable');
+    // A kept font would be put into every later page that declares it, and counted there (core/work.ts).
+    expect(await cache(adapter.site.basePath + 'b10x-fonts/fira-code-semibold-latin.woff2')).toBe('no-store');
   });
 
   test('cue words match inflections, not longer words', () => {
@@ -538,5 +541,176 @@ test.describe('the test step runs as the runner does', () => {
     expect(cpus(sysfs('no-smt-8', ['0', '1', '2', '3', '4', '5', '6', '7']))).toBe('0,1,2,3');
     expect(cpus(sysfs('smt-8', ['0,4', '1,5', '2,6', '3,7', '0,4', '1,5', '2,6', '3,7']), 6)).toBe('0,4,1,5,2,6');
     expect(cpus(join(OUT, 'cpu-sysfs', 'none'))).toBe('0,1,2,3');
+  });
+});
+
+test.describe('the test step is bounded by its work here and by 120 s of wall time in CI', () => {
+  // test-step.sh --run runs a command as the step runs Playwright (bounds and work count), without
+  // taking CPUs; its work count goes to <UX_OUT>/work/work.json. A key set to undefined is unset.
+  const step = (name: string, env: Record<string, string | undefined>, ...command: string[]) => {
+    const out = join(OUT, 'step-runs', name);
+    rmSync(out, { recursive: true, force: true });
+    const e: Record<string, string | undefined> = { ...process.env, UX_OUT: out, ...env };
+    for (const [k, v] of Object.entries(env)) if (v === undefined) delete e[k];
+    const r = spawnSync('sh', [join(UX, 'test-step.sh'), '--run', ...command], { env: e as NodeJS.ProcessEnv, encoding: 'utf8', timeout: 30_000 });
+    const file = join(out, 'work', 'work.json');
+    return { status: r.status, text: `${r.stdout}${r.stderr}`, work: existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null };
+  };
+
+  test('over its wall budget the step fails in CI only; here it prints its wall time and passes', () => {
+    const ci = step('ci', { CI: 'true', UX_STEP_BUDGET_S: '0.2' }, 'sleep', '0.5');
+    expect(ci.status, ci.text).toBe(1);
+    expect(ci.text).toMatch(/over its budget of 0\.2 s in CI/);
+    const local = step('local', { CI: undefined, UX_STEP_BUDGET_S: '0.2' }, 'sleep', '0.5');
+    expect(local.status, local.text).toBe(0);
+    expect(local.text).toMatch(/wall time \d+\.\d s/);
+    expect(local.text).not.toMatch(/over its budget/);
+    // Playwright's own bound of the run: 120 s in CI, the hang guard here.
+    expect(globalTimeoutMs({ CI: 'true' })).toBe(120_000);
+    expect(globalTimeoutMs({})).toBe(480_000);
+    expect(globalTimeoutMs({ UX_HANG_S: '30' })).toBe(30_000);
+  });
+
+  test('a step that hangs is ended by the hang guard', () => {
+    const r = step('hang', { CI: undefined, UX_HANG_S: '1' }, 'sleep', '20');
+    expect(r.status, r.text).not.toBe(0);
+    expect(r.text).toMatch(/ended by the hang guard after 1 s/);
+  });
+
+  test('a host without a counter of retired instructions says so and the step goes on without the count', () => {
+    const none = step('no-perf', { CI: undefined, UX_PERF: join(OUT, 'step-runs', 'no-such-perf') }, 'true');
+    expect(none.status, none.text).toBe(0);
+    expect(none.text).toMatch(/instructions not counted: no perf on this host/);
+    expect(none.work).toEqual(expect.objectContaining({ instructions: null, reason: 'no perf on this host' }));
+    const refused = step('perf-refuses', { CI: undefined, UX_PERF: 'false' }, 'true');
+    expect(refused.status, refused.text).toBe(0);
+    expect(refused.text).toMatch(/instructions not counted: perf refused to count/);
+    expect(refused.work?.instructions).toBeNull();
+  });
+});
+
+test.describe('the work count in the ratchet', () => {
+  const tolerances = { counts: 0, steps: '5%' as const, layout_shift: 0.01, instructions: '4%' as const };
+  const page = (theme: string, viewport: string, network?: { requests: number; bytes: number }) =>
+    ({
+      kind: 'page',
+      scenario: 'page-a',
+      path: '/p',
+      viewport,
+      theme,
+      gating: true,
+      axeRan: false,
+      failures: [],
+      overflow: { docScroll: 0, overflow: [], frames: [], scrollContainers: [] },
+      visible: { top: [], bottom: [] },
+      shift: { afterReady: 0 },
+      axe: { counts: {} },
+      ...(network ? { network } : {}),
+    }) as unknown as Result;
+  const loads = { requests: 20, bytes: 500_000 };
+  const results = [page('light', '1440x900', loads), page('light', '1280x800'), page('dark', '1440x900', loads), page('dark', '1280x800')];
+
+  test('the bytes and requests of a page are summed over its themes and held exactly: one more byte or request fails', () => {
+    const m = toMeasured(results);
+    expect(m['page-a']['network.requests']).toBe(40);
+    expect(m['page-a']['network.bytes']).toBe(1_000_000);
+    expect(toleranceFor('network.bytes', tolerances)).toBe(0);
+    expect(toleranceFor('network.requests', tolerances)).toBe(0);
+    const { baseline } = update(null, m, tolerances, 't');
+    expect(compare(baseline, m, null).problems).toEqual([]);
+    const heavier = structuredClone(m);
+    heavier['page-a']['network.bytes'] += 1;
+    expect(compare(baseline, heavier, null).problems).toEqual(['worse: page-a network.bytes 1000001 > baseline 1000000 + 0']);
+    const more = structuredClone(m);
+    more['page-a']['network.requests'] += 1;
+    expect(compare(baseline, more, null).problems).toEqual(['worse: page-a network.requests 41 > baseline 40 + 0']);
+    expect(update(baseline, more, tolerances, 't').refused).toEqual(['page-a network.requests: 40 -> 41 is worse; pass --decision <id>']);
+  });
+
+  test('the instructions are held within their tolerance both ways: worse beyond it fails, and better beyond it must be taken', () => {
+    const { scenario, key } = INSTRUCTIONS;
+    expect(toleranceFor(key, tolerances)).toBe('4%');
+    const at = (n: number) => ({ [scenario]: { [key]: n } });
+    const { baseline } = update(null, at(1000e9), tolerances, 't');
+    for (const n of [970e9, 1000e9, 1030e9]) expect(compare(baseline, at(n), null).problems, String(n)).toEqual([]);
+    expect(compare(baseline, at(1050e9), null).problems[0]).toMatch(/^worse: step work\.instructions/);
+    expect(compare(baseline, at(950e9), null).problems[0]).toMatch(/^improvement not taken: step work\.instructions/);
+    // Within the tolerance --update keeps the recorded count, so a second run does not move the file.
+    expect(update(baseline, at(1030e9), tolerances, 't').baseline.scenarios[scenario][key].value).toBe(1000e9);
+    expect(update(baseline, at(1050e9), tolerances, 't').refused).toHaveLength(1);
+  });
+
+  test('a run without the counter skips the instructions: no missing value, and --update keeps the recorded count', () => {
+    const { baseline } = update(null, { ...toMeasured(results), step: { 'work.instructions': 1000e9 } }, tolerances, 't');
+    const w = workMeasured({ instructions: null, reason: 'no perf on this host' });
+    expect(w.uncounted).toEqual(['step work.instructions']);
+    expect(w.measured).toEqual({});
+    const now = { ...toMeasured(results), ...w.measured };
+    expect(compare(baseline, now, null).problems).toEqual(['missing value: step work.instructions (baseline 1000000000000)']);
+    expect(compare(baseline, now, null, w.uncounted).problems).toEqual([]);
+    expect(update(baseline, now, tolerances, 't', undefined, w.uncounted).baseline.scenarios.step['work.instructions'].value).toBe(1000e9);
+    expect(workMeasured({ instructions: 5e9 }).measured).toEqual({ step: { 'work.instructions': 5e9 } });
+    expect(workMeasured(null).uncounted).toEqual(['step work.instructions']);
+    expect(parsePerf('# started on x\n\n1234567,,instructions:u,251248,100.00,,\n')).toBe(1234567);
+    expect(parsePerf('<not supported>,,instructions:u,0,100.00,,\n')).toBeNull();
+  });
+
+  test('pageNetwork counts what a page and its frames load, by request and body bytes, the same from the cache as from the server', async ({ page }) => {
+    const files: Record<string, [string, string]> = {
+      '/': ['text/html', '<html><body><img src="/a.svg" alt=""><iframe src="/f"></iframe></body></html>'],
+      '/a.svg': ['image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>'],
+      '/f': ['text/html', '<html><body><img src="/b.svg" alt=""></body></html>'],
+      '/b.svg': ['image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"></svg>'],
+    };
+    await page.route('http://fixture.test/**', (route) => {
+      const f = files[new URL(route.request().url()).pathname];
+      return f ? route.fulfill({ contentType: f[0], body: f[1] }) : route.fulfill({ status: 404, body: '' });
+    });
+    await page.goto('http://fixture.test/', { waitUntil: 'load' });
+    const bytes = Object.values(files).reduce((a, [, body]) => a + body.length, 0);
+    expect(await pageNetwork(page)).toEqual({ requests: 4, bytes });
+
+    // A page of the site loaded again takes its scripts and styles from the browser's cache.
+    const url = base() + adapter.site.basePath + 'docs/cli';
+    await page.goto(url, { waitUntil: 'load' });
+    await whenReady(page, adapter.ready);
+    const first = await pageNetwork(page);
+    await page.goto(url, { waitUntil: 'load' });
+    await whenReady(page, adapter.ready);
+    expect(first.requests).toBeGreaterThan(3);
+    expect(first.bytes).toBeGreaterThan(10_000);
+    expect(await pageNetwork(page)).toEqual(first);
+  });
+
+  test('pageNetwork leaves out a prefetch, not the script of the page at the same address, and a page counts the same whatever was loaded before it', async ({ page, browser }) => {
+    const files: Record<string, [string, string]> = {
+      '/': ['text/html', '<html><head><script src="/s.js"></script></head><body><p>x</p></body></html>'],
+      '/s.js': ['text/javascript', `for (const h of ['/s.js', '/p.js']) { const l = document.createElement('link'); l.rel = 'prefetch'; l.href = h; document.head.append(l); }`],
+      '/p.js': ['text/javascript', '// a page not loaded yet'],
+    };
+    await page.route('http://fixture.test/**', (route) => {
+      const f = files[new URL(route.request().url()).pathname];
+      return f ? route.fulfill({ contentType: f[0], body: f[1] }) : route.fulfill({ status: 404, body: '' });
+    });
+    await page.goto('http://fixture.test/', { waitUntil: 'load' });
+    await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').length)).toBeGreaterThanOrEqual(2);
+    expect(await pageNetwork(page)).toEqual({ requests: 2, bytes: files['/'][1].length + files['/s.js'][1].length });
+
+    // The first page loads a semibold code font that the second declares and does not use: the
+    // second counts the same after it as alone.
+    const before = adapter.site.basePath + 'docs/blocks/5-workloads';
+    const after = adapter.site.basePath + 'docs/blocks/5-workloads-2';
+    const count = async (paths: string[]) => {
+      const context = await browser.newContext();
+      const p = await context.newPage();
+      for (const path of paths) {
+        expect((await p.goto(base() + path, { waitUntil: 'load' }))?.status(), path).toBe(200);
+        await whenReady(p, adapter.ready);
+      }
+      const n = await pageNetwork(p);
+      await context.close();
+      return n;
+    };
+    expect(await count([before, after])).toEqual(await count([after]));
   });
 });

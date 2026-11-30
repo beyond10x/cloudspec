@@ -28,6 +28,7 @@ import { afterFrames, frameOverflows, keyboardWalk, loadFrames, measureAtSize, r
 import { waiverFor } from '../core/findings.ts';
 import { writeResult, type AxeRule, type Failure, type PageResult } from '../core/results.ts';
 import { pageDrift } from '../core/scenarios.ts';
+import { pageNetwork } from '../core/work.ts';
 import { sitemapPaths } from '../core/site.ts';
 import type { Scenario } from '../core/types.ts';
 import { FINDINGS, OUT, ROUND_MODE, SCENARIOS, SITE_ROOT, UX, base, expect, test, type Tabs } from './env.ts';
@@ -83,6 +84,9 @@ async function l2(tabs: Tabs, sc: Scenario, theme: string): Promise<Page> {
   lap("load");
   if (framed) await loadFrames(page);
   lap("frames");
+  // What the page and its frames loaded, read before the keyboard walk, which may load it again.
+  const network = await pageNetwork(page);
+  lap("network");
 
   violations ??= await runAxe(page, axeOnly, axeOpts);
   const rules: AxeRule[] = violations.map((v) => ({
@@ -173,6 +177,7 @@ async function l2(tabs: Tabs, sc: Scenario, theme: string): Promise<Page> {
       failures,
       shot,
       timing: { ...timing },
+      network: isFirst ? network : undefined,
     };
     writeResult(OUT, result);
     for (const f of failures.filter((f) => f.waivedBy)) test.info().annotations.push({ type: 'waived', description: `${f.key} by ${f.waivedBy}` });
