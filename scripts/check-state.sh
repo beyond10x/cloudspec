@@ -23,7 +23,7 @@ LC_ALL=C
 export LC_ALL
 
 # The state baseline: the revision of the oldest state a runtime still holds.
-baseline=74a11855f116806a55bf8cade68f75a597fabf0a
+baseline=4495268640ea36719522735c5f6aaf9d3dd1f6b3
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 from=""
