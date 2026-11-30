@@ -146,12 +146,15 @@ fn a_transport_that_does_not_offer_the_contract_is_refused_naming_it() {
 
 #[test]
 fn a_transport_that_lacks_a_control_command_or_codec_of_the_port_is_refused_naming_it() {
+    // A port on a session block names only its block's controls (session_control_unknown), so a
+    // transport of that block lacks none: a port on a service contract without over takes the
+    // controls of every block.
     let dir = scratch("lacks");
     let arch = arch_variant(
         &dir,
         "session_without_channel",
-        "controls: [transfer]",
-        "controls: [transfer, leave], codecs: [opus]",
+        "contract: media_session/1, controls: [transfer]",
+        "contract: speech_to_text/1, controls: [transfer, leave], codecs: [opus]",
     );
     let b = write(
         &dir,
@@ -280,6 +283,57 @@ fn the_media_control_set_variable_is_carried_by_both_media_transports_and_not_by
 #[test]
 fn the_text_control_typing_is_carried_by_websocket_and_not_by_a_media_transport() {
     control_carried("text_session/1", "typing", &["websocket"], "media_bridge");
+}
+
+/// The control names a transport carries, as the binding's refusal lists them after `it lacks the
+/// control command <name> (it carries `, sorted; `none` is the empty list.
+fn carried(message: &str) -> Vec<String> {
+    let head = "(it carries ";
+    let at = message
+        .find("it lacks the control command")
+        .and_then(|i| message[i..].find(head).map(|j| i + j + head.len()))
+        .unwrap_or_else(|| panic!("no list of carried controls: {message}"));
+    let rest = &message[at..];
+    let mut names: Vec<String> = match &rest[..rest.find(')').unwrap()] {
+        "none" => Vec::new(),
+        list => list.split(", ").map(str::to_owned).collect(),
+    };
+    names.sort();
+    names
+}
+
+#[test]
+fn each_transport_carries_the_controls_of_the_session_block_it_carries() {
+    let code = super::ports::session_controls();
+    let dir = scratch("carried");
+    // A port that names no block and a control no block declares: every transport lacks it and
+    // lists what it carries.
+    let arch = arch_variant(
+        &dir,
+        "session_without_channel",
+        "contract: media_session/1, controls: [transfer]",
+        "contract: speech_to_text/1, controls: [no_such_control]",
+    );
+    for (transport, block) in [
+        ("[sip, rtp]", "media_session"),
+        ("media_bridge", "media_session"),
+        ("websocket", "text_session"),
+        ("http", "request_session"),
+        ("grpc", "request_session"),
+    ] {
+        let b = write(
+            &dir,
+            "b.yaml",
+            &format!("binding: a\narchitecture: minimal\nsessions:\n- {{part: api, port: call, transport: {transport}}}\n"),
+        );
+        let (code_, r) = check(&arch, Some(&b));
+        assert_eq!(code_, Some(1), "{transport}: {r:#}");
+        let m = messages(&r)
+            .into_iter()
+            .find(|m| m.contains("the binding picks transport"))
+            .unwrap_or_else(|| panic!("{transport}: {r:#}"));
+        assert_eq!(carried(&m), code[block], "{transport} carries {block}: {m}");
+    }
 }
 
 #[test]
