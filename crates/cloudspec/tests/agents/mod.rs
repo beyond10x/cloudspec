@@ -497,6 +497,7 @@ fn the_accepted_list_names_the_kinds_and_roles_the_translator_decides_by() {
         "operator-ui",
         "control-plane-ui",
         "ui",
+        "model-server",
     ] {
         assert!(list["roles"][role]["grants"].is_string(), "{role}");
     }
@@ -505,6 +506,7 @@ fn the_accepted_list_names_the_kinds_and_roles_the_translator_decides_by() {
         ("core", "service"),
         ("service", "service"),
         ("agent", "agent"),
+        ("model", "service"),
     ] {
         assert_eq!(kinds[k]["to"].as_str(), Some(to), "{k}");
     }

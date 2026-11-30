@@ -268,8 +268,8 @@ the target and is the binding's: `devices: {<kind>: {resource: <name>}}`, as
 `devices: {gpu: {resource: example.com/gpu}}`.
 
 `translate agenticspec` writes a unit's `claims.accelerators` above 0 as
-`devices: [{kind: accelerator, count: <n>}]` on the service it becomes; on an agent or a frontend
-the claim is not expressed ([Layout](layout.md)).
+`devices: [{kind: accelerator, count: <n>}]` on the service it becomes, as a `model` unit does;
+on an agent or a frontend the claim is not expressed ([Layout](layout.md)).
 
 | target | a `devices` entry |
 |---|---|

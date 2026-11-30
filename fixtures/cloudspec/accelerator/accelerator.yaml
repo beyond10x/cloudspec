@@ -28,9 +28,9 @@ parts:
     - 8080
     checks:
       ready:
-        kind: http
-        path: /ready
-        port: 8080
+        kind: role
+        role: model-server
+        step: ready
     secrets: []
     egress: []
     source:

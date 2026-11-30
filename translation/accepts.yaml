@@ -49,6 +49,10 @@ roles:
     to: frontend
     ui: {key: <unit>}
     grants: the unit serves a user interface of the consumer's own, a static archive it built; a unit with static code and this role is a frontend workload
+  model-server:
+    kinds: [service]
+    to: image
+    grants: the unit serves a model from the image it runs, a stateless service workload; its accelerators are the devices it asks of its node
 translators:
   agenticspec:
     format: agenticspec-deployment/1
@@ -59,6 +63,9 @@ translators:
         to: service
       agent:
         to: agent
+      model:
+        to: service
+        note: a model server, stateless (agenticspec places no durable state in it); a service of shape service, with no volume, its role model-server listed under roles
       job:
         refused: unit_kind
         note: no plain job workload in this slice; an agent unit takes the shape job
@@ -122,6 +129,7 @@ translators:
       nested_document_mismatch: a nested architecture whose document's canonical digest (sha256 of the canonical JSON of its border, links and parts) differs from the digest its part pins
       nested_not_in_border: a link or border entry that names a part of a nested architecture that is not on the nested document's border
       agent_runtime_unbound: an agent unit whose runtime role neither the bundle's runtimes nor the binding names
+      role_runtime_unbound: a unit whose code names a role the list maps to its image (its `to` is image, as for model-server) and no code.runtime, when neither the bundle's runtimes nor its binding's runtimes bind that role to an image with a sha256 digest
       runtime_digest_missing: a unit's code.runtime, or an entry of the bundle's runtimes, that names an image without its sha256 digest (a local image by tag under target.images local is a loss)
       schedule_unsupported: a schedule on a unit that is no agent unit
       unit_without_part: a unit whose name is no part of the architecture

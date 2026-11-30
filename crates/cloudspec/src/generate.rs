@@ -842,7 +842,9 @@ pub fn generate(
     for (r, _) in entries(binding.and_then(|b| b.get("roles"))) {
         let users: Vec<&str> = parts
             .iter()
-            .filter(|(_, p)| str_at(p, &["package", "runtime", "role"]) == Some(r))
+            .filter(|(_, p)| {
+                str_at(p, &["package", "runtime", "role"]) == Some(r) || check_roles(p).contains(r)
+            })
             .map(|(pn, _)| *pn)
             .collect();
         if users.is_empty() {
@@ -1765,7 +1767,7 @@ fn workload(
         build = Some(b);
         (image, None, None)
     } else if let Some(image) = str_at(p, &["image"]) {
-        (image.to_owned(), None, None)
+        (image.to_owned(), role_checks(p, binding), None)
     } else if let Some(image) = binding.and_then(|b| str_at(b, &["local_images", pn])) {
         let Some(l) = local_image(step, &pp, pn, image, pull) else {
             return;
@@ -2513,6 +2515,26 @@ fn resources(
             "",
         );
     }
+}
+
+/// The roles a workload's role checks name (`checks.<name>: {kind: role, role, step}`).
+pub fn check_roles(p: &Value) -> BTreeSet<&str> {
+    entries(p.get("checks"))
+        .into_iter()
+        .filter(|(_, c)| str_at(c, &["kind"]) == Some("role"))
+        .filter_map(|(_, c)| str_at(c, &["role"]))
+        .collect()
+}
+
+/// The checks the binding gives the one role a service workload's role checks name
+/// (`roles.<role>.checks`, by step), as a model server's `ready`; `None` when its checks name no
+/// role or more than one. A service with no role check is unchanged.
+fn role_checks<'a>(p: &Value, binding: Option<&'a Value>) -> Option<&'a Value> {
+    let roles = check_roles(p);
+    let [role] = roles.iter().collect::<Vec<_>>()[..] else {
+        return None;
+    };
+    binding.and_then(|b| at(b, &["roles", role, "checks"]))
 }
 
 /// The `checks` of a workload as the probes of its container: an exec check runs in it, any other
