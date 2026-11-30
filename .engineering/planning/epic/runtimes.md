@@ -7,7 +7,7 @@ title: 'Runtimes and bindings: which runtime serves which workload port'
 relations:
 - serves: vision:cloudspec
 - informed_by: epic:translation
-revision: 6
+revision: 7
 ---
 # Runtimes and bindings: which runtime serves which workload port
 
@@ -15,7 +15,7 @@ revision: 6
 
 The owner, 2026-11-28 (relayed by the agentic operator): a cloudspec architecture translated from
 a source holds the ports of its sub-specifications; at deployment those ports are mapped to
-runtimes (Loom for agents today, a hosted agent or GPU runtime later); cloudspec models runtimes
+runtimes (an agent runtime today, a hosted agent or GPU runtime later); cloudspec models runtimes
 as a main domain, and weft aggregates runtimes: abstract formations, run on different runtimes.
 About 02:35 CET: "cloudspec should only know agenticspec as a sort of deployment artifact, in the
 same way as a Docker Compose is a deployment artifact."
@@ -35,8 +35,8 @@ same way as a Docker Compose is a deployment artifact."
 
 - **Runtime** (main domain): a runtime declares the roles and workload ports it serves and the
   facts admission needs: isolation levels, egress, secret delivery, capacity, cost, and the
-  platform ports it needs. cloudspec names the roles: `agent-runtime` (for example Loom),
-  `ess-runtime` (for example Spindle), `model-runtime` (a model server), `process-runtime`
+  platform ports it needs. cloudspec names the roles: `agent-runtime` (an agent runtime),
+  `ess-runtime` (an ESS runtime), `model-runtime` (a model server), `process-runtime`
   (a runtime that serves the `exec` and `workloads` ports).
 - **Binding**: per deployment, each role or workload port is mapped to one runtime. The same
   architecture deploys to another runtime by changing only the binding.
@@ -57,13 +57,13 @@ same way as a Docker Compose is a deployment artifact."
   session port and the listener of each public channel, and admission refuses an unresolved use,
   a session port without a channel and a contract not on the accepted list, each by name
   (`story:port-resolution-check`).
-- The runtime catalogue entries for Loom, Spindle, a model server and a process runtime.
+- The runtime catalogue entries for an agent runtime, an ESS runtime, a model server and a process runtime.
 - Out of scope: building a runtime; the platform ports themselves (`epic:realization`).
 
 ## Acceptance
 
 - The example architecture with an agent workload and an ESS-system workload admits with a binding
-  of role `agent-runtime` to Loom and `ess-runtime` to Spindle, and is refused, naming the
+  of role `agent-runtime` to an agent runtime and `ess-runtime` to an ESS runtime, and is refused, naming the
   unserved workload ports, with a binding to a runtime that lacks them.
 - Changing only the binding changes the runtime of every agent workload; the architecture
   document's digest is unchanged.

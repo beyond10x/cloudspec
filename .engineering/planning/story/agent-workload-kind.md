@@ -8,7 +8,7 @@ relations:
 - decomposes: epic:building-blocks
 - serves: vision:cloudspec
 - informed_by: epic:runtimes
-revision: 3
+revision: 4
 ---
 # An agent is a workload kind of its own in cloudspec and survives translation
 
@@ -16,7 +16,7 @@ revision: 3
 
 The owner, 2026-11-28 (relayed by the agentic operator): "cloudspec itself will then, as a
 workload, just have an agent, just the same thing as an agenticspec agent; this is what we keep;
-weft will have a runtime for this conceptual agent, and that will be Loom." About 02:35 CET:
+weft will have a runtime for this conceptual agent, and that will be the agent runtime." About 02:35 CET:
 "cloudspec should only know agenticspec as a sort of deployment artifact, in the same way as a
 Docker Compose is a deployment artifact."
 

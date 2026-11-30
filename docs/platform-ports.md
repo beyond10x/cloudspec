@@ -615,7 +615,7 @@ need. Each is a requirement on whatever runtime serves the node layer, named by 
 
 1. **A long-lived, supervised process from a root filesystem, on the host driver** (N3). First need:
    every instance that does not end within an exec's bounds: any `Service` replica, and the next
-   epic's `ess-system` workloads run by Spindle (`weft:docs/implementation.md:29-31`), with no
+   epic's `ess-system` workloads run by the ESS runtime (`weft:docs/implementation.md:29-31`), with no
    container daemon required on the host.
 2. **An inbound endpoint into a confined exec or workload** (N4): the edge's backends, HTTP and TCP
    checks, links.
