@@ -10,6 +10,7 @@ import { gateCounts, readResults, toMeasured, type PageResult, type TaskResult }
 import { loadScenarios } from './scenarios.ts';
 import { loadFindings } from './findings.ts';
 import { assetResults } from './specs.ts';
+import { workMeasured } from './work.ts';
 
 export function nextRound(roundsDir: string): string {
   const n = existsSync(roundsDir)
@@ -167,7 +168,8 @@ export function writeRound(i: RoundInput): void {
   const pageScenarios = scenarios.filter((s) => s.page).map((s) => s.name);
   const missing = missingUnits(pageScenarios, allViewports, adapter.themes, pages);
   const totalsPw = playwrightTotals(pwReport);
-  const ratchetProblems = baseline ? compare(baseline, measured, null).problems : null;
+  // A round runs other specs than the check's test step, so its instructions are not the step's.
+  const ratchetProblems = baseline ? compare(baseline, measured, null, workMeasured(null).uncounted).problems : null;
 
   // Worst moments: gating results with the most failures, then the most serious/critical axe nodes.
   const worst = gating

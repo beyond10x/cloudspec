@@ -23,6 +23,8 @@ const TYPES: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
+const FONTS = new Set(['.woff', '.woff2', '.ttf']);
+
 function isFile(p: string): boolean {
   try {
     return statSync(p).isFile();
@@ -53,12 +55,16 @@ export async function serve(root: string, basePath: string): Promise<{ url: stri
       res.end(isFile(nf) ? readFileSync(nf) : 'not found');
       return;
     }
-    // The build does not change while it is served, so the browser keeps every file but a page for
-    // the run, as a static host keeps the hashed assets: a page loaded again takes its scripts, styles
-    // and fonts from the cache (and their compiled code) instead of fetching and compiling them anew.
+    // The build does not change while it is served, so the browser keeps every file but a page and a
+    // font for the run, as a static host keeps the hashed assets: a page loaded again takes its
+    // scripts and styles from the cache (and their compiled code) instead of fetching and compiling
+    // them anew. A font is fetched for each page that uses it: a font the browser keeps is put into
+    // every later page that declares it, used or not, so the bytes of a page (core/work.ts) would
+    // depend on the pages its worker loaded before.
     const type = TYPES[extname(file)] ?? 'application/octet-stream';
     const headers: Record<string, string> = { 'content-type': type };
-    if (extname(file) !== '.html') headers['cache-control'] = 'public, max-age=31536000, immutable';
+    if (FONTS.has(extname(file))) headers['cache-control'] = 'no-store';
+    else if (extname(file) !== '.html') headers['cache-control'] = 'public, max-age=31536000, immutable';
     res.writeHead(200, headers);
     res.end(readFileSync(file));
   });
