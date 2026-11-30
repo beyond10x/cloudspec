@@ -2,9 +2,14 @@
 format: aep.planning-md/3
 id: story:render-vue-components
 kind: story
-status: draft
+status: rejected
 title: Vue components of the architecture drawing
-revision: 1
+relations:
+- serves: vision:cloudspec
+revision: 3
+transitions:
+- {from: "draft", to: "proposed", at: "2026-11-30T00:22:41Z", actor: "human:operator", revision: 2}
+- {from: "proposed", to: "rejected", at: "2026-11-30T00:22:41Z", actor: "human:operator", revision: 3}
 ---
 ## Outcome
 
