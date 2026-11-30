@@ -7,7 +7,9 @@
 //! several `pools` the same on the pool each workload runs on ([`crate::arch::pools::chosen`]),
 //! and a lease has no form (loss). A workload's `node` narrows it: `arch` a
 //! `nodeSelector` on `kubernetes.io/arch`, `pool` the same node affinity ([`node_place`]); its
-//! `tolerations` are the pod's ([`tolerate`]). A `node_pool` part writes no object (loss). A
+//! `tolerations` are the pod's ([`tolerate`]), and so are its scope's after them, unless the
+//! binding's `scope_tolerations: admission` leaves them to the cluster, which adds them at
+//! admission (`story:scope-tolerations`). A `node_pool` part writes no object (loss). A
 //! `workloads` part of kind `service` becomes
 //! a StatefulSet when a `resources` volume is `per` it (one volumeClaimTemplate per volume), else
 //! a Deployment (of shape `job`, `schedule` or `daemon` a Job, a CronJob or a DaemonSet, which has
@@ -814,12 +816,18 @@ pub fn generate(
         ),
     }
     let forward = files::carried(binding)?;
+    let admission = scope_tolerations_mode(binding)? == ScopeTolerations::Admission;
     let src = Sources {
         binding,
         files,
         lowering,
         ingresses,
         forward,
+        scope_tolerations: if admission {
+            BTreeMap::new()
+        } else {
+            given_by_scopes(arch)
+        },
     };
     let parts = entries(arch.get("parts"));
     for (u, _) in entries(binding.and_then(|b| b.get("systemd"))) {
@@ -951,6 +959,7 @@ pub fn generate(
                 if let Some(v) = p.get("placement") {
                     placement_coverage(&mut step, pn, v, &parts);
                 }
+                scope_toleration_coverage(&mut step, pn, p, admission);
             }
             Some("workloads") => {
                 let ns = str_at(p, &["in"]).unwrap_or("");
@@ -1452,6 +1461,71 @@ struct Sources<'a> {
     /// binding's `frontend.forward_args`, under the files lowering on a cluster that serves no
     /// Ingress.
     forward: Option<Vec<String>>,
+    /// The tolerations each scope writes into the pod template of each of its workloads, by
+    /// scope (`story:scope-tolerations`); none under the binding's `scope_tolerations: admission`.
+    scope_tolerations: BTreeMap<String, Vec<Value>>,
+}
+
+/// Where the tolerations of a scope go (`story:scope-tolerations`): the binding's
+/// `scope_tolerations`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ScopeTolerations {
+    /// Into the pod template of each workload of the scope (the default, `pods`).
+    Pods,
+    /// Nowhere: the cluster adds them to each pod of the namespace at admission (`admission`).
+    Admission,
+}
+
+/// The binding's `scope_tolerations`: `pods` when absent; a value other than `pods` and
+/// `admission` is an error naming the field.
+pub fn scope_tolerations_mode(binding: Option<&Value>) -> Result<ScopeTolerations, String> {
+    match binding.and_then(|b| b.get("scope_tolerations")) {
+        None => Ok(ScopeTolerations::Pods),
+        Some(v) => match v.as_str() {
+            Some("pods") => Ok(ScopeTolerations::Pods),
+            Some("admission") => Ok(ScopeTolerations::Admission),
+            _ => Err("binding.scope_tolerations: pods (the default: a scope's tolerations are written into the pod template of each of its workloads) or admission (the cluster adds them to each pod of the namespace at admission, and none is written)".into()),
+        },
+    }
+}
+
+/// The tolerations of each scope part that gives any, in their pod spec form ([`toleration`]).
+fn given_by_scopes(arch: &Value) -> BTreeMap<String, Vec<Value>> {
+    entries(arch.get("parts"))
+        .into_iter()
+        .filter(|(_, p)| block_of(p) == Some("scope"))
+        .map(|(pn, p)| {
+            let held = crate::arch::pools::tolerations(p);
+            (
+                pn.to_owned(),
+                held.iter().map(toleration).collect::<Vec<_>>(),
+            )
+        })
+        .filter(|(_, held)| !held.is_empty())
+        .collect()
+}
+
+/// The coverage of a scope's tolerations: written into each pod template of the scope, or, under
+/// `scope_tolerations: admission`, mapped by the binding to the cluster's admission.
+fn scope_toleration_coverage(step: &mut Step, pn: &str, p: &Value, admission: bool) {
+    let n = crate::arch::pools::tolerations(p).len();
+    if n == 0 {
+        return;
+    }
+    let object = format!("parts.{pn}.tolerations");
+    if admission {
+        step.mapped_by_binding(
+            &object,
+            "",
+            "the cluster adds them to each pod of the namespace at admission (binding scope_tolerations: admission): no pod template carries them",
+        );
+    } else {
+        step.mapped(
+            &object,
+            &format!("tolerations ({n}) of each pod template in namespace {pn}"),
+            "the taints of the target's nodes every workload of the scope runs despite: written into the pod template of each workload of the scope, after its own",
+        );
+    }
 }
 
 /// How the target serves Ingress objects: the binding's `target.ingress`
@@ -2276,7 +2350,7 @@ fn workload(
     place(&mut pod, placement, pool);
     node_place(step, &mut pod, &pp, p, placement, pool);
     spread(step, &mut pod, &pp, p, &selector);
-    tolerate(step, &mut pod, &pp, p);
+    tolerate(step, &mut pod, &pp, p, src.scope_tolerations.get(ns));
     if !pod_volumes.is_empty() {
         pod.insert(s("volumes"), list(pod_volumes));
     }
@@ -3636,42 +3710,52 @@ fn node_place(
 
 /// A workload's tolerations (`story:node-pools-in-architecture`) in its pod spec: each
 /// `{key, operator, value?, effect?}`, operator `Equal` with a value and `Exists` without one, the
-/// effect in its Kubernetes spelling (`NoSchedule`, `PreferNoSchedule`, `NoExecute`).
-fn tolerate(step: &mut Step, pod: &mut Mapping, pp: &str, p: &Value) {
+/// effect in its Kubernetes spelling (`NoSchedule`, `PreferNoSchedule`, `NoExecute`). After them
+/// come the tolerations its scope gives (`story:scope-tolerations`), each not given already; their
+/// coverage is the scope's ([`scope_toleration_coverage`]).
+fn tolerate(step: &mut Step, pod: &mut Mapping, pp: &str, p: &Value, scope: Option<&Vec<Value>>) {
     let held = crate::arch::pools::tolerations(p);
-    if held.is_empty() {
+    let mut items: Vec<Value> = held.iter().map(toleration).collect();
+    let n = items.len();
+    for t in scope.into_iter().flatten() {
+        if !items.contains(t) {
+            items.push(t.clone());
+        }
+    }
+    if items.is_empty() {
         return;
     }
+    pod.insert(s("tolerations"), list(items));
+    if n > 0 {
+        step.mapped(
+            &format!("{pp}.tolerations"),
+            &format!("tolerations ({n})"),
+            "the taints of the target's nodes the pods run despite: a value left out is operator Exists, an effect left out every effect",
+        );
+    }
+}
+
+/// A toleration in its pod spec form: `{key, operator, value?, effect?}`, operator `Equal` with a
+/// value and `Exists` without one, the effect in its Kubernetes spelling.
+fn toleration(t: &crate::arch::pools::Mark) -> Value {
     let effect = |e: &str| match e {
         "no_schedule" => "NoSchedule",
         "prefer_no_schedule" => "PreferNoSchedule",
         _ => "NoExecute",
     };
-    let items: Vec<Value> = held
-        .iter()
-        .map(|t| {
-            let mut m = Mapping::new();
-            m.insert(s("key"), s(t.key));
-            m.insert(
-                s("operator"),
-                s(if t.value.is_some() { "Equal" } else { "Exists" }),
-            );
-            if let Some(v) = t.value {
-                m.insert(s("value"), s(v));
-            }
-            if let Some(e) = t.effect {
-                m.insert(s("effect"), s(effect(e)));
-            }
-            Value::Mapping(m)
-        })
-        .collect();
-    let n = items.len();
-    pod.insert(s("tolerations"), list(items));
-    step.mapped(
-        &format!("{pp}.tolerations"),
-        &format!("tolerations ({n})"),
-        "the taints of the target's nodes the pods run despite: a value left out is operator Exists, an effect left out every effect",
+    let mut m = Mapping::new();
+    m.insert(s("key"), s(t.key));
+    m.insert(
+        s("operator"),
+        s(if t.value.is_some() { "Equal" } else { "Exists" }),
     );
+    if let Some(v) = t.value {
+        m.insert(s("value"), s(v));
+    }
+    if let Some(e) = t.effect {
+        m.insert(s("effect"), s(effect(e)));
+    }
+    Value::Mapping(m)
 }
 
 /// The node label of a zone, the topology key of a spread over zones.

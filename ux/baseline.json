@@ -578,8 +578,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2201370,
-        "tolerance": 0
+        "value": 2208774,
+        "tolerance": 0,
+        "decision": "scope-tolerations-2026-11-30"
       },
       "network.requests": {
         "value": 30,
@@ -1162,9 +1163,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2819954,
+        "value": 2829074,
         "tolerance": 0,
-        "decision": "contract-needs-control-names-forward-ingress-2026-11-30"
+        "decision": "scope-tolerations-2026-11-30"
       },
       "network.requests": {
         "value": 28,
@@ -1748,8 +1749,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2192876,
-        "tolerance": 0
+        "value": 2196566,
+        "tolerance": 0,
+        "decision": "scope-tolerations-2026-11-30"
       },
       "network.requests": {
         "value": 28,
@@ -1806,9 +1808,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2270904,
+        "value": 2275886,
         "tolerance": 0,
-        "decision": "coverage-rename-one-entry-2026-11-30"
+        "decision": "scope-tolerations-2026-11-30"
       },
       "network.requests": {
         "value": 28,
@@ -1865,9 +1867,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2271014,
+        "value": 2272050,
         "tolerance": 0,
-        "decision": "contract-needs-control-names-forward-ingress-2026-11-30"
+        "decision": "scope-tolerations-2026-11-30"
       },
       "network.requests": {
         "value": 28,

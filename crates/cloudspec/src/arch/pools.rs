@@ -17,8 +17,9 @@
 //!   names, else no pool its scope allows is of that arch;
 //! - `node_taint_unmet`: a taint of a workload's pool, of effect `no_schedule` or `no_execute`,
 //!   that none of its `tolerations` meets; a toleration meets a taint of its key, of its value
-//!   (any when it names none) and of its effect (any when it names none). Tolerations of another
-//!   form are `unknown_value`.
+//!   (any when it names none) and of its effect (any when it names none). The tolerations of the
+//!   workload's scope (`story:scope-tolerations`) count as its own. Tolerations of another form,
+//!   of a workload or of a scope, are `unknown_value`.
 //!
 //! A workload's pool is the one its `node.pool` names, else, with a `node.arch`, the first pool
 //! its scope allows of that arch, else its scope's default ([`chosen`]); with
@@ -27,7 +28,7 @@
 
 use serde_norway::Value;
 
-use super::rules::{node, scope_placement, ARCHES};
+use super::rules::{node, scope_of, scope_placement, ARCHES};
 use super::Checker;
 use crate::arch::format::block_of;
 use crate::yaml::{entries, seq, str_at};
@@ -189,12 +190,44 @@ fn written(t: &Mark) -> String {
     }
 }
 
-/// The tolerations of a workload of a valid form.
+/// The tolerations of a workload, or of a scope, of a valid form.
 pub fn tolerations(p: &Value) -> Vec<Mark<'_>> {
     seq(p.get("tolerations"))
         .iter()
         .filter_map(|v| mark(v, false))
         .collect()
+}
+
+/// The scope a part is in and the tolerations it gives every workload in it
+/// (`story:scope-tolerations`); none when the part is in no scope or its scope gives none.
+pub fn scope_tolerations<'a>(
+    parts: &[(&'a str, &'a Value)],
+    pn: &'a str,
+) -> Option<(&'a str, Vec<Mark<'a>>)> {
+    let scope = scope_of(parts, pn)?;
+    let (_, sp) = parts.iter().find(|(n, _)| *n == scope)?;
+    let held = tolerations(sp);
+    (!held.is_empty()).then_some((scope, held))
+}
+
+/// `unknown_value` for `tolerations` of another form than a list of `{key, value?, effect?}`.
+fn toleration_form(c: &mut Checker, pn: &str, pp: &str, p: &Value) {
+    if let Some(v) = p.get("tolerations") {
+        let ok = v
+            .as_sequence()
+            .is_some_and(|l| l.iter().all(|t| mark(t, false).is_some()));
+        if !ok {
+            c.add(
+                "unknown_value",
+                pn,
+                &format!("{pp}.tolerations"),
+                format!(
+                    "{pp}.tolerations: a list of {{key, value?, effect?: {}}}",
+                    TAINT_EFFECTS.join(" | ")
+                ),
+            );
+        }
+    }
 }
 
 /// A whole number, or `None` for another value.
@@ -213,6 +246,9 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
         return;
     }
     let block = block_of(p);
+    if block == Some("scope") {
+        toleration_form(c, pn, &pp, p);
+    }
     let named: Vec<(&str, String)> = match block {
         Some("scope") => match scope_placement(parts, pn) {
             Some(pl) if pl.get("pools").is_some() => allowed(pl)
@@ -257,22 +293,7 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
     if !container {
         return;
     }
-    if let Some(v) = p.get("tolerations") {
-        let ok = v
-            .as_sequence()
-            .is_some_and(|l| l.iter().all(|t| mark(t, false).is_some()));
-        if !ok {
-            c.add(
-                "unknown_value",
-                pn,
-                &format!("{pp}.tolerations"),
-                format!(
-                    "{pp}.tolerations: a list of {{key, value?, effect?: {}}}",
-                    TAINT_EFFECTS.join(" | ")
-                ),
-            );
-        }
-    }
+    toleration_form(c, pn, &pp, p);
     let Some((name, how)) = chosen(parts, pn, p) else {
         return;
     };
@@ -302,17 +323,26 @@ pub(super) fn part(c: &mut Checker, pn: &str, p: &Value, parts: &[(&str, &Value)
             );
         }
     }
-    let held = tolerations(p);
+    // A scope's tolerations count as each of its workloads' own (`story:scope-tolerations`).
+    let mut held = tolerations(p);
+    let scope = scope_tolerations(parts, pn);
+    if let Some((_, given)) = &scope {
+        held.extend(given.iter().copied());
+    }
     for t in seq(np.get("taints")).iter().filter_map(|v| mark(v, true)) {
         if t.effect == Some("prefer_no_schedule") || held.iter().any(|h| meets(h, &t)) {
             continue;
         }
+        let whose = match &scope {
+            Some((s, _)) => format!("{pn} or of its scope {s}"),
+            None => pn.to_owned(),
+        };
         c.add(
             "node_taint_unmet",
             pn,
             &format!("{pp}.tolerations"),
             format!(
-                "{pp}.tolerations: pool {name} taints its nodes {}, and no toleration of {pn} meets it: {pn} cannot run on the pool",
+                "{pp}.tolerations: pool {name} taints its nodes {}, and no toleration of {whose} meets it: {pn} cannot run on the pool",
                 written(&t)
             ),
         );

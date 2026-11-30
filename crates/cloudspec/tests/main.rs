@@ -54,6 +54,7 @@ mod remote;
 mod render;
 mod runtime_ports;
 mod scope_pools;
+mod scope_tolerations;
 mod scratchdirs;
 mod secrets;
 mod simulate;
