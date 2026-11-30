@@ -5,8 +5,9 @@
 //!
 //! - `session_without_channel`: a required in port of kind `session` of a deployed workload for
 //!   which the binding's `sessions` picks no transport, or picks one that does not offer the
-//!   port's contract, lacks a control command the port handles (`controls`), or serves none of
-//!   the codecs the port accepts (`codecs`, against the entry's `codecs`);
+//!   port's session block (its contract, or on a service contract the block it names in
+//!   `over`), lacks a control command the port handles (`controls`), or serves none of the
+//!   codecs the port accepts (`codecs`, against the entry's `codecs`);
 //! - `certificate_missing`: a required in port of kind `public_channel` of a deployed workload
 //!   reached by a public endpoint of layer l7 (a link from a part of kind `endpoint` with
 //!   `visibility: public`, to the part, with no `to_port` or the port's name) whose own
@@ -50,7 +51,7 @@ use std::collections::BTreeSet;
 
 use serde_norway::Value;
 
-use super::ports::contract_port;
+use super::ports::{contract_port, session_block};
 use super::Checker;
 use crate::arch::format::block_of;
 use crate::yaml::{entries, seq, str_at, text};
@@ -76,21 +77,38 @@ struct Transport {
     controls: &'static [&'static str],
 }
 
+/// The control commands of a live media session: `hold` and `resume` (off hold), `record_start`
+/// and `record_stop`, `bridge` (to another session), `add_party` and `remove_party`,
+/// `set_variable` (a variable of the session).
+const MEDIA_CONTROLS: &[&str] = &[
+    "add_party",
+    "bridge",
+    "digits",
+    "hang_up",
+    "hold",
+    "record_start",
+    "record_stop",
+    "remove_party",
+    "resume",
+    "set_variable",
+    "transfer",
+];
+
 const TRANSPORTS: [Transport; 5] = [
     Transport {
         name: "sip+rtp",
         sessions: &["media_session"],
-        controls: &["digits", "hang_up", "hold", "transfer"],
+        controls: MEDIA_CONTROLS,
     },
     Transport {
         name: "media_bridge",
         sessions: &["media_session"],
-        controls: &["digits", "hang_up", "hold", "transfer"],
+        controls: MEDIA_CONTROLS,
     },
     Transport {
         name: "websocket",
         sessions: &["text_session"],
-        controls: &["leave"],
+        controls: &["leave", "typing"],
     },
     Transport {
         name: "http",
@@ -103,10 +121,6 @@ const TRANSPORTS: [Transport; 5] = [
         controls: &[],
     },
 ];
-
-/// The session blocks of layer 0. A session port on another contract is a service contract
-/// over one of them, which one is not declared yet, so every transport offers it.
-const SESSION_BLOCKS: [&str; 3] = ["media_session", "text_session", "request_session"];
 
 fn workload(p: &Value) -> bool {
     block_of(p) == Some("workloads") && p.get("external").and_then(Value::as_bool) != Some(true)
@@ -429,13 +443,21 @@ fn session(c: &mut Checker, pn: &str, xp: &str, x: &Value, sessions: &[Value]) {
         );
         return;
     };
-    let (block, _) = crate::contracts::reference(contract);
     let mut lacks = Vec::new();
-    if SESSION_BLOCKS.contains(&block) && !tr.sessions.contains(&block) {
-        lacks.push(format!(
-            "it does not offer {block} (it carries {})",
-            tr.sessions.join(", ")
-        ));
+    // The port's session block: its contract, or the block a port on a service contract names
+    // in `over`; a service contract port that names none is carried by every transport.
+    if let Some(block) = session_block(x) {
+        if !tr.sessions.contains(&block) {
+            let over = if crate::contracts::reference(contract).0 == block {
+                String::new()
+            } else {
+                ", the session block the port runs over".to_owned()
+            };
+            lacks.push(format!(
+                "it does not offer {block}{over} (it carries {})",
+                tr.sessions.join(", ")
+            ));
+        }
     }
     let controls: Vec<String> = texts(x.get("controls"))
         .into_iter()

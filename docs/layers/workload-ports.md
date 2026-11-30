@@ -13,10 +13,12 @@ names; a sub-specification of any source brings them unchanged with its source n
 | kind | one of the kinds of its direction, below | `session` |
 | contract | the contract the port speaks, by name and major version | `media_session/1` |
 | required | `true` or `false`; an optional port that resolves to nothing is listed as unbound in the admit report and refuses nothing | `true` |
+| over | on a `session` port whose contract is a service contract: the session block of layer 0 it runs over, `media_session`, `text_session` or `request_session`; absent, every transport carries the port. A `session` port also takes `controls` and `codecs` (`docs/layers/runtimes.md` § Bindings in the check) | `media_session` |
 
 The format refuses an in port of an out-kind or the reverse (`port_kind_direction`), two ports of
-one workload with one name (`port_name_duplicate`) and a port that names a transport
-(`port_transport_named`).
+one workload with one name (`port_name_duplicate`), a port that names a transport
+(`port_transport_named`), an `over` that is no session block (`session_block_unknown`) and an
+`over` on a port on a session block that names another block (`session_block_mismatch`).
 
 `cloudspec check` runs these rules (`crates/cloudspec/src/arch/ports.rs`). A port of the table
 above is an entry of a workload's `ports` with `direction`; the other entries are served ports
@@ -27,13 +29,15 @@ above is an entry of a workload's `ports` with `direction`; the other entries ar
 | `port_kind_direction` | an in port of an out-kind or an out port of an in-kind; on a frontend, any port but an out `use` port (§ Frontends) | the part, the port, its direction and kind |
 | `port_name_duplicate` | a port with the name of an earlier port of the same workload, served or not | the part, the port and the earlier one's path |
 | `port_transport_named` | a port with a `transport` field | the part, the port and the transport |
+| `session_block_unknown` | a `session` port whose `over` is not `media_session`, `text_session` or `request_session` | the part, the port and the value |
+| `session_block_mismatch` | a `session` port on a session block whose `over` names another block | the part, the port, its contract and the block it names |
 | `unknown_value` | a `direction` other than `in` or `out`, a `kind` of neither direction | the field's path and the value |
 
 ## In-kinds
 
 | kind | contract | what it accepts | layers |
 |---|---|---|---|
-| `session` | a session block of layer 0 (`media_session`, or a text or request session of the same form), or a service contract a workload provides over one (streaming speech-to-text over `media_session`) | one live session, transport-neutral: media both ways, text messages, or requests with responses; the control commands on the live session it handles (`transfer`, `hold`, `hang_up`, `leave`) and the metadata it needs, as the session block declares them | 0, 10 |
+| `session` | a session block of layer 0 (`media_session`, or a text or request session of the same form), or a service contract a workload provides over one (streaming speech-to-text over `media_session`) | one live session, transport-neutral: media both ways, text messages, or requests with responses; the control commands on the live session it handles (`controls`: on a media session `digits`, `hang_up`, `hold`, `resume`, `transfer`, `record_start`, `record_stop`, `bridge`, `add_party`, `remove_party`, `set_variable`; on a text session `leave`, `typing`) and the metadata it needs, as the session block declares them; a port on a service contract names its block in `over` | 0, 10 |
 | `public_channel` | a protocol block of layer 0 (`http`, `grpc`, `websocket`, `sip`) | traffic by protocol from outside the architecture. Only on an edge workload, a part on the border: it becomes an endpoint of layer 7 on that protocol's listener, and an endpoint open to the public needs an entry-point certificate (layer 7) | 0, 7 |
 | `command` | a command set by name and version, declared by the workload's own specification | typed commands from a gateway workload, grouped by caller role: each group names the roles that may call it | 5, 6 |
 | `event` | event names, each with its version | events read from a `stream` as a consumer group | 1 |
@@ -148,7 +152,7 @@ ingress's interface has (`contract.document.ingress[].operations[].kind`):
 | refusal | where | what it refuses | it names |
 |---|---|---|---|
 | `use_unresolved` | the checker (`cloudspec check`) and admission | a required `use` or `usage` port with no link to an in port of a provider in the same architecture, or with a link whose ports differ in contract or major version | the part, the port, the contract and version |
-| `session_without_channel` | the checker with `--binding` (§ Bindings in the check) and admission | a required `session` port for which the binding picks no transport, or picks one that does not offer the port's contract or lacks a control command or codec the port needs (§ 0 Media sessions) | the part, the port, the contract, and the transport with what it lacks |
+| `session_without_channel` | the checker with `--binding` (§ Bindings in the check) and admission | a required `session` port for which the binding picks no transport, or picks one that does not offer the port's session block (its contract, or the block its `over` names) or lacks a control command or codec the port needs (§ 0 Media sessions) | the part, the port, the contract, and the transport with what it lacks |
 | `contract_not_accepted` | the checker and admission | a `need` port whose contract is not on the published list of accepted contracts (`story:accepted-kinds-and-roles`) | the part, the port and the contract |
 | `public_channel_off_edge` | the checker | a `public_channel` port on a part that is not on the border | the part and the port |
 | `certificate_missing` | the checker with `--binding` (§ Bindings in the check) and admission | a `public_channel` port whose endpoint is public and has no entry-point certificate | the part, the port and the endpoint |

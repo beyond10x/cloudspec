@@ -1161,9 +1161,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2778340,
+        "value": 2784020,
         "tolerance": 0,
-        "decision": "coverage-rename-one-entry-2026-11-30"
+        "decision": "session-controls-complete-2026-11-30"
       },
       "network.requests": {
         "value": 28,
@@ -2039,8 +2039,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2139496,
-        "tolerance": 0
+        "value": 2141686,
+        "tolerance": 0,
+        "decision": "session-controls-complete-2026-11-30"
       },
       "network.requests": {
         "value": 28,
@@ -2271,9 +2272,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2447048,
+        "value": 2451172,
         "tolerance": 0,
-        "decision": "docs-integ74-2026-11-30"
+        "decision": "session-controls-complete-2026-11-30"
       },
       "network.requests": {
         "value": 30,
@@ -2448,9 +2449,9 @@
         "tolerance": 0.01
       },
       "network.bytes": {
-        "value": 2416958,
+        "value": 2430406,
         "tolerance": 0,
-        "decision": "docs-pr73-content-2026-11-30"
+        "decision": "session-controls-complete-2026-11-30"
       },
       "network.requests": {
         "value": 28,

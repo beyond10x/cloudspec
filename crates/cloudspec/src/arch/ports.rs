@@ -9,6 +9,9 @@
 //!   contract port;
 //! - `port_transport_named`: a contract port with a `transport` field: the binding picks the
 //!   transport, never the workload;
+//! - `session_block_unknown`: a session port whose `over` (the session block of layer 0 a port
+//!   on a service contract runs over) is not one of [`SESSION_BLOCKS`];
+//! - `session_block_mismatch`: a session port on a session block whose `over` names another;
 //! - `frontend_use_not_public`: a frontend's out `use` port linked to a provider that is not on
 //!   the border or declares no in port of kind `public_channel`. The frontend's own upstream
 //!   route (`exposed_by: forward`) exposes its provider through the frontend's endpoint and is
@@ -38,6 +41,21 @@ use crate::yaml::{seq, str_at, text};
 pub const IN_KINDS: [&str; 4] = ["session", "public_channel", "command", "event"];
 /// The kinds of an out port.
 pub const OUT_KINDS: [&str; 6] = ["use", "publish", "need", "secret", "usage", "metric"];
+
+/// The session blocks of layer 0: the contract of a session port, or the block a session port
+/// on a service contract runs over (`over`).
+pub const SESSION_BLOCKS: [&str; 3] = ["media_session", "text_session", "request_session"];
+
+/// The session block a session port runs over: its contract when that is a session block, else
+/// its `over` when that names one, else none.
+pub fn session_block(x: &Value) -> Option<&'static str> {
+    let (contract, _) = crate::contracts::reference(str_at(x, &["contract"]).unwrap_or_default());
+    let over = x.get("over").and_then(Value::as_str);
+    SESSION_BLOCKS
+        .into_iter()
+        .find(|b| *b == contract)
+        .or_else(|| SESSION_BLOCKS.into_iter().find(|b| Some(*b) == over))
+}
 
 /// The package kinds of a frontend: a static web bundle.
 const FRONTEND_PACKAGES: [&str; 1] = ["web_bundle"];
@@ -193,6 +211,40 @@ fn form(c: &mut Checker, pn: &str, xp: &str, x: &Value, frontend: bool) {
             name,
             &format!("{xp}.transport"),
             format!("{xp}.transport: port {name} of {pn} names the transport {t}; the binding picks a port's transport per deployment, never the workload"),
+        );
+    }
+    if kind == "session" {
+        if let Some(o) = x.get("over") {
+            over(c, pn, name, xp, x, o);
+        }
+    }
+}
+
+/// The session block the session port `x` names in `over` (`o`): one of [`SESSION_BLOCKS`], and
+/// on a port on a session block that block itself.
+fn over(c: &mut Checker, pn: &str, name: &str, xp: &str, x: &Value, o: &Value) {
+    let at = format!("{xp}.over");
+    let blocks = SESSION_BLOCKS.join(", ");
+    let Some(block) = o.as_str().filter(|b| SESSION_BLOCKS.contains(b)) else {
+        let v = text(o).unwrap_or_else(|| "a value that is no name".to_owned());
+        c.add_port(
+            "session_block_unknown",
+            pn,
+            name,
+            &at,
+            format!("{at}: port {name} of {pn} runs over {v}, which is no session block of layer 0 ({blocks})"),
+        );
+        return;
+    };
+    let contract = str_at(x, &["contract"]).unwrap_or_default();
+    let (own, _) = crate::contracts::reference(contract);
+    if SESSION_BLOCKS.contains(&own) && own != block {
+        c.add_port(
+            "session_block_mismatch",
+            pn,
+            name,
+            &at,
+            format!("{at}: port {name} of {pn} is on the session block {contract} and names {block} as the block it runs over; a port on a session block runs over that block, and over names the block of a port on a service contract"),
         );
     }
 }
