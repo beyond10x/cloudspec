@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-30T00:00:00Z",
+  "actor": "human:operator",
+  "artifact": "story:reference-runtime-contract-fields",
+  "kind": "story",
+  "revision": 3,
+  "change": {
+    "change": "evidence",
+    "kind": "test_result",
+    "source": "unit/ref-fields 2a17869 (tree equal to integ/75 44bd939): task check 776 passed, check:ui 257 passed, ratchet clean"
+  }
+}
