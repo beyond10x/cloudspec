@@ -714,6 +714,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
     )?;
     let binding = binding(&source, file, &arch)?;
     net.addresses = generate::network::addresses(binding.as_ref());
+    net.pods = generate::network::host_pods(binding.as_ref());
     let files = source
         .get("files")
         .filter(|_| yaml::str_at(&source, &["format"]) == Some(translate::FORMAT));
@@ -764,6 +765,7 @@ fn generate_cmd(args: &[String]) -> Result<ExitCode, String> {
         &list,
         &arch,
         &net.addresses,
+        &net.pods,
         false,
     )?)
 }
@@ -904,6 +906,7 @@ fn check_cmd(args: &[String]) -> Result<ExitCode, String> {
     let arch = arch::groups::ungrouped(&marked::unmark(&arch));
     let file = binding_file(args)?;
     let addresses = generate::network::addresses(file.as_ref().map(|(_, b)| b));
+    let pods = generate::network::host_pods(file.as_ref().map(|(_, b)| b));
     // After the apply step: the address it put in place of each placeholder.
     let applied = flag(args, "--cluster-host");
     let addresses = match applied.as_deref() {
@@ -924,6 +927,7 @@ fn check_cmd(args: &[String]) -> Result<ExitCode, String> {
         &list,
         &arch,
         &addresses,
+        &pods,
         applied.is_some(),
     )?)
 }

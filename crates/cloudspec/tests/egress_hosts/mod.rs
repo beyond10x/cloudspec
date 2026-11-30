@@ -125,6 +125,51 @@ fn a_binding_address_gives_a_host_name_its_ipblock_rule() {
     );
 }
 
+/// `story:udp-range-peer-by-pods`: the binding may give a host name pods of the cluster instead
+/// of an address; the egress entry's rule names them by namespace and labels, never an
+/// `ipBlock`, with its port, mapped, and the manifest check holds it to that binding.
+#[test]
+fn binding_pods_give_a_host_name_its_rule_by_namespace_and_labels() {
+    let path = scratch("pods-binding").join("b.binding.yaml");
+    std::fs::write(
+        &path,
+        "binding: desk-a\narchitecture: egress-hosts\nnetwork:\n  addresses:\n    peer.example: {namespace: voice, labels: {role: peer}}\n",
+    )
+    .unwrap();
+    let b = path.to_string_lossy().into_owned();
+    let out = generate("pods-bound", Some(&b));
+    let rules = egress(&out);
+    assert_eq!(rules.len(), 2, "{rules:?}");
+    let want: serde_norway::Value = serde_norway::from_str(
+        "{to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: voice}}, podSelector: {matchLabels: {role: peer}}}], ports: [{protocol: TCP, port: 5060}]}",
+    )
+    .unwrap();
+    assert_eq!(rules[0], want);
+    assert!(is_resolver(&rules[1]), "{rules:?}");
+    let cov = coverage(&beside(&out));
+    let e = entry(&cov, "generate kubernetes", "parts.dialer.egress[0]");
+    assert_eq!(e["status"], "mapped", "{e:#}");
+    assert!(
+        e["note"].as_str().unwrap().contains("peer.example"),
+        "{e:#}"
+    );
+    let dir = out.to_string_lossy().into_owned();
+    let arch = fx(ARCH);
+    let with = cloudspec(&[
+        "check",
+        "kubernetes",
+        "--dir",
+        &dir,
+        "--declared",
+        &arch,
+        "--binding",
+        &b,
+    ]);
+    assert!(with.status.success(), "{}", said(&with));
+    let without = cloudspec(&["check", "kubernetes", "--dir", &dir, "--declared", &arch]);
+    assert_eq!(without.status.code(), Some(1), "{}", said(&without));
+}
+
 #[test]
 fn the_manifest_check_holds_an_ipblock_of_a_host_to_the_binding_that_gave_it() {
     let golden = fixtures().join("kubernetes/egress-hosts");

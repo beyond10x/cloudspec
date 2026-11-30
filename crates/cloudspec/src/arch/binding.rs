@@ -12,12 +12,13 @@
 //!   `visibility: public`, to the part, with no `to_port` or the port's name) whose own
 //!   `certificate` (`entry-point` or a certificate's name) is missing or empty and for which the
 //!   binding's `certificates` names none;
-//! - `binding_address_form`: the binding's `network.addresses` (`{<host name>: <IP, CIDR or
-//!   cluster-host>}`, `story:egress-host-names`) that is no map, a key that is no DNS name or is
-//!   an IP, or a value that is no IP, no CIDR and not the token `cluster-host`
-//!   (`story:binding-address-resolved-at-apply`), or one of every address (a prefix length of 0):
-//!   the address `generate kubernetes` writes an egress rule to a host name with. It names no
-//!   part; its message names the value and the accepted forms;
+//! - `binding_address_form`: the binding's `network.addresses` (`{<host name>: <IP, CIDR,
+//!   cluster-host or {namespace, labels}>}`, `story:egress-host-names`) that is no map, a key
+//!   that is no DNS name or is an IP, or a value that is no IP, no CIDR, not the token
+//!   `cluster-host` (`story:binding-address-resolved-at-apply`) and no pods `{namespace, labels}`
+//!   of the form a reach names them in (`story:udp-range-peer-by-pods`), or one of every address
+//!   (a prefix length of 0): the address or the pods `generate kubernetes` writes a rule to a
+//!   host name with. It names no part; its message names the value and the accepted forms;
 //! - `binding_unknown_part`: a part the binding names that the architecture lacks (in
 //!   `sessions[].part`, `certificates`, `grants.host_network`, `image_build.images`,
 //!   `local_images`, `programs`, `ess_runtime`), or a port of `sessions[].port` the part does not
@@ -538,10 +539,12 @@ fn certificate(
 
 /// `binding_address_form`: `network.addresses` is a map of host names, each a DNS name and no IP,
 /// to one IP or CIDR that is not every address (`crate::generate::network::address_block`), or to
-/// the token of the address of the host the cluster runs on (`network::HOST_TOKEN`).
+/// the token of the address of the host the cluster runs on (`network::HOST_TOKEN`), or to pods
+/// `{namespace, labels}` (`crate::generate::network::pods_form`).
 fn addresses(c: &mut Checker, binding: &Value) {
-    use crate::generate::network::{address_value, HOST_TOKEN};
+    use crate::generate::network::{address_value, pods_form, HOST_TOKEN};
     const RULE: &str = "binding_address_form";
+    let forms = format!("the accepted forms are an IP, a CIDR with a prefix length above 0, {HOST_TOKEN} (the address of the host the cluster runs on, resolved at apply time), or pods {{namespace, labels}}");
     let Some(given) = binding.get("network").and_then(|n| n.get("addresses")) else {
         return;
     };
@@ -551,7 +554,9 @@ fn addresses(c: &mut Checker, binding: &Value) {
             RULE,
             "network.addresses",
             at,
-            format!("{at}: a map {{<host name>: <IP, CIDR or {HOST_TOKEN}>}}"),
+            format!(
+                "{at}: a map {{<host name>: <IP, CIDR or {HOST_TOKEN}> | {{namespace, labels}}}}"
+            ),
         );
         return;
     }
@@ -561,6 +566,7 @@ fn addresses(c: &mut Checker, binding: &Value) {
         let name_ok = crate::config::dns_name(&host) && host.parse::<std::net::IpAddr>().is_err();
         let value = text(v).unwrap_or_else(|| serde_json::to_string(v).unwrap_or_default());
         let address_ok = text(v).is_some_and(|x| address_value(&x));
+        let pods = v.is_mapping().then(|| pods_form(v));
         if !name_ok {
             c.add(
                 RULE,
@@ -568,12 +574,19 @@ fn addresses(c: &mut Checker, binding: &Value) {
                 &p,
                 format!("{p}: the key is no DNS name (lower-case labels joined by dots, no IP): an egress entry names a host by it"),
             );
-        } else if !address_ok {
+        } else if let Some(Err(why)) = pods {
             c.add(
                 RULE,
                 &host,
                 &p,
-                format!("{p}: {value} is no IP, no CIDR and not {HOST_TOKEN}, or is every address (a prefix length of 0); the accepted forms are an IP, a CIDR with a prefix length above 0, or {HOST_TOKEN} (the address of the host the cluster runs on, resolved at apply time); a rule is never widened to any address"),
+                format!("{p}: the value names pods of another form: {why}; {forms}"),
+            );
+        } else if !address_ok && pods.is_none() {
+            c.add(
+                RULE,
+                &host,
+                &p,
+                format!("{p}: {value} is no IP, no CIDR, not {HOST_TOKEN} and no pods {{namespace, labels}}, or is every address (a prefix length of 0); {forms}; a rule is never widened to any address"),
             );
         }
     }

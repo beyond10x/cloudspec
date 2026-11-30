@@ -212,11 +212,12 @@ before the objects in it ([The order of the written files](layers/kubernetes-man
   an `env[].value` after the variables the architecture sets, in name order, listed in the
   coverage with `source: binding` ([Programs](layers/hosts.md#programs)). The check runs against
   the binding first; a `command` or `environment_files` for a service or an agent is refused
-  (`program_part_kind`). Its `network.addresses` (`{<host name>: <IP, CIDR or cluster-host>}`)
-  gives the address a host name of an egress entry stands for: the entry becomes an `ipBlock` rule
-  with its port, mapped with loss; a host name it gives none gets no rule, and its loss names the
-  field. The token `cluster-host` stands for the address of the host the cluster runs on, put in
-  place when the manifests are applied ([An address resolved at apply time](#an-address-resolved-at-apply-time)).
+  (`program_part_kind`). Its `network.addresses` (`{<host name>: <IP, CIDR, cluster-host or
+  {namespace, labels}>}`) gives the address a host name of an egress entry stands for: the entry
+  becomes an `ipBlock` rule with its port, mapped with loss; a value `{namespace, labels}` gives
+  pods instead, and the rule names them, mapped; a host name it gives none gets no rule, and its
+  loss names the field. The token `cluster-host` stands for the address of the host the cluster
+  runs on, put in place when the manifests are applied ([An address resolved at apply time](#an-address-resolved-at-apply-time)).
   A unit with any egress entry may reach the cluster's resolver (UDP and TCP 53).
 - `--image-pull` sets `imagePullPolicy` on every container. Without it, a bundle whose binding
   says `target.images: local` gets `Never`. A container whose image is the binding's local
@@ -665,7 +666,8 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 [`package`](#rule-package_digest_missing), [`parity`](#rule-parity_form),
 [`part`](#rule-part_block_removed), [`placement`](#rule-placement_form),
 [`port`](#rule-port_kind_direction), [`program`](#rule-program_command_empty),
-[`public`](#rule-public_channel_off_edge), [`route`](#rule-route_upstream_unknown),
+[`public`](#rule-public_channel_off_edge), [`reach`](#rule-reach_pods_form),
+[`route`](#rule-route_upstream_unknown),
 [`run`](#rule-run_as_missing), [`scale`](#rule-scale_signal_unknown),
 [`scratch`](#rule-scratch_path_form), [`secret`](#rule-secret_file_path_not_admitted),
 [`service`](#rule-service_form), [`session`](#rule-session_without_channel),
@@ -679,7 +681,7 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 |---|---|---|
 | <a id="rule-activation_form"></a>`activation_form` | a port that is no unix socket or FIFO, such as a TCP port, asks for socket activation | [activation_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/activation_form.yaml) |
 | <a id="rule-beside_target"></a>`beside_target` | a part names in `beside` no deployed `ess_system` part of its own scope, names a part that is itself beside another, or is external, or names an external part | [beside_target.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/beside_target.yaml) |
-| <a id="rule-binding_address_form"></a>`binding_address_form` | with `--binding`: an entry of the binding's `network.addresses` is not a DNS name mapped to one IP, one CIDR or the token `cluster-host`, or maps to every address | [binding_address_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/binding_address_form.yaml) |
+| <a id="rule-binding_address_form"></a>`binding_address_form` | with `--binding`: an entry of the binding's `network.addresses` is not a DNS name mapped to one IP, one CIDR, the token `cluster-host` or pods `{namespace, labels}` of the form of [`reach_pods_form`](#rule-reach_pods_form), or maps to every address | [binding_address_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/binding_address_form.yaml) |
 | <a id="rule-binding_unknown_part"></a>`binding_unknown_part` | with `--binding`: the binding names a part the architecture lacks, or a session port the part does not declare | [binding_unknown_part.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/binding_unknown_part.yaml) |
 | <a id="rule-border_without_part"></a>`border_without_part` | a name on the border is no part | [border_without_part.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/border_without_part.yaml) |
 | <a id="rule-certificate_missing"></a>`certificate_missing` | with `--binding`: a public endpoint reaches a `public_channel` port, and neither the endpoint nor the binding names its entry-point certificate | [certificate_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/certificate_missing.yaml) |
@@ -751,6 +753,7 @@ By family, the first word of a rule's name: [`activation`](#rule-activation_form
 | <a id="rule-program_given_twice"></a>`program_given_twice` | with `--binding`: a part names its `command` or `environment_files`, or sets a variable of `environment`, and the binding's program gives it too | [program_given_twice.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/program_given_twice.yaml) |
 | <a id="rule-program_part_kind"></a>`program_part_kind` | with `--binding`: the binding gives a program to a part that is no process, snippet, service or agent, environment files to a snippet, or a `command` or `environment_files` to a service or an agent, which takes `environment` alone | [program_part_kind.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/program_part_kind.yaml) |
 | <a id="rule-public_channel_off_edge"></a>`public_channel_off_edge` | a `public_channel` port is on a service that is not on the border | [public_channel_off_edge.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/public_channel_off_edge.yaml) |
+| <a id="rule-reach_pods_form"></a>`reach_pods_form` | an external part reached as pods (`reach: {pods: {namespace, labels}}`) names a namespace that is no RFC 1123 label, no label or empty labels, a label key or value that is no Kubernetes label, a field beside the two, or is reached at an address or by name as well; or a part reached as pods is not external | [reach_pods_form.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/reach_pods_form.yaml) |
 | <a id="rule-route_upstream_unknown"></a>`route_upstream_unknown` | a route of a model gateway names an upstream that is no out need on `model_endpoint` of its part | [route_upstream_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/route_upstream_unknown.yaml) |
 | <a id="rule-run_as_missing"></a>`run_as_missing` | a process under isolation `none` names no host user to run as | [run_as_missing.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/run_as_missing.yaml) |
 | <a id="rule-scale_signal_unknown"></a>`scale_signal_unknown` | a `scale.signal` names no metric the part emits, neither a default series nor one of its metric ports | [scale_signal_unknown.yaml](https://github.com/beyond10x/cloudspec/blob/main/architectures/broken/scale_signal_unknown.yaml) |
